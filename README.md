@@ -1,100 +1,97 @@
-# 1級管工事施工管理技士 学習教材
+# 資格試験 学習教材
 
-令和3〜7年度（R3〜R7）**第一次検定**の過去問PDFを一次資料として、
-理論書・Ankiデッキ・1問1ページの解説を生成するリポジトリ。
+過去問PDFを一次資料として、**理論書・1問1ページの解説・Ankiデッキ**を生成し、
+作った問題を解き直して検証するリポジトリ。複数の資格試験を同じ仕組みで扱う。
 
-Python は **uv** で管理する。すべてのスクリプトは `uv run` で実行する。
+Python は **uv** で管理する。
 
-## 進捗
-
-| 手順 | 内容 | 状態 |
-|---|---|---|
-| 1 | 過去問・正答肢PDFの取得 → `doc/pdf/pipes` | **完了**（15ファイル・9.5MB） |
-| — | 正答肢と出題構成の抽出 → `doc/data/answers`, `structure` | **完了**（5年分・検証通過） |
-| — | 問題文と選択肢の抽出 → `doc/data/exams` | **完了**（365問・検証通過） |
-| 2 | 基礎理論 9分野 → `doc/md`, `doc/html` | **完了**（9分野＋公式集90件・定数9件） |
-| 5 | 1問1ページの解説HTML（365ページ） | **完了**（365/365問・全問に選択肢4つ分の検討を記載） |
-| 3 | Ankiカード 約500問 → `doc/anki`（TSV + apkg） | **完了**（498枚・TSV3種＋apkg） |
-| 4 | 作成問題の再解答による検証 | **完了**（機械検証0件・再解答120/120一致） |
-
-進め方は「理論 → 解説 → Anki」の順（重複執筆を避け、解説の根拠を理論書に一本化するため）。
+| 試験 | 場所 | 状態 |
+| --- | --- | --- |
+| [1級管工事施工管理技士 第一次検定](exams/kankoji-1kyu-1ji/) | `exams/kankoji-1kyu-1ji/` | 完成（365問・538枚・検証通過） |
 
 ## 使い方
 
 ```bash
-uv sync                              # 依存の取得
-uv run scripts/build_all.py          # 生成物をまとめて再生成し検証まで走らせる
-uv run scripts/build_all.py --extract # PDF取得と抽出からやり直す（時間がかかる）
+uv sync                        # 依存の取得
+uv run examkit build           # 生成物をまとめて作り直し、検証まで走らせる
+uv run examkit build --extract # PDF取得と抽出からやり直す（時間がかかる）
+uv run examkit exams           # 扱っている試験の一覧
 ```
 
-個別に走らせる場合:
+手順ごとに走らせる場合。`--exam <slug>` を付けると1試験だけが対象になる
+（省略すると `exams/` にあるすべての試験）。
 
 ```bash
-uv run scripts/fetch_pdfs.py         # 手順1: PDF 15件を取得（冪等）
-uv run scripts/extract_answers.py    # 正答肢・出題構成を抽出して検証
-uv run scripts/extract_questions.py  # 問題文を抽出し、正答と結合して正典を作る
-uv run scripts/render_questions.py   # 各問をPDFから画像として切り出す
-uv run scripts/build_theory.py       # 手順2: doc/md -> doc/html（MathJax同梱）
-uv run scripts/build_explanations.py # 手順5: 1問1ページの解説を生成
-uv run scripts/build_cards.py        # 手順3: Ankiカード（TSV + apkg）
-uv run scripts/validate_cards.py     # 手順4a: 機械検証（ERRORが1件でもあれば失敗）
-uv run scripts/resolve_check.py --pack   # 手順4b: 解答を伏せた再解答パックを生成
-uv run scripts/resolve_check.py --report # 手順4b: 再解答と原稿を突合
+uv run examkit fetch              # 手順1: 過去問PDFの取得（冪等）
+uv run examkit extract-answers    # 正答肢・出題構成を抽出して検証
+uv run examkit extract-questions  # 問題文を抽出し、正答と結合して正典を作る
+uv run examkit render             # 各問をPDFから画像として切り出す
+uv run examkit theory             # 手順2: 理論書（md → html・MathJax同梱）
+uv run examkit explanations       # 手順5: 1問1ページの解説
+uv run examkit cards              # 手順3: Ankiカード（TSV + apkg）
+uv run examkit validate           # 手順4a: 機械検証（ERRORが1件でもあれば失敗）
+uv run examkit resolve --pack     # 手順4b: 解答を伏せた再解答パックを生成
+uv run examkit resolve            # 手順4b: 再解答と原稿を突合
 ```
 
-`doc/data/exams/{年度}.json` が以降の**唯一の正典**。理論書・カード・解説はこれだけを読む。
+進め方は「理論 → 解説 → Anki」の順（重複執筆を避け、解説の根拠を理論書に一本化するため）。
 
-## データ構成
+## フォルダ構成
 
+**入力は `exams/<slug>/` に閉じ、出力は種類ごとに分ける。**
+「手で書くもの」と「再生成されるもの」を混ぜないための線引きで、
+これがこのリポジトリで唯一守るべき約束。
+
+```text
+src/examkit/          エンジン。★試験固有の値を一切持たない
+├── config.py         exam.yaml を読み、パスと規則を1か所で解決する
+├── pdf/              PDFからの本文抽出（extract / glyphfix）
+├── anki.py           フィールドHTML・TSV・.apkg
+├── site.py           生成HTMLの外枠・スタイル・Markdown
+├── steps/            各手順（fetch / extract_* / render / theory / …）
+└── cli.py            examkit コマンド
+
+exams/<slug>/         ★1フォルダ = 1つの試験区分（検定単位）
+├── exam.yaml         ★試験の定義。名称・年度・出題構成・分野・合格基準・取得先
+├── sources/          一次資料（pdf/ と SOURCES.md）        ← 取得物
+├── canon/            PDFから抽出した正典                     ← 生成物（コミットする）
+│   ├── answers/      正答肢（複数正答は配列）
+│   ├── structure/    必須／選択の区分
+│   └── questions/    ★正典: 設問文・選択肢・正答・分野・図の有無
+├── manual/           テキスト層が無く目視転記した箇所         ← 手入力
+├── content/          ★人が書くのはここだけ
+│   ├── theory/       分野ごとの原稿（md）＋ formulas.yaml
+│   ├── cards/        Ankiカードの原稿
+│   ├── explanations/ 解説の原稿（_steps=計算手順 / _traps=頻出論点）
+│   └── anki-import.md  取り込み方の説明（dist/ へコピーされる）
+└── verify/           再解答の記録                            ← 手入力
+
+site/                 生成HTML（読む・解く）。index.html が試験の一覧
+dist/                 生成デッキ（潰す）。TSV と .apkg
+reports/              検証レポート
+.cache/               中間物。コミットしない
 ```
-doc/
-├── pdf/pipes/     一次資料 15 PDF + SOURCES.md（取得元・訂正告知）
-├── data/
-│   ├── answers/   正答肢（応用能力は配列）＋出題構成
-│   ├── structure/ 必須／選択の区分
-│   ├── exams/     ★正典: 365問（設問文・選択肢・正答・分野・図の有無）
-│   └── manual/    テキスト層が無く目視転記した箇所
-├── md/ html/      生成物（手順2・5）
-└── anki/          生成物（手順3）
-```
 
-## 出題構成（実際のPDFから抽出して確認）
+`site/` `dist/` `reports/` は生成物だがコミットする（ブラウザで即開けるように）。
+**人間の編集だけを見たいときは `git diff -- exams/*/content` を見ればよい。**
 
-問題A は R3〜R7 で一定 — No.1–14 必須 / No.15–37 から12問選択 / No.38–44 必須。
-**問題B は R5 と R6 の間で構成が変わっている。ハードコードしてはいけない。**
+`exams/<slug>/canon/questions/{年度}.json` が以降の**唯一の正典**。
+理論書・カード・解説はこれだけを読む。
 
-| 年度 | 問題B 必須 | 選択 | 施工管理法（応用能力） |
-|---|---|---|---|
-| R3・R4・R5 | No.1–10 | No.11–22 から10問 | **No.23–29 = 7問** |
-| R6・R7 | No.1–9 | No.10–21 から10問 | **No.22–29 = 8問** |
+## 試験を追加する
 
-- 解答は毎年60問・1問1点。合格は 60%以上（36問以上）**かつ**応用能力が50%以上。
-- **応用能力は四肢択二**。正答は必ず配列で持つ。部分点は無い。
-- R7 問題B No.10 は公式訂正があり (3)(4) の両方が正解（`accepted` に反映済み）。
+1. `exams/<新slug>/exam.yaml` を書く（`kankoji-1kyu-1ji` を雛形にする）。
+   名称・年度・出題構成・分野・合格基準・PDFの取得先はすべてここに書く。
+2. `exams/<新slug>/content/` に原稿を置く。
+3. `uv run examkit build --extract --exam <新slug>`
 
-## PDF から本文を取り出すときの注意
+**コードに試験ごとの分岐を足さないこと。** 分岐が要るように見えたら、
+それは exam.yaml に足りない項目があるという意味なので、そちらを増やす。
 
-このPDFは素直に `page.get_text()` すると壊れる。`src/kankoji/` が以下を処理している。
+第二次検定のように出題形式が根本的に違うものは、同じ試験でも別の slug にする
+（`...-1ji` / `...-2ji`）。処理系を共有できないため。
 
-1. **ルビが本文に混ざる** — 「下図に示す」が `下 か 図 ず に示 しめ す` になる。
-   本文 9.9pt / ルビ 5.0pt をサイズで切り分ける。上付き文字（m³ の 3）も同じ小ささなので数字だけ残す。
-2. **ルビが行構造を壊す** — spans をベースラインの y でまとめ直して視覚上の行を復元する。
-3. **一部のサブセットフォントの ToUnicode が壊れている** — 数字が `@` `:` `<` `C` `F` などになる。
-   壊れ方は**ファイルごとに違う**ので固定表は使えない。
-   同じPDF内の正常フォントの字形を参照にした**ビットマップ照合**で復元する（`glyphfix.py`）。
-   例: `F`→`5`（5S活動）、`C`→`8`（高さ8m以上）、`@`→`5`。
-4. **選択肢マーカー ⑴⑵⑶⑷ も壊れフォント由来** — ファイルにより `9` だったり `=` だったり。
-   本文と同じ視覚行に載るため、行頭スパンのフォントを見て統計的に特定する。
-5. **参照字形が1つも採れない字がある** — `「` `」` はコーパス内のどのPDFでも壊れフォントにしか
-   入っていない。記号フォント `ZZ-PIStd-819` も JIS順の漢字に化ける（`姶`=×, `愛`=+, `挨`=−, `穐`=）。
-   これらはレンダリング画像と突き合わせて `HAND_MAP` に置いた。
-6. **R7 問題B の1ページ目だけテキスト層が無い**（ベクター図形として描画）。
-   `doc/data/manual/` に目視転記してある。R3 の正答肢PDFも同様にスキャン画像なので転記済み。
+## 出典と利用範囲
 
-字形復元をすり抜けた文字が残る問題には `text_quality: "suspect"` が付く（現在 365問中4問）。
-
-## 出典
-
-`doc/pdf/pipes/SOURCES.md` を参照。原本は一般財団法人 全国建設研修センター（JCTC）。
-JCTC の公表期間は各回1年のみのため、過去年度はミラーから取得している。
+各試験の `exams/<slug>/sources/SOURCES.md` を参照。
 生成物は個人の学習用で、試験問題そのものの再配布は行わない。

@@ -1,0 +1,115 @@
+# 試験の定義。エンジン (src/examkit) は試験固有の値を一切持たないので、
+# 「この試験だけの事実」はすべてこのファイルに書く。
+#
+# 別の資格試験を足すときは exams/<slug>/ を作ってこのファイルを書けばよい。
+# コードを分岐させないこと。
+
+slug: kankoji-1kyu-1ji
+name: 1級管工事施工管理技士
+stage: 第一次検定
+subtitle: 令和3〜7年度 第一次検定の過去問を一次資料として作成した学習教材。
+
+years: [R3, R4, R5, R6, R7]
+year_labels:
+  R3: 令和3年度
+  R4: 令和4年度
+  R5: 令和5年度
+  R6: 令和6年度
+  R7: 令和7年度
+years_label: 令和3〜7年度
+
+# --------------------------------------------------------------------------- 合否
+# 全体の 60% 以上、かつ「応用能力」区分だけで 50% 以上。この区分は四肢択二で
+# 部分点が無く、独立した足切りがあるため Anki も別デッキにしてある。
+scoring:
+  answers_total: 60          # 解答数は毎年 60 問・1問1点
+  pass_ratio: 0.6
+  gates:
+    - name: 応用能力
+      ratio: 0.5
+      note: R6以降は8問中4問以上。2つとも当てて初めて1点で部分点は無い。
+
+# --------------------------------------------------------------------------- 出題構成
+# 年度ごとの必須／選択の区切りは正答肢PDFから抽出して canon/structure/ に持つ。
+# ここに書くのは «年度によらない» 総数だけ。
+sections:
+  A: {label: 問題A, count: 44}
+  B: {label: 問題B, count: 29}
+
+# --------------------------------------------------------------------------- 分野
+# name  = 正典・カード・解説で使う分野名（この文字列が唯一の識別子）
+# page  = content/theory/ の原稿ファイル名（= 生成される HTML 名）
+fields:
+  - {name: 原論,       page: 01-genron}
+  - {name: 電気工学,   page: 02-denki}
+  - {name: 建築学,     page: 03-kenchiku}
+  - {name: 空調設備,   page: 04-kucho}
+  - {name: 衛生設備,   page: 05-eisei}
+  - {name: 機器・材料, page: 06-kizai}
+  - {name: 設計図書,   page: 07-sekkeizusho}
+  - {name: 施工管理法, page: 08-sekokanri}
+  - {name: 法規,       page: 09-hoki}
+
+# 問題番号から分野を決める規則。
+# 問題A は R3〜R7 で番号が動かないので範囲で決め打てる。
+# 問題B は R5 と R6 の間で番号がずれるため、番号ではなく
+# structure のブロック «順序» で決める（ハードコードしてはいけない）。
+field_rules:
+  A:
+    by_range:
+      - {range: [1, 10],  field: 原論}
+      - {range: [11, 12], field: 電気工学}
+      - {range: [13, 14], field: 建築学}
+      - {range: [15, 25], field: 空調設備}
+      - {range: [26, 37], field: 衛生設備}
+      - {range: [38, 42], field: 機器・材料}
+      - {range: [43, 44], field: 設計図書}
+  B:
+    by_block: [施工管理法, 法規, 施工管理法]
+
+# --------------------------------------------------------------------------- Anki
+anki:
+  deck_root: 1級管工事施工管理技士
+  file_prefix: kankoji            # dist/<slug>/kankoji_*.tsv
+  notetype_prefix: 管工事          # 「管工事公式」「管工事理論」…
+  guid_namespace: kankoji         # 変えるとカードの同一性が切れる。絶対に変えない。
+  # 一度だけ生成してハードコードした ID。変えると Anki 側で別ノートタイプ扱いになり
+  # 学習履歴が切れるので絶対に再生成しない。
+  model_ids:
+    formula: 1739284510
+    theory: 1739284511
+    mcq: 1739284512
+    mcq2: 1739284513
+  decks:
+    formula: {label: 公式,     sub: field}
+    theory:  {label: 理論,     sub: field}
+    mcq:     {label: 択一,     sub: field}
+    mcq2:    {label: 応用能力, sub: field}
+
+# --------------------------------------------------------------------------- 一次資料
+sources:
+  base: https://dobokujira.com/wp-content/uploads
+  filename: "{year}_1kan_01_{kind}.pdf"
+  kinds: {A: mondaiA, B: mondaiB, answers: kaitou}
+  # 正答肢だけ別月に置かれている年度がある。決め打ち不可（実測で確認済み）。
+  paths:
+    R3: {mondaiA: 2024/08, mondaiB: 2024/08, kaitou: 2024/09}
+    R4: {mondaiA: 2024/08, mondaiB: 2024/08, kaitou: 2024/09}
+    R5: {mondaiA: 2024/08, mondaiB: 2024/08, kaitou: 2024/08}
+    R6: {mondaiA: 2024/09, mondaiB: 2024/09, kaitou: 2024/09}
+    R7: {mondaiA: 2025/12, mondaiB: 2025/12, kaitou: 2025/12}
+  # 正答肢PDFがテキスト層を持たない年度。manual/answers.yaml から読む。
+  scanned_answer_years: [R3]
+  provenance: |
+    1級管工事施工管理技術検定 **第一次検定** 令和3〜7年度の試験問題および正答肢。
+
+    - 取得元: [どぼくじら.com 1級管工事 過去問](https://dobokujira.com/1kan-pastproblems/)
+    - 原本: 一般財団法人 全国建設研修センター (JCTC) <https://www.jctc.jp/mondai/>
+      JCTC の公表期間は各回とも **1年間** のため、過去年度は上記ミラーが事実上の唯一の入手経路。
+      R7 については両者の Content-Length が一致することを確認済み (原本のミラー)。
+    - robots.txt: `/wp-admin/` のみ Disallow。`/wp-content/uploads/` の取得は許可。
+    - 用途: 個人の学習用。試験問題そのものの再配布は行わない。
+  notes: |
+    - R7 正答肢PDFには訂正告知が同梱されている: **問題B【No.10】は (3) を正答として発表したが、
+      (4) も正答であり、(3)(4) のいずれも正解として採点**。解答データではこの問を複数正答として扱う。
+    - R3 の正答肢PDFはテキスト層を持たないスキャン画像 (2480x3508 JPEG)。R4以降はテキスト抽出可。

@@ -1,0 +1,155 @@
+"""Ankiカードを生成する（TSV と .apkg の両方）。
+
+カードは4種類。
+  公式カード      content/theory/formulas.yaml から自動生成（記号・単位・適用条件つき）
+  理論カード      content/cards/theory_cards.yaml（手書き）
+  択一カード      content/cards/mcq_cards.yaml（手書き・四肢択一）
+  応用能力カード  content/cards/mcq2_cards.yaml（手書き・四肢択二）
+
+出力は `dist/<slug>/`。デッキ名・ノートタイプID・ファイル名は exam.yaml が持つ。
+
+ノートタイプごとにファイルを分けている。1ファイルに複数のノートタイプを混ぜると
+`#notetype column` の経路に入り、インポート画面のドロップダウンに
+上書きされる既知の不具合を踏むため。
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import yaml
+
+from ..anki import build_apkg, tag, write_tsv
+
+
+def load_yaml(path: Path) -> dict:
+    return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+# --------------------------------------------------------------------------- 収集
+
+def formula_cards(exam) -> list[dict]:
+    """公式集から「名称→式」と「式の使いどころ」の2枚ずつを作る。"""
+    data = load_yaml(exam.formulas)
+    out: list[dict] = []
+
+    for f in data["formulas"]:
+        vars_txt = "　".join(
+            f"${v['sym']}$：{v['desc']}〔{v.get('unit', '-')}〕" for v in (f.get("vars") or []))
+        back = f"$${f['latex']}$$"
+        if vars_txt:
+            back += "\n" + vars_txt
+        out.append({
+            "id": f["id"], "deck": exam.deck("formula", f["field"]),
+            "front": f"【{f['topic']}】{f['name']}　の式は？",
+            "back": back,
+            "extra": f.get("conditions", ""),
+            "tags": [tag("分野", f["field"]), tag("形式", "公式"), tag("公式", f["id"])],
+        })
+        if f.get("note"):
+            out.append({
+                "id": f["id"] + "-P", "deck": exam.deck("formula", f["field"]),
+                "front": f"【{f['topic']}】{f['name']}　を使うときの要点・引っかけは？",
+                "back": f["note"],
+                "extra": f"$${f['latex']}$$",
+                "tags": [tag("分野", f["field"]), tag("形式", "公式"),
+                         tag("公式", f["id"]), tag("要点")],
+            })
+
+    for c in data["constants"]:
+        sym = f"（$={c['symbol']}$）" if c["symbol"] != "-" else ""
+        out.append({
+            "id": "K-" + c["name"], "deck": exam.deck("formula", "定数"),
+            "front": f"{c['name']}{sym} の値は？",
+            "back": f"**{c['value']} {c['unit']}**",
+            "extra": c.get("note", ""),
+            "tags": [tag("形式", "定数")],
+        })
+    return out
+
+
+def theory_cards(exam) -> list[dict]:
+    data = load_yaml(exam.cards_dir / "theory_cards.yaml")
+    return [{
+        "id": c["id"], "deck": exam.deck("theory", c["field"]),
+        "front": c["front"], "back": c["back"], "extra": c.get("note", ""),
+        "tags": [tag("分野", c["field"]), tag("形式", "理論"),
+                 tag("重要度", c.get("importance", "B"))]
+                + [tag("論点", t) for t in (c.get("topics") or [])],
+    } for c in data.get("cards", [])]
+
+
+def mcq_cards(exam) -> list[dict]:
+    data = load_yaml(exam.cards_dir / "mcq_cards.yaml")
+    out = []
+    for c in data.get("cards", []):
+        ans = c["answer"] if isinstance(c["answer"], list) else [c["answer"]]
+        body = c["question"] + "\n" + "\n".join(
+            f"({i + 1}) {t}" for i, t in enumerate(c["choices"]))
+        out.append({
+            "id": c["id"], "deck": exam.deck("mcq", c["field"]),
+            "front": body,
+            "back": "**正答 " + "・".join(f"({a})" for a in ans) + "**",
+            "extra": c.get("explanation", ""),
+            "tags": [tag("分野", c["field"]), tag("形式", "択一"),
+                     tag("重要度", c.get("importance", "B"))],
+        })
+    return out
+
+
+def mcq2_cards(exam) -> list[dict]:
+    """四肢択二のカード。
+
+    この区分には «全体とは別の足切り» があり、しかも1問1点・部分点なしなので、
+    独立した練習トラックとして別デッキにする（exam.yaml の scoring.gates）。
+    """
+    data = load_yaml(exam.cards_dir / "mcq2_cards.yaml")
+    out = []
+    for c in data.get("cards", []):
+        ans = sorted(c["answer"])
+        body = (c["question"] + "\n（適当でないものは二つある。二つとも答えよ）\n"
+                + "\n".join(f"({i + 1}) {t}" for i, t in enumerate(c["choices"])))
+        out.append({
+            "id": c["id"], "deck": exam.deck("mcq2", c["field"]),
+            "front": body,
+            "back": "**正答 " + "・".join(f"({a})" for a in ans) + "**",
+            "extra": c.get("explanation", ""),
+            "tags": [tag("分野", c["field"]), tag("形式", "応用能力"), tag("四肢択二"),
+                     tag("重要度", c.get("importance", "A"))],
+        })
+    return out
+
+
+LABELS = {"formula": "公式カード", "theory": "理論カード",
+          "mcq": "択一カード", "mcq2": "応用能力カード（四肢択二）"}
+
+
+def main(exam) -> int:
+    exam.dist_dir.mkdir(parents=True, exist_ok=True)
+    groups = {"formula": formula_cards(exam), "theory": theory_cards(exam),
+              "mcq": mcq_cards(exam), "mcq2": mcq2_cards(exam)}
+
+    names = {"formula": "formula", "theory": "theory", "mcq": "mcq", "mcq2": "ouyou"}
+    for kind, cards in groups.items():
+        write_tsv(exam.dist_dir / exam.tsv_name(names[kind]), exam.notetype(kind), cards)
+
+    apkg = build_apkg(exam, groups, exam.dist_dir / f"{exam.anki['deck_root']}.apkg")
+    total = sum(len(v) for v in groups.values())
+
+    counts = ["# カード枚数", "", "| 種別 | 枚数 |", "| --- | ---: |"]
+    counts += [f"| {LABELS[k]} | {len(groups[k])} |" for k in groups]
+    counts += [f"| **合計** | **{total}** |", ""]
+    (exam.dist_dir / "COUNTS.md").write_text("\n".join(counts), encoding="utf-8")
+
+    # 取り込み方の説明は試験ごとの原稿。エンジンは中身を知らない。
+    doc = exam.content_dir / "anki-import.md"
+    if doc.exists():
+        shutil.copyfile(doc, exam.dist_dir / "IMPORT.md")
+
+    for k in groups:
+        print(f"  {LABELS[k]} {len(groups[k]):4d} 枚")
+    print(f"  合計 {total} 枚 -> {exam.rel(exam.dist_dir)}")
+    if apkg:
+        print(f"  .apkg {apkg.stat().st_size // 1024} KB")
+    return 0
