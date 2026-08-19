@@ -1,0 +1,185 @@
+# 試験の定義。エンジン (src/examkit) は試験固有の値を一切持たないので、
+# 「この試験だけの事実」はすべてこのファイルに書く。
+#
+# この試験は 1級管工事（四肢択一）と «出題形式そのものが違う»。
+#   - 解答は選択肢番号 1..4 ではなく «記号（ア〜）と数値» の穴埋め
+#   - 採点単位は問題ではなく «空欄（小問）» で、空欄ごとに配点が公表される
+#   - 問題PDFにテキスト層が無い（全ページがスキャン画像）
+# エンジンはこれを `format:` の値で選ぶ。slug では分岐しない。
+
+slug: energy-kanrishi-netsu
+name: エネルギー管理士
+stage: 熱分野
+subtitle: 令和5〜8年度 熱分野（課目I〜IV）の過去問を一次資料として作成した学習教材。
+
+years: [R05, R06, R07, R08]
+year_labels:
+  R05: 令和5年度（第45回）
+  R06: 令和6年度（第46回）
+  R07: 令和7年度（第47回）
+  R08: 令和8年度（第48回）
+years_label: 令和5〜8年度
+
+# --------------------------------------------------------------------------- 形式
+# エンジンが «どの処理を選ぶか» を決める宣言。試験名ではなく形式で選ばせる。
+format:
+  # 標準解答が「番号・解答・配点・備考」の表で公表される形式
+  answers: table
+  # 問題PDFはテキスト層を持たない。設問文は抽出できないのでページ画像で扱う
+  questions: image
+  # 採点単位。question=1問1点 / blank=空欄ごとに配点
+  unit: blank
+  # 問題の呼び方。この試験は「問題15」、1級管工事は「No.15」
+  question_word: 問題
+  # 標準解答表の読み方。座標で列を突き合わせるので、列見出しの語だけ与える
+  answer_table:
+    block: '問題\s*(\d+)\s*(?:[(]\s*(必須|選択)\s*[)])?$'
+    columns: [番号, 解答, 配点, 備考]
+    total: 配点計
+  # 解答として認める書き方。どれにも当てはまらない解答は検証で ERROR にする
+  answer_kinds:
+    - {name: 記号,   pattern: '^[ア-ン]$'}
+    - {name: 複数記号, pattern: '^[ア-ン](、[ア-ン])+$'}
+    - {name: 数値,   pattern: '^[-+]?[0-9][0-9.,×^eE+-]*$'}
+
+# --------------------------------------------------------------------------- 合否
+# ECCJ の公表どおり「各課目とも配点の60%」。総合点での判定ではない。
+# 課目合格は翌年度から2年間（計3回）持ち越せるので、課目単位で潰すのが正しい戦略。
+scoring:
+  pass_ratio: 0.6
+  per_section: true
+  note: |
+    合格基準は各課目とも配点の60%。課目ごとの合否判定で、総合点では判定しない。
+    合格した課目は翌年度・翌々年度の受験で免除される（課目合格制）。
+
+# --------------------------------------------------------------------------- 出題構成
+# 1課目 = 1冊子 = 1PDF。count は «問題» の数（空欄の数ではない）。
+# points は公表された配点計の合計（課目ごとに満点が違う。決め打ち禁止）。
+sections:
+  I:
+    label: 課目I
+    title: エネルギー総合管理及び法規
+    count: 3
+    points: 200
+    minutes: 80
+    answers_kind: I_ans
+  II:
+    label: 課目II
+    title: 熱と流体の流れの基礎
+    count: 4
+    points: 200
+    minutes: 110
+    answers_kind: II_ans
+  III:
+    label: 課目III
+    title: 燃料と燃焼
+    count: 3
+    points: 110
+    minutes: 80
+    answers_kind: III_ans
+  IV:
+    label: 課目IV
+    title: 熱利用設備及びその管理
+    count: 8
+    points: 280
+    minutes: 110
+    answers_kind: IV_ans
+    # 問題15〜18 は4問中2問を選択して解答する。満点は 必須200 + 選択40×2。
+    choose: {range: [15, 18], count: 2}
+
+# --------------------------------------------------------------------------- 分野
+# 問題冊子の表紙に載っている «公式の出題分野» をそのまま使う。
+# name は正典・カード・解説で使う唯一の識別子、page は content/theory/ の原稿名。
+fields:
+  - {name: 法規,                 page: 01-hoki}
+  - {name: エネルギー情勢・政策, page: 02-jousei}
+  - {name: エネルギー管理技術の基礎, page: 03-kanri}
+  - {name: 熱力学の基礎,         page: 04-netsurikigaku}
+  - {name: 流体工学の基礎,       page: 05-ryutai}
+  - {name: 伝熱工学の基礎,       page: 06-dennetsu}
+  - {name: 燃料及び燃焼管理,     page: 07-nenryo}
+  - {name: 燃焼計算,             page: 08-nenshokeisan}
+  - {name: 計測及び制御,         page: 09-keisoku}
+  - {name: ボイラ・蒸気設備,     page: 10-boiler}
+  - {name: 熱交換器・熱回収装置, page: 11-netsukokan}
+  - {name: 冷凍・空気調和設備,   page: 12-reito}
+  - {name: 工業炉・熱設備材料,   page: 13-kogyoro}
+  - {name: 蒸留・蒸発・乾燥装置, page: 14-joryu}
+
+# 問題番号から分野を決める規則。R05〜R08 で番号と分野の対応は動いていない
+# （問題冊子の表紙の目次で4年分すべて確認済み）。
+field_rules:
+  I:
+    by_range:
+      - {range: [1, 1],   field: 法規}
+      - {range: [2, 2],   field: エネルギー情勢・政策}
+      - {range: [3, 3],   field: エネルギー管理技術の基礎}
+  II:
+    by_range:
+      - {range: [4, 5],   field: 熱力学の基礎}
+      - {range: [6, 6],   field: 流体工学の基礎}
+      - {range: [7, 7],   field: 伝熱工学の基礎}
+  III:
+    by_range:
+      - {range: [8, 9],   field: 燃料及び燃焼管理}
+      - {range: [10, 10], field: 燃焼計算}
+  IV:
+    by_range:
+      - {range: [11, 12], field: 計測及び制御}
+      - {range: [13, 14], field: ボイラ・蒸気設備}
+      - {range: [15, 15], field: 熱交換器・熱回収装置}
+      - {range: [16, 16], field: 冷凍・空気調和設備}
+      - {range: [17, 17], field: 工業炉・熱設備材料}
+      - {range: [18, 18], field: 蒸留・蒸発・乾燥装置}
+
+# --------------------------------------------------------------------------- Anki
+anki:
+  deck_root: エネルギー管理士熱分野
+  file_prefix: enekan
+  notetype_prefix: エネ管熱
+  guid_namespace: enekan-netsu    # 変えるとカードの同一性が切れる。絶対に変えない。
+  model_ids:
+    formula: 1739284520
+    theory: 1739284521
+  # 設問文がPDFから取れない試験なので、択一カードは作らない。
+  # 作れるのは «原稿から起こす» 公式カードと理論カードだけ。
+  decks:
+    formula: {label: 公式, sub: field, source: formulas}
+    theory:  {label: 理論, sub: field, source: theory_cards.yaml}
+
+# --------------------------------------------------------------------------- 一次資料
+sources:
+  base: https://www.eccj.or.jp/mgr1/test_past/pdf
+  filename: "{year}_{kind}.pdf"
+  # PDFのファイル名と置き場所は小文字の年度表記。表示・IDは R05 を使う。
+  year_token: {R05: r05, R06: r06, R07: r07, R08: r08}
+  kinds:
+    I: "1"
+    II: "2"
+    III: "3"
+    IV: "4"
+    I_ans: k_1
+    II_ans: k_2
+    III_ans: k_3
+    IV_ans: k_4
+  # 年度ごとに1ディレクトリ。種別による差は無い。
+  paths: {R05: r05, R06: r06, R07: r07, R08: r08}
+  provenance: |
+    エネルギー管理士試験（熱分野）令和5〜8年度の試験問題および標準解答。
+
+    - 取得元: 一般財団法人 省エネルギーセンター (ECCJ)
+      [過去の試験問題](https://www.eccj.or.jp/mgr1/test_past/index.html) ／
+      [標準解答](https://www.eccj.or.jp/mgr1/test/answer.html)
+    - ECCJ は指定試験機関（経済産業省令第129号）であり、これが一次資料そのもの。
+    - 用途: 個人の学習用。試験問題そのものの再配布は行わない。
+  notes: |
+    - **問題PDFは全年度・全課目がスキャン画像でテキスト層を持たない。**
+      設問文の機械抽出は不可能なので、正典は「正答・配点・出典ページ」を持ち、
+      設問はページ画像で参照する（`format.questions: image`）。
+    - **標準解答PDFにテキスト層があるのは令和5年度以降。**
+      平成28〜令和4年度はスキャン画像で、目視転記しない限り取り込めない。
+      受け皿として `manual/answers.yaml` を用意してある（現在は空）。
+    - 問題冊子の «表紙の目次» が問題番号・出題分野・掲載ページの一次情報。
+      ページ範囲は年度ごとに違うため `manual/pages.yaml` に目視転記している。
+    - 課目ごとに満点が違う（課目I 200点 / II 200点 / III 110点 / IV 280点）。
+      ECCJ の合格基準の表記も「各課目とも配点の60%」で、固定点ではない。

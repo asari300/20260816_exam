@@ -114,6 +114,12 @@ class Validator:
         return len(body)
 
     # ----------------------------------------------------------------- 原稿
+    def load(self, path: Path) -> dict:
+        """原稿を読む。無い原稿は «その試験では作らないもの» として空扱いにする。"""
+        if not path.exists():
+            return {}
+        return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
     def check_sources(self) -> None:
         exam = self.exam
         formulas = yaml.safe_load(exam.formulas.read_text(encoding="utf-8"))["formulas"]
@@ -128,7 +134,7 @@ class Validator:
 
         fronts: dict[str, str] = {}
 
-        mcq = yaml.safe_load((exam.cards_dir / "mcq_cards.yaml").read_text(encoding="utf-8")) or {}
+        mcq = self.load(exam.cards_dir / "mcq_cards.yaml")
         for c in mcq.get("cards") or []:
             cid = c["id"]
             ch = c.get("choices") or []
@@ -148,7 +154,7 @@ class Validator:
             fronts[key] = cid
 
         # 四肢択二は正答がちょうど2つ・相異なることが必須
-        m2 = yaml.safe_load((exam.cards_dir / "mcq2_cards.yaml").read_text(encoding="utf-8")) or {}
+        m2 = self.load(exam.cards_dir / "mcq2_cards.yaml")
         for c in m2.get("cards") or []:
             cid = c["id"]
             ch = c.get("choices") or []
@@ -165,8 +171,7 @@ class Validator:
                 self.add("V112", "ERROR", cid, f"設問文が {fronts[key]} と重複")
             fronts[key] = cid
 
-        th = yaml.safe_load(
-            (exam.cards_dir / "theory_cards.yaml").read_text(encoding="utf-8")) or {}
+        th = self.load(exam.cards_dir / "theory_cards.yaml")
         tfronts: dict[str, str] = {}
         for c in th.get("cards") or []:
             cid = c["id"]
@@ -186,6 +191,7 @@ class Validator:
 
     # ----------------------------------------------------------------- 正典
     def check_exams(self) -> None:
+        """正典の検査。出題形式によって «正しさの意味» が違うので分けて見る。"""
         exam = self.exam
         total = 0
         for p in sorted(exam.questions_dir.glob("*.json")):
@@ -199,25 +205,67 @@ class Validator:
                     self.add("V002", "ERROR", f"{data['year']}-{sec}",
                              f"問題数 {got}（期待 {want}）")
             for q in qs:
-                if len(q["choices"]) != 4:
-                    self.add("V004", "ERROR", q["id"], f"選択肢 {len(q['choices'])} 個")
-                acc = q.get("accepted") or q["answers"]
-                if not acc or not all(1 <= a <= 4 for a in acc):
-                    self.add("V005", "ERROR", q["id"], f"正答が範囲外: {acc}")
-                if len(q["answers"]) != q["n_required"]:
-                    self.add("V006", "ERROR", q["id"],
-                             f"正答数 {len(q['answers'])} != 必要数 {q['n_required']}")
-                if q["n_required"] == 2 and len(set(q["answers"])) != 2:
-                    self.add("V007", "ERROR", q["id"], "正答が2つの相異なる値でない")
                 if not q.get("images"):
                     self.add("V114", "WARN", q["id"], "問題画像がない")
-            s = sum(b["answer_count"] for sec in exam.sections for b in data["structure"][sec])
-            if s != exam.answers_total:
-                self.add("V004", "ERROR", data["year"],
-                         f"解答数の合計が {s}（期待 {exam.answers_total}）")
+            if exam.unit == "blank":
+                self.check_blanks(data, qs)
+            else:
+                self.check_choices(data, qs)
         if total != exam.questions_total:
             self.add("V002", "ERROR", "questions",
                      f"総問題数 {total}（期待 {exam.questions_total}）")
+
+    def check_choices(self, data: dict, qs: list[dict]) -> None:
+        exam = self.exam
+        for q in qs:
+            if len(q["choices"]) != 4:
+                self.add("V004", "ERROR", q["id"], f"選択肢 {len(q['choices'])} 個")
+            acc = q.get("accepted") or q["answers"]
+            if not acc or not all(1 <= a <= 4 for a in acc):
+                self.add("V005", "ERROR", q["id"], f"正答が範囲外: {acc}")
+            if len(q["answers"]) != q["n_required"]:
+                self.add("V006", "ERROR", q["id"],
+                         f"正答数 {len(q['answers'])} != 必要数 {q['n_required']}")
+            if q["n_required"] == 2 and len(set(q["answers"])) != 2:
+                self.add("V007", "ERROR", q["id"], "正答が2つの相異なる値でない")
+        s = sum(b["answer_count"] for sec in exam.sections for b in data["structure"][sec])
+        if s != exam.answers_total:
+            self.add("V004", "ERROR", data["year"],
+                     f"解答数の合計が {s}（期待 {exam.answers_total}）")
+
+    def check_blanks(self, data: dict, qs: list[dict]) -> None:
+        """空欄ごとに配点がある試験。正しさは «公表された配点計との一致» で見る。"""
+        exam = self.exam
+        kinds = [re.compile(k["pattern"]) for k in exam.answer_kinds]
+        for q in qs:
+            blanks = q.get("blanks") or []
+            if not blanks:
+                self.add("V004", "ERROR", q["id"], "空欄が1つも無い")
+                continue
+            if len(blanks) != q["n_blanks"]:
+                self.add("V004", "ERROR", q["id"],
+                         f"空欄数 {len(blanks)} != n_blanks {q['n_blanks']}")
+            got = sum(b["points"] or 0 for b in blanks)
+            if got != q["points"]:
+                self.add("V005", "ERROR", q["id"],
+                         f"配点の合計 {got} != 公表の配点 {q['points']}",
+                         "標準解答表の読み取りが崩れている")
+            for b in blanks:
+                if not b.get("answer"):
+                    self.add("V005", "ERROR", q["id"], f"空欄{b['no']} の正答が空")
+                elif kinds and not any(rx.match(b["answer"]) for rx in kinds):
+                    self.add("V005", "ERROR", q["id"],
+                             f"空欄{b['no']} の正答の書き方が想定外: {b['answer']!r}")
+            if not q.get("pages"):
+                self.add("V114", "ERROR", q["id"], "掲載ページが空",
+                         "manual/pages.yaml に転記すること")
+        for sec in exam.sections:
+            want = exam.section_points(sec)
+            blocks = data["structure"][sec]
+            got = sum(b["points"] for b in blocks if b["points"] is not None)
+            if want and got != want:
+                self.add("V004", "ERROR", f"{data['year']}-{sec}",
+                         f"課目の満点が {got}（期待 {want}）")
 
     def check_explanations(self) -> None:
         exam = self.exam
@@ -230,19 +278,32 @@ class Validator:
                 if qid not in qs:
                     self.add("V001", "ERROR", qid, "正典に存在しない問題の解説がある")
                     continue
-                ch = v.get("choices") or {}
-                if len(ch) != 4:
-                    self.add("V004", "ERROR", qid, f"解説の選択肢が {len(ch)} 件")
-                acc = set(qs[qid].get("accepted") or qs[qid]["answers"])
-                marked = {int(k) for k, t in ch.items() if str(t).startswith("正答")}
-                if marked != acc:
-                    self.add("V008", "ERROR", qid,
-                             f"解説の「正答」印 {sorted(marked)} が正答肢 {sorted(acc)} と食い違う",
-                             f"{exam.rel(exam.expl_dir)}/ の choices を修正する")
+                if exam.unit == "blank":
+                    self.check_expl_blanks(qid, qs[qid], v)
+                else:
+                    self.check_expl_choices(qid, qs[qid], v)
         missing = set(qs) - seen
         if missing:
             self.add("V001", "WARN", "explanations", f"解説のない問題 {len(missing)} 件")
 
+    def check_expl_choices(self, qid: str, q: dict, v: dict) -> None:
+        ch = v.get("choices") or {}
+        if len(ch) != 4:
+            self.add("V004", "ERROR", qid, f"解説の選択肢が {len(ch)} 件")
+        acc = set(q.get("accepted") or q["answers"])
+        marked = {int(k) for k, t in ch.items() if str(t).startswith("正答")}
+        if marked != acc:
+            self.add("V008", "ERROR", qid,
+                     f"解説の「正答」印 {sorted(marked)} が正答肢 {sorted(acc)} と食い違う",
+                     f"{self.exam.rel(self.exam.expl_dir)}/ の choices を修正する")
+
+    def check_expl_blanks(self, qid: str, q: dict, v: dict) -> None:
+        """空欄ごとの解説は «正典に無い空欄» を指していないことを見る。"""
+        have = {str(b["no"]) for b in q.get("blanks") or []}
+        for k in (v.get("blanks") or {}):
+            if str(k) not in have:
+                self.add("V008", "ERROR", qid,
+                         f"正典に無い空欄 {k} の解説がある（空欄は {sorted(have)}）")
 
 def main(exam) -> int:
     v = Validator(exam)

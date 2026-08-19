@@ -1,5 +1,13 @@
 """正答肢PDFから 正答 と 出題構成 を抽出して canon/answers/, canon/structure/ に書く。
 
+正答の公表のされ方は試験によって違うので、exam.yaml の `format.answers` で選ぶ。
+**試験名では分岐しない。** 同じ形式の試験が増えたらそのまま使い回せる。
+
+    choices  選択肢番号 (1..4) の一覧が表で公表される  … 下の「選択肢番号の形式」
+    table    空欄ごとに 番号・解答・配点 の表で公表される … 下の「解答表の形式」
+
+以下は choices の形式についての注意。
+
 正答肢PDFは「表」なので、フラットなテキスト抽出をすると
   問題番号行 (1 2 3 ... 22) と 解答行 (2 3 4 ... 3) が区切りなく連結され、
 桁の切り出しが一意に定まらない。そのため **x座標で列を突き合わせる**。
@@ -26,6 +34,8 @@ from pathlib import Path
 
 import pymupdf
 import yaml
+
+from ..pdf import anstable
 
 ROW_TOL = 4.0   # 同一行とみなす y 差
 COL_TOL = 6.0   # 同一列とみなす x 差
@@ -210,7 +220,7 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_year(exam, year: str, manual: dict, corrections: dict) -> dict:
+def build_year_choices(exam, year: str, manual: dict, corrections: dict) -> dict:
     pdf = exam.pdf_path(year, "answers")
     gate = exam.cfg["scoring"]["gates"][0]["name"] if exam.cfg["scoring"].get("gates") else ""
 
@@ -255,7 +265,7 @@ def build_year(exam, year: str, manual: dict, corrections: dict) -> dict:
     }
 
 
-def validate(exam, rec: dict) -> list[str]:
+def validate_choices(exam, rec: dict) -> list[str]:
     """壊れていたら理由を返す。空リストなら OK。"""
     errs: list[str] = []
     year = rec["year"]
@@ -287,6 +297,129 @@ def validate(exam, rec: dict) -> list[str]:
     return errs
 
 
+# --------------------------------------------------------------------------- 解答表の形式
+# 空欄（小問）ごとに 番号・解答・配点 が公表される試験。表の読み方は pdf/anstable.py。
+# 読み取りの正しさは «配点の合計が公表の配点計と一致するか» で検算できる。
+
+def structure_table(exam, sec: str, blocks: list[dict]) -> list[dict]:
+    """必須／選択の区分を、標準解答表の見出し（必須・選択）から組み立てる。
+
+    満点は «実際に解答する問題» のぶんだけ効く。
+      必須 … その区分の配点をそのまま足す（問題ごとに配点が違う課目がある）
+      選択 … n問中k問を選ぶので「1問あたりの配点 × k」。
+             選択問題どうしで配点が違うと満点が確定しないので、その場合は
+             points を None にして検証で落とす。
+    """
+    out: list[dict] = []
+    for b in blocks:
+        mode = b["mode"] or "必須"
+        if out and out[-1]["mode"] == mode and out[-1]["range"][1] == b["no"] - 1:
+            blk = out[-1]
+            blk["range"][1] = b["no"]
+            blk["total"] += 1
+            blk["sum_points"] += b["total"]
+            blk["question_points"].append(b["total"])
+        else:
+            out.append({"range": [b["no"], b["no"]], "total": 1, "mode": mode,
+                        "sum_points": b["total"], "question_points": [b["total"]],
+                        "applied": False})
+
+    choose = exam.section_choose(sec)
+    for blk in out:
+        picks = blk["total"]
+        if choose and blk["range"] == list(choose["range"]):
+            picks = int(choose["count"])
+        blk["answer_count"] = picks
+        if picks == blk["total"]:
+            blk["points"] = blk["sum_points"]
+        else:
+            uniq = set(blk["question_points"])
+            blk["points"] = uniq.pop() * picks if len(uniq) == 1 else None
+        del blk["sum_points"]
+    return out
+
+
+def build_year_table(exam, year: str) -> dict:
+    cfg = exam.format["answer_table"]
+    sections: dict[str, dict] = {}
+    structure: dict[str, list[dict]] = {}
+    source: dict[str, dict] = {}
+
+    for sec in exam.sections:
+        pdf = exam.pdf_path(year, exam.answers_kind(sec))
+        blocks = anstable.read(pdf, cfg)
+        source[sec] = {"pdf": pdf.name, "sha256": sha256(pdf)}
+        structure[sec] = structure_table(exam, sec, blocks)
+        sections[sec] = {
+            str(b["no"]): {"mode": b["mode"] or "必須", "points": b["total"],
+                           "blanks": b["blanks"]}
+            for b in blocks
+        }
+
+    return {
+        "year": year,
+        "source": {"kind": "pdf-text", **{k: v for k, v in source.items()}},
+        "verification": {"method": "coordinate-aligned-table",
+                         "cross_check": "配点の合計と公表の配点計の一致",
+                         "human_confirmed": False},
+        "structure": structure,
+        "sections": sections,
+    }
+
+
+def validate_table(exam, rec: dict) -> list[str]:
+    errs: list[str] = []
+    year = rec["year"]
+    kinds = [(k["name"], re.compile(k["pattern"])) for k in exam.answer_kinds]
+
+    for sec in exam.sections:
+        data = rec["sections"][sec]
+        label = exam.section_label(sec)
+        want = exam.section_count(sec)
+        if len(data) != want:
+            errs.append(f"{year} {label} の問題数が {len(data)} (期待 {want})")
+        nums = sorted(int(k) for k in data)
+        if nums and nums != list(range(nums[0], nums[0] + len(nums))):
+            errs.append(f"{year} {label} の問題番号が連番でない: {nums}")
+
+        for q, v in sorted(data.items(), key=lambda kv: int(kv[0])):
+            blanks = v["blanks"]
+            if not blanks:
+                errs.append(f"{year} {label} 問題{q} の空欄が0件")
+                continue
+            # 配点の合計が公表の配点計と合うか（読み取りの検算）
+            total = sum(b["points"] or 0 for b in blanks)
+            if v["points"] is None:
+                errs.append(f"{year} {label} 問題{q} の配点計が読めていない")
+            elif total != v["points"]:
+                errs.append(f"{year} {label} 問題{q} 配点の合計 {total} "
+                            f"!= 配点計 {v['points']}")
+            # 空欄番号は 1 から通し（数値解答の記号 A.. は別立て）
+            seq = [b["no"] for b in blanks if b["no"].isdigit()]
+            if [int(x) for x in seq] != list(range(1, len(seq) + 1)):
+                errs.append(f"{year} {label} 問題{q} 空欄番号が連番でない: {seq}")
+            for b in blanks:
+                if b["points"] is None:
+                    errs.append(f"{year} {label} 問題{q} 空欄{b['no']} に配点が無い")
+                if not b["answer"]:
+                    errs.append(f"{year} {label} 問題{q} 空欄{b['no']} の解答が空")
+                elif kinds and not any(rx.match(b["answer"]) for _n, rx in kinds):
+                    errs.append(f"{year} {label} 問題{q} 空欄{b['no']} "
+                                f"解答の書き方が想定外: {b['answer']!r}")
+
+        blocks = rec["structure"][sec]
+        if any(blk["points"] is None for blk in blocks):
+            errs.append(f"{year} {label} 選択問題の配点が揃っておらず満点が決まらない")
+        else:
+            got = sum(blk["points"] for blk in blocks)
+            want_pts = exam.section_points(sec)
+            if want_pts and got != want_pts:
+                errs.append(f"{year} {label} の満点が {got} (期待 {want_pts})")
+    return errs
+
+
+# --------------------------------------------------------------------------- 実行
+
 def render_scanned(exam, year: str) -> None:
     """テキスト層が無い年度のページ画像を書き出す（目視転記用）。"""
     out = exam.cache_dir / "kaitou" / year
@@ -299,6 +432,20 @@ def render_scanned(exam, year: str) -> None:
     print(f"  {year}: {exam.rel(out)} にページ画像を書き出した (目視転記用)")
 
 
+def summarize(exam, rec: dict) -> str:
+    if exam.answers_mode == "table":
+        n = sum(len(v["blanks"]) for sec in exam.sections
+                for v in rec["sections"][sec].values())
+        counts = " ".join(f"{exam.section_label(s)}={len(rec['sections'][s])}問"
+                          for s in exam.sections)
+        return f"{counts} 空欄={n}"
+    counts = " ".join(f"{exam.section_label(s)}={len(rec['sections'][s])}問"
+                      for s in exam.sections)
+    applied = sum(1 for sec in exam.sections
+                  for v in rec["sections"][sec].values() if v["n_required"] > 1)
+    return f"{counts} 複数選択={applied}問"
+
+
 def main(exam, render: list[str] | None = None) -> int:
     exam.answers_dir.mkdir(parents=True, exist_ok=True)
     exam.structure_dir.mkdir(parents=True, exist_ok=True)
@@ -308,13 +455,15 @@ def main(exam, render: list[str] | None = None) -> int:
             render_scanned(exam, y)
         return 0
 
-    manual = load_manual(exam)
-    corrections = load_corrections(exam)
+    table = exam.answers_mode == "table"
+    manual = {} if table else load_manual(exam)
+    corrections = {} if table else load_corrections(exam)
     all_errs: list[str] = []
 
     for year in exam.years:
-        rec = build_year(exam, year, manual, corrections)
-        errs = validate(exam, rec)
+        rec = (build_year_table(exam, year) if table
+               else build_year_choices(exam, year, manual, corrections))
+        errs = validate_table(exam, rec) if table else validate_choices(exam, rec)
         all_errs += errs
 
         (exam.answers_dir / f"{year}.yaml").write_text(
@@ -322,11 +471,7 @@ def main(exam, render: list[str] | None = None) -> int:
         (exam.structure_dir / f"{year}.json").write_text(
             json.dumps(rec["structure"], ensure_ascii=False, indent=2), encoding="utf-8")
 
-        counts = " ".join(f"{exam.section_label(s)}={len(rec['sections'][s])}問"
-                          for s in exam.sections)
-        applied = sum(1 for sec in exam.sections
-                      for v in rec["sections"][sec].values() if v["n_required"] > 1)
-        print(f"  {'OK ' if not errs else 'NG '}{year}: {counts} 複数選択={applied}問")
+        print(f"  {'OK ' if not errs else 'NG '}{year}: {summarize(exam, rec)}")
         for e in errs:
             print(f"       ! {e}", file=sys.stderr)
 

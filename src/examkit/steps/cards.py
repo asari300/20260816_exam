@@ -1,10 +1,14 @@
 """Ankiカードを生成する（TSV と .apkg の両方）。
 
-カードは4種類。
+作れるカードは4種類。
+
   公式カード      content/theory/formulas.yaml から自動生成（記号・単位・適用条件つき）
   理論カード      content/cards/theory_cards.yaml（手書き）
   択一カード      content/cards/mcq_cards.yaml（手書き・四肢択一）
   応用能力カード  content/cards/mcq2_cards.yaml（手書き・四肢択二）
+
+**どれを作るかは exam.yaml の `anki.decks` に挙がっているものだけ。**
+設問文をPDFから取れない試験では択一カードが作れないので、そこに挙げない。
 
 出力は `dist/<slug>/`。デッキ名・ノートタイプID・ファイル名は exam.yaml が持つ。
 
@@ -123,16 +127,22 @@ def mcq2_cards(exam) -> list[dict]:
 
 LABELS = {"formula": "公式カード", "theory": "理論カード",
           "mcq": "択一カード", "mcq2": "応用能力カード（四肢択二）"}
+BUILDERS = {"formula": formula_cards, "theory": theory_cards,
+            "mcq": mcq_cards, "mcq2": mcq2_cards}
+FILE_NAMES = {"formula": "formula", "theory": "theory", "mcq": "mcq", "mcq2": "ouyou"}
 
 
 def main(exam) -> int:
     exam.dist_dir.mkdir(parents=True, exist_ok=True)
-    groups = {"formula": formula_cards(exam), "theory": theory_cards(exam),
-              "mcq": mcq_cards(exam), "mcq2": mcq2_cards(exam)}
+    kinds = [k for k in exam.anki["decks"] if k in BUILDERS]
+    unknown = [k for k in exam.anki["decks"] if k not in BUILDERS]
+    if unknown:
+        print(f"  作り方の分からないデッキ種別は飛ばす: {unknown}")
+    groups = {k: BUILDERS[k](exam) for k in kinds}
 
-    names = {"formula": "formula", "theory": "theory", "mcq": "mcq", "mcq2": "ouyou"}
     for kind, cards in groups.items():
-        write_tsv(exam.dist_dir / exam.tsv_name(names[kind]), exam.notetype(kind), cards)
+        write_tsv(exam.dist_dir / exam.tsv_name(FILE_NAMES[kind]),
+                  exam.notetype(kind), cards)
 
     apkg = build_apkg(exam, groups, exam.dist_dir / f"{exam.anki['deck_root']}.apkg")
     total = sum(len(v) for v in groups.values())

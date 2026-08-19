@@ -6,8 +6,13 @@
 2. ルビ・上付き・分数など、テキスト抽出では落ちる情報が原本には残っている。
 3. 字形復元をすり抜けた文字が残る問題でも、画像なら正しく読める。
 
-問題の y 範囲は canon/questions/*.json の `regions` にある（抽出時に記録済み）。
-次の問題の開始位置まで、または本文の下端までを切り出す。
+切り出し方は exam.yaml の `format.questions` で選ぶ。**試験名では分岐しない。**
+
+    text   問題の y 範囲が正典の `regions` にあるので、その範囲だけを切り出す
+    image  PDF自体がスキャン画像で、設問文もページの区切りも持っていない。
+           正典の `pages` に挙がったページを «1ページ1枚» で書き出す。
+           目次でまとめられている問題どうしは同じページを共有するので、
+           ファイル名をページ単位にして重複して書き出さないようにする。
 """
 
 from __future__ import annotations
@@ -34,11 +39,56 @@ def crop(page: pymupdf.Page, y0: float, y1: float, dpi: int) -> pymupdf.Pixmap:
     return page.get_pixmap(clip=rect, dpi=dpi)
 
 
+PAGE_DPI = 110         # スキャン原本がこの程度の解像度しか持たない
+# 原本が白黒のスキャンなのでグレースケールで書き出す。RGBの半分の大きさで劣化しない。
+
+
+def render_pages(exam, out) -> tuple[int, set[str]]:
+    """`pages` に挙がったページを1ページ1枚で書き出す（image 形式）。"""
+    written = 0
+    produced: set[str] = set()
+
+    for path in sorted(exam.questions_dir.glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        docs: dict[str, pymupdf.Document] = {}
+        for q in data["questions"]:
+            doc = docs.get(q["source_pdf"]) or docs.setdefault(
+                q["source_pdf"], pymupdf.open(exam.pdf_dir / q["source_pdf"]))
+            files = []
+            for pno in q["pages"]:
+                # 名前をページ単位にする。同じ目次項目の問題どうしで共有される。
+                name = f'{q["year"]}-{q["section"]}-p{pno:02d}.png'
+                files.append(name)
+                if name in produced:
+                    continue
+                dpi = PAGE_DPI
+                for _ in range(3):
+                    png = doc[pno].get_pixmap(
+                        dpi=dpi, colorspace=pymupdf.csGRAY).tobytes("png")
+                    if len(png) <= MAX_BYTES or dpi <= 70:
+                        break
+                    dpi = int(dpi * 0.8)
+                (out / name).write_bytes(png)
+                produced.add(name)
+                written += 1
+            q["images"] = files
+        for d in docs.values():
+            d.close()
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        pages = len({f for q in data["questions"] for f in q["images"]})
+        print(f'  {data["year"]}: {len(data["questions"])}問 -> ページ画像 {pages}枚')
+    return written, produced
+
+
 def main(exam) -> int:
     out = exam.figs_dir
     out.mkdir(parents=True, exist_ok=True)
     written = 0
     produced: set[str] = set()
+
+    if exam.questions_mode == "image":
+        written, produced = render_pages(exam, out)
+        return finish(exam, out, written, produced)
 
     for path in sorted(exam.questions_dir.glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -89,6 +139,10 @@ def main(exam) -> int:
         path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"  {data['year']}: {len(qs)}問 -> 画像 {sum(len(q['images']) for q in qs)}枚")
 
+    return finish(exam, out, written, produced)
+
+
+def finish(exam, out, written: int, produced: set[str]) -> int:
     # 前の抽出で作られて今は参照されていない画像を落とす。
     # site/ はコミットする生成物なので、放っておくと孤児が溜まり続ける
     # （問題が2ページにまたがるかどうかが変わると -1/-2 の名前が消える）。

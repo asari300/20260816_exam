@@ -148,17 +148,77 @@ class Exam:
     def year_label(self, year: str) -> str:
         return self.cfg.get("year_labels", {}).get(year, year)
 
+    # ----------------------------------------------------------------- 形式
+    # 試験ごとに «出題と解答の形式» が違う。エンジンは slug ではなくこの値で
+    # 処理を選ぶ。同じ形式の試験が増えたら、その処理をそのまま使い回せる。
+    @property
+    def format(self) -> dict: return self.cfg.get("format", {})
+
+    @property
+    def answers_mode(self) -> str:
+        """正答肢の公表形式。`choices`=選択肢番号の一覧 / `table`=番号・解答の表。"""
+        return self.format.get("answers", "choices")
+
+    @property
+    def questions_mode(self) -> str:
+        """設問文の入手方法。`text`=PDFから抽出 / `image`=テキスト層が無く画像で扱う。"""
+        return self.format.get("questions", "text")
+
+    @property
+    def unit(self) -> str:
+        """採点の単位。`question`=1問単位 / `blank`=空欄（小問）ごとに配点。"""
+        return self.format.get("unit", "question")
+
+    @property
+    def question_word(self) -> str:
+        """問題の呼び方。`No.16` の試験と `問題16` の試験がある。"""
+        return self.format.get("question_word", "No.")
+
+    def question_label(self, q: dict) -> str:
+        """「課目IV 問題15」のような見出し。一覧・パンくず・前後ナビで共通に使う。"""
+        return f"{self.section_label(q['section'])} {self.question_word}{q['no']}"
+
+    @property
+    def answer_kinds(self) -> list[dict]:
+        """解答として認める書き方。検証はこれに当てはまらない解答を弾く。"""
+        return self.format.get("answer_kinds", [])
+
     @property
     def sections(self) -> dict[str, dict]: return self.cfg["sections"]
 
     def section_label(self, sec: str) -> str:
         return self.sections[sec].get("label", sec)
 
+    def section_title(self, sec: str) -> str:
+        return self.sections[sec].get("title", "")
+
     def section_count(self, sec: str) -> int:
         return int(self.sections[sec]["count"])
 
+    def section_points(self, sec: str) -> int:
+        """その課目の満点。課目ごとに違う試験があるので決め打ちしない。"""
+        return int(self.sections[sec].get("points", 0))
+
+    def section_choose(self, sec: str) -> dict:
+        """選択問題の指定 `{range: [15, 18], count: 2}`。無ければ空。"""
+        return self.sections[sec].get("choose") or {}
+
+    def answers_kind(self, sec: str) -> str:
+        """その課目の正答肢PDFの種別。課目ごとに冊子が分かれる試験がある。"""
+        return self.sections[sec].get("answers_kind", "answers")
+
     @property
-    def answers_total(self) -> int: return int(self.cfg["scoring"]["answers_total"])
+    def answers_total(self) -> int:
+        """解答する問題の数。空欄ごとに採点する試験には無い概念なので任意。"""
+        return int(self.cfg["scoring"].get("answers_total", 0))
+
+    @property
+    def pass_ratio(self) -> float:
+        return float(self.cfg["scoring"].get("pass_ratio", 0.6))
+
+    @property
+    def points_total(self) -> int:
+        return sum(self.section_points(s) for s in self.sections)
 
     @property
     def questions_total(self) -> int:
@@ -219,15 +279,23 @@ class Exam:
         """論理名 (A / B / answers) → PDF のファイル名に入る種別文字列。"""
         return self.sources["kinds"][key]
 
+    def year_token(self, year: str) -> str:
+        """PDFのファイル名・置き場所に使う年度の表記。表示やIDとは別に持てる。"""
+        return self.sources.get("year_token", {}).get(year, year)
+
     def pdf_name(self, year: str, key: str) -> str:
-        return self.sources["filename"].format(year=year, kind=self.pdf_kind(key))
+        return self.sources["filename"].format(
+            year=self.year_token(year), kind=self.pdf_kind(key))
 
     def pdf_path(self, year: str, key: str) -> Path:
         return self.pdf_dir / self.pdf_name(year, key)
 
     def pdf_url(self, year: str, key: str) -> str:
-        kind = self.pdf_kind(key)
-        sub = self.sources["paths"][year][kind]
+        # paths[年度] は «種別ごとの置き場所» でも «年度で1つの置き場所» でもよい。
+        # 正答肢だけ別月に置かれる試験と、年度ごとに1ディレクトリの試験がある。
+        sub = self.sources["paths"][year]
+        if isinstance(sub, dict):
+            sub = sub[self.pdf_kind(key)]
         return f"{self.sources['base']}/{sub}/{self.pdf_name(year, key)}"
 
     @property

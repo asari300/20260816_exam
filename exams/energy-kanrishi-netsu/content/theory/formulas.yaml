@@ -1,0 +1,785 @@
+# エネルギー管理士（熱分野）公式集（単一ソース）
+#
+# ここが公式の唯一の定義。以下の3つがこれを参照する:
+#   - content/theory の原稿と site/ の理論書（{{formula:ID}} で展開）
+#   - content/theory/00-formulas.md, site/<slug>/theory/00-formulas.html（公式索引）
+#   - dist/ の公式カード
+#
+# latex は区切り記号なしで書く。消費側が $...$ / \(...\) を付ける。
+# この試験は **電卓使用可**（関数電卓は不可・四則と√と%まで）。
+# したがって係数の暗記より «式の形と単位» を正しく出せるかで差がつく。
+
+meta:
+  title: 公式集
+  note: |
+    記号・単位・適用条件まで含めて覚えること。
+    熱分野は「式は書けるが単位を落とす」「質量基準と体積基準を取り違える」で落とす。
+    とくに 燃焼計算の m³N（標準状態）と kg、比エンタルピーの kJ/kg と kJ/kg' に注意。
+
+constants:
+  - {symbol: "R_0", name: 一般気体定数, value: "8.314", unit: "kJ/(kmol·K)", note: "= 8314 J/(kmol·K)"}
+  - {symbol: "V_m", name: 標準状態の気体1kmolの体積, value: "22.4", unit: "m³N/kmol", note: 0℃・101.325 kPa
+}
+  - {symbol: "R_a", name: 空気の気体定数, value: "287", unit: "J/(kg·K)", note: "= 8314/28.96"}
+  - {symbol: "c_{pa}", name: 空気の定圧比熱, value: "1.005", unit: "kJ/(kg·K)", note: 常温。κ=1.4}
+  - {symbol: "c_{va}", name: 空気の定容比熱, value: "0.718", unit: "kJ/(kg·K)", note: "c_p − c_v = R"}
+  - {symbol: "\\kappa", name: 空気の比熱比, value: "1.40", unit: "-", note: 2原子分子。単原子は1.67}
+  - {symbol: "c_w", name: 水の比熱, value: "4.186", unit: "kJ/(kg·K)", note: 約4.19}
+  - {symbol: "r_0", name: 100℃の水の蒸発潜熱, value: "2257", unit: "kJ/kg", note: 0℃では2501}
+  - {symbol: "\\sigma", name: ステファン・ボルツマン定数, value: "5.67×10⁻⁸", unit: "W/(m²·K⁴)", note: "黒体放射能 5.67 (T/100)⁴ W/m²"}
+  - {symbol: "g", name: 重力加速度, value: "9.807", unit: "m/s²"}
+  - {symbol: "-", name: 標準大気圧, value: "101.325", unit: "kPa"}
+  - {symbol: "-", name: 原油換算係数, value: "0.0258", unit: "kL/GJ", note: 省エネ法。1 kL = 38.79 GJ}
+  - {symbol: "-", name: 電気の換算係数, value: "9.76", unit: "GJ/千kWh", note: 省エネ法の全電気共通値}
+  - {symbol: "-", name: 水の三重点, value: "0.01", unit: "℃", note: 611.2 Pa}
+
+formulas:
+
+  # ================================================================== 熱力学の基礎
+  - id: F-THM-001
+    field: 熱力学の基礎
+    topic: 状態方程式
+    name: 理想気体の状態方程式
+    latex: "pV = mRT \\qquad pv = RT"
+    vars:
+      - {sym: "p", desc: 絶対圧力, unit: "Pa"}
+      - {sym: "V", desc: 体積, unit: "m³"}
+      - {sym: "v", desc: 比体積, unit: "m³/kg"}
+      - {sym: "m", desc: 質量, unit: "kg"}
+      - {sym: "R", desc: その気体の気体定数, unit: "J/(kg·K)"}
+      - {sym: "T", desc: 絶対温度, unit: "K"}
+    conditions: 理想気体。圧力が高く温度が低いほどずれる。
+    note: p は **絶対圧**、T は **K**。ゲージ圧や℃を入れると必ず外れる。
+
+  - id: F-THM-002
+    field: 熱力学の基礎
+    topic: 状態方程式
+    name: 気体定数と分子量
+    latex: "R = \\frac{R_0}{M} = \\frac{8314}{M}"
+    vars:
+      - {sym: "R_0", desc: 一般気体定数, unit: "J/(kmol·K)"}
+      - {sym: "M", desc: 分子量, unit: "kg/kmol"}
+    note: 空気 M=28.96 → R=287。窒素28→297、CO₂ 44→189。
+
+  - id: F-THM-003
+    field: 熱力学の基礎
+    topic: 比熱
+    name: マイヤーの関係と比熱比
+    latex: "c_p - c_v = R \\qquad \\kappa = \\frac{c_p}{c_v} \\qquad c_v = \\frac{R}{\\kappa-1}"
+    vars:
+      - {sym: "c_p", desc: 定圧比熱, unit: "kJ/(kg·K)"}
+      - {sym: "c_v", desc: 定容比熱, unit: "kJ/(kg·K)"}
+    conditions: 理想気体
+    note: 「cp と cv のどちらを使うか」は、圧力一定か体積一定かではなく **何を求めるか** で決まる。Δh は常に cpΔT、Δu は常に cvΔT。
+
+  - id: F-THM-004
+    field: 熱力学の基礎
+    topic: 第一法則
+    name: 熱力学第一法則（閉じた系）
+    latex: "q = \\Delta u + w = \\Delta u + \\int p\\,dv"
+    vars:
+      - {sym: "q", desc: 加えた熱量, unit: "kJ/kg"}
+      - {sym: "\\Delta u", desc: 内部エネルギー変化, unit: "kJ/kg"}
+      - {sym: "w", desc: 外部にした絶対仕事, unit: "kJ/kg"}
+    note: 系が «受け取る» 熱と «する» 仕事を正にとる符号約束。向きを間違えると符号が全部反転する。
+
+  - id: F-THM-005
+    field: 熱力学の基礎
+    topic: 第一法則
+    name: 熱力学第一法則（開いた系・定常流動）
+    latex: "q = \\Delta h + w_t \\qquad w_t = -\\int v\\,dp"
+    vars:
+      - {sym: "\\Delta h", desc: 比エンタルピー変化, unit: "kJ/kg"}
+      - {sym: "w_t", desc: 工業仕事（軸仕事）, unit: "kJ/kg"}
+    conditions: 定常流動・運動エネルギーと位置エネルギーの変化が無視できる場合
+    note: タービン・圧縮機・熱交換器はすべてこちら。ボイラや熱交換器は w_t=0 なので q = Δh。
+
+  - id: F-THM-006
+    field: 熱力学の基礎
+    topic: 状態変化
+    name: エンタルピーと内部エネルギー
+    latex: "h = u + pv \\qquad \\Delta h = c_p\\,\\Delta T \\qquad \\Delta u = c_v\\,\\Delta T"
+    conditions: 理想気体。変化の経路によらず温度差だけで決まる。
+    note: 断熱でも等圧でも、理想気体なら Δh = cpΔT。「等圧のときだけ cp」は誤り。
+
+  - id: F-THM-007
+    field: 熱力学の基礎
+    topic: 状態変化
+    name: ポリトロープ変化
+    latex: "pv^{n} = \\text{一定} \\qquad \\frac{T_2}{T_1} = \\left(\\frac{v_1}{v_2}\\right)^{n-1} = \\left(\\frac{p_2}{p_1}\\right)^{\\frac{n-1}{n}}"
+    vars:
+      - {sym: "n", desc: ポリトロープ指数, unit: "-"}
+    note: "n=0 等圧、n=1 等温、n=κ 断熱、n=∞ 等容。この4つの対応が頻出。"
+
+  - id: F-THM-008
+    field: 熱力学の基礎
+    topic: 状態変化
+    name: 断熱変化（等エントロピー変化）
+    latex: "pv^{\\kappa} = \\text{一定} \\qquad \\frac{T_2}{T_1} = \\left(\\frac{p_2}{p_1}\\right)^{\\frac{\\kappa-1}{\\kappa}}"
+    conditions: 可逆断熱（等エントロピー）。摩擦があるとエントロピーは増える。
+    note: 指数 (κ−1)/κ は空気で 0.286。圧力比から温度比を出す最頻出の形。
+
+  - id: F-THM-009
+    field: 熱力学の基礎
+    topic: エントロピー
+    name: 比エントロピー変化（理想気体）
+    latex: "\\Delta s = c_v \\ln\\frac{T_2}{T_1} + R \\ln\\frac{v_2}{v_1} = c_p \\ln\\frac{T_2}{T_1} - R \\ln\\frac{p_2}{p_1}"
+    vars:
+      - {sym: "\\Delta s", desc: 比エントロピー変化, unit: "kJ/(kg·K)"}
+    note: 等容変化なら cv ln(T2/T1)、等圧変化なら cp ln(T2/T1)、等温変化なら R ln(v2/v1)。どの項が消えるかで選ぶ。
+
+  - id: F-THM-010
+    field: 熱力学の基礎
+    topic: サイクル
+    name: カルノーサイクルの熱効率
+    latex: "\\eta_c = 1 - \\frac{T_L}{T_H}"
+    vars:
+      - {sym: "T_H", desc: 高熱源の絶対温度, unit: "K"}
+      - {sym: "T_L", desc: 低熱源の絶対温度, unit: "K"}
+    conditions: 2つの熱源の間で働く可逆サイクル。同じ熱源間ではこれが最大効率。
+    note: 温度は必ず K。効率を上げるには TH を上げるより TL を下げる方が効く、という比較が問われる。
+
+  - id: F-THM-011
+    field: 熱力学の基礎
+    topic: サイクル
+    name: オットーサイクルの熱効率
+    latex: "\\eta = 1 - \\frac{1}{\\varepsilon^{\\kappa-1}}"
+    vars:
+      - {sym: "\\varepsilon", desc: 圧縮比 v_1/v_2, unit: "-"}
+    conditions: 等容加熱・等容放熱の理想サイクル（火花点火機関）
+    note: 圧縮比だけで決まり、加熱量に依存しないのが特徴。
+
+  - id: F-THM-012
+    field: 熱力学の基礎
+    topic: サイクル
+    name: ディーゼルサイクルの熱効率
+    latex: "\\eta = 1 - \\frac{1}{\\varepsilon^{\\kappa-1}}\\cdot\\frac{\\sigma^{\\kappa}-1}{\\kappa(\\sigma-1)}"
+    vars:
+      - {sym: "\\sigma", desc: 締切比（等圧膨張比）, unit: "-"}
+    note: 同じ圧縮比ならオットーの方が高効率。ただし実機は圧縮比を高くとれるディーゼルが有利。
+
+  - id: F-THM-013
+    field: 熱力学の基礎
+    topic: 蒸気
+    name: 湿り蒸気の比エンタルピーと乾き度
+    latex: "h = h' + x\\,(h'' - h') = h' + x\\,r"
+    vars:
+      - {sym: "x", desc: 乾き度, unit: "-"}
+      - {sym: "h'", desc: 飽和水の比エンタルピー, unit: "kJ/kg"}
+      - {sym: "h''", desc: 乾き飽和蒸気の比エンタルピー, unit: "kJ/kg"}
+      - {sym: "r", desc: 蒸発潜熱 h''−h', unit: "kJ/kg"}
+    note: 比体積・比エントロピーも同じ形（v = v' + x(v''−v')）。蒸気表の読み方はこの一本で足りる。
+
+  - id: F-THM-014
+    field: 熱力学の基礎
+    topic: サイクル
+    name: ランキンサイクルの熱効率
+    latex: "\\eta = \\frac{(h_1 - h_2) - w_p}{h_1 - h_3} \\simeq \\frac{h_1 - h_2}{h_1 - h_3}"
+    vars:
+      - {sym: "h_1", desc: タービン入口蒸気の比エンタルピー, unit: "kJ/kg"}
+      - {sym: "h_2", desc: タービン出口の比エンタルピー, unit: "kJ/kg"}
+      - {sym: "h_3", desc: 給水（復水）の比エンタルピー, unit: "kJ/kg"}
+      - {sym: "w_p", desc: ポンプ動力, unit: "kJ/kg"}
+    note: ポンプ仕事は蒸気の熱落差に比べ小さく、無視して解かせる出題が多い。無視してよいか本文で確認する。
+
+  - id: F-THM-015
+    field: 熱力学の基礎
+    topic: 有効エネルギー
+    name: エクセルギー（有効エネルギー）
+    latex: "e = (h - h_0) - T_0 (s - s_0)"
+    vars:
+      - {sym: "T_0", desc: 環境の絶対温度, unit: "K"}
+      - {sym: "h_0, s_0", desc: 環境状態の比エンタルピー・比エントロピー, unit: "kJ/kg, kJ/(kg·K)"}
+    note: 熱量 Q が温度 T で持つエクセルギーは Q(1 − T0/T)。低温の廃熱は量が多くても «質» が低い、を数値で示す式。
+
+  # ================================================================== 流体工学の基礎
+  - id: F-FLU-001
+    field: 流体工学の基礎
+    topic: 保存則
+    name: 連続の式
+    latex: "\\dot{m} = \\rho_1 A_1 v_1 = \\rho_2 A_2 v_2"
+    vars:
+      - {sym: "\\dot{m}", desc: 質量流量, unit: "kg/s"}
+      - {sym: "A", desc: 断面積, unit: "m²"}
+      - {sym: "v", desc: 断面平均流速, unit: "m/s"}
+    note: 非圧縮なら ρ が消えて Q = Av。気体で密度が変わる場合は質量流量で立てる。
+
+  - id: F-FLU-002
+    field: 流体工学の基礎
+    topic: 保存則
+    name: ベルヌーイの式（水頭表示）
+    latex: "\\frac{p}{\\rho g} + \\frac{v^{2}}{2g} + z = \\text{一定}"
+    vars:
+      - {sym: "p/\\rho g", desc: 圧力水頭, unit: "m"}
+      - {sym: "v^{2}/2g", desc: 速度水頭, unit: "m"}
+      - {sym: "z", desc: 位置水頭, unit: "m"}
+    conditions: 非粘性・非圧縮・定常。損失があるときは右辺に損失水頭を足す。
+    note: 圧力表示なら各項に ρg を掛けて p + ρv²/2 + ρgz。単位を揃え損ねる典型箇所。
+
+  - id: F-FLU-003
+    field: 流体工学の基礎
+    topic: 流れの状態
+    name: レイノルズ数
+    latex: "Re = \\frac{\\rho v d}{\\mu} = \\frac{v d}{\\nu}"
+    vars:
+      - {sym: "\\mu", desc: 粘度, unit: "Pa·s"}
+      - {sym: "\\nu", desc: 動粘度 μ/ρ, unit: "m²/s"}
+      - {sym: "d", desc: 代表長さ（円管は内径）, unit: "m"}
+    note: 円管では Re<2320 で層流、4000 以上で乱流。無次元数なので単位が残ったら計算違い。
+
+  - id: F-FLU-004
+    field: 流体工学の基礎
+    topic: 圧力損失
+    name: ダルシー・ワイスバッハの式
+    latex: "\\Delta p = \\lambda\\,\\frac{l}{d}\\cdot\\frac{\\rho v^{2}}{2}"
+    vars:
+      - {sym: "\\lambda", desc: 管摩擦係数, unit: "-"}
+      - {sym: "l", desc: 管長, unit: "m"}
+    note: 流速の **2乗** に比例。流量を2倍にすると損失は4倍。層流では λ = 64/Re。
+
+  - id: F-FLU-005
+    field: 流体工学の基礎
+    topic: 圧力損失
+    name: 層流の管摩擦係数とハーゲン・ポアズイユの式
+    latex: "\\lambda = \\frac{64}{Re} \\qquad \\Delta p = \\frac{128\\,\\mu\\,l\\,Q}{\\pi d^{4}}"
+    conditions: 円管内層流（Re < 2320）
+    note: 層流では Δp が流量の **1乗** に比例し、内径の4乗に反比例する。乱流の2乗則と取り違えさせる出題がある。
+
+  - id: F-FLU-006
+    field: 流体工学の基礎
+    topic: 圧力損失
+    name: 局所損失
+    latex: "\\Delta p = \\zeta\\,\\frac{\\rho v^{2}}{2}"
+    vars:
+      - {sym: "\\zeta", desc: 損失係数, unit: "-"}
+    note: 突然拡大は ζ=(1−A1/A2)²、突然縮小は縮流部で決まる。相当長 l_e = ζd/λ に直して直管に足す扱いも頻出。
+
+  - id: F-FLU-007
+    field: 流体工学の基礎
+    topic: 流量測定
+    name: 絞り機構による流量
+    latex: "Q = C\\,A\\,\\sqrt{\\frac{2\\,\\Delta p}{\\rho}}"
+    vars:
+      - {sym: "C", desc: 流量係数, unit: "-"}
+      - {sym: "A", desc: 絞り部の断面積, unit: "m²"}
+    note: 流量は差圧の **平方根** に比例。差圧が1/4なら流量は1/2。オリフィス・ノズル・ベンチュリ共通。
+
+  - id: F-FLU-008
+    field: 流体工学の基礎
+    topic: 流体機械
+    name: ポンプ・送風機の動力
+    latex: "P = \\frac{\\rho g Q H}{\\eta} = \\frac{Q\\,\\Delta p}{\\eta}"
+    vars:
+      - {sym: "Q", desc: 流量, unit: "m³/s"}
+      - {sym: "H", desc: 全揚程, unit: "m"}
+      - {sym: "\\eta", desc: 効率, unit: "-"}
+      - {sym: "P", desc: 軸動力, unit: "W"}
+    note: 送風機は ΔpQ/η の形が使いやすい。η には «全効率»（機械損失込み）を入れる。
+
+  - id: F-FLU-009
+    field: 流体工学の基礎
+    topic: 流体機械
+    name: 相似則（回転数を変えたとき）
+    latex: "\\frac{Q_2}{Q_1} = \\frac{N_2}{N_1},\\quad \\frac{H_2}{H_1} = \\left(\\frac{N_2}{N_1}\\right)^{2},\\quad \\frac{P_2}{P_1} = \\left(\\frac{N_2}{N_1}\\right)^{3}"
+    conditions: 相似な運転点であること。抵抗曲線が原点を通る系。
+    note: 回転数制御の省エネはこの **3乗則** が根拠。80%に落とせば動力は 0.512 倍。
+
+  - id: F-FLU-010
+    field: 流体工学の基礎
+    topic: 流体機械
+    name: ポンプの有効吸込みヘッド（NPSH）
+    latex: "NPSH_{av} = \\frac{p_a - p_v}{\\rho g} - h_s - h_{ls}"
+    vars:
+      - {sym: "p_a", desc: 吸込み水面の絶対圧力, unit: "Pa"}
+      - {sym: "p_v", desc: その温度の飽和蒸気圧, unit: "Pa"}
+      - {sym: "h_s", desc: 吸込み実揚程（押込みは負）, unit: "m"}
+      - {sym: "h_{ls}", desc: 吸込み管の損失水頭, unit: "m"}
+    note: NPSHav > NPSHrq でないとキャビテーションが起きる。液温が上がると pv が増えて余裕が減る。
+
+  # ================================================================== 伝熱工学の基礎
+  - id: F-HTR-001
+    field: 伝熱工学の基礎
+    topic: 熱伝導
+    name: フーリエの法則と平板の熱伝導
+    latex: "q = -\\lambda\\frac{dT}{dx} \\qquad Q = \\frac{\\lambda}{\\delta}A\\,(t_1 - t_2)"
+    vars:
+      - {sym: "\\lambda", desc: 熱伝導率, unit: "W/(m·K)"}
+      - {sym: "\\delta", desc: 厚さ, unit: "m"}
+      - {sym: "q", desc: 熱流束, unit: "W/m²"}
+    note: 熱抵抗は δ/λ。直列なら足す。保温材の λ は 0.03〜0.05、鋼は約 45、銅は約 400。
+
+  - id: F-HTR-002
+    field: 伝熱工学の基礎
+    topic: 熱伝達
+    name: ニュートンの冷却則
+    latex: "Q = \\alpha A (t_w - t_f)"
+    vars:
+      - {sym: "\\alpha", desc: 熱伝達率, unit: "W/(m²·K)"}
+      - {sym: "t_w", desc: 壁面温度, unit: "℃"}
+      - {sym: "t_f", desc: 流体温度, unit: "℃"}
+    note: 熱抵抗は 1/α。自然対流の空気で 5〜25、強制対流の水で 1000〜10000 と桁が違う。
+
+  - id: F-HTR-003
+    field: 伝熱工学の基礎
+    topic: 熱通過
+    name: 平板の熱通過率
+    latex: "K = \\cfrac{1}{\\cfrac{1}{\\alpha_1} + \\sum \\cfrac{\\delta_i}{\\lambda_i} + \\cfrac{1}{\\alpha_2}}"
+    vars:
+      - {sym: "K", desc: 熱通過率（総括伝熱係数）, unit: "W/(m²·K)"}
+    note: 直列の熱抵抗の和の逆数。**いちばん大きい熱抵抗が全体を支配する**ので、そこを改善しないと効かない。
+
+  - id: F-HTR-004
+    field: 伝熱工学の基礎
+    topic: 熱通過
+    name: 円筒（管）の熱伝導と熱通過
+    latex: "Q = \\frac{2\\pi \\lambda L (t_1-t_2)}{\\ln (d_2/d_1)}"
+    vars:
+      - {sym: "L", desc: 管長, unit: "m"}
+      - {sym: "d_1, d_2", desc: 内径・外径, unit: "m"}
+    note: 平板と違い **対数** が入る。保温では外径が増えると表面積も増えるため、細管では «臨界保温厚» を下回ると逆に放熱が増える。
+
+  - id: F-HTR-005
+    field: 伝熱工学の基礎
+    topic: 無次元数
+    name: ヌセルト数・プラントル数・グラスホフ数
+    latex: "Nu = \\frac{\\alpha L}{\\lambda},\\quad Pr = \\frac{\\nu}{a} = \\frac{c_p \\mu}{\\lambda},\\quad Gr = \\frac{g\\beta \\Delta T L^{3}}{\\nu^{2}}"
+    vars:
+      - {sym: "a", desc: 温度伝導率 λ/(ρc_p), unit: "m²/s"}
+      - {sym: "\\beta", desc: 体膨張係数, unit: "1/K"}
+    note: 強制対流は Nu=f(Re,Pr)、自然対流は Nu=f(Gr,Pr)。どちらの相関を使うかはここで決まる。
+
+  - id: F-HTR-006
+    field: 伝熱工学の基礎
+    topic: 対流
+    name: 管内乱流の熱伝達（ディタス・ベルター式）
+    latex: "Nu = 0.023\\,Re^{0.8}\\,Pr^{n}"
+    vars:
+      - {sym: "n", desc: 加熱 0.4 / 冷却 0.3, unit: "-"}
+    conditions: 十分に発達した管内乱流（Re > 10⁴）
+    note: α は流速の 0.8 乗に比例。流速を2倍にしても α は約1.74倍にしかならない。
+
+  - id: F-HTR-007
+    field: 伝熱工学の基礎
+    topic: 放射
+    name: ステファン・ボルツマンの法則
+    latex: "E = \\varepsilon \\sigma T^{4} = \\varepsilon \\cdot 5.67 \\left(\\frac{T}{100}\\right)^{4}"
+    vars:
+      - {sym: "\\varepsilon", desc: 放射率, unit: "-"}
+      - {sym: "T", desc: 絶対温度, unit: "K"}
+      - {sym: "E", desc: 放射発散度, unit: "W/m²"}
+    note: 絶対温度の **4乗**。高温ほど放射が支配的になる。磨いた金属は ε=0.05 前後、酸化面や塗装面は 0.8〜0.95。
+
+  - id: F-HTR-008
+    field: 伝熱工学の基礎
+    topic: 放射
+    name: 2面間の放射伝熱
+    latex: "Q = \\varphi\\,\\sigma A (T_1^{4} - T_2^{4})"
+    vars:
+      - {sym: "\\varphi", desc: 総括放射係数（形態係数と放射率を含む）, unit: "-"}
+    note: 大きな空間に囲まれた小物体では φ = ε₁。遮熱板を1枚入れると（同じ放射率なら）放射熱は半分になる。
+
+  - id: F-HTR-009
+    field: 伝熱工学の基礎
+    topic: 熱交換
+    name: 対数平均温度差（LMTD）
+    latex: "\\Delta t_m = \\frac{\\Delta t_1 - \\Delta t_2}{\\ln (\\Delta t_1/\\Delta t_2)}"
+    vars:
+      - {sym: "\\Delta t_1, \\Delta t_2", desc: 入口側・出口側の温度差, unit: "K"}
+    conditions: 向流・並流の2流体熱交換器。多管式・直交流では補正係数 F を掛ける。
+    note: Δt1 と Δt2 が近いときは算術平均でよい（比 2 以内で誤差 4% 未満）。同じ温度条件なら **向流の方が LMTD が大きい**。
+
+  - id: F-HTR-010
+    field: 伝熱工学の基礎
+    topic: 熱交換
+    name: 熱交換器の伝熱量
+    latex: "Q = K A \\Delta t_m = \\dot{m}_h c_h (t_{h1}-t_{h2}) = \\dot{m}_c c_c (t_{c2}-t_{c1})"
+    note: 熱収支（右2つ）と伝熱式（左）を連立させるのが基本形。まず熱収支で未知温度を出してから LMTD を作る。
+
+  - id: F-HTR-011
+    field: 伝熱工学の基礎
+    topic: 熱交換
+    name: 温度効率とNTU
+    latex: "\\epsilon = \\frac{Q}{Q_{max}} = \\frac{Q}{C_{min}(t_{h1}-t_{c1})} \\qquad NTU = \\frac{KA}{C_{min}}"
+    vars:
+      - {sym: "C", desc: "熱容量流量 c_p·(質量流量)", unit: "W/K"}
+    note: 出口温度が未知のときは LMTD が立たないので ε–NTU 法を使う。NTU を増やしても ε は 1 に漸近するだけ。
+
+  - id: F-HTR-012
+    field: 伝熱工学の基礎
+    topic: 熱交換
+    name: 汚れ係数（ファウリング）
+    latex: "\\frac{1}{K} = \\frac{1}{K_0} + f"
+    vars:
+      - {sym: "f", desc: 汚れ係数, unit: "m²·K/W"}
+    note: 汚れは熱抵抗として直列に足す。清浄時の K が大きいほど、同じ f でも性能低下の割合が大きい。
+
+  # ================================================================== 燃料及び燃焼管理
+  - id: F-FUE-001
+    field: 燃料及び燃焼管理
+    topic: 発熱量
+    name: 高発熱量と低発熱量
+    latex: "H_l = H_h - 2500\\,(9h + w)"
+    vars:
+      - {sym: "H_h", desc: 高発熱量（総発熱量）, unit: "kJ/kg"}
+      - {sym: "H_l", desc: 低発熱量（真発熱量）, unit: "kJ/kg"}
+      - {sym: "h", desc: 燃料中の水素の質量割合, unit: "kg/kg"}
+      - {sym: "w", desc: 燃料中の水分の質量割合, unit: "kg/kg"}
+    note: 水素1kgが燃えると水9kgができる。実務の効率計算は **低発熱量基準** が普通。どちらの基準かで効率が数%変わる。
+
+  - id: F-FUE-002
+    field: 燃料及び燃焼管理
+    topic: 空気比
+    name: 空気比（過剰空気率）
+    latex: "m = \\frac{A}{A_0} = 1 + \\frac{\\text{過剰空気量}}{A_0}"
+    vars:
+      - {sym: "A", desc: 実際供給空気量, unit: "m³N/kg"}
+      - {sym: "A_0", desc: 理論空気量, unit: "m³N/kg"}
+    note: 気体燃料 1.05〜1.2、液体 1.1〜1.3、固体 1.2〜1.4 が目安。下げすぎると CO と未燃分が急増する。
+
+  - id: F-FUE-003
+    field: 燃料及び燃焼管理
+    topic: 空気比
+    name: 排ガス分析からの空気比
+    latex: "m = \\frac{21}{21 - \\mathrm{O_2}} \\qquad m = \\frac{\\mathrm{CO_{2max}}}{\\mathrm{CO_2}}"
+    vars:
+      - {sym: "\\mathrm{O_2}", desc: 乾き排ガス中の酸素濃度, unit: "%"}
+    conditions: 完全燃焼（CO ≒ 0）。CO があるときは m = 21/(21 − O₂ + 0.5CO) 等の補正式を使う。
+    note: O₂ 計は燃料種によらず使えるが、CO₂ 計は燃料ごとに CO₂max が違う。この違いが問われる。
+
+  - id: F-FUE-004
+    field: 燃料及び燃焼管理
+    topic: 熱勘定
+    name: ボイラ効率（入出熱法）
+    latex: "\\eta = \\frac{\\dot{m}_s\\,(h_s - h_w)}{\\dot{m}_f\\,H_l} \\times 100"
+    vars:
+      - {sym: "\\dot{m}_s", desc: 蒸発量, unit: "kg/h"}
+      - {sym: "h_s, h_w", desc: 発生蒸気・給水の比エンタルピー, unit: "kJ/kg"}
+      - {sym: "\\dot{m}_f", desc: 燃料使用量, unit: "kg/h"}
+    note: 分子は «蒸気が持ち出した熱»。給水のエンタルピーを引き忘れると効率が過大になる。
+
+  - id: F-FUE-005
+    field: 燃料及び燃焼管理
+    topic: 熱勘定
+    name: ボイラ効率（熱損失法）
+    latex: "\\eta = 100 - (L_g + L_i + L_r + L_b)"
+    vars:
+      - {sym: "L_g", desc: 排ガス損失, unit: "%"}
+      - {sym: "L_i", desc: 未燃損失（不完全燃焼・未燃分）, unit: "%"}
+      - {sym: "L_r", desc: 放散熱損失, unit: "%"}
+      - {sym: "L_b", desc: ブロー損失など, unit: "%"}
+    note: いちばん大きいのは通常 **排ガス損失**。空気比を下げる／排ガス温度を下げるの2手しかない。
+
+  - id: F-FUE-006
+    field: 燃料及び燃焼管理
+    topic: 熱勘定
+    name: 排ガス熱損失
+    latex: "L_g = \\frac{G\\,c_{pg}\\,(t_g - t_a)}{H_l} \\times 100"
+    vars:
+      - {sym: "G", desc: 実際排ガス量, unit: "m³N/kg"}
+      - {sym: "c_{pg}", desc: 排ガスの平均定圧比熱, unit: "kJ/(m³N·K)"}
+      - {sym: "t_g, t_a", desc: 排ガス温度・基準（空気）温度, unit: "℃"}
+    note: 排ガス温度を 20℃下げると効率は約1%上がる、という感覚値の根拠。空気比を下げると G が減って二重に効く。
+
+  # ================================================================== 燃焼計算
+  - id: F-CMB-001
+    field: 燃焼計算
+    topic: 理論空気量
+    name: 固体・液体燃料の理論空気量（質量組成から）
+    latex: "A_0 = 8.89\\,C + 26.7\\left(H - \\frac{O}{8}\\right) + 3.33\\,S \\;[\\mathrm{m^3_N/kg}]"
+    vars:
+      - {sym: "C, H, O, S", desc: 燃料1kg中の炭素・水素・酸素・硫黄の質量, unit: "kg/kg"}
+    conditions: 質量組成が与えられたとき。O/8 は燃料中の酸素が水素の燃焼に使われる分。
+    note: 「O/8 を引く」を落とすのが最頻出の失点。理論酸素量なら O₀ = 1.867C + 5.6(H − O/8) + 0.7S。
+
+  - id: F-CMB-002
+    field: 燃焼計算
+    topic: 理論空気量
+    name: 気体燃料の理論空気量（体積組成から）
+    latex: "A_0 = \\frac{1}{0.21}\\sum \\left(n_i - \\frac{o_i}{2}\\right) x_i \\;[\\mathrm{m^3_N/m^3_N}]"
+    vars:
+      - {sym: "x_i", desc: 成分 i の体積割合, unit: "-"}
+      - {sym: "n_i", desc: 成分 i 1 mol の完全燃焼に要する酸素 mol 数, unit: "-"}
+    note: "CH₄ は 2、C₂H₆ は 3.5、H₂ と CO は 0.5。これだけ覚えれば都市ガスの計算は解ける。"
+
+  - id: F-CMB-003
+    field: 燃焼計算
+    topic: 燃焼ガス量
+    name: 理論燃焼ガス量と実際燃焼ガス量
+    latex: "G = G_0 + (m - 1)A_0 \\qquad G' = G'_0 + (m-1)A_0"
+    vars:
+      - {sym: "G_0", desc: 理論湿り燃焼ガス量, unit: "m³N/kg"}
+      - {sym: "G'_0", desc: 理論乾き燃焼ガス量, unit: "m³N/kg"}
+    note: 過剰空気はそのまま排ガスに乗るので (m−1)A₀ を足すだけ。湿り／乾きの取り違えに注意。
+
+  - id: F-CMB-004
+    field: 燃焼計算
+    topic: 燃焼ガス量
+    name: 理論乾き燃焼ガス量（質量組成から）
+    latex: "G'_0 = (1 - 0.21)A_0 + 1.867\\,C + 0.7\\,S + 0.8\\,N"
+    note: 湿りガスならこれに水蒸気 11.2H + 1.244W を足す。水素が多い燃料ほど湿りと乾きの差が大きい。
+
+  - id: F-CMB-005
+    field: 燃焼計算
+    topic: 排ガス組成
+    name: 最大炭酸ガス濃度
+    latex: "\\mathrm{CO_{2max}} = \\frac{1.867\\,C}{G'_0}\\times 100 \\;[\\%]"
+    note: 理論空気で完全燃焼させたときの乾きガス中 CO₂。石炭 18〜19%、重油 15〜16%、天然ガス 11〜12%。水素が多いほど小さい。
+
+  - id: F-CMB-006
+    field: 燃焼計算
+    topic: 燃焼温度
+    name: 理論断熱火炎温度
+    latex: "t_{th} = t_a + \\frac{H_l}{G\\,c_{pg}}"
+    conditions: 放熱と解離が無いとした上限値。実際は解離と放熱で数百 K 低い。
+    note: 空気比を上げると G が増えて温度が下がる。空気予熱は ta を上げて温度を上げる。
+
+  # ================================================================== 計測及び制御
+  - id: F-MSR-001
+    field: 計測及び制御
+    topic: 温度計測
+    name: 熱電対の起電力（ゼーベック効果）
+    latex: "E = \\int_{T_1}^{T_2} (S_A - S_B)\\,dT \\simeq \\alpha\\,(T_2 - T_1)"
+    note: 測定点と **基準接点** の温度差で起電力が出る。基準接点補償を忘れると室温ぶんずれる。R>K>T の順に高温向き。
+
+  - id: F-MSR-002
+    field: 計測及び制御
+    topic: 温度計測
+    name: 測温抵抗体
+    latex: "R_t = R_0 (1 + \\alpha t)"
+    vars:
+      - {sym: "R_0", desc: 0℃の抵抗値（Pt100 なら 100 Ω）, unit: "Ω"}
+      - {sym: "\\alpha", desc: 抵抗温度係数（白金 約 3.85×10⁻³）, unit: "1/K"}
+    note: 熱電対より高精度・低温向き。導線抵抗の影響を消すため3線式・4線式にする。
+
+  - id: F-MSR-003
+    field: 計測及び制御
+    topic: 誤差
+    name: 測定値の不確かさの合成
+    latex: "u_c = \\sqrt{u_1^{2} + u_2^{2} + \\cdots}"
+    note: 独立な誤差要因は **二乗和平方根** で合成する。単純な和にすると過大評価になる。
+
+  - id: F-MSR-004
+    field: 計測及び制御
+    topic: 制御
+    name: PID制御の動作
+    latex: "u(t) = K_p\\left[e(t) + \\frac{1}{T_i}\\int e\\,dt + T_d \\frac{de}{dt}\\right]"
+    vars:
+      - {sym: "K_p", desc: 比例ゲイン, unit: "-"}
+      - {sym: "T_i", desc: 積分時間, unit: "s"}
+      - {sym: "T_d", desc: 微分時間, unit: "s"}
+    note: 比例だけではオフセットが残り、それを消すのが積分動作。微分は行き過ぎを抑えるがノイズに弱い。
+
+  - id: F-MSR-005
+    field: 計測及び制御
+    topic: 制御
+    name: 一次遅れ系の応答
+    latex: "y(t) = K\\left(1 - e^{-t/T}\\right)"
+    vars:
+      - {sym: "T", desc: 時定数, unit: "s"}
+    note: t=T で最終値の 63.2%、t=3T で 95%、t=5T で 99%。むだ時間 L が大きいほど制御は難しくなる。
+
+  # ================================================================== ボイラ・蒸気設備
+  - id: F-BLR-001
+    field: ボイラ・蒸気設備
+    topic: 蒸発量
+    name: 換算蒸発量（相当蒸発量）
+    latex: "\\dot{m}_e = \\frac{\\dot{m}_s\\,(h_s - h_w)}{2257}"
+    note: 100℃の水を 100℃の蒸気にする基準に揃えた蒸発量。ボイラの大きさを比較するための量で、実際の蒸発量より大きくなる。
+
+  - id: F-BLR-002
+    field: ボイラ・蒸気設備
+    topic: 熱回収
+    name: 空気予熱器・エコノマイザによる効率改善
+    latex: "\\Delta \\eta = \\frac{G\\,c_{pg}\\,\\Delta t_g}{H_l}\\times 100"
+    note: 排ガスから回収した熱がそのまま効率改善になる。ただし **低温腐食** のため排ガス温度は酸露点以上に保つ。
+
+  - id: F-BLR-003
+    field: ボイラ・蒸気設備
+    topic: 水管理
+    name: ブロー率と濃縮倍数
+    latex: "B = \\frac{1}{N-1}\\times 100\\,[\\%] \\qquad N = \\frac{\\text{ボイラ水の濃度}}{\\text{給水の濃度}}"
+    vars:
+      - {sym: "N", desc: 濃縮倍数, unit: "-"}
+    note: 濃縮倍数を上げるとブロー量が減って省エネになるが、スケールとキャリオーバのリスクが上がる。
+
+  - id: F-BLR-004
+    field: ボイラ・蒸気設備
+    topic: 蒸気輸送
+    name: 蒸気配管からの放散熱と保温
+    latex: "Q = \\frac{2\\pi L (t_i - t_a)}{\\cfrac{1}{\\lambda}\\ln\\cfrac{d_2}{d_1} + \\cfrac{2}{\\alpha_o d_2}}"
+    note: 保温厚を増やすほど熱抵抗は増えるが効果は逓減する。**経済保温厚**は放散熱の損失額と保温工事費の和が最小になる厚さ。
+
+  - id: F-BLR-005
+    field: ボイラ・蒸気設備
+    topic: 蒸気利用
+    name: フラッシュ蒸気の発生割合
+    latex: "x = \\frac{h_1' - h_2'}{r_2}"
+    vars:
+      - {sym: "h_1'", desc: 減圧前の飽和水の比エンタルピー, unit: "kJ/kg"}
+      - {sym: "h_2'", desc: 減圧後の飽和水の比エンタルピー, unit: "kJ/kg"}
+      - {sym: "r_2", desc: 減圧後の蒸発潜熱, unit: "kJ/kg"}
+    note: 高圧ドレンを低圧に落とすと一部が再蒸発する。これを回収して低圧蒸気として使うのが定番の省エネ。
+
+  # ================================================================== 熱交換器・熱回収装置
+  - id: F-HEX-001
+    field: 熱交換器・熱回収装置
+    topic: 伝熱面積
+    name: 必要伝熱面積
+    latex: "A = \\frac{Q}{K\\,\\Delta t_m\\,F}"
+    vars:
+      - {sym: "F", desc: 温度差補正係数（向流=1）, unit: "-"}
+    note: 多管式1パス以上や直交流では F<1 になる。F が 0.8 を下回る設計は避けるのが実務の常識。
+
+  - id: F-HEX-002
+    field: 熱交換器・熱回収装置
+    topic: 熱回収
+    name: 排熱回収の温度効率
+    latex: "\\eta_t = \\frac{t_{2} - t_{1}}{t_{h1} - t_{1}}"
+    note: 全熱交換器（回転式・静止形）では顕熱と潜熱を分けて考える。外気負荷の削減量は Q = ρQ_a(h_o − h_i)η。
+
+  # ================================================================== 冷凍・空気調和設備
+  - id: F-REF-001
+    field: 冷凍・空気調和設備
+    topic: 冷凍サイクル
+    name: 冷凍機の成績係数
+    latex: "COP_R = \\frac{Q_L}{W} = \\frac{h_1 - h_4}{h_2 - h_1} \\qquad COP_H = COP_R + 1"
+    vars:
+      - {sym: "Q_L", desc: 冷凍能力, unit: "kW"}
+      - {sym: "W", desc: 圧縮機動力, unit: "kW"}
+    note: ヒートポンプの COP は冷凍の COP に必ず 1 を足したもの。逆カルノーの上限は TL/(TH−TL)。
+
+  - id: F-REF-002
+    field: 冷凍・空気調和設備
+    topic: 冷凍サイクル
+    name: 逆カルノーサイクルの成績係数
+    latex: "COP_{R,max} = \\frac{T_L}{T_H - T_L}"
+    note: 蒸発温度を上げ、凝縮温度を下げれば COP は上がる。凝縮温度を1℃下げると 2〜4% 改善、が実務の目安。
+
+  - id: F-REF-003
+    field: 冷凍・空気調和設備
+    topic: 湿り空気
+    name: 湿り空気の比エンタルピー
+    latex: "h = 1.005\\,t + x\\,(2501 + 1.846\\,t)"
+    vars:
+      - {sym: "x", desc: 絶対湿度, unit: "kg/kg(DA)"}
+      - {sym: "t", desc: 乾球温度, unit: "℃"}
+    note: 乾き空気 1 kg あたり。第1項が顕熱、第2項が水蒸気の持つ熱。空調負荷はこの差 Δh で出す。
+
+  - id: F-REF-004
+    field: 冷凍・空気調和設備
+    topic: 空調負荷
+    name: 空調の顕熱・潜熱負荷
+    latex: "q_s = \\rho Q c_p \\Delta t \\qquad q_L = \\rho Q\\,r_0\\,\\Delta x"
+    note: 全熱 = 顕熱 + 潜熱。外気導入量を絞る、全熱交換器を入れる、が外気負荷対策の基本。
+
+  - id: F-REF-005
+    field: 冷凍・空気調和設備
+    topic: 冷却塔
+    name: 冷却塔のアプローチとレンジ
+    latex: "\\text{レンジ} = t_{w1} - t_{w2} \\qquad \\text{アプローチ} = t_{w2} - t_{wb}"
+    vars:
+      - {sym: "t_{wb}", desc: 外気湿球温度, unit: "℃"}
+    note: 冷却水出口温度は外気 **湿球** 温度より下がらない。アプローチを小さくするほど塔が大きくなる。
+
+  # ================================================================== 工業炉・熱設備材料
+  - id: F-FUR-001
+    field: 工業炉・熱設備材料
+    topic: 熱勘定
+    name: 工業炉の熱効率
+    latex: "\\eta = \\frac{\\text{被加熱物の受熱量}}{\\text{供給熱量}} = \\frac{m\\,c\\,(t_2-t_1)}{\\dot{m}_f H_l}"
+    note: 炉は放散熱・排ガス・炉壁蓄熱・搬送治具の持ち出しで大きく落ちる。連続炉よりバッチ炉の方が蓄熱損失が効く。
+
+  - id: F-FUR-002
+    field: 工業炉・熱設備材料
+    topic: 熱回収
+    name: 空気予熱による燃料削減率
+    latex: "\\frac{\\Delta F}{F} = \\frac{Q_{air}}{H_l \\cdot \\eta_{\\!f}}"
+    note: 高温排ガスをもつ炉ほど予熱の効果が大きい。リジェネレイティブバーナは 80% 超の排熱回収ができる。
+
+  - id: F-FUR-003
+    field: 工業炉・熱設備材料
+    topic: 炉壁
+    name: 炉壁の蓄熱量
+    latex: "Q_{acc} = m\\,c\\,\\Delta t = \\rho\\,V\\,c\\,\\Delta t"
+    note: セラミックファイバは耐火れんがより «軽い» ので蓄熱が小さく、昇降温の速いバッチ炉で有利。
+
+  # ================================================================== 蒸留・蒸発・乾燥装置
+  - id: F-DRY-001
+    field: 蒸留・蒸発・乾燥装置
+    topic: 乾燥
+    name: 乾燥の物質収支（含水率）
+    latex: "w = \\frac{W}{W + D}\\,(\\text{湿量基準}) \\qquad w' = \\frac{W}{D}\\,(\\text{乾量基準})"
+    vars:
+      - {sym: "W", desc: 水分の質量, unit: "kg"}
+      - {sym: "D", desc: 乾き固体の質量, unit: "kg"}
+    note: 湿量基準と乾量基準の取り違えが最頻出。蒸発水分量は **乾き固体基準** で立てると間違えない。
+
+  - id: F-DRY-002
+    field: 蒸留・蒸発・乾燥装置
+    topic: 乾燥
+    name: 乾燥に必要な熱量
+    latex: "Q = W\\,r + (W+D)\\,c\\,\\Delta t + Q_{loss}"
+    note: 蒸発潜熱がほとんどを占める。だから «乾燥前に機械的に脱水する» のが最も効く省エネになる。
+
+  - id: F-DRY-003
+    field: 蒸留・蒸発・乾燥装置
+    topic: 蒸発・濃縮
+    name: 多重効用缶の経済性
+    latex: "\\text{蒸気経済} = \\frac{\\text{蒸発水量}}{\\text{生蒸気量}} \\simeq 0.8\\,n"
+    vars:
+      - {sym: "n", desc: 効用数, unit: "-"}
+    note: n 重にすると生蒸気は約 1/n になる。ただし有効温度差が n 分割されるので伝熱面積は増える。
+
+  - id: F-DRY-004
+    field: 蒸留・蒸発・乾燥装置
+    topic: 蒸留
+    name: 還流比と所要熱量
+    latex: "R = \\frac{L}{D} \\qquad Q_r \\propto (R + 1)D"
+    vars:
+      - {sym: "L", desc: 還流量, unit: "kmol/h"}
+      - {sym: "D", desc: 留出量, unit: "kmol/h"}
+    note: 還流比を上げると段数は減るが熱量は増える。最適還流比は最小還流比の 1.1〜1.5 倍あたり。
+
+  # ================================================================== エネルギー管理技術の基礎
+  - id: F-MGT-001
+    field: エネルギー管理技術の基礎
+    topic: 換算
+    name: 原油換算
+    latex: "\\text{原油換算}[\\mathrm{kL}] = \\text{エネルギー使用量}[\\mathrm{GJ}] \\times 0.0258"
+    note: 1 kL = 38.79 GJ。電気は 9.76 GJ/千kWh で GJ に直してから掛ける。1500 kL/年 が特定事業者の指定基準。
+
+  - id: F-MGT-002
+    field: エネルギー管理技術の基礎
+    topic: 経済性
+    name: 単純回収年数
+    latex: "N = \\frac{I}{S}"
+    vars:
+      - {sym: "I", desc: 初期投資額, unit: "円"}
+      - {sym: "S", desc: 年間削減額, unit: "円/年"}
+    note: 金利も設備寿命も見ない簡便法。3年以内なら即実施、が実務の相場観。
+
+  - id: F-MGT-003
+    field: エネルギー管理技術の基礎
+    topic: 経済性
+    name: 正味現在価値と年金現価係数
+    latex: "NPV = -I + S\\cdot\\frac{(1+i)^{n}-1}{i\\,(1+i)^{n}}"
+    vars:
+      - {sym: "i", desc: 割引率, unit: "-"}
+      - {sym: "n", desc: 評価年数, unit: "年"}
+    note: NPV > 0 なら投資に値する。IRR は NPV = 0 となる i。単純回収年数より寿命の長短を正しく評価できる。
+
+  - id: F-MGT-004
+    field: エネルギー管理技術の基礎
+    topic: 電力管理
+    name: 力率改善に必要なコンデンサ容量
+    latex: "Q_c = P\\,(\\tan\\theta_1 - \\tan\\theta_2)"
+    vars:
+      - {sym: "P", desc: 有効電力, unit: "kW"}
+    note: 力率を上げると同じ有効電力に対する電流が減り、配電損失（I²R）が減る。
+
+  - id: F-MGT-005
+    field: エネルギー管理技術の基礎
+    topic: 管理指標
+    name: エネルギー原単位
+    latex: "\\text{原単位} = \\frac{\\text{エネルギー使用量}}{\\text{生産量など分母となる指標}}"
+    note: 省エネ法は原単位を **年平均1%以上** 低減する努力を求める。分母の取り方（生産量・床面積・売上）で意味が変わる。

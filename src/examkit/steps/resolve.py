@@ -4,6 +4,8 @@
   --report   verify/mcq_answers.yaml の再解答結果と原稿を突合してレポートを出す
 
 四肢択一（mcq_cards.yaml）と四肢択二（mcq2_cards.yaml）の両方を対象にする。
+設問文をPDFから取れず択一カードを作れない試験では、この検証は対象が無いので
+「対象なし」として素通りする（失敗にはしない）。
 択二は «2つとも当てて初めて正解» なので、部分一致は不一致として扱う。
 
 パックには正答も解説も入れない。これがこの検証の要で、
@@ -100,4 +102,8 @@ def report(exam) -> int:
 
 
 def main(exam, pack: bool = False) -> int:
+    # 択一カードを作らない試験ではこの検証の対象が無い。無いことは失敗ではない。
+    if not load_cards(exam):
+        print("  再解答の対象となる択一カードが無い（この試験では作らない）。")
+        return 0
     return make_pack(exam) if pack else report(exam)

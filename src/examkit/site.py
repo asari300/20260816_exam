@@ -22,6 +22,26 @@ def esc(s: str) -> str:
     return html.escape(s or "", quote=False)
 
 
+def question_brief(exam, q: dict, limit: int = 44) -> str:
+    """一覧に出す «その問題の中身» の一行。
+
+    設問文を持てる試験は冒頭を、持てない試験（スキャン画像のみ）は
+    配点と空欄数を出す。どちらの試験でも一覧の情報量が空にならないようにする。
+    """
+    if q.get("stem"):
+        return q["stem"][:limit] + "…"
+    parts = []
+    if q.get("points"):
+        parts.append(f'{q["points"]}点')
+    if q.get("n_blanks"):
+        parts.append(f'空欄{q["n_blanks"]}')
+    if len(q.get("pages") or []) > 1:
+        parts.append(f'{q["pages"][0]}〜{q["pages"][-1]}ページ')
+    elif q.get("pages"):
+        parts.append(f'{q["pages"][0]}ページ')
+    return "・".join(parts)
+
+
 def rich(s: str) -> str:
     """`**強調**` だけを解釈する。原稿はYAMLの素の文章なので他の記法は使わない。"""
     return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc(s))
