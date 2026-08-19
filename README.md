@@ -69,6 +69,9 @@ exams/<slug>/         ★1フォルダ = 1つの試験区分（検定単位）
 site/                 生成HTML（読む・解く）。index.html が試験の一覧
 dist/                 生成デッキ（潰す）。TSV と .apkg
 reports/              検証レポート
+logs/                 作業とセッションの記録
+├── sessions/         Claude Code のセッション記録（フックが自動保存）
+└── work/             作業記録（作業ごとに1枚・手書き）
 .cache/               中間物。コミットしない
 ```
 
@@ -90,6 +93,19 @@ reports/              検証レポート
 
 第二次検定のように出題形式が根本的に違うものは、同じ試験でも別の slug にする
 （`...-1ji` / `...-2ji`）。処理系を共有できないため。
+
+## 作業の進め方
+
+作業は **git worktree の feature ブランチ**で行う。`main` の作業ツリーは直接編集しない。
+チャットを含む作業ログはすべて `logs/` に残す。
+
+```bash
+git worktree add -b feature/<topic> ../20260816_exam.worktrees/<topic> main
+cd ../20260816_exam.worktrees/<topic> && uv sync   # .venv は共有しない（editable install のため）
+```
+
+詳しい約束は [CLAUDE.md](CLAUDE.md)。Claude Code では `/start-work` `/finish-work` が
+この手順をなぞる。
 
 ## 出典と利用範囲
 
