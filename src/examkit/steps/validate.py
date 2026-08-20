@@ -114,6 +114,25 @@ class Validator:
         return len(body)
 
     # ----------------------------------------------------------------- 原稿
+    def check_theory_md(self) -> None:
+        """理論書の原稿の数式に生の `<` `>` が無いか。
+
+        原稿は `html: True` で描画されるので、数式の «中» に生の `<` を置くと
+        そこから先が HTML タグとして食われ、**本文が消える**。
+        Anki 側の V107 と同じ検査を原稿にも掛ける（`\lt` `\gt` を使うこと）。
+        """
+        math = re.compile(r"\$\$(.+?)\$\$|\$([^$\n]+?)\$", re.S)
+        for md in sorted(self.exam.theory_dir.glob("[0-9][0-9]-*.md")):
+            if md.name.startswith("00-"):        # 公式索引は生成物
+                continue
+            for i, line in enumerate(md.read_text(encoding="utf-8").split("\n"), 1):
+                for m in math.finditer(line):
+                    body = m.group(1) or m.group(2)
+                    if "<" in body or ">" in body:
+                        self.add("V108", "ERROR", f"{md.name}:{i}",
+                                 f"数式内に生の < > がある: {body.strip()[:40]}",
+                                 r"HTMLに食われて本文が消える。\lt \gt を使う")
+
     def load(self, path: Path) -> dict:
         """原稿を読む。無い原稿は «その試験では作らないもの» として空扱いにする。"""
         if not path.exists():
@@ -310,6 +329,7 @@ def main(exam) -> int:
     exam.reports_dir.mkdir(parents=True, exist_ok=True)
     counts = {p.name: v.check_tsv(p) for p in sorted(exam.dist_dir.glob("*.tsv"))}
     v.check_sources()
+    v.check_theory_md()
     v.check_exams()
     v.check_explanations()
 

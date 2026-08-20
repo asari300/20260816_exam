@@ -1,15 +1,23 @@
-"""手順4(b) 再解答検証。作成した択一問題を「解答を伏せた状態」で解き直して突合する。
+"""手順4(b) 再解答検証。「解答を伏せた状態」で解き直し、正典と突合する。
 
-  --pack     .cache/<slug>/resolve/mcq_pack.md を出力（設問と選択肢だけ）
-  --report   verify/mcq_answers.yaml の再解答結果と原稿を突合してレポートを出す
+    --pack   解答を伏せた再解答パックを .cache/<slug>/resolve/ に出力する
+    （なし）  verify/ の再解答結果と突合してレポートを出す
 
-四肢択一（mcq_cards.yaml）と四肢択二（mcq2_cards.yaml）の両方を対象にする。
-設問文をPDFから取れず択一カードを作れない試験では、この検証は対象が無いので
-「対象なし」として素通りする（失敗にはしない）。
-択二は «2つとも当てて初めて正解» なので、部分一致は不一致として扱う。
-
-パックには正答も解説も入れない。これがこの検証の要で、
+**パックには正答も解説も入れない。** これがこの検証の要で、
 「答えを見ながら確認する」形になっては意味がない。
+
+対象は exam.yaml の `format.unit` で決まる。**試験名では分岐しない。**
+
+  question  自作した択一カード（mcq_cards.yaml / mcq2_cards.yaml）を解き直す。
+            択二は «2つとも当てて初めて正解» なので部分一致は不一致とする。
+            択一カードを作らない試験では対象が無いので素通りする。
+
+  blank     過去問そのものを空欄単位で解き直し、公式の標準解答と突合する。
+            設問文がPDFから取れない試験では、解説を書く根拠が
+            «自分でページ画像を読んで解いたこと» しかない。
+            そこで再解答を verify/blank_answers.yaml に残し、
+            公式正答と機械的に突合して «書いた解説が正典と矛盾していないか» を担保する。
+            一致率は問題数ではなく **配点** で見る（空欄ごとに配点が違うため）。
 """
 
 from __future__ import annotations
@@ -101,7 +109,116 @@ def report(exam) -> int:
     return 1 if rows or miss else 0
 
 
+# --------------------------------------------------------------------------- blank
+# 空欄ごとに配点がある試験。過去問そのものを解き直して公式正答と突合する。
+
+def canon_questions(exam) -> list[dict]:
+    import json
+    out = []
+    for path in sorted(exam.questions_dir.glob("*.json")):
+        out += json.loads(path.read_text(encoding="utf-8"))["questions"]
+    return out
+
+
+def make_pack_blanks(exam) -> int:
+    """解答を伏せた再解答パック。設問はページ画像でしか読めないのでその場所を示す。"""
+    out_dir = exam.cache_dir / "resolve"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    qs = canon_questions(exam)
+    figs = exam.figs_dir
+
+    lines = ["# 再解答パック（正答・配点の内訳は伏せてある）", "",
+             f"対象: {exam.title}", "",
+             f"全 {len(qs)} 問 / 空欄 {sum(q['n_blanks'] for q in qs)} か所。", "",
+             "設問文はPDFから取り出せない。下に挙げたページ画像を読んで解くこと。",
+             "解答は `verify/blank_answers.yaml` に "
+             "`answers: {問題ID: {空欄番号: 解答}}` の形で書く。", ""]
+    for q in qs:
+        lines.append(f"## {q['id']}　［{q['field']}］{q['mode']}・{q['points']}点")
+        lines.append(f"- ページ画像: " + ", ".join(
+            f"`{exam.rel(figs / name)}`" for name in q.get("images") or []))
+        lines.append(f"- 空欄: " + ", ".join(b["no"] for b in q["blanks"]))
+        lines.append("")
+    path = out_dir / "blank_pack.md"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    print(f"  {len(qs)} 問 -> {exam.rel(path)}")
+    return 0
+
+
+def report_blanks(exam) -> int:
+    qs = {q["id"]: q for q in canon_questions(exam)}
+    src = exam.verify_dir / "blank_answers.yaml"
+    if not src.exists():
+        print(f"  {exam.rel(src)} が無い。--pack で作ったパックを解いて置くこと。")
+        return 1
+    got = (yaml.safe_load(src.read_text(encoding="utf-8")) or {}).get("answers") or {}
+
+    unknown = [qid for qid in got if qid not in qs]
+    rows: list[tuple] = []
+    agree_pts = total_pts = 0
+    agree_n = total_n = 0
+    done_q: list[str] = []
+
+    for qid, mine in got.items():
+        q = qs.get(qid)
+        if q is None:
+            continue
+        done_q.append(qid)
+        for b in q["blanks"]:
+            answer = mine.get(b["no"], mine.get(int(b["no"]) if b["no"].isdigit() else b["no"]))
+            if answer is None:
+                continue
+            total_n += 1
+            total_pts += b["points"] or 0
+            if str(answer).strip() == b["answer"]:
+                agree_n += 1
+                agree_pts += b["points"] or 0
+            else:
+                rows.append((qid, b["no"], b["points"], b["answer"], str(answer).strip()))
+
+    rate_n = agree_n / total_n * 100 if total_n else 0.0
+    rate_p = agree_pts / total_pts * 100 if total_pts else 0.0
+    lines = ["# 再解答検証レポート（手順4-b）", "",
+             f"- 対象: {exam.title}",
+             f"- 正典 {len(qs)} 問 / 再解答した問題 {len(done_q)} 問",
+             f"- 空欄 **一致 {agree_n}/{total_n}（{rate_n:.1f}%）**",
+             f"- 配点 **一致 {agree_pts}/{total_pts} 点（{rate_p:.1f}%）**", ""]
+    if unknown:
+        lines += [f"- ⚠ 正典に無い問題IDの再解答 {len(unknown)} 件: "
+                  f"{', '.join(unknown[:10])}", ""]
+    未 = [qid for qid in qs if qid not in got]
+    if 未:
+        lines += [f"- 未着手 {len(未)} 問: {', '.join(sorted(未)[:12])}"
+                  + ("…" if len(未) > 12 else ""), ""]
+    if rows:
+        lines += ["## 不一致（要調査）", "",
+                  "公式正答と自分の解答が食い違った空欄。**解説を書く前に必ず潰すこと。**",
+                  "自分の誤りなら理解が足りていない箇所、抽出の誤りなら読み取りの不具合。", "",
+                  "| 問題 | 空欄 | 配点 | 公式正答 | 再解答 |",
+                  "| --- | ---: | ---: | --- | --- |"]
+        lines += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
+    elif total_n:
+        lines.append("不一致なし。再解答した空欄はすべて公式の標準解答と一致した。")
+    else:
+        lines.append("再解答がまだ1件も無い。")
+    exam.reports_dir.mkdir(parents=True, exist_ok=True)
+    (exam.reports_dir / "resolve_report.md").write_text("\n".join(lines) + "\n",
+                                                        encoding="utf-8")
+
+    print(f"  再解答 {len(done_q)}/{len(qs)} 問　空欄 {agree_n}/{total_n}"
+          f"（{rate_n:.1f}%）　配点 {agree_pts}/{total_pts}点（{rate_p:.1f}%）")
+    for a, b, c, d, e in rows[:15]:
+        print(f"    ! {a} 空欄{b}({c}点) 公式={d} 再解答={e}")
+    if unknown:
+        print(f"    ! 正典に無い問題ID: {unknown[:5]}")
+    return 1 if rows or unknown else 0
+
+
+# --------------------------------------------------------------------------- 実行
+
 def main(exam, pack: bool = False) -> int:
+    if exam.unit == "blank":
+        return make_pack_blanks(exam) if pack else report_blanks(exam)
     # 択一カードを作らない試験ではこの検証の対象が無い。無いことは失敗ではない。
     if not load_cards(exam):
         print("  再解答の対象となる択一カードが無い（この試験では作らない）。")
