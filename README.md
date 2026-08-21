@@ -8,7 +8,7 @@ Python は **uv** で管理する。
 | 試験 | 場所 | 状態 |
 | --- | --- | --- |
 | [1級管工事施工管理技士 第一次検定](exams/kankoji-1kyu-1ji/) | `exams/kankoji-1kyu-1ji/` | 完成（365問・538枚・検証通過） |
-| [エネルギー管理士 熱分野](exams/energy-kanrishi-netsu/) | `exams/energy-kanrishi-netsu/` | 理論書・正典・277枚は完成（72問・1002空欄・検証通過）。解説は令和8年度18問（242空欄を再解答で全一致）。令和5〜7年度は未着手 |
+| [エネルギー管理士 熱分野](exams/energy-kanrishi-netsu/) | `exams/energy-kanrishi-netsu/` | 完成（72問・1002空欄・287枚・検証通過）。全問を再解答して公式正答と全一致 |
 
 ## 使い方
 

@@ -133,6 +133,26 @@ class Validator:
                                  f"数式内に生の < > がある: {body.strip()[:40]}",
                                  r"HTMLに食われて本文が消える。\lt \gt を使う")
 
+    def check_traps_md(self) -> None:
+        """頻出論点の原稿に `$...$` の数式が無いか。
+
+        頻出論点ページは `site.rich()`（強調だけを解釈する）で描画されるので、
+        Markdown も MathJax も通らない。`$...$` と書くとそのまま文字として出る。
+        数式が要るなら平文に書き直すこと。
+        """
+        src = self.exam.expl_dir / "_traps.yaml"
+        if not src.exists():
+            return
+        groups = (yaml.safe_load(src.read_text(encoding="utf-8")) or {}).get("groups") or []
+        for g in groups:
+            for t in g.get("traps") or []:
+                for key in ("title", "wrong", "right", "why"):
+                    text = str(t.get(key) or "")
+                    if "$" in text or "\\(" in text:
+                        self.add("V110", "ERROR", f"_traps.yaml/{t.get('title', '')[:20]}",
+                                 f"{key} に数式記法がある（このページでは展開されない）",
+                                 "平文に書き直す")
+
     def load(self, path: Path) -> dict:
         """原稿を読む。無い原稿は «その試験では作らないもの» として空扱いにする。"""
         if not path.exists():
@@ -330,6 +350,7 @@ def main(exam) -> int:
     counts = {p.name: v.check_tsv(p) for p in sorted(exam.dist_dir.glob("*.tsv"))}
     v.check_sources()
     v.check_theory_md()
+    v.check_traps_md()
     v.check_exams()
     v.check_explanations()
 

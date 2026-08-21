@@ -13,6 +13,8 @@
             択一カードを作らない試験では対象が無いので素通りする。
 
   blank     過去問そのものを空欄単位で解き直し、公式の標準解答と突合する。
+            公式が «どちらでも可» とした空欄（解答が「ア、カ」のように並ぶ）と、
+            «順序は不問» と注記された空欄の組は、それに従って正誤を判定する。
             設問文がPDFから取れない試験では、解説を書く根拠が
             «自分でページ画像を読んで解いたこと» しかない。
             そこで再解答を verify/blank_answers.yaml に残し、
@@ -21,6 +23,8 @@
 """
 
 from __future__ import annotations
+
+import re
 
 import yaml
 
@@ -145,6 +149,49 @@ def make_pack_blanks(exam) -> int:
     return 0
 
 
+ORDER_FREE = re.compile(r"([0-9,\s]+)\s*の順序は不問")
+
+
+def accepted_set(answer: str) -> set[str]:
+    """公式正答。「ア、カ」のように並ぶときは «どちらでも可» の意味。"""
+    return {a.strip() for a in answer.split("、") if a.strip()}
+
+
+def order_free_groups(blanks: list[dict]) -> list[set[str]]:
+    """備考「1,2の順序は不問」から、入れ替えを認める空欄番号の組を作る。"""
+    groups: list[set[str]] = []
+    for b in blanks:
+        m = ORDER_FREE.search(b.get("remark") or "")
+        if not m:
+            continue
+        nos = {n.strip() for n in m.group(1).split(",") if n.strip()}
+        if nos and nos not in groups:
+            groups.append(nos)
+    return groups
+
+
+def judge(blanks: list[dict], mine: dict) -> dict[str, bool]:
+    """空欄番号 -> 正解か。複数正答と順序不問を織り込む。"""
+    got = {}
+    for b in blanks:
+        answer = mine.get(b["no"], mine.get(int(b["no"]) if b["no"].isdigit() else b["no"]))
+        got[b["no"]] = None if answer is None else str(answer).strip()
+
+    ok = {no: (v is not None and v in accepted_set(
+               next(b["answer"] for b in blanks if b["no"] == no)))
+          for no, v in got.items() if v is not None}
+
+    # 順序不問の組は、組全体として集合が一致していれば全問正解とする
+    for group in order_free_groups(blanks):
+        if not group <= set(got) or any(got.get(n) is None for n in group):
+            continue
+        official = {b["answer"] for b in blanks if b["no"] in group}
+        if {got[n] for n in group} == official:
+            for n in group:
+                ok[n] = True
+    return ok
+
+
 def report_blanks(exam) -> int:
     qs = {q["id"]: q for q in canon_questions(exam)}
     src = exam.verify_dir / "blank_answers.yaml"
@@ -164,13 +211,14 @@ def report_blanks(exam) -> int:
         if q is None:
             continue
         done_q.append(qid)
+        ok = judge(q["blanks"], mine)
         for b in q["blanks"]:
-            answer = mine.get(b["no"], mine.get(int(b["no"]) if b["no"].isdigit() else b["no"]))
-            if answer is None:
+            if b["no"] not in ok:
                 continue
+            answer = mine.get(b["no"], mine.get(int(b["no"]) if b["no"].isdigit() else b["no"]))
             total_n += 1
             total_pts += b["points"] or 0
-            if str(answer).strip() == b["answer"]:
+            if ok[b["no"]]:
                 agree_n += 1
                 agree_pts += b["points"] or 0
             else:
