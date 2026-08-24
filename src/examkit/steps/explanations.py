@@ -9,6 +9,11 @@
 
 解説の原稿は `content/explanations/{年度}.yaml`。まだ書けていない問題も
 ページ自体は生成し、「解説準備中」と明示する（リンク切れを作らないため）。
+
+問題の見せ方は exam.yaml の `format.unit` で選ぶ。**試験名では分岐しない。**
+
+    question  1問1答。選択肢ごとの検討を並べる
+    blank     空欄ごとに正答と配点がある。正答表を並べ、空欄ごとに解説を付ける
 """
 
 from __future__ import annotations
@@ -31,9 +36,11 @@ def make_linkify(exam):
     IDの形は試験ごとに違う（年度の記法・区分の記号）ので、正典の年度と
     区分から組み立てる。
     """
+    # 区分記号は長いものから並べる。`I|II|III` の順だと III の先頭の I に食いつく。
+    secs = sorted(exam.sections, key=len, reverse=True)
     pattern = re.compile(
         f"(?:{'|'.join(map(re.escape, exam.years))})"
-        f"-(?:{'|'.join(map(re.escape, exam.sections))})-\\d{{2}}")
+        f"-(?:{'|'.join(map(re.escape, secs))})-\\d{{2}}")
 
     def linkify(s: str, self_id: str, rel: str = "../") -> str:
         def sub(m: re.Match) -> str:
@@ -42,7 +49,8 @@ def make_linkify(exam):
                 return qid
             year, sec, no = qid.split("-")
             return (f'<a href="{rel}{year}/{sec}-{no}.html">'
-                    f'{exam.year_label(year)} {exam.section_label(sec)} No.{int(no)}</a>')
+                    f'{exam.year_label(year)} '
+                    f'{exam.question_label({"section": sec, "no": int(no)})}</a>')
         return pattern.sub(sub, s)
 
     return linkify
@@ -70,6 +78,15 @@ def load_expl(exam) -> dict[str, dict]:
     return out
 
 
+def scale(exam) -> str:
+    """「解答60問・1問1点」/「配点790点・空欄ごとに採点」のような一行。"""
+    if exam.unit == "blank":
+        per = "・".join(f"{exam.section_label(s)} {exam.section_points(s)}点"
+                        for s in exam.sections)
+        return f"配点 {per}（空欄ごとに採点）"
+    return f"解答{exam.answers_total}問・1問1点"
+
+
 def gate_name(exam) -> str:
     """独立した足切りが掛かる区分の名前（例: 応用能力）。無ければ空。"""
     gates = exam.cfg.get("scoring", {}).get("gates") or []
@@ -82,22 +99,131 @@ def mode_tags(exam, q: dict) -> str:
     tags.append(f'<span class="tag {cls}">{esc(q["mode"])}問題</span>')
     if q["applied"]:
         tags.append(f'<span class="tag app">{esc(gate_name(exam))}（四肢択二）</span>')
+    if q.get("points"):
+        tags.append(f'<span class="tag">{q["points"]}点</span>')
+    if q.get("n_blanks"):
+        tags.append(f'<span class="tag">空欄{q["n_blanks"]}</span>')
     if q.get("has_figure"):
         tags.append('<span class="tag">図表あり</span>')
     return "".join(tags)
 
 
-def question_html(exam, q: dict, expl: dict, fnames: dict[str, str], linkify) -> str:
-    imgs = "".join(
+def answer_brief(exam, q: dict) -> str:
+    """一覧の «正答» 欄。空欄式は数が多いので先頭だけ出す。"""
+    if exam.unit == "blank":
+        got = [b["answer"] for b in q.get("blanks") or []]
+        head = "".join(got[:8])
+        return esc(head + ("…" if len(got) > 8 else ""))
+    return "・".join(str(a) for a in (q.get("accepted") or q["answers"]))
+
+
+def has_explanation(exam, e: dict) -> bool:
+    return bool(e.get("blanks")) if exam.unit == "blank" else bool(e.get("choices"))
+
+
+def images_html(q: dict) -> str:
+    return "".join(
         f'<div class="qimg"><img src="../../assets/figs/{i}" alt="{q["id"]} 問題文"'
         f' loading="lazy"></div>' for i in q.get("images", []))
 
+
+def related_html(exam, q: dict, e: dict, fnames: dict[str, str]) -> str:
+    links = []
+    page = exam.field_page(q["field"])
+    if page:
+        links.append(f'<a href="../../theory/{page}.html">{esc(q["field"])}の理論</a>')
+    for fid in e.get("formulas") or []:
+        links.append(f'<a href="../../theory/00-formulas.html">{esc(fnames.get(fid, fid))}</a>')
+    return "<h3>関連</h3><p>" + " ／ ".join(links) + "</p>" if links else ""
+
+
+def source_html(exam, q: dict) -> str:
+    """出典表示。ページ番号は «PDFの何ページ目か» で表す（0起点の索引に +1）。
+
+    設問文を持てない試験では1問が何ページにもまたがるので、範囲で示す。
+    """
+    if not q.get("pages"):
+        return ""
+    pdf_rel = os.path.relpath(exam.pdf_dir, exam.expl_html / q["year"]).replace(os.sep, "/")
+    first = q["pages"][0] + 1
+    span = (f'p.{first}〜{q["pages"][-1] + 1}'
+            if exam.questions_mode == "image" and len(q["pages"]) > 1 else f'p.{first}')
+    return (f'<p style="font-size:.85rem;color:var(--muted)">出典: '
+            f'<a href="{pdf_rel}/{q["source_pdf"]}#page={first}">'
+            f'{q["source_pdf"]} {span}</a></p>')
+
+
+def steps_html(e: dict) -> str:
+    """計算問題の途中式。1行1ステップで、どこで何をしたかを追えるようにする。"""
+    if not e.get("steps"):
+        return ""
+    rows = "".join(
+        f'<li><span class="stepwhat">{esc(s.get("what", ""))}</span>'
+        f'<span class="stepcalc">{esc(s.get("calc", ""))}</span></li>' for s in e["steps"])
+    return f'<h3>計算の手順</h3><ol class="steps">{rows}</ol>'
+
+
+def question_html(exam, q: dict, expl: dict, fnames: dict[str, str], linkify) -> str:
+    """1問ぶんのページ本体。採点の単位で見せ方を選ぶ。"""
+    if exam.unit == "blank":
+        return question_html_blanks(exam, q, expl, fnames, linkify)
+    return question_html_choices(exam, q, expl, fnames, linkify)
+
+
+# --------------------------------------------------------------------------- blank
+# 空欄ごとに正答と配点がある試験。設問文はPDFのページ画像でしか読めないので、
+# 「ページ画像を見て解く → 正答表で自己採点する」導線にしてある。
+
+def question_html_blanks(exam, q: dict, expl: dict, fnames: dict[str, str],
+                         linkify) -> str:
+    e = expl.get(q["id"]) or {}
+    label = f'{exam.year_label(q["year"])} {exam.question_label(q)}'
+    parts = [f"<h1>{esc(label)}</h1>",
+             f'<div class="qhead">{mode_tags(exam, q)}</div>',
+             images_html(q)]
+
+    notes = e.get("blanks") or {}
+    rows = []
+    for b in q["blanks"]:
+        why = notes.get(b["no"]) or notes.get(int(b["no"]) if b["no"].isdigit() else b["no"]) or ""
+        remark = b.get("remark") or ""
+        rows.append(
+            f'<tr><td class="no">{esc(b["no"])}</td>'
+            f'<td>{esc(b.get("group") or "")}</td>'
+            f'<td class="ansym">{esc(b["answer"])}</td>'
+            f'<td>{b["points"]}</td>'
+            f'<td>{linkify(esc(why), q["id"]) or esc(remark)}</td></tr>')
+    table = ('<div class="tablewrap"><table class="idx"><thead><tr>'
+             "<th>空欄</th><th>小問</th><th>正答</th><th>配点</th><th>ねらい・注意</th>"
+             "</tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>")
+
+    body = [f'<div class="correct">配点 {q["points"]}点／空欄 {q["n_blanks"]}か所</div>']
+    if e.get("summary"):
+        body.append(f"<p><strong>{esc(e['summary'])}</strong></p>")
+    if e.get("explanation"):
+        body.append(f"<p>{linkify(esc(e['explanation']), q['id'])}</p>")
+    body.append(table)
+    body.append(steps_html(e))
+    if not has_explanation(exam, e):
+        body.append('<p class="todo">空欄ごとの解説は準備中です（正答と配点は公式発表のとおり）。</p>')
+    body.append(related_html(exam, q, e, fnames))
+    body.append(source_html(exam, q))
+
+    parts.append('<details class="ans"><summary>正答と配点を表示</summary>'
+                 f'<div class="ansbody">{"".join(body)}</div></details>')
+    return "\n".join(parts)
+
+
+# --------------------------------------------------------------------------- question
+
+def question_html_choices(exam, q: dict, expl: dict, fnames: dict[str, str],
+                          linkify) -> str:
     accepted = q.get("accepted") or q["answers"]
-    label = f'{exam.year_label(q["year"])} {exam.section_label(q["section"])} No.{q["no"]}'
+    label = f'{exam.year_label(q["year"])} {exam.question_label(q)}'
     parts = [
         f"<h1>{esc(label)}</h1>",
         f'<div class="qhead">{mode_tags(exam, q)}</div>',
-        imgs,
+        images_html(q),
         '<details><summary>抽出テキスト（検索・読み上げ用）</summary>'
         f'<div class="stem">{esc(q["stem"])}</div><ol class="choices">'
         + "".join(f"<li>{esc(v)}</li>" for _k, v in sorted(q["choices"].items()))
@@ -117,14 +243,7 @@ def question_html(exam, q: dict, expl: dict, fnames: dict[str, str], linkify) ->
         body.append(f"<p><strong>{esc(e['summary'])}</strong></p>")
     if e.get("explanation"):
         body.append(f"<p>{linkify(esc(e['explanation']), qid)}</p>")
-
-    # 計算問題の途中式。1行1ステップで、どこで何をしたかを追えるようにする。
-    if e.get("steps"):
-        rows = "".join(
-            f'<li><span class="stepwhat">{esc(s.get("what", ""))}</span>'
-            f'<span class="stepcalc">{esc(s.get("calc", ""))}</span></li>'
-            for s in e["steps"])
-        body.append(f'<h3>計算の手順</h3><ol class="steps">{rows}</ol>')
+    body.append(steps_html(e))
 
     ch = e.get("choices") or {}
     if ch:
@@ -138,19 +257,8 @@ def question_html(exam, q: dict, expl: dict, fnames: dict[str, str], linkify) ->
     else:
         body.append('<p class="todo">解説は準備中です。</p>')
 
-    links = []
-    page = exam.field_page(q["field"])
-    if page:
-        links.append(f'<a href="../../theory/{page}.html">{esc(q["field"])}の理論</a>')
-    for fid in e.get("formulas") or []:
-        links.append(f'<a href="../../theory/00-formulas.html">{esc(fnames.get(fid, fid))}</a>')
-    if links:
-        body.append("<h3>関連</h3><p>" + " ／ ".join(links) + "</p>")
-
-    pdf_rel = os.path.relpath(exam.pdf_dir, exam.expl_html / q["year"]).replace(os.sep, "/")
-    body.append(f'<p style="font-size:.85rem;color:var(--muted)">出典: '
-                f'<a href="{pdf_rel}/{q["source_pdf"]}#page={q["pages"][0]+1}">'
-                f'{q["source_pdf"]} p.{q["pages"][0]+1}</a></p>')
+    body.append(related_html(exam, q, e, fnames))
+    body.append(source_html(exam, q))
 
     parts.append('<details class="ans"><summary>正答と解説を表示</summary>'
                  f'<div class="ansbody">{"".join(body)}</div></details>')
@@ -180,7 +288,7 @@ def build_traps(exam, qindex: dict[str, dict], mathjax: str) -> int:
                     raise SystemExit(f"_traps.yaml: 存在しない問題ID {qid}")
                 links.append(f'<a href="{q["year"]}/{q["section"]}-{q["no"]:02d}.html">'
                              f'{exam.year_label(q["year"])} '
-                             f'{exam.section_label(q["section"])} No.{q["no"]}</a>')
+                             f'{exam.question_label(q)}</a>')
             cards = "".join(f"<code>{esc(c)}</code> " for c in (t.get("cards") or []))
             src_line = (f'<div class="src">出題: {"".join(links)}'
                         + (f'　／　練習カード: {cards}' if cards else "") + "</div>")
@@ -237,16 +345,14 @@ def main(exam) -> int:
         (exam.expl_html / year).mkdir(parents=True, exist_ok=True)
         qs.sort(key=lambda q: (q["section"], q["no"]))
         for i, q in enumerate(qs):
-            label = f'{exam.section_label(q["section"])} No.{q["no"]}'
+            label = exam.question_label(q)
             crumb = site.crumbs(("トップ", "../../index.html"),
                                 ("過去問解説", "../index.html"),
                                 (exam.year_label(year), "index.html"), (label, ""))
             prev = (f'← <a href="{qs[i-1]["section"]}-{qs[i-1]["no"]:02d}.html">'
-                    f'{exam.section_label(qs[i-1]["section"])} No.{qs[i-1]["no"]}</a>'
-                    if i else "")
+                    f'{exam.question_label(qs[i-1])}</a>' if i else "")
             nxt = (f'<a href="{qs[i+1]["section"]}-{qs[i+1]["no"]:02d}.html">'
-                   f'{exam.section_label(qs[i+1]["section"])} No.{qs[i+1]["no"]}</a> →'
-                   if i + 1 < len(qs) else "")
+                   f'{exam.question_label(qs[i+1])}</a> →' if i + 1 < len(qs) else "")
             body = question_html(exam, q, expl, fnames, linkify) + (
                 f'<div class="pager"><div>{prev}</div>'
                 f'<div><a href="index.html">{exam.year_label(year)}の一覧</a></div>'
@@ -257,20 +363,19 @@ def main(exam) -> int:
 
         rows = []
         for q in qs:
-            done = "done" if (expl.get(q["id"]) or {}).get("choices") else "undone"
+            done = "done" if has_explanation(exam, expl.get(q["id"]) or {}) else "undone"
             rows.append(
                 f'<tr><td class="no"><a href="{q["section"]}-{q["no"]:02d}.html">'
-                f'{esc(exam.section_label(q["section"]))} No.{q["no"]}</a></td>'
+                f'{esc(exam.question_label(q))}</a></td>'
                 f'<td>{esc(q["field"])}</td><td>{esc(q["mode"])}'
                 f'{"・" + gate_name(exam) if q["applied"] else ""}</td>'
-                f'<td>{"・".join(str(a) for a in (q.get("accepted") or q["answers"]))}</td>'
-                f'<td>{esc(q["stem"][:40])}…</td>'
+                f'<td>{answer_brief(exam, q)}</td>'
+                f'<td>{esc(site.question_brief(exam, q, 40))}</td>'
                 f'<td class="{done}">{"解説あり" if done == "done" else "準備中"}</td></tr>')
         breakdown = "・".join(f"{exam.section_label(s)} {exam.section_count(s)}問"
                               for s in exam.sections)
         idx = (f"<h1>{esc(exam.year_label(year))} {esc(exam.stage)}</h1>"
-               f"<p>全{len(qs)}問（{esc(breakdown)}）／"
-               f"解答{exam.answers_total}問・1問1点</p>"
+               f"<p>全{len(qs)}問（{esc(breakdown)}）／{esc(scale(exam))}</p>"
                '<div class="tablewrap"><table class="idx"><thead><tr>'
                "<th>問題</th><th>分野</th><th>区分</th><th>正答</th><th>出題内容</th><th>解説</th>"
                "</tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>")
@@ -288,11 +393,10 @@ def main(exam) -> int:
         qs.sort(key=lambda q: (q["year"], q["section"], q["no"]))
         rows = "".join(
             f'<tr><td class="no"><a href="../{q["year"]}/{q["section"]}-{q["no"]:02d}.html">'
-            f'{esc(exam.year_label(q["year"]))} {esc(exam.section_label(q["section"]))}'
-            f' No.{q["no"]}</a></td>'
+            f'{esc(exam.year_label(q["year"]))} {esc(exam.question_label(q))}</a></td>'
             f'<td>{esc(q["mode"])}{"・" + gate_name(exam) if q["applied"] else ""}</td>'
-            f'<td>{"・".join(str(a) for a in (q.get("accepted") or q["answers"]))}</td>'
-            f'<td>{esc(q["stem"][:46])}…</td></tr>' for q in qs)
+            f'<td>{answer_brief(exam, q)}</td>'
+            f'<td>{esc(site.question_brief(exam, q, 46))}</td></tr>' for q in qs)
         page_slug = exam.field_page(field)
         link = (f'<p>この分野の理論: <a href="../../theory/{page_slug}.html">'
                 f'{esc(field)}</a></p>' if page_slug else "")
@@ -308,7 +412,7 @@ def main(exam) -> int:
 
     ntrap = build_traps(exam, {q["id"]: q for q in all_q}, mathjax)
 
-    done = sum(1 for q in all_q if (expl.get(q["id"]) or {}).get("choices"))
+    done = sum(1 for q in all_q if has_explanation(exam, expl.get(q["id"]) or {}))
     cards = "".join(
         f'<li><a href="{y}/index.html"><span class="t">{esc(exam.year_label(y))}</span>'
         f'<span class="d">{len(by_year[y])}問</span></a></li>' for y in exam.years)

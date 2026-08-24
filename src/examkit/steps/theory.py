@@ -88,11 +88,11 @@ def past_questions_md(exam, field: str, index: dict[str, list[dict]]) -> str:
              f"{exam.years_label} {exam.stage}で **{len(items)}問** 出題されている。", "",
              "| 年度 | 問題 | 区分 | 出題内容 |", "| --- | --- | --- | --- |"]
     for q in items:
-        stem = q["stem"][:44].replace("|", "｜")
+        brief = site.question_brief(exam, q).replace("|", "｜")
         mode = q["mode"] + ("・応用能力" if q["applied"] else "")
         href = f"../explanations/{q['year']}/{q['section']}-{q['no']:02d}.html"
-        label = f"{exam.section_label(q['section'])} No.{q['no']}"
-        lines.append(f"| {q['year']} | [{label}]({href}) | {mode} | {stem}… |")
+        label = exam.question_label(q)
+        lines.append(f"| {exam.year_label(q['year'])} | [{label}]({href}) | {mode} | {brief} |")
     return "\n".join(lines) + "\n"
 
 
@@ -182,6 +182,17 @@ def write_md_index(exam, pages: list[dict]) -> None:
     (exam.theory_dir / "README.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+def about(exam) -> str:
+    """教材の作り方の説明。設問文を持てるかどうかで書くべきことが違う。"""
+    if exam.questions_mode == "image":
+        return ("問題冊子は公式PDFがスキャン画像で、設問文の機械抽出ができない。"
+                "そのため正答・配点・掲載ページを公式の標準解答から機械的に取り出し、"
+                "設問そのものは公式PDFのページ画像で読む形にしてある。"
+                "配点の合計が公表の配点計と一致することを全問で検算済み。")
+    return (f"問題文・正答肢はすべて公式PDFから機械的に抽出し、"
+            f"解説の正答は公式正答肢と全{exam.questions_total}問で突合してある。")
+
+
 def write_top(exam, pages: list[dict], data: dict, mathjax: str) -> None:
     """試験のトップページ（`site/<slug>/index.html`）。"""
     dist = os.path.relpath(exam.dist_dir, exam.site_dir).replace(os.sep, "/")
@@ -202,9 +213,7 @@ def write_top(exam, pages: list[dict], data: dict, mathjax: str) -> None:
             f"<p>暗記用のカードは <code>{dist}/</code> にある（TSV と .apkg）。"
             f"取り込み方は <code>{dist}/IMPORT.md</code> を参照。</p>"
             f"<h2>この教材について</h2>"
-            f"<p>問題文・正答肢はすべて公式PDFから機械的に抽出し、"
-            f"解説の正答は公式正答肢と全{exam.questions_total}問で突合してある。"
-            f"出典は <code>{src}</code>。個人の学習用。</p>")
+            f"<p>{about(exam)}出典は <code>{src}</code>。個人の学習用。</p>")
     (exam.site_dir / "index.html").write_text(
         site.page("トップ", body, rel="", mathjax=mathjax, suffix=exam.name,
                   crumb=site.crumbs(("試験一覧", "../index.html"), (exam.title, ""))),
