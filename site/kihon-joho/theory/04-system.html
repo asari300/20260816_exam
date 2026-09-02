@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>システム構成要素 | 基本情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ システム構成要素</nav>
+<h1>システム構成要素</h1>
+<p>公開問題104問中4問がこの分野から出ている。うち3問が<strong>稼働率の計算</strong>（MTBF・MTTRまたはサービス提供時間と停止時間から求める）で、残り1問が<strong>エッジコンピューティング</strong>という構成方式の用語問題。科目Aでは「システムの構成」（冗長構成・仮想化・クラウド・RAID・信頼性設計）と「システムの評価指標」（性能指標・RASIS・稼働率計算・待ち行列）の2本柱で出る。計算は毎年ほぼ確実に1問出るので、まず稼働率の式を確実にする。</p>
+<hr />
+<h2>1. 処理形態・利用形態</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>種類</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>処理場所</td>
+<td><strong>集中処理</strong></td>
+<td>1か所に処理を集める。管理はしやすいが単一障害点になりやすい</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>分散処理</strong></td>
+<td>複数拠点・機器に処理を分散。障害の影響範囲を限定できる</td>
+</tr>
+<tr>
+<td>タイミング</td>
+<td><strong>バッチ処理</strong></td>
+<td>一定量・一定時刻にまとめて処理（夜間の集計業務など）</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>リアルタイム処理</strong></td>
+<td>要求発生の都度、即座に処理して応答する</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>対話型処理</strong></td>
+<td>利用者との入力→応答の繰り返しで処理を進める</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>並列処理</strong></td>
+<td>複数の処理を同時実行して高速化する</td>
+</tr>
+<tr>
+<td>構成の型</td>
+<td><strong>クライアントサーバ処理</strong></td>
+<td>要求元（クライアント）と提供元（サーバ）に役割分担する</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>トランザクション処理</strong></td>
+<td>一連の処理を「全部成功」か「全部失敗」の単位で扱う</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. システム構成の種類</h2>
+<p>冗長構成は<strong>信頼性向上</strong>、負荷分散は<strong>レスポンス速度向上</strong>が目的、という対応で覚える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構成</th>
+<th>説明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>デュアルシステム</strong></td>
+<td>同じ処理を行う系を<strong>2系統独立に</strong>もち、常に結果を照合する。信頼性重視</td>
+</tr>
+<tr>
+<td><strong>デュプレックスシステム</strong></td>
+<td>主系（現用系）が処理し、従系（待機系）は待機。待機状態でホット／ウォーム／コールドスタンバイに分かれる</td>
+</tr>
+<tr>
+<td><strong>クラスタ</strong></td>
+<td>複数機を連携させ1台のように扱う。負荷分散・障害時の引継ぎに使う</td>
+</tr>
+<tr>
+<td><strong>マルチプロセッサシステム</strong></td>
+<td><strong>密結合</strong>（主記憶を共有し単一OSが全CPUを管理）と<strong>疎結合</strong>（各CPUが独立の主記憶・OSをもち通信で連携）</td>
+</tr>
+<tr>
+<td><strong>ロードシェアリングシステム</strong></td>
+<td>対等な複数の系で処理を分担し、負荷を分散する</td>
+</tr>
+<tr>
+<td><strong>ピアツーピア（P2P）</strong></td>
+<td>サーバを介さず端末どうしが対等に直接通信する</td>
+</tr>
+<tr>
+<td><strong>グリッドコンピューティング</strong></td>
+<td>多数のコンピュータの余剰能力を束ね1つの計算資源として使う</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：デュアルシステムとデュプレックスシステムの入れ替え。デュアルは<strong>2系統が同時に同じ処理をして照合</strong>、デュプレックスは<strong>主系だけが処理し従系は待機</strong>。「常に同じ処理をして比較」ならデュアル、「待機系がある」ならデュプレックスと読む。</p>
+</blockquote>
+<p><strong>バックアップサイト</strong>は復旧の速さの順に、<strong>ホットサイト</strong>（本番同等設備を常時同期、最短復旧）＞<strong>ウォームサイト</strong>（設備はあるが同期・起動作業が要る）＞<strong>コールドサイト</strong>（施設・回線だけ確保、機器は災害後に用意）。即応性が高いほど平常時のコストも高い。</p>
+<hr />
+<h2>3. 仮想化とクラウドコンピューティング</h2>
+<ul>
+<li><strong>仮想化</strong> — 1台の物理機に複数の**VM（Virtual Machine）**を作る技術。**VDI（Virtual Desktop Infrastructure）**はデスクトップ環境をサーバ側に集約し、端末には画面だけを転送する応用形。</li>
+<li><strong>ライブマイグレーション</strong> — VMを<strong>稼働させたまま</strong>別の物理サーバへ移す技術。サービスを止めずに保守できる。</li>
+<li><strong>IaC（Infrastructure as Code）</strong> — サーバ・ネットワークの構成をコードで記述し、自動で構築・変更する手法。手作業による設定ミスをなくす。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>略称</th>
+<th>提供する範囲</th>
+<th>利用者が管理する範囲</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SaaS</strong></td>
+<td>アプリケーションそのもの</td>
+<td>データの入力・利用だけ</td>
+</tr>
+<tr>
+<td><strong>PaaS</strong></td>
+<td>実行基盤（OS・ミドルウェアまで）</td>
+<td>アプリケーション</td>
+</tr>
+<tr>
+<td><strong>IaaS</strong></td>
+<td>サーバ・ストレージ・ネットワークなどのインフラ</td>
+<td>OS以上すべて</td>
+</tr>
+<tr>
+<td><strong>FaaS</strong></td>
+<td>関数（処理コード）を呼び出すたびに実行する基盤</td>
+<td>呼び出される処理コードだけ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>サーバレス</strong>はFaaSに代表される考え方で、利用者はサーバの存在を意識せず、<strong>呼び出されたときだけ</strong>処理が動く。起動・停止・容量管理は提供側が行う。</p>
+<h3>エッジコンピューティング（R05-A-04）</h3>
+<p>利用者や機器（センサなど）の<strong>近く</strong>にサーバを置き、そこでデータを<strong>一次処理</strong>する方式。すべてクラウド側に送ってから処理するのに比べ通信の往復が減り、<strong>リアルタイム性が高まる</strong>。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：この設問の他の3択はすべて別技術の説明にすり替えてある。「画面生成をクライアント側で行い操作性を高める」は<strong>リッチクライアント</strong>、「送信時だけサーバを立ち上げ処理後に停止する」は<strong>サーバレス（FaaS）</strong>、「複数サーバを仮想化・統合し並列処理で高性能化する」は<strong>グリッドやクラスタ</strong>の説明。エッジの核は**「場所」**であって、他の3つは場所の話をしていない。</p>
+</blockquote>
+<p><strong>ハイパフォーマンスコンピューティング（HPC）</strong> — 高精度な計算を高速に行うため、多数のプロセッサを束ねて<strong>大規模並列</strong>処理を行う分野。気象予測・シミュレーションなど、単体性能では現実的な時間で解けない計算に使う。</p>
+<hr />
+<h2>4. クライアントサーバシステムとWebシステム</h2>
+<p><strong>2層クライアントサーバ</strong>はプレゼンテーション層（画面表示・入力）をクライアント側、残り（業務ロジック＝ファンクション層＋データベースアクセス層）をサーバ側に置く構成。<strong>3層クライアントサーバ</strong>は3層をそれぞれ別サーバに分離し、<strong>1層を差し替えても他層に影響しにくく</strong>、負荷に応じて層ごとに増強できる。</p>
+<ul>
+<li><strong>シンクライアントシステム</strong> — クライアント側にデータ・処理を持たせず、サーバ側に集中させる構成。端末紛失時の被害を抑える<strong>情報漏えい対策</strong>として使う。</li>
+<li><strong>RPC（Remote Procedure Call）</strong> — ネットワーク越しの処理を、ローカルの手続き呼出しのように呼び出す仕組み。</li>
+<li><strong>ストアドプロシージャ</strong> — SQL文の集まりをDBサーバ側に登録し呼び出すだけで実行する仕組み。通信量が減り、SQL文をアプリから隠せるので<strong>セキュリティも向上</strong>する。</li>
+</ul>
+<p><strong>Webシステム</strong> — <strong>Webブラウザ</strong>（クライアント）が<strong>Webサーバ</strong>にHTTPで要求を送り、サーバが応答を返す構成。3層クライアントサーバの応用形とみなせ、Webサーバの奥にアプリケーションサーバ・データベースサーバを置く構成が一般的。</p>
+<hr />
+<h2>5. ストレージ（RAID・NAS・SAN）</h2>
+<p>複数の記憶装置を1つの装置のように扱い、<strong>信頼性</strong>または<strong>速度</strong>を高める技術がRAID。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>仕組み</th>
+<th>効果</th>
+<th>最低台数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RAID0</strong></td>
+<td><strong>ストライピング</strong>（データを分散し並列に書く）</td>
+<td>速度向上。<strong>冗長性なし</strong></td>
+<td>2台</td>
+</tr>
+<tr>
+<td><strong>RAID1</strong></td>
+<td><strong>ミラーリング</strong>（同じデータを2台に複製）</td>
+<td>信頼性向上。実効容量は半分</td>
+<td>2台</td>
+</tr>
+<tr>
+<td><strong>RAID5</strong></td>
+<td>データと<strong>パリティ</strong>を分散して複数台に書く</td>
+<td>1台故障まで復旧可。実効容量は台数-1台分</td>
+<td>3台</td>
+</tr>
+<tr>
+<td><strong>RAID6</strong></td>
+<td>パリティを2重にして分散</td>
+<td>2台故障まで復旧可。実効容量は台数-2台分</td>
+<td>4台</td>
+</tr>
+<tr>
+<td><strong>RAID10</strong></td>
+<td>ミラーリングした組をさらにストライピング</td>
+<td>速度と信頼性を両立。実効容量は半分</td>
+<td>4台</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>RAID5の実効容量</strong>　<code>F-SYS-006</code></p>
+<div class="math-block">\[ C = (n-1) \times c \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C\)</td>
+<td>実効容量</td>
+<td>バイトなど</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>ディスク台数</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>ディスク1台あたりの容量</td>
+<td>バイトなど</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 1台分をパリティに使う構成で、全ディスクの容量が等しいこと。</p>
+<p><strong>ポイント</strong>: RAID6はパリティ2台分でC=(n-2)c。『何台分が冗長化に消えるか』で式を選ぶ。</p>
+</blockquote>
+<blockquote>
+<p><strong>RAID1の実効容量</strong>　<code>F-SYS-007</code></p>
+<div class="math-block">\[ C = \dfrac{n}{2} \times c \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C\)</td>
+<td>実効容量</td>
+<td>バイトなど</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>ディスク台数(偶数)</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>ディスク1台あたりの容量</td>
+<td>バイトなど</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 2台1組でミラーリングする構成。</p>
+<p><strong>ポイント</strong>: 冗長化のコストが最も高い代わりに、読み出し性能と信頼性はRAID5より高い。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>：「RAID0は信頼性を高める」のように目的を入れ替える出題が定番。<strong>RAID0＝速度だけ、RAID1＝信頼性だけ</strong>、<strong>RAID5・6は両方をある程度満たす</strong>、と役割で覚える。RAID2〜4はパリティの持ち方（RAID2はビット単位でハミング符号、RAID3・4はバイト／ブロック単位のストライピング＋専用パリティディスク1台）が異なる旧方式で、実務ではほぼRAID5・6・10に置換済み。</p>
+</blockquote>
+<ul>
+<li><strong>NAS</strong> — ネットワークに直接接続し、<strong>ファイル単位</strong>で読み書きするストレージ専用機器。</li>
+<li><strong>SAN</strong> — サーバとストレージを専用の高速ネットワークで結び、<strong>ブロック単位</strong>でアクセスする構成。大規模・高速なI/Oが必要な環境で使う。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけの型</strong>：NASとSANのアクセス単位の入れ替え。<strong>NAS＝ファイル単位</strong>（OSから見ると共有フォルダ）、<strong>SAN＝ブロック単位</strong>（OSから見るとローカルディスクと同様）で区別する。</p>
+</blockquote>
+<hr />
+<h2>6. 信頼性設計</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フォールト</strong></td>
+<td>部品の故障や欠陥そのもの</td>
+</tr>
+<tr>
+<td><strong>フォールトアボイダンス</strong></td>
+<td>部品の品質を上げるなど、そもそも<strong>故障を起こさない</strong>ようにする</td>
+</tr>
+<tr>
+<td><strong>フォールトトレラント</strong></td>
+<td>故障が起きても<strong>システム全体は機能し続ける</strong>設計</td>
+</tr>
+<tr>
+<td><strong>フォールトマスキング</strong></td>
+<td>故障が起きても、影響を<strong>外部に見せず</strong>内部で吸収する</td>
+</tr>
+<tr>
+<td><strong>フェールセーフ</strong></td>
+<td>故障時に<strong>安全側</strong>へ働くようにする（信号機は故障すると赤点滅）</td>
+</tr>
+<tr>
+<td><strong>フェールソフト</strong></td>
+<td>故障時に<strong>機能を縮退</strong>させてでも運転を継続する</td>
+</tr>
+<tr>
+<td><strong>フールプルーフ</strong></td>
+<td>利用者の誤操作があっても<strong>危険な事態に至らない</strong>設計</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>アクティブ-スタンバイ構成</strong>は現用系が処理し待機系は普段動かさない構成（デュプレックスと同じ考え方）。<strong>アクティブ-アクティブ構成</strong>は複数系が<strong>同時に稼働</strong>して処理を分担し、1系が故障しても残りで継続する（クラスタ・ロードシェアリングに近い）。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：フェールセーフとフェールソフトの入れ替え。<strong>セーフ＝安全な状態に倒す</strong>、<strong>ソフト＝機能を落としてでも続ける</strong>、と対で覚える。フォールトアボイダンス（故障を起こさせない）とフォールトトレラント（起きても平気にする）も対策の向きが逆。</p>
+</blockquote>
+<hr />
+<h2>7. システムの性能指標とキャパシティプランニング</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指標</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>レスポンスタイム（応答時間）</strong></td>
+<td>要求を出してから応答が<strong>返り始める</strong>までの時間</td>
+</tr>
+<tr>
+<td><strong>ターンアラウンドタイム</strong></td>
+<td>要求を出してから<strong>結果の出力が終わる</strong>までの時間</td>
+</tr>
+<tr>
+<td><strong>スループット</strong></td>
+<td>単位時間あたりに処理できる仕事量</td>
+</tr>
+<tr>
+<td><strong>ベンチマーク</strong></td>
+<td>標準的な処理を実行し、所要時間などで性能を比較する手法</td>
+</tr>
+<tr>
+<td><strong>TPC</strong></td>
+<td>データベースのトランザクション処理性能を測るベンチマーク標準</td>
+</tr>
+<tr>
+<td><strong>SPECint／SPECfp</strong></td>
+<td>整数演算／浮動小数点演算のCPU性能を測るベンチマーク</td>
+</tr>
+<tr>
+<td><strong>モニタリング</strong></td>
+<td>稼働状況を継続的に観測し、性能や異常を把握すること</td>
+</tr>
+</tbody>
+</table></div>
+<p>レスポンスタイムとターンアラウンドタイムは、<strong>「返り始め」か「終わるまで」か</strong>で区別する。</p>
+<p><strong>キャパシティプランニング</strong>は、将来必要になる処理量を見積もり、性能要件からサーバ・ストレージの構成をあらかじめ計画し、稼働後も継続的に見直す活動。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>負荷</strong></td>
+<td>システムにかかる処理要求の量</td>
+</tr>
+<tr>
+<td><strong>サイジング</strong></td>
+<td>必要な性能・容量に見合った機器構成を見積もること</td>
+</tr>
+<tr>
+<td><strong>スケールアップ</strong></td>
+<td>既存機器の<strong>性能を強化</strong>して対応する（垂直）</td>
+</tr>
+<tr>
+<td><strong>スケールアウト</strong></td>
+<td>機器の<strong>台数を増やして</strong>分散処理で対応する（水平）</td>
+</tr>
+<tr>
+<td><strong>プロビジョニング</strong></td>
+<td>需要を見込んで、あらかじめ資源を用意しておくこと</td>
+</tr>
+<tr>
+<td><strong>容量・能力管理</strong></td>
+<td>現在の使用状況を把握し将来の必要量を計画的に管理すること</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：スケールアップとスケールアウトの入れ替え。<strong>アップ＝1台を強くする</strong>、<strong>アウト＝台数を増やす</strong>。スケールアウトはクラスタと相性がよく、上限なく拡張しやすい。</p>
+</blockquote>
+<hr />
+<h2>8. RASIS</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>頭文字</th>
+<th>英語</th>
+<th>日本語</th>
+<th>代表的な指標</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>R</strong></td>
+<td>Reliability</td>
+<td>信頼性</td>
+<td>MTBF（平均故障間隔）</td>
+</tr>
+<tr>
+<td><strong>A</strong></td>
+<td>Availability</td>
+<td>可用性</td>
+<td>稼働率</td>
+</tr>
+<tr>
+<td><strong>S</strong></td>
+<td>Serviceability</td>
+<td>保守性</td>
+<td>MTTR（平均修理時間）</td>
+</tr>
+<tr>
+<td><strong>I</strong></td>
+<td>Integrity</td>
+<td>完全性</td>
+<td>データが壊れず矛盾なく保たれているか</td>
+</tr>
+<tr>
+<td><strong>S</strong></td>
+<td>Security</td>
+<td>安全性</td>
+<td>不正アクセスや漏えいから守られているか</td>
+</tr>
+</tbody>
+</table></div>
+<p>5項目の<strong>頭文字と指標を入れ替える</strong>出題が多い。R・Aは時間の指標（MTBF・MTTR・稼働率）、I・Sはデータや情報の保護の話、と分けて覚えると混同しにくい。</p>
+<hr />
+<h2>9. 稼働率の計算（直列・並列・n重化）</h2>
+<blockquote>
+<p><strong>稼働率(直列システム)</strong>　<code>F-SYS-001</code></p>
+<div class="math-block">\[ A = A_1 \times A_2 \times \cdots \times A_n \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>システム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_i\)</td>
+<td>装置iの稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各装置の故障が互いに独立で、1つでも止まると系全体が止まる構成。</p>
+<p><strong>ポイント</strong>: 直列は掛け算。並列と取り違える出題が定番。稼働率は1以下なので、直列にするほど全体の稼働率は下がる。</p>
+</blockquote>
+<blockquote>
+<p><strong>稼働率(並列システム、2重化)</strong>　<code>F-SYS-002</code></p>
+<div class="math-block">\[ A = 1 - (1-A_1)(1-A_2) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>システム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_1、A_2\)</td>
+<td>各装置の稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: どちらか一方が動いていればシステムが稼働できる構成。</p>
+<p><strong>ポイント</strong>: 『両方止まる確率』を1から引く。2台とも稼働率Aが同じなら A = 1-(1-A)^2 になる。</p>
+</blockquote>
+<blockquote>
+<p><strong>稼働率(n重化)</strong>　<code>F-SYS-003</code></p>
+<div class="math-block">\[ A = 1 - (1-A_1)^{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>システム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_1\)</td>
+<td>1台あたりの稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>並列に並べた台数</td>
+<td>台</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: n台のうち1台でも動いていればよい構成。</p>
+<p><strong>ポイント</strong>: nを増やすほど1に近づくが、1台あたりのコストとのトレードオフになる。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>：直列と並列の式の入れ替え。<strong>直列は「全部動いて初めて動く」ので各装置の稼働率を掛け算</strong>（値は必ず下がる）。<strong>並列は「1台でも動けばよい」ので「両方止まる確率」を1から引く</strong>（値は必ず上がる）。計算結果が1を超えたら式を疑う。</p>
+</blockquote>
+<hr />
+<h2>10. MTBF・MTTRと稼働率の計算</h2>
+<p><strong>MTBF</strong>は正常に動いている時間の平均、<strong>MTTR</strong>は故障してから修理が終わるまでの時間の平均。両者から稼働率を求める式と、稼働時間・停止時間の実績から求める式の2通りがある。</p>
+<blockquote>
+<p><strong>稼働率(MTBF・MTTRから)</strong>　<code>F-SYS-004</code></p>
+<div class="math-block">\[ A = \dfrac{\text{MTBF}}{\text{MTBF} + \text{MTTR}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\text{MTBF}\)</td>
+<td>平均故障間隔</td>
+<td>時間</td>
+</tr>
+<tr>
+<td>\(\text{MTTR}\)</td>
+<td>平均修理時間</td>
+<td>時間</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: MTBFを延ばすかMTTRを縮めるかで稼働率への効き方が違う。改善が%で与えられたら、先にMTBF・MTTRの実数値に戻してから代入する。</p>
+</blockquote>
+<blockquote>
+<p><strong>稼働率(実績、時間ベース)</strong>　<code>F-SYS-005</code></p>
+<div class="math-block">\[ A = \dfrac{\text{サービス提供時間} - \text{停止時間}}{\text{サービス提供時間}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\text{サービス提供時間}\)</td>
+<td>計画された保守の時間を除いた提供時間</td>
+<td>時間</td>
+</tr>
+<tr>
+<td>\(\text{停止時間}\)</td>
+<td>提供時間内での停止時間の合計</td>
+<td>時間</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 分の単位で与えられた停止時間は、時間の単位に直してから引き算する。小数第3位を切り捨てるなど、丸め方の指定にも注意する。</p>
+</blockquote>
+<p><strong>バスタブ曲線</strong> — 故障率を時間経過で示した曲線。<strong>初期故障期</strong>（不良品による故障率低下）→<strong>偶発故障期</strong>（故障率がほぼ一定で低い）→<strong>摩耗故障期</strong>（摩耗による故障率上昇）の3段階をたどり、形が浴槽の断面に似ることが名前の由来。</p>
+<blockquote>
+<p><strong>数値例（R06-A-04）</strong> MTBF=3,000h、MTTR=1,000h。翌年度はMTBFを20%改善、MTTRを10%
+改善。<strong>率</strong>なので実数値に戻す：MTBF=3,000×1.2=3,600h、MTTR=1,000×0.9=900h。
+稼働率 \(A=\dfrac{3600}{3600+900}=0.8\)（<strong>80%</strong>）。</p>
+<p><strong>数値例（R07-A-04）</strong> MTBF=4,000h、MTTR=1,000hの装置を6年間<strong>毎年</strong>MTBFを100h改善、
+MTTRを100h改善。6年後：MTBF=4,000+600=4,600h、MTTR=1,000−600=400h。
+稼働率 \(A=\dfrac{4600}{4600+400}=0.92\)。</p>
+<p><strong>数値例（R08-A-14）</strong> 提供時間は移行前後とも年間5,000h、停止時間は移行前100h・
+移行後30分＝0.5h。単位をそろえてから引き算する。移行前 \(\dfrac{5000-100}{5000}=98.000\%\)、
+移行後 \(\dfrac{5000-0.5}{5000}=99.990\%\)（小数第3位切り捨て）。向上分は \(1.99\) ポイント。</p>
+</blockquote>
+<p>3問とも式は同じで、<strong>改善が「率」か「差」か</strong>、<strong>丸め方の指定</strong>、<strong>単位（分と時間）が揃っているか</strong>の前処理だけが年度ごとに変わる。式より前処理のミスが失点の原因になる。</p>
+<hr />
+<h2>11. 待ち行列理論の適用（M/M/1）</h2>
+<p>窓口（サーバ）が1つ、到着がポアソン過程、サービス時間が指数分布に従うと仮定した最も基本的な待ち行列モデル。</p>
+<blockquote>
+<p><strong>待ち行列(M/M/1)の利用率</strong>　<code>F-SYS-008</code></p>
+<div class="math-block">\[ \rho = \dfrac{\lambda}{\mu} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\rho\)</td>
+<td>サーバの利用率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\lambda\)</td>
+<td>平均到着率</td>
+<td>件/秒</td>
+</tr>
+<tr>
+<td>\(\mu\)</td>
+<td>平均サービス率</td>
+<td>件/秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 到着がポアソン過程、サービス時間が指数分布、窓口が1つのモデル(M/M/1)。</p>
+<p><strong>ポイント</strong>: ρ&lt;1でないと行列が発散して定常状態にならない。λとμの単位(秒あたりか分あたりか)を先にそろえる。</p>
+</blockquote>
+<blockquote>
+<p><strong>待ち行列(M/M/1)の平均待ち時間</strong>　<code>F-SYS-009</code></p>
+<div class="math-block">\[ T_w = T_s \times \dfrac{\rho}{1-\rho} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_w\)</td>
+<td>窓口の前で待つ平均時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(T_s\)</td>
+<td>平均サービス時間(=1/μ)</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: ρが1に近づくほど待ち時間は急激に伸びる。利用率90%と95%で待ち時間が2倍近く違う、という感覚を持っておく。</p>
+</blockquote>
+<blockquote>
+<p><strong>待ち行列(M/M/1)の平均応答時間</strong>　<code>F-SYS-010</code></p>
+<div class="math-block">\[ T = T_w + T_s = \dfrac{T_s}{1-\rho} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>系に入ってから出るまでの平均時間(応答時間)</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(T_w\)</td>
+<td>平均待ち時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(T_s\)</td>
+<td>平均サービス時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 『待ち時間』と『応答時間(系内時間)』を混同させる選択肢が定番。応答時間はサービス時間そのものを含む。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>：「平均待ち時間」（並んでいる時間 \(T_w\)）と「平均応答時間」（並んでいる時間＋サービス時間、系に入ってから出るまでの時間 \(T\)）の混同。応答時間は待ち時間より<strong>必ずサービス時間の分だけ長い</strong>。利用率 \(\rho\) が1以上の選択肢は誤り。</p>
+</blockquote>
+<p>待ち行列<strong>理論そのもの</strong>の出題は基礎理論（応用数学）の分野。ここで扱うのは応答時間や
+サーバ台数の見積りに<strong>適用する</strong>計算。</p>
+<hr />
+<h2>12. システムの経済性評価</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>イニシャルコスト（初期コスト）</strong></td>
+<td>導入時にかかる費用（機器購入・構築作業など）</td>
+</tr>
+<tr>
+<td><strong>ランニングコスト（運用コスト）</strong></td>
+<td>稼働後、継続的にかかる費用（保守・電気代・人件費など）</td>
+</tr>
+<tr>
+<td><strong>TCO（総所有費用）</strong></td>
+<td>イニシャルとランニングを合わせた<strong>総費用</strong></td>
+</tr>
+<tr>
+<td><strong>直接コスト</strong></td>
+<td>そのシステムのために直接発生する費用</td>
+</tr>
+<tr>
+<td><strong>間接コスト</strong></td>
+<td>複数のシステム・部門にまたがって発生し按分される費用</td>
+</tr>
+</tbody>
+</table></div>
+<p>クラウド移行の可否では、<strong>初期コストを抑えられる代わりにランニングコストが積み上がる</strong>
+という構図がよく問われる。TCOで比較するときは両方式のイニシャルとランニングを通算する。</p>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 科目A・科目Bで <strong>4問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-04.html">科目A 問4</a></td>
+<td>必須</td>
+<td>エッジコンピューティングの説明として,最も適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-04.html">科目A 問4</a></td>
+<td>必須</td>
+<td>あるシステムの今年度のMTBF は3,000 時間,MTTR は1,000 時間である。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/A-04.html">科目A 問4</a></td>
+<td>必須</td>
+<td>MTBFは4,000時間,MTTRは1,000時間の装置がある。今後の6年間は,予防保守…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-14.html">科目A 問14</a></td>
+<td>必須</td>
+<td>A社は,自社のデータセンタでアプリケーションシステムを運用し,顧客にサービスを提供してい…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-computer.html">コンピュータ構成要素</a></div><div><a href="05-software.html">ソフトウェア</a> →</div></div>
+</div></body></html>

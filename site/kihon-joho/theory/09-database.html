@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データベース | 基本情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データベース</nav>
+<h1>データベース</h1>
+<p>公開問題104問中7問がこの分野。<strong>正規化（関数従属）、SQL（SELECT・制約違反）、トランザクションのACID特性</strong>が繰り返し出る三本柱で、7問のうち5問がここに集中する。残りはE-R図とビッグデータ応用。用語は選択肢の言い換えを見抜く力、正規化・SQLは手を動かして確かめる力が要る。</p>
+<hr />
+<h2>1. データベースの種類とデータモデル</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RDB（関係データベース）</td>
+<td>表（リレーション）で表現。現在の主流</td>
+</tr>
+<tr>
+<td>HDB（階層型）／NDB（網型）</td>
+<td>木構造、子の親は<strong>1つだけ</strong>／網（グラフ）構造、子が<strong>複数の親</strong>を持てる（両者をまとめて<strong>構造型データベース</strong>と呼ぶ）</td>
+</tr>
+<tr>
+<td>OODB／XML／ドキュメント指向</td>
+<td>オブジェクト／XML文書／JSONなど半構造化文書をそのまま格納</td>
+</tr>
+<tr>
+<td>列指向データベース／グラフデータベース</td>
+<td>集計・分析に強い列単位格納／ノードと辺で関連を表現</td>
+</tr>
+<tr>
+<td>キーバリュー型／インメモリ</td>
+<td>キーと値の対だけで高速に読み書き／主記憶上に保持しI/Oを排して高速化</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：HDBとNDBの「子が持てる親の数」を入れ替える。
+<strong>階層型は親1つ、網型は複数の親</strong>。</p>
+</blockquote>
+<p>データモデルは<strong>論理データモデル</strong>（利用者から見た構造）と<strong>物理データモデル</strong>（記憶媒体上の実装）を区別する。代表が<strong>関係モデル・階層モデル・ネットワークモデル</strong>、グラフ型として<strong>プロパティグラフ</strong>と<strong>トリプルストア</strong>（主語-述語-目的語の3つ組）がある。関係モデルでは表を次の用語で扱う：<strong>関係（リレーション）</strong>＝表、<strong>タプル</strong>＝行、<strong>属性</strong>＝列、<strong>実現値</strong>＝セルの値、<strong>定義域（ドメイン）</strong>＝列の取り得る値の集合、<strong>関係スキーマ</strong>＝表の構造の定義。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：「タプル＝列」のように行と列を入れ替える。<strong>タプルは行、属性は列</strong>。</p>
+</blockquote>
+<hr />
+<h2>2. 3層スキーマアーキテクチャとDBMSの機能</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>層</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>外部スキーマ</strong>（副スキーマ）</td>
+<td>利用者・アプリから見えるデータ定義（ビューなど）</td>
+</tr>
+<tr>
+<td><strong>概念スキーマ</strong></td>
+<td>組織全体で共有する論理的なデータ構造</td>
+</tr>
+<tr>
+<td><strong>内部スキーマ</strong>（記憶スキーマ）</td>
+<td>物理的な記憶構造</td>
+</tr>
+</tbody>
+</table></div>
+<p>外部⇔概念（論理的独立性）、概念⇔内部（物理的独立性）を対応づけ、片方を変えてももう片方に影響しない設計にする。<strong>DBMSの機能</strong>はデータベース定義機能（DDL対応）、操作機能（DML対応）、制御機能（保全機能＝同時実行制御・障害回復、データ機密保護機能＝アクセス制御による<strong>データセキュリティ</strong>の確保）に整理できる。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：外部スキーマと内部スキーマの説明を入れ替える。
+<strong>「利用者から見える」＝外部、「物理的な記憶構造」＝内部</strong>。</p>
+</blockquote>
+<hr />
+<h2>3. データ分析と概念設計・論理設計</h2>
+<p>異音同義語・同音異義語を防ぐデータ項目の標準化、<strong>データ重複の排除</strong>が分析の出発点。属性・意味・格納場所などの情報を<strong>メタデータ</strong>、それを集めたものを<strong>データディクショナリ</strong>と呼ぶ。<strong>概念設計</strong>はDBMSに依存しない形でデータの関連を表現し、得られる構造を<strong>概念データモデル</strong>と呼ぶ。代表的な表記法が<strong>E-R図</strong>（ほかに<strong>UML</strong>のクラス図なども使われる）で、<strong>エンティティ</strong>（管理対象の実体・概念）が<strong>属性（アトリビュート）<strong>を持ち、<strong>リレーションシップ</strong>でエンティティどうしを結び、その多重度を</strong>カーディナリティ</strong>（1対1、1対多、多対多）で表す。エンティティは<strong>型</strong>であり、個々の実体（<strong>インスタンス</strong>）は1つの型に<strong>複数</strong>対応する（1対多）。受注・契約のような<strong>物理的でない概念</strong>も対象になり、関係は<strong>線とカーディナリティ</strong>で表すのであって、状態遷移図の役割ではない。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：「エンティティとインスタンスは1対1」「エンティティは物的なものに限る」
+「関係は状態遷移で表す」はいずれも誤り。正しいのは**「エンティティは属性を持つ」**
+という基本の性質（R07-A-11）。</p>
+</blockquote>
+<p><strong>論理設計</strong>では、データの重複や矛盾が生じないテーブル設計を行う。表の1行が<strong>レコード</strong>（要素は<strong>フィールド</strong>）、レコードの集合が<strong>ファイル</strong>。<strong>NULL</strong>は値が未定・未入力の状態（0や空文字列とは別）。<strong>主キー</strong>はタプルを一意に識別する列（NULL不可）で<strong>一意性制約</strong>を伴い、<strong>外部キー</strong>は他表の主キーを参照して参照整合性を保証する。一意性制約は、<strong>1回のUPDATE文が複数行にマッチし、その結果として主キーの値が同一になる</strong>ときにも違反する（R08-A-07。在庫数の条件に複数の商品コードが該当し、同じ新コードへまとめて更新してエラーになる）。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：制約違反は「NULLを入れる」「重複した値をINSERTする」だけと
+思い込むと見落とす。<strong>複数行にマッチするUPDATEも一意性制約に触れる</strong>。</p>
+</blockquote>
+<p><strong>物理設計</strong>では磁気ディスク上への記憶形式を決める。<strong>ディスク容量見積り</strong>、<strong>論理データ構造のマッピング</strong>、<strong>性能評価</strong>が検討事項（索引設計は8節）。</p>
+<hr />
+<h2>4. データの正規化</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>正規形</th>
+<th>分解の基準</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第1正規形</td>
+<td>繰返し項目を排除し、1セル1値にする</td>
+</tr>
+<tr>
+<td>第2正規形</td>
+<td>主キーの一部だけに従属する項目（<strong>部分関数従属</strong>）を分離</td>
+</tr>
+<tr>
+<td>第3正規形</td>
+<td>主キー以外の項目に従属する項目（<strong>推移関数従属</strong>）を分離</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>完全関数従属</strong>は主キー全体に対してのみ従属している状態。<strong>推移関数従属</strong>は、\(X \to Y\) かつ \(Y \to Z\) が成り立つ結果として \(X \to Z\) が間接的に成立している状態（\(Y \to X\) が成り立たないことが条件。成り立てば\(X\)と\(Y\)は実質同じキーになる）。</p>
+<p>問題を解くときは、与えられた関数従属の一覧から<strong>本当に成り立つ2段階の連鎖だけ</strong>をたどる。R05-A-06では「注文コード→顧客コード」「顧客コード→顧客住所」という2つの関数従属が別々に与えられ、これをつなぐと「注文コード→顧客住所」という推移的関数従属になる。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：偽の連鎖を混ぜる。①1段目がそもそも関数従属でない
+（複合主キーの一部にすぎず単独では相手を決められない）。②2段目が一覧に存在しない
+（すでに1段目の項目で直接決まっている等）。<strong>「一覧の矢印だけを2本つなぐ」</strong>
+ことを徹底すれば見抜ける。</p>
+</blockquote>
+<hr />
+<h2>5. データの操作とデータベース言語（DDL）</h2>
+<p>関係データベースの操作は<strong>関係代数</strong>として整理できる。集合演算（<strong>和・差・積（共通）</strong>）は同じ構造の表を行の集合として演算し、関係演算は条件に合う<strong>行</strong>を取る<strong>選択</strong>、特定の<strong>列</strong>を取る<strong>射影</strong>、複数表を関連づける<strong>結合</strong>、総当たりで組み合わせる<strong>直積</strong>、その逆に相当する<strong>商</strong>からなる。</p>
+<blockquote>
+<p><strong>選択(SELECT)の結果件数の見積り</strong>　<code>F-DBS-001</code></p>
+<div class="math-block">\[ n_{out} = n_{in} \times s \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n_{out}\)</td>
+<td>WHERE条件を満たす行数</td>
+<td>行</td>
+</tr>
+<tr>
+<td>\(n_{in}\)</td>
+<td>元の表の行数</td>
+<td>行</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>選択率(条件を満たす確率)</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 条件が独立に効くと仮定した単純な見積りモデル。</p>
+<p><strong>ポイント</strong>: 選択率は『1÷その列の値の種類数』で近似することが多い(値が一様に分布していると仮定する)。</p>
+</blockquote>
+<blockquote>
+<p><strong>結合(JOIN)の結果件数の上限</strong>　<code>F-DBS-002</code></p>
+<div class="math-block">\[ n_{out} \leq n_1 \times n_2 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n_{out}\)</td>
+<td>結合結果の行数</td>
+<td>行</td>
+</tr>
+<tr>
+<td>\(n_1、n_2\)</td>
+<td>結合する2つの表それぞれの行数</td>
+<td>行</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 結合条件がない(直積)ときに上限の等号が成り立つ。</p>
+<p><strong>ポイント</strong>: 主キー-外部キーの1対多結合では、結果件数は多い側の表の行数と一致することが多い(各行が高々1回だけ相手と結び付く)。</p>
+</blockquote>
+<p>直積は結合条件のない結合で、結果件数は2表の行数の積が上限。主キーと外部キーの1対多結合では、結果件数は「多」側の表の行数と一致することが多い。</p>
+<p>言語は<strong>DDL</strong>（データ定義言語）と<strong>DML</strong>（データ操作言語）に大別される。対話的な<strong>会話型SQL</strong>（独立言語方式）と、他言語に組み込む<strong>埋込みSQL</strong>（親言語方式）があり、ほかに<strong>モジュール言語</strong>、<strong>コマンド方式</strong>、<strong>フォーム</strong>を介した問合せ（クエリ）もある。</p>
+<p>DDLは<strong>スキーマ・テーブル・ビュー・処理権限</strong>を定義する。データ型（文字型・数値型・日付型）、<strong>一意性制約</strong>（UNIQUE）、<strong>参照制約</strong>（FOREIGN KEY ... REFERENCES）、<strong>検査制約</strong>（CHECK）、<strong>非NULL制約</strong>（NOT NULL）を列・表に指定する。実際にデータを持つ表が<strong>実表</strong>、SELECT文の定義だけを持つ仮想的な表が<strong>ビュー</strong>。単一実表からの単純な選択・射影で作ったビューは<strong>更新可能</strong>だが、複数表の結合・集約関数・GROUP BY・DISTINCTを含むビューは更新すべき行が一意に定まらず<strong>更新不可能</strong>になる。</p>
+<hr />
+<h2>6. データ操作言語（SELECT文とその他）</h2>
+<p><code>WHERE</code>での条件指定に加え、<strong>BETWEEN</strong>（範囲）、<strong>IN</strong>（値のリスト）、<strong>LIKE</strong>とパターン文字列（<code>%</code>：任意の文字列、<code>_</code>：任意の1文字）で絞り込む。<strong>集約関数</strong>（COUNT、SUM、AVG、MAX、MIN）と<code>GROUP BY</code>・<code>HAVING</code>でグループ化・並べ替え（<code>ORDER BY</code>）し、表には<strong>相関名</strong>（<code>AS</code>）で別名を付け、<strong>副問合せ</strong>・外側の値を内側で参照する<strong>相関副問合せ</strong>で問合せを入れ子にする。</p>
+<p><strong>IN述語</strong>は「同じ列に対する<code>= 値1</code> OR <code>= 値2</code> OR …」と等価。R07-A-06では<code>WHERE 仕入先ID IN ('M002', 'M004')</code> と同じ結果になる文を選ばせ、正解は<code>WHERE 仕入先ID = 'M002' OR 仕入先ID = 'M004'</code>。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：同じ列への<code>AND</code>は1行が同じ列に2つの値を同時に持てないため
+<strong>常に0件</strong>。<code>INTERSECT</code>も「M002の行」と「M004の行」に共通する行が無いため
+<strong>常に0件</strong>。<code>BETWEEN 'M002' AND 'M004'</code>は辞書順の範囲指定になり間の値（M003）
+まで含み<strong>範囲が広すぎる</strong>。<strong>IN＝OR、AND/INTERSECTは共通部分、BETWEENは範囲</strong>、
+と整理する。</p>
+</blockquote>
+<p><code>INSERT</code>（挿入）、<code>UPDATE</code>（更新）、<code>DELETE</code>（削除）、<code>GRANT</code>（権限付与。取消しは<code>REVOKE</code>）が基本のSQL文。<strong>埋込みSQL</strong>では複数行の結果に<strong>カーソル</strong>（宣言・<code>OPEN</code>・<code>FETCH</code>・<code>CLOSE</code>という<strong>カーソル操作</strong>）を使い、1行だけ返る問合せには<strong>非カーソル操作</strong>を使って親言語の変数へ結果を渡す。</p>
+<hr />
+<h2>7. トランザクション処理（同時実行制御・障害回復）</h2>
+<p>同時実行制御（排他制御）はロック方式が基本。更新用の<strong>専有ロック</strong>（排他ロック）は他のどのロックとも同時に取得できず、参照用の<strong>共有ロック</strong>は共有ロック同士なら同時取得できるが専有ロックとは排他になる。ロック単位を<strong>ロック粒度</strong>（行・ページ・表）と呼び、粗いほど管理コストは下がるが並行性は落ちる。複数トランザクションが互いのロック解放を待ち続け進めなくなる状態が<strong>デッドロック</strong>。ほかに<strong>セマフォ方式</strong>（OSと同様の排他制御）、複数サイトの更新をまとめて確定させる<strong>コミットメント制御</strong>（<strong>2相コミットメント</strong>、9節）がある。</p>
+<p>障害回復では、更新前後の内容を記録する<strong>ジャーナルファイル（ログファイル）<strong>と、整合性の取れた状態を記録し復旧の起点にする</strong>チェックポイント</strong>が基盤になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>リカバリ</th>
+<th>別名</th>
+<th>使う場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>フォワードリカバリ</td>
+<td>ロールフォワード</td>
+<td>バックアップ自体が壊れた（媒体障害）→ 更新後ログを再適用</td>
+</tr>
+<tr>
+<td>バックワードリカバリ</td>
+<td>ロールバック</td>
+<td>トランザクションが異常終了 → 更新前ログで取り消す</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ウォームスタート</strong>（システムは止めずトランザクションの異常終了分だけ回復）と<strong>コールドスタート</strong>（バックアップからDB全体を再構築）も区別する。断片化を整理する<strong>再編成</strong>もアクセス効率向上の一環。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：フォワードとバックワードを入れ替える。
+<strong>バックアップが壊れたら「進める」＝ロールフォワード、1トランザクションを
+取り消すなら「戻す」＝ロールバック</strong>。</p>
+</blockquote>
+<hr />
+<h2>8. トランザクション管理（ACID特性）とインデックス</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>特性</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>原子性</strong>（Atomicity）</td>
+<td>処理は<strong>全て実行されるか、全て取り消されるかのいずれか</strong></td>
+</tr>
+<tr>
+<td><strong>一貫性</strong>（Consistency）</td>
+<td>前後でデータベースの整合性制約が保たれる</td>
+</tr>
+<tr>
+<td><strong>独立性</strong>（Isolation）</td>
+<td>他のトランザクションの影響を受けない</td>
+</tr>
+<tr>
+<td><strong>耐久性</strong>（Durability）</td>
+<td>コミット後の結果は、その後障害が起きても失われない</td>
+</tr>
+</tbody>
+</table></div>
+<p>原子性はACIDの中で最も繰り返し問われ、公開問題でも2回（R05-A-07、R06-A-07）出題されている。「全部実行するか、全く実行しなかったことにするかのどちらか」という定義そのものが問われる。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：4特性の説明を入れ替える。「完了後の障害からもデータを保証」＝
+<strong>耐久性</strong>、「同一処理を何度実行しても結果が同じ」＝冪等性（ACIDの4特性そのもの
+ではない）、「他のトランザクションの影響を受けない」＝<strong>独立性</strong>。原子性の説明文には
+<strong>「全て／全く」という全称的な言い回し</strong>が入ることを目印にする。</p>
+</blockquote>
+<p>アクセス効率向上には<strong>インデックス</strong>を使う。<strong>ユニークインデックス</strong>（一意性を保証）、<strong>クラスタ化インデックス</strong>（データ自体を索引順に並べ替え、1表に基本1つ）、<strong>B-treeインデックス</strong>（等価・範囲検索とも強い汎用の木構造）、<strong>ビットマップインデックス</strong>（値の種類が少ない列向け）、<strong>ハッシュインデックス</strong>（等価検索は高速だが範囲検索不可）、<strong>カバリングインデックス</strong>（必要な列を索引自体が含み表本体を読まずに済む）、<strong>転置インデックス</strong>（全文検索用）を使い分ける。索引は検索を速める一方で更新のたびにコスト（<strong>負荷</strong>）がかかり、<strong>インデックス数</strong>は検索性能と更新性能のバランスで決める。</p>
+<p>利用者ごとのアクセス制御には、データベースに<strong>接続する権限</strong>、データを<strong>検索する権限（参照権限）</strong>、<strong>新規登録する権限（挿入権限）</strong>、<strong>更新する権限</strong>、**削除する権限（削除権限）**があり、<code>GRANT</code>文で付与する。</p>
+<hr />
+<h2>9. データベースの応用と分散データベース</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OLTP</td>
+<td>日々の業務で発生する更新中心の処理</td>
+</tr>
+<tr>
+<td>データウェアハウス（DWH）／データマート</td>
+<td>主題別・時系列に蓄積した大量データ／DWHから部門別に切り出した小規模な集積</td>
+</tr>
+<tr>
+<td>OLAP／データマイニング</td>
+<td>多次元的な集計・分析／統計や機械学習で規則性・パターンを発見</td>
+</tr>
+<tr>
+<td>ETL／ELT</td>
+<td>抽出→変換→格納／抽出→格納→変換（ビッグデータ基盤ではELTが多い）</td>
+</tr>
+<tr>
+<td>データクレンジング</td>
+<td>表記の揺れなど、データの誤り・不整合を補正する処理</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>アソシエーション分析の関連度</strong>　<code>F-DBS-003</code></p>
+<div class="math-block">\[ L_{xy} = \dfrac{M_{xy} \times N}{K_x \times K_y} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(L_{xy}\)</td>
+<td>商品xとyの関連度</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(M_{xy}\)</td>
+<td>xとyが同一注文で購入された注文数</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(K_x、K_y\)</td>
+<td>それぞれ単独でも購入された注文数</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>全注文数</td>
+<td>件</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: L=1が『xとyの購入は互いに無関係』の基準。1より大きいほど一緒に買われやすい(バスケット分析のリフト値と同じ考え方)。</p>
+</blockquote>
+<p>これらの分析技術は<strong>企業会計システム・在庫管理システム・文書管理システム・営業支援システム</strong>など幅広い業務システムで使われる。データマイニングの代表例が、一緒に購入される商品の組合せを見つける<strong>バスケット分析（アソシエーション分析）</strong>。<strong>ビッグデータ</strong>分析では、口コミのような<strong>非構造化データ</strong>（決まった型を持たない文章など）は、そのままでは集計・分析できないため<strong>構造化データ</strong>（表形式）に加工する前処理が要る。R06-A-15では、口コミの文章を機械学習で単語に分解し要約を作って関係データベースに保管する処理が、この「構造化加工」の事例として正答になっている。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：紛らわしい前処理と混同させる。表記ゆれの統一は<strong>データクレンジング</strong>
+（対象はもともと構造化データ）、個人情報の匿名化はデータ保護の処理、構造化データ
+同士の抽出加工はただの変換にすぎない。<strong>「元が自由記述の文章＝非構造化データを
+表形式へ落とすもの」だけが構造化加工</strong>、で選び分ける。</p>
+</blockquote>
+<p>分散データベースでは、利用者がデータの所在や分割を意識せずに使える<strong>透過性</strong>（位置透過性・分割透過性など）が重要になる。複製を複数サイトに持たせる<strong>レプリケーション</strong>で参照性能・可用性を高め、更新を全サイトで確定・取消しのどちらかに揃える<strong>コミットメント制御</strong>（<strong>2相コミットメント</strong>）で整合性を保つ。</p>
+<p>メタデータを集めたものが<strong>データディクショナリ</strong>で、標準的な仕組みが<strong>IRDS</strong>（情報資源辞書システム）。開発・保守の情報を一元管理する仕組みが<strong>リポジトリ</strong>。データの構造の観点からは<strong>構造化データ</strong>（型が決まった表形式）、<strong>半構造化データ</strong>（XML・JSONなど型がある程度柔軟）、<strong>非構造化データ</strong>（文章・画像・音声）を区別する。ほかに時々刻々流れ込む<strong>ストリーミングデータ</strong>、複数サイトにファイルを分散管理する<strong>分散ファイルシステム</strong>、構造を強制せず生データのまま蓄積し<strong>利用時にスキーマを適用する</strong>（DWHは格納時にスキーマを適用する点が違う）<strong>データレイク</strong>を押さえる。</p>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 科目A・科目Bで <strong>7問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-06.html">科目A 問6</a></td>
+<td>必須</td>
+<td>次の関数従属を満足するとき,成立する推移的関数従属はどれか。ここで,“A→B”はBがAに…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-07.html">科目A 問7</a></td>
+<td>必須</td>
+<td>トランザクションが,データベースに対する更新処理を完全に行うか,全く処理しなかったかのよ…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-07.html">科目A 問7</a></td>
+<td>必須</td>
+<td>DBMS に実装すべき原子性(atomicity)を説明したものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-15.html">科目A 問15</a></td>
+<td>必須</td>
+<td>ビッグデータ分析の前段階として,非構造化データを構造化データに加工する処理を記述している…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/A-06.html">科目A 問6</a></td>
+<td>必須</td>
+<td>“商品”表に対するSQL 文と同じ結果が得られるSELECT 文はどれか。商品商品ID商…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/A-11.html">科目A 問11</a></td>
+<td>必須</td>
+<td>E-R モデルにおけるエンティティの特徴はどれか。…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-07.html">科目A 問7</a></td>
+<td>必須</td>
+<td>次のSQL 文によって定義され,値が格納されている“商品”表に対して,制約違反で実行エラ…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-media.html">情報メディア</a></div><div><a href="10-network.html">ネットワーク</a> →</div></div>
+</div></body></html>

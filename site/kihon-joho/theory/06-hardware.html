@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ハードウェア | 基本情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ハードウェア</nav>
+<h1>ハードウェア</h1>
+<p>公開問題104問中1問（R08-A-06、論理回路の出力タイミングチャート）がこの分野からの出題。
+出題数自体は少ないが、シラバスは電気・電子回路、機械・制御、構成部品と実装、論理設計、
+消費電力の5項目に分かれ、科目Aで単独の用語問題として出ることがある。論理演算そのものの
+考え方は基礎理論の「論理演算」と重なるが、ここでは<strong>回路として実装したときの動作</strong>
+（真理値表どおりに信号が伝わる様子、フリップフロップ、半導体素子、消費電力の計算）を問う。</p>
+<hr />
+<h2>1. 論理回路の基本 — 論理ゲートと真理値表</h2>
+<p>コンピュータの論理回路は、AND・OR・NOTの3種類の組合せですべて構成できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ゲート</th>
+<th>論理式</th>
+<th>出力が1になる条件</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AND</td>
+<td>\(Y = A \cdot B\)</td>
+<td><strong>すべて</strong>の入力が1のとき</td>
+<td>論理積</td>
+</tr>
+<tr>
+<td>OR</td>
+<td>\(Y = A + B\)</td>
+<td><strong>いずれか</strong>の入力が1のとき</td>
+<td>論理和</td>
+</tr>
+<tr>
+<td>NOT</td>
+<td>\(Y = \overline{A}\)</td>
+<td>入力が0のとき</td>
+<td>否定（インバータ）</td>
+</tr>
+<tr>
+<td>NAND</td>
+<td>\(Y = \overline{A \cdot B}\)</td>
+<td>ANDの否定。<strong>全入力が1のときだけ0</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>NOR</td>
+<td>\(Y = \overline{A + B}\)</td>
+<td>ORの否定。<strong>全入力が0のときだけ1</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>XOR</td>
+<td>\(Y = A \oplus B\)</td>
+<td>入力が<strong>互いに異なる</strong>とき1</td>
+<td>排他的論理和。一致検出の逆</td>
+</tr>
+<tr>
+<td>XNOR</td>
+<td>\(Y = \overline{A \oplus B}\)</td>
+<td>入力が<strong>一致する</strong>とき1</td>
+<td>一致回路</td>
+</tr>
+</tbody>
+</table></div>
+<p>NAND単体（またはNOR単体）だけを組み合わせても、AND・OR・NOTを含む任意の論理回路を
+構成できる（機能的完全性）。ICとして単一種類のゲートだけを量産できる実装上の利点になる。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：AND回路とOR回路の真理値表を入れ替える（「全入力が1のとき出力1」と
+「いずれか1つが1なら出力1」を取り違えさせる）。XORを「両方1のとき出力1」と誤らせる
+選択肢も定番（正しくは両方1なら出力は0）。</p>
+</blockquote>
+<hr />
+<h2>2. 論理式の変形と正論理・負論理</h2>
+<h3>2.1 ド・モルガンの法則</h3>
+<div class="math-block">\[ \overline{A \cdot B} = \overline{A} + \overline{B}, \qquad \overline{A + B} = \overline{A} \cdot \overline{B} \]</div>
+<p>ANDの否定はORの否定同士の和に、ORの否定はANDの否定同士の積に置き換えられる。
+NANDゲートだけでOR相当の回路を作れるのはこの法則が根拠になっている。回路設計・論理式の
+簡略化（用語例「回路設計」）で、与えられた論理式を等価な別の形に書き換える基礎になる。</p>
+<h3>2.2 正論理・負論理</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>呼び方</th>
+<th>高電位（H）</th>
+<th>低電位（L）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正論理</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td>負論理</td>
+<td>0</td>
+<td>1</td>
+</tr>
+</tbody>
+</table></div>
+<p>同じ電子回路でも、どちらの電位を1とみなすかで論理は反転する。<strong>正論理でANDとして
+配線された回路は、負論理で読むとORとして動作する</strong>（正論理OR ⇔ 負論理AND も同様）。
+回路そのものは変わらず、解釈だけが変わる点に注意する。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：「負論理でみたAND回路」の動作をAND回路の真理値表のまま答えさせる
+（正しくはOR回路の真理値表になる）。</p>
+</blockquote>
+<hr />
+<h2>3. 順序回路とタイミングチャート</h2>
+<p>組合せ回路（AND・OR・NOTなどの組合せ）は、出力がその時点の入力だけで決まる。これに対し
+<strong>フリップフロップ</strong>は1ビットの情報を保持できる素子で、過去の状態も出力に影響する
+<strong>順序回路</strong>の基本要素になる。代表例がRS-フリップフロップ（S＝セット入力でQを1に、
+R＝リセット入力でQを0にし、S・Rがともに0のときはそれまでの状態を保持する）。</p>
+<p>タイミングチャート問題は、回路図と入力信号A・Bの波形が与えられ、出力Yの波形として正しい
+ものを選ばせる形式で出る（R08-A-06がこの形式。正答はイ）。解き方は決まっている。</p>
+<ol>
+<li>波形を時刻順に区切り、各区間でのA・Bの値（0か1）を読む。</li>
+<li>その区間の入出力に、回路を構成する各ゲートの真理値表を順に当てはめる。</li>
+<li>複数段の回路では、前段の出力を次段の入力として使い、出力段まで順に追う。</li>
+<li>得られたYの値の並びと、選択肢の波形を照合する。</li>
+</ol>
+<p>途中の1区間だけ値を読み違えると、他の区間が正しくても不正解になる。焦って全体の形を
+目で見て選ばず、区間ごとに真理値表で確認するのが安全。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：正しい波形の一部だけを差し替えた選択肢を作る。よくある差し替えは
+①出力が変化する区間を1つずらす（入力の変化と出力の変化を同時に起こすべきところを
+ずらす）、②ANDの結果をORの結果に、あるいはその逆に取り違えた区間を混ぜる、
+③立ち上がり・立ち下がりの向き（0→1と1→0）を反転させる、の3パターン。</p>
+</blockquote>
+<hr />
+<h2>4. 構成部品と実装</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>部品</th>
+<th>何であるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ダイオード</td>
+<td>電流を<strong>一方向にしか流さない</strong>整流素子</td>
+</tr>
+<tr>
+<td>LED（発光ダイオード）</td>
+<td>順方向に電流を流すと発光するダイオードの一種</td>
+</tr>
+<tr>
+<td>トランジスタ</td>
+<td>増幅・スイッチング動作をする半導体素子。CMOSはこれを相補的に組み合わせて作る</td>
+</tr>
+<tr>
+<td>IC（集積回路）</td>
+<td>多数の素子を1つのチップにまとめたもの</td>
+</tr>
+<tr>
+<td>LSI（大規模集積回路）</td>
+<td>ICよりさらに集積度を高めたもの</td>
+</tr>
+<tr>
+<td>VLSI（超大規模集積回路）</td>
+<td>LSIよりさらに集積度を高めたもの</td>
+</tr>
+<tr>
+<td>FPGA（Field Programmable Gate Array）</td>
+<td>製造後に<strong>利用者が論理回路を書き換えられる</strong>プログラマブルデバイス</td>
+</tr>
+</tbody>
+</table></div>
+<p>集積度は IC → LSI → VLSI の順に高くなる（用語自体が集積度の世代を表す）。値の大小関係
+（どれが最も集積度が高いか）を入れ替える選択肢に注意する。</p>
+<p>FPGAは、量産専用に論理回路を固定して作るASIC（特定用途向けIC）と対比される。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>FPGA</th>
+<th>ASIC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>論理回路の変更</td>
+<td>製造後も<strong>再構成可能</strong></td>
+<td>製造時に<strong>固定</strong>、後から変更不可</td>
+</tr>
+<tr>
+<td>開発期間・初期コスト</td>
+<td>短い・低い</td>
+<td>長い・高い</td>
+</tr>
+<tr>
+<td>大量生産時の単価</td>
+<td>相対的に<strong>高い</strong></td>
+<td>相対的に<strong>低い</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：FPGAとASICの「開発コストの高低」「量産単価の高低」を入れ替える。
+IC・LSI・VLSIの集積度の大小関係を逆に並べる。</p>
+</blockquote>
+<hr />
+<h2>5. 機械・制御方式</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>何であるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>オープンループ制御（開ループ制御）</td>
+<td>出力を検出せず、あらかじめ決めた指令をそのまま送るだけの制御。フィードバックを<strong>含まない</strong></td>
+</tr>
+<tr>
+<td>クローズドループ制御（閉ループ制御）</td>
+<td>出力を検出し目標値と比較して補正する、フィードバックを<strong>含む</strong>制御の総称</td>
+</tr>
+<tr>
+<td>フィードバック制御</td>
+<td>検出した制御量と目標値との<strong>偏差</strong>に基づいて修正動作を行う、閉ループ制御の代表</td>
+</tr>
+<tr>
+<td>シーケンス制御</td>
+<td>あらかじめ定めた<strong>順序や条件</strong>に従って制御の各段階を逐次進める制御。偏差の検出は前提としない</td>
+</tr>
+<tr>
+<td>PWM制御（Pulse Width Modulation）</td>
+<td>パルスのオン時間とオフ時間の比率（デューティ比）を変えることで、実効的な電圧・電力を制御する方式</td>
+</tr>
+</tbody>
+</table></div>
+<p>シーケンス制御は「決められた手順どおりに次の段階へ進める」（洗濯機の洗い→すすぎ→脱水など）
+制御で、結果を見て修正するフィードバック制御とは考え方が異なる。PWM制御は電圧の大きさ自体
+ではなく、パルス幅（オンにしている時間の割合）を変えることでモータの回転速度やLEDの明るさ
+を実効的に変える。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：シーケンス制御とフィードバック制御を入れ替える（「順序どおりに進める
+だけ」か「偏差を検出して補正する」かを取り違えさせる）。オープンループ制御を
+「フィードバックを含む」と誤らせる選択肢。</p>
+</blockquote>
+<hr />
+<h2>6. 論理設計と消費電力</h2>
+<h3>6.1 論理設計</h3>
+<p>論理回路は、<strong>性能</strong>（動作速度）・<strong>設計効率</strong>（開発期間、既存回路の再利用のしやすさ）・
+<strong>コスト</strong>（素子数、チップ面積、歩留まり）のトレードオフを考慮して設計する。速度を上げる
+ために回路段数を減らすと素子数（コスト）が増える、といった関係になりやすい。</p>
+<h3>6.2 消費電力</h3>
+<blockquote>
+<p><strong>オームの法則と電力</strong>　<code>F-HWD-002</code></p>
+<div class="math-block">\[ V = IR, \qquad P = VI = I^{2}R \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V\)</td>
+<td>電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(I\)</td>
+<td>電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>\Omega</td>
+</tr>
+<tr>
+<td>\(P\)</td>
+<td>電力</td>
+<td>W</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 3つの式は同じ関係の書き換え。与えられていない量(電圧か電流)を先に求めてから電力の式に代入する。</p>
+</blockquote>
+<p>電圧・電流・抵抗・電力の関係はオームの法則から導かれる基本形。与えられていない量（電圧か
+電流）を先に求めてから電力の式に代入する。</p>
+<blockquote>
+<p><strong>CMOSの動的消費電力</strong>　<code>F-HWD-003</code></p>
+<div class="math-block">\[ P = C V^{2} f \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>動的消費電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(C\)</td>
+<td>負荷容量</td>
+<td>F</td>
+</tr>
+<tr>
+<td>\(V\)</td>
+<td>電源電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(f\)</td>
+<td>動作周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: スイッチングによる動的消費電力だけを考える場合(リーク電流などの静的消費電力を除く)。</p>
+<p><strong>ポイント</strong>: 電圧Vの効きが2乗で最も大きい。省電力化でまず電圧を下げるのはこのため。</p>
+</blockquote>
+<p>CMOS回路のスイッチング（動作）による動的消費電力は、負荷容量・電源電圧の2乗・動作周波数
+に比例する。<strong>電源電圧の効きが2乗で最も大きい</strong>ため、省電力化では電圧を下げる対策が最も
+効果が大きい。動作周波数を下げる対策も電力に比例して効くが、同時に処理速度も落ちる。</p>
+<p>組込み機器の開発では、電池駆動でバッテリー容量に制約があることが多く、消費電力の抑制が
+性能・コストと並ぶ重要な設計要件になる。バッテリー容量が同じなら、消費電力を半分にすれば
+動作時間はおよそ2倍になる、という比例関係で考える。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：動的消費電力の式で電圧の指数を1乗（\(V\)）にした選択肢や、電圧と
+周波数の役割を入れ替えた選択肢を作る。「電圧を下げても消費電力への影響は小さい」という
+記述は誤り（2乗で効くため影響が最も大きい）。</p>
+</blockquote>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 科目A・科目Bで <strong>1問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-06.html">科目A 問6</a></td>
+<td>必須</td>
+<td>図の回路のA及びBに信号を入力したときに,Yに出力される信号のタイミングチャートとして,…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-software.html">ソフトウェア</a></div><div><a href="07-ui.html">ユーザーインタフェース</a> →</div></div>
+</div></body></html>

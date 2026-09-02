@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>アルゴリズムとプログラミング | 基本情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ アルゴリズムとプログラミング</nav>
+<h1>アルゴリズムとプログラミング</h1>
+<p>公開問題104問中<strong>25問</strong>がこの分野。科目Aでは用語問題（データ構造の分類、整列法の名前と手順、
+計算量）として、科目Bでは<strong>擬似言語のプログラムそのもの</strong>として出る。科目B試験の出題範囲
+5項目のうち4項目（プログラミング全般・処理の基本要素・データ構造及びアルゴリズム・
+プログラミングの諸分野への適用）がこの分野に対応する（残る1項目はセキュリティ）。
+擬似言語の記法を体で覚えているかどうかで科目B全体の得点が決まる。</p>
+<hr />
+<h2>1. データ構造の考え方</h2>
+<p>同じデータでも構造の選び方で探索・追加・削除の手間（計算量）が変わる。
+<strong>「何をよくする操作か」で構造を選ぶ</strong>のが出題の軸になる。</p>
+<h3>1.1 配列とリスト</h3>
+<ul>
+<li><strong>配列</strong>：要素が連続領域に並び、要素番号で直接アクセスできる。<strong>静的配列</strong>は要素数固定、
+<strong>動的配列</strong>は実行時に増減できる。<strong>多次元配列</strong>は <code>data[r, c]</code> の形。途中への挿入・削除は
+後ろをずらす手間がかかる。</li>
+<li><strong>リスト</strong>：各要素（節）がポインタで次（と前）の要素を指す。挿入・削除はポインタの
+付け替えだけで済むが、\(k\)番目への直接アクセスはできない。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>線形リスト</td>
+<td>先頭から末尾まで一直線</td>
+</tr>
+<tr>
+<td>単方向リスト</td>
+<td>各要素は「次」へのポインタだけを持つ</td>
+</tr>
+<tr>
+<td>双方向リスト</td>
+<td>「次」と「前」の両方を持つ</td>
+</tr>
+<tr>
+<td>環状リスト</td>
+<td>末尾の「次」が先頭に戻る</td>
+</tr>
+</tbody>
+</table></div>
+<p>擬似言語ではリストを<strong>値の配列＋次要素番号を持つポインタの配列</strong>で表す出題が定番。
+先頭番号から出発し、ポインタが未定義になったら終了する条件でたどる。双方向リストの
+2件の間に1件挿入すると、ポインタが動くのは**新しい要素自身（次・前の2つを新規設定）と、
+直前要素の「次」、直後要素の「前」**の計3要素・4か所。<strong>既存の要素だけで見れば値が
+変わるのは直前要素の「次」と直後要素の「前」の2か所に限られる</strong>——新規要素自身のポインタは
+「変わった」のではなく「初めて設定された」点に注意する。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：単方向リストに「前ポインタも変わる」と言わせる誤り。単方向は次だけ。</p>
+</blockquote>
+<h3>1.2 スタックとキュー</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構造</th>
+<th>取り出す順序</th>
+<th>別名</th>
+<th>操作名</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>スタック</td>
+<td>最後に入れたものを最初に</td>
+<td><strong>LIFO</strong></td>
+<td><strong>プッシュ</strong>（格納）／<strong>ポップ</strong>（取出し）</td>
+</tr>
+<tr>
+<td>キュー</td>
+<td>先に入れたものを先に</td>
+<td><strong>FIFO</strong></td>
+<td>エンキュー／デキュー</td>
+</tr>
+</tbody>
+</table></div>
+<p>配列1本と「次に格納する位置」の変数（例 <code>stackPos</code>）でスタックを実装する出題が出る。
+push は <code>stack[stackPos]←値</code> の後に位置を<strong>1増やす</strong>、pop は先に位置を<strong>1減らして</strong>から
+読む——<strong>push と pop で増減の順序が逆</strong>になる点が問われる。</p>
+<h3>1.3 木構造</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>根・葉・枝</td>
+<td>頂点／末端の節／節をつなぐ線</td>
+</tr>
+<tr>
+<td>2分木・完全2分木</td>
+<td>子が高々2つ／葉を除く全節が2子で深さがそろう</td>
+</tr>
+<tr>
+<td>順序木・多分木</td>
+<td>子の並びに意味がある木／子が3つ以上あり得る木</td>
+</tr>
+<tr>
+<td>バランス木（AVL木）</td>
+<td>左右部分木の高さの差が一定以内</td>
+</tr>
+<tr>
+<td>探索木・2分探索木</td>
+<td>「左の子＜親＜右の子」を保つ木</td>
+</tr>
+<tr>
+<td>B木</td>
+<td>1節が複数キー・複数子を持つ多分木。DB索引などに使う</td>
+</tr>
+</tbody>
+</table></div>
+<p>2分探索木は、ある節を根とする部分木で「その節より小さい値は左、大きい値は右」が
+<strong>入れ子で</strong>成り立つ。大小関係を答えさせる問題は、部分木ごとに不等号を確定させていくのが
+唯一の解き方である。</p>
+<blockquote>
+<p><strong>完全2分木の節点数</strong>　<code>F-ALG-004</code></p>
+<div class="math-block">\[ 2^{h+1} - 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(h\)</td>
+<td>木の高さ(根の高さを0とする)</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 全ての葉の深さがそろっている完全2分木であること。</p>
+<p><strong>ポイント</strong>: 高さhの完全2分木の葉の数は2^h。根を高さ1と数える流儀の問題もあるので、その場の定義に合わせる。</p>
+</blockquote>
+<blockquote>
+<p><strong>2分探索木の最小の高さ</strong>　<code>F-ALG-005</code></p>
+<div class="math-block">\[ h_{min} = \lceil \log_2 (n+1) \rceil - 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n\)</td>
+<td>節点数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>根を高さ0とした木の高さ</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 完全にバランスした2分木のとき。</p>
+<p><strong>ポイント</strong>: 最悪(一直線に伸びた線形リスト状)だと高さはn-1になる。探索の計算量がO(log n)かO(n)かはこの高さで決まる。</p>
+</blockquote>
+<p><strong>巡回法</strong>：先行順（根→左→右）、中間順（左→根→右）、後行順（左→右→根）。
+<strong>深さ優先探索</strong>は行けるところまで進んでから戻る（スタック向き）、<strong>幅優先探索</strong>は
+近い節から層ごとに訪れる（キュー向き）。ヒープ（完全2分木）の追加・削除後に順序性を
+保つため親子を入れ替える操作を<strong>ヒープの再構成</strong>という。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：先行順・中間順・後行順の順序の入れ替え。「根を先／間／後に見る」で覚える。</p>
+</blockquote>
+<h3>1.4 グラフ</h3>
+<p>節（頂点）と辺の集合。向きの有無で<strong>有向グラフ</strong>・<strong>無向グラフ</strong>に分かれる。
+<strong>隣接行列</strong>は \(n\) 頂点を \(n{\times}n\) の行列にし、頂点 \(i\)-\(j\) 間に辺があれば成分を1にする。
+<strong>無向グラフでは対称行列になる</strong>ため、辺 \((u,v)\) を登録するときは
+<code>adjMatrix[u,v]</code> と <code>adjMatrix[v,u]</code> の<strong>両方</strong>を書き換える必要がある。片方だけの実装は
+有向グラフ用のコードとの混同を狙う出題になる。</p>
+<hr />
+<h2>2. 流れ図（フローチャート）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>端子</td>
+<td>開始・終了</td>
+</tr>
+<tr>
+<td>処理</td>
+<td>1つの処理</td>
+</tr>
+<tr>
+<td>定義済み処理</td>
+<td>あらかじめ定義された手続の呼び出し</td>
+</tr>
+<tr>
+<td>判断</td>
+<td>条件分岐（ひし形）</td>
+</tr>
+<tr>
+<td>ループ端</td>
+<td>繰返しの開始・終了の一対</td>
+</tr>
+<tr>
+<td>データ</td>
+<td>入出力</td>
+</tr>
+<tr>
+<td>線</td>
+<td>処理の流れ</td>
+</tr>
+</tbody>
+</table></div>
+<p>流れ図トレース問題は、<strong>指定された実行順序になるよう初期値の条件を逆算する</strong>形が典型。
+互除法に類した「大きい方から小さい方を引く／割った余りを取る」処理が頻出で、指定順序の
+ループ回数がそのまま初期値どうしの倍数関係を決める。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：判断記号から出る「はい」側と「いいえ」側の取り違え。図ごとに確認する。</p>
+</blockquote>
+<hr />
+<h2>3. 擬似言語の仕様</h2>
+<p>科目Bはすべてこの表記法で書かれる。文法を知らないと設問文自体が読めない。</p>
+<h3>3.1 変数・代入・データ型</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>整数型: i, j</code></td>
+<td>変数の宣言。型は整数型・実数型・論理型・文字型・文字列型など</td>
+</tr>
+<tr>
+<td><code>x ← 5</code></td>
+<td><strong>代入</strong>（<code>=</code> ではなく <code>←</code>）</td>
+</tr>
+<tr>
+<td><code>整数型の配列: data ← {2, 1, 3}</code></td>
+<td>配列の宣言と初期値</td>
+</tr>
+<tr>
+<td><code>整数型の配列: pnList ← {}</code></td>
+<td>要素数0の空配列</td>
+</tr>
+<tr>
+<td><code>大域: 整数型: stackPos ← 3</code></td>
+<td><strong>大域変数</strong>の宣言</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>抽象データ型</strong>は内部実装を隠し「できる操作」だけで定義した型（スタックやキューが代表）。
+<strong>構造型</strong>は複数のデータ型をひとまとめにした型。</p>
+<h3>3.2 配列の要素番号</h3>
+<p><strong>擬似言語の配列の要素番号は1から始まる</strong>（設問の注記で明示される）。<code>data[i]</code> で1件、
+二次元配列は <code>data[r, c]</code>。「配列の要素数」「<code>data</code>の要素数」で長さを取得し、
+「〜の末尾に 値 を追加する」で要素を足す。</p>
+<h3>3.3 選択処理</h3>
+<pre><code>if (条件式)
+    処理
+elseif (条件式)
+    処理
+else
+    処理
+endif
+</code></pre>
+<p><code>elseif</code>・<code>else</code> は省略できる。条件式は <code>and</code>／<code>or</code>／<code>not</code> の論理演算、<code>=</code>／<code>≠</code>／<code>&lt;</code>／<code>&gt;</code>／
+<code>≦</code>／<code>≧</code> の比較演算、「<code>A</code> が <code>B</code> と等しい」の日本語表現の両方が使われる。
+入れ子の <code>if</code> で最大値を求める問題は、<strong>外側の条件が成り立つ前提の上で</strong>内側の条件式を
+評価する——内側だけを見て場合分けを補おうとすると誤る。</p>
+<h3>3.4 繰返し処理</h3>
+<pre><code>for (i を 1 から n まで 1 ずつ増やす)
+    処理
+endfor
+
+for (i を n から 1 まで 1 ずつ減らす)
+    処理
+endfor
+
+while (条件式)
+    処理
+endwhile
+</code></pre>
+<p><code>for</code> は増やす・減らすの両方向がある。開始値・終了値・刻み幅・向きの4点をそろえて読む——
+「2から <code>len</code> まで1ずつ増やす」と「<code>len</code> から2まで1ずつ減らす」は同じ範囲を逆順にたどる
+だけで結果が変わる典型の入れ替え対象。<code>while</code> は条件を先に評価する前判定ループで、
+<strong>最初から成り立たなければ1回も実行されない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>繰返し処理を終了する</code></td>
+<td>直近の繰返しを抜ける（break相当）</td>
+</tr>
+<tr>
+<td><code>// α</code> の印＋<code>αの行から始まる繰返し処理を終了する</code></td>
+<td>入れ子の<strong>外側の特定のループ</strong>を名指しして抜ける</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>// α</code> で印を付け、離れた場所から名指しで終了させる書き方は、二重ループの内側から
+外側だけ（または両方）を抜ける問題で使われる。どの繰返しが終わるかをラベルの位置から追う。</p>
+<p>ループ変数とは別に、途中経過を持ち回る変数（<code>result</code> など）を毎回更新しながら進める
+**アキュムレータ型の<code>for</code>**も頻出する。2進数の文字列を整数値に変換する典型パターンは、
+<code>result ← result × 2 + (その桁の値)</code> を先頭の桁から1文字ずつ実行するもので、<code>× 2</code>を
+書き忘れる、桁を読む向き（先頭から<code>i</code>文字目か、末尾から数えた<code>(length - i + 1)</code>文字目か）を
+取り違える、の2点が主な引っかけになる。</p>
+<h3>3.5 手続と関数</h3>
+<pre><code>○手続名(型: 引数名)
+    処理
+
+○戻り値の型: 関数名(型: 引数名, 型: 引数名)
+    処理
+    return 式
+</code></pre>
+<p><code>○</code> だけの手続は値を返さない。<code>○型名:</code> から始まる関数は <code>return</code> で値を返す。
+引数は手続・関数内では<strong>局所変数</strong>（呼び出し元を直接書き換えない）。大域変数は
+外と共有され、書き換えは呼び出し元にも及ぶ——この違いを見誤らせるのが、リストや
+スタックを大域配列で実装する問題のねらいである。手続・関数どうしが呼び合うトレース問題は、
+呼び出しの入れ子を1段ずつ積み、<strong>後から呼ばれた処理が先に完了する</strong>順序で出力を追う。</p>
+<h3>3.6 演算・注釈</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>算術演算</td>
+<td><code>+</code> <code>-</code> <code>×</code> <code>÷</code>（<code>÷ の商</code>／<code>÷ の余り</code>、<code>mod</code>）</td>
+</tr>
+<tr>
+<td>比較演算</td>
+<td><code>=</code> <code>≠</code> <code>&lt;</code> <code>&gt;</code> <code>≦</code> <code>≧</code></td>
+</tr>
+<tr>
+<td>論理演算</td>
+<td><code>and</code> <code>or</code> <code>not</code></td>
+</tr>
+<tr>
+<td>ビット演算</td>
+<td>論理積 <code>∧</code>、論理和 <code>∨</code>、排他的論理和 <code>▽</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>注釈は行末の <code>//</code> か複数行の <code>/* ... */</code>。処理には影響しないが、直後の <code>for</code> の範囲が
+空になる条件など<strong>前提条件を先に教える</strong>ことが多く、選択肢を絞る手がかりになる。</p>
+<p>ビット演算では、ある値に加算すると特定のビットパターンになる値を作らせる出題が出る。
+<strong>特定のビットを必ず0にする</strong>なら論理積、<strong>必ず1にする</strong>なら論理和、<strong>反転させる</strong>なら
+排他的論理和、という対応で解く。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：論理積・論理和・排他的論理和の記号と効果の入れ替え。</p>
+</blockquote>
+<hr />
+<h2>4. 整列のアルゴリズム</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>選択ソート</strong></td>
+<td>未整列部分の最小値を探し、先頭と交換する</td>
+</tr>
+<tr>
+<td><strong>バブルソート</strong></td>
+<td>隣り合う要素を比較し、逆なら交換する</td>
+</tr>
+<tr>
+<td><strong>挿入ソート</strong></td>
+<td>整列済み部分に次の要素を正しい位置へ挿入する</td>
+</tr>
+<tr>
+<td><strong>シェルソート</strong></td>
+<td>一定間隔ごとに挿入ソートし、間隔を狭めながら繰り返す</td>
+</tr>
+<tr>
+<td><strong>クイックソート</strong></td>
+<td>基準値（ピボット）で小さい／大きいの2グループに分割し、<strong>各グループでも同様に分割</strong>を繰り返す</td>
+</tr>
+<tr>
+<td><strong>マージソート</strong>（併合）</td>
+<td>半分に分割し続けて1要素にし、整列済み同士を<strong>併合</strong>しながら戻す</td>
+</tr>
+<tr>
+<td><strong>ヒープソート</strong></td>
+<td>ヒープ（木構造）に構成し、根を取り出しては再構成する</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>単純選択法の比較回数</strong>　<code>F-ALG-003</code></p>
+<div class="math-block">\[ \dfrac{n(n-1)}{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n\)</td>
+<td>要素数</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 交換回数は比較回数と一致しない(交換は最大n-1回で済む)。ここを混同させる出題がある。</p>
+</blockquote>
+<p>クイックソートの再帰手続は、両端から基準値と比較して添字を寄せ、区間が交差したところで
+<strong>左右2区間に分けて自分自身を再帰呼び出しする</strong>。交差判定を境に左右を独立にソートするのが
+本質である。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：クイックソートの説明に「隣接交換」（バブル）や「最小値を探す」
+（選択）、「正しい位置に挿入」（挿入）を混ぜる。<strong>基準値で分割する</strong>が固有の特徴。</p>
+</blockquote>
+<p>併合処理は、2つの整列済み配列の先頭同士を比べ小さい方を出力へ移す操作を、
+<strong>どちらかを使い切るまで</strong>繰り返し、残った方をまとめて写す。この「まとめて写す」部分の
+<code>while</code> が何回実行されるかを問う出題がある。</p>
+<p><strong>ファイル処理のアルゴリズム</strong>（バッチ処理）では、区分キーで整列済みのデータを読みながら
+キーが変わった瞬間に小計を出力する<strong>コントロールブレーク処理</strong>、生データを出力形式に
+変換する<strong>編集処理</strong>が使われる。</p>
+<hr />
+<h2>5. 探索のアルゴリズム</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>考え方</th>
+<th>前提</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>線形探索法</td>
+<td>先頭から順に1件ずつ比較</td>
+<td>なし</td>
+</tr>
+<tr>
+<td>2分探索法</td>
+<td>中央と比較し範囲を半分に絞る</td>
+<td><strong>整列済み</strong>であること</td>
+</tr>
+<tr>
+<td>ハッシュ表探索法</td>
+<td>キーからハッシュ関数で位置を直接計算</td>
+<td>ハッシュ関数と衝突対策</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>線形探索の比較回数</strong>　<code>F-ALG-001</code></p>
+<div class="math-block">\[ \text{平均} \; \dfrac{n+1}{2}\text{回}, \qquad \text{最悪} \; n \text{回} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n\)</td>
+<td>要素数</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 先頭から順に1件ずつ比較すること。</p>
+<p><strong>ポイント</strong>: 目的の値が見つからず全件外れるのが最悪の場合。平均は『見つかる位置が一様分布』という前提での値。</p>
+</blockquote>
+<blockquote>
+<p><strong>2分探索の比較回数</strong>　<code>F-ALG-002</code></p>
+<div class="math-block">\[ \lceil \log_2 (n+1) \rceil \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n\)</td>
+<td>整列済み配列の要素数</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 配列が昇順または降順に整列済みであること。</p>
+<p><strong>ポイント</strong>: 1回の比較で候補が約半分に絞られる。『n回』ではなく『log2 n程度』で済むことが線形探索との差。</p>
+</blockquote>
+<blockquote>
+<p><strong>ハッシュ関数(除算法)</strong>　<code>F-ALG-006</code></p>
+<div class="math-block">\[ h(k) = k \bmod m \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(k\)</td>
+<td>格納するキー</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(m\)</td>
+<td>ハッシュ表の大きさ</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 求めた位置が衝突していれば、別の位置を探る(オープンアドレス法)か連結する(チェイン法)。</p>
+<p><strong>ポイント</strong>: mを2の累乗にすると下位ビットだけで位置が決まり偏りやすい。mは素数にするのが定石。</p>
+</blockquote>
+<p>異なるキーが同じ位置を指す<strong>衝突</strong>への対処は次の2つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>オープンアドレス法</td>
+<td>衝突したら別の空き位置を規則的に探す（別のハッシュ関数を使い直す形で出る）</td>
+</tr>
+<tr>
+<td>チェイン法</td>
+<td>同じ位置にリストでつないで複数件を格納する</td>
+</tr>
+</tbody>
+</table></div>
+<p>除算法 \(h(k) = k \bmod m\) では、<strong>\(m\) で割った余りが等しいキーどうし</strong>が衝突する。
+連続した符号（ASCIIコードなど）を持つ文字がキーなら、この式に文字コードを当てはめれば
+衝突する組を機械的に求められる。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：2分探索の前提（整列済み）を外し、未整列データにそのまま適用できる
+かのように問う。速さの差は前提を満たしている場合に限られる。</p>
+</blockquote>
+<hr />
+<h2>6. 再帰のアルゴリズム</h2>
+<p>自分自身を呼び出す関数・手続。<strong>「止まる条件（基底部）」と「自分自身を呼ぶ条件（再帰部）」が
+必ずセット</strong>になる。基底部に到達しない再帰は無限ループになる。</p>
+<p>再帰は<strong>反復（<code>for</code>／<code>while</code> とローカル変数）で書き換えられる</strong>ことが多い。典型は、
+直前の数項から次を求める漸化式型の関数を、3つの変数（または要素数3の配列）に
+「直前・その前・さらに前」を持たせ、1つ進むたびに値をずらして計算し直す形。再帰版と
+反復版が<strong>同じ入力で同じ結果になる</strong>ことを利用し、反復版の穴を埋めさせる出題が定番。</p>
+<p>再帰呼び出しは、後から呼ばれた処理が<strong>先に完了する</strong>（スタックと同じ積み上がり方）。
+複数の手続が互いを呼び合う場合も、一番深い呼び出しから戻りながら出力される順序を追う。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：呼び出された順に出力されると思い込む誤り。実際は<strong>戻ってくる順</strong>。</p>
+</blockquote>
+<p>分割統治法は、問題を同じ形の小さな問題に分割し、それぞれを（多くは再帰で）解いてから
+組み合わせる設計方針。クイックソート・マージソートはこの代表例である。</p>
+<hr />
+<h2>7. グラフのアルゴリズム</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>深さ優先探索（DFS）</td>
+<td>行けるところまで進み、行き止まったら戻る</td>
+</tr>
+<tr>
+<td>幅優先探索（BFS）</td>
+<td>出発点から近い頂点を層ごとに全部訪れる</td>
+</tr>
+<tr>
+<td>最短経路探索</td>
+<td>辺に重み（コスト）を付け、総和最小の経路を求める</td>
+</tr>
+<tr>
+<td><strong>ダイクストラ法</strong></td>
+<td>確定済み頂点集合を広げながら最短距離を確定させる。<strong>辺の重みが非負</strong>であることが前提</td>
+</tr>
+<tr>
+<td><strong>ベルマンフォード法</strong></td>
+<td>全辺の距離更新を繰り返す。<strong>負の重みがあっても使える</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：両者の適用条件（負の重みを扱えるか）の入れ替え。</p>
+</blockquote>
+<hr />
+<h2>8. 文字列処理・自然言語処理のアルゴリズム</h2>
+<p><strong>文字列照合</strong>は、対象の中からパターンと一致する箇所を探す処理。擬似言語では、
+開始位置を1つずつずらす外側ループと、その位置からパターンを1文字ずつ比較する内側ループの
+<strong>二重ループ</strong>で書かれる。内側は<strong>1文字でも不一致になった時点で打ち切り</strong>、次の開始位置へ
+進む。「比較が実行された延べ回数」を数えさせる出題は、開始位置ごとに何文字比較してから
+打ち切られたかを1つずつ数えるほかない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>処理の段階</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>形態素解析</td>
+<td>文を単語（形態素）に分割し品詞などを判定</td>
+</tr>
+<tr>
+<td>構文解析</td>
+<td>単語の並びから文法的構造（係り受けなど）を求める</td>
+</tr>
+<tr>
+<td>意味解析・文脈解析</td>
+<td>語や文の意味／文をまたいだ意味のつながりを解釈</td>
+</tr>
+<tr>
+<td>係り受け解析</td>
+<td>どの語がどの語を修飾・依存するかを求める</td>
+</tr>
+<tr>
+<td>n-gram</td>
+<td>文字列を \(n\) 文字（単語）ずつの連続した並びに区切る手法</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>文章間類似度</strong>の代表指標が<strong>コサイン類似度</strong>で、文書をベクトル化し向きの近さで測る。</p>
+<blockquote>
+<p><strong>コサイン類似度</strong>　<code>F-KSO-015</code></p>
+<div class="math-block">\[ \cos\theta = \dfrac{\sum_{i} a_i b_i}{\sqrt{\sum_{i} a_i^{2}} \, \sqrt{\sum_{i} b_i^{2}}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a_i、b_i\)</td>
+<td>2つのベクトルの各成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(分子\)</td>
+<td>内積</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(分母\)</td>
+<td>各ベクトルの大きさ(ノルム)の積</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: aとbのいずれも零ベクトルでないこと。</p>
+<p><strong>ポイント</strong>: 値は-1〜1で、1に近いほど2つのベクトルの向きが近い。分母を先に求めるか後に求めるかで手順は変わっても式そのものは同じ。</p>
+</blockquote>
+<p>擬似言語では、分子（内積 \(\sum a_i b_i\)）と分母（各ベクトルのノルムの積）を別々の <code>for</code>
+で積み上げてから割る。分子は要素同士の積、分母の各ループは各要素の2乗を足し込む——
+この「足し込む中身」の違いを穴埋めさせる。2つの集合の共起の度合いを比で表す統計的な
+関連度の計算も同じ型で、<strong>「何と何を数えるループなのか」を先に特定してから変数を
+対応づける</strong>のが解き方になる。</p>
+<hr />
+<h2>9. アルゴリズム設計</h2>
+<p>アルゴリズムは擬似言語のほか<strong>流れ図</strong>、<strong>決定表</strong>（デシジョンテーブル）で表現できる。
+決定表は条件の組合せごとに動作を表形式で整理したもので、<code>if</code> の入れ子より
+<strong>条件の組合せの漏れ</strong>を確認しやすい。設計方針としては、問題を同じ形の小問題に分割する
+<strong>分割統治法</strong>があり、<strong>再帰</strong>はこれをコードに落とす手段としてよく使われる。</p>
+<hr />
+<h2>10. プログラミング作法とプログラム構造</h2>
+<p><strong>コーディング標準</strong>は字下げ、命名規則、ネストの深さの上限、使用禁止命令などをチームで
+統一する取り決め。守らないとコードを読む・直すコストが増え、<strong>保守性</strong>が落ちる
+（機能適合性・性能効率性・使用性・保守性の中で最も直結するのが保守性）。
+<strong>モジュール分割</strong>はプログラムを役割ごとの部品に分け、モジュール間の関連を薄く保つ
+（<strong>独立性</strong>を高める）設計方針。<strong>メインルーチン</strong>は全体の流れを制御する主部分、
+<strong>サブルーチン</strong>はそこから呼ばれる部品（手続・関数に対応）。</p>
+<hr />
+<h2>11. オブジェクト指向プログラミングとWebプログラミング</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コンストラクタ</td>
+<td>インスタンス生成時に自動で呼ばれ初期化するメソッド</td>
+</tr>
+<tr>
+<td>メンバ変数</td>
+<td>クラス（インスタンス）が保持するデータ</td>
+</tr>
+<tr>
+<td><strong>オーバーライド</strong></td>
+<td>スーパークラスのメソッドをサブクラスで<strong>同じ名前・引数のまま</strong>書き換える</td>
+</tr>
+<tr>
+<td><strong>オーバーロード</strong></td>
+<td>同じ名前のメソッドを<strong>引数の型や数を変えて</strong>複数定義する</td>
+</tr>
+</tbody>
+</table></div>
+<p>「上書き（override）」は継承関係の中で挙動を差し替えること、「多重定義（overload）」は
+引数の並びで呼び分けることだと語の成り立ちで区別する。</p>
+<p>Webプログラミングでは、サーバ側の<strong>サーバサイドプログラミング</strong>とブラウザ側
+（<strong>リッチクライアント</strong>、非同期通信の <strong>Ajax</strong>）が役割を分担する。サーバ実装の代表が
+<strong>Apache</strong>、クライアント側の実装を助けるのが<strong>フロントエンドフレームワーク</strong>。
+プログラム言語の構文を厳密に定義するメタ言語が <strong>BNF</strong>（Backus-Naur Form）である。</p>
+<hr />
+<h2>12. プログラム言語の分類</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>特徴</th>
+<th>代表例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>手続型言語</td>
+<td>処理の手順を順番に記述する古典的スタイル</td>
+<td>Fortran、COBOL、Pascal、BASIC、C、R</td>
+</tr>
+<tr>
+<td>オブジェクト指向言語</td>
+<td>データと手続をクラスにまとめる</td>
+<td>Java、C++、Julia、Go</td>
+</tr>
+<tr>
+<td>スクリプト言語</td>
+<td>逐次解釈で手軽に実行できる</td>
+<td>Python、Ruby、PHP、Perl、ECMAScript</td>
+</tr>
+</tbody>
+</table></div>
+<p>言語は<strong>機械語 → アセンブラ言語 → 高水準言語</strong>の順に発展した。<strong>共通言語基盤（CLI：
+Common Language Infrastructure）<strong>は、異なる言語で書いたコードを共通の中間形式に
+コンパイルし共通の実行基盤上で動かす仕組みで、<strong>JIS X 3016</strong>（国際規格の</strong>ISO/IEC 23271</strong>に
+対応）で標準化されている。言語の違いを実行環境レベルで吸収する。</p>
+<hr />
+<h2>13. マークアップ言語とその他の表記法</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>言語</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>HTML</strong></td>
+<td>Webページ記述用。開始・終了タグでマークアップ。構造は<strong>DTD</strong>（文書型定義）で定める。<strong>SGML</strong>（標準一般化マーク付け言語）を元にした言語</td>
+</tr>
+<tr>
+<td><strong>XML</strong></td>
+<td>タグを独自に定義できる、データ交換用途の中心。<strong>DOM</strong>（木構造として操作）、<strong>SAX</strong>（順次読込API）、<strong>XML Schema</strong>（構造定義）、<strong>SOAP</strong>（通信規約）、<strong>SVG</strong>（ベクタ画像形式）</td>
+</tr>
+<tr>
+<td><strong>XHTML</strong></td>
+<td>HTMLをXMLの文法で再定義。<strong>XHTML Basic</strong> は簡略化した携帯端末向けの版、<strong>XHTML Modularization</strong> は機能ごとに部品化し必要な部分だけを組み合わせられるようにした仕様</td>
+</tr>
+<tr>
+<td>スタイルシート</td>
+<td>構造と見た目を分離する仕様。<strong>CSS</strong>が代表。<strong>XSL</strong> はXML文書向けのスタイル変換言語</td>
+</tr>
+</tbody>
+</table></div>
+<p>XMLは決められたタグしか使えないHTMLと違い、<strong>タグを自由に定義できる汎用の枠組み</strong>である。</p>
+<p><strong>UML</strong>はオブジェクト指向設計の表記法群で、構造を表す図（クラス図・オブジェクト図・
+コンポーネント図・<strong>パッケージ図</strong>・配置図・<strong>コンポジット構造図</strong>）と、振る舞いを表す図
+（アクティビティ図・ステートマシン図・シーケンス図・コミュニケーション図・
+<strong>相互作用概要図</strong>・<strong>タイミング図</strong>）に大別される。
+クラス図は<strong>操作</strong>（メソッド）・<strong>属性</strong>（データ項目）・関連の<strong>ロール名</strong>を記述する。
+データ交換の軽量な記法として <strong>JSON</strong> と <strong>YAML</strong> があり、いずれもXMLよりタグの記述量が
+少なくプログラムからの読み書きがしやすい。</p>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 科目A・科目Bで <strong>25問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-02.html">科目A 問2</a></td>
+<td>必須</td>
+<td>双方向のポインタをもつリスト構造のデータを表に示す。この表において新たな社員G を社員A…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-11.html">科目A 問11</a></td>
+<td>必須</td>
+<td>次の流れ図において,1 → 2 → 3 → 5 → 2 → 3 → 4 → 2 → 6の…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/B-01.html">科目B 問1</a></td>
+<td>必須</td>
+<td>次のプログラム中のaとbに入れる正しい答えの組合せを,解答群の中から選べ。ここで,配列の…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/B-02.html">科目B 問2</a></td>
+<td>必須</td>
+<td>次の記述中のに入れる正しい答えを,解答群の中から選べ。次のプログラムにおいて,手続pro…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/B-03.html">科目B 問3</a></td>
+<td>必須</td>
+<td>次の記述中のに入れる正しい答えを,解答群の中から選べ。ここで,配列の要素番号は1 から始…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/B-04.html">科目B 問4</a></td>
+<td>必須</td>
+<td>次の記述中のに入れる正しい答えを,解答群の中から選べ。ここで,配列の要素番号は1 から始…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/B-05.html">科目B 問5</a></td>
+<td>必須</td>
+<td>次のプログラム中のaとbに入れる正しい答えの組合せを,解答群の中から選べ。ここで,配列の…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-02.html">科目A 問2</a></td>
+<td>必須</td>
+<td>キーが小文字のアルファベット1文字(a,b,...,zのいずれか)であるデータを,大きさ…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/B-01.html">科目B 問1</a></td>
+<td>必須</td>
+<td>次のプログラム中のに入れる正しい答えを,解答群の中から選べ。関数maximum は,異な…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/B-02.html">科目B 問2</a></td>
+<td>必須</td>
+<td>次のプログラム中のに入れる正しい答えを,解答群の中から選べ。関数convDecimalは…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/B-03.html">科目B 問3</a></td>
+<td>必須</td>
+<td>次のプログラム中のに入れる正しい答えを,解答群の中から選べ。ここで,配列の要素番号は1 …</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/B-04.html">科目B 問4</a></td>
+<td>必須</td>
+<td>次の記述中のに入れる正しい答えを,解答群の中から選べ。ここで,配列の要素番号は1 から始…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/B-05.html">科目B 問5</a></td>
+<td>必須</td>
+<td>次のプログラム中のa~cに入れる正しい答えの組合せを,解答群の中から選べ。ここで,配列の…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/A-03.html">科目A 問3</a></td>
+<td>必須</td>
+<td>図の木構造は2分探索木である。a~gの値の大小関係として,適切なものはどれか。ここで,a…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/B-01.html">科目B 問1</a></td>
+<td>必須</td>
+<td>次のプログラム中のaとbに入れる正しい答えの組合せを,解答群の中から選べ。関数funct…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/B-02.html">科目B 問2</a></td>
+<td>必須</td>
+<td>次のプログラム中のに入れる正しい答えを,解答群の中から選べ。関数changeは,10より…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/B-03.html">科目B 問3</a></td>
+<td>必須</td>
+<td>次のプログラム中のaとbに入れる正しい答えの組合せを,解答群の中から選べ。ここで,配列の…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/B-04.html">科目B 問4</a></td>
+<td>必須</td>
+<td>次の記述中のに入れる正しい答えを,解答群の中から選べ。ここで,配列の要素番号は1 から始…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/B-05.html">科目B 問5</a></td>
+<td>必須</td>
+<td>次の記述中のaとbに入れる正しい答えの組合せを,解答群の中から選べ。ここで,配列の要素番…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-02.html">科目A 問2</a></td>
+<td>必須</td>
+<td>クイックソートの処理方法を説明したものはどれか。…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/B-01.html">科目B 問1</a></td>
+<td>必須</td>
+<td>次のプログラム中のに入れる正しい答えを,解答群の中から選べ。ここで,配列の要素番号は1 …</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/B-02.html">科目B 問2</a></td>
+<td>必須</td>
+<td>次のプログラム中のに入れる正しい答えを,解答群の中から選べ。関数complementは,…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/B-03.html">科目B 問3</a></td>
+<td>必須</td>
+<td>次のプログラム中のに入れる正しい答えを,解答群の中から選べ。ここで,配列の要素番号は1 …</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/B-04.html">科目B 問4</a></td>
+<td>必須</td>
+<td>次のプログラム中のaとbに入れる正しい答えの組合せを,解答群の中から選べ。ここで,配列の…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/B-05.html">科目B 問5</a></td>
+<td>必須</td>
+<td>次のプログラム中のaとbに入れる正しい答えの組合せを,解答群の中から選べ。ここで,配列の…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-kiso-riron.html">基礎理論</a></div><div><a href="03-computer.html">コンピュータ構成要素</a> →</div></div>
+</div></body></html>

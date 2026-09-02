@@ -9,6 +9,7 @@ Python は **uv** で管理する。
 | --- | --- | --- |
 | [1級管工事施工管理技士 第一次検定](exams/kankoji-1kyu-1ji/) | `exams/kankoji-1kyu-1ji/` | 完成（365問・538枚・検証通過） |
 | [エネルギー管理士 熱分野](exams/energy-kanrishi-netsu/) | `exams/energy-kanrishi-netsu/` | 完成（72問・1002空欄・287枚・検証通過）。全問を再解答して公式正答と全一致 |
+| [基本情報技術者試験 科目A・科目B](exams/kihon-joho/) | `exams/kihon-joho/` | 完成（公開問題104問・499枚・検証通過）。択一カードを全問解き直して原稿と全一致 |
 
 ## 使い方
 
@@ -102,11 +103,14 @@ logs/                 作業とセッションの記録
 | --- | --- | --- |
 | `answers` | `choices` | 正答肢が選択肢番号（1〜4）の一覧で公表される |
 |            | `table` | 空欄ごとに「番号・解答・配点」の表で公表される |
+|            | `symbols` | 「問番号｜正解」の2列表で公表される。正答は記号（ア〜）で番号ではない |
 | `questions` | `text` | 問題PDFにテキスト層があり、設問文を抽出できる |
 |             | `image` | 問題PDFがスキャン画像。設問文は持てず、ページ画像で扱う |
 | `unit` | `question` | 1問1点。選択肢ごとの解説を並べる |
 |        | `blank` | 空欄ごとに配点。正答表を並べ、空欄ごとに解説を付ける |
 | `question_word` | `No.` / `問題` | 問題の呼び方 |
+| `question_layout` | `circle` / `kana` | 設問の版面の作り。`circle`＝【No.n】＋⑴⑵⑶⑷、`kana`＝問n＋ア イ ウ … |
+| `choices` | `number` / `kana` | 選択肢の記号。`number`＝1..4、`kana`＝ア..ン |
 
 `questions: image` の試験では「どの問題が何ページか」も機械的には求まらない。
 問題冊子の表紙の目次が唯一の一次情報なので、`manual/pages.yaml` に目視転記する。

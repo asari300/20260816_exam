@@ -100,6 +100,10 @@ details.ans[open]>summary{border-bottom:1px solid var(--line)}
 ol.choices{padding-left:1.4rem}
 ol.choices li{margin:.55rem 0}
 ol.choices li.ok{background:var(--mark);border-radius:4px;padding:.2rem .35rem}
+ul.choices.sym{list-style:none;padding-left:0}
+ul.choices.sym>li{margin:.55rem 0}
+ul.choices.sym>li.ok{background:var(--mark);border-radius:4px;padding:.2rem .35rem}
+.clabel{display:inline-block;min-width:1.7em;font-weight:700;color:var(--accent)}
 .why{color:var(--muted);font-size:.92rem;display:block;margin-top:.15rem}
 .stem{white-space:pre-wrap;line-height:1.9}
 .todo{color:#b8860b;font-weight:700}

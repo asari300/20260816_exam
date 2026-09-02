@@ -5,6 +5,7 @@
 
     choices  選択肢番号 (1..4) の一覧が表で公表される  … 下の「選択肢番号の形式」
     table    空欄ごとに 番号・解答・配点 の表で公表される … 下の「解答表の形式」
+    symbols  「問番号｜正解」の2列表で公表される。正答は記号（ア〜）        … 下の「正答記号の形式」
 
 以下は choices の形式についての注意。
 
@@ -35,7 +36,7 @@ from pathlib import Path
 import pymupdf
 import yaml
 
-from ..pdf import anstable
+from ..pdf import anslist, anstable
 
 ROW_TOL = 4.0   # 同一行とみなす y 差
 COL_TOL = 6.0   # 同一列とみなす x 差
@@ -418,6 +419,96 @@ def validate_table(exam, rec: dict) -> list[str]:
     return errs
 
 
+# --------------------------------------------------------------------------- 正答記号の形式
+# 正答が「問番号｜正解」の2列表で公表され、正答は選択肢番号でなく記号（ア〜）の試験。
+# 表の読み方は pdf/anslist.py。
+
+def build_year_symbols(exam, year: str) -> dict:
+    """「問番号｜正解」で公表される試験。正答は記号で、配点は公表されない。
+
+    読み取りの検算は «配点計との一致» が使えないので、
+      - 表紙に書かれた «公開問題数» と、読めた問数の一致
+      - 表紙に書かれた «実際の出題数» と exam.yaml の exam_count の一致
+    で行う。«正答の記号が選択肢の中に実在するか» は正典を組むときに見る。
+    """
+    fmt = exam.format
+    sections: dict[str, dict] = {}
+    pdf_names: dict[str, str] = {}
+    sha256s: dict[str, str] = {}
+    cover_names: dict[str, str] = {}
+    structure: dict[str, list[dict]] = {}
+
+    for sec in exam.sections:
+        ans_pdf = exam.pdf_path(year, exam.answers_kind(sec))
+        qs_pdf = exam.pdf_path(year, sec)
+        answers = anslist.read(ans_pdf, fmt["answer_list"])
+        cover = anslist.read_cover(qs_pdf, fmt["cover"])
+
+        pdf_names[sec] = ans_pdf.name
+        sha256s[sec] = sha256(ans_pdf)
+        cover_names[sec] = qs_pdf.name
+        sections[sec] = {str(no): {"answers": [ans], "n_required": 1}
+                         for no, ans in sorted(answers.items())}
+
+        lo, hi = cover["range"] or [1, len(sections[sec])]
+        # published / exam_count は range から導ける total とは別に表紙の文面から
+        # 独立に読んだ数値。読み取りが崩れたときに両者が食い違うことで気づける。
+        structure[sec] = [{
+            "range": [lo, hi], "total": hi - lo + 1,
+            "mode": cover["mode"] or "必須",
+            "answer_count": len(sections[sec]),
+            "applied": False,
+            "published": cover["published"],
+            "exam_count": cover["exam_count"],
+        }]
+
+    return {
+        "year": year,
+        "source": {"kind": "pdf-text", "pdf": pdf_names, "sha256": sha256s, "cover": cover_names},
+        "verification": {"method": "coordinate-aligned-pairs",
+                         "cross_check": "表紙の公開問題数・出題数との一致",
+                         "human_confirmed": False},
+        "structure": structure,
+        "sections": sections,
+    }
+
+
+def validate_symbols(exam, rec: dict) -> list[str]:
+    errs: list[str] = []
+    year = rec["year"]
+    kinds = [re.compile(k["pattern"]) for k in exam.answer_kinds]
+
+    for sec in exam.sections:
+        label = exam.section_label(sec)
+        data = rec["sections"][sec]
+        want = exam.section_count(sec)
+        if len(data) != want:
+            errs.append(f"{year} {label} の件数が {len(data)} (期待 {want})")
+        nums = sorted(int(k) for k in data)
+        if nums and nums != list(range(1, len(nums) + 1)):
+            errs.append(f"{year} {label} の問題番号が連番でない")
+        for k, v in data.items():
+            for a in v["answers"]:
+                if kinds and not any(rx.match(a) for rx in kinds):
+                    errs.append(f"{year} {sec}-{k} 正答の書き方が想定外: {a!r}")
+
+        blk = rec["structure"][sec][0] if rec["structure"].get(sec) else {}
+        if blk.get("published") != want:
+            errs.append(f"{year} {label} 表紙の公開問題数が {blk.get('published')} "
+                        f"(期待 {want})")
+        if blk.get("exam_count") != exam.section_exam_count(sec):
+            errs.append(f"{year} {label} 表紙の出題数が {blk.get('exam_count')} "
+                        f"(期待 {exam.section_exam_count(sec)})")
+        if blk.get("mode") and blk["mode"] != "必須":
+            errs.append(f"{year} {label} 選択方式が「{blk['mode']}」で未対応"
+                        "（必須以外は出題構成の読み方が決まっていない）")
+
+    total = sum(b["answer_count"] for sec in exam.sections for b in rec["structure"].get(sec, []))
+    if total != exam.answers_total:
+        errs.append(f"{year} 解答数の合計が {total} (期待 {exam.answers_total})")
+    return errs
+
+
 # --------------------------------------------------------------------------- 実行
 
 def render_scanned(exam, year: str) -> None:
@@ -433,14 +524,14 @@ def render_scanned(exam, year: str) -> None:
 
 
 def summarize(exam, rec: dict) -> str:
+    counts = " ".join(f"{exam.section_label(s)}={len(rec['sections'][s])}問"
+                      for s in exam.sections)
     if exam.answers_mode == "table":
         n = sum(len(v["blanks"]) for sec in exam.sections
                 for v in rec["sections"][sec].values())
-        counts = " ".join(f"{exam.section_label(s)}={len(rec['sections'][s])}問"
-                          for s in exam.sections)
         return f"{counts} 空欄={n}"
-    counts = " ".join(f"{exam.section_label(s)}={len(rec['sections'][s])}問"
-                      for s in exam.sections)
+    if exam.answers_mode == "symbols":
+        return f"{counts} 記号解答"
     applied = sum(1 for sec in exam.sections
                   for v in rec["sections"][sec].values() if v["n_required"] > 1)
     return f"{counts} 複数選択={applied}問"
@@ -455,15 +546,25 @@ def main(exam, render: list[str] | None = None) -> int:
             render_scanned(exam, y)
         return 0
 
-    table = exam.answers_mode == "table"
-    manual = {} if table else load_manual(exam)
-    corrections = {} if table else load_corrections(exam)
+    # 正答の公表形式が3つ並ぶ。試験名では選ばず exam.yaml の宣言だけで選ぶ。
+    mode = exam.answers_mode
+    manual = load_manual(exam) if mode == "choices" else {}
+    corrections = load_corrections(exam) if mode == "choices" else {}
+    builders = {
+        "choices": lambda y: build_year_choices(exam, y, manual, corrections),
+        "table": lambda y: build_year_table(exam, y),
+        "symbols": lambda y: build_year_symbols(exam, y),
+    }
+    validators = {
+        "choices": validate_choices,
+        "table": validate_table,
+        "symbols": validate_symbols,
+    }
     all_errs: list[str] = []
 
     for year in exam.years:
-        rec = (build_year_table(exam, year) if table
-               else build_year_choices(exam, year, manual, corrections))
-        errs = validate_table(exam, rec) if table else validate_choices(exam, rec)
+        rec = builders[mode](year)
+        errs = validators[mode](exam, rec)
         all_errs += errs
 
         (exam.answers_dir / f"{year}.yaml").write_text(

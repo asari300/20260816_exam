@@ -12,17 +12,17 @@
 `main` の作業ツリーを直接編集しない。作業ごとに worktree を切る。
 
 ```bash
-cd /home/mermaidscandalous/monorepo/20260816_exam
+cd /home/mermaidscandalous/monorepo/Chaos/20260816_exam
 git fetch --all --prune 2>/dev/null || true
-git worktree add -b feature/<topic> ../20260816_exam.worktrees/<topic> main
-cd ../20260816_exam.worktrees/<topic>
+git worktree add -b feature/<topic> .git-worktree/<topic> main
+cd .git-worktree/<topic>
 uv sync                      # ← 必須。理由は下記
 ```
 
 - ブランチ名は `feature/<topic>`（例 `feature/add-denki-1kyu`）。`<topic>` は英小文字とハイフン。
-- worktree は `../20260816_exam.worktrees/<topic>`。リポジトリの中には作らない。
+- worktree は `.git-worktree/<topic>`（リポジトリ内・`.gitignore` 済みなので追跡されない）。
 - 作業が終わって取り込んだら片付ける:
-  `git worktree remove ../20260816_exam.worktrees/<topic> && git branch -d feature/<topic>`
+  `git worktree remove .git-worktree/<topic> && git branch -d feature/<topic>`
 
 **`.venv` を worktree 間で共有・symlink してはいけない。**
 `examkit` は editable install（`.venv/.../_editable_impl_examkit.pth`）で、
@@ -45,7 +45,7 @@ uv sync                      # ← 必須。理由は下記
 | `exams/<slug>/exam.yaml` | **試験の定義**。名称・年度・出題構成・分野・合格基準・取得先 | ○ 試験固有の値はすべてここ |
 | `exams/<slug>/sources/` | 一次資料（PDF・SOURCES.md） | ×（`examkit fetch` の取得物） |
 | `exams/<slug>/canon/` | PDFから抽出した**正典**。answers / structure / questions | ×（`examkit extract-*` の生成物） |
-| `exams/<slug>/manual/` | テキスト層が無く目視転記した箇所 | ○ 手入力 |
+| `exams/<slug>/manual/` | テキスト層が無く目視転記した箇所、および**機械では決まらず人が判断して入れた事実**（分野の割り当てなど） | ○ 手入力 |
 | `exams/<slug>/content/` | **人が書くのはここだけ**。theory / cards / explanations | ○ |
 | `exams/<slug>/verify/` | 再解答の記録 | ○ 手入力 |
 | `site/` `dist/` `reports/` | 生成物。コミットする | ×（直接編集しない。再生成する） |

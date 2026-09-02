@@ -257,16 +257,25 @@ class Validator:
     def check_choices(self, data: dict, qs: list[dict]) -> None:
         exam = self.exam
         for q in qs:
-            if len(q["choices"]) != 4:
-                self.add("V004", "ERROR", q["id"], f"選択肢 {len(q['choices'])} 個")
+            want = exam.section_choices(q["section"])
+            n = len(q["choices"])
+            if want is None:
+                if n < 2:
+                    self.add("V004", "ERROR", q["id"], f"選択肢 {n} 個")
+            elif n != want:
+                self.add("V004", "ERROR", q["id"], f"選択肢 {n} 個（期待 {want}）")
             acc = q.get("accepted") or q["answers"]
-            if not acc or not all(1 <= a <= 4 for a in acc):
-                self.add("V005", "ERROR", q["id"], f"正答が範囲外: {acc}")
+            # 正答が «選択肢のキーとして実在するか» を見る。番号の試験は 1..4 の
+            # 範囲チェックの言い換えで、記号の試験（キーが ア〜）にもそのまま効く。
+            if not acc or not all(str(a) in q["choices"] for a in acc):
+                self.add("V005", "ERROR", q["id"], f"正答が選択肢に無い: {acc}")
             if len(q["answers"]) != q["n_required"]:
                 self.add("V006", "ERROR", q["id"],
                          f"正答数 {len(q['answers'])} != 必要数 {q['n_required']}")
             if q["n_required"] == 2 and len(set(q["answers"])) != 2:
                 self.add("V007", "ERROR", q["id"], "正答が2つの相異なる値でない")
+            if q["field"] not in exam.field_names:
+                self.add("V115", "ERROR", q["id"], f"未定義の分野: {q['field']!r}")
         s = sum(b["answer_count"] for sec in exam.sections for b in data["structure"][sec])
         if s != exam.answers_total:
             self.add("V004", "ERROR", data["year"],
@@ -327,10 +336,11 @@ class Validator:
 
     def check_expl_choices(self, qid: str, q: dict, v: dict) -> None:
         ch = v.get("choices") or {}
-        if len(ch) != 4:
-            self.add("V004", "ERROR", qid, f"解説の選択肢が {len(ch)} 件")
-        acc = set(q.get("accepted") or q["answers"])
-        marked = {int(k) for k, t in ch.items() if str(t).startswith("正答")}
+        if len(ch) != len(q["choices"]):
+            self.add("V004", "ERROR", qid,
+                     f"解説の選択肢が {len(ch)} 件（正典は {len(q['choices'])} 件）")
+        acc = {str(a) for a in (q.get("accepted") or q["answers"])}
+        marked = {str(k) for k, t in ch.items() if str(t).startswith("正答")}
         if marked != acc:
             self.add("V008", "ERROR", qid,
                      f"解説の「正答」印 {sorted(marked)} が正答肢 {sorted(acc)} と食い違う",

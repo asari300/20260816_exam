@@ -25,6 +25,7 @@ from pathlib import Path
 import pymupdf
 import yaml
 
+from ..pdf import plain
 from ..pdf.extract import doc_lines, split_questions
 from ..pdf.glyphfix import reference_library
 
@@ -49,6 +50,30 @@ def load_manual(exam, year: str, section: str) -> dict[int, dict]:
     return {q["no"]: q for q in data["questions"]}
 
 
+def load_fields(exam) -> dict[str, dict[str, dict[int, str]]]:
+    """`manual/fields.yaml`（人が1問ずつ割り当てた分野）を読む。
+
+    分野が公表されない試験（field_rules に by_manual があるもの）では、
+    この表だけが分野の根拠。ファイルが無い、またはその年度・区分・問番号の
+    割り当てが無いときは黙って «その他» で埋めず、`field_for` が空文字を返して
+    呼び出し側の検査に引っかかるようにする。
+    """
+    path = exam.manual_dir / "fields.yaml"
+    if not path.exists():
+        return {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return {year: {sec: {int(no): field for no, field in (assign or {}).items()}
+                   for sec, assign in (secs or {}).items()}
+            for year, secs in (data.get("years") or {}).items()}
+
+
+def parsed_questions(exam, pdf: Path, shared) -> dict[int, dict]:
+    """設問抽出器を版面 (`question_layout`) で選ぶ。**試験名では分岐しない。**"""
+    if exam.question_layout == "kana":
+        return {q["no"]: q for q in plain.split_questions(plain.doc_lines(pdf))}
+    return {q["no"]: q for q in split_questions(doc_lines(pdf, shared))}
+
+
 def has_figure(pdf: Path, pages: list[int]) -> bool:
     """図・表を含む問題か。ベクター描画が多いページにまたがっていれば図ありとみなす。"""
     doc = pymupdf.open(pdf)
@@ -58,16 +83,19 @@ def has_figure(pdf: Path, pages: list[int]) -> bool:
         doc.close()
 
 
-def build(exam, year: str, shared) -> tuple[dict, list[str]]:
+def build(exam, year: str, shared, fields_all: dict) -> tuple[dict, list[str]]:
     ans = yaml.safe_load((exam.answers_dir / f"{year}.yaml").read_text(encoding="utf-8"))
     structure = ans["structure"]
     errs: list[str] = []
     out_questions: list[dict] = []
+    year_fields = fields_all.get(year, {})
 
     for section in exam.sections:
         pdf = exam.pdf_path(year, section)
         count = exam.section_count(section)
-        parsed = {q["no"]: q for q in split_questions(doc_lines(pdf, shared))}
+        want_choices = exam.section_choices(section)
+        sec_fields = year_fields.get(section, {})
+        parsed = parsed_questions(exam, pdf, shared)
         parsed.update(load_manual(exam, year, section))
 
         missing = [n for n in range(1, count + 1) if n not in parsed]
@@ -80,30 +108,47 @@ def build(exam, year: str, shared) -> tuple[dict, list[str]]:
                 continue
             key = ans["sections"][section].get(str(no), {})
             blk = block_for(section, no, structure)
-            choices = {int(k): v for k, v in q["choices"].items()}
+            # 選択肢のキーは記号でも番号でも文字列のまま扱う。circle 版面の抽出器は
+            # int キーを返すので、ここで str に正規化して以降を1本化する。
+            choices = dict(sorted((str(k), v) for k, v in q["choices"].items()))
 
-            if len(choices) != 4:
-                errs.append(f"{year} {section}-{no}: 選択肢が {len(choices)} 個")
+            if want_choices is None:
+                if len(choices) < 2:
+                    errs.append(f"{year} {section}-{no}: 選択肢が {len(choices)} 個")
+            elif len(choices) != want_choices:
+                errs.append(f"{year} {section}-{no}: 選択肢が {len(choices)} 個 "
+                            f"(期待 {want_choices})")
             if not q["stem"].strip():
                 errs.append(f"{year} {section}-{no}: 設問文が空")
+
+            accepted = key.get("accepted", key.get("answers", []))
+            # 読み取りの検算: 正答の記号が抽出した選択肢の中に実在するか。
+            # 選択肢の抽出が崩れると正答の記号が選択肢から消えるので、これで捕まる。
+            for a in accepted:
+                if str(a) not in choices:
+                    errs.append(f"{year} {section}-{no}: 正答 {a} が選択肢に無い")
+
+            field = exam.field_for(section, no, structure, manual=sec_fields)
+            if not field:
+                errs.append(f"{year} {section}-{no}: 分野が未割り当て")
 
             out_questions.append({
                 "id": f"{year}-{section}-{no:02d}",
                 "year": year,
                 "section": section,
                 "no": no,
-                "field": exam.field_for(section, no, structure),
+                "field": field,
                 "mode": blk["mode"],
                 "applied": bool(blk.get("applied")),
                 "answers": key.get("answers", []),
-                "accepted": key.get("accepted", key.get("answers", [])),
+                "accepted": accepted,
                 "n_required": key.get("n_required", 1),
                 "note": key.get("note"),
                 "pages": q.get("pages", []),
                 "regions": q.get("regions", []),
                 "has_figure": q.get("has_figure", has_figure(pdf, q.get("pages", []))),
                 "stem": q["stem"],
-                "choices": {str(k): v for k, v in sorted(choices.items())},
+                "choices": choices,
                 "source_pdf": pdf.name,
                 # 字形復元しきれなかった文字が残っていれば印を付ける。
                 # 解説ページではPDFの該当箇所を画像で併載するので表示上は問題ないが、
@@ -195,19 +240,21 @@ def main(exam) -> int:
     pages_all: dict = {}
     if image_mode:
         pages_all = load_pages(exam)
-    else:
+    elif exam.question_layout == "circle":
         # 参照字形はコーパス全体から集める。ある年度では 「 」 が壊れフォントにしか
-        # 入っておらず、そのPDF単体では参照が採れないため。
+        # 入っておらず、そのPDF単体では参照が採れないため。kana 版面はフォントが
+        # 壊れていないので、この復元そのものが要らない。
         question_pdfs = [exam.pdf_path(y, s) for y in exam.years for s in exam.sections]
         shared = reference_library(sorted(p for p in question_pdfs if p.exists()))
         print(f"  参照字形ライブラリ: {sorted(shared)}")
 
+    fields_all = load_fields(exam)
     all_errs: list[str] = []
     total = 0
 
     for year in exam.years:
         rec, errs = (build_image(exam, year, pages_all) if image_mode
-                     else build(exam, year, shared))
+                     else build(exam, year, shared, fields_all))
         all_errs += errs
         (exam.questions_dir / f"{year}.json").write_text(
             json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")

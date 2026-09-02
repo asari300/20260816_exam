@@ -20,9 +20,9 @@ worktree に feature ブランチを切ってから作業する。理由は
 ### 2. worktree を作る
 
 ```bash
-MAIN=/home/mermaidscandalous/monorepo/20260816_exam
+MAIN=/home/mermaidscandalous/monorepo/Chaos/20260816_exam
 TOPIC=<topic>
-WT="$MAIN/../20260816_exam.worktrees/$TOPIC"
+WT="$MAIN/.git-worktree/$TOPIC"
 
 cd "$MAIN"
 git worktree list                      # 同名が無いか確認

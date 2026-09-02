@@ -59,9 +59,11 @@ def make_linkify(exam):
 def load_expl(exam) -> dict[str, dict]:
     """解説本体を読み、計算手順のオーバーレイを重ねる。
 
-    計算の途中式は `_steps.yaml` に分けてある。本体のYAMLは1問あたり
+    計算の途中式は `_steps*.yaml` に分けてある。本体のYAMLは1問あたり
     数十行あって大きいので、後から手順だけを足したいときに
-    本体を触らずに済むようにしている。
+    本体を触らずに済むようにしている。1本にまとめず `_steps_R05_A.yaml` の
+    ように年度・科目ごとに分けてあってもよいので、`_steps.yaml` 単体ではなく
+    `_steps*.yaml` すべてを対象にする。
     """
     out: dict[str, dict] = {}
     if exam.expl_dir.exists():
@@ -69,8 +71,7 @@ def load_expl(exam) -> dict[str, dict]:
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
             out.update(data.get("questions") or {})
 
-    steps_path = exam.expl_dir / "_steps.yaml"
-    if steps_path.exists():
+    for steps_path in sorted(exam.expl_dir.glob("_steps*.yaml")):
         steps = (yaml.safe_load(steps_path.read_text(encoding="utf-8")) or {}).get("steps") or {}
         for qid, v in steps.items():
             if qid in out:
@@ -216,18 +217,59 @@ def question_html_blanks(exam, q: dict, expl: dict, fnames: dict[str, str],
 
 # --------------------------------------------------------------------------- question
 
+def choices_html(exam, items: list[tuple[str, str]]) -> str:
+    """抽出テキスト内の選択肢一覧（正誤マークなし）。items は (記号, 本文) のリスト。
+
+    番号の試験は `<ol>` の自動採番がそのまま 1,2,3,4 になるので今までどおり使う
+    （既存2試験の出力を1バイトも変えないため、ここは元のコードと同じ形のまま）。
+    記号の試験は `<ol>` の採番では ア イ ウ にならないので `<ul>` にして、
+    各項目の先頭に記号を明示するラベルを置く。
+    """
+    if exam.choice_style == "kana":
+        lis = "".join(f'<li><b class="clabel">{esc(k)}</b>{esc(v)}</li>' for k, v in items)
+        return f'<ul class="choices sym">{lis}</ul>'
+    lis = "".join(f"<li>{esc(v)}</li>" for _k, v in items)
+    return f'<ol class="choices">{lis}</ol>'
+
+
+def choice_review_html(exam, rows: list[tuple[str, str, bool, str]]) -> str:
+    """選択肢ごとの検討。rows は (記号, 本文, 正答か, 解説HTML) のリスト。
+
+    正誤の色付けは既存どおり li の class で行う。記号を見せる必要がある試験
+    （kana）だけ、その手前に `<b class="clabel">` を足す。
+    """
+    kana = exam.choice_style == "kana"
+    lis = []
+    for k, v, ok, why in rows:
+        label = f'<b class="clabel">{esc(k)}</b>' if kana else ""
+        lis.append(f'<li class="{"ok" if ok else ""}">{label}{esc(v)}'
+                   f'<span class="why">{why}</span></li>')
+    tag, cls = ("ul", "choices sym") if kana else ("ol", "choices")
+    return f'<{tag} class="{cls}">{"".join(lis)}</{tag}>'
+
+
+def expl_lookup(ch: dict, k: str) -> str:
+    """選択肢ごとの解説を引く。原稿のキーが数字でも記号でも通るようにする。"""
+    try:
+        v = ch.get(int(k))
+    except ValueError:
+        v = None
+    return v or ch.get(k) or ""
+
+
 def question_html_choices(exam, q: dict, expl: dict, fnames: dict[str, str],
                           linkify) -> str:
     accepted = q.get("accepted") or q["answers"]
+    acc_keys = {str(a) for a in accepted}
     label = f'{exam.year_label(q["year"])} {exam.question_label(q)}'
     parts = [
         f"<h1>{esc(label)}</h1>",
         f'<div class="qhead">{mode_tags(exam, q)}</div>',
         images_html(q),
         '<details><summary>抽出テキスト（検索・読み上げ用）</summary>'
-        f'<div class="stem">{esc(q["stem"])}</div><ol class="choices">'
-        + "".join(f"<li>{esc(v)}</li>" for _k, v in sorted(q["choices"].items()))
-        + "</ol></details>",
+        f'<div class="stem">{esc(q["stem"])}</div>'
+        + choices_html(exam, sorted(q["choices"].items()))
+        + "</details>",
     ]
 
     if q.get("note"):
@@ -235,7 +277,7 @@ def question_html_choices(exam, q: dict, expl: dict, fnames: dict[str, str],
 
     e = expl.get(q["id"]) or {}
     qid = q["id"]
-    ans_txt = "・".join(f"({a})" for a in accepted)
+    ans_txt = "・".join(exam.choice_label(a) for a in accepted)
     body = [f'<div class="correct">正答 {ans_txt}'
             + (f'（{q["n_required"]}つ選ぶ）' if q["n_required"] > 1 else "") + "</div>"]
 
@@ -247,13 +289,9 @@ def question_html_choices(exam, q: dict, expl: dict, fnames: dict[str, str],
 
     ch = e.get("choices") or {}
     if ch:
-        lis = []
-        for k, v in sorted(q["choices"].items()):
-            ok = int(k) in accepted
-            why = ch.get(int(k)) or ch.get(k) or ""
-            lis.append(f'<li class="{"ok" if ok else ""}">{esc(v)}'
-                       f'<span class="why">{linkify(esc(why), qid)}</span></li>')
-        body.append('<h3>選択肢ごとの検討</h3><ol class="choices">' + "".join(lis) + "</ol>")
+        rows = [(k, v, k in acc_keys, linkify(esc(expl_lookup(ch, k)), qid))
+                for k, v in sorted(q["choices"].items())]
+        body.append('<h3>選択肢ごとの検討</h3>' + choice_review_html(exam, rows))
     else:
         body.append('<p class="todo">解説は準備中です。</p>')
 

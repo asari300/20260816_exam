@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コンピュータ構成要素 | 基本情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ コンピュータ構成要素</nav>
+<h1>コンピュータ構成要素</h1>
+<p>公開問題104問中3問がこの分野固有（メモリインタリーブ、キャッシュのヒット率計算、GPUの特徴）。科目Aのみで、科目Bには絡まない。出題は2系統。①対になる用語を入れ替える正誤問題（RISC/CISC、ライトスルー/ライトバック、疎結合/密結合など）、②CPI・MIPS・実効アクセス時間の計算問題。式は単純なので、<strong>式より単位と条件をそろえられるかで差がつく</strong>。</p>
+<h2>1. コンピュータの分類と5大装置</h2>
+<p>PC・ワークステーション・スーパーコンピュータは処理能力と用途で分類する。用語例のデスクトップPC・ノートPC・サーバ・携帯端末・シングルボードコンピュータ（SBC、基板1枚に主要回路を実装）・汎用コンピュータ（メインフレーム）・制御用コンピュータ（組込み用途）・マイクロコンピュータは、それぞれ「何に使うか」が言えれば足りる。</p>
+<p>コンピュータは<strong>演算装置・制御装置・記憶装置・入力装置・出力装置</strong>の5大装置から成る。制御装置が各装置へ指示を出す<strong>制御の流れ</strong>と、演算・記憶装置間を行き来する<strong>データの流れ</strong>は別物として問われる。制御装置＋演算装置＝プロセッサ（CPU）。</p>
+<h2>2. プロセッサの種類とアーキテクチャ</h2>
+<p>CPUは汎用の逐次処理向け。<strong>GPU</strong>（Graphics Processing Unit）は単純な浮動小数点演算ユニットを大量に並列動作させる構造で、3D演算や機械学習の行列演算のように同じ計算を大量データへ同時適用する処理に強い。複雑な分岐制御の逐次処理には向かない。</p>
+<blockquote>
+<p><strong>引っかけの型（R08-A-03）</strong>：GPUの説明を似た響きの別デバイスとすり替える。
+「OSや他ハードウェアから独立し暗号キーを安全に管理」→<strong>TPM</strong>。「目的に応じて内部の
+論理回路を再構成できる」→<strong>FPGA</strong>。「量子ビットで0と1の重ね合わせを計算に使う」→
+<strong>量子コンピュータ</strong>。正しいのは「並列な多数の浮動小数点演算ユニットで高速な3D演算」。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>命令の特徴</th>
+<th>制御方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CISC</strong></td>
+<td>命令の種類が多く1命令が複雑</td>
+<td><strong>マイクロプログラム制御方式</strong>（小プログラムで解釈）</td>
+</tr>
+<tr>
+<td><strong>RISC</strong></td>
+<td>命令を単純な種類に絞り高速化</td>
+<td><strong>ワイヤドロジック制御方式</strong>（回路を配線で直接構成）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：制御方式を入れ替える出題が定番。<strong>CISC＝マイクロプログラム、
+RISC＝ワイヤドロジック</strong>と対で覚える。</p>
+</blockquote>
+<h2>3. プロセッサの内部構造と演算の仕組み</h2>
+<p>制御装置は命令の取出し・解読・実行制御を担い、演算装置は加算器で算術・論理演算を行う。デコーダ（命令解読器）が命令コードを解読し、補数器が減算を補数の加算に変換する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レジスタ</th>
+<th>別名</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アキュムレータ</td>
+<td>—</td>
+<td>演算結果を保持</td>
+</tr>
+<tr>
+<td>命令アドレスレジスタ</td>
+<td>命令カウンター、プログラムカウンター、逐次制御カウンター</td>
+<td>次に実行する命令のアドレスを保持</td>
+</tr>
+<tr>
+<td>命令レジスタ</td>
+<td>—</td>
+<td>取り出した命令を保持</td>
+</tr>
+<tr>
+<td>汎用レジスタ</td>
+<td>—</td>
+<td>データを一時保持する多目的レジスタ</td>
+</tr>
+<tr>
+<td>インデックスレジスタ</td>
+<td>指標レジスタ</td>
+<td>アドレス修飾（配列添字など）</td>
+</tr>
+<tr>
+<td>ベースレジスタ</td>
+<td>—</td>
+<td>相対アドレス計算の基準</td>
+</tr>
+<tr>
+<td>スタックポインタ</td>
+<td>—</td>
+<td>スタック領域の先頭アドレスを保持</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>アドレス空間とアドレスビット数</strong>　<code>F-CPU-005</code></p>
+<div class="math-block">\[ \text{アドレス数} = 2^{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n\)</td>
+<td>アドレスバスのビット数</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 32ビットCPUの理論上のアドレス空間が4Gバイトになるのは2の32乗からくる。</p>
+</blockquote>
+<p>アドレスバスのビット数がアクセスできる主記憶の範囲を決める。32ビットCPUの理論上の最大アドレス空間が4Gバイトになるのはこの式から。</p>
+<p>論理回路はAND・OR・NOT（あわせてNANDも基本）の組合せ。出力が現在の入力だけで決まる回路を<strong>組合せ回路</strong>、過去の状態にも依存する回路を<strong>順序回路</strong>という。半加算器は下位桁上げを考慮しない1ビット加算、<strong>全加算器</strong>は桁上げ入力も含めて加算する組合せ回路。</p>
+<h2>4. 命令とアドレッシング・割込み</h2>
+<p>機械語命令は**命令部（何をするか）とオペランド部（何に対して）**から成り、実行は①取出し（フェッチ）→②命令部の解読→③データの取出し（実効アドレスの算出＝<strong>アドレス修飾</strong>、インデックス/ベースレジスタの値を加算）→④実行、を繰り返す。命令種別は算術・論理演算命令、転送命令、比較命令、分岐命令、シフト命令、入出力命令。アセンブラのニーモニックは機械語命令と1対1に対応する。</p>
+<p>割込みは実行順序を中断し制御を移す仕組み。発生要因で2つに分かれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>発生要因</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>内部割込み</strong></td>
+<td>実行中のプログラム自身に起因</td>
+<td>ゼロ除算、<strong>SVC割込み</strong>（OSへのサービス要求）</td>
+</tr>
+<tr>
+<td><strong>外部割込み</strong></td>
+<td>プログラム外部の事象に起因</td>
+<td><strong>入出力割込み</strong>、電源異常、タイマ割込み</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：SVC割込みは「プログラムがOS機能を呼び出す」動作なので<strong>内部割込み</strong>。
+「利用者が起こすから外部」という誤答が作りやすい。</p>
+</blockquote>
+<h2>5. プロセッサの性能指標</h2>
+<p>クロック周波数はプロセッサが1秒間に刻む信号の回数、その逆数がクロック周期（サイクルタイム）。</p>
+<blockquote>
+<p><strong>クロック周期とクロック周波数</strong>　<code>F-CPU-003</code></p>
+<div class="math-block">\[ T_c = \dfrac{1}{f} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_c\)</td>
+<td>クロック周期</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(f\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 周波数がGHz単位のときは周期がns単位になる。桁を1つずつ丁寧に合わせて計算する。</p>
+</blockquote>
+<p>CPI（Cycles Per Instruction）は1命令あたりの平均クロック数。命令種別ごとの必要クロック数と実行比率（命令ミックス）から加重平均で求める。</p>
+<blockquote>
+<p><strong>命令の実行時間とCPI</strong>　<code>F-CPU-001</code></p>
+<div class="math-block">\[ T = N \times \text{CPI} \times T_c \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>プログラム全体の実行時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>実行命令数</td>
+<td>命令</td>
+</tr>
+<tr>
+<td>\(\text{CPI}\)</td>
+<td>1命令あたりの平均クロック数</td>
+<td>クロック/命令</td>
+</tr>
+<tr>
+<td>\(T_c\)</td>
+<td>クロック周期</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: CPIが小さいほど、クロック周期が短いほど速い。CPIは命令種別ごとのクロック数を実行比率で加重平均して求める。</p>
+</blockquote>
+<p>MIPS（Million Instructions Per Second）は1秒間に実行できる命令数を百万単位で表す。</p>
+<blockquote>
+<p><strong>MIPS</strong>　<code>F-CPU-002</code></p>
+<div class="math-block">\[ \text{MIPS} = \dfrac{f}{\text{CPI} \times 10^{6}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(\text{CPI}\)</td>
+<td>平均クロック数</td>
+<td>クロック/命令</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: MIPSは1秒間に実行できる命令数を百万単位で表したもの。実行時間T = 命令数(百万単位) ÷ MIPS でも求まる。</p>
+</blockquote>
+<p>FLOPSは1秒間の浮動小数点演算回数。科学技術計算向けの指標としてMIPSと対比される。</p>
+<h2>6. プロセッサの高速化技術と並列処理</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>仕組み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パイプライン</strong></td>
+<td>命令の取出し・解読・実行などの段階を並行処理し、段階ごとに次の命令を流し込む</td>
+</tr>
+<tr>
+<td><strong>スーパーパイプライン</strong></td>
+<td>パイプラインの段数をさらに細かく分割する</td>
+</tr>
+<tr>
+<td><strong>スーパースカラ</strong></td>
+<td>パイプラインを複数本用意し複数命令を同時実行する</td>
+</tr>
+<tr>
+<td><strong>VLIW</strong></td>
+<td>複数処理を1つの長い命令にまとめ、コンパイラが並列実行の組合せを決める</td>
+</tr>
+<tr>
+<td>シングル/マルチコア</td>
+<td>コアが1つ、または1チップに複数搭載し並列処理する</td>
+</tr>
+</tbody>
+</table></div>
+<p>フリンの分類は命令とデータの流れが単一（Single）/複数（Multiple）かで4種に分ける。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>命令</th>
+<th>データ</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SISD</td>
+<td>単一</td>
+<td>単一</td>
+<td>従来の逐次処理コンピュータ</td>
+</tr>
+<tr>
+<td>SIMD</td>
+<td>単一</td>
+<td>複数</td>
+<td>1命令で複数データを同時処理（GPUの演算ユニットなど）</td>
+</tr>
+<tr>
+<td>MISD</td>
+<td>複数</td>
+<td>単一</td>
+<td>同一データに複数命令を適用（実装例は少ない）</td>
+</tr>
+<tr>
+<td>MIMD</td>
+<td>複数</td>
+<td>複数</td>
+<td>複数プロセッサが別の命令・データで動く</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. マルチプロセッサシステム</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>結合の強さ</th>
+<th>主記憶</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>密結合マルチプロセッサ</strong></td>
+<td>強い。プロセッサ間で高速に同期</td>
+<td><strong>複数プロセッサで主記憶を共有</strong></td>
+</tr>
+<tr>
+<td><strong>疎結合マルチプロセッサ</strong></td>
+<td>弱い。通信路を介して連携</td>
+<td>プロセッサごとに独立した主記憶</td>
+</tr>
+</tbody>
+</table></div>
+<p>複数プロセッサを連携させ1システムのように扱う構成が<strong>クラスタ</strong>。台数を増やしたときの性能向上の限界を表す経験則が<strong>アムダールの法則</strong>で、並列化できない逐次処理部分の割合が大きいほど、台数を増やしても高速化率は頭打ちになる。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：密結合と疎結合の主記憶の扱い（共有か独立か）を入れ替える出題が定番。</p>
+</blockquote>
+<h2>8. メモリの種類と主記憶の構成</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>揮発性</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RAM</strong></td>
+<td>揮発性</td>
+<td>読み書き可能な主記憶用メモリ</td>
+</tr>
+<tr>
+<td><strong>ROM</strong></td>
+<td>不揮発性</td>
+<td>読み出し専用（一部は書換え可）</td>
+</tr>
+<tr>
+<td><strong>DRAM</strong></td>
+<td>揮発性</td>
+<td>コンデンサに電荷を蓄積。<strong>リフレッシュが必要</strong>。安価・大容量で主記憶に使用</td>
+</tr>
+<tr>
+<td><strong>SRAM</strong></td>
+<td>揮発性</td>
+<td>フリップフロップで記憶。リフレッシュ不要で<strong>高速・高コスト</strong>。キャッシュに使用</td>
+</tr>
+<tr>
+<td><strong>フラッシュメモリ</strong></td>
+<td>不揮発性</td>
+<td>電気的に消去・書換え可能。USBメモリ・SSDに使用</td>
+</tr>
+</tbody>
+</table></div>
+<p>DIMM・SO-DIMMは主記憶モジュールの実装形態（SO-DIMMはノートPC向け小型版）。主記憶装置は、データを保持する<strong>記憶部</strong>、アドレスの位置を選ぶ<strong>アドレス選択機構</strong>、実際に読み書きする<strong>読取り書込み機構</strong>から構成される。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：DRAMとSRAMの高速・低速を入れ替える。<strong>SRAMが高速・高コスト
+（キャッシュ向き）、DRAMが低速・安価・大容量（主記憶向き）</strong>。</p>
+</blockquote>
+<h2>9. 記憶階層とキャッシュメモリ</h2>
+<p>レジスタ→キャッシュ→主記憶→補助記憶の順にアクセス速度は遅くなり、容量とコストのバランスは逆転する。速いが小容量高価な記憶と、遅いが大容量安価な記憶を組み合わせ、全体で速度と容量を両立させるのが記憶階層の考え方。補助記憶とのアクセス速度差を縮める同じ発想を磁気ディスクとメインメモリの間に適用したものが<strong>ディスクキャッシュ</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>タイミング</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ライトスルー</strong></td>
+<td>書込みのたびに主記憶へも同時に書く</td>
+<td>常に一致するが書込みが遅い</td>
+</tr>
+<tr>
+<td><strong>ライトバック</strong></td>
+<td>キャッシュにだけ書き、追い出す時に主記憶へ反映</td>
+<td>書込みは速いが一時的に不一致が生じる</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>キャッシュの実効アクセス時間</strong>　<code>F-CPU-004</code></p>
+<div class="math-block">\[ T_a = H \times T_{cache} + (1 - H) \times T_{mem} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_a\)</td>
+<td>実効アクセス時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(H\)</td>
+<td>キャッシュのヒット率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(T_{cache}\)</td>
+<td>キャッシュのアクセス時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(T_{mem}\)</td>
+<td>主記憶のアクセス時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ミス時は主記憶だけにアクセスして完了するモデル。キャッシュとの合計時間になるモデルもあるので、出題の前提を確認する。</p>
+<p><strong>ポイント</strong>: 『2種類のCPUの処理時間が等しい』という条件からヒット率Hを逆算させる出題が定番。この式をHについて解くだけでよい。</p>
+</blockquote>
+<p>あるアドレスへのアクセスがキャッシュに存在する割合が<strong>ヒット率</strong>。実効アクセス時間はヒット時とミス時のアクセス時間をヒット率で加重平均する。</p>
+<blockquote>
+<p><strong>数値例（R06-A-03型）</strong>：キャッシュとアクセス時間だけが異なる2種のCPU X・Yで処理
+時間が等しくなったときのヒット率を求める出題。キャッシュ40ns・主記憶400nsのCPU Xと
+キャッシュ20ns・主記憶580nsのCPU Yについて、実効アクセス時間を「等しい」とおいて
+\(H\) について解く。\(40H+400(1-H)=20H+580(1-H)\) を整理すると \(200H=180\)、\(H=0.90\)。
+<strong>公式の暗記より、2本の式を等号でつなぐ解き方の型</strong>を覚えておく。</p>
+</blockquote>
+<h2>10. メモリインターリーブと記録媒体</h2>
+<p>主記憶を複数の独立したグループ（<strong>バンク</strong>）に分割し、各バンクへ並列アクセスすることでアクセスを高速化する方式が<strong>メモリインターリーブ</strong>。DMAやキャッシュの書込み方式とは別の技術で、主記憶そのものの物理的な分割による高速化である点が要点。</p>
+<blockquote>
+<p><strong>引っかけの型（R05-A-03）</strong>：主記憶の高速化に無関係な説明を選択肢に混ぜる。「CPUを
+介さず主記憶と入出力装置がデータをやり取り」→<strong>DMA</strong>。「データをキャッシュに書き、
+あふれたら主記憶へ書く」→<strong>ライトバック</strong>。「主記憶の一部をキャッシュにコピー」→
+<strong>キャッシュメモリ</strong>そのもの。正しいのは「主記憶を独立したグループに分け並列アクセス」。</p>
+</blockquote>
+<p>リムーバブルメディアは読出し専用型（CD-ROM等、書換え不可）、追記型（CD-R等、一度だけ書込み可）、書換型（DVD-RAM・フラッシュメモリ等）に分かれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>補助記憶装置</th>
+<th>記憶方式</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ハードディスク装置（HDD）</td>
+<td>磁気記憶</td>
+<td>磁気ディスクに読み書き</td>
+</tr>
+<tr>
+<td><strong>SSD</strong>（ソリッドステートドライブ）</td>
+<td>半導体（フラッシュメモリ）</td>
+<td>HDDより高速・耐衝撃</td>
+</tr>
+<tr>
+<td>CD-R/RWドライブ・DVD-R/RWドライブ・ブルーレイドライブ</td>
+<td>光記憶</td>
+<td>レーザー光で読み書き</td>
+</tr>
+<tr>
+<td>USBメモリ・SDカードリーダー</td>
+<td>半導体（フラッシュメモリ）</td>
+<td>可搬性が高い</td>
+</tr>
+<tr>
+<td>磁気テープ装置・ストリーマ</td>
+<td>磁気記憶</td>
+<td>安価・大容量でバックアップ向き</td>
+</tr>
+<tr>
+<td>RAMファイル</td>
+<td>半導体メモリ</td>
+<td>半導体メモリを補助記憶のように扱う</td>
+</tr>
+</tbody>
+</table></div>
+<p>磁気ディスクは同心円状の<strong>トラック</strong>に区切られ、各トラックはさらに扇形の<strong>セクター</strong>（最小の記録単位）に分割される。複数枚のプラッタを重ねた構成では、同じ半径位置にある全プラッタのトラックの集合を<strong>シリンダ</strong>と呼び、ヘッドを動かさずに読み書きできる範囲になる。複数セクターをまとめて読み書きする単位を決めるのが<strong>ブロック化因数</strong>、ブロック間の隙間が<strong>ブロック間隔</strong>。断片化を解消する操作が<strong>デフラグメンテーション</strong>、SSDで書換え回数を分散させる操作が<strong>ウェアレベリング</strong>。</p>
+<h2>11. バス</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>バス</th>
+<th>運ぶもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>アドレスバス</strong></td>
+<td>アクセス先のアドレス</td>
+</tr>
+<tr>
+<td><strong>データバス</strong></td>
+<td>実際のデータ</td>
+</tr>
+<tr>
+<td><strong>コントロールバス（制御バス）</strong></td>
+<td>読み書きのタイミングなどの制御信号</td>
+</tr>
+</tbody>
+</table></div>
+<p>用途では、CPU内部の<strong>内部バス</strong>、CPUと主記憶・入出力を結ぶ<strong>外部バス</strong>（システムバス・メモリバス・入出力バス）、拡張カード用の<strong>拡張バス</strong>（PCIなど）に分かれる。転送方式は複数ビットを同時に送る<strong>パラレルバス</strong>と1ビットずつ送る<strong>シリアルバス</strong>。高速化が進むほど配線間干渉の影響が小さいシリアル方式が主流。</p>
+<p>命令の読込みとデータのアクセスを<strong>同一のバスで</strong>行うアーキテクチャ（ノイマン型）と、命令用・データ用のバスを<strong>分離した</strong>アーキテクチャ（ハーバードアーキテクチャ）がある。</p>
+<blockquote>
+<p><strong>データ転送速度(バス)</strong>　<code>F-CPU-006</code></p>
+<div class="math-block">\[ \text{転送速度} = W \times f \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\text{転送速度}\)</td>
+<td>1秒あたりに転送できるデータ量</td>
+<td>バイト/秒</td>
+</tr>
+<tr>
+<td>\(W\)</td>
+<td>バス幅</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(f\)</td>
+<td>バスの動作周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 1クロックで1回転送できるとき。</p>
+<p><strong>ポイント</strong>: バス幅はビットで与えられることが多いので、先にバイトに直してから掛ける。</p>
+</blockquote>
+<p>バスの性能はバス幅（アクセスモードを含む）とクロック周波数で決まる。バス幅がビット単位で示されたときはバイトに換算してから計算する。</p>
+<h2>12. 入出力インタフェースと接続形態</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>インタフェース</th>
+<th>転送方式</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>USB</td>
+<td>シリアル</td>
+<td>周辺機器の標準。バスパワー給電も可能</td>
+</tr>
+<tr>
+<td>Thunderbolt</td>
+<td>シリアル</td>
+<td>高速。映像出力も1本で兼用できる</td>
+</tr>
+<tr>
+<td>RS-232C</td>
+<td>シリアル</td>
+<td>古典的な調歩同期のシリアル通信規格</td>
+</tr>
+<tr>
+<td>HDMI / DisplayPort</td>
+<td>シリアル</td>
+<td>映像・音声の伝送用</td>
+</tr>
+<tr>
+<td>シリアルATA</td>
+<td>シリアル</td>
+<td>HDD・SSDの接続用</td>
+</tr>
+<tr>
+<td>Bluetooth / BLE</td>
+<td>無線</td>
+<td>近距離無線。BLEは低消費電力に特化</td>
+</tr>
+<tr>
+<td>Zigbee</td>
+<td>無線</td>
+<td>低消費電力・低速のセンサーネットワーク向け</td>
+</tr>
+<tr>
+<td>IrDA</td>
+<td>無線（赤外線）</td>
+<td>近距離・見通し内通信</td>
+</tr>
+<tr>
+<td>NFC</td>
+<td>無線</td>
+<td>数cmの至近距離通信。非接触決済など</td>
+</tr>
+</tbody>
+</table></div>
+<p>接続形態（トポロジ）は、ハブを中心に放射状の<strong>スター接続</strong>、機器を数珠つなぎにする<strong>デイジーチェーン接続（カスケード接続）</strong>、分岐する<strong>ツリー接続</strong>があり、信号反射を防ぐため末端に<strong>ターミネーター</strong>を付ける方式もある。信号のアナログ／デジタルの違いも基礎知識として問われる。</p>
+<h2>13. 入出力制御方式とデバイスドライバ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>CPUの関与</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プログラム制御方式</strong></td>
+<td>CPUが開始から終了まで逐一命令を実行して制御</td>
+</tr>
+<tr>
+<td><strong>入出力割込み</strong></td>
+<td>CPUは指示後に別処理を進め、完了時に割込みで通知を受ける</td>
+</tr>
+<tr>
+<td><strong>DMA方式</strong></td>
+<td>主記憶と入出力装置間のデータ転送を<strong>CPUを介さず</strong>専用回路が行う</td>
+</tr>
+<tr>
+<td><strong>チャネル制御方式</strong></td>
+<td>入出力専用プロセッサ（チャネル）が一連の処理を肩代わりする</td>
+</tr>
+</tbody>
+</table></div>
+<p>DMA・チャネル制御方式はいずれもCPU負荷を下げる方式で、CPUを経由するかどうかでメモリインターリーブ（10節）や通常のプログラム制御と区別される。</p>
+<p>デバイスドライバはOSと周辺機器を仲立ちするソフトウェア。接続すると自動的にドライバを認識・設定する仕組みが<strong>プラグアンドプレイ</strong>、電源を入れたまま着脱できる仕組みが<strong>ホットプラグ</strong>。装置ごとの処理速度の違いを吸収し、CPUと周辺機器の<strong>同期</strong>を取ることもデバイスドライバの役割の一つ。</p>
+<h2>14. 入力装置・出力装置</h2>
+<p>入力装置は用途によって次のように分類される。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>代表例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ポインティングデバイス</td>
+<td>マウス、タッチパネル、タッチスクリーン、ジョイスティック、トラックボール、デジタイザー、ペンタブレット</td>
+</tr>
+<tr>
+<td>キーボード</td>
+<td>—</td>
+</tr>
+<tr>
+<td>音声入力装置</td>
+<td>マイクなどによる音声入力</td>
+</tr>
+<tr>
+<td>画像入力装置</td>
+<td>スキャナー、<strong>OCR</strong>＝光学文字認識、<strong>OMR</strong>＝光学マーク認識、デジタルカメラ</td>
+</tr>
+<tr>
+<td>生体認証装置</td>
+<td>指紋・静脈・虹彩などによる認証</td>
+</tr>
+<tr>
+<td>読取装置</td>
+<td>バーコード読取装置、磁気カード読取装置、ICカード読取装置</td>
+</tr>
+<tr>
+<td><strong>A/Dコンバータ</strong></td>
+<td>アナログ信号をデジタルに変換</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表示装置</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>液晶（TFT、STN）</td>
+<td>TFTは画素ごとに駆動素子を持ち応答性・鮮明さで優位</td>
+</tr>
+<tr>
+<td>有機ELディスプレイ</td>
+<td>自発光。バックライト不要でコントラストが高い</td>
+</tr>
+<tr>
+<td>ヘッドマウントディスプレイ／アイトラッキング／ハプティックデバイス</td>
+<td>VR/ARの視線入力・触覚フィードバックに使用</td>
+</tr>
+<tr>
+<td>電子ペーパー</td>
+<td>表示保持に電力を消費しない</td>
+</tr>
+</tbody>
+</table></div>
+<p>走査方式は1回で全ラインを表示する<strong>ノンインタレースモード</strong>と、奇数・偶数ラインを交互に走査する<strong>インタレースモード</strong>。解像度規格にVGA・SVGA・XGAなど。プリンターは物理的に打撃するインパクトプリンター（1字ずつ打つシリアルプリンター、1行ずつ打つラインプリンター）と、打撃しないノンインパクトプリンター（<strong>インクジェット</strong>＝インク吹付け、<strong>レーザー</strong>＝感光ドラムでトナー転写、ページプリンターの一種）、立体造形の3Dプリンターに分かれる。ほかにプロッター、D/Aコンバータ、プロジェクター、音声出力装置がある。表示データ量は「画素数×階調のビット数」で決まり、画素数（解像度）や階調のビット数（色数）が増えるほど<strong>比例して</strong>増加する。ただし表現できる色数（階調数）自体は割り当てるビット数に対して指数的に増える（8ビットなら\(2^8=256\)色）ので、色数の指定を桁数のまま計算式に代入して線形計算してしまう取り違えに注意する。</p>
+<p>補助記憶装置（10節）・通信制御装置（有線/無線LANインタフェースカード）も広義の入出力装置に含まれる。</p>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 科目A・科目Bで <strong>3問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-03.html">科目A 問3</a></td>
+<td>必須</td>
+<td>コンピュータの高速化技術の一つであるメモリインタリーブに関する記述として,適切なものはど…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-03.html">科目A 問3</a></td>
+<td>必須</td>
+<td>図に示す構成で,表に示すようにキャッシュメモリと主記憶のアクセス時間だけが異なり,他の条…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-03.html">科目A 問3</a></td>
+<td>必須</td>
+<td>プロセッサの一つであるGPU の特徴として,適切なものはどれか。…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-algorithm.html">アルゴリズムとプログラミング</a></div><div><a href="04-system.html">システム構成要素</a> →</div></div>
+</div></body></html>

@@ -174,6 +174,32 @@ class Exam:
         """問題の呼び方。`No.16` の試験と `問題16` の試験がある。"""
         return self.format.get("question_word", "No.")
 
+    @property
+    def question_layout(self) -> str:
+        """設問の版面の作り。
+        circle = 【No.n】＋⑴⑵⑶⑷（壊れフォント・ルビあり。1級管工事）
+        kana   = 問n＋ア イ ウ …（テキスト層が素直。基本情報）
+        """
+        return self.format.get("question_layout", "circle")
+
+    @property
+    def choice_style(self) -> str:
+        """選択肢の記号。number = 1..4 / kana = ア..ン"""
+        return self.format.get("choices", "number")
+
+    def choice_label(self, key) -> str:
+        """正答の表示。番号の試験は (3)、記号の試験は ウ。"""
+        return str(key) if self.choice_style == "kana" else f"({key})"
+
+    def section_choices(self, sec: str) -> int | None:
+        """その区分の選択肢数。`variable` なら None（問ごとに違う）。"""
+        v = self.sections[sec].get("choices", 4)
+        return None if v == "variable" else int(v)
+
+    def section_exam_count(self, sec: str) -> int:
+        """実際の試験の出題数（公開問題はその一部）。無ければ 0。"""
+        return int(self.sections[sec].get("exam_count", 0))
+
     def question_label(self, q: dict) -> str:
         """「課目IV 問題15」のような見出し。一覧・パンくず・前後ナビで共通に使う。"""
         return f"{self.section_label(q['section'])} {self.question_word}{q['no']}"
@@ -237,13 +263,19 @@ class Exam:
                 return f.get("page", "")
         return ""
 
-    def field_for(self, section: str, no: int, structure: dict) -> str:
+    def field_for(self, section: str, no: int, structure: dict, manual: dict | None = None) -> str:
         """問題番号から分野を決める。
 
-        番号で決められる区分 (by_range) と、年度で番号がずれるため
-        structure のブロック順で決めるしかない区分 (by_block) の両方を扱う。
+        番号で決められる区分 (by_range)、年度で番号がずれるため structure の
+        ブロック順で決めるしかない区分 (by_block)、そして分野そのものが
+        公表されず人が1問ずつ割り当てるしかない区分 (by_manual) を扱う。
         """
         rule = self.cfg.get("field_rules", {}).get(section, {})
+        if rule.get("by_manual"):
+            # 番号と分野の対応が公表されず、年度ごとに動く試験。
+            # manual/fields.yaml の割り当てだけが根拠。未割り当ては黙って埋めない
+            # （「その他」で埋めると誤りに気づけなくなる）。
+            return (manual or {}).get(int(no), "")
         for r in rule.get("by_range", []):
             lo, hi = r["range"]
             if lo <= no <= hi:

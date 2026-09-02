@@ -2,6 +2,10 @@
 
 取得先・ファイル名・年度は exam.yaml の `sources` にある。
 冪等: 既に正しいサイズで存在するファイルは再取得しない。
+
+年度に紐づく問題・正答肢のPDFのほかに、シラバスや試験要綱のような
+**年度によらない一次資料**（`sources.extra`）も同じ場所・同じ冪等の規則で取れる。
+取得と検証の仕組みは両者で変わらないので `fetch_all` に共通化してある。
 """
 
 from __future__ import annotations
@@ -38,23 +42,14 @@ def download(url: str) -> bytes:
         return r.read()
 
 
-def write_sources(exam, rows: list[tuple[str, str, int]]) -> None:
-    """取得結果から SOURCES.md を作る。本文は exam.yaml が持つ。"""
-    lines = ["# 出典 (SOURCES)", "",
-             exam.sources.get("provenance", "").rstrip(), "",
-             "| ファイル | サイズ | URL |", "| --- | ---: | --- |"]
-    lines += [f"| `{name}` | {size:,} | {url} |" for name, url, size in rows]
-    notes = exam.sources.get("notes", "").rstrip()
-    if notes:
-        lines += ["", "## 注記", "", notes, ""]
-    (exam.sources_dir / "SOURCES.md").write_text("\n".join(lines), encoding="utf-8")
+def fetch_all(exam, want: list[tuple[str, str]]) -> tuple[list[tuple[str, str, int]], list[str]]:
+    """(ファイル名, URL) の並びを取得する。
 
-
-def main(exam) -> int:
-    exam.pdf_dir.mkdir(parents=True, exist_ok=True)
-    failures: list[str] = []
+    年度ぶんのPDFも年度によらない一次資料も、取得・検証・冪等の仕組みは同じなので
+    ここに1本化してある。呼び出し側は対象の列挙だけを変える。
+    """
     rows: list[tuple[str, str, int]] = []
-    want = targets(exam)
+    failures: list[str] = []
 
     for name, url in want:
         path: Path = exam.pdf_dir / name
@@ -87,11 +82,49 @@ def main(exam) -> int:
         print(f"  get   {name}  ({len(data):,} bytes)")
         rows.append((name, url, len(data)))
 
-    write_sources(exam, rows)
+    return rows, failures
 
-    total = sum(r[2] for r in rows)
-    print(f"  {len(rows)}/{len(want)} ファイル, 合計 {total / 1024 / 1024:.1f} MB"
-          f" -> {exam.rel(exam.pdf_dir)}")
+
+def write_sources(exam, rows: list[tuple[str, str, int]],
+                  extra_cfg: list[dict], extra_rows: list[tuple[str, str, int]]) -> None:
+    """取得結果から SOURCES.md を作る。本文は exam.yaml が持つ。"""
+    lines = ["# 出典 (SOURCES)", "",
+             exam.sources.get("provenance", "").rstrip(), "",
+             "| ファイル | サイズ | URL |", "| --- | ---: | --- |"]
+    lines += [f"| `{name}` | {size:,} | {url} |" for name, url, size in rows]
+
+    # 年度によらない一次資料は「内容」が要る（ファイル名だけでは何のPDFか分からない）。
+    # extra を持たない試験ではこの節ごと出さない（既存試験のSOURCES.mdを変えないため）。
+    if extra_cfg:
+        notes = {e["name"]: e.get("note", "") for e in extra_cfg}
+        lines += ["", "## 年度によらない一次資料", "",
+                 "| ファイル | サイズ | 内容 | URL |", "| --- | ---: | --- | --- |"]
+        lines += [f"| `{name}` | {size:,} | {notes.get(name, '')} | {url} |"
+                 for name, url, size in extra_rows]
+
+    notes_text = exam.sources.get("notes", "").rstrip()
+    if notes_text:
+        lines += ["", "## 注記", "", notes_text, ""]
+    (exam.sources_dir / "SOURCES.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def main(exam) -> int:
+    exam.pdf_dir.mkdir(parents=True, exist_ok=True)
+
+    want = targets(exam)
+    rows, failures = fetch_all(exam, want)
+
+    extra_cfg = exam.sources.get("extra") or []
+    extra_want = [(e["name"], e["url"]) for e in extra_cfg]
+    extra_rows, extra_failures = fetch_all(exam, extra_want)
+    failures += extra_failures
+
+    write_sources(exam, rows, extra_cfg, extra_rows)
+
+    all_rows = rows + extra_rows
+    total = sum(r[2] for r in all_rows)
+    print(f"  {len(all_rows)}/{len(want) + len(extra_want)} ファイル, "
+          f"合計 {total / 1024 / 1024:.1f} MB -> {exam.rel(exam.pdf_dir)}")
     if failures:
         print(f"失敗: {', '.join(failures)}", file=sys.stderr)
         return 1
