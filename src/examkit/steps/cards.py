@@ -6,6 +6,7 @@
   理論カード      content/cards/theory_cards.yaml（手書き）
   択一カード      content/cards/mcq_cards.yaml（手書き・四肢択一）
   応用能力カード  content/cards/mcq2_cards.yaml（手書き・四肢択二）
+  穴埋めカード    content/cards/cloze_cards.yaml（手書き・空欄は `[[答え]]`）
 
 **どれを作るかは exam.yaml の `anki.decks` に挙がっているものだけ。**
 設問文をPDFから取れない試験では択一カードが作れないので、そこに挙げない。
@@ -24,6 +25,7 @@ from pathlib import Path
 
 import yaml
 
+from .. import cloze
 from ..anki import build_apkg, tag, write_tsv
 
 
@@ -125,11 +127,32 @@ def mcq2_cards(exam) -> list[dict]:
     return out
 
 
+def cloze_cards(exam) -> list[dict]:
+    """穴埋めカード。
+
+    択一は «与えられた4つから選ぶ» 練習だが、穴埋めは «自分で思い出す» 練習で、
+    定義や数値のように «選択肢を見れば分かるが、白紙からは出てこない» ところに効く。
+    空欄の作り方（□の中に ?、幅は答えに合わせる）は `examkit/cloze.py` に閉じてある。
+    """
+    data = load_yaml(exam.cards_dir / "cloze_cards.yaml")
+    return [{
+        "id": c["id"], "deck": exam.deck("cloze", c["field"]),
+        "front": cloze.front(c["text"]),
+        "back": cloze.back(c["text"]),
+        "extra": c.get("note", ""),
+        "tags": [tag("分野", c["field"]), tag("形式", "穴埋め"),
+                 tag("重要度", c.get("importance", "B"))]
+                + [tag("論点", t) for t in (c.get("topics") or [])],
+    } for c in data.get("cards", [])]
+
+
 LABELS = {"formula": "公式カード", "theory": "理論カード",
-          "mcq": "択一カード", "mcq2": "応用能力カード（四肢択二）"}
+          "mcq": "択一カード", "mcq2": "応用能力カード（四肢択二）",
+          "cloze": "穴埋めカード"}
 BUILDERS = {"formula": formula_cards, "theory": theory_cards,
-            "mcq": mcq_cards, "mcq2": mcq2_cards}
-FILE_NAMES = {"formula": "formula", "theory": "theory", "mcq": "mcq", "mcq2": "ouyou"}
+            "mcq": mcq_cards, "mcq2": mcq2_cards, "cloze": cloze_cards}
+FILE_NAMES = {"formula": "formula", "theory": "theory", "mcq": "mcq", "mcq2": "ouyou",
+              "cloze": "cloze"}
 
 
 def main(exam) -> int:

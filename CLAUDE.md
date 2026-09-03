@@ -78,7 +78,7 @@ uv sync                      # ← 必須。理由は下記
 | `site/<slug>/theory/*.html` | `theory` | 分野別の理論書＋公式集。MathJax 同梱 |
 | `site/<slug>/explanations/**` | `explanations` | 1問1ページの解説・年度別／分野別索引・頻出論点 |
 | `site/index.html` | `build` | 試験の一覧 |
-| `dist/<slug>/*.tsv` `*.apkg` | `cards` | Ankiカード（公式・理論・択一・応用能力の4種） |
+| `dist/<slug>/*.tsv` `*.apkg` | `cards` | Ankiカード（公式・理論・択一・応用能力・穴埋め。exam.yaml の `anki.decks` に挙げた種類だけ作る） |
 | `dist/<slug>/COUNTS.md` `IMPORT.md` | `cards` | 枚数と取り込み手順 |
 | `reports/<slug>/validate_report.md/.json` | `validate` | 機械検証。**ERRORが1件でもあれば失敗扱い** |
 | `reports/<slug>/resolve_report.md` | `resolve` | 再解答と原稿の突合結果 |

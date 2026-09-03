@@ -17,6 +17,8 @@ from pathlib import Path
 
 import yaml
 
+from .. import cloze
+
 MATH_INLINE = re.compile(r"\\\(|\\\)")
 MATH_BLOCK = re.compile(r"\\\[|\\\]")
 ALLOWED_TAGS = {"br", "b", "i", "u", "sub", "sup", "span", "div",
@@ -220,6 +222,34 @@ class Validator:
             if key in tfronts:
                 self.add("V112", "ERROR", cid, f"表面が {tfronts[key]} と重複")
             tfronts[key] = cid
+
+        # 穴埋めカード。空欄が無いものはただの文で、カードとして成立しない。
+        # 重複は «空欄を □? にした表面» で見る。同じ文でも抜く語が違えば別の問題として
+        # 成立するので、本文が同じというだけでは弾かない。
+        cz = self.load(exam.cards_dir / "cloze_cards.yaml")
+        zfronts: dict[str, str] = {}
+        for c in cz.get("cards") or []:
+            cid = c["id"]
+            text = c.get("text") or ""
+            blanks = cloze.answers(text)
+            if not blanks:
+                self.add("V116", "ERROR", cid, "空欄 [[…]] が1つも無い")
+            if text.count("[[") != text.count("]]"):
+                self.add("V116", "ERROR", cid, "空欄の括弧 [[ ]] が対応していない")
+            if any(not a.strip() for a in blanks):
+                self.add("V116", "ERROR", cid, "空欄の答えが空")
+            # 別表記は `主|別名` の形。空の要素や、同じ書き方の重複を弾く。
+            for forms in cloze.accepted(text):
+                if any(not f.strip() for f in forms):
+                    self.add("V116", "ERROR", cid, f"別表記が空: {forms}")
+                if len({norm(f) for f in forms}) != len(forms):
+                    self.add("V116", "ERROR", cid, f"別表記が重複: {forms}")
+            if c["field"] not in exam.field_names:
+                self.add("V115", "ERROR", cid, f"未定義の分野: {c['field']!r}")
+            key = norm(cloze.front(text))
+            if key in zfronts:
+                self.add("V112", "ERROR", cid, f"本文と空欄の位置が {zfronts[key]} と重複")
+            zfronts[key] = cid
 
         # 解説が参照する公式IDが実在するか
         for p in sorted(exam.expl_dir.glob("[!_]*.yaml")):

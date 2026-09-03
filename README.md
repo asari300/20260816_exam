@@ -9,7 +9,7 @@ Python は **uv** で管理する。
 | --- | --- | --- |
 | [1級管工事施工管理技士 第一次検定](exams/kankoji-1kyu-1ji/) | `exams/kankoji-1kyu-1ji/` | 完成（365問・538枚・検証通過） |
 | [エネルギー管理士 熱分野](exams/energy-kanrishi-netsu/) | `exams/energy-kanrishi-netsu/` | 完成（72問・1002空欄・287枚・検証通過）。全問を再解答して公式正答と全一致 |
-| [基本情報技術者試験 科目A・科目B](exams/kihon-joho/) | `exams/kihon-joho/` | 完成（公開問題104問・499枚・検証通過）。択一カードを全問解き直して原稿と全一致 |
+| [基本情報技術者試験 科目A・科目B](exams/kihon-joho/) | `exams/kihon-joho/` | 完成（公開問題104問・622枚・検証通過）。択一・穴埋めを全問解き直して原稿と突合済み |
 
 ## 使い方
 
@@ -49,6 +49,7 @@ src/examkit/          エンジン。★試験固有の値を一切持たない
 ├── config.py         exam.yaml を読み、パスと規則を1か所で解決する
 ├── pdf/              PDFからの本文抽出（extract / glyphfix）
 ├── anki.py           フィールドHTML・TSV・.apkg
+├── cloze.py          穴埋めの記法（[[答え]]）と空欄のLaTeX描画
 ├── site.py           生成HTMLの外枠・スタイル・Markdown
 ├── steps/            各手順（fetch / extract_* / render / theory / …）
 └── cli.py            examkit コマンド
@@ -131,14 +132,26 @@ uv run examkit resolve          # 再解答と公式正答を突合する
 第二次検定のように出題形式が根本的に違うものは、同じ試験でも別の slug にする
 （`...-1ji` / `...-2ji`）。処理系を共有できないため。
 
+### 穴埋め問題 — `content/cards/cloze_cards.yaml`
+
+択一が «4つから選ぶ» 練習なのに対し、穴埋めは «白紙から思い出す» 練習。
+原稿では空欄を `[[答え]]` と書き、**表面では答えの文字数に合わせた幅の □ の中に `?`**
+が出る（`src/examkit/cloze.py`）。箱の幅を答えに合わせるのは、幅が固定だと
+「何文字くらいか」という手がかりが消えて、実際に書けるかどうかの練習にならないため。
+**答えの文字列は表面に一切出さない**（`\phantom{答え}` で幅を取ると答えがHTMLに残る）。
+
+作るかどうかは exam.yaml の `anki.decks` に `cloze` を挙げるかどうかで決まる。
+再解答（手順4-b）では空欄ごとに文字列で突き合わせるので、
+**答えは一意に決まる短い語句・数値にすること**（言い換えが効くと検証が成立しない）。
+
 ## 作業の進め方
 
 作業は **git worktree の feature ブランチ**で行う。`main` の作業ツリーは直接編集しない。
 チャットを含む作業ログはすべて `logs/` に残す。
 
 ```bash
-git worktree add -b feature/<topic> ../20260816_exam.worktrees/<topic> main
-cd ../20260816_exam.worktrees/<topic> && uv sync   # .venv は共有しない（editable install のため）
+git worktree add -b feature/<topic> .git-worktree/<topic> main
+cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable install のため）
 ```
 
 詳しい約束は [CLAUDE.md](CLAUDE.md)。Claude Code では `/start-work` `/finish-work` が

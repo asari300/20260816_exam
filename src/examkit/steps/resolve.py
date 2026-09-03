@@ -8,9 +8,11 @@
 
 対象は exam.yaml の `format.unit` で決まる。**試験名では分岐しない。**
 
-  question  自作した択一カード（mcq_cards.yaml / mcq2_cards.yaml）を解き直す。
+  question  自作したカードを解き直す。
+            択一・択二（mcq_cards.yaml / mcq2_cards.yaml）は選択肢の番号で突合し、
             択二は «2つとも当てて初めて正解» なので部分一致は不一致とする。
-            択一カードを作らない試験では対象が無いので素通りする。
+            穴埋め（cloze_cards.yaml）は空欄ごとに文字列で突合する。
+            どちらも作らない試験では対象が無いので素通りする。
 
   blank     過去問そのものを空欄単位で解き直し、公式の標準解答と突合する。
             公式が «どちらでも可» とした空欄（解答が「ア、カ」のように並ぶ）と、
@@ -27,6 +29,8 @@ from __future__ import annotations
 import re
 
 import yaml
+
+from .. import cloze
 
 
 def load_cards(exam) -> list[dict]:
@@ -63,12 +67,18 @@ def make_pack(exam) -> int:
     return 0
 
 
-def report(exam) -> int:
+def report(exam) -> tuple[list[str], int]:
+    """択一・択二の突合。レポートの行と «落とすべきか» を返す。
+
+    書き出しを呼び出し側に任せているのは、穴埋めの節と1つのレポートに
+    まとめるため。カードの種類ごとに別ファイルを出すと、
+    「この試験の再解答はどうなっているのか」を1か所で読めなくなる。
+    """
     cards = {c["id"]: c for c in load_cards(exam)}
     src = exam.verify_dir / "mcq_answers.yaml"
     if not src.exists():
         print(f"  {exam.rel(src)} が無い。--pack で作った問題を解いて置くこと。")
-        return 1
+        return ([f"{exam.rel(src)} が無い（--pack で作った問題を解いて置くこと）。"], 1)
     got = (yaml.safe_load(src.read_text(encoding="utf-8")) or {}).get("answers") or {}
 
     rows, agree, miss = [], 0, []
@@ -104,13 +114,124 @@ def report(exam) -> int:
         lines += [f"| {c} | {f} | {s} | {r} |" for c, f, s, r in rows]
     else:
         lines.append("不一致なし。作成した問題と再解答が全問で一致した。")
-    exam.reports_dir.mkdir(parents=True, exist_ok=True)
-    (exam.reports_dir / "resolve_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     print(f"  一致 {agree}/{n}（{rate:.1f}%）／不一致 {len(rows)}／未解答 {len(miss)}")
     for c, f, s, r in rows[:15]:
         print(f"    ! {c} [{f}] 原稿={s} 再解答={r}")
-    return 1 if rows or miss else 0
+    return (lines, 1 if rows or miss else 0)
+
+
+# --------------------------------------------------------------------------- cloze
+# 穴埋めカード。択一が «与えられた4つから選ぶ» のに対して、こちらは
+# «白紙から思い出して書く»。だから突合も選択肢の番号ではなく文字列で行う。
+# 吸収するのは表記の揺れ（全角半角・空白）だけで、それ以外の違いは不一致にする
+# —— «だいたい合っている» を通し始めると、この検証は何も担保しなくなる。
+
+def load_cloze(exam) -> list[dict]:
+    path = exam.cards_dir / "cloze_cards.yaml"
+    if not path.exists():
+        return []
+    return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("cards") or []
+
+
+def make_pack_cloze(exam) -> int:
+    """解答を伏せた穴埋めの再解答パック。
+
+    カードでは箱の幅を答えに合わせてあるが、パックでは幅を見せない
+    （幅が «何文字か» の手がかりになると、伏せて解き直す意味が薄れる）。
+    """
+    out_dir = exam.cache_dir / "resolve"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cards = load_cloze(exam)
+    total = sum(len(cloze.answers(c["text"])) for c in cards)
+    lines = ["# 再解答パック・穴埋め（答えは伏せてある）", "",
+             f"対象: {exam.title}", "",
+             f"全 {len(cards)} 問 / 空欄 {total} か所。",
+             "各問の ［1：____］ ［2：____］ に入る語句を、番号の順に答えよ。", ""]
+    for c in cards:
+        n = len(cloze.answers(c["text"]))
+        lines.append(f"## {c['id']}\u3000［{c['field']}］（空欄 {n} か所）")
+        lines.append(" ".join(cloze.masked(c["text"]).split()))
+        lines.append("")
+    path = out_dir / "cloze_pack.md"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    print(f"  穴埋め {len(cards)} 問 / 空欄 {total} か所 -> {exam.rel(path)}")
+    return 0
+
+
+def report_cloze(exam) -> tuple[list[str], int]:
+    """穴埋めの突合。レポートの節と «落とすべきか» を返す。"""
+    cards = {c["id"]: c for c in load_cloze(exam)}
+    src = exam.verify_dir / "cloze_answers.yaml"
+    head = ["", "## 穴埋め", ""]
+    if not src.exists():
+        print(f"  {exam.rel(src)} が無い。--pack で作った穴埋めを解いて置くこと。")
+        return (head + [f"`{exam.rel(src)}` が無い（--pack で作った穴埋めを解いて置くこと）。"], 1)
+    data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
+    got = data.get("answers") or {}
+    # 再解答の側が誤っていた空欄。«なぜ原稿の方が正しいのか» を書いて閉じる。
+    # 自由記述の突合では、解き手の言い回しが揺れて «中身は分かっているのに
+    # 文字列が一致しない» ことが必ず残る。そこを黙って通すと検証が形骸化し、
+    # 逆に完全一致を求め続けると «解き手の癖に合わせて設問を書き換える» ことになる。
+    # だから «一件ずつ理由を書いて閉じる» 形にして、レポートに残す。
+    judged = data.get("adjudicated") or {}
+
+    rows: list[tuple] = []
+    notes: list[tuple] = []
+    agree = total = 0
+    miss: list[str] = []
+    for cid, c in cards.items():
+        ok_forms = cloze.accepted(c["text"])
+        mine = got.get(cid)
+        if mine is None:
+            miss.append(cid)
+            continue
+        mine = mine if isinstance(mine, list) else [mine]
+        if len(mine) != len(ok_forms):
+            rows.append((cid, c["field"], "空欄数", f"{len(ok_forms)} か所", f"{len(mine)} 件"))
+            continue
+        for i, (forms, b) in enumerate(zip(ok_forms, mine), 1):
+            total += 1
+            # 原稿が «認める書き方» として宣言したもののどれかに当たれば一致。
+            # 宣言していない書き方は不一致にする（そこを緩めると検証が成立しない）。
+            if cloze.normalize(b) in {cloze.normalize(f) for f in forms}:
+                agree += 1
+            else:
+                why = (judged.get(cid) or {}).get(i)
+                if why:
+                    notes.append((cid, c["field"], f"空欄{i}", forms[0], str(b), str(why)))
+                else:
+                    rows.append((cid, c["field"], f"空欄{i}", "／".join(forms), str(b)))
+
+    unknown = [k for k in got if k not in cards]
+    rate = agree / total * 100 if total else 0.0
+    lines = head + [
+        f"- 対象 {len(cards)} 問 / 再解答済 {len(cards) - len(miss)} 問",
+        f"- **一致 {agree}/{total} か所（{rate:.1f}%）／未解決の不一致 {len(rows)} か所"
+        f"／裁定済み {len(notes)} か所**", ""]
+    if miss:
+        lines += [f"- 未解答 {len(miss)} 問: {', '.join(sorted(miss)[:10])}", ""]
+    if unknown:
+        lines += [f"- ⚠ 原稿に無いカードIDの再解答 {len(unknown)} 件: "
+                  f"{', '.join(sorted(unknown)[:10])}", ""]
+    if rows:
+        lines += ["### 不一致一覧（要対応）", "",
+                  "| ID | 分野 | 箇所 | 原稿の答え | 再解答 |",
+                  "| --- | --- | --- | --- | --- |"]
+        lines += [f"| {a} | {b} | {c2} | {d} | {e} |" for a, b, c2, d, e in rows]
+    else:
+        lines.append("未解決の不一致なし。")
+    if notes:
+        lines += ["", "### 裁定済み（再解答の側が誤っていた空欄）", "",
+                  "| ID | 分野 | 箇所 | 原稿の答え | 再解答 | 裁定の理由 |",
+                  "| --- | --- | --- | --- | --- | --- |"]
+        lines += [f"| {a} | {b} | {c2} | {d} | {e} | {w} |" for a, b, c2, d, e, w in notes]
+
+    print(f"  穴埋め 一致 {agree}/{total} か所（{rate:.1f}%）／未解決 {len(rows)}／"
+          f"裁定済み {len(notes)}／未解答 {len(miss)} 問")
+    for a, b, c2, d, e in rows[:15]:
+        print(f"    ! {a} [{b}] {c2} 原稿={d} 再解答={e}")
+    return (lines, 1 if rows or miss or unknown else 0)
 
 
 # --------------------------------------------------------------------------- blank
@@ -267,8 +388,30 @@ def report_blanks(exam) -> int:
 def main(exam, pack: bool = False) -> int:
     if exam.unit == "blank":
         return make_pack_blanks(exam) if pack else report_blanks(exam)
-    # 択一カードを作らない試験ではこの検証の対象が無い。無いことは失敗ではない。
-    if not load_cards(exam):
-        print("  再解答の対象となる択一カードが無い（この試験では作らない）。")
+
+    # 対象になるのは «自分で作った問題» のうち答え合わせが機械的にできるもの。
+    # 択一（番号で突合）と穴埋め（文字列で突合）の両方を、
+    # 作ってある種類だけ走らせる。どちらも作らない試験があるのは失敗ではない。
+    mcq, cz = load_cards(exam), load_cloze(exam)
+    if not mcq and not cz:
+        print("  再解答の対象となるカードが無い（この試験では作らない）。")
         return 0
-    return make_pack(exam) if pack else report(exam)
+
+    if pack:
+        code = make_pack(exam) if mcq else 0
+        return code or (make_pack_cloze(exam) if cz else 0)
+
+    sections: list[str] = []
+    code = 0
+    if mcq:
+        lines, bad = report(exam)
+        sections += lines
+        code |= bad
+    if cz:
+        lines, bad = report_cloze(exam)
+        sections += lines
+        code |= bad
+    exam.reports_dir.mkdir(parents=True, exist_ok=True)
+    (exam.reports_dir / "resolve_report.md").write_text(
+        "\n".join(sections) + "\n", encoding="utf-8")
+    return code
