@@ -127,13 +127,31 @@ class Validator:
         for md in sorted(self.exam.theory_dir.glob("[0-9][0-9]-*.md")):
             if md.name.startswith("00-"):        # 公式索引は生成物
                 continue
-            for i, line in enumerate(md.read_text(encoding="utf-8").split("\n"), 1):
-                for m in math.finditer(line):
-                    body = m.group(1) or m.group(2)
-                    if "<" in body or ">" in body:
-                        self.add("V108", "ERROR", f"{md.name}:{i}",
-                                 f"数式内に生の < > がある: {body.strip()[:40]}",
-                                 r"HTMLに食われて本文が消える。\lt \gt を使う")
+            # 行ごとだと複数行の $$ ... $$ を見逃すので、全文に掛けて行番号は位置から出す
+            text = md.read_text(encoding="utf-8")
+            for m in math.finditer(text):
+                body = m.group(1) or m.group(2)
+                if "<" in body or ">" in body:
+                    i = text.count("\n", 0, m.start()) + 1
+                    self.add("V108", "ERROR", f"{md.name}:{i}",
+                             f"数式内に生の < > がある: {body.strip()[:40]}",
+                             r"HTMLに食われて本文が消える。\lt \gt を使う")
+        self.check_formulas_yaml()
+
+    def check_formulas_yaml(self) -> None:
+        """formulas.yaml の数式（理論書へ `$...$` として展開される）に生の `<` `>` が無いか。"""
+        if not self.exam.formulas.exists():
+            return
+        data = yaml.safe_load(self.exam.formulas.read_text(encoding="utf-8")) or {}
+        items = [(f["id"], "latex", f.get("latex")) for f in data.get("formulas") or []]
+        for f in data.get("formulas") or []:
+            items += [(f["id"], f"vars.{v.get('sym')}", v.get("sym")) for v in f.get("vars") or []]
+        items += [(c.get("name", "?"), "symbol", c.get("symbol")) for c in data.get("constants") or []]
+        for fid, where, val in items:
+            if val and ("<" in str(val) or ">" in str(val)):
+                self.add("V108", "ERROR", f"formulas.yaml:{fid}",
+                         f"{where} に生の < > がある: {str(val).strip()[:40]}",
+                         r"HTMLに食われて本文が消える。\lt \gt を使う")
 
     def check_traps_md(self) -> None:
         """頻出論点の原稿に `$...$` の数式が無いか。
