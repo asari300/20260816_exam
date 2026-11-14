@@ -53,7 +53,7 @@ def make_pack(exam) -> int:
     lines = ["# 再解答パック（正答・解説は伏せてある）", "",
              f"対象: {exam.title}", "",
              f"全 {len(cards)} 問（四肢択一 {n1} 問 / 四肢択二 {len(cards) - n1} 問）。",
-             "各問について「適当でないもの」を、指定された数だけ選べ。", ""]
+             "各問の設問文に従い、指定された数だけ選べ。", ""]
     for c in cards:
         pick = "二つ選べ" if c["npick"] == 2 else "一つ選べ"
         lines.append(f"## {c['id']}　［{c['field']}］（{pick}）")
