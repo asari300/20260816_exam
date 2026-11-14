@@ -275,7 +275,8 @@ class Validator:
                              f"問題数 {got}（期待 {want}）")
             for q in qs:
                 if not q.get("images"):
-                    self.add("V114", "WARN", q["id"], "問題画像がない")
+                    self.add("V114", "ERROR", q["id"], "問題画像がない",
+                             "render を走らせる（build --extract か examkit render）")
             if exam.unit == "blank":
                 self.check_blanks(data, qs)
             else:
