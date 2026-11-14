@@ -188,4 +188,12 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception:                            # noqa: BLE001 — ログ取りで作業を止めない
+        import traceback
+        try:                                     # 失敗は黙殺せず記録する（終了コードは0のまま）
+            SESSIONS.mkdir(parents=True, exist_ok=True)
+            with (SESSIONS / "hook-errors.log").open("a", encoding="utf-8") as f:
+                f.write(f"{datetime.now().isoformat(timespec='seconds')} "
+                        f"{traceback.format_exc()}\n")
+        except Exception:                        # noqa: BLE001
+            pass
         sys.exit(0)

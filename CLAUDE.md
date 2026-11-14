@@ -227,3 +227,6 @@ adjudicated:
 2. `logs/work/<日付>-<topic>.md` を書いたこと
 3. feature ブランチにコミットしたこと（`main` へ直接コミットしない）
 4. 生成物（`site/` `dist/` `reports/`）も一緒にコミットすること
+5. セッション記録はフックが**メインのチェックアウト**の `logs/sessions/` に未追跡で書く。
+   取り込みの前に、そこにある新しい記録を feature ブランチの `logs/sessions/` にコピーしてコミットすること
+   （放っておくと誰もコミットせず残らない。失敗は `logs/sessions/hook-errors.log` に出る）
