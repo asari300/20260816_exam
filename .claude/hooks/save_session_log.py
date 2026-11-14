@@ -9,6 +9,7 @@
   logs/sessions/raw/<日付>-<セッションID>.jsonl.gz 完全な生ログ（圧縮）
 
 生ログは 10MB を超えることがあるので gzip する。整形版は差分が読めるよう平文で置く。
+メールアドレスは両方とも `<email>` に伏せる（公開リポジトリのため。@anthropic.com は残す）。
 どちらも «毎回まるごと上書き» する。セッション途中で落ちても直前までが残る。
 
 このスクリプトは失敗しても黙って終了する（終了コードは常に0）。
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 import gzip
 import json
-import shutil
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -27,6 +28,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]      # .claude/hooks/x.py -> リポジトリルート
 SESSIONS = ROOT / "logs" / "sessions"
 RAW = SESSIONS / "raw"
+
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def mask(text: str) -> str:
+    # shortcut: メール以外の秘密情報（トークン等）は伏せない。必要になったら足す
+    return EMAIL.sub(lambda m: m.group(0) if m.group(0).endswith("@anthropic.com") else "<email>", text)
+
 
 # 本文をそのまま載せると巨大になるツール結果の上限
 MAX_RESULT_CHARS = 800
@@ -178,9 +187,10 @@ def main() -> int:
     SESSIONS.mkdir(parents=True, exist_ok=True)
     RAW.mkdir(parents=True, exist_ok=True)
 
-    (SESSIONS / f"{name}.md").write_text(render(records, session_id), encoding="utf-8")
-    with src.open("rb") as f_in, gzip.open(RAW / f"{name}.jsonl.gz", "wb", 6) as f_out:
-        shutil.copyfileobj(f_in, f_out)
+    (SESSIONS / f"{name}.md").write_text(mask(render(records, session_id)), encoding="utf-8")
+    raw = mask(src.read_text(encoding="utf-8", errors="replace"))
+    with gzip.open(RAW / f"{name}.jsonl.gz", "wb", 6) as f_out:
+        f_out.write(raw.encode("utf-8"))
     return 0
 
 
