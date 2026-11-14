@@ -16,8 +16,9 @@ Anki 26.x の実装を踏まえた注意点:
 from __future__ import annotations
 
 import re
-import sys
 import zlib
+
+import genanki
 
 MATH_RE = re.compile(r"\$\$(.+?)\$\$|\$(.+?)\$", re.S)
 
@@ -26,13 +27,12 @@ BOLD_RE = re.compile(r"\*\*(.+?)\*\*", re.S)
 
 
 def _esc_text(s: str) -> str:
-    """数式の外。HTMLエスケープしたうえで `**強調**` だけ <b> に変換する。
+    """数式の外。HTMLエスケープだけ行う（`**強調**` の変換は連結後に1回）。
 
     エスケープを先に済ませてから <b> を入れるので、原稿中の `<` が
     タグとして解釈されることはない。
     """
-    s = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    return BOLD_RE.sub(r"<b>\1</b>", s)
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _esc_math(s: str) -> str:
@@ -53,7 +53,8 @@ def to_anki_html(src: str) -> str:
         pos = m.end()
     out.append(_esc_text(src[pos:]))
 
-    html = "".join(out)
+    # 強調は数式をまたぐ（`**常に $x$**`）ので、連結してから1回だけ変換する。
+    html = BOLD_RE.sub(r"<b>\1</b>", "".join(out))
     # 改行は <br>。TSV に生の改行・タブを残さない。
     html = html.replace("\r\n", "\n").replace("\r", "\n")
     html = re.sub(r"\n{2,}", "<br><br>", html)
@@ -65,9 +66,6 @@ def tag(*parts: str) -> str:
     """タグを作る。Anki のタグは空白で区切られるので、タグ内に空白を入れない。"""
     joined = "::".join(p.strip() for p in parts if p and p.strip())
     return re.sub(r"[\s　]+", "_", joined)
-
-
-HEADER_KEYS = ("separator", "html", "notetype", "deck column", "tags column", "columns")
 
 
 def tsv_header(notetype: str, columns: list[str], tags_col: int) -> str:
@@ -133,12 +131,6 @@ def build_apkg(exam, groups: dict[str, list[dict]], path):
     ノートタイプIDと guid の名前空間は exam.yaml に固定してある。
     どちらも変えると Anki 側で «別のカード» として扱われ学習履歴が切れる。
     """
-    try:
-        import genanki
-    except ImportError:
-        print("  genanki が無いため .apkg は生成しない", file=sys.stderr)
-        return None
-
     namespace = exam.anki["guid_namespace"]
     models = {kind: genanki.Model(mid, exam.notetype(kind), fields=FIELDS,
                                   templates=TEMPLATES, css=CARD_CSS)
@@ -149,7 +141,7 @@ def build_apkg(exam, groups: dict[str, list[dict]], path):
         def guid(self):                       # ID だけをハッシュして同一性を保つ
             return genanki.guid_for(namespace, self.fields[0])
 
-    decks: dict[str, "genanki.Deck"] = {}
+    decks: dict[str, genanki.Deck] = {}
     for kind, cards in groups.items():
         for c in cards:
             deck = decks.setdefault(c["deck"], genanki.Deck(deck_id(c["deck"]), c["deck"]))

@@ -89,15 +89,13 @@ def front(text: str) -> str:
 def back(text: str) -> str:
     """裏面。`[[…]]` を答えに置き換え、どこが空欄だったか分かるようにする。
 
-    答えが数式（`$...$` を含む）のときは `**強調**` で囲めない
-    （数式の外だけが強調の対象なので、`**$x$**` は強調にならず記号がそのまま出る）。
-    そのため数式の答えは 【 】 で囲んで示す。
+    答えは数式を含んでいても `**強調**` で囲む（強調の変換は数式を
+    連結した後に行うので、`**$x$**` も <b> になる）。
     別表記を宣言してあるときは括弧で併記する（どちらの呼び方も試験に出るため）。
     """
     def one(m: re.Match) -> str:
         vs = variants(m.group(1))
-        head = f"【{vs[0]}】" if "$" in vs[0] else f"**{vs[0]}**"
-        return head + (f"（{'・'.join(vs[1:])}）" if len(vs) > 1 else "")
+        return f"**{vs[0]}**" + (f"（{'・'.join(vs[1:])}）" if len(vs) > 1 else "")
 
     return BLANK_RE.sub(one, text)
 

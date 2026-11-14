@@ -10,6 +10,8 @@ Python は **uv** で管理する。
 | [1級管工事施工管理技士 第一次検定](exams/kankoji-1kyu-1ji/) | `exams/kankoji-1kyu-1ji/` | 完成（365問・538枚・検証通過） |
 | [エネルギー管理士 熱分野](exams/energy-kanrishi-netsu/) | `exams/energy-kanrishi-netsu/` | 完成（72問・1002空欄・287枚・検証通過）。全問を再解答して公式正答と全一致 |
 | [基本情報技術者試験 科目A・科目B](exams/kihon-joho/) | `exams/kihon-joho/` | 完成（公開問題104問・622枚・検証通過）。択一・穴埋めを全問解き直して原稿と突合済み |
+| [空気調和・衛生工学会設備士 空調部門](exams/shase-setsubishi-kucho/) | `exams/shase-setsubishi-kucho/` | カードのみ（公式・一問一答 1117枚）。過去問PDFがスキャン画像で正答表も無いため、正典・解説は作らない |
+| [空気調和・衛生工学会設備士 衛生部門](exams/shase-setsubishi-eisei/) | `exams/shase-setsubishi-eisei/` | カードのみ（公式・一問一答 1074枚）。同上 |
 
 ## 使い方
 
@@ -18,7 +20,10 @@ uv sync                        # 依存の取得
 uv run examkit build           # 生成物をまとめて作り直し、検証まで走らせる
 uv run examkit build --extract # PDF取得と抽出からやり直す（時間がかかる）
 uv run examkit exams           # 扱っている試験の一覧
+uv run python tests/test_text.py  # 文字列処理（PDF抽出・Anki変換・穴埋め）の回帰テスト
 ```
+
+メモリが少ない環境では、ビルドや抽出を同時に2本走らせないこと（管工事の字形復元が重い）。
 
 手順ごとに走らせる場合。`--exam <slug>` を付けると1試験だけが対象になる
 （省略すると `exams/` にあるすべての試験）。
@@ -156,6 +161,20 @@ cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable inst
 
 詳しい約束は [CLAUDE.md](CLAUDE.md)。Claude Code では `/start-work` `/finish-work` が
 この手順をなぞる。
+
+## 現状と残課題（2026-11-15 時点）
+
+- 5試験とも `uv run examkit build` が通り、`validate` は ERROR 0。
+- 2026-11-15 に全体を監査し、指摘を issue #1〜#13 にして直した（作業記録
+  `logs/work/2026-11-15-audit-fixes.md`）。主なもの:
+  PDF抽出で選択肢の文末が消えていた不具合（管工事84肢）、数式を含む太字が Anki で崩れる不具合、
+  `--exam` 指定のビルドで試験一覧が欠ける不具合、問題画像が無くても検証が通る抜け。
+- 未着手:
+  - 1級管工事の穴埋めカード（原稿が未作成。手順は `logs/work/2026-09-03-add-kankoji-cloze.md`）
+  - エネルギー管理士・基本情報の公式で、記号の説明（`vars`）が欠けているもの
+  - MathJax が試験ごとに複製されている点、古い解説ページが自動で消えない点
+- セッション記録は公開リポジトリに入るため、フックがメールアドレスを伏せて保存する。
+  記録はメインのチェックアウトに書かれるので、作業の締めで feature ブランチにコピーしてコミットする（CLAUDE.md）。
 
 ## 出典と利用範囲
 

@@ -140,7 +140,7 @@ def page_lines(page: pymupdf.Page, repair, markers: set[tuple[str, str]]) -> lis
     return out
 
 
-def is_running_head(text: str) -> bool:
+def is_running_head(text: str, after_notice: bool = False) -> bool:
     """柱・ページ番号・受験上の注意書きなど、設問本文でない行か。
 
     「※ 問題番号No.15 からNo.37 までの23問題のうちから…」のような
@@ -159,8 +159,19 @@ def is_running_head(text: str) -> bool:
     # そのままだと1つ前の問題の最後の選択肢に吸い込まれる。
     if re.search(r"ぬりつぶ|当該問題番号の解答記入欄|正解となりま|の正解は、", n):
         return True
-    # 上の案内文が行末で折り返された残り（「せん。」など）。
-    return bool(re.fullmatch(r"[ぁ-んー]{1,3}[。、]?", n))
+    # 上の案内文が行末で折り返された残り（「せん。」など）。直前の行が
+    # 案内文として落とされたときだけ見る。常に落とすと、選択肢の折り返し
+    # 末尾（「い。」など）まで消えて文が途中で切れる。
+    return after_notice and bool(re.fullmatch(r"[ぁ-んー]{1,3}[。、]?", n))
+
+
+def is_notice(text: str) -> bool:
+    """is_running_head のうち、マークシート等の案内文（折り返しうる行）か。"""
+    n = unicodedata.normalize("NFKC", text.strip())
+    return bool(
+        re.match(r"^[※＊*]?\s*問題番号\s*No", n)
+        or re.search(r"ぬりつぶ|当該問題番号の解答記入欄|正解となりま|の正解は、", n)
+    )
 
 
 def doc_lines(path, shared=None) -> list[dict]:
@@ -174,9 +185,13 @@ def doc_lines(path, shared=None) -> list[dict]:
     markers = find_marker_glyphs(doc, repair)
     out = []
     for pno, page in enumerate(doc):
+        notice = False  # 直前の行が案内文として落とされたか
         for row in page_lines(page, repair, markers):
-            if row["marker"] is None and is_running_head(row["text"]):
+            if row["marker"] is None and is_running_head(row["text"], notice):
+                # 柱・ページ番号では折り返しの残りは続かない
+                notice = is_notice(row["text"]) or (notice and len(row["text"].strip()) <= 4)
                 continue
+            notice = False
             out.append({**row, "page": pno})
     doc.close()
     return out

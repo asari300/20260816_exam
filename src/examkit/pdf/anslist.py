@@ -25,11 +25,9 @@ from collections import defaultdict
 
 import pymupdf
 
+from .anstable import nfkc
+
 ROW_TOL = 4.0   # 同一行とみなす y 差
-
-
-def nfkc(s: str) -> str:
-    return unicodedata.normalize("NFKC", s).strip()
 
 
 def rows_of(page: pymupdf.Page) -> list[tuple[float, list[tuple[float, str]]]]:

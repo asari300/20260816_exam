@@ -32,7 +32,7 @@ def remote_size(url: str) -> int | None:
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return int(r.headers.get("Content-Length", 0)) or None
-    except urllib.error.URLError:
+    except OSError:  # URLError も TimeoutError もここに入る
         return None
 
 
@@ -62,7 +62,7 @@ def fetch_all(exam, want: list[tuple[str, str]]) -> tuple[list[tuple[str, str, i
 
         try:
             data = download(url)
-        except urllib.error.URLError as e:
+        except OSError as e:  # 読み取りタイムアウト(TimeoutError)も拾う
             print(f"  FAIL  {name}: {e}", file=sys.stderr)
             failures.append(name)
             continue
@@ -119,7 +119,11 @@ def main(exam) -> int:
     extra_rows, extra_failures = fetch_all(exam, extra_want)
     failures += extra_failures
 
-    write_sources(exam, rows, extra_cfg, extra_rows)
+    # 失敗があると行が欠けるので、SOURCES.md は書き換えない
+    if failures:
+        print("  SOURCES.md は変更しませんでした（失敗あり）", file=sys.stderr)
+    else:
+        write_sources(exam, rows, extra_cfg, extra_rows)
 
     all_rows = rows + extra_rows
     total = sum(r[2] for r in all_rows)

@@ -52,8 +52,8 @@ def load_manual(exam) -> dict[str, dict]:
     out = {}
     for year, rec in (data.get("years") or {}).items():
         out[year] = {
-            "A": {int(k): list(v) for k, v in rec["answers"]["A"].items()},
-            "B": {int(k): list(v) for k, v in rec["answers"]["B"].items()},
+            **{sec: {int(k): list(v) for k, v in d.items()}
+               for sec, d in rec["answers"].items()},
             "structure": rec["structure"],
         }
     return out
@@ -133,22 +133,23 @@ def ordered_rows(doc: pymupdf.Document) -> list[tuple[int, float, list[tuple[flo
     return rows
 
 
-def parse_answers(doc: pymupdf.Document) -> dict[str, dict[int, list[int]]]:
+def parse_answers(doc: pymupdf.Document, names: list[str]) -> dict[str, dict[int, list[int]]]:
     """{'A': {1: [2], ...}, 'B': {22: [1,2], ...}} を返す。"""
     rows = ordered_rows(doc)
     headers = [(i, numeric_cells(c)) for i, (_p, _y, c) in enumerate(rows)
                if is_header(numeric_cells(c))]
 
-    sections: dict[str, dict[int, list[int]]] = {"A": {}, "B": {}}
-    section = "A"
+    sections: dict[str, dict[int, list[int]]] = {n: {} for n in names}
+    si = 0
     seen_first = False
 
     for h, (idx, nums) in enumerate(headers):
-        # 番号が 1 に戻ったら冊子が変わる (問題A -> 問題B)。戻るのは一度だけ。
+        # 番号が 1 に戻ったら冊子が変わる (問題A -> 問題B ...)。最後の区分は越えない。
         if nums[0][1] == 1:
-            if seen_first and section == "A":
-                section = "B"
+            if seen_first and si < len(names) - 1:
+                si += 1
             seen_first = True
+        section = names[si]
 
         end = headers[h + 1][0] if h + 1 < len(headers) else len(rows)
 
@@ -183,15 +184,15 @@ NOTE_RE = re.compile(
 )
 
 
-def parse_structure(doc: pymupdf.Document, applied_name: str) -> dict[str, list[dict]]:
+def parse_structure(doc: pymupdf.Document, applied_name: str, names: list[str]) -> dict[str, list[dict]]:
     """注意事項の文から 必須/選択 の区分を読む。
 
     ここも版面順 (座標順) で読むこと。PDF の内部テキスト順では
     問題B の注意事項が問題A より先に来る年度がある。
     全角数字が混じる年度 (`No.1０からNo.2１`) があるため NFKC 正規化する。
     """
-    blocks: dict[str, list[dict]] = {"A": [], "B": []}
-    section = "A"
+    blocks: dict[str, list[dict]] = {n: [] for n in names}
+    si = 0
     seen_first = False
 
     for _pno, _y, cells in ordered_rows(doc):
@@ -202,10 +203,10 @@ def parse_structure(doc: pymupdf.Document, applied_name: str) -> dict[str, list[
         lo, hi = int(m.group(1)), int(m.group(2))
         choose = m.group(4) or m.group(5)
         if lo == 1:
-            if seen_first and section == "A":
-                section = "B"
+            if seen_first and si < len(names) - 1:
+                si += 1
             seen_first = True
-        blocks[section].append({
+        blocks[names[si]].append({
             "range": [lo, hi],
             "total": hi - lo + 1,
             "mode": "選択" if choose else "必須",
@@ -227,13 +228,13 @@ def build_year_choices(exam, year: str, manual: dict, corrections: dict) -> dict
 
     if year in manual:
         man = manual[year]
-        answers = {"A": man["A"], "B": man["B"]}
+        answers = man
         structure = man["structure"]
         kind, method = "scanned-visual", "dual-independent-read"
     else:
         doc = pymupdf.open(pdf)
-        answers = parse_answers(doc)
-        structure = parse_structure(doc, gate)
+        answers = parse_answers(doc, list(exam.sections))
+        structure = parse_structure(doc, gate, list(exam.sections))
         doc.close()
         kind, method = "pdf-text", "coordinate-aligned-table"
 

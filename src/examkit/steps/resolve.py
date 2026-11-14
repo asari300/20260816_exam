@@ -53,7 +53,7 @@ def make_pack(exam) -> int:
     lines = ["# 再解答パック（正答・解説は伏せてある）", "",
              f"対象: {exam.title}", "",
              f"全 {len(cards)} 問（四肢択一 {n1} 問 / 四肢択二 {len(cards) - n1} 問）。",
-             "各問について「適当でないもの」を、指定された数だけ選べ。", ""]
+             "各問の設問文に従い、指定された数だけ選べ。", ""]
     for c in cards:
         pick = "二つ選べ" if c["npick"] == 2 else "一つ選べ"
         lines.append(f"## {c['id']}　［{c['field']}］（{pick}）")
@@ -197,11 +197,15 @@ def report_cloze(exam) -> tuple[list[str], int]:
             if cloze.normalize(b) in {cloze.normalize(f) for f in forms}:
                 agree += 1
             else:
-                why = (judged.get(cid) or {}).get(i)
-                if why:
-                    notes.append((cid, c["field"], f"空欄{i}", forms[0], str(b), str(why)))
+                j = (judged.get(cid) or {}).get(i)
+                # 裁定は «どの正式名に対して下したか» を持つ。原稿の答えが変われば失効する。
+                # 旧形式（理由だけの文字列）は閉じない。
+                if isinstance(j, dict) and j.get("reason") and \
+                        cloze.normalize(str(j.get("answer", ""))) == cloze.normalize(forms[0]):
+                    notes.append((cid, c["field"], f"空欄{i}", forms[0], str(b), str(j["reason"])))
                 else:
-                    rows.append((cid, c["field"], f"空欄{i}", "／".join(forms), str(b)))
+                    stale = " ⚠裁定が古い" if j else ""
+                    rows.append((cid, c["field"], f"空欄{i}", "／".join(forms), str(b) + stale))
 
     unknown = [k for k in got if k not in cards]
     rate = agree / total * 100 if total else 0.0
