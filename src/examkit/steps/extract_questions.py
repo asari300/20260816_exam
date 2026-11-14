@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sys
@@ -76,11 +77,14 @@ def parsed_questions(exam, pdf: Path, shared) -> dict[int, dict]:
 
 def has_figure(pdf: Path, pages: list[int]) -> bool:
     """図・表を含む問題か。ベクター描画が多いページにまたがっていれば図ありとみなす。"""
-    doc = pymupdf.open(pdf)
-    try:
-        return any(len(doc[p].get_drawings()) > 40 for p in pages if p < len(doc))
-    finally:
-        doc.close()
+    return any(p in figure_pages(pdf) for p in pages)
+
+
+@functools.cache
+def figure_pages(pdf: Path) -> frozenset[int]:
+    """ベクター描画が多いページ番号。PDFごとに1回だけ開く。"""
+    with pymupdf.open(pdf) as doc:
+        return frozenset(i for i, pg in enumerate(doc) if len(pg.get_drawings()) > 40)
 
 
 def build(exam, year: str, shared, fields_all: dict) -> tuple[dict, list[str]]:
@@ -191,7 +195,8 @@ def build_image(exam, year: str, pages_all: dict) -> tuple[dict, list[str]]:
 
     for section in exam.sections:
         pdf = exam.pdf_path(year, section)
-        n_pdf_pages = pymupdf.open(pdf).page_count
+        with pymupdf.open(pdf) as doc:
+            n_pdf_pages = doc.page_count
         groups = (pages_all.get(year) or {}).get(section) or []
         if not groups:
             errs.append(f"{year} {exam.section_label(section)}: manual/pages.yaml に記載が無い")

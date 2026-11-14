@@ -149,7 +149,7 @@ def source_html(exam, q: dict) -> str:
     first = q["pages"][0] + 1
     span = (f'p.{first}〜{q["pages"][-1] + 1}'
             if exam.questions_mode == "image" and len(q["pages"]) > 1 else f'p.{first}')
-    return (f'<p style="font-size:.85rem;color:var(--muted)">出典: '
+    return (f'<p class="source">出典: '
             f'<a href="{pdf_rel}/{q["source_pdf"]}#page={first}">'
             f'{q["source_pdf"]} {span}</a></p>')
 

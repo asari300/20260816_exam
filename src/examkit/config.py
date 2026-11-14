@@ -215,9 +215,6 @@ class Exam:
     def section_label(self, sec: str) -> str:
         return self.sections[sec].get("label", sec)
 
-    def section_title(self, sec: str) -> str:
-        return self.sections[sec].get("title", "")
-
     def section_count(self, sec: str) -> int:
         return int(self.sections[sec]["count"])
 
@@ -241,10 +238,6 @@ class Exam:
     @property
     def pass_ratio(self) -> float:
         return float(self.cfg["scoring"].get("pass_ratio", 0.6))
-
-    @property
-    def points_total(self) -> int:
-        return sum(self.section_points(s) for s in self.sections)
 
     @property
     def questions_total(self) -> int:
