@@ -15,7 +15,7 @@ import sys
 import time
 
 from . import site
-from .config import add_exam_arg, list_slugs, repo_root, selected_exams
+from .config import add_exam_arg, list_slugs, load_exam, repo_root, selected_exams
 from .steps import (cards, explanations, extract_answers, extract_questions,
                     fetch, render, resolve, theory, validate)
 
@@ -57,7 +57,7 @@ def cmd_build(args) -> int:
         kwargs = {"pack": False} if name == "resolve" else {}
         failed += run_step(name, exams, **kwargs)
 
-    index = site.write_repo_index(repo_root(), exams)
+    index = site.write_repo_index(repo_root(), [load_exam(s) for s in list_slugs()])
     print(f"\n試験一覧 -> {index.relative_to(repo_root())}")
 
     print("\n" + "=" * 60)
@@ -83,7 +83,6 @@ def cmd_exams(_args) -> int:
     if not slugs:
         print("exams/ に試験がない。")
         return 1
-    from .config import load_exam
     for slug in slugs:
         e = load_exam(slug)
         print(f"  {slug:24s} {e.title}  ({e.years_label}・{e.questions_total}問)")
