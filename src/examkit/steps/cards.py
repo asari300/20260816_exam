@@ -101,6 +101,12 @@ def choice_marks(exam, kind: str, n: int) -> list[str]:
     return [str(i + 1) for i in range(n)]
 
 
+def answer_mark(exam, kind: str, mark: str) -> str:
+    """正答の表示。番号の試験は従来どおり (3)、letter の試験は C。"""
+    style = (exam.anki["decks"][kind].get("choice_label") or "number").lower()
+    return mark if style.startswith("l") else f"({mark})"
+
+
 def _supplement(card: dict, base: str) -> str:
     """回答後に見える補足欄。関連コラム（`column:`）があれば見出しを付けて併記する。"""
     column = (card.get("column") or "").strip()
@@ -116,12 +122,16 @@ def mcq_cards(exam) -> list[dict]:
     for c in data.get("cards", []):
         ans = c["answer"] if isinstance(c["answer"], list) else [c["answer"]]
         marks = choice_marks(exam, "mcq", len(c["choices"]))
+        style = (exam.anki["decks"]["mcq"].get("choice_label") or "number").lower()
+        line = (lambda m, t: f"{m}. {t}") if style.startswith("l") \
+            else (lambda m, t: f"({m}) {t}")
         body = c["question"] + "\n" + "\n".join(
-            f"{m}. {t}" for m, t in zip(marks, c["choices"]))
+            line(m, t) for m, t in zip(marks, c["choices"]))
         out.append({
             "id": c["id"], "deck": exam.deck("mcq", c["field"]),
             "front": body,
-            "back": "**正答 " + "・".join(marks[a - 1] for a in ans) + "**",
+            "back": "**正答 " + "・".join(answer_mark(exam, "mcq", marks[a - 1])
+                                        for a in ans) + "**",
             "extra": _supplement(c, c.get("explanation", "")),
             "tags": [tag("分野", c["field"]), tag("形式", "択一"),
                      tag("重要度", c.get("importance", "B"))],
