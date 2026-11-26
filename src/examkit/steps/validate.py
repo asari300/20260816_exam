@@ -121,7 +121,7 @@ class Validator:
 
         原稿は `html: True` で描画されるので、数式の «中» に生の `<` を置くと
         そこから先が HTML タグとして食われ、**本文が消える**。
-        Anki 側の V107 と同じ検査を原稿にも掛ける（`\lt` `\gt` を使うこと）。
+        Anki 側の V107 と同じ検査を原稿にも掛ける（`\\lt` `\\gt` を使うこと）。
         """
         math = re.compile(r"\$\$(.+?)\$\$|\$([^$\n]+?)\$", re.S)
         for md in sorted(self.exam.theory_dir.glob("[0-9][0-9]-*.md")):
@@ -196,6 +196,8 @@ class Validator:
         mcq = self.load(exam.cards_dir / "mcq_cards.yaml")
         for c in mcq.get("cards") or []:
             cid = c["id"]
+            if c["field"] not in exam.field_names:
+                self.add("V115", "ERROR", cid, f"未定義の分野: {c['field']!r}")
             ch = c.get("choices") or []
             if len(ch) != 4:
                 self.add("V004", "ERROR", cid, f"選択肢が {len(ch)} 個（4個であること）")
@@ -216,6 +218,8 @@ class Validator:
         m2 = self.load(exam.cards_dir / "mcq2_cards.yaml")
         for c in m2.get("cards") or []:
             cid = c["id"]
+            if c["field"] not in exam.field_names:
+                self.add("V115", "ERROR", cid, f"未定義の分野: {c['field']!r}")
             ch = c.get("choices") or []
             if len(ch) != 4:
                 self.add("V004", "ERROR", cid, f"選択肢が {len(ch)} 個（4個であること）")
@@ -234,6 +238,8 @@ class Validator:
         tfronts: dict[str, str] = {}
         for c in th.get("cards") or []:
             cid = c["id"]
+            if c["field"] not in exam.field_names:
+                self.add("V115", "ERROR", cid, f"未定義の分野: {c['field']!r}")
             if not c.get("back"):
                 self.add("V001", "ERROR", cid, "back が空")
             key = norm(c["front"])
@@ -268,6 +274,16 @@ class Validator:
             if key in zfronts:
                 self.add("V112", "ERROR", cid, f"本文と空欄の位置が {zfronts[key]} と重複")
             zfronts[key] = cid
+
+        # ID は Anki 上のカードの同一性。TSV はファイル別でも .apkg は1つで、
+        # ファイルをまたいで ID が重複すると同じ guid の別カードが衝突する。
+        card_ids = (Counter(c["id"] for c in mcq.get("cards") or [])
+                    + Counter(c["id"] for c in m2.get("cards") or [])
+                    + Counter(c["id"] for c in th.get("cards") or [])
+                    + Counter(c["id"] for c in cz.get("cards") or []))
+        dup = [k for k, v in card_ids.items() if v > 1]
+        if dup:
+            self.add("V118", "ERROR", "cards", f"カードIDがファイル間で重複: {dup[:5]}")
 
         # 解説が参照する公式IDが実在するか
         for p in sorted(exam.expl_dir.glob("[!_]*.yaml")):

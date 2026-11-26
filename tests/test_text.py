@@ -3,6 +3,7 @@ from examkit.anki import to_anki_html
 from examkit.cloze import accepted, back, front
 from examkit.pdf.extract import is_running_head
 from examkit.pdf.plain import _heading
+from examkit.steps.cards import _supplement, choice_marks
 
 
 def test_running_head():
@@ -28,6 +29,28 @@ def test_cloze():
     b = back("[[環状リスト|循環リスト]]")
     assert "環状リスト" in b and "循環リスト" in b
     assert accepted("[[環状リスト|循環リスト]]") == [["環状リスト", "循環リスト"]]
+
+
+def test_choice_marks():
+    # 選択肢の記号はデッキ設定で決める。既定は番号、letter なら A. B. …
+    class Deck:
+        def __init__(self, style):
+            self.decks = {"mcq": {"choice_label": style}}
+
+        anki = None
+
+    for style, want in (("number", ["1", "2", "3"]), ("letter", ["A", "B", "C"]),
+                        (None, ["1", "2", "3"])):
+        exam = Deck(style)
+        exam.anki = {"decks": {"mcq": {}} if style is None else {"mcq": {"choice_label": style}}}
+        assert choice_marks(exam, "mcq", 3) == want
+
+
+def test_supplement_column():
+    # 解説とコラムの両方があれば、コラムは見出し付きで後に続く
+    assert _supplement({"column": "補足"}, "解説") == "解説\n【コラム】補足"
+    assert _supplement({}, "解説") == "解説"
+    assert _supplement({"column": "補足"}, "") == "【コラム】補足"
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ Python は **uv** で管理する。
 | [1級管工事施工管理技士 第一次検定](exams/kankoji-1kyu-1ji/) | `exams/kankoji-1kyu-1ji/` | 完成（365問・538枚・検証通過） |
 | [エネルギー管理士 熱分野](exams/energy-kanrishi-netsu/) | `exams/energy-kanrishi-netsu/` | 完成（72問・1002空欄・287枚・検証通過）。全問を再解答して公式正答と全一致 |
 | [基本情報技術者試験 科目A・科目B](exams/kihon-joho/) | `exams/kihon-joho/` | 完成（公開問題104問・622枚・検証通過）。択一・穴埋めを全問解き直して原稿と突合済み |
-| [空気調和・衛生工学会設備士 空調部門](exams/shase-setsubishi-kucho/) | `exams/shase-setsubishi-kucho/` | カードのみ（公式・一問一答 1117枚）。過去問PDFがスキャン画像で正答表も無いため、正典・解説は作らない |
-| [空気調和・衛生工学会設備士 衛生部門](exams/shase-setsubishi-eisei/) | `exams/shase-setsubishi-eisei/` | カードのみ（公式・一問一答 1074枚）。同上 |
+| [空気調和・衛生工学会設備士 空調部門](exams/shase-setsubishi-kucho/) | `exams/shase-setsubishi-kucho/` | カード4種（公式・一問一答・択一・穴埋め 1165枚・突合済み）。過去問PDFがスキャン画像で正答表も無いため、正典・解説は作らない |
+| [空気調和・衛生工学会設備士 衛生部門](exams/shase-setsubishi-eisei/) | `exams/shase-setsubishi-eisei/` | カード4種（公式・一問一答・択一・穴埋め 1122枚・突合済み）。同上 |
 
 ## 使い方
 
@@ -159,8 +159,7 @@ git worktree add -b feature/<topic> .git-worktree/<topic> main
 cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable install のため）
 ```
 
-詳しい約束は [CLAUDE.md](CLAUDE.md)。Claude Code では `/start-work` `/finish-work` が
-この手順をなぞる。
+詳しい約束は [CLAUDE.md](CLAUDE.md)。運営方針（ログ・レビュー・校正の進め方）は [docs/operations.md](docs/operations.md)。Claude Code では `/start-work` `/finish-work` がこの手順をなぞる。
 
 ## 現状と残課題（2026-11-15 時点）
 
