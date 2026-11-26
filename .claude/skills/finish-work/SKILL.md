@@ -79,9 +79,26 @@ PY
 `logs/work/<日付>-<topic>.md` の「決めたこと / やったこと / 検証 / 残したこと」を埋める。
 検証は**数字で**書く。通っていない項目は「通っていない」と書く。
 
-セッション記録（`logs/sessions/`）はフックが自動で更新している。消さない。
+## 4. セッション記録をコピーして伏せ字を検査する
 
-## 4. コミットする
+フックはメインのチェックアウトの `logs/local/` に整形版を書いている。
+最新の状態に書き直してから、worktree の `logs/sessions/` にコピーする。
+
+```bash
+MAIN=$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')
+BRANCH=$(git branch --show-current)
+MD=$(CLAUDE_PROJECT_DIR="$MAIN" python3 .claude/hooks/save_session_log.py --latest --match "$BRANCH" --out "$MAIN/logs/local")
+cp "$MD" logs/sessions/
+python3 .claude/hooks/save_session_log.py --check "logs/sessions/$(basename "$MD")"
+```
+
+- 同じプロジェクトで別のセッションが並行して動いていることがある。`--match "$BRANCH"` で、
+  このブランチ名を含む transcript に絞る。セッション ID が分かっているなら `--session <ID>` の方が確実。
+- `--check` の取りこぼしが **0 件**であること。1 件でもあれば、フックの `REDACTIONS` に規則を足して作り直す。手で直さない。
+- 検査するのは今回コピーしたファイルだけ。2026-11-26 より前の記録は旧版のフックが書いたもので、検査には通らない。
+- `logs/local/raw/` の生ログは**絶対にコミットしない**（`.gitignore` 済み。`git add -f` で入れない）。
+
+## 5. コミットする
 
 ```bash
 git status --porcelain          # 生成物も含めて全部見る
@@ -90,14 +107,14 @@ git commit
 ```
 
 - **feature ブランチにコミットする。`main` へ直接コミットしない。**
-- 生成物（`site/` `dist/` `reports/`）と `logs/` も一緒に入れる。
+- 生成物（`site/` `dist/` `reports/`）と `logs/work/` `logs/sessions/` も一緒に入れる。
 - コミットメッセージは「何を・なぜ」。生成物のファイル数は列挙しない。
 
 コミット前に `git status` を読み、**意図していない差分が無いか**を必ず確認する。
 `.apkg` は再生成のたびに中身が変わるので、内容を変えていないのに差分が出ていたら
 その旨を報告する。
 
-## 5. 報告する
+## 6. 報告する
 
 ユーザーには次を伝える。
 
