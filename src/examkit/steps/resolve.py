@@ -67,6 +67,15 @@ def make_pack(exam) -> int:
     return 0
 
 
+def ruled(judged: dict, cid: str, stored: list) -> str | None:
+    """裁定で閉じられるならその理由。原稿の答えが変わっていたら失効、理由が空でも無効。"""
+    j = (judged or {}).get(cid) or {}
+    ans = j.get("answer")
+    ans = ans if isinstance(ans, list) else [ans]
+    reason = str(j.get("reason") or "").strip()
+    return reason if reason and sorted(ans) == sorted(stored) else None
+
+
 def report(exam) -> tuple[list[str], int]:
     """択一・択二の突合。レポートの行と «落とすべきか» を返す。
 
@@ -79,9 +88,11 @@ def report(exam) -> tuple[list[str], int]:
     if not src.exists():
         print(f"  {exam.rel(src)} が無い。--pack で作った問題を解いて置くこと。")
         return ([f"{exam.rel(src)} が無い（--pack で作った問題を解いて置くこと）。"], 1)
-    got = (yaml.safe_load(src.read_text(encoding="utf-8")) or {}).get("answers") or {}
+    data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
+    got = data.get("answers") or {}
+    judged = data.get("adjudicated") or {}
 
-    rows, agree, miss = [], 0, []
+    rows, closed, agree, miss = [], [], 0, []
     per = {1: [0, 0], 2: [0, 0]}          # npick -> [一致, 対象]
     for cid, c in cards.items():
         stored = c["answer"] if isinstance(c["answer"], list) else [c["answer"]]
@@ -96,7 +107,11 @@ def report(exam) -> tuple[list[str], int]:
         per[c["npick"]][0] += ok
         per[c["npick"]][1] += 1
         if not ok:
-            rows.append((cid, c["field"], stored, re_list))
+            why = ruled(judged, cid, stored)
+            if why:
+                closed.append((cid, stored, re_list, why))
+            else:
+                rows.append((cid, c["field"], stored, re_list))
 
     n = len(cards) - len(miss)
     rate = agree / n * 100 if n else 0.0
@@ -108,6 +123,10 @@ def report(exam) -> tuple[list[str], int]:
              f"四肢択二 {per[2][0]}/{per[2][1]}", ""]
     if miss:
         lines += [f"- 未解答 {len(miss)} 問: {', '.join(miss[:10])}", ""]
+    if closed:
+        lines += [f"## 裁定済み（{len(closed)} 問）", "",
+                  "| ID | 原稿の正答 | 再解答 | 理由 |", "| --- | --- | --- | --- |"]
+        lines += [f"| {c} | {s} | {r} | {w} |" for c, s, r, w in closed] + [""]
     if rows:
         lines += ["## 不一致一覧（要対応）", "",
                   "| ID | 分野 | 原稿の正答 | 再解答 |", "| --- | --- | --- | --- |"]
@@ -115,7 +134,7 @@ def report(exam) -> tuple[list[str], int]:
     else:
         lines.append("不一致なし。作成した問題と再解答が全問で一致した。")
 
-    print(f"  一致 {agree}/{n}（{rate:.1f}%）／不一致 {len(rows)}／未解答 {len(miss)}")
+    print(f"  一致 {agree}/{n}（{rate:.1f}%）／裁定済み {len(closed)}／不一致 {len(rows)}／未解答 {len(miss)}")
     for c, f, s, r in rows[:15]:
         print(f"    ! {c} [{f}] 原稿={s} 再解答={r}")
     return (lines, 1 if rows or miss else 0)

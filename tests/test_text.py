@@ -32,6 +32,14 @@ def test_cloze():
     assert accepted("[[環状リスト|循環リスト]]") == [["環状リスト", "循環リスト"]]
 
 
+def test_mcq_ruling():
+    from examkit.steps.resolve import ruled
+    j = {"Q-1": {"answer": 4, "reason": "理由"}, "Q-2": {"answer": 4, "reason": ""}}
+    assert ruled(j, "Q-1", [4]) == "理由"
+    assert ruled(j, "Q-1", [3]) is None and ruled(j, "Q-2", [4]) is None
+    assert ruled(j, "Q-3", [4]) is None
+
+
 def test_choice_marks():
     # 選択肢の記号はデッキ設定で決める。既定は番号、letter なら A. B. …
     class Deck:
