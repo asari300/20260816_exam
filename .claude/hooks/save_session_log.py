@@ -1,54 +1,135 @@
 #!/usr/bin/env python3
-"""Claude Code のセッション記録を `logs/sessions/` に保存する。
+"""Claude Code のセッション記録を `logs/local/` に保存する。
 
 `.claude/settings.json` の Stop / SessionEnd フックから呼ばれる。
 標準入力にフックの JSON が来るので、そこから transcript のパスを取り出す。
 
-出力は2つ。
-  logs/sessions/<日付>-<セッションID>.md          読むための整形版
-  logs/sessions/raw/<日付>-<セッションID>.jsonl.gz 完全な生ログ（圧縮）
+出力は2つ（どちらも git 管理外の logs/local/ に置く）。
+  logs/local/<日付>-<セッションID>.md          読むための整形版。**伏せ字済み**
+  logs/local/raw/<日付>-<セッションID>.jsonl.gz 完全な生ログ（圧縮）。伏せ字なし
 
-生ログは 10MB を超えることがあるので gzip する。整形版は差分が読めるよう平文で置く。
-メールアドレスは両方とも `<email>` に伏せる（公開リポジトリのため。@anthropic.com は残す）。
-どちらも «毎回まるごと上書き» する。セッション途中で落ちても直前までが残る。
+公開リポジトリにコミットするのは整形版だけ。finish-work スキルが
+logs/local/ から worktree の logs/sessions/ にコピーし、`--check` で取りこぼしを検査してからコミットする。
+生ログにはメールアドレスやローカルパスがそのまま入っているので、絶対にコミットしない。
 
-このスクリプトは失敗しても黙って終了する（終了コードは常に0）。
-ログ取りが本作業を止めてはいけない。
+このリポジトリの旧版を兄弟リポジトリ 20261018_GlobeMode で育てたものを、2026-11-26 に戻した。旧版との違いは次のとおり。
+  - 出力先が logs/local/（旧版は追跡している logs/sessions/ に書き、main の作業ツリーを汚していた）
+  - 整形版を伏せ字にする（redact）。生ログは伏せ字にせず、コミットもしない
+  - project slug を CLAUDE_PROJECT_DIR から求める（worktree から手動で実行しても元の transcript が見つかる）
+  - 手動実行用の引数（--session / --transcript / --latest [--match] / --out / --check）
+
+フックとして呼ばれたときは、失敗しても黙って終了する（終了コードは常に0）。
+ログ取りが本作業を止めてはいけない。失敗の内容は logs/local/hook-errors.log に残す。
+`--check` だけは、取りこぼしがあれば 1 を返す。
 """
 
 from __future__ import annotations
 
+import argparse
+import getpass
 import gzip
 import json
+import os
 import re
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]      # .claude/hooks/x.py -> リポジトリルート
-SESSIONS = ROOT / "logs" / "sessions"
-RAW = SESSIONS / "raw"
-
-EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-
-
-def mask(text: str) -> str:
-    # shortcut: メール以外の秘密情報（トークン等）は伏せない。必要になったら足す
-    return EMAIL.sub(lambda m: m.group(0) if m.group(0).endswith("@anthropic.com") else "<email>", text)
-
+ROOT = Path(__file__).resolve().parents[2]      # .claude/hooks/x.py -> リポジトリ（または worktree）のルート
+DEFAULT_OUT = ROOT / "logs" / "local"
 
 # 本文をそのまま載せると巨大になるツール結果の上限
 MAX_RESULT_CHARS = 800
 MAX_TOOL_INPUT_CHARS = 600
 
 
+# --------------------------------------------------------------------------- 伏せ字
+
+def _local_names() -> set[str]:
+    """伏せ字にするローカルのユーザー名。ホームディレクトリ名とログイン名。"""
+    names = {Path.home().name}
+    try:
+        names.add(getpass.getuser())
+    except Exception:                            # noqa: BLE001
+        pass
+    names |= _windows_profiles()
+    return {n for n in names if n and len(n) >= 3 and n not in {"root", "user"}}
+
+
+def _windows_profiles() -> set[str]:
+    """WSL から見える Windows のユーザープロファイル名（/mnt/c/Users/<名前>）。
+
+    パスの外（「プロファイル名 X は読めない」などの文）にもプロファイル名が出ることがある。パスの規則だけでは消えないので、名前そのものを伏せ字にする。
+    """
+    builtin = {"public", "default", "default user", "all users", "defaultuser0", "wsiaccount"}
+    try:
+        profiles = {d.name for d in Path("/mnt/c/Users").iterdir() if d.is_dir() and d.name.lower() not in builtin}
+    except OSError:
+        return set()
+    # 「姓 名」のような名前は、語に分かれて現れることもある（コマンドの引数など）。4 文字以上の語も消す。
+    parts = {w for n in profiles for w in re.split(r"[\s._-]+", n) if len(w) >= 4}
+    return profiles | parts
+
+
+# 順番に意味がある。具体的なもの（トークン・パス）から先に潰す。
+REDACTIONS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}"), "<redacted>"),   # ghp_ gho_ ghu_ ghs_ ghr_
+    (re.compile(r"github_pat_[A-Za-z0-9_]{20,}"), "<redacted>"),
+    (re.compile(r"\bsk-[A-Za-z0-9_\-]{20,}"), "<redacted>"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "<redacted>"),
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9\-]{10,}"), "<redacted>"),
+    # PEM の秘密鍵。END が無い（clip で切れた）ときは、続く base64 だけの行までを消す。
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|(?:\r?\n[A-Za-z0-9+/=]{16,})*)"),
+     "<redacted>"),
+    # キーの直後に引用符が来る形（JSON の {"password": "..."}）は、値も引用符で始まるものだけ（'time_to_first_token': 2.04 を拾わない）
+    (re.compile(r"(?i)(api[_-]?key|private[_-]?key|secret|token|password|passwd)\b(['\"][ \t]*:[ \t]*['\"]|[ \t]*[:=](?!:)[ \t]*['\"]?)([^\s'\"]{8,})"),
+     r"\1\2<redacted>"),
+    (re.compile(r"(?i)\b(Bearer\s+)[A-Za-z0-9._~+/=\-]{8,}"), r"\1<redacted>"),
+    (re.compile(r"(?i)(Authorization['\"]?[ \t]*:[ \t]*['\"]?(?:token|basic)[ \t]+)[^\s'\"]{8,}"), r"\1<redacted>"),
+    (re.compile(r"[A-Za-z0-9._%+\-*]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"), "<email>"),
+    (re.compile(r"/mnt/[a-z]/Users/[^/\s\"'`]+", re.I), "~"),
+    (re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s\"'`]+", re.I), "~"),
+    (re.compile(r"/home/[^/\s\"'`]+"), "~"),
+    # LAN と Tailscale（100.64.0.0/10）のアドレス。10.x は WSL の DNS（10.255.255.254）など説明に使うので残す。
+    (re.compile(r"\b(?:192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b"), "<private-ip>"),
+    (re.compile(r"\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b"), "<private-ip>"),
+    (re.compile(r"/Users/[^/\s\"'`]+"), "~"),
+]
+
+
+def redact(text: str) -> str:
+    for pat, rep in REDACTIONS:
+        text = pat.sub(rep, text)
+    for name in _local_names():                  # slug（-home-<user>-...）や tmp パスに残る分
+        text = re.sub(re.escape(name), "<user>", text)
+    return text
+
+
+def leftovers(text: str) -> list[str]:
+    """伏せ字の取りこぼし。--check で使う。"""
+    found = []
+    for pat, _ in REDACTIONS:
+        found += [m.group(0) for m in pat.finditer(text) if "<redacted>" not in m.group(0)]
+    for name in _local_names():
+        if name in text:
+            found.append(name)
+    return found
+
+
 # --------------------------------------------------------------------------- 入力
 
-def find_transcript(hook: dict) -> Path | None:
-    """フックの JSON から transcript の実体を突き止める。
+def project_slug(path: Path) -> str:
+    """Claude Code のプロジェクトディレクトリ名。英数字以外を "-" に潰したもの。"""
+    return re.sub(r"[^A-Za-z0-9]", "-", str(path))
 
-    `transcript_path` が来ないフックイベントもあるので、
-    その場合は session_id をファイル名に持つ jsonl を探す。
+
+def find_transcript(hook: dict) -> Path | None:
+    """フックの JSON（または手動実行の引数）から transcript の実体を突き止める。
+
+    `transcript_path` が来ないフックイベントもあるので、その場合は
+    session_id をファイル名に持つ jsonl を探す。worktree から手動で実行したときは
+    ROOT が worktree になるので、CLAUDE_PROJECT_DIR（メインのチェックアウト）を優先する。
     """
     p = hook.get("transcript_path")
     if p and Path(p).exists():
@@ -57,10 +138,30 @@ def find_transcript(hook: dict) -> Path | None:
     sid = hook.get("session_id")
     if not sid:
         return None
-    # Claude Code のプロジェクトディレクトリ名は パス区切りと "_" を "-" に潰したもの
-    slug = "-" + str(ROOT).lstrip("/").replace("/", "-").replace("_", "-")
-    cand = Path.home() / ".claude" / "projects" / slug / f"{sid}.jsonl"
-    return cand if cand.exists() else None
+    projects = Path.home() / ".claude" / "projects"
+    bases = [Path(os.environ["CLAUDE_PROJECT_DIR"])] if os.environ.get("CLAUDE_PROJECT_DIR") else []
+    bases.append(ROOT)
+    for base in bases:
+        cand = projects / project_slug(base) / f"{sid}.jsonl"
+        if cand.exists():
+            return cand
+    hits = sorted(projects.glob(f"*/{sid}.jsonl"))
+    return hits[0] if hits else None
+
+
+def latest_transcript(match: str | None = None) -> Path | None:
+    """このプロジェクトで最後に更新された transcript（finish-work が今のセッションを指すのに使う）。
+
+    同じプロジェクトで別のセッションが並行して動いていることがあるので、
+    match（例: ブランチ名 feature/sNNN-<topic>）を渡すと、それを含む transcript に絞る。
+    """
+    base = Path(os.environ.get("CLAUDE_PROJECT_DIR") or ROOT)
+    files = sorted((Path.home() / ".claude" / "projects" / project_slug(base)).glob("*.jsonl"),
+                   key=lambda p: p.stat().st_mtime, reverse=True)
+    for f in files:
+        if match is None or match in f.read_text(encoding="utf-8", errors="replace"):
+            return f
+    return None
 
 
 def read_records(path: Path) -> list[dict]:
@@ -143,8 +244,9 @@ def render(records: list[dict], session_id: str) -> str:
            f"| 作業ディレクトリ | `{meta.get('cwd', '-')}` |",
            f"| やり取り | {sum(1 for r in records if r.get('type') in ('user', 'assistant'))} 件 |",
            "",
-           "> 完全な生ログは `raw/` の .jsonl.gz にある。この文書は読むための整形版で、",
-           "> ツール結果と思考は先頭だけを抜いてある。", ""]
+           "> 読むための整形版。ツール結果と思考は先頭だけを抜いてある。",
+           "> メールアドレス・ローカルのユーザー名とパス・トークンらしき文字列は伏せ字にしてある。",
+           "> 完全な生ログは作業者の手元の `logs/local/raw/` にだけある（コミットしない）。", ""]
 
     for rec in records:
         kind = rec.get("type")
@@ -163,20 +265,15 @@ def render(records: list[dict], session_id: str) -> str:
         out.append("")
         out += ["\n".join(body), ""]
 
-    return "\n".join(out) + "\n"
+    return redact("\n".join(out) + "\n")
 
 
 # --------------------------------------------------------------------------- 実行
 
-def main() -> int:
-    try:
-        hook = json.loads(sys.stdin.read() or "{}")
-    except json.JSONDecodeError:
-        hook = {}
-
+def save(hook: dict, out_dir: Path) -> Path | None:
     src = find_transcript(hook)
     if src is None:
-        return 0
+        return None
 
     session_id = hook.get("session_id") or src.stem
     records = read_records(src)
@@ -184,26 +281,74 @@ def main() -> int:
                 datetime.now().isoformat()))[:10]
     name = f"{day}-{session_id}"
 
-    SESSIONS.mkdir(parents=True, exist_ok=True)
-    RAW.mkdir(parents=True, exist_ok=True)
+    raw = out_dir / "raw"
+    raw.mkdir(parents=True, exist_ok=True)
 
-    (SESSIONS / f"{name}.md").write_text(mask(render(records, session_id)), encoding="utf-8")
-    raw = mask(src.read_text(encoding="utf-8", errors="replace"))
-    with gzip.open(RAW / f"{name}.jsonl.gz", "wb", 6) as f_out:
-        f_out.write(raw.encode("utf-8"))
+    md = out_dir / f"{name}.md"
+    md.write_text(render(records, session_id), encoding="utf-8")
+    with src.open("rb") as f_in, gzip.open(raw / f"{name}.jsonl.gz", "wb", 6) as f_out:
+        shutil.copyfileobj(f_in, f_out)
+    return md
+
+
+def check(paths: list[str]) -> int:
+    bad = 0
+    for p in paths:
+        hits = leftovers(Path(p).read_text(encoding="utf-8"))
+        if hits:
+            bad += 1
+            print(f"{p}: 伏せ字の取りこぼし {len(hits)} 件 例: {sorted(set(hits))[:5]}")
+    print(f"検査 {len(paths)} 件 / 取りこぼしのあるファイル {bad} 件")
+    return 1 if bad else 0
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--session", help="セッションID（手動実行用。標準入力を読まない）")
+    ap.add_argument("--transcript", help="transcript の jsonl のパス（手動実行用）")
+    ap.add_argument("--latest", action="store_true",
+                    help="このプロジェクトで最後に更新された transcript を使う（手動実行用）")
+    ap.add_argument("--match", help="--latest の候補を、この文字列を含む transcript に絞る（例: ブランチ名）")
+    ap.add_argument("--out", default=str(DEFAULT_OUT), help="出力先（既定は logs/local）")
+    ap.add_argument("--check", nargs="+", metavar="MD", help="伏せ字の取りこぼしを検査する")
+    args = ap.parse_args(argv)
+
+    if args.check:
+        return check(args.check)
+
+    manual = bool(args.session or args.transcript or args.latest)
+    if args.latest:
+        t = latest_transcript(args.match)
+        hook = {"session_id": t.stem if t else None, "transcript_path": str(t) if t else None}
+    elif manual:
+        hook = {"session_id": args.session, "transcript_path": args.transcript}
+    else:
+        try:
+            hook = json.loads(sys.stdin.read() or "{}")
+        except json.JSONDecodeError:
+            hook = {}
+
+    md = save(hook, Path(args.out))
+    if manual:
+        if md is None:
+            print("transcript が見つからない", file=sys.stderr)
+            return 1
+        print(md)
     return 0
 
 
 if __name__ == "__main__":
+    is_check = "--check" in sys.argv[1:]
     try:
-        sys.exit(main())
+        sys.exit(main(sys.argv[1:]))
+    except SystemExit:
+        raise
     except Exception:                            # noqa: BLE001 — ログ取りで作業を止めない
         import traceback
-        try:                                     # 失敗は黙殺せず記録する（終了コードは0のまま）
-            SESSIONS.mkdir(parents=True, exist_ok=True)
-            with (SESSIONS / "hook-errors.log").open("a", encoding="utf-8") as f:
-                f.write(f"{datetime.now().isoformat(timespec='seconds')} "
-                        f"{traceback.format_exc()}\n")
+        try:                                     # 失敗は黙殺せず記録する（フックの終了コードは0のまま）
+            DEFAULT_OUT.mkdir(parents=True, exist_ok=True)
+            with (DEFAULT_OUT / "hook-errors.log").open("a", encoding="utf-8") as f:
+                f.write(f"{datetime.now().isoformat(timespec='seconds')} {traceback.format_exc()}\n")
         except Exception:                        # noqa: BLE001
             pass
-        sys.exit(0)
+        sys.exit(1 if is_check else 0)
