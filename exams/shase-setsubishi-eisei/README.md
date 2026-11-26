@@ -1,14 +1,15 @@
 # 空気調和・衛生工学会設備士 衛生部門
 
-過去問で問われた論点から起こした **一問一答** と **公式集** の Anki デッキ。
-理論書・1問1ページの解説・択一カードは作っていない（設問文を機械抽出できず、正答表も無いため）。
+過去問で問われた論点から起こした **一問一答**・**公式集**・**択一**・**穴埋め** の Anki デッキ。
+理論書と1問1ページの解説は作っていない（設問文を機械抽出できず、正答表も無いため）。
+択一と穴埋めは過去問の設問の転載ではなく、一問一答の論点を出題の形に作り替えたもの。
 
 | | |
 | --- | --- |
 | 元にした年度 | 平成27〜令和7年度（令和6年度を除く。`exam.yaml` の `card_years`） |
 | まだ読んでいない年度 | 令和6年度（PDF が無い） |
-| 原稿 | `content/cards/theory_cards.yaml`（一問一答）、`content/theory/formulas.yaml`（公式集） |
-| 成果物 | `dist/shase-setsubishi-eisei/` の `.apkg` と TSV 2本 |
+| 原稿 | `content/cards/theory_cards.yaml`（一問一答）、`content/theory/formulas.yaml`（公式集）、`content/cards/mcq_cards.yaml`（択一）、`content/cards/cloze_cards.yaml`（穴埋め） |
+| 成果物 | `dist/shase-setsubishi-eisei/` の `.apkg` と TSV 4本 |
 
 ## 年度を追加する
 
@@ -28,6 +29,14 @@
    添字が2文字以上の記号は `h_{out}` のように波かっこで囲む。
 5. `exam.yaml` の `card_years` と `subtitle` / `years_label` に年度を足す。
 6. `uv run examkit build` で **ERROR 0** を確かめる（表の重複は V112 で落ちる）。
+
+## 択一・穴埋めを足す
+
+択一と穴埋めは、重要度 A の一問一答を1枚ずつ出題の形に作り替えたカード。元にした一問一答の ID を `source:` に書いてある。
+
+- 形式は内容で選ぶ。答えが一意に決まる短い語句・数値なら穴埋め、理由・向き・大小を問うなら択一にする。
+- 一問一答を直したら、`source:` がその ID のカードも合わせて直す。
+- 足したカードは答えを伏せて解き直し、結果を `verify/` に記録する（[CLAUDE.md](../../CLAUDE.md) の「6. 穴埋め問題の作り方」）。
 
 ### 守ること
 
