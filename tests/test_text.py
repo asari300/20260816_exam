@@ -3,7 +3,8 @@ from examkit.anki import to_anki_html
 from examkit.cloze import accepted, back, front
 from examkit.pdf.extract import is_running_head
 from examkit.pdf.plain import _heading
-from examkit.steps.cards import _supplement, choice_marks
+from examkit.steps.cards import _supplement, answer_mark, choice_marks
+from examkit.steps.validate import NUM_REF
 
 
 def test_running_head():
@@ -44,6 +45,24 @@ def test_choice_marks():
         exam = Deck(style)
         exam.anki = {"decks": {"mcq": {}} if style is None else {"mcq": {"choice_label": style}}}
         assert choice_marks(exam, "mcq", 3) == want
+
+
+def test_choice_marks_mcq2_and_invalid():
+    class E:
+        anki = {"decks": {"mcq2": {"choice_label": "letter"}, "mcq": {"choice_label": "Letter"}}}
+
+    assert choice_marks(E, "mcq2", 4) == ["A", "B", "C", "D"]
+    assert answer_mark(E, "mcq2", "B") == "B"
+    try:
+        choice_marks(E, "mcq", 4)
+        raise AssertionError("typo must raise")
+    except ValueError:
+        pass
+
+
+def test_v119_regex():
+    assert NUM_REF.search("選択肢1は誤り") and NUM_REF.search("(2)が正しい")
+    assert NUM_REF.search("肢３") and not NUM_REF.search("〔R7 問Ⅰ(2)〕")
 
 
 def test_supplement_column():
