@@ -67,6 +67,15 @@ def make_pack(exam) -> int:
     return 0
 
 
+def ruled(judged: dict, cid: str, stored: list) -> str | None:
+    """裁定で閉じられるならその理由。原稿の答えが変わっていたら失効、理由が空でも無効。"""
+    j = (judged or {}).get(cid) or {}
+    ans = j.get("answer")
+    ans = ans if isinstance(ans, list) else [ans]
+    reason = str(j.get("reason") or "").strip()
+    return reason if reason and sorted(ans) == sorted(stored) else None
+
+
 def report(exam) -> tuple[list[str], int]:
     """択一・択二の突合。レポートの行と «落とすべきか» を返す。
 
@@ -79,9 +88,11 @@ def report(exam) -> tuple[list[str], int]:
     if not src.exists():
         print(f"  {exam.rel(src)} が無い。--pack で作った問題を解いて置くこと。")
         return ([f"{exam.rel(src)} が無い（--pack で作った問題を解いて置くこと）。"], 1)
-    got = (yaml.safe_load(src.read_text(encoding="utf-8")) or {}).get("answers") or {}
+    data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
+    got = data.get("answers") or {}
+    judged = data.get("adjudicated") or {}
 
-    rows, agree, miss = [], 0, []
+    rows, closed, agree, miss = [], [], 0, []
     per = {1: [0, 0], 2: [0, 0]}          # npick -> [一致, 対象]
     for cid, c in cards.items():
         stored = c["answer"] if isinstance(c["answer"], list) else [c["answer"]]
@@ -96,7 +107,11 @@ def report(exam) -> tuple[list[str], int]:
         per[c["npick"]][0] += ok
         per[c["npick"]][1] += 1
         if not ok:
-            rows.append((cid, c["field"], stored, re_list))
+            why = ruled(judged, cid, stored)
+            if why:
+                closed.append((cid, stored, re_list, why))
+            else:
+                rows.append((cid, c["field"], stored, re_list))
 
     n = len(cards) - len(miss)
     rate = agree / n * 100 if n else 0.0
@@ -108,6 +123,10 @@ def report(exam) -> tuple[list[str], int]:
              f"四肢択二 {per[2][0]}/{per[2][1]}", ""]
     if miss:
         lines += [f"- 未解答 {len(miss)} 問: {', '.join(miss[:10])}", ""]
+    if closed:
+        lines += [f"## 裁定済み（{len(closed)} 問）", "",
+                  "| ID | 原稿の正答 | 再解答 | 理由 |", "| --- | --- | --- | --- |"]
+        lines += [f"| {c} | {s} | {r} | {w} |" for c, s, r, w in closed] + [""]
     if rows:
         lines += ["## 不一致一覧（要対応）", "",
                   "| ID | 分野 | 原稿の正答 | 再解答 |", "| --- | --- | --- | --- |"]
@@ -115,7 +134,7 @@ def report(exam) -> tuple[list[str], int]:
     else:
         lines.append("不一致なし。作成した問題と再解答が全問で一致した。")
 
-    print(f"  一致 {agree}/{n}（{rate:.1f}%）／不一致 {len(rows)}／未解答 {len(miss)}")
+    print(f"  一致 {agree}/{n}（{rate:.1f}%）／裁定済み {len(closed)}／不一致 {len(rows)}／未解答 {len(miss)}")
     for c, f, s, r in rows[:15]:
         print(f"    ! {c} [{f}] 原稿={s} 再解答={r}")
     return (lines, 1 if rows or miss else 0)
@@ -317,12 +336,12 @@ def judge(blanks: list[dict], mine: dict) -> dict[str, bool]:
     return ok
 
 
-def report_blanks(exam) -> int:
+def report_blanks(exam) -> tuple[list[str] | None, int]:
     qs = {q["id"]: q for q in canon_questions(exam)}
     src = exam.verify_dir / "blank_answers.yaml"
     if not src.exists():
         print(f"  {exam.rel(src)} が無い。--pack で作ったパックを解いて置くこと。")
-        return 1
+        return None, 1
     got = (yaml.safe_load(src.read_text(encoding="utf-8")) or {}).get("answers") or {}
 
     unknown = [qid for qid in got if qid not in qs]
@@ -374,9 +393,6 @@ def report_blanks(exam) -> int:
         lines.append("不一致なし。再解答した空欄はすべて公式の標準解答と一致した。")
     else:
         lines.append("再解答がまだ1件も無い。")
-    exam.reports_dir.mkdir(parents=True, exist_ok=True)
-    (exam.reports_dir / "resolve_report.md").write_text("\n".join(lines) + "\n",
-                                                        encoding="utf-8")
 
     print(f"  再解答 {len(done_q)}/{len(qs)} 問　空欄 {agree_n}/{total_n}"
           f"（{rate_n:.1f}%）　配点 {agree_pts}/{total_pts}点（{rate_p:.1f}%）")
@@ -384,20 +400,24 @@ def report_blanks(exam) -> int:
         print(f"    ! {a} 空欄{b}({c}点) 公式={d} 再解答={e}")
     if unknown:
         print(f"    ! 正典に無い問題ID: {unknown[:5]}")
-    return 1 if rows or unknown else 0
+    return lines, 1 if rows or unknown else 0
 
 
 # --------------------------------------------------------------------------- 実行
 
 def main(exam, pack: bool = False) -> int:
-    if exam.unit == "blank":
-        return make_pack_blanks(exam) if pack else report_blanks(exam)
+    is_blank = exam.unit == "blank"
+    if is_blank and pack:
+        code = make_pack_blanks(exam)
+        mcq, cz = load_cards(exam), load_cloze(exam)
+        code = code or (make_pack(exam) if mcq else 0)
+        return code or (make_pack_cloze(exam) if cz else 0)
 
     # 対象になるのは «自分で作った問題» のうち答え合わせが機械的にできるもの。
     # 択一（番号で突合）と穴埋め（文字列で突合）の両方を、
     # 作ってある種類だけ走らせる。どちらも作らない試験があるのは失敗ではない。
     mcq, cz = load_cards(exam), load_cloze(exam)
-    if not mcq and not cz:
+    if not mcq and not cz and not is_blank:
         print("  再解答の対象となるカードが無い（この試験では作らない）。")
         return 0
 
@@ -407,14 +427,19 @@ def main(exam, pack: bool = False) -> int:
 
     sections: list[str] = []
     code = 0
+    if is_blank:
+        lines, code = report_blanks(exam)
+        sections += lines or []
     if mcq:
         lines, bad = report(exam)
-        sections += lines
+        sections += ([""] if sections else []) + lines
         code |= bad
     if cz:
         lines, bad = report_cloze(exam)
-        sections += lines
+        sections += ([""] if sections else []) + lines
         code |= bad
+    if not sections:
+        return code
     exam.reports_dir.mkdir(parents=True, exist_ok=True)
     (exam.reports_dir / "resolve_report.md").write_text(
         "\n".join(sections) + "\n", encoding="utf-8")

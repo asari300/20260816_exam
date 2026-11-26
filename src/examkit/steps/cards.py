@@ -89,22 +89,28 @@ def theory_cards(exam) -> list[dict]:
 LETTERS = "ABCDEFGHIJ"
 
 
-def choice_marks(exam, kind: str, n: int) -> list[str]:
-    """選択肢の記号。デッキ設定の `choice_label` で選ぶ。
+def choice_style(exam, kind: str) -> str:
+    """デッキ設定 `choice_label` を "number" / "letter" に正規化する。他の値は誤記なので落とす。"""
+    v = (exam.anki["decks"][kind].get("choice_label") or "number")
+    if v not in ("number", "letter"):
+        raise ValueError(f"{kind}.choice_label は number か letter（指定: {v!r}）")
+    return v
 
-    number = 1..n（既定。1級管工事・基本情報のこれまでの作り）
-    letter = A..J（設備士の択一カード。原稿の行を A. xxx として見せる）
-    """
-    style = (exam.anki["decks"][kind].get("choice_label") or "number").lower()
-    if style.startswith("l"):
+
+def choice_marks(exam, kind: str, n: int) -> list[str]:
+    """選択肢の記号。number = 1..n / letter = A..J"""
+    if choice_style(exam, kind) == "letter":
         return [LETTERS[i] for i in range(n)]
     return [str(i + 1) for i in range(n)]
 
 
 def answer_mark(exam, kind: str, mark: str) -> str:
-    """正答の表示。番号の試験は従来どおり (3)、letter の試験は C。"""
-    style = (exam.anki["decks"][kind].get("choice_label") or "number").lower()
-    return mark if style.startswith("l") else f"({mark})"
+    """正答の表示。number は (3)、letter は C。"""
+    return mark if choice_style(exam, kind) == "letter" else f"({mark})"
+
+
+def choice_line(exam, kind: str, mark: str, text: str) -> str:
+    return f"{mark}. {text}" if choice_style(exam, kind) == "letter" else f"({mark}) {text}"
 
 
 def _supplement(card: dict, base: str) -> str:
@@ -122,11 +128,8 @@ def mcq_cards(exam) -> list[dict]:
     for c in data.get("cards", []):
         ans = c["answer"] if isinstance(c["answer"], list) else [c["answer"]]
         marks = choice_marks(exam, "mcq", len(c["choices"]))
-        style = (exam.anki["decks"]["mcq"].get("choice_label") or "number").lower()
-        line = (lambda m, t: f"{m}. {t}") if style.startswith("l") \
-            else (lambda m, t: f"({m}) {t}")
         body = c["question"] + "\n" + "\n".join(
-            line(m, t) for m, t in zip(marks, c["choices"]))
+            choice_line(exam, "mcq", m, t) for m, t in zip(marks, c["choices"]))
         out.append({
             "id": c["id"], "deck": exam.deck("mcq", c["field"]),
             "front": body,
@@ -149,12 +152,15 @@ def mcq2_cards(exam) -> list[dict]:
     out = []
     for c in data.get("cards", []):
         ans = sorted(c["answer"])
+        marks = choice_marks(exam, "mcq2", len(c["choices"]))
         body = (c["question"] + "\n（適当でないものは二つある。二つとも答えよ）\n"
-                + "\n".join(f"({i + 1}) {t}" for i, t in enumerate(c["choices"])))
+                + "\n".join(choice_line(exam, "mcq2", m, t)
+                             for m, t in zip(marks, c["choices"])))
         out.append({
             "id": c["id"], "deck": exam.deck("mcq2", c["field"]),
             "front": body,
-            "back": "**正答 " + "・".join(f"({a})" for a in ans) + "**",
+            "back": "**正答 " + "・".join(answer_mark(exam, "mcq2", marks[a - 1])
+                                        for a in ans) + "**",
             "extra": _supplement(c, c.get("explanation", "")),
             "tags": [tag("分野", c["field"]), tag("形式", "応用能力"), tag("四肢択二"),
                      tag("重要度", c.get("importance", "A"))],

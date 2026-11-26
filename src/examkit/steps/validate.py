@@ -25,6 +25,10 @@ ALLOWED_TAGS = {"br", "b", "i", "u", "sub", "sup", "span", "div",
                 "ul", "ol", "li", "table", "tr", "td", "th", "img", "code", "hr"}
 
 
+# letter 形式の択一で、解説が選択肢を番号で呼んでいるもの。出典〔R7 問Ⅰ(2)〕は除く。
+NUM_REF = re.compile(r"選択肢\s*[0-9０-９]|肢[1-4１-４]|(?<![問ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ])[（(][1-4１-４][)）]")
+
+
 def strip_math(s: str) -> tuple[str, list[str]]:
     """数式部分を抜き出し、残りのテキストと数式リストを返す。"""
     maths = re.findall(r"\\\((.*?)\\\)|\\\[(.*?)\\\]", s, re.S)
@@ -216,6 +220,18 @@ class Validator:
 
         # 四肢択二は正答がちょうど2つ・相異なることが必須
         m2 = self.load(exam.cards_dir / "mcq2_cards.yaml")
+        for kind, data in (("mcq", mcq), ("mcq2", m2)):
+            deck = exam.anki["decks"].get(kind) or {}
+            style = deck.get("choice_label") or "number"
+            if style not in ("number", "letter"):
+                self.add("V119", "ERROR", kind, f"choice_label は number か letter（指定: {style!r}）")
+            elif style == "letter":
+                for c in data.get("cards") or []:
+                    for key in ("explanation", "column"):
+                        m = NUM_REF.search(str(c.get(key) or ""))
+                        if m:
+                            self.add("V119", "ERROR", c["id"],
+                                     f"{key} が選択肢を番号で参照している: {m.group(0)!r}（letter の試験は A〜D で書く）")
         for c in m2.get("cards") or []:
             cid = c["id"]
             if c["field"] not in exam.field_names:

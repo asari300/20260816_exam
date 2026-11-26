@@ -229,6 +229,9 @@ adjudicated:
 `reports/<slug>/resolve_report.md` に表で残る。**理由を書かずに並べない。**
 書けないなら、それは原稿の側に不備があるということ。
 
+択一の不一致も同じ形で閉じる。`verify/mcq_answers.yaml` の `adjudicated:` に
+`Q-XXX: {answer: <原稿の正答>, reason: <理由>}` と書く（原稿の答えを変えると失効する）。
+
 ---
 
 ## 作業の締め方
