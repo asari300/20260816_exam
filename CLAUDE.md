@@ -234,6 +234,33 @@ adjudicated:
 
 ---
 
+## 7. 記号・穴埋め選択・検算（全カード共通）
+
+### 記号の意味 `symbols:`
+
+数式 `$...$` に記号を書いたカードは、裏面に `記号: $ρ$ 密度〔kg/m³〕／…` が自動で付く。
+意味は、カードの `symbols: [{sym, desc, unit}]` → 公式集 `formulas.yaml` の vars
+（**定義が1つに決まる記号だけ**）の順で探す。どちらにも無い記号があれば validate が
+**V120（ERROR）**。カードの文脈で意味が違うときも `symbols:` に書く。
+トークンの切り方は [src/examkit/symbols.py](src/examkit/symbols.py) の1か所だけ。
+`\text{}` `\mathrm{}` の中（単位）は記号に数えないので、単位は数式の外か `\mathrm{}` に書く。
+`Q_{OA}` と `Q_OA` は同じ記号として扱う。
+
+### 穴埋め選択（択一・択二の `[[]]`）
+
+`question` に **空の `[[]]` をちょうど1つ**置くと、表面で □? になる。箱の幅は
+**最長の選択肢**に合わせる（正答の幅だと箱の長さが手がかりになる）。答え入りの
+`[[…]]` は置けない（**V122**）。再解答パックでは `［____］` になる。
+
+### 検算 `calc:`
+
+計算で出した数値を持つカードは `calc: [{expr, value, tol?}]` を付ける。ビルドのたびに
+`expr` を評価し、`value` と相対誤差 `tol`（既定 0.01）を超えて違えば **V121（ERROR）**。
+使えるのは四則・`**`・括弧・`ln log10 sqrt exp sin cos tan`・`pi` だけ
+（[src/examkit/calc.py](src/examkit/calc.py)。`eval` は使わない）。
+
+---
+
 ## 作業の締め方
 
 1. `uv run examkit build` が通り、`validate` の ERROR が 0 であること

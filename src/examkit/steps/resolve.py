@@ -57,7 +57,7 @@ def make_pack(exam) -> int:
     for c in cards:
         pick = "二つ選べ" if c["npick"] == 2 else "一つ選べ"
         lines.append(f"## {c['id']}　［{c['field']}］（{pick}）")
-        lines.append(c["question"])
+        lines.append(c["question"].replace(cloze.SELECT_BLANK, "［____］"))
         for i, t in enumerate(c["choices"], 1):
             lines.append(f"  ({i}) {t}")
         lines.append("")

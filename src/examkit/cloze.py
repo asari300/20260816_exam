@@ -100,6 +100,20 @@ def back(text: str) -> str:
     return BLANK_RE.sub(one, text)
 
 
+SELECT_BLANK = "[[]]"
+
+
+def select_front(question: str, choices: list[str]) -> str:
+    """穴埋め選択の設問。空の `[[]]` を □? にする。
+
+    箱の幅は最長の選択肢に合わせる。正答の幅に合わせると、箱の長さが答えの手がかりになる。
+    """
+    if SELECT_BLANK not in question:
+        return question
+    widest = max(choices, key=lambda c: answer_width(str(c)))
+    return question.replace(SELECT_BLANK, f"${blank_tex(str(widest))}$")
+
+
 def masked(text: str) -> str:
     """再解答パック用。空欄を `［1：____］` のように番号付きで示す。
 
