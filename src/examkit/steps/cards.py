@@ -25,7 +25,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import cloze
+from .. import cloze, symbols
 from ..anki import build_apkg, tag, write_tsv
 
 
@@ -75,11 +75,18 @@ def formula_cards(exam) -> list[dict]:
     return out
 
 
+def _with_symbols(kind: str, c: dict, back: str, gloss: dict) -> str:
+    """裏面の末尾に「記号: …」を足す。数式に記号が無ければそのまま。"""
+    sym = symbols.line(symbols.resolve(kind, c, gloss)[0])
+    return back + "\n" + sym if sym else back
+
+
 def theory_cards(exam) -> list[dict]:
     data = load_yaml(exam.cards_dir / "theory_cards.yaml")
+    gloss = symbols.glossary(exam)
     return [{
         "id": c["id"], "deck": exam.deck("theory", c["field"]),
-        "front": c["front"], "back": c["back"], "extra": c.get("note", ""),
+        "front": c["front"], "back": _with_symbols("theory", c, c["back"], gloss), "extra": c.get("note", ""),
         "tags": [tag("分野", c["field"]), tag("形式", "理論"),
                  tag("重要度", c.get("importance", "B"))]
                 + [tag("論点", t) for t in (c.get("topics") or [])],
@@ -124,17 +131,18 @@ def _supplement(card: dict, base: str) -> str:
 
 def mcq_cards(exam) -> list[dict]:
     data = load_yaml(exam.cards_dir / "mcq_cards.yaml")
+    gloss = symbols.glossary(exam)
     out = []
     for c in data.get("cards", []):
         ans = c["answer"] if isinstance(c["answer"], list) else [c["answer"]]
         marks = choice_marks(exam, "mcq", len(c["choices"]))
-        body = c["question"] + "\n" + "\n".join(
+        body = cloze.select_front(c["question"], c["choices"]) + "\n" + "\n".join(
             choice_line(exam, "mcq", m, t) for m, t in zip(marks, c["choices"]))
         out.append({
             "id": c["id"], "deck": exam.deck("mcq", c["field"]),
             "front": body,
-            "back": "**正答 " + "・".join(answer_mark(exam, "mcq", marks[a - 1])
-                                        for a in ans) + "**",
+            "back": _with_symbols("mcq", c, "**正答 " + "・".join(
+                answer_mark(exam, "mcq", marks[a - 1]) for a in ans) + "**", gloss),
             "extra": _supplement(c, c.get("explanation", "")),
             "tags": [tag("分野", c["field"]), tag("形式", "択一"),
                      tag("重要度", c.get("importance", "B"))],
@@ -149,18 +157,19 @@ def mcq2_cards(exam) -> list[dict]:
     独立した練習トラックとして別デッキにする（exam.yaml の scoring.gates）。
     """
     data = load_yaml(exam.cards_dir / "mcq2_cards.yaml")
+    gloss = symbols.glossary(exam)
     out = []
     for c in data.get("cards", []):
         ans = sorted(c["answer"])
         marks = choice_marks(exam, "mcq2", len(c["choices"]))
-        body = (c["question"] + "\n（適当でないものは二つある。二つとも答えよ）\n"
+        body = (cloze.select_front(c["question"], c["choices"]) + "\n（適当でないものは二つある。二つとも答えよ）\n"
                 + "\n".join(choice_line(exam, "mcq2", m, t)
                              for m, t in zip(marks, c["choices"])))
         out.append({
             "id": c["id"], "deck": exam.deck("mcq2", c["field"]),
             "front": body,
-            "back": "**正答 " + "・".join(answer_mark(exam, "mcq2", marks[a - 1])
-                                        for a in ans) + "**",
+            "back": _with_symbols("mcq2", c, "**正答 " + "・".join(
+                answer_mark(exam, "mcq2", marks[a - 1]) for a in ans) + "**", gloss),
             "extra": _supplement(c, c.get("explanation", "")),
             "tags": [tag("分野", c["field"]), tag("形式", "応用能力"), tag("四肢択二"),
                      tag("重要度", c.get("importance", "A"))],
@@ -176,10 +185,11 @@ def cloze_cards(exam) -> list[dict]:
     空欄の作り方（□の中に ?、幅は答えに合わせる）は `examkit/cloze.py` に閉じてある。
     """
     data = load_yaml(exam.cards_dir / "cloze_cards.yaml")
+    gloss = symbols.glossary(exam)
     return [{
         "id": c["id"], "deck": exam.deck("cloze", c["field"]),
         "front": cloze.front(c["text"]),
-        "back": cloze.back(c["text"]),
+        "back": _with_symbols("cloze", c, cloze.back(c["text"]), gloss),
         "extra": _supplement(c, c.get("note", "")),
         "tags": [tag("分野", c["field"]), tag("形式", "穴埋め"),
                  tag("重要度", c.get("importance", "B"))]

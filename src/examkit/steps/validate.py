@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import cloze
+from .. import calc, cloze, symbols
 
 MATH_INLINE = re.compile(r"\\\(|\\\)")
 MATH_BLOCK = re.compile(r"\\\[|\\\]")
@@ -290,6 +290,30 @@ class Validator:
             if key in zfronts:
                 self.add("V112", "ERROR", cid, f"本文と空欄の位置が {zfronts[key]} と重複")
             zfronts[key] = cid
+
+        # 記号・検算・穴埋め選択。4種類のカード共通の検査。
+        gloss = symbols.glossary(exam)
+        for kind, data in (("mcq", mcq), ("mcq2", m2), ("theory", th), ("cloze", cz)):
+            for c in data.get("cards") or []:
+                cid = c["id"]
+                for s in c.get("symbols") or []:
+                    if not (s.get("sym") and s.get("desc")):
+                        self.add("V120", "ERROR", cid, f"symbols の項目に sym/desc が無い: {s}")
+                missing = symbols.resolve(kind, c, gloss)[1]
+                if missing:
+                    self.add("V120", "ERROR", cid,
+                             f"意味が決まらない記号: {missing}",
+                             "公式集の vars に無い／定義が複数。カードの symbols: に書く")
+                for item in c.get("calc") or []:
+                    err = calc.check(item)
+                    if err:
+                        self.add("V121", "ERROR", cid, f"検算が合わない: {err}")
+                if kind in ("mcq", "mcq2"):
+                    q = c.get("question") or ""
+                    rest = q.replace(cloze.SELECT_BLANK, "")
+                    if q.count(cloze.SELECT_BLANK) > 1 or cloze.BLANK_RE.search(rest):
+                        self.add("V122", "ERROR", cid,
+                                 "穴埋め選択は空の [[]] をちょうど1つ（答え入りの [[…]] は不可）")
 
         # ID は Anki 上のカードの同一性。TSV はファイル別でも .apkg は1つで、
         # ファイルをまたいで ID が重複すると同じ guid の別カードが衝突する。

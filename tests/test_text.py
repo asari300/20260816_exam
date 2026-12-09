@@ -32,6 +32,34 @@ def test_cloze():
     assert accepted("[[環状リスト|循環リスト]]") == [["環状リスト", "循環リスト"]]
 
 
+def test_symbols():
+    from examkit.symbols import tokens, line
+    assert tokens(r"$q_t = 0.333\,Q\,\Delta h$") == ["q_t", "Q", r"\Delta h"]
+    assert tokens(r"$\rho v^2/2$") == [r"\rho", "v"]
+    assert tokens(r"$p = 3\ \text{kg}$ と $\mathrm{kW}$ と $Q_{\text{OA}}$") == ["p", "Q_{OA}"]
+    assert tokens(r"$\frac{a}{b}\times \ln x$") == ["a", "b", "x"]
+    assert line([{"sym": "v", "desc": "流速", "unit": "m/s"}, {"sym": "x", "desc": "量"}]) \
+        == "記号: $v$ 流速〔m/s〕／$x$ 量"
+
+
+def test_select_blank():
+    from examkit.cloze import answer_width, select_front
+    q = select_front("A は[[]]である。", ["短い", "とても長い選択肢です"])
+    assert "[[" not in q and "?" in q
+    assert select_front("[[]]", ["短い", "とても長い選択肢です"]) == select_front(
+        "[[]]", ["とても長い選択肢です", "短"])
+    assert answer_width("とても長い選択肢です") > answer_width("短い")
+
+
+def test_calc():
+    from examkit.calc import check, evaluate
+    assert abs(evaluate("(70-50)/ln(70/50)") - 59.44) < 0.01
+    assert check({"expr": "(70-50)/ln(70/50)", "value": 59.4}) is None
+    assert check({"expr": "2*3", "value": 7}) is not None
+    assert check({"expr": "__import__('os')", "value": 1}) is not None
+    assert check({"expr": "9**9**9**9", "value": 1}) is not None
+
+
 def test_mcq_ruling():
     from examkit.steps.resolve import ruled
     j = {"Q-1": {"answer": 4, "reason": "理由"}, "Q-2": {"answer": 4, "reason": ""}}
