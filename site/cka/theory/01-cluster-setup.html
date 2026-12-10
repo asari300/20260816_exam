@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>クラスターの構築と運用（kubeadm・アップグレード・etcd・HA） | Certified Kubernetes Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ クラスターの構築と運用（kubeadm・アップグレード・etcd・HA）</nav>
+<h1>クラスターの構築と運用（kubeadm・アップグレード・etcd・HA）</h1>
+<p>この分野は公式カリキュラムで <strong>25%</strong>。本章は「クラスターを作る・上げる・守る」を扱い、次章（RBAC・Helm・Kustomize・拡張インターフェース・CRD）と合わせて1分野になる。対象は <strong>Kubernetes v1.37</strong>（カリキュラム v1.37、試験環境も v1.37）。試験は端末での実技なので、概念・最小の設定・コマンド・確認方法の順に書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラスターを作る基盤の準備</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>kubeadm でクラスターを作成・管理する</td>
+<td>4・5</td>
+</tr>
+<tr>
+<td>クラスターのライフサイクルの管理</td>
+<td>6・7・8・9・10</td>
+</tr>
+<tr>
+<td>高可用なコントロールプレーンの構成</td>
+<td>11</td>
+</tr>
+<tr>
+<td>Helm と Kustomize でクラスター部品を入れる／拡張インターフェース／CRD とオペレーター／RBAC</td>
+<td>次章（02-cluster-config）</td>
+</tr>
+</tbody>
+</table></div>
+<p>試験の使い方の前提：端末では <code>kubectl</code>（エイリアス <code>k</code>）・<code>kubeadm</code>・<code>etcdctl</code>・<code>etcdutl</code>・<code>crictl</code>・<code>systemctl</code>・<code>journalctl</code> を使う。<strong>ノードに入るのは <code>ssh &lt;ノード名&gt;</code>、作業後は <code>exit</code> で戻る</strong>。kubernetes.io のドキュメントは参照できるので、暗記より「どの手順をどの順で」と「どのファイルがどこにあるか」を身につける。</p>
+<hr />
+<h2>1. 構成要素の全体像</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>要素</th>
+<th>役割（要点）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コントロールプレーン</td>
+<td>kube-apiserver</td>
+<td>すべての操作の入り口（REST）。認証・認可・アドミッションを通し、etcd に読み書きする唯一の窓口</td>
+</tr>
+<tr>
+<td></td>
+<td>etcd</td>
+<td>クラスターの状態を持つ KV ストア。API サーバーだけが話しかける</td>
+</tr>
+<tr>
+<td></td>
+<td>kube-scheduler</td>
+<td>まだノードが決まっていない Pod に、ノードを割り当てる</td>
+</tr>
+<tr>
+<td></td>
+<td>kube-controller-manager</td>
+<td>Deployment・Node・Job などのコントローラーを1プロセスで動かし、望む状態に近づけ続ける</td>
+</tr>
+<tr>
+<td></td>
+<td>cloud-controller-manager</td>
+<td>クラウド連携（LB・ノード・ルート）。オンプレや kubeadm だけの環境では無い</td>
+</tr>
+<tr>
+<td>各ノード</td>
+<td>kubelet</td>
+<td>ノード上の Pod を実際に動かし、状態を API サーバーへ報告する。<strong>Pod ではなく systemd のサービス</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>コンテナーランタイム</td>
+<td>containerd や CRI-O。kubelet とは CRI（gRPC）で話す</td>
+</tr>
+<tr>
+<td></td>
+<td>kube-proxy</td>
+<td>Service の仮想 IP を各ノードのパケット転送ルールに変える（アドオンとして DaemonSet で動く）</td>
+</tr>
+<tr>
+<td>アドオン</td>
+<td>CoreDNS</td>
+<td>クラスター内の DNS</td>
+</tr>
+<tr>
+<td></td>
+<td>CNI プラグイン</td>
+<td>Pod のネットワーク（Calico・Cilium・Flannel など）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>kubeadm で作ったクラスターの特徴</strong>（試験で出る環境はほぼこれ）：</p>
+<ul>
+<li>コントロールプレーンの4つ（kube-apiserver・etcd・kube-scheduler・kube-controller-manager）は<strong>静的 Pod</strong>。マニフェストは <code>/etc/kubernetes/manifests/</code> にあり、kubelet が直接起動する。ファイルを編集すると kubelet が Pod を作り直す。</li>
+<li>kubelet は systemd のサービス（<code>systemctl status kubelet</code>、ログは <code>journalctl -u kubelet</code>）。設定は <code>/var/lib/kubelet/config.yaml</code>、追加の引数は <code>/var/lib/kubelet/kubeadm-flags.env</code>。</li>
+<li>証明書は <code>/etc/kubernetes/pki/</code>（etcd 用は <code>/etc/kubernetes/pki/etcd/</code>）。kubeconfig は <code>/etc/kubernetes/</code> の <code>admin.conf</code>・<code>super-admin.conf</code>・<code>controller-manager.conf</code>・<code>scheduler.conf</code>・<code>kubelet.conf</code>。</li>
+<li>kube-proxy と CoreDNS は <code>kube-system</code> の DaemonSet / Deployment として動く。</li>
+</ul>
+<p><strong>ポート（コントロールプレーン）</strong>：6443（API サーバー）、2379〜2380（etcd）、10250（kubelet API）、10259（kube-scheduler）、10257（kube-controller-manager）。<strong>ワーカー</strong>：10250（kubelet）、10256（kube-proxy）、30000〜32767（NodePort の既定範囲、TCP/UDP）。既定値は変更でき、変えたらそのポートを開ける。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「kubelet は kube-system の Pod」ではない。kubelet だけはコンテナーではなくホストのサービス。だから kubelet が落ちると <code>kubectl</code> では直せず、ノードに入って <code>systemctl</code> で直す。</p>
+</blockquote>
+<hr />
+<h2>2. 基盤の準備（インストール前の確認）</h2>
+<p>kubeadm のインストールガイドの前提条件。</p>
+<ul>
+<li>対応する Linux（Debian 系・Red Hat 系の手順が公式にある）。<strong>ノードごとにホスト名・MAC アドレス・<code>product_uuid</code> が一意</strong>であること。</li>
+<li>1台あたり RAM 2GB 以上、コントロールプレーンは CPU 2コア以上。全ノード間のネットワーク疎通。</li>
+<li>必要なポートが開いていること（前節）。確認の例：<code>nc 127.0.0.1 6443 -zv -w 2</code>。</li>
+<li><strong>スワップ</strong>：kubelet は既定でスワップを検出すると起動に失敗する。無効化するか、<code>failSwapOn: false</code> で許容する（許容しても Pod は既定ではスワップを使えず、使わせるには <code>swapBehavior</code> を既定の <code>NoSwap</code> 以外にする）。
+無効化は <code>sudo swapoff -a</code>（一時的）と、<code>/etc/fstab</code> などからスワップの行を消す（永続）。</li>
+<li><strong>IPv4 転送</strong>：Linux は既定でインターフェース間の IPv4 転送をしない。CNI によっては管理者に設定を求める。</li>
+</ul>
+<pre><code class="language-bash">cat &lt;&lt;EOF | sudo tee /etc/sysctl.d/k8s.conf
+net.ipv4.ip_forward = 1
+EOF
+sudo sysctl --system
+sysctl net.ipv4.ip_forward        # → net.ipv4.ip_forward = 1
+</code></pre>
+<ul>
+<li><strong>cgroup ドライバー</strong>：init が systemd なら、kubelet とランタイムの<strong>両方を <code>systemd</code></strong> にそろえる（cgroup v2 では特に推奨）。ランタイムが <code>RuntimeConfig</code> CRI RPC に対応していれば、kubelet はランタイムから<strong>自動で検出</strong>する。古い containerd 1.x は非対応で、kubelet 自身の設定 <code>cgroupDriver</code>（kubelet の既定は <code>cgroupfs</code>）にフォールバックする。containerd 側は <code>/etc/containerd/config.toml</code> の runc オプション <code>SystemdCgroup = true</code>。</li>
+<li><strong>cgroup v2</strong>：v1.37 の kubelet は Linux で既定が cgroup v2 のみ（<code>failCgroupV1</code> が <code>true</code>）。cgroup v1 は v1.35 で非推奨になった。確認は <code>stat -fc %T /sys/fs/cgroup/</code>（<code>cgroup2fs</code> なら v2）。</li>
+<li><strong>コンテナーランタイム</strong>：CRI に準拠するもの（containerd・CRI-O など）。<strong>dockershim は v1.24 で削除済み</strong>。containerd のソケットは <code>/run/containerd/containerd.sock</code>、CRI-O は <code>/var/run/crio/crio.sock</code>。Docker Engine を使うなら cri-dockerd が要る。</li>
+<li><code>br_netfilter</code> や <code>overlay</code> カーネルモジュール：現行のランタイムのページには手順が無い。CNI によっては要求される（そのときは CNI の文書に従う）〔補足〕。</li>
+</ul>
+<pre><code class="language-toml"># /etc/containerd/config.toml の該当部分（runc で systemd cgroup を使う）
+[plugins.&quot;io.containerd.grpc.v1.cri&quot;.containerd.runtimes.runc.options]
+  SystemdCgroup = true
+</code></pre>
+<p>編集したら <code>sudo systemctl restart containerd</code>。</p>
+<hr />
+<h2>3. kubeadm・kubelet・kubectl のインストール</h2>
+<p>パッケージは Kubernetes プロジェクトが運営する <strong><code>pkgs.k8s.io</code></strong>。<strong>マイナーバージョンごとにリポジトリが別</strong>（URL に <code>v1.37</code> が入る）。旧リポジトリ <code>apt.kubernetes.io</code> / <code>yum.kubernetes.io</code> は 2023-09-13 に非推奨・凍結された。</p>
+<pre><code class="language-bash"># Debian / Ubuntu（v1.37 の例）
+sudo apt-get update
+sudo apt-get install -y apt-transport-https ca-certificates curl gpg
+curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key | sudo gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.37/deb/ /' | sudo tee /etc/apt/sources.list.d/kubernetes.list
+sudo apt-get update
+sudo apt-get install -y kubelet kubeadm kubectl
+sudo apt-mark hold kubelet kubeadm kubectl
+sudo systemctl enable --now kubelet
+</code></pre>
+<ul>
+<li><code>apt-mark hold</code> は勝手に上がらないようにする固定。<code>kubelet</code> は <code>kubeadm init</code> の前は再起動を繰り返すのが正常（kubeadm が設定を渡すまで待っている）。</li>
+<li>Red Hat 系は <code>baseurl=https://pkgs.k8s.io/core:/stable:/v1.37/rpm/</code> を <code>/etc/yum.repos.d/kubernetes.repo</code> に書き、<code>exclude=kubelet kubeadm kubectl ...</code> を付けておく（通常の <code>dnf update</code> で上がらないようにするため）。インストール時だけ <code>--disableexcludes=kubernetes</code>（DNF5 は <code>--setopt=disable_excludes=kubernetes</code>）を付ける。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>apt-mark hold</code>（<code>exclude=</code>）は<strong>事故防止</strong>のため。アップグレードのときは <code>apt-mark unhold</code> → install → <code>apt-mark hold</code> の順に外して戻す（7 節）。</p>
+</blockquote>
+<hr />
+<h2>4. kubeadm でクラスターを作る</h2>
+<h3>4.1 コントロールプレーン（init）</h3>
+<pre><code class="language-bash">sudo kubeadm init \
+  --pod-network-cidr=10.244.0.0/16 \
+  --control-plane-endpoint=k8s-api.example.com:6443 \
+  --kubernetes-version=v1.37.4
+</code></pre>
+<ul>
+<li>既定の動作：事前チェック → 証明書 → kubeconfig → 静的 Pod のマニフェスト → etcd → kubelet の起動待ち → ブートストラップトークン → アドオン（CoreDNS・kube-proxy）。</li>
+<li><code>--pod-network-cidr</code> は CNI が要求する場合に指定する（CNI の YAML 側の値と<strong>そろえる</strong>）。サービス CIDR の既定は <code>10.96.0.0/12</code>、DNS ドメインは <code>cluster.local</code>。</li>
+<li><strong><code>--control-plane-endpoint</code> は後から付けにくい</strong>。あとで HA にするなら最初に指定しておく（ロードバランサーの DNS 名を入れる）。</li>
+<li>完了後、通常ユーザーで kubectl を使う設定：</li>
+</ul>
+<pre><code class="language-bash">mkdir -p $HOME/.kube
+sudo cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+sudo chown $(id -u):$(id -g) $HOME/.kube/config
+</code></pre>
+<ul>
+<li><code>admin.conf</code> の証明書は <code>O = kubeadm:cluster-admins</code>。このグループが cluster-admin に束縛されている。<code>super-admin.conf</code> は <code>O = system:masters</code> で、<strong>認可（RBAC）を迂回する緊急用</strong>。別の場所へ退避しておく。</li>
+<li><strong>CNI を入れるまで CoreDNS は Pending、ノードは NotReady のまま</strong>。CNI を入れて初めて Ready になる（CNI は各プロジェクトの YAML か Helm で入れる。<code>kubectl apply -f &lt;CNI の YAML&gt;</code>）。</li>
+<li>コントロールプレーンノードには taint <code>node-role.kubernetes.io/control-plane:NoSchedule</code> が付く。単一ノードで一般の Pod も動かしたいときだけ <code>kubectl taint nodes --all node-role.kubernetes.io/control-plane-</code>（末尾の <code>-</code> が削除）。</li>
+</ul>
+<p>kubeadm の既定の設定は <code>kubeadm config print init-defaults</code> で出せる（kubeadm v1.37.4 の実出力、抜粋）。</p>
+<pre><code class="language-yaml">apiVersion: kubeadm.k8s.io/v1beta4
+bootstrapTokens:
+- groups:
+  - system:bootstrappers:kubeadm:default-node-token
+  token: abcdef.0123456789abcdef
+  ttl: 24h0m0s
+  usages:
+  - signing
+  - authentication
+kind: InitConfiguration
+localAPIEndpoint:
+  advertiseAddress: 1.2.3.4
+  bindPort: 6443
+nodeRegistration:
+  criSocket: unix:///var/run/containerd/containerd.sock
+  imagePullPolicy: IfNotPresent
+  name: node
+  taints: null
+---
+apiServer: {}
+apiVersion: kubeadm.k8s.io/v1beta4
+caCertificateValidityPeriod: 87600h0m0s
+certificateValidityPeriod: 8760h0m0s
+certificatesDir: /etc/kubernetes/pki
+clusterName: kubernetes
+etcd:
+  local:
+    dataDir: /var/lib/etcd
+imageRepository: registry.k8s.io
+kind: ClusterConfiguration
+kubernetesVersion: 1.37.0
+networking:
+  dnsDomain: cluster.local
+  serviceSubnet: 10.96.0.0/12
+</code></pre>
+<p>設定ファイルを使う場合は <code>kubeadm init --config kubeadm.yaml</code>。API バージョンは <strong><code>kubeadm.k8s.io/v1beta4</code></strong>。最小の例（<code>kubeadm config validate</code> で検証済み）：</p>
+<pre><code class="language-yaml">apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+kubernetesVersion: v1.37.4
+controlPlaneEndpoint: &quot;k8s-api.example.com:6443&quot;
+networking:
+  podSubnet: 10.244.0.0/16
+  serviceSubnet: 10.96.0.0/12
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>kubeadm init --config</code> と <code>--certificate-key</code> は同時に使えない。証明書キーは設定ファイル側（<code>InitConfiguration</code> の <code>certificateKey</code>）に書くか、コマンドラインフラグだけで通す。</p>
+</blockquote>
+<h3>4.2 ワーカーの参加（join）</h3>
+<pre><code class="language-bash"># コントロールプレーンで、参加用コマンドを出す（トークンの既定の有効期間は24時間）
+kubeadm token create --print-join-command
+kubeadm token list
+
+# ワーカーで実行（root）
+sudo kubeadm join k8s-api.example.com:6443 --token &lt;token&gt; \
+  --discovery-token-ca-cert-hash sha256:&lt;hash&gt;
+</code></pre>
+<ul>
+<li><code>--discovery-token-ca-cert-hash</code> は<strong>クラスターの CA の公開鍵のハッシュ</strong>。参加するノードが、なりすましのコントロールプレーンに繋がっていないことを確かめる。</li>
+<li>トークンは <code>--ttl 0</code> で無期限にもできるが、避ける。期限切れなら <code>kubeadm token create --print-join-command</code> で作り直す。</li>
+<li>参加が終われば <code>kubectl get nodes -o wide</code> で Ready を確認。ワーカーは役割ラベルが無く ROLES 列が <code>&lt;none&gt;</code> と出るのが普通。</li>
+<li>ノード名・CRI のソケットは <code>kubeadm join --node-name</code> / <code>--cri-socket</code>、または設定ファイル <code>JoinConfiguration</code> の <code>nodeRegistration</code> で指定する。</li>
+</ul>
+<h3>4.3 確認コマンド</h3>
+<pre><code class="language-bash">kubectl get nodes -o wide
+kubectl get pods -n kube-system -o wide
+kubectl get --raw='/readyz?verbose'           # API サーバーの各チェック（/livez・/healthz もある）
+sudo crictl ps                                # kubectl が使えないときの代替（ノード上）
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>kubectl get componentstatuses</code>（<code>cs</code>）は古い確認方法。API サーバーの状態は <code>/livez</code>・<code>/readyz</code> で見る（<code>cs</code> が非推奨になった時期はドキュメントで確認できていない〔補足〕）。</p>
+</blockquote>
+<hr />
+<h2>5. 設定の場所と編集のしかた</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>変えたいもの</th>
+<th>どこを直すか</th>
+<th>反映</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コントロールプレーンのコンポーネントの引数</td>
+<td><code>/etc/kubernetes/manifests/&lt;コンポーネント&gt;.yaml</code>（静的 Pod）</td>
+<td>保存すると kubelet が自動で再作成</td>
+</tr>
+<tr>
+<td>kubelet の設定</td>
+<td><code>/var/lib/kubelet/config.yaml</code>（<code>KubeletConfiguration</code>）</td>
+<td><code>sudo systemctl restart kubelet</code></td>
+</tr>
+<tr>
+<td>kubelet の追加フラグ</td>
+<td><code>/var/lib/kubelet/kubeadm-flags.env</code></td>
+<td>同上</td>
+</tr>
+<tr>
+<td>クラスター全体の kubeadm 設定の保存先</td>
+<td><code>kube-system</code> の ConfigMap <code>kubeadm-config</code>（ClusterConfiguration）と <code>kubelet-config</code></td>
+<td>アップグレードやノード追加の元になる</td>
+</tr>
+<tr>
+<td>kube-proxy の設定</td>
+<td><code>kube-system</code> の ConfigMap <code>kube-proxy</code></td>
+<td><code>kubectl -n kube-system rollout restart ds kube-proxy</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>静的 Pod は <code>kubectl delete pod</code> しても kubelet がすぐ作り直す（API 上の写し＝ミラー Pod を消すだけ）。<strong>止めたいときはマニフェストを別の場所へ移す</strong>。</li>
+<li>マニフェストに構文ミスを入れるとコンポーネントが起動しない（トラブルシューティングの章）。<strong>編集前に <code>cp</code> で退避</strong>する癖をつける。</li>
+</ul>
+<hr />
+<h2>6. バージョンスキューとアップグレード方針</h2>
+<p><strong>バージョンスキューのポリシー</strong>（kube-apiserver が v1.37 のとき）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>部品</th>
+<th>許される範囲</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kubelet</td>
+<td>apiserver より<strong>新しくてはいけない</strong>。最大<strong>3マイナー古い</strong>まで（v1.25 未満のみ2）</td>
+</tr>
+<tr>
+<td>kube-proxy</td>
+<td>apiserver より新しくてはいけない。3マイナー古いまで。同じノードの kubelet との差も3マイナーまで</td>
+</tr>
+<tr>
+<td>kube-controller-manager / kube-scheduler / cloud-controller-manager</td>
+<td>apiserver より新しくてはいけない</td>
+</tr>
+<tr>
+<td>kubectl</td>
+<td>apiserver から**±1マイナー**（新旧どちらも）</td>
+</tr>
+</tbody>
+</table></div>
+<p>HA で kube-apiserver のバージョンが混在している間は、この許容範囲がさらに狭まる。</p>
+<p><strong>アップグレードの原則</strong>：</p>
+<ul>
+<li><strong>マイナーバージョンは飛ばせない</strong>（v1.35 → v1.37 は不可。v1.36 を経由）。パッチ（v1.37.x → v1.37.y）は何度飛んでもよい。</li>
+<li>順序は<strong>コントロールプレーン（最初の1台 → 残り）→ ワーカー</strong>。コントロールプレーンは1台ずつ。</li>
+<li>kubelet をマイナーで上げるときは、そのノードを<strong>先に drain</strong>。<strong>in-place のマイナー kubelet アップグレードはサポート外</strong>（drain して上げる）。</li>
+<li>アップグレードで全コンテナーが再起動する（コンテナー仕様のハッシュが変わるため）。</li>
+<li>前提：コントロールプレーンと etcd が静的 Pod（または外部 etcd）。スワップは無効。</li>
+</ul>
+<hr />
+<h2>7. kubeadm によるアップグレードの手順</h2>
+<h3>7.1 最初のコントロールプレーンノード</h3>
+<pre><code class="language-bash"># ① マイナーを上げるときだけ、リポジトリを切り替える
+#    /etc/apt/sources.list.d/kubernetes.list の v1.36 を v1.37 に書き換えて apt-get update
+# ② 入れられる版を調べる
+sudo apt update &amp;&amp; sudo apt-cache madison kubeadm
+# ③ kubeadm だけ先に上げる
+sudo apt-mark unhold kubeadm &amp;&amp; \
+sudo apt-get update &amp;&amp; sudo apt-get install -y kubeadm='1.37.x-*' &amp;&amp; \
+sudo apt-mark hold kubeadm
+kubeadm version
+# ④ 計画を見る（上げられる版・設定の状態。何も変更しない）
+sudo kubeadm upgrade plan
+# ⑤ 適用（etcd と静的 Pod が置き換わる。証明書も既定で更新される）
+sudo kubeadm upgrade apply v1.37.x
+# ⑥ ノードを drain（DaemonSet は無視）
+kubectl drain &lt;node&gt; --ignore-daemonsets
+# ⑦ kubelet と kubectl を上げて再起動
+sudo apt-mark unhold kubelet kubectl &amp;&amp; \
+sudo apt-get update &amp;&amp; sudo apt-get install -y kubelet='1.37.x-*' kubectl='1.37.x-*' &amp;&amp; \
+sudo apt-mark hold kubelet kubectl
+sudo systemctl daemon-reload
+sudo systemctl restart kubelet
+# ⑧ 戻す
+kubectl uncordon &lt;node&gt;
+</code></pre>
+<ul>
+<li><code>x</code> は実際のパッチ番号に置き換える。RHEL 系の版の調べ方は <code>dnf list --showduplicates kubeadm --disableexcludes=kubernetes</code>。</li>
+<li><code>kubeadm upgrade apply</code> は、そのノードで管理する証明書も更新する（<code>--certificate-renewal=false</code> で止められる）。etcd も既定で更新する（<code>--etcd-upgrade</code> の既定は true）。</li>
+<li>CNI プラグインが独自のアップグレード手順を持つ場合は手動で上げる（DaemonSet 型なら追加のコントロールプレーンでは不要）。</li>
+<li>失敗して戻らなかったら <code>kubeadm upgrade</code> をもう一度流せる（冪等）。状態が悪いときは <code>sudo kubeadm upgrade apply --force</code>。上書き前の退避が <code>/etc/kubernetes/tmp/</code> の <code>kubeadm-backup-etcd-*</code> と <code>kubeadm-backup-manifests-*</code> にある。</li>
+<li>終わったら <code>systemctl status kubelet</code> か <code>journalctl -xeu kubelet</code> で kubelet が再起動したことを確かめる。</li>
+</ul>
+<h3>7.2 残りのコントロールプレーンノード</h3>
+<p>最初の1台と同じだが、<strong><code>kubeadm upgrade plan</code> と CNI の更新は不要</strong>で、<code>apply</code> の代わりに次を使う。</p>
+<pre><code class="language-bash">sudo kubeadm upgrade node
+</code></pre>
+<p>v1.28 以降、kubeadm はコントロールプレーンの全インスタンスが上がってから CoreDNS と kube-proxy を更新する。だから<strong>コントロールプレーンは1台ずつ順に</strong>上げる。</p>
+<h3>7.3 ワーカーノード</h3>
+<pre><code class="language-bash"># ワーカーに ssh して
+sudo apt-mark unhold kubeadm kubectl &amp;&amp; \
+sudo apt-get update &amp;&amp; sudo apt-get install -y kubeadm='1.37.x-*' kubectl='1.37.x-*' &amp;&amp; \
+sudo apt-mark hold kubeadm kubectl
+sudo kubeadm upgrade node                     # ワーカーでは kubelet の設定を更新する
+# コントロールプレーン側（kubectl が使える所）で
+kubectl drain &lt;node&gt; --ignore-daemonsets
+# ワーカーで
+sudo apt-mark unhold kubelet &amp;&amp; \
+sudo apt-get update &amp;&amp; sudo apt-get install -y kubelet='1.37.x-*' &amp;&amp; \
+sudo apt-mark hold kubelet
+sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart kubelet
+# コントロールプレーン側で
+kubectl uncordon &lt;node&gt;
+kubectl get nodes                             # VERSION 列が上がり Ready であること
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：ワーカーでは <code>kubeadm upgrade apply</code> ではなく <strong><code>kubeadm upgrade node</code></strong>。<code>apply</code> は最初のコントロールプレーンだけ。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>kubectl drain</code> は DaemonSet の Pod を退避できず、<code>--ignore-daemonsets</code> が無いとエラーで止まる。emptyDir を使う Pod があると <code>--delete-emptydir-data</code> も要る。ReplicaSet などに管理されない素の Pod は <code>--force</code> が要る（消えて戻らない）。</p>
+</blockquote>
+<hr />
+<h2>8. ノードの保守と取り外し</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>コマンド</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新しい Pod を置かせない</td>
+<td><code>kubectl cordon &lt;node&gt;</code></td>
+<td><code>SchedulingDisabled</code>（既存 Pod はそのまま）</td>
+</tr>
+<tr>
+<td>置かせない＋既存を退避</td>
+<td><code>kubectl drain &lt;node&gt; --ignore-daemonsets [--delete-emptydir-data]</code></td>
+<td>cordon してから Pod を追い出す（PodDisruptionBudget を尊重する）</td>
+</tr>
+<tr>
+<td>戻す</td>
+<td><code>kubectl uncordon &lt;node&gt;</code></td>
+<td>再び配置対象</td>
+</tr>
+<tr>
+<td>クラスターから外す</td>
+<td><code>kubectl drain</code> → <code>kubectl delete node &lt;node&gt;</code> → 外したノード上で <code>sudo kubeadm reset</code></td>
+<td><code>kubeadm reset</code> は <code>kubeadm init/join</code> が行った変更を戻す。CNI の設定（<code>/etc/cni/net.d</code>）は手動で消す</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>drain は Eviction API を使うので、<strong>PodDisruptionBudget</strong> で最小稼働数を守っている Pod は、守れないあいだ退避が待たされる（<code>kubectl get pdb</code>）。</li>
+<li>drain が止まったように見えたら、PDB・<code>emptyDir</code>・素の Pod・DaemonSet を疑う。</li>
+</ul>
+<hr />
+<h2>9. 証明書</h2>
+<p>kubeadm が作る<strong>リーフ（葉）証明書の有効期間は1年</strong>、CA は10年（kubeadm v1.37 の既定は <code>certificateValidityPeriod: 8760h</code>・<code>caCertificateValidityPeriod: 87600h</code>）。<code>kubeadm upgrade</code> が毎回更新するので、1年以内にアップグレードしていれば切れない。</p>
+<pre><code class="language-bash">sudo kubeadm certs check-expiration         # 各証明書の期限・残り日数・CA の期限を表で表示
+sudo kubeadm certs renew all                # すべて更新（個別なら apiserver, etcd-server など）
+# 更新後、コントロールプレーンの静的 Pod を再起動して新しい証明書を読ませる
+</code></pre>
+<ul>
+<li>更新対象は API サーバー・API サーバーの kubelet クライアント・etcd 各種・front-proxy・<code>admin.conf</code> <code>controller-manager.conf</code> <code>scheduler.conf</code> <code>super-admin.conf</code> に埋め込まれた証明書。<strong>kubelet の証明書は kubelet が自動更新</strong>する（ローテーション）〔補足〕。</li>
+<li><strong><code>kubeadm certs renew</code> は CA 自体は更新しない</strong>。CA は期限が長い。</li>
+<li>更新した <code>admin.conf</code> を使う側は <code>~/.kube/config</code> を作り直す。</li>
+<li>証明書の内容は <code>openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -text</code>（SAN・期限・発行者）で読める。</li>
+</ul>
+<hr />
+<h2>10. etcd のバックアップと復元</h2>
+<p>etcd にはクラスターの全オブジェクトが入っているので、<strong>バックアップは etcd のスナップショット</strong>。kubeadm では etcd も静的 Pod。実技では<strong>ホスト上で <code>etcdctl</code> を直接叩く</strong>のが基本。</p>
+<h3>10.1 必要な情報の見つけ方</h3>
+<p>etcd の静的 Pod のマニフェストに、エンドポイントと証明書のパスが載っている。</p>
+<pre><code class="language-bash">sudo grep -E &quot;listen-client-urls|--cert-file|--key-file|--trusted-ca-file|--data-dir&quot; /etc/kubernetes/manifests/etcd.yaml
+# kubeadm の既定: https://127.0.0.1:2379、/etc/kubernetes/pki/etcd/{ca.crt,server.crt,server.key}、/var/lib/etcd
+</code></pre>
+<h3>10.2 スナップショットの作成と確認</h3>
+<pre><code class="language-bash">sudo ETCDCTL_API=3 etcdctl \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key \
+  snapshot save /opt/backup/etcd-snapshot.db
+
+sudo etcdutl --write-out=table snapshot status /opt/backup/etcd-snapshot.db
+</code></pre>
+<ul>
+<li><strong>認証に必要なのは <code>--cacert</code> <code>--cert</code> <code>--key</code></strong>（と <code>--endpoints</code>）。足りないと接続拒否や権限エラー。</li>
+<li><code>snapshot status</code> は <code>etcdutl</code> を使う（<code>etcdctl snapshot status</code> は非推奨）。表にはハッシュ・リビジョン・キー数・サイズが出る。</li>
+</ul>
+<h3>10.3 復元</h3>
+<pre><code class="language-bash"># ① 復元先は新しいディレクトリにする（etcdutl が作る）
+sudo etcdutl --data-dir /var/lib/etcd-restore snapshot restore /opt/backup/etcd-snapshot.db
+# ② etcd の静的 Pod が新しいディレクトリを見るようにする
+sudo vi /etc/kubernetes/manifests/etcd.yaml
+#   volumes: の name: etcd-data の hostPath.path を /var/lib/etcd-restore に変える
+# ③ kubelet が etcd Pod を作り直すのを待つ（数十秒）。必要なら
+sudo systemctl restart kubelet
+# ④ 確認
+kubectl get nodes
+kubectl get pods -A
+</code></pre>
+<ul>
+<li>復元は <strong><code>etcdutl snapshot restore</code></strong>。<strong><code>etcdctl snapshot restore</code> と <code>etcdctl snapshot status</code> は非推奨とされ、etcd v3.7.4 の <code>etcdctl</code> では <code>snapshot</code> の下に <code>save</code> しか無い</strong>（<code>etcdctl snapshot --help</code> で確認）。kubeadm v1.37 の既定の etcd イメージは <code>3.7.0-0</code>（<code>kubeadm config images list</code> の出力）。古い資料の <code>etcdctl snapshot restore</code> は手元の版で通らないことがある。</li>
+<li>公式の手順は「すべての API サーバーを止める → すべての etcd を復元 → API サーバーを再開」。復元のあいだ重要コンポーネントはリーダーロックを失って再起動する。</li>
+<li>復元先を元と<strong>同じ</strong>ディレクトリにするなら、元のディレクトリを消し、etcd を止めてから復元する。違う場所にするなら上のように hostPath を変える。kubeadm が管理するクラスターでは、<code>kubeadm-config</code> の <code>etcd.local.dataDir</code> も新しい場所に直す（直さないと次の <code>kubeadm upgrade</code> が元のディレクトリの etcd マニフェストを書く）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：バックアップは <code>etcdctl</code>（ネットワーク経由で etcd に話すので証明書が要る）、復元と検査は <code>etcdutl</code>（ファイルを直接扱う）。</p>
+</blockquote>
+<hr />
+<h2>11. 高可用（HA）なコントロールプレーン</h2>
+<h3>11.1 2つのトポロジー</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>スタック型 etcd（kubeadm の既定）</th>
+<th>外部 etcd</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>etcd の置き場所</td>
+<td>各コントロールプレーンノードに同居</td>
+<td>コントロールプレーンとは別のホスト</td>
+</tr>
+<tr>
+<td>最低台数</td>
+<td>コントロールプレーン <strong>3</strong></td>
+<td>コントロールプレーン 3 ＋ etcd 3（<strong>合計6</strong>）</td>
+</tr>
+<tr>
+<td>長所</td>
+<td>構成が簡単・管理しやすい</td>
+<td>etcd と API サーバーの障害が連動しない</td>
+</tr>
+<tr>
+<td>短所</td>
+<td>1台落ちると apiserver と etcd の両方を失う（連動障害）</td>
+<td>ホストが2倍必要</td>
+</tr>
+</tbody>
+</table></div>
+<p>どちらも、<strong>API サーバーの前にロードバランサー</strong>を置き、ワーカーと kubectl はその仮想アドレス（<code>--control-plane-endpoint</code>）に接続する。kube-scheduler と kube-controller-manager は<strong>リーダー選出</strong>で1つだけが動く〔補足〕（残りはスタンバイ）。API サーバーは全台が同時に処理する。</p>
+<h3>11.2 etcd のクォーラム（過半数）</h3>
+<p>n メンバーで必要な過半数は <code>⌊n/2⌋+1</code>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">メンバー数</th>
+<th style="text-align:right">過半数</th>
+<th style="text-align:right">許容できる障害</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">1</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">3</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>奇数にする</strong>のが定石（偶数にしても許容数は増えない）。過半数を失うと etcd は書き込みを受け付けられない。メンバーを入れ替えるときは<strong>先に壊れたメンバーを外し（<code>etcdctl member remove</code>）、後で新しいメンバーを追加</strong>（<code>member add</code>）。</p>
+<h3>11.3 kubeadm で作る手順（スタック型）</h3>
+<pre><code class="language-bash"># 最初のコントロールプレーン
+sudo kubeadm init --control-plane-endpoint &quot;LB_DNS:6443&quot; --upload-certs --pod-network-cidr=10.244.0.0/16
+# 出力に「control-plane 用」と「worker 用」の join コマンドが出る
+
+# 追加のコントロールプレーン（--control-plane と --certificate-key が付く）
+sudo kubeadm join LB_DNS:6443 --token &lt;token&gt; \
+  --discovery-token-ca-cert-hash sha256:&lt;hash&gt; \
+  --control-plane --certificate-key &lt;key&gt;
+</code></pre>
+<ul>
+<li><code>--upload-certs</code> は、コントロールプレーンで共有する証明書を <strong><code>kubeadm-certs</code> Secret に暗号化して一時アップロード</strong>する。<strong>2時間で消える</strong>。期限が切れたら <code>sudo kubeadm init phase upload-certs --upload-certs</code> で作り直し、新しい <code>--certificate-key</code> を使う（<code>kubeadm certs certificate-key</code> で鍵だけ生成もできる）。</li>
+<li><code>--upload-certs</code> を使わないなら、<code>/etc/kubernetes/pki</code> の証明書とキーを手でコピーする。</li>
+<li>単一のコントロールプレーンで作ったクラスターを後から HA にするのは難しい（<code>--control-plane-endpoint</code> を最初に指定しておく理由）。</li>
+<li>外部 etcd を使うときは、<code>ClusterConfiguration</code> の <code>etcd.external</code>（<code>endpoints</code>・<code>caFile</code>・<code>certFile</code>・<code>keyFile</code>）に書く。</li>
+</ul>
+<p>確認と運用：</p>
+<pre><code class="language-bash">kubectl get nodes
+kubectl -n kube-system get pods -l component=etcd -o wide
+sudo ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key \
+  member list -w table
+</code></pre>
+<p><code>endpoint health --cluster</code> を付けると全メンバーの健康を一度に見られる（フラグは <code>etcdctl endpoint health --help</code> で確認）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「コントロールプレーンを3台にすれば、2台まで落ちても動く」は誤り。3台が許容できるのは<strong>1台</strong>（過半数が2）。</p>
+</blockquote>
+<hr />
+<h2>12. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kubeadm upgrade apply</code> と <code>upgrade node</code></td>
+<td><code>apply</code> は最初のコントロールプレーンだけ。それ以外（残りのコントロールプレーン・ワーカー）は <code>node</code></td>
+</tr>
+<tr>
+<td>cordon と drain</td>
+<td>cordon は「置かない」だけ。drain は cordon に加えて既存 Pod を退避</td>
+</tr>
+<tr>
+<td><code>etcdctl snapshot save</code> と <code>etcdutl snapshot restore</code></td>
+<td>保存はネットワーク越しに etcd へ（証明書が要る）。復元はファイルに対して</td>
+</tr>
+<tr>
+<td>スタック型と外部 etcd</td>
+<td>スタックは同居（最少3台）、外部は別ホスト（最少3＋3台）</td>
+</tr>
+<tr>
+<td>静的 Pod と DaemonSet</td>
+<td>静的 Pod は kubelet が直接起動（API サーバー無しで動く）。DaemonSet は API サーバー経由でスケジュールされる</td>
+</tr>
+<tr>
+<td><code>admin.conf</code> と <code>super-admin.conf</code></td>
+<td>前者は cluster-admin グループ（RBAC に従う）。後者は <code>system:masters</code>（RBAC を迂回する緊急用）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>13. 事実 → URL（v1.37 のドキュメントで確認）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>前提（RAM 2GB・CPU 2・一意なホスト名／MAC／product_uuid・ポート・スワップは既定で kubelet が失敗）</td>
+<td>https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/</td>
+</tr>
+<tr>
+<td>パッケージは <code>pkgs.k8s.io</code>（マイナーごとのリポジトリ）、<code>apt-mark hold</code>、旧リポジトリ <code>apt.kubernetes.io</code> は 2023-09-13 に凍結</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/change-package-repository/</td>
+</tr>
+<tr>
+<td>ポートと用途</td>
+<td>https://kubernetes.io/docs/reference/networking/ports-and-protocols/</td>
+</tr>
+<tr>
+<td><code>net.ipv4.ip_forward</code>、cgroup ドライバー（systemd 推奨・自動検出）、containerd の <code>SystemdCgroup = true</code>、ソケットのパス、dockershim の削除</td>
+<td>https://kubernetes.io/docs/setup/production-environment/container-runtimes/</td>
+</tr>
+<tr>
+<td>cgroup v1 は v1.35 で非推奨</td>
+<td>https://kubernetes.io/docs/concepts/architecture/cgroups/</td>
+</tr>
+<tr>
+<td>kubeadm init / join、<code>admin.conf</code> は <code>kubeadm:cluster-admins</code>・<code>super-admin.conf</code> は <code>system:masters</code>、control-plane taint の削除</td>
+<td>https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/</td>
+</tr>
+<tr>
+<td>kubelet の設定ファイル <code>/var/lib/kubelet/config.yaml</code>、<code>kubeadm-flags.env</code></td>
+<td>https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/kubelet-integration/</td>
+</tr>
+<tr>
+<td><code>kubeadm-config</code> / <code>kubelet-config</code> ConfigMap</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-reconfigure/</td>
+</tr>
+<tr>
+<td>バージョンスキュー（kubelet 3マイナー、kubectl ±1 など）</td>
+<td>https://kubernetes.io/releases/version-skew-policy/</td>
+</tr>
+<tr>
+<td>アップグレードの手順（マイナーは飛ばせない・<code>plan</code>・<code>apply</code>・<code>node</code>・drain・<code>FailCgroupV1</code>・アドオンは最後に更新・冪等・バックアップ先）</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/</td>
+</tr>
+<tr>
+<td>ワーカーのアップグレード（<code>kubeadm upgrade node</code>）</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/upgrading-linux-nodes/</td>
+</tr>
+<tr>
+<td>証明書の期限（1年）・<code>check-expiration</code>・<code>renew all</code></td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-certs/</td>
+</tr>
+<tr>
+<td>etcd のバックアップ・復元（<code>etcdutl</code>、<code>etcdctl</code> の復元は非推奨）</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/</td>
+</tr>
+<tr>
+<td>drain と PodDisruptionBudget</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/</td>
+</tr>
+<tr>
+<td><code>kubeadm reset</code> と CNI 設定の掃除</td>
+<td>https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-reset/</td>
+</tr>
+<tr>
+<td>HA のトポロジー（スタック型は最低3台、外部 etcd は 3＋3）</td>
+<td>https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/</td>
+</tr>
+<tr>
+<td>HA の手順（<code>--control-plane-endpoint</code>・<code>--upload-certs</code>・証明書は2時間）</td>
+<td>https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/</td>
+</tr>
+<tr>
+<td>etcd の過半数と許容障害の表</td>
+<td>https://etcd.io/docs/v3.6/faq/</td>
+</tr>
+<tr>
+<td>kubeadm v1beta4 の既定値・<code>kubeadm config validate</code>・<code>kubeadm config images list</code>（etcd 3.7.0-0）・<code>etcdctl snapshot</code> に <code>save</code> だけ</td>
+<td>手元で kubeadm v1.37.4・etcd v3.7.4 のバイナリ（公開の sha256 を確認）を実行して確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（<code>br_netfilter</code>・<code>overlay</code>、<code>ComponentStatus</code> の非推奨の時期、kubelet 証明書の自動ローテーション、スケジューラーとコントローラーマネージャーのリーダー選出）は、ここでは根拠が足りない。カードにはしない。</p>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-cluster-config.html">クラスターの構成（RBAC・Helm・Kustomize・拡張インターフェース・CRD とオペレーター）</a> →</div></div>
+</div></body></html>

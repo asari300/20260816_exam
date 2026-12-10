@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>認証・認可・アドミッション制御と ServiceAccount、CRD とオペレーターの利用 | Certified Kubernetes Application Developer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 認証・認可・アドミッション制御と ServiceAccount、CRD とオペレーターの利用</nav>
+<h1>認証・認可・アドミッション制御と ServiceAccount、CRD とオペレーターの利用</h1>
+<p>「アプリケーションの環境・構成・セキュリティ」（25%）の3項目。<strong>アプリ開発者の視点</strong>：API を使う側として、権限を与え、確かめ、拡張されたリソースを使う。対象は Kubernetes v1.37。クラスター管理側の詳細（証明書の発行・ロールの設計など）は CKA の範囲。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>認証・認可・アドミッション制御を理解する</td>
+<td>1〜3</td>
+</tr>
+<tr>
+<td>ServiceAccount を理解する</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Kubernetes を拡張するリソース（CRD・オペレーター）を見つけて使う</td>
+<td>5・6</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. API へのリクエストの3段階</h2>
+<p>API サーバーに届いたリクエストは、次の順に通る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>問い</th>
+<th>失敗したときの HTTP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>認証</strong>（Authentication）</td>
+<td>あなたは誰か</td>
+<td><strong>401 Unauthorized</strong></td>
+</tr>
+<tr>
+<td><strong>認可</strong>（Authorization）</td>
+<td>その操作を許されているか</td>
+<td><strong>403 Forbidden</strong></td>
+</tr>
+<tr>
+<td><strong>アドミッション制御</strong>（Admission control）</td>
+<td>内容を検査する・書き換える</td>
+<td>拒否は 403 などで理由付き（<code>admission webhook ... denied the request</code> など）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>アドミッション制御は、作成・更新・削除に効く</strong>。<strong>読み取り（get・list・watch）には効かない</strong>。</li>
+<li><code>kubectl</code> の <code>error: You must be logged in to the server (Unauthorized)</code> は<strong>認証</strong>の失敗（kubeconfig の資格情報）。<code>Error from server (Forbidden): pods is forbidden: User &quot;jane&quot; cannot list resource &quot;pods&quot; ...</code> は<strong>認可</strong>の失敗。メッセージに<strong>誰が・何を・どの名前空間で</strong>が書いてあるので、そのまま RBAC に必要な権限になる。</li>
+</ul>
+<hr />
+<h2>2. 認証：誰かを決める</h2>
+<ul>
+<li>Kubernetes は、クライアント証明書・ベアラートークン・認証プロキシなどのプラグインで認証する。結果は <strong>ユーザー名・UID・グループ・追加情報</strong>。値は認証側では意味を持たず、<strong>認可側が解釈する</strong>。</li>
+<li><strong>人間のユーザーは API オブジェクトではない</strong>（<code>kubectl get users</code> は無い）。クライアント証明書の CN（ユーザー名）と O（グループ）、OIDC のトークンなどで決まる。</li>
+<li><strong>ServiceAccount は API オブジェクト</strong>で、Pod 内のプロセスの ID。ユーザー名は <code>system:serviceaccount:&lt;名前空間&gt;:&lt;名前&gt;</code>。</li>
+<li>主な方式：</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>誰が使う</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>X.509 クライアント証明書</td>
+<td>人・コンポーネント（kubeconfig の <code>client-certificate</code>）</td>
+<td>CN がユーザー名、O がグループ</td>
+</tr>
+<tr>
+<td>ServiceAccount のトークン</td>
+<td>Pod 内のプロセス</td>
+<td>投影ボリュームで Pod に渡される。署名付きの JWT</td>
+</tr>
+<tr>
+<td>OIDC などのトークン</td>
+<td>外部の ID プロバイダーと連携した人</td>
+<td></td>
+</tr>
+<tr>
+<td>ブートストラップ・トークン</td>
+<td>ノードの参加</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>匿名リクエスト</strong>：他の方式で拒否されなかった認証情報なしのリクエストは、有効なら <code>system:anonymous</code>（グループ <code>system:unauthenticated</code>）として扱われる。RBAC では明示的な許可が無ければ何もできない。</li>
+<li>自分が誰として認証されているか：<code>kubectl auth whoami</code>。自分の kubeconfig の確認：<code>kubectl config view --minify</code>。</li>
+</ul>
+<hr />
+<h2>3. 認可とアドミッション制御</h2>
+<h3>認可（RBAC）を最小で作る</h3>
+<p><strong>認可モード</strong>には <code>Node</code>・<code>RBAC</code>・<code>ABAC</code>・<code>Webhook</code>・<code>AlwaysAllow</code>・<code>AlwaysDeny</code> がある。通常は <code>Node</code> と <code>RBAC</code> を使う。</p>
+<p>RBAC の考え方：<strong>Role（何をしてよいか）＋ RoleBinding（誰に与えるか）</strong>。権限は足し算だけで、拒否のルールは無い。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オブジェクト</th>
+<th>範囲</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Role</td>
+<td>名前空間</td>
+<td>その名前空間の権限の集まり</td>
+</tr>
+<tr>
+<td>ClusterRole</td>
+<td>クラスター全体</td>
+<td>名前空間を持たないリソース・全名前空間の権限・使い回すロール</td>
+</tr>
+<tr>
+<td>RoleBinding</td>
+<td>名前空間</td>
+<td>Role <strong>または ClusterRole</strong> を、<strong>その名前空間の中だけ</strong>で主体に与える</td>
+</tr>
+<tr>
+<td>ClusterRoleBinding</td>
+<td>クラスター全体</td>
+<td>ClusterRole をクラスター全体で与える</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">kubectl create role pod-reader -n dev --verb=get,list,watch --resource=pods            # Role
+kubectl create rolebinding read-pods -n dev --role=pod-reader --serviceaccount=dev:app-sa   # ServiceAccount に与える（名前空間:名前）
+kubectl create rolebinding read-pods-user -n dev --role=pod-reader --user=jane --group=devs
+kubectl create rolebinding view-dev -n dev --clusterrole=view --serviceaccount=dev:app-sa   # 既定の ClusterRole を名前空間内だけで
+kubectl auth can-i list pods -n dev --as=system:serviceaccount:dev:app-sa    # 与えた後に確かめる
+kubectl auth can-i delete pods -n dev --as=system:serviceaccount:dev:app-sa  # no（与えていない）
+kubectl auth can-i --list -n dev --as=system:serviceaccount:dev:app-sa       # できることの一覧
+</code></pre>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-reader
+  namespace: dev
+rules:
+- apiGroups: [&quot;&quot;]                    # コアグループは空文字
+  resources: [&quot;pods&quot;, &quot;pods/log&quot;]    # サブリソースは resource/sub
+  verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: read-pods
+  namespace: dev
+subjects:
+- kind: ServiceAccount
+  name: app-sa
+  namespace: dev                     # ServiceAccount は名前空間も書く
+roleRef:
+  kind: Role                         # Role か ClusterRole
+  name: pod-reader
+  apiGroup: rbac.authorization.k8s.io
+</code></pre>
+<ul>
+<li><strong>動詞（verbs）</strong>：<code>get</code>・<code>list</code>・<code>watch</code>・<code>create</code>・<code>update</code>・<code>patch</code>・<code>delete</code>・<code>deletecollection</code>。<code>apiGroups</code> は Deployment なら <code>apps</code>、Job なら <code>batch</code>、Ingress と NetworkPolicy は <code>networking.k8s.io</code>、Pod・Service・ConfigMap・Secret はコア（<code>&quot;&quot;</code>）。</li>
+<li><strong><code>roleRef</code> は作成後に変更できない</strong>（作り直す）。</li>
+<li><strong>既定のロール</strong>（ClusterRole）：<code>view</code>（読み取り。Secret と Role は読めない）・<code>edit</code>（読み書き。Role と RoleBinding は見ることも変更することもできない。Secret は読める）・<code>admin</code>（名前空間内の管理。Role も作れる）・<code>cluster-admin</code>（すべて）。</li>
+<li>RoleBinding が ClusterRole を参照すると、権限は<strong>その RoleBinding の名前空間に限られる</strong>。</li>
+<li>失敗の読み方：<code>Forbidden</code> のメッセージの <code>User &quot;...&quot;</code>（誰）・<code>cannot &lt;動詞&gt; resource &quot;&lt;リソース&gt;&quot;</code>・<code>in the namespace &quot;...&quot;</code>・<code>in API group &quot;...&quot;</code> から、必要な Role を作る。</li>
+<li>Pod の設定（<code>kubectl create</code>）の雛形を <code>--dry-run=client -o yaml</code> で作れる。</li>
+</ul>
+<h3>アドミッション制御</h3>
+<p>認可の後、<strong>オブジェクトが保存される前</strong>に、内容を<strong>変更</strong>（mutating）または<strong>検証</strong>（validating）する仕組み。<strong>変更用が先、検証用が後</strong>。どちらかが拒否すると、リクエスト全体が拒否される。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>役割</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>変更用（Mutating）</td>
+<td>内容を書き換える</td>
+<td><code>ServiceAccount</code>（既定の ServiceAccount を入れる）・<code>DefaultStorageClass</code>・<code>DefaultIngressClass</code>・<code>LimitRanger</code>（requests/limits の既定値を補う）・<code>DefaultTolerationSeconds</code></td>
+</tr>
+<tr>
+<td>検証用（Validating）</td>
+<td>条件に合わなければ拒否する</td>
+<td><code>ResourceQuota</code>・<code>PodSecurity</code>（Pod Security Admission）・<code>LimitRanger</code>（範囲の検査）・<code>NamespaceLifecycle</code></td>
+</tr>
+<tr>
+<td>拡張点</td>
+<td>管理者が独自のルールを足す</td>
+<td><strong>admission webhook</strong>（<code>ValidatingAdmissionWebhook</code>・<code>MutatingAdmissionWebhook</code>：外部の HTTP サービスを呼ぶ）、<strong>ValidatingAdmissionPolicy</strong>（CEL 式で宣言する検証）、MutatingAdmissionPolicy（CEL 式による変更）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>アドミッションのプラグインは <strong>kube-apiserver に組み込まれていて、クラスター管理者だけが設定できる</strong>（<code>--enable-admission-plugins</code>・<code>--disable-admission-plugins</code>）。開発者は設定しない。開発者が出会うのは、<strong>拒否のメッセージ</strong>と、<strong>値が補われていた</strong>（既定値が入った）という現象。</li>
+<li>v1.37 で既定で有効なもの：<code>CertificateApproval</code>・<code>CertificateSigning</code>・<code>CertificateSubjectRestriction</code>・<code>DefaultIngressClass</code>・<code>DefaultStorageClass</code>・<code>DefaultTolerationSeconds</code>・<code>LimitRanger</code>・<code>MutatingAdmissionPolicy</code>・<code>MutatingAdmissionWebhook</code>・<code>NamespaceLifecycle</code>・<code>PersistentVolumeClaimResize</code>・<code>PodSecurity</code>・<code>Priority</code>・<code>ResourceQuota</code>・<code>RuntimeClass</code>・<code>ServiceAccount</code>・<code>StorageObjectInUseProtection</code>・<code>TaintNodesByCondition</code>・<code>ValidatingAdmissionPolicy</code>・<code>ValidatingAdmissionWebhook</code>（公式の説明にある一覧）。</li>
+<li><strong>ResourceQuota・LimitRange・Pod Security Admission は、開発者が直接出会うアドミッション</strong>（7 章・10 章）。「Pod の作成が <code>forbidden</code> で拒否される」「書いていない requests が入っている」は、アドミッション制御の働き。</li>
+</ul>
+<pre><code class="language-bash">kubectl apply -f pod.yaml
+# Error from server (Forbidden): error when creating &quot;pod.yaml&quot;: pods &quot;x&quot; is forbidden: exceeded quota: ...        ← ResourceQuota
+# Error from server (Forbidden): ... violates PodSecurity &quot;restricted:latest&quot;: ...                                ← Pod Security Admission
+# Error from server (Forbidden): ... admission webhook &quot;x.example.com&quot; denied the request: ...                    ← 独自の webhook
+kubectl get pod web -n dev -o jsonpath='{.spec.containers[0].resources}{&quot;\n&quot;}'   # LimitRange が補った値が見える
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：401 は「誰か分からない」（認証の失敗）、403 は「誰かは分かったが許されない」（認可の失敗、またはアドミッションの拒否）。RBAC に<strong>拒否のルールは無い</strong>ので、許可を足すか足さないかだけ。</p>
+</blockquote>
+<hr />
+<h2>4. ServiceAccount</h2>
+<p><strong>ServiceAccount</strong>（SA）は、Pod 内のプロセスが API サーバーに対して名乗る ID。名前空間に属する。</p>
+<pre><code class="language-bash">kubectl create serviceaccount app-sa -n dev
+kubectl get serviceaccount -n dev
+kubectl create token app-sa -n dev                      # 期限付きのトークンを発行（TokenRequest API）
+kubectl create token app-sa -n dev --duration=1h
+kubectl set serviceaccount deployment/web app-sa -n dev  # Deployment の Pod に SA を付ける
+kubectl patch serviceaccount default -n dev -p '{&quot;automountServiceAccountToken&quot;: false}'
+</code></pre>
+<pre><code class="language-yaml">apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: app-sa
+  namespace: dev
+automountServiceAccountToken: false       # SA の既定：トークンを Pod に入れない（Pod 側で上書き可）
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: api-client
+  namespace: dev
+spec:
+  serviceAccountName: app-sa              # 省略すると、その名前空間の default
+  automountServiceAccountToken: true      # Pod 側の指定が SA の指定より優先
+  containers:
+  - name: c
+    image: busybox:1.37
+    command: [&quot;sleep&quot;, &quot;3600&quot;]
+</code></pre>
+<ul>
+<li><strong><code>serviceAccountName</code> を省略すると、その名前空間の <code>default</code> ServiceAccount</strong> が使われる。<code>default</code> は、<strong>API の探索用の権限以外は何も持たない</strong>（RBAC が有効なとき）。名前空間を作ると自動で作られ、消しても作り直される。</li>
+<li><strong>v1.22 以降、Pod には短期間で自動更新される投影トークン</strong>（TokenRequest で発行。<code>projected</code> ボリューム）が <code>/var/run/secrets/kubernetes.io/serviceaccount/</code> にマウントされる（<code>token</code>・<code>ca.crt</code>・<code>namespace</code>）。<strong>v1.24 以降、SA を作っても Secret のトークンは自動作成されない</strong>。</li>
+<li><strong>API を使わない Pod は <code>automountServiceAccountToken: false</code></strong> にして、トークンを入れない（漏れたときの被害を減らす）。SA と Pod の両方に書けて、<strong>Pod の指定が優先</strong>。</li>
+<li><strong>Pod の <code>serviceAccountName</code> は、作成後に変更できない</strong>（Deployment ならテンプレートを変えて更新する）。</li>
+<li>権限の付け方：<strong>アプリ専用の SA を作る → 必要最小限の Role を作る → RoleBinding で SA に結ぶ</strong>（3節）。<code>default</code> に権限を付けない。</li>
+<li><code>imagePullSecrets</code> を SA に付けると、その SA を使う全 Pod に効く（1 章 9 節）。</li>
+</ul>
+<h3>Pod の中から API を呼ぶ</h3>
+<pre><code class="language-bash"># Pod の中で（curl が使える場合）
+SA=/var/run/secrets/kubernetes.io/serviceaccount
+TOKEN=$(cat $SA/token)
+NS=$(cat $SA/namespace)
+curl --cacert $SA/ca.crt -H &quot;Authorization: Bearer $TOKEN&quot; https://kubernetes.default.svc/api/v1/namespaces/$NS/pods
+</code></pre>
+<ul>
+<li>API サーバーには、Pod から <code>kubernetes.default.svc</code> という名前でつながる。403 になるなら、SA に権限が無い（RBAC を足す）。401 ならトークンの問題（<code>automountServiceAccountToken: false</code> で入っていない、など）。</li>
+</ul>
+<hr />
+<h2>5. CRD：Kubernetes を拡張するリソースを使う</h2>
+<p><strong>CRD（CustomResourceDefinition）<strong>は、API サーバーに</strong>新しいリソースの種類を追加</strong>する。CRD を入れると、その種類（<strong>カスタムリソース、CR</strong>）が <code>kubectl</code> で普通のリソースのように扱える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CRD</td>
+<td>新しい種類の<strong>定義</strong>（名前・スコープ・スキーマ）。クラスター全体のリソース</td>
+</tr>
+<tr>
+<td>CR（カスタムリソース）</td>
+<td>その種類の<strong>実体</strong>（YAML で書いて <code>kubectl apply</code>）</td>
+</tr>
+<tr>
+<td>コントローラー／オペレーター</td>
+<td>CR を見張って、望む状態に近づけるプログラム（無いと CR は「データ」でしかない）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>使う側の手順（開発者）</h3>
+<pre><code class="language-bash">kubectl get crd                                       # どんな種類が追加されているか
+kubectl get crd widgets.example.com -o yaml           # 定義（スキーマ・スコープ・バージョン・短縮名）
+kubectl api-resources | grep example.com              # 種類・短縮名・名前空間の要否・kind
+kubectl explain widget                                # フィールドの説明（CRD のスキーマから）
+kubectl explain widget.spec
+kubectl apply -f widget.yaml                          # CR を作る
+kubectl get widgets -n dev                            # 一覧（短縮名 wd でもよい）
+kubectl get widget w1 -n dev -o yaml
+kubectl describe widget w1 -n dev
+kubectl delete widget w1 -n dev
+</code></pre>
+<pre><code class="language-yaml">apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: widgets.example.com          # 名前は &lt;plural&gt;.&lt;group&gt;
+spec:
+  group: example.com
+  scope: Namespaced                  # Namespaced か Cluster
+  names:
+    plural: widgets
+    singular: widget
+    kind: Widget
+    shortNames:
+    - wd
+  versions:
+  - name: v1
+    served: true                     # この版を API で提供する
+    storage: true                    # etcd に保存する版（ちょうど1つが true）
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              size:
+                type: integer
+                minimum: 1
+              color:
+                type: string
+            required: [&quot;size&quot;]
+    additionalPrinterColumns:        # kubectl get の列
+    - name: Size
+      type: integer
+      jsonPath: .spec.size
+</code></pre>
+<pre><code class="language-yaml"># skip-check: カスタムリソース。スキーマは上の CRD が持つ（API サーバーに適用して初めて検証される）
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: w1
+  namespace: dev
+spec:
+  size: 3
+  color: blue
+</code></pre>
+<ul>
+<li>CR の <code>apiVersion</code> は <strong><code>&lt;group&gt;/&lt;version&gt;</code></strong>（CRD の <code>spec.group</code> と <code>versions[].name</code>）、<code>kind</code> は CRD の <code>names.kind</code>。<strong>CRD が先、CR が後</strong>（CRD が無いと <code>no matches for kind &quot;Widget&quot;</code>）。</li>
+<li>CR は<strong>スキーマで検証される</strong>。<code>size</code> が 0 や文字列だと <code>The Widget &quot;w1&quot; is invalid: spec.size: ...</code> で拒否される。<code>required</code> の項目が無くても拒否。</li>
+<li><strong>スキーマに無いフィールドは、保存時に切り捨てられる（刈り取り）</strong>。</li>
+<li><strong>CRD を削除すると、そのカスタムリソースもすべて消える</strong>。</li>
+<li><strong>スコープ</strong>：<code>Namespaced</code> なら <code>-n</code> が要る。<code>Cluster</code> なら名前空間なし。</li>
+<li>RBAC では、<code>apiGroups: [&quot;example.com&quot;]</code>・<code>resources: [&quot;widgets&quot;]</code> で CR の権限を書く（組み込みの <code>view</code>・<code>edit</code> に足すには集約ロールを使う〔管理者の仕事〕）。</li>
+</ul>
+<hr />
+<h2>6. オペレーター</h2>
+<p><strong>オペレーター</strong>は、<strong>CR を見張るコントローラー</strong>（＋ CRD）。人間の運用者の手順（デプロイ・バックアップ・アップグレード・フェイルオーバー）をコードにしたもの。Kubernetes の「望む状態に近づけ続ける」制御ループと同じ考え方。</p>
+<pre><code class="language-text">利用者が CR（例：Database）を作る → オペレーターの Pod（Deployment で動く）が検知
+→ StatefulSet・Service・Secret などを作る／維持する → CR の status に結果を書く
+</code></pre>
+<h3>入れて使う（開発者の手順）</h3>
+<ol>
+<li><strong>配布元の手順に従って入れる</strong>：Helm（<code>helm install ...</code>）か、マニフェスト（<code>kubectl apply -f ...</code>／<code>kubectl apply -k ...</code>）。<strong>CRD が先に入る</strong>。ready-made のオペレーターは OperatorHub.io などで探せる。</li>
+<li><strong>入ったことを確かめる</strong>：<code>kubectl get crd</code>・<code>kubectl get deploy -n &lt;オペレーターの名前空間&gt;</code>・<code>kubectl logs deploy/&lt;名前&gt; -n &lt;名前空間&gt;</code>。</li>
+<li><strong>CR を作る</strong>：<code>kubectl explain &lt;kind&gt;.spec</code> で項目を調べ、YAML を書いて <code>kubectl apply -f</code>。</li>
+<li><strong>結果を見る</strong>：<code>kubectl get &lt;kind&gt; -o yaml</code> の <code>status</code>、オペレーターが作った Pod・Service（<code>kubectl get all</code>）。</li>
+<li><strong>設定を変える</strong>：CR の <code>spec</code> を編集する（オペレーターが作った Pod を直接編集しても、戻される）。</li>
+</ol>
+<blockquote>
+<p><strong>引っかけ</strong>：CRD は「種類の定義」、CR は「実体」、オペレーターは「CR を実現する動くコード」。<strong>CRD だけ入れても何も動かない</strong>。CRD を消すと CR も消える。</p>
+</blockquote>
+<hr />
+<h2>7. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401 と 403</td>
+<td>認証の失敗（誰か分からない）／認可の失敗かアドミッションの拒否（許されない）</td>
+</tr>
+<tr>
+<td>認証・認可・アドミッション</td>
+<td>誰か／許されているか／内容の検査と書き換え（作成・更新・削除のみ）</td>
+</tr>
+<tr>
+<td>変更用と検証用のアドミッション</td>
+<td>値を書き換える（先）／条件で拒否する（後）</td>
+</tr>
+<tr>
+<td>Role と ClusterRole</td>
+<td>名前空間／クラスター全体（RoleBinding で名前空間内に限って使える）</td>
+</tr>
+<tr>
+<td>RoleBinding と ClusterRoleBinding</td>
+<td>名前空間内だけ／クラスター全体</td>
+</tr>
+<tr>
+<td>ユーザーと ServiceAccount</td>
+<td>API オブジェクトではない（証明書など）／名前空間のオブジェクト（Pod の ID）</td>
+</tr>
+<tr>
+<td><code>default</code> ServiceAccount と専用の SA</td>
+<td>権限なし（探索用のみ）／必要な権限だけを結ぶ</td>
+</tr>
+<tr>
+<td><code>automountServiceAccountToken</code>（SA と Pod）</td>
+<td>Pod の指定が優先。<code>false</code> でトークンを入れない</td>
+</tr>
+<tr>
+<td>CRD・CR・オペレーター</td>
+<td>種類の定義／実体／CR を実現するコントローラー</td>
+</tr>
+<tr>
+<td><code>kubectl auth can-i</code> と <code>--as</code></td>
+<td>自分／他者（ServiceAccount は <code>system:serviceaccount:名前空間:名前</code>）の権限の確認</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API アクセスの3段階（認証・認可・アドミッション）、アドミッションは読み取りに効かない・変更用が先で検証用が後</td>
+<td>https://kubernetes.io/docs/concepts/security/controlling-access/ ・ https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/</td>
+</tr>
+<tr>
+<td>認証（方式・ユーザーは API オブジェクトでない・匿名リクエスト・<code>kubectl auth whoami</code>）</td>
+<td>https://kubernetes.io/docs/reference/access-authn-authz/authentication/</td>
+</tr>
+<tr>
+<td>認可モード（<code>Node</code>・<code>RBAC</code>・<code>ABAC</code>・<code>Webhook</code>・<code>AlwaysAllow</code>・<code>AlwaysDeny</code>）</td>
+<td>https://kubernetes.io/docs/reference/access-authn-authz/authorization/</td>
+</tr>
+<tr>
+<td>RBAC（Role・ClusterRole・Binding・<code>roleRef</code> の不変・既定のロール・<code>kubectl create role／rolebinding</code>・<code>auth can-i</code>）</td>
+<td>https://kubernetes.io/docs/reference/access-authn-authz/rbac/</td>
+</tr>
+<tr>
+<td>アドミッション制御（4つの拡張点・既定で有効なプラグイン・<code>--enable-admission-plugins</code>・LimitRanger・ResourceQuota・PodSecurity）</td>
+<td>https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/ ・ https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/</td>
+</tr>
+<tr>
+<td>ServiceAccount（<code>default</code>・投影トークン・<code>automountServiceAccountToken</code>・<code>kubectl create token</code>）</td>
+<td>https://kubernetes.io/docs/concepts/security/service-accounts/ ・ https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/</td>
+</tr>
+<tr>
+<td>Pod から API を呼ぶ（<code>kubernetes.default.svc</code>・<code>token</code>・<code>ca.crt</code>・<code>namespace</code>）</td>
+<td>https://kubernetes.io/docs/tasks/run-application/access-api-from-pod/</td>
+</tr>
+<tr>
+<td>CRD（<code>served</code>・<code>storage</code>・構造化スキーマ・刈り取り・スコープ・<code>additionalPrinterColumns</code>）</td>
+<td>https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/ ・ https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/</td>
+</tr>
+<tr>
+<td>オペレーターパターン・OperatorHub.io</td>
+<td>https://kubernetes.io/docs/concepts/extend-kubernetes/operator/</td>
+</tr>
+<tr>
+<td><code>kubectl create role</code>／<code>rolebinding</code>／<code>serviceaccount</code>／<code>token</code>・<code>kubectl set serviceaccount</code></td>
+<td>手元の kubectl v1.37.4 の <code>--help</code> で確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付ける点は無い。一覧の既定のアドミッション・プラグインは公式ページの記述（v1.37）による。ほかの版では変わりうるので、設問に版を明記する。</p>
+
+<div class="pager"><div>← <a href="08-config.html">ConfigMap と Secret（作り方・環境変数とファイルでの使い方・更新の反映・Downward API）</a></div><div><a href="10-security-context.html">アプリケーションのセキュリティ（SecurityContext・Capabilities・seccomp・Pod Security Admission）</a> →</div></div>
+</div></body></html>

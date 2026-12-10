@@ -270,6 +270,34 @@ def test_merge_label():
     assert merge_label([(100.0, "問10"), (150.0, "ア")]) == [(100.0, "問10"), (150.0, "ア")]
 
 
+def test_apkg_models_follow_decks():
+    """model_ids が decks より多くても（decks に無い種類は notetype を引けない）.apkg は作れる。"""
+    import tempfile
+    from pathlib import Path
+    from types import SimpleNamespace as NS
+    from examkit.anki import build_apkg
+    anki = {"guid_namespace": "t", "model_ids": {"mcq": 11, "cloze": 12, "theory": 13},
+            "decks": {"mcq": {"label": "択一"}, "cloze": {"label": "穴埋め"}}}
+    exam = NS(anki=anki, notetype=lambda kind: "T" + anki["decks"][kind]["label"])
+    card = {"id": "S-1", "deck": "D::択一", "front": "q", "back": "a", "tags": []}
+    with tempfile.TemporaryDirectory() as d:
+        out = build_apkg(exam, {"mcq": [card]}, Path(d) / "x.apkg")
+        assert out.stat().st_size > 0
+
+
+def test_scope_own():
+    """`scope: own` は説明文だけを変える。書かなければ従来どおり（公式シラバス準拠）。"""
+    from pathlib import Path
+    from examkit.config import Exam
+    from examkit.steps.theory import about, weights_html
+    base = {"kind": "syllabus", "fields": [{"name": "f", "weight": 5}]}
+    std, own = Exam("t", dict(base), Path(".")), Exam("t", {**base, "scope": "own"}, Path("."))
+    assert not std.own_scope and own.own_scope
+    assert "シラバス" in about(std) and "シラバス" not in about(own)
+    assert "出題分野と比率" in weights_html(std) and "出題分野と比率" not in weights_html(own)
+    assert "シラバス" not in own.catalog_label and "シラバス" in std.catalog_label
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

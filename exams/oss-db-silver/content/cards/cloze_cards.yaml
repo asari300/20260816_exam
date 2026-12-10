@@ -1,0 +1,946 @@
+# 穴埋めカード（手書き）
+#
+# OSS-DB Exam Silver。過去問・例題は公表されていないので、問題はすべてオリジナル（公式の例題や他の問題集は写していない）。
+# 出典は content/theory とその確認済みの記述（PostgreSQL 公式ドキュメント・実機での実行結果）だけ。理論書で〔補足〕とされた箇所は使わない。
+# 範囲は PostgreSQL 12〜14 が基準なので、版で答えが変わる問いは本文で版を指定してある。
+# 空欄は本文中に `[[答え]]` と書く。1枚の空欄は1〜3か所。答えは一意に決まる短い語句・数値。
+# ID の記号  OSS=一般知識 RDB=RDBとSQLの一般知識 CLU=クラスタとツール CFG=設定と認証 BAK=バックアップ ROL=停止・ロール・権限
+#            MNT=VACUUM・統計 SQL=SQL文 OBJ=型・表・オブジェクト RTN=関数・手続き・レプリケーション FTX=組み込み関数・トランザクション
+cards:
+- id: Z-OSS-001
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - ORDBMS
+  - 特徴
+  text: PostgreSQL は、データ型・関数・演算子などを利用者が追加して拡張できるデータベース管理システムで、英字6文字の略称では [[ORDBMS]] と呼ばれる。
+  note: オブジェクト関係データベース管理システム。
+- id: Z-OSS-002
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - MVCC
+  text: 更新のたびに行の新しい版を作り、読み取りは古い版を見ることで、読み取りと書き込みが互いをブロックしにくくなる方式を、英字4文字の略称で [[MVCC]] という。
+- id: Z-OSS-003
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: B
+  topics:
+  - MVCC
+  - システム列
+  text: 行の物理的な位置（ページ番号と行番号）を表すシステム列は [[ctid]]、その行の版を作ったトランザクションの ID を表すシステム列は [[xmin]] である。
+  note: UPDATE すると新しい版ができ、ctid も xmin も変わる。
+- id: Z-OSS-004
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - バージョン
+  text: PostgreSQL 10 以降の番号の付け方では、18.7 のメジャーバージョンは [[18]]、マイナーバージョンは [[7]] である。
+- id: Z-OSS-005
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - サポート期間
+  text: PostgreSQL の各メジャーバージョンは、最初のリリースから [[5]] 年間、公式にサポートされる。
+- id: Z-OSS-006
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - バージョンアップ
+  - pg_upgrade
+  text: マイナーバージョンアップはバイナリを入れ替えて起動し直すだけでよいが、メジャーバージョンアップではデータディレクトリをそのまま使えず、ダンプとリストアか、付属のコマンド [[pg_upgrade]] が要る。
+- id: Z-OSS-007
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - 拡張機能
+  text: 拡張機能を現在のデータベースに追加する SQL は [[CREATE EXTENSION]] である。
+- id: Z-OSS-008
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: B
+  topics:
+  - 拡張機能
+  - psql
+  text: psql で、現在のデータベースにインストール済みの拡張機能を一覧するメタコマンドは [[\dx]] である。
+- id: Z-OSS-009
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: B
+  topics:
+  - インデックス
+  text: PostgreSQL 標準のインデックス方式は、B-tree・Hash・GiST・SP-GiST・GIN と、物理的な並びと値が相関する巨大な表に向いた極めて小さな [[BRIN]] の6種類である。
+- id: Z-OSS-010
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: B
+  topics:
+  - ライセンス
+  text: SQLite のソースコードとドキュメントは、著作権を放棄した [[パブリックドメイン|public domain]] として公開されている。
+- id: Z-OSS-013
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - ライセンス
+  - コピーレフト
+  text: 派生物を配布するときに、受け取る人にも同じ自由を引き継がせ、全体を同じ条件で提供させる GPL の性質を [[コピーレフト]] という。
+- id: Z-RDB-001
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: A
+  topics:
+  - 関係演算
+  text: リレーションから条件に合う行を取り出す関係演算を [[選択|セレクション]]、指定した列だけを取り出す関係演算を [[射影|プロジェクション]] という。
+  note: SQL では、選択は WHERE、射影は SELECT の列リストに当たる。
+- id: Z-RDB-002
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - 関係モデル
+  text: 関係モデルで、リレーションの1つの行に当たる用語は [[タプル|組]]、1つの列に当たる用語は [[属性|アトリビュート]] である。
+- id: Z-RDB-003
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - 関係モデル
+  text: リレーションの列（属性）の数を [[次数]] という。
+- id: Z-RDB-004
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: A
+  topics:
+  - キー
+  text: 候補キーのうち代表として選んだ1つで、一意で NULL を許さず、1つの表に1つだけ定められるキーを [[主キー]] という。
+- id: Z-RDB-005
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: A
+  topics:
+  - 整合性
+  text: NULL でない外部キーの値は、参照先の表に存在する値でなければならないという整合性を [[参照整合性]] という。
+  note: 外部キーの列が NULL を許すなら、NULL は入れられる。複数列の外部キーで一部だけ NULL のときの扱いは MATCH の指定による（既定の MATCH SIMPLE は検査しない）。
+- id: Z-RDB-006
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - SQL
+  - DML
+  text: SELECT・INSERT・UPDATE・DELETE のように、データの問い合わせと変更を行う SQL 文のグループを [[DML]] という。
+- id: Z-RDB-007
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: A
+  topics:
+  - 正規化
+  text: 第1正規形は、1つのセルに値が [[1]] つだけ入っていて、繰り返し項目やリストを持たない形である。
+- id: Z-RDB-008
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: A
+  topics:
+  - 正規化
+  - 第2正規形
+  text: 第2正規形は、第1正規形の表から、非キー列が候補キーの一部だけで決まる関数従属、すなわち [[部分関数従属]] を取り除いた形である。
+- id: Z-RDB-009
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - 正規化
+  - BCNF
+  text: 自明でない関数従属の決定項がすべて候補キー（超キー）になっている正規形を、ボイス・コッド正規形、英字4文字の略称で [[BCNF]] という。
+- id: Z-RDB-010
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - ER図
+  - 設計
+  text: ER 図の多対多の関連は、そのままでは表にできないので、中間テーブルを挟んで、2つの [[1対多|一対多]] の関連に分解して表にする。
+- id: Z-RDB-011
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - 設計
+  text: 概念設計（ER 図）の次に、表・キーの定義と正規化を行う設計の工程を [[論理設計]] という。
+- id: Z-CLU-001
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - initdb
+  text: データベースクラスタを初期化し、データディレクトリを作るコマンドは [[initdb]] である。
+- id: Z-CLU-002
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - initdb
+  - PGDATA
+  text: initdb や pg_ctl は、-D を省略すると、環境変数 [[PGDATA]] の値をデータディレクトリとして使う。
+- id: Z-CLU-003
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - initdb
+  - チェックサム
+  text: PostgreSQL 14 の initdb は、データページのチェックサムを既定では無効にする。有効にする短い形式のオプションは [[-k]] である。
+- id: Z-CLU-004
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - PGDATA
+  - PG_VERSION
+  text: データディレクトリの直下にある、メジャーバージョン番号だけが入ったテキストファイルは [[PG_VERSION]] である。
+- id: Z-CLU-005
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - PGDATA
+  - postmaster.pid
+  text: データディレクトリにあり、サーバーの起動中だけ存在して、1行目に postmaster のプロセス ID が入るロックファイルは [[postmaster.pid]] である。
+- id: Z-CLU-007
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - テンプレート
+  - template1
+  text: CREATE DATABASE が、コピー元を指定しないときに既定で使うテンプレートデータベースは [[template1]] である。
+- id: Z-CLU-008
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - テンプレート
+  - template0
+  text: 初期状態のまま変えてはならず、接続も受け付けない予備のテンプレートデータベースは [[template0]] である。
+- id: Z-CLU-009
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - pg_ctl
+  - reload
+  text: サーバーを止めずに設定ファイルだけを再読み込みする pg_ctl のサブコマンドは [[reload]] である。
+- id: Z-CLU-010
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - pg_ctl
+  - オプション
+  text: pg_ctl start で、サーバーログの出力先ファイルを指定するオプションは [[-l]]、postgres コマンドへ渡すオプションを指定するオプションは [[-o]] である。
+- id: Z-CLU-011
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - pg_ctl
+  - status
+  text: pg_ctl status は、サーバーが動いていないとき、終了コード [[3]] を返す。
+- id: Z-CLU-012
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - createuser
+  text: SQL を書かずにコマンドラインからロールを作るコマンドは [[createuser]] で、作るロールをスーパーユーザーにするオプションは [[-s]] である。
+- id: Z-CLU-013
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - createuser
+  - LOGIN
+  text: createuser が作るロールには、CREATE ROLE だけで作ったロールと違って、最初からログイン属性 [[LOGIN]] が付く。
+- id: Z-CLU-014
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - createdb
+  - オプション
+  text: createdb で、コピー元のテンプレートを指定するオプションは [[-T]]、所有者のロールを指定するオプションは [[-O]] である。
+- id: Z-CLU-015
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - dropdb
+  - バージョン
+  text: PostgreSQL 13 以降の dropdb で、他の接続を強制的に切断してからデータベースを削除するオプションは [[-f]]（--force）である。
+- id: Z-CLU-016
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - psql
+  - オプション
+  text: psql で、SQL を1つ実行して終了するオプションは [[-c]]、ファイルの SQL を実行して終了するオプションは [[-f]] である。
+- id: Z-CLU-017
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - psql
+  - psqlrc
+  text: psql が起動時に読む ~/.psqlrc を読み込ませないオプションは [[-X]] である。
+- id: Z-CLU-018
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - psql
+  - メタコマンド
+  text: psql でロールの一覧を表示するメタコマンドは [[\du|\dg]] である。
+- id: Z-CLU-019
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - pg_isready
+  text: pg_isready は、接続を受け付けているとき終了コード [[0]]、応答がないとき終了コード [[2]] を返す。
+- id: Z-CLU-020
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - pg_controldata
+  text: pg_control ファイルの内容（クラスタの状態や最新のチェックポイントの位置）を表示し、サーバーが止まっていても使えるコマンドは [[pg_controldata]] である。
+- id: Z-CLU-021
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - pg_config
+  text: インストールされた PostgreSQL のビルド情報（実行ファイルの場所を示す --bindir など）を表示するコマンドは [[pg_config]] である。
+- id: Z-CLU-022
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - pg_resetwal
+  text: pg_resetwal で、実際には何も変更せず、変更される予定の値だけを表示するオプションは [[-n]] である。
+- id: Z-CFG-001
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - pg_hba.conf
+  - reload
+  text: pg_hba.conf を書き換えたあとは、サーバーの再起動をしなくても、設定の再読み込みで反映される。SQL から再読み込みを行う関数は [[pg_reload_conf]]() である。
+- id: Z-CFG-002
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - ALTER
+  text: ALTER SYSTEM で書き込んだ設定は、データディレクトリの [[postgresql.auto.conf]] に保存され、postgresql.conf より後に読まれて優先される。
+- id: Z-CFG-003
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - pg_settings
+  text: pg_settings の列のうち、設定が反映される契機（再起動か再読み込みか）を表すのは [[context]]、現在の値がどこから来たかを表すのは [[source]] である。
+- id: Z-CFG-004
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - pg_settings
+  - context
+  text: pg_settings の context が、再起動が必要な設定は [[postmaster]]、再読み込みだけで反映される設定は [[sighup]] である。
+- id: Z-CFG-005
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - pg_settings
+  - pending_restart
+  text: 再起動が必要な設定を書き換えて再読み込みしただけでは反映されず、pg_settings の [[pending_restart]] 列が t になって再起動待ちを示す。
+- id: Z-CFG-006
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - SET
+  text: 現在のトランザクションの間だけ設定値を変え、COMMIT か ROLLBACK で元に戻す SQL は SET [[LOCAL]] である。
+- id: Z-CFG-007
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - listen_addresses
+  text: listen_addresses の本来の既定値は [[localhost]] で、他のホストから TCP/IP で接続させるには変更が必要である。
+- id: Z-CFG-008
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - password_encryption
+  - バージョン
+  text: PostgreSQL 14 以降の password_encryption の既定値は [[scram-sha-256]] である（13 までは md5）。
+- id: Z-CFG-009
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - log_min_duration_statement
+  text: 指定したミリ秒以上かかった文を、実行時間つきでサーバーログに出すパラメータは [[log_min_duration_statement]] で、無効を表す既定値は [[-1]] である。
+- id: Z-CFG-010
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - logging_collector
+  text: 標準エラー出力を集めてログファイルに書き出す子プロセスを使うかどうかを決めるパラメータは [[logging_collector]] で、変更にはサーバーの再起動が必要である。
+- id: Z-CFG-011
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - pg_hba.conf
+  - peer
+  text: クライアントの OS ユーザー名をカーネルから得て、同名のロールとして接続させる認証方式 [[peer]] は、Unix ドメインソケットで接続する型 [[local]] の行でしか使えない。
+- id: Z-CFG-012
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - pg_hba.conf
+  - reject
+  text: pg_hba.conf で、一致した接続を無条件に拒否する認証方式は [[reject]] である。
+- id: Z-CFG-013
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - pg_hba.conf
+  - replication
+  text: pg_hba.conf の database 欄で、物理レプリケーション接続を表すキーワードは [[replication]] で、データベース名ではない。
+- id: Z-CFG-014
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - pg_hba_file_rules
+  text: pg_hba.conf が解釈された結果と、行ごとのエラーを SQL で確認できるビューは [[pg_hba_file_rules]] である。
+- id: Z-CFG-015
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - pg_ident.conf
+  text: peer 認証で OS のユーザー名とロール名が違うときは、pg_ident.conf にマップを書き、pg_hba.conf の認証方式の後ろに [[map]]=マップ名 を付ける。
+- id: Z-CFG-016
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - postgresql.conf
+  - include
+  text: postgresql.conf から別のファイルを読み込む指令は [[include]]、ファイルが無くてもエラーにしない指令は [[include_if_exists]] である。
+- id: Z-CFG-017
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - shared_preload_libraries
+  text: pg_stat_statements のようにサーバーの起動時に読み込む共有ライブラリを指定し、変更に再起動が必要なパラメータは [[shared_preload_libraries]] である。
+- id: Z-CFG-018
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - ログ
+  - 重大度
+  text: client_min_messages の既定値は [[notice]]、log_min_messages の既定値は [[warning]] である。
+- id: Z-BAK-001
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - pg_dump
+  - 並列
+  text: pg_dump の出力形式のうち、並列ダンプ（-j）が使える唯一の形式は [[ディレクトリ|directory]] 形式で、-F に指定する文字は [[d]] である。
+- id: Z-BAK-002
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - pg_dump
+  - オプション
+  text: pg_dump で、データを含めず定義だけをダンプするオプションは [[-s]]（--schema-only）、定義を含めずデータだけをダンプするオプションは [[-a]]（--data-only）である。
+- id: Z-BAK-003
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - pg_dump
+  - CREATE
+  text: pg_dump の [[-C]]（--create）を付けると、出力に CREATE DATABASE 文が含まれる。その文が指定するコピー元のテンプレートは [[template0]] である。
+- id: Z-BAK-004
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - pg_dumpall
+  - ロール
+  text: pg_dumpall で、ロールと表領域の定義だけをダンプするオプションは [[-g]]（--globals-only）である。
+- id: Z-BAK-005
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - pg_restore
+  - 目次
+  text: pg_restore で、アーカイブの目次を表示するオプションは [[-l]]、目次ファイルに残した項目だけを復元するオプションは [[-L]] である。
+- id: Z-BAK-006
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - pg_restore
+  - 並列
+  text: pg_restore で、カスタム形式やディレクトリ形式のダンプを並列に復元するオプションは [[-j]] である。
+- id: Z-BAK-007
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - psql
+  - ON_ERROR_STOP
+  text: psql でダンプのスクリプトを流すとき、既定ではエラーが出ても最後まで続行する。最初のエラーで止めるには、変数 [[ON_ERROR_STOP]] に 1 を設定する。
+- id: Z-BAK-008
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - COPY
+  - 'NULL'
+  text: COPY の text 形式（既定）で、NULL を表す既定の文字列は [[\N]] である。
+- id: Z-BAK-009
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - COPY
+  - 権限
+  text: 一般のロールがサーバー上のファイルへ COPY TO するには、ロール [[pg_write_server_files]] のメンバーである必要がある（スーパーユーザーは不要）。
+- id: Z-BAK-010
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - archive_command
+  text: archive_command で、アーカイブする WAL ファイルのパスを表す置換記号は [[%p]]、ファイル名を表す置換記号は [[%f]] である。
+- id: Z-BAK-011
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - WAL
+  - pg_switch_wal
+  text: 現在の WAL セグメントを強制的に切り替えて、アーカイブさせる関数は [[pg_switch_wal]]() である。
+- id: Z-BAK-012
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - pg_stat_archiver
+  text: WAL アーカイブの成功回数・失敗回数を確認できる統計ビューは [[pg_stat_archiver]] である。
+- id: Z-BAK-013
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - pg_basebackup
+  - スタンバイ
+  text: pg_basebackup に -R を付けると、スタンバイ用の設定として、ファイル [[standby.signal]] と、postgresql.auto.conf の [[primary_conninfo]] が作られる。
+- id: Z-BAK-014
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - pg_basebackup
+  - オプション
+  text: pg_basebackup で、出力先ディレクトリを指定するオプションは [[-D]]、出力形式を tar にするには -F に [[t]] を指定する。
+- id: Z-BAK-015
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - PITR
+  - recovery.signal
+  text: ポイントインタイムリカバリを行うとき、データディレクトリにこのファイルを置いて起動すると、アーカイブリカバリが始まる。ファイル名は [[recovery.signal]] である。
+- id: Z-BAK-016
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - PITR
+  - restore_command
+  text: アーカイブされた WAL を取り出すコマンドを指定する、復旧用のパラメータは [[restore_command]] である。
+- id: Z-BAK-017
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - PITR
+  - recovery_target_action
+  text: 復旧目標に達したあとの動作を決める recovery_target_action の既定値は [[pause]] で、読み取り専用のまま停止する。
+- id: Z-BAK-018
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - PITR
+  - restore
+  text: 復旧目標にできる名前つきの位置を WAL に作る関数は [[pg_create_restore_point]]() で、その名前を復旧側で指定するパラメータは recovery_target_[[name]] である。
+- id: Z-BAK-021
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - backup_label
+  text: バックアップの開始位置などを記録し、サーバーがこれを見つけるとバックアップからの復旧と判断するファイルは [[backup_label]] である。
+- id: Z-BAK-022
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - PITR
+  - recovery_target
+  text: recovery_target に指定できる唯一の値で、バックアップが整合した時点で復旧を止めるのは [[immediate]] である。
+- id: Z-ROL-001
+  field: 起動・停止・ロール・権限
+  importance: A
+  topics:
+  - pg_ctl
+  - 停止モード
+  text: pg_ctl stop の既定の停止モードは [[fast]] で、実行中のトランザクションをロールバックしてセッションを切断し、チェックポイントを書いて停止する。
+- id: Z-ROL-002
+  field: 起動・停止・ロール・権限
+  importance: A
+  topics:
+  - pg_ctl
+  - 停止モード
+  text: 既存のセッションがすべて切断されるのを待ってから停止する pg_ctl のモードは [[smart]] で、クラッシュ回復が必要になる異常終了と同じ扱いのモードは [[immediate]] である。
+- id: Z-ROL-003
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - シグナル
+  text: postmaster に SIGHUP を送ると設定ファイルが再読み込みされ、fast 停止になるのは [[SIGINT]]、smart 停止になるのは [[SIGTERM]] である。
+- id: Z-ROL-004
+  field: 起動・停止・ロール・権限
+  importance: A
+  topics:
+  - pg_terminate_backend
+  text: 他のセッションの接続をまるごと切断する関数は [[pg_terminate_backend]]()、実行中の問い合わせだけを取り消してセッションを残す関数は [[pg_cancel_backend]]() である。
+- id: Z-ROL-005
+  field: 起動・停止・ロール・権限
+  importance: A
+  topics:
+  - CREATE
+  text: CREATE ROLE だけで作ったロールはログインできない。ログインできるロールを作るには、LOGIN を付けるか、同じ意味の [[CREATE USER]] を使う。
+- id: Z-ROL-006
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - GRANT
+  - スキーマ
+  text: スキーマ内の表を参照するロールには、表への SELECT のほかに、そのスキーマへの [[USAGE]] 権限が要る。
+- id: Z-ROL-007
+  field: 起動・停止・ロール・権限
+  importance: A
+  topics:
+  - search_path
+  text: search_path の既定値には、ログインしたロール名と同名のスキーマのほかに、名前が [[public]] のスキーマが入っていて、同名のスキーマがあればそれが先に探される。
+- id: Z-ROL-008
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - RLS
+  text: ALTER TABLE 表名 [[ENABLE ROW LEVEL SECURITY]] で行レベルセキュリティを有効にし、行の可視条件は CREATE [[POLICY]] の USING 句に書く。
+- id: Z-ROL-009
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - ALTER
+  text: 今後そのスキーマに作る表に対する権限を、あらかじめ決めておく文は ALTER [[DEFAULT PRIVILEGES]] である。
+- id: Z-ROL-010
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - GRANT
+  - PUBLIC
+  text: すべてのロールを表す疑似ロールは [[PUBLIC]] で、新しいデータベースには、これに CONNECT と TEMPORARY 権限が付いている。
+- id: Z-MNT-001
+  field: VACUUM・統計・システム情報
+  importance: A
+  topics:
+  - VACUUM
+  text: 表を新しいファイルに作り直し、不要な行を取り除いてファイルを縮めるが、その間は表に ACCESS EXCLUSIVE ロックをかけるコマンドは VACUUM [[FULL]] である。
+- id: Z-MNT-002
+  field: VACUUM・統計・システム情報
+  importance: A
+  topics:
+  - ANALYZE
+  text: プランナーが使う統計情報を更新するコマンドは [[ANALYZE]] で、結果は pg_stats ビューで確認できる。
+- id: Z-MNT-003
+  field: VACUUM・統計・システム情報
+  importance: A
+  topics:
+  - autovacuum
+  text: autovacuum の起動間隔を決めるパラメータは autovacuum_[[naptime]] で、既定値は [[60]] 秒である。
+- id: Z-MNT-004
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - autovacuum
+  - しきい値
+  text: autovacuum が VACUUM を始める目安は、不要行が autovacuum_vacuum_threshold（既定 50）に、表の行数の autovacuum_vacuum_[[scale_factor]]（既定 [[0.2]]）倍を足した値を超えたときである。
+- id: Z-MNT-005
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - pg_stat
+  - ビュー
+  text: 表ごとの seq_scan・idx_scan・n_dead_tup・last_autovacuum を確認できる統計ビューは [[pg_stat_user_tables]]、現在の接続ごとの state や query を確認できるビューは [[pg_stat_activity]] である。
+- id: Z-MNT-006
+  field: VACUUM・統計・システム情報
+  importance: A
+  topics:
+  - サイズ
+  - 関数
+  text: 表だけでなく、そのインデックスと TOAST も含めた合計サイズを返す関数は [[pg_total_relation_size]]()、データベース全体のサイズを返す関数は [[pg_database_size]]() である。
+- id: Z-MNT-007
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - REINDEX
+  text: インデックスを、書き込みを止めずに作り直す REINDEX のオプションは [[CONCURRENTLY]] で、PostgreSQL 12 で追加された。
+- id: Z-MNT-008
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - EXPLAIN
+  text: 問い合わせを実際に実行して、実測の行数や時間も表示する EXPLAIN のオプションは [[ANALYZE]] である。
+- id: Z-MNT-009
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - pg_class
+  - relkind
+  text: pg_class の relkind で、通常のテーブルは [[r]]、インデックスは [[i]] で表される。
+- id: Z-MNT-010
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - information_schema
+  text: SQL 標準で定められ、他の DBMS と互換性のある書き方でテーブルや列の情報を調べるためのスキーマは [[information_schema]] である。
+- id: Z-SQL-001
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - ORDER
+  text: 昇順（ASC）のとき、NULL を先頭に並べるには ORDER BY salary NULLS [[FIRST]] と書く。既定では NULL は最後になる。
+- id: Z-SQL-002
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - 'NULL'
+  - 比較
+  text: NULL かどうかを調べるには WHERE price [[IS NULL]] と書く。price = NULL と書くと、結果が NULL になるので、どの行も選ばれない。
+- id: Z-SQL-003
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - 集計
+  - GROUP
+  text: GROUP BY で作ったグループに条件を付けるには、WHERE ではなく [[HAVING]] 句を使う。
+- id: Z-SQL-004
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: B
+  topics:
+  - 集合演算
+  text: 2つの問い合わせの和集合を、重複を除かずにそのまま返す集合演算は UNION [[ALL]] である。
+- id: Z-SQL-005
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: B
+  topics:
+  - 'ON'
+  text: INSERT で主キーが重複したとき、エラーにせずその行を何もせずに飛ばす句は ON CONFLICT [[DO NOTHING]] である。
+- id: Z-SQL-006
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: B
+  topics:
+  - DISTINCT
+  text: 列の値ごとに、ORDER BY で先頭になる1行だけを返す PostgreSQL 独自の構文は SELECT [[DISTINCT ON]] (列) である。
+- id: Z-OBJ-001
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - numeric
+  - 金額
+  text: 金額のように、誤差が出てはいけない小数を正確に扱うデータ型は [[numeric]] で、real や double precision は近似値の浮動小数点である。
+- id: Z-OBJ-002
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - timestamptz
+  text: 内部は UTC で保持し、表示のときにセッションのタイムゾーンへ変換する日時の型は [[timestamptz]]（timestamp with time zone）である。
+- id: Z-OBJ-003
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - jsonb
+  text: JSON を分解したバイナリ形式で保存し、@> 演算子や GIN インデックスが使える型は [[jsonb]] である。
+- id: Z-OBJ-004
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - jsonb
+  - 演算子
+  text: jsonb で、フィールドの値を text として取り出す演算子は [[->>]]、json／jsonb のまま取り出す演算子は [[->]] である。
+- id: Z-OBJ-005
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - UNIQUE
+  - 'NULL'
+  text: PRIMARY KEY 制約は、UNIQUE 制約と同じく値の重複を許さず、それに加えて列に [[NOT NULL]] の制約も暗黙に付く。
+- id: Z-OBJ-006
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - 外部キー
+  text: 親の行を削除したとき、子の行も一緒に削除する外部キーの指定は ON DELETE [[CASCADE]]、子の外部キー列を NULL にする指定は ON DELETE [[SET NULL]] である。
+- id: Z-OBJ-007
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - ALTER
+  text: 既存の列の型を、自動では変換できない型に変えるとき、変換式を ALTER COLUMN x TYPE int [[USING]] x::int と指定する。
+- id: Z-OBJ-008
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - インデックス
+  text: 範囲検索や ORDER BY に使える、既定のインデックスの種類は [[B-tree]] である。
+- id: Z-OBJ-009
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - インデックス
+  - GIN
+  text: 配列や jsonb の「1つの値に複数の要素が入る」列の検索に向くインデックスの種類は [[GIN]] である。
+- id: Z-OBJ-010
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - インデックス
+  - 部分インデックス
+  text: 条件に合う行だけを対象にするインデックスは、CREATE INDEX の最後に [[WHERE]] 句を付けて作り、部分インデックスと呼ぶ。
+- id: Z-OBJ-011
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - マテリアライズドビュー
+  text: マテリアライズドビューを最新の状態にする文は [[REFRESH]] MATERIALIZED VIEW で、参照を止めずに行うには [[CONCURRENTLY]] を付け、一意インデックスが必要である。
+- id: Z-OBJ-012
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - シーケンス
+  text: シーケンスの次の番号を取り出す関数は [[nextval]]()、シーケンス名を引数に取り、そのシーケンスについてこのセッションで最後に nextval が返した番号を返す関数は [[currval]]() である。
+- id: Z-OBJ-013
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - 識別列
+  text: 識別列を GENERATED ALWAYS AS IDENTITY で作ると、値を明示して INSERT するにはエラーになる。そのときに指定する句は [[OVERRIDING SYSTEM VALUE]] である。
+- id: Z-OBJ-014
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - パーティション
+  text: 宣言的パーティションの方式は、値の範囲で分ける [[RANGE]]、値の一覧で分ける LIST、ハッシュ値で分ける HASH の3つである。
+- id: Z-OBJ-015
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - パーティション
+  text: どのパーティションにも当てはまらない行を受け取るパーティションは、CREATE TABLE ... PARTITION OF ... [[DEFAULT]] で作る。
+- id: Z-OBJ-016
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - TOAST
+  text: 1行が約 2kB を超えるような大きな値を、圧縮したり別のテーブルに切り出したりして格納する仕組みは [[TOAST]] である。
+- id: Z-OBJ-017
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - 表領域
+  text: データベースの外にある別のディレクトリにテーブルを置くための仕組みを [[表領域|テーブルスペース]]といい、CREATE TABLESPACE ... [[LOCATION]] '/パス' で作る。
+- id: Z-OBJ-018
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - ドメイン
+  text: ある型に CHECK 制約などを付けて、名前をつけた型を作る文は CREATE [[DOMAIN]] である。
+- id: Z-RTN-001
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - 関数
+  - 揮発性
+  text: 関数の揮発性の区分のうち、同じ引数なら常に同じ結果を返し、データベースを参照しないものを [[IMMUTABLE]]、何も指定しなかったときの既定を [[VOLATILE]] という。
+- id: Z-RTN-002
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - プロシージャ
+  text: CREATE PROCEDURE で作ったプロシージャを呼び出す文は [[CALL]] で、SELECT では呼び出せない。
+- id: Z-RTN-003
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - トリガー
+  text: 行を書き込む前に、その行の値を書き換えたい。このとき使うトリガーのタイミングは [[BEFORE]] で、関数は書き換えた新しい行を表す変数 [[NEW]] を最後に RETURN する。
+- id: Z-RTN-004
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - トリガー
+  - INSTEAD
+  text: 単純でないビューへの INSERT や UPDATE を、トリガー関数で別の処理に置き換える種類のトリガーは [[INSTEAD OF]] トリガーである。
+- id: Z-RTN-005
+  field: 関数・手続き・レプリケーション
+  importance: B
+  topics:
+  - トリガー
+  - 管理
+  text: トリガーを削除せずに無効にする文は ALTER TABLE ... [[DISABLE]] TRIGGER トリガー名 である。
+- id: Z-RTN-006
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - ストリーミングレプリケーション
+  text: スタンバイの起動時にデータ領域に置かれ、サーバーをスタンバイとして起動させるファイルは [[standby.signal]] である。
+- id: Z-RTN-007
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - ストリーミングレプリケーション
+  - 昇格
+  text: スタンバイをプライマリに昇格させる pg_ctl のサブコマンドは [[promote]]、SQL の関数は [[pg_promote]]() である。
+- id: Z-RTN-008
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - ストリーミングレプリケーション
+  - 監視
+  text: プライマリで、接続しているスタンバイの状態と同期の状態を確認できるビューは [[pg_stat_replication]]、スタンバイで復旧中かどうかを返す関数は [[pg_is_in_recovery]]() である。
+- id: Z-RTN-009
+  field: 関数・手続き・レプリケーション
+  importance: B
+  topics:
+  - 同期レプリケーション
+  text: 同期レプリケーションにするには、プライマリのパラメータ [[synchronous_standby_names]] に、同期させるスタンバイの名前を指定する。
+- id: Z-RTN-010
+  field: 関数・手続き・レプリケーション
+  importance: B
+  topics:
+  - レプリケーションスロット
+  text: スタンバイがまだ受け取っていない WAL をプライマリが捨てないようにする仕組みを [[レプリケーションスロット|スロット]] といい、不要になったものは [[pg_drop_replication_slot]]() で削除する。
+- id: Z-RTN-011
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - 論理レプリケーション
+  text: 論理レプリケーションで、送る側が表の変更を公開するために作るオブジェクトは [[PUBLICATION]]、受ける側が購読するために作るオブジェクトは [[SUBSCRIPTION]] である。
+- id: Z-RTN-012
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - 論理レプリケーション
+  - wal_level
+  text: 論理レプリケーションを使うには、送る側の wal_level を [[logical]] にする必要がある。
+- id: Z-FTX-001
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - 分離レベル
+  text: PostgreSQL の既定のトランザクション分離レベルは [[READ COMMITTED]] である。
+- id: Z-FTX-002
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - ロック
+  - NOWAIT
+  text: SELECT ... FOR UPDATE で、ロックが取れないときに待たずに即座にエラーにする指定は [[NOWAIT]]、ロックされている行を飛ばして続ける指定は [[SKIP LOCKED]] である。
+- id: Z-FTX-003
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - トランザクション
+  - SAVEPOINT
+  text: トランザクションの途中に名前付きの目印を付ける文は [[SAVEPOINT]] で、その目印までの処理だけを取り消すには ROLLBACK TO 目印の名前 と書く。
+- id: Z-FTX-004
+  field: 組み込み関数とトランザクション
+  importance: B
+  topics:
+  - 文字列関数
+  text: 文字列の中に別の文字列が現れる位置を、1 から数えて返し、なければ 0 を返す関数は [[strpos|position]]である。
+- id: Z-FTX-005
+  field: 組み込み関数とトランザクション
+  importance: B
+  topics:
+  - 日付
+  - 関数
+  text: タイムスタンプを月や日などの単位に切り捨てる関数は [[date_trunc]]、年や曜日などの部分を取り出す関数は [[date_part|extract]]である。
+- id: Z-FTX-006
+  field: 組み込み関数とトランザクション
+  importance: B
+  topics:
+  - 条件式
+  - 'NULL'
+  text: 引数のうち、最初の NULL でない値を返す関数は [[COALESCE]]、2つの引数が等しいと NULL を返す関数は [[NULLIF]] である。

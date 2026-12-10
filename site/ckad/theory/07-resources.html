@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>リソース要求と制限（requests・limits・QoS・LimitRange・ResourceQuota） | Certified Kubernetes Application Developer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ リソース要求と制限（requests・limits・QoS・LimitRange・ResourceQuota）</nav>
+<h1>リソース要求と制限（requests・limits・QoS・LimitRange・ResourceQuota）</h1>
+<p>「アプリケーションの環境・構成・セキュリティ」は公式カリキュラムで <strong>25%</strong>。8 項目あり、本章・8 章・9 章・10 章に分けて扱う。本章は次の 2 項目。対象は Kubernetes v1.37。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>章・節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>requests・limits・quota を理解する</td>
+<td>本章 1〜5</td>
+</tr>
+<tr>
+<td>リソース要求を定義する</td>
+<td>本章 2・3</td>
+</tr>
+<tr>
+<td>ConfigMap を理解する／Secret を作って使う</td>
+<td>08-config</td>
+</tr>
+<tr>
+<td>認証・認可・アドミッション制御を理解する／ServiceAccount を理解する／リソースを拡張する機能（CRD・オペレーター）を見つけて使う</td>
+<td>09-access-extend</td>
+</tr>
+<tr>
+<td>アプリケーションのセキュリティ（SecurityContext・Capabilities など）を理解する</td>
+<td>10-security-context</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. requests と limits</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+<th>効く場所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>requests</code></td>
+<td><strong>最低限確保したい量</strong>。スケジューラーが配置の計算に使う</td>
+<td>スケジューリング・CPU の取り分・QoS・<strong>HPA の使用率の分母</strong></td>
+</tr>
+<tr>
+<td><code>limits</code></td>
+<td><strong>上限</strong></td>
+<td>実行時。<strong>CPU は超えるとスロットリング（速度を抑える）、メモリは超えると OOM キル</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: res-demo
+spec:
+  containers:
+  - name: app
+    image: nginx:1.27
+    resources:
+      requests:
+        cpu: 250m              # 0.25 コア（1 = 1 コア = 1000m）
+        memory: 128Mi
+        ephemeral-storage: 1Gi
+      limits:
+        cpu: &quot;1&quot;
+        memory: 256Mi
+        ephemeral-storage: 2Gi
+</code></pre>
+<h3>単位</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>資源</th>
+<th>書き方</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU</td>
+<td><code>1</code>・<code>0.5</code>・<code>500m</code>（ミリコア）</td>
+<td>最小は <code>1m</code>（0.001）。それより細かくはできない</td>
+</tr>
+<tr>
+<td>メモリ</td>
+<td><code>128Mi</code>（2 のべき乗）・<code>128M</code>（10 のべき乗）・<code>1Gi</code></td>
+<td><strong>大文字・小文字に注意</strong>。<code>m</code> は「ミリ」なので、<strong><code>400m</code> のメモリは 0.4 バイト</strong>。<code>400Mi</code> のつもりで書いて間違える</td>
+</tr>
+<tr>
+<td>一時ストレージ</td>
+<td><code>1Gi</code></td>
+<td>コンテナーの書き込み層・ログ・<code>emptyDir</code> が対象</td>
+</tr>
+</tbody>
+</table></div>
+<h3>動き方</h3>
+<ul>
+<li><strong>CPU の limit を超えても止められず、速度が抑えられる（スロットリング）</strong>。<strong>メモリの limit を超えるとカーネルが強制終了</strong>し、<code>OOMKilled</code> になる（終了コード 137）。コンテナーは <code>restartPolicy</code> に従って再起動され、繰り返せば <code>CrashLoopBackOff</code>。</li>
+<li><strong>requests の合計がノードの空き（Allocatable）を超える Pod は、どのノードにも置けず <code>Pending</code></strong>（Events に <code>Insufficient cpu</code>／<code>Insufficient memory</code>）。<code>limits</code> はノードの空きを超えてもよい（オーバーコミット）。</li>
+<li><strong><code>limits</code> だけを書くと、<code>requests</code> は <code>limits</code> と同じ値</strong>になる（<code>requests</code> を省略し、既定値の仕組みも無いとき）。</li>
+<li><strong><code>requests</code> だけを書くと、limits は付かない</strong>（上限なし）。</li>
+<li>Pod の値は<strong>コンテナーごとの合計</strong>（init コンテナーは、必要な最大値が効く）。</li>
+<li><strong>HPA は <code>requests</code> を分母にして使用率を計算する</strong>。requests が無いと HPA は動かない（<code>&lt;unknown&gt;</code>）。</li>
+</ul>
+<h3>設定のしかた</h3>
+<pre><code class="language-bash">kubectl set resources deployment/web -c web --requests=cpu=200m,memory=128Mi --limits=cpu=500m,memory=256Mi
+kubectl set resources deployment/web --limits=memory=512Mi        # 全コンテナー（-c を省略）
+kubectl get deploy web -o jsonpath='{.spec.template.spec.containers[0].resources}{&quot;\n&quot;}'
+kubectl describe pod web-1 | grep -A6 &quot;Limits:&quot;
+kubectl top pod web-1                                              # 実際の使用量（metrics-server）
+kubectl describe node worker-1 | grep -A8 &quot;Allocated resources&quot;    # ノードの requests と limits の合計
+</code></pre>
+<ul>
+<li><strong><code>kubectl run</code> と <code>kubectl create deployment</code> には、requests／limits を付けるフラグが無い</strong>（v1.37.4 の <code>--help</code> に無い）。雛形を <code>--dry-run=client -o yaml</code> で作って編集するか、作ったあとに <code>kubectl set resources</code>。</li>
+<li><code>kubectl set resources</code> は Deployment・DaemonSet・StatefulSet・ReplicaSet などに使え、<strong>テンプレートが変わるのでローリングアップデートが起きる</strong>。</li>
+<li>実行中の Pod の値は、v1.35 で安定版になった<strong>インプレース・リサイズ</strong>（<code>resize</code> サブリソース）で CPU・メモリを、再作成なしで変えられる。</li>
+</ul>
+<hr />
+<h2>2. QoS クラス</h2>
+<p>requests と limits の組み合わせで、Pod の <strong>QoS クラス</strong>が自動で決まる。ノードの資源が足りなくなったときの<strong>追い出し（エビクション）の順</strong>と、OOM のときの優先度に効く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>QoS クラス</th>
+<th>条件</th>
+<th>追い出される順</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Guaranteed</strong></td>
+<td><strong>すべてのコンテナー</strong>に CPU とメモリの requests と limits があり、<strong>それぞれ requests = limits</strong></td>
+<td>最後</td>
+</tr>
+<tr>
+<td><strong>Burstable</strong></td>
+<td>Guaranteed ではなく、少なくとも1つのコンテナーに CPU かメモリの request か limit がある</td>
+<td>中</td>
+</tr>
+<tr>
+<td><strong>BestEffort</strong></td>
+<td>どのコンテナーにも requests も limits も無い</td>
+<td>最初</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">kubectl get pod web-1 -o jsonpath='{.status.qosClass}{&quot;\n&quot;}'
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：Guaranteed には <strong>CPU とメモリの両方</strong>で request = limit が必要。メモリだけそろえても Burstable。<code>limits</code> だけを書いた Pod は requests が limits と同じになるので Guaranteed になる。</p>
+</blockquote>
+<hr />
+<h2>3. LimitRange：1つのコンテナーの範囲と既定値</h2>
+<p>名前空間の中の<strong>個々のコンテナー・Pod・PVC</strong>に、<strong>既定値</strong>と<strong>最小・最大</strong>を課す。</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: LimitRange
+metadata:
+  name: cpu-mem-limits
+  namespace: dev
+spec:
+  limits:
+  - type: Container
+    default:                 # limits の既定値（書かなかったコンテナーに入る）
+      cpu: 500m
+      memory: 256Mi
+    defaultRequest:          # requests の既定値
+      cpu: 100m
+      memory: 128Mi
+    max:
+      cpu: &quot;2&quot;
+      memory: 1Gi
+    min:
+      cpu: 50m
+      memory: 32Mi
+    maxLimitRequestRatio:    # limit ÷ request の上限
+      cpu: &quot;10&quot;
+</code></pre>
+<pre><code class="language-bash">kubectl describe limitrange -n dev           # 既定値と範囲を見る
+kubectl get limitrange -n dev
+kubectl get pod web-1 -n dev -o jsonpath='{.spec.containers[0].resources}{&quot;\n&quot;}'   # 既定値が入ったか
+</code></pre>
+<ul>
+<li><strong>Pod の作成時（アドミッション）<strong>に、書かなかった requests/limits の既定値を</strong>補い</strong>、範囲を検査する。範囲を超えると <strong><code>403 Forbidden</code></strong> で作成が拒否される。</li>
+<li><strong>すでにある Pod には効かない</strong>。LimitRange を変えても、動いている Pod は変わらない。</li>
+<li>LimitRange があって CPU やメモリの範囲があるとき、Pod は requests または limits を持たなければ拒否されうる（既定値があれば補われる）。</li>
+<li>1つの名前空間に複数の LimitRange があると、どの既定値が使われるかは決まっていない。</li>
+</ul>
+<hr />
+<h2>4. ResourceQuota：名前空間の合計</h2>
+<p>名前空間の<strong>合計</strong>（資源の量とオブジェクトの個数）を制限する。</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: team-quota
+  namespace: dev
+spec:
+  hard:
+    requests.cpu: &quot;4&quot;
+    requests.memory: 8Gi
+    limits.cpu: &quot;8&quot;
+    limits.memory: 16Gi
+    pods: &quot;20&quot;
+    persistentvolumeclaims: &quot;5&quot;
+    count/deployments.apps: &quot;10&quot;
+    requests.storage: 100Gi
+</code></pre>
+<pre><code class="language-bash">kubectl create quota team-quota --hard=cpu=4,memory=8Gi,pods=20 -n dev     # 雛形は --dry-run=client -o yaml
+kubectl describe quota -n dev            # Used と Hard
+kubectl get quota -n dev
+</code></pre>
+<ul>
+<li>超える作成・更新は <strong><code>403 Forbidden</code></strong>（<code>exceeded quota: team-quota, requested: ..., used: ..., limited: ...</code>）で拒否される。<strong>実行中のものを消さない</strong>（作成だけを止める）。</li>
+<li><strong><code>cpu</code>／<code>memory</code> の quota がある名前空間では、Pod に requests／limits が無いと作成が拒否される</strong>。LimitRange の既定値を入れておくと補える。</li>
+<li>書き方：<code>cpu</code>・<code>memory</code> は <code>requests.cpu</code> と同じ意味、<code>limits.cpu</code>・<code>limits.memory</code> は別に制限、<code>pods</code>（個数）、<code>count/&lt;リソース&gt;.&lt;グループ&gt;</code>（<code>count/deployments.apps</code>、コアグループは <code>count/configmaps</code>）、<code>requests.storage</code>（PVC の容量）、<code>persistentvolumeclaims</code>。</li>
+<li><strong>Deployment がクォータの超過で Pod を増やせない</strong>ときは、Pod ではなく <strong>ReplicaSet の Events</strong> に <code>FailedCreate</code>（<code>exceeded quota</code>）が出る：<code>kubectl describe rs &lt;名前&gt;</code>。Deployment の <code>READY</code> が増えないのはこのパターン。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：LimitRange は「1つのコンテナーの範囲と既定値」、ResourceQuota は「名前空間の合計」。LimitRange はコンテナーの値を<strong>補う</strong>（既定値）。ResourceQuota は<strong>数える</strong>だけで補わない。</p>
+</blockquote>
+<hr />
+<h2>5. 拒否されたとき・足りないときの対処</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Forbidden: exceeded quota</code></td>
+<td>ResourceQuota の合計を超える</td>
+<td>要求を下げる・不要なものを削除・管理者にクォータの増加を頼む。<code>kubectl describe quota</code></td>
+</tr>
+<tr>
+<td><code>must specify limits.cpu,limits.memory</code></td>
+<td>クォータがある名前空間で requests／limits が無い</td>
+<td>値を書く（または LimitRange の既定値）</td>
+</tr>
+<tr>
+<td><code>maximum cpu usage per Container is 2, but limit is 4</code></td>
+<td>LimitRange の <code>max</code> を超える</td>
+<td>limit を範囲内に下げる</td>
+</tr>
+<tr>
+<td><code>Pending</code>（<code>Insufficient memory</code>）</td>
+<td>requests がどのノードの空きにも収まらない</td>
+<td>requests を下げる・ノードを増やす（<code>kubectl describe node</code> の Allocatable と比べる）</td>
+</tr>
+<tr>
+<td><code>OOMKilled</code>（再起動を繰り返す）</td>
+<td>メモリの limit を超えている</td>
+<td>limit を上げる・アプリのメモリ使用を減らす。<code>kubectl describe pod</code> の <code>Last State</code></td>
+</tr>
+<tr>
+<td>アプリが遅い（CPU が頭打ち）</td>
+<td>CPU の limit によるスロットリング</td>
+<td>CPU の limit を上げる（または外す）。<code>kubectl top</code></td>
+</tr>
+<tr>
+<td>HPA が <code>&lt;unknown&gt;</code></td>
+<td>Pod に requests が無い・metrics-server が無い</td>
+<td>requests を書く</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">kubectl describe quota -n dev
+kubectl describe rs -n dev -l app=web | tail -12          # FailedCreate の理由
+kubectl describe node | grep -E &quot;Allocatable|Allocated&quot; -A6
+</code></pre>
+<hr />
+<h2>6. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>requests</code> と <code>limits</code></td>
+<td>配置と取り分の基準（予約）／実行時の上限</td>
+</tr>
+<tr>
+<td>CPU の limit 超過とメモリの limit 超過</td>
+<td>速度が抑えられる（スロットリング）／強制終了（OOMKilled）</td>
+</tr>
+<tr>
+<td><code>500m</code> と <code>500Mi</code> と <code>500M</code></td>
+<td>0.5 コア／500 メビバイト／500 メガバイト（メモリの <code>m</code> は 0.001 バイト）</td>
+</tr>
+<tr>
+<td>Guaranteed・Burstable・BestEffort</td>
+<td>request = limit（CPU とメモリの両方）／一部／なし。追い出されにくい順</td>
+</tr>
+<tr>
+<td>LimitRange と ResourceQuota</td>
+<td>個々のコンテナー（既定値と範囲）／名前空間の合計（個数と量）</td>
+</tr>
+<tr>
+<td><code>kubectl top</code> と <code>describe node</code> の Allocated</td>
+<td>実使用量／requests の合計</td>
+</tr>
+<tr>
+<td><code>kubectl set resources</code> と <code>kubectl edit</code></td>
+<td>コマンドで変更（テンプレートが変わり更新が起きる）／直接編集（同じく更新が起きる）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>requests と limits の意味・CPU のスロットリング・メモリの OOM・単位（<code>m</code> と <code>Mi</code>・<code>400m</code> のメモリは 0.4 バイト）・limits だけのとき requests は limits と同じ</td>
+<td>https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/</td>
+</tr>
+<tr>
+<td>QoS クラス（Guaranteed・Burstable・BestEffort の条件）</td>
+<td>https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/</td>
+</tr>
+<tr>
+<td>LimitRange（既定値・範囲・<code>maxLimitRequestRatio</code>・作成時だけの検査・403）</td>
+<td>https://kubernetes.io/docs/concepts/policy/limit-range/</td>
+</tr>
+<tr>
+<td>ResourceQuota（合計・<code>count/</code> の書き方・403・requests／limits が必須になる・スコープ）</td>
+<td>https://kubernetes.io/docs/concepts/policy/resource-quotas/</td>
+</tr>
+<tr>
+<td><code>kubectl set resources</code>・<code>kubectl create quota</code> の書式、<code>kubectl run</code>／<code>create deployment</code> に requests／limits のフラグが無いこと</td>
+<td>手元の kubectl v1.37.4 の <code>--help</code> で確認</td>
+</tr>
+<tr>
+<td>インプレース・リサイズは v1.35 で安定版</td>
+<td>https://kubernetes.io/docs/tasks/configure-pod-container/resize-container-resources/</td>
+</tr>
+<tr>
+<td>CPU の割り当ての例・メモリの割り当ての例</td>
+<td>https://kubernetes.io/docs/tasks/configure-pod-container/assign-cpu-resource/ ・ https://kubernetes.io/docs/tasks/configure-pod-container/assign-memory-resource/</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付ける点は無い。</p>
+
+<div class="pager"><div>← <a href="06-debug.html">Kubernetes でのデバッグ（Pod の状態の読み方・exec／port-forward／debug・よくある障害の直し方）</a></div><div><a href="08-config.html">ConfigMap と Secret（作り方・環境変数とファイルでの使い方・更新の反映・Downward API）</a> →</div></div>
+</div></body></html>

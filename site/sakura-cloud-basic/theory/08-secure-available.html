@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>セキュリティ・可用性・拡張性の設計（IAM・認証・暗号化・認証制度・SLA・責任分界点・DR・オートスケール・上限） | さくらのクラウド検定 ベーシック</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ セキュリティ・可用性・拡張性の設計（IAM・認証・暗号化・認証制度・SLA・責任分界点・DR・オートスケール・上限）</nav>
+<h1>セキュリティ・可用性・拡張性の設計（IAM・認証・暗号化・認証制度・SLA・責任分界点・DR・オートスケール・上限）</h1>
+<p>シラバス中項目 3.2（セキュリティの設計）と 3.3（可用性と拡張性の設計）を扱う。<strong>「誰が何をできるか」の権限モデル（会員 ID・ユーザ・プロジェクト・プリンシパル・ロール・アクセスレベル）</strong>、<strong>SLA の中身（99.95%・対象・申告期限・除外）</strong>、<strong>責任分界点</strong>、<strong>リソース上限</strong>が数値と用語で問われる。汎用の用語（CIA・認証・暗号・RTO など）は第3・4章で扱った。</p>
+<p>事実は公式マニュアル（<a href="https://manual.sakura.ad.jp/cloud/">https://manual.sakura.ad.jp/cloud/</a>）と公式サイト（<a href="https://cloud.sakura.ad.jp/">https://cloud.sakura.ad.jp/</a>）の記述に基づく（取得日 2026-12-10）。確認できなかった点や、ページ間で記述が食い違う点は〔補足〕とし、カードには使わない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>シラバスの小項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.2.1 リソースのセキュリティ（会員 ID とプロジェクト・プリンシパル・IAM ポリシー・ID ポリシー・ロール・認証方式・SSH/RDP・イベントログ）</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>3.2.2 データのセキュリティ（第三者認証：ISO27017・ISMS・ISMAP・PCI DSS・SOC、データ漏洩対策、マルウェア対策、暗号化）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>3.2.3 アプリケーションのセキュリティ（グローバルとローカルのネットワーク・不正アクセス対策・DDoS 対策）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>3.3.1 可用性の設計（SLA・責任分界点・ダウンタイム・メンテナンスや障害の確認・アクティビティグラフ・DR・アプライアンス・リージョン間冗長・他サービス併用・AWS 接続）</td>
+<td>5・6・7</td>
+</tr>
+<tr>
+<td>3.3.2 拡張性の設計（オートスケール・オブジェクトストレージ・リソースの上限と制限）</td>
+<td>8・9</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 権限モデル：会員 ID・ユーザ・プロジェクト・プリンシパル（3.2.1）</h2>
+<h3>1-1. 登場人物</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>会員 ID</strong></td>
+<td>さくらインターネットの<strong>会員として申し込んだ利用者</strong>に割り当てられる ID。<strong>さくらのクラウドの全機能を操作・設定</strong>できる。ログインは会員 ID とパスワード</td>
+</tr>
+<tr>
+<td><strong>ユーザ</strong></td>
+<td>会員 ID（または管理者権限のユーザ）が<strong>追加する利用者</strong>。<strong>機能が制限</strong>される。ログインは<strong>ユーザコード＋会員 ID＋パスワード</strong>。<strong>ログイン認証の単位</strong></td>
+</tr>
+<tr>
+<td><strong>プロジェクト</strong></td>
+<td><strong>リソースの作業空間</strong>（さくらのクラウドを使うには<strong>最低 1 つ</strong>必要）。<strong>料金はプロジェクトごとに計算</strong>され、<strong>会員 ID に登録された請求先</strong>に請求（<strong>ユーザごとに請求先を変えられない</strong>）</td>
+</tr>
+<tr>
+<td><strong>フォルダ・組織</strong></td>
+<td>プロジェクトをまとめる<strong>上位の階層</strong>。IAM ポリシーを<strong>上位で付与すると下位のリソースにも及ぶ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>会員 ID の上限の初期値：<strong>プロジェクト 3 個・フォルダ 50 個・ユーザ 100 個</strong>。</li>
+<li><strong>プロジェクトの作成</strong>ができるのは、<strong>会員 ID</strong>または**「プロジェクト作成者」ロール**を付与されたユーザ。</li>
+<li><strong>会員メニュー</strong>（会員 ID の管理画面）は<strong>会員 ID のみ</strong>が使える。</li>
+<li><strong>さくらのクラウド内のネットワークのサーバからは、セキュリティ上、会員 ID でコントロールパネルにログインできない</strong>。作成した<strong>ユーザ</strong>でログインするか、<strong>API キー</strong>で API を使う（FAQ）。</li>
+</ul>
+<h3>1-2. プリンシパルとポリシー</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プリンシパル</strong></td>
+<td><strong>操作を行う主体</strong>。<strong>ユーザ・ユーザグループ・サービスプリンシパル</strong>の3種類。<strong>認証の種類ではない</strong>。<strong>ユーザグループでログインや操作はできない</strong></td>
+</tr>
+<tr>
+<td><strong>サービスプリンシパル</strong></td>
+<td><strong>人ではなく、システムやアプリが API にアクセスするための認証手段</strong>。<strong>人はユーザ、システム連携にはサービスプリンシパル</strong></td>
+</tr>
+<tr>
+<td><strong>IAM ポリシー</strong></td>
+<td><strong>リソースへのアクセス制御のルール</strong>。プリンシパルに対し<strong>何ができるか（ロール）・どのリソースか</strong>を指定。<strong>組織・フォルダ・プロジェクト単位</strong>で設定でき、<strong>上位の権限は下位に及ぶ</strong></td>
+</tr>
+<tr>
+<td><strong>ID ポリシー</strong></td>
+<td><strong>ユーザ・ユーザグループの管理（ID の管理）に関するルール</strong>。ID 管理者・ID 閲覧者のロールを付与する</td>
+</tr>
+<tr>
+<td><strong>ロール</strong></td>
+<td><strong>権限のまとまり</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>IAM ポリシーのロール</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>さくらのクラウド汎用ロール</strong>（4種）</td>
+<td><strong>リソース閲覧／電源操作／設定編集／作成・削除</strong>。上位ほど操作範囲が広い。<strong>「作成・削除」は課金が増減する操作や API キーの発行・参照まで含む</strong>ので必要最小限で使う</td>
+</tr>
+<tr>
+<td><strong>サービス固有ロール</strong></td>
+<td>クラウド HSM・KMS・シークレットマネージャー・オブジェクトストレージ・API ゲートウェイなど<strong>サービスごと</strong>。<strong>汎用ロールより優先して使うことが推奨</strong></td>
+</tr>
+<tr>
+<td><strong>IAM ロール</strong></td>
+<td>プロジェクトや IAM ポリシーの管理（オーナー・プロジェクト作成者・フォルダ管理者・組織管理者・サービスポリシー管理者など）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ロールを付与できる階層</strong>：注記の無いロールは<strong>組織・フォルダ・プロジェクト</strong>のいずれにも付与できる。<strong>プロジェクト作成者・フォルダ管理者はフォルダ以上</strong>、<strong>サービスポリシー管理者・管理者イベントログ・プレミアムサポート契約管理者は組織のみ</strong>。</p>
+<p><strong>IAM ポリシーを設定できるのは</strong>、さくらインターネット会員、または<strong>IAM ポリシー設定権限を持つロール</strong>（オーナー・フォルダ管理者・組織管理者など）を持つプリンシパル。<strong>ID ポリシーを設定できるのは</strong>、会員または<strong>ID 管理者ロール</strong>のユーザ。</p>
+<p><strong>ID 管理者</strong>の権限：ユーザ・ユーザグループ・ID ポリシーの全操作、<strong>ユーザの 2 要素認証の操作</strong>、<strong>SSO プロファイル・ユーザープロビジョニングの設定</strong>、<strong>認証設定（パスワードポリシー・認証条件）</strong>。</p>
+<h3>1-3. アクセスレベル（API キー・ユーザの権限）</h3>
+<p><strong>リソース操作の 4 段階</strong>（<strong>数値が大きいほど広く、小さい権限を内包</strong>する）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レベル</th>
+<th>名称</th>
+<th>できること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>リソース閲覧</strong></td>
+<td>閲覧のみ</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>電源操作</strong></td>
+<td>サーバ・アプライアンスの電源操作、<strong>リモートコンソール</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>設定編集</strong></td>
+<td><strong>課金額が増減しない</strong>リソースの作成・削除、設定変更</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>作成・削除</strong></td>
+<td><strong>課金額が増減する操作</strong>を含むすべて、<strong>API キーの発行・参照</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>API キーには「無効」も選べ</strong>、無効にすると<strong>全権限がなくなる</strong>。<strong>請求情報の閲覧・イベントログの参照</strong>は、リソース操作のレベルとは<strong>独立して個別に許可</strong>する。<strong>プロジェクトやユーザの作成・削除、ユーザへのアクセスレベル設定は、管理者（会員 ID でログインしたユーザ）のみ</strong>。権限不足の操作は、コントロールパネルでは<strong>実行できない状態</strong>になり、API では <strong>403（Forbidden）</strong> が返る。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>プリンシパルは認証の種類ではない</strong>（ユーザ・グループ・サービスプリンシパルの総称）。<strong>ユーザグループではログインできない</strong>。<strong>サービスプリンシパルは API キーと違い、認証情報に有効期限がある</strong>。<strong>IAM ポリシーは上位から下位に継承される</strong>。<strong>会員 ID＝すべての機能、ユーザ＝一部制限</strong>。</p>
+</blockquote>
+<hr />
+<h2>2. 認証方式・サーバへのアクセス・イベントログ（3.2.1）</h2>
+<h3>2-1. 認証方式</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>2 要素認証</strong></td>
+<td>パスワードに加え<strong>第 2 の認証</strong>。<strong>セキュリティキー（FIDO2）<strong>と</strong>ワンタイムパスワード（TOTP）<strong>の2種類。<strong>両方有効ならセキュリティキーが優先</strong>。<strong>ユーザごと</strong>に設定（<strong>組織全体で強制する設定は無い</strong>）。<strong>回復コードは 40 桁</strong>で</strong>同時に有効なのは 1 つ</strong>。<strong>管理者ユーザにも設定する</strong>ことが推奨</td>
+</tr>
+<tr>
+<td><strong>SSO</strong>（シングルサインオン）</td>
+<td><strong>SAML 2.0</strong>。<strong>NameID はメールアドレス</strong>。<strong>SSO プロファイルを会員単位で登録</strong>（複数登録可、<strong>有効にできるのは 1 つ</strong>）。<strong>メールアドレスが登録されたユーザのみ</strong>SSO ログインでき、<strong>2 段階認証は IdP に任せる</strong></td>
+</tr>
+<tr>
+<td><strong>ユーザープロビジョニング</strong></td>
+<td><strong>SCIM</strong> で、外部 IdP のユーザ・グループを<strong>作成・変更・削除に自動反映</strong>。<strong>Base URL と シークレットトークン</strong>を使う。<strong>2025-12-11 時点で動作確認済みは Microsoft Entra ID のみ</strong>。登録されたユーザは<strong>パスワードを持たず、SSO が前提</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕会員 ID のログインの 2 段階認証は 2023-11-16 に提供を終了しており、<strong>会員メニューの 2 要素認証</strong>を使うとされる（ページの記載）。</p>
+<h3>2-2. サーバへのアクセス（SSH・RDP）</h3>
+<ul>
+<li><strong>新規作成のサーバ（パブリックアーカイブ）は、公開鍵認証でのログインを前提</strong>とし、<strong>パスワードでの SSH は初期状態では許可されない</strong>（FAQ）。パスワードを許可するには sshd の設定を戻す必要があり、<strong>安全性が下がる</strong>。</li>
+<li><strong>作成直後のサーバを守る</strong>には、<strong>作成時にパケットフィルタを設定して不要なポートを閉じた状態で起動</strong>する、<strong>VPN ルータや 2 NIC のサーバで作ったファイアウォールの内側の内部ネットワーク</strong>に接続する、の方法がある。</li>
+<li><strong>SSH・RDP の管理用ポートを、インターネットに全公開しない</strong>のが基本（<strong>パケットフィルタ</strong>で送信元を絞る、<strong>VPN</strong> 経由にする）。</li>
+<li><strong>サーバ内部のログ</strong>は<strong>利用者の管理責任範囲</strong>なので利用者が取得する。<strong>トラフィックやディスク I/O は アクティビティグラフ</strong>、<strong>ログインや操作の履歴は イベントログ</strong>で確認できる。</li>
+</ul>
+<h3>2-3. イベントログ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>役割</td>
+<td><strong>リソースの追加・削除やコントロールパネルへのログインなどの操作が記録</strong>され、<strong>画面で閲覧・CSV ダウンロード</strong></td>
+</tr>
+<tr>
+<td>記録</td>
+<td>各操作の<strong>実行時刻と送信元 IP アドレス</strong>。<strong>管理画面だけでなく API 経由も</strong>対象</td>
+</tr>
+<tr>
+<td>種別</td>
+<td><strong>操作・タスク開始・タスク完了・タスク中断・タスクスキップ・起動/利用開始・シャットダウン/利用終了・通知</strong>の 8 種類</td>
+</tr>
+<tr>
+<td>検索</td>
+<td><strong>期間指定は最大 1 年間</strong></td>
+</tr>
+<tr>
+<td>閲覧権限</td>
+<td>会員以外は <strong>IAM ポリシーで付与</strong>。<strong>プロジェクトイベントログ</strong>（選択中プロジェクト）と<strong>管理者イベントログ</strong>（管理者作業とログイン履歴・<strong>組織階層のみ付与可</strong>）。<strong>会員でログインすると会員 ID の全プロジェクトのログを参照可</strong></td>
+</tr>
+<tr>
+<td>削除後</td>
+<td><strong>削除されたプロジェクトのログは最長 1 年間保存</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>イベントログは「サーバの中のログ」ではない</strong>（コントロールパネル・API の操作の記録）。<strong>サーバ内のログは利用者が自分で取る</strong>。<strong>管理者イベントログは組織階層にしか付与できない</strong>。</p>
+</blockquote>
+<hr />
+<h2>3. データのセキュリティ（3.2.2）</h2>
+<h3>3-1. 第三者機関による認証</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>制度・規格</th>
+<th>位置づけ</th>
+<th>さくらのクラウドでの状況（確認できた範囲）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プライバシーマーク</strong></td>
+<td>個人情報の取扱いの認定</td>
+<td>取得（公式の FAQ ページ）</td>
+</tr>
+<tr>
+<td><strong>ISMS</strong>（ISO/IEC 27001 系）</td>
+<td>情報セキュリティマネジメントシステムの認証</td>
+<td>取得。<strong>さくらのクラウドは ISMS クラウドセキュリティ認証（ISO/IEC 27017）を取得</strong></td>
+</tr>
+<tr>
+<td><strong>ISMAP</strong></td>
+<td><strong>政府情報システムのためのセキュリティ評価制度</strong></td>
+<td><strong>登録（ISMAP クラウドサービスリスト）</strong>。対象は**さくらのクラウド（IaaS）**の、<strong>東京の第 1・第 2 ゾーンと石狩の第 1・第 2 ゾーン</strong></td>
+</tr>
+<tr>
+<td><strong>PCI DSS</strong></td>
+<td>カード情報の保護基準</td>
+<td>〔補足〕報道では 2018 年時点の準拠が挙がるが、現行の FAQ のページには記載が無く、<strong>現状は確認できなかった</strong></td>
+</tr>
+<tr>
+<td><strong>SOC 報告書</strong></td>
+<td>受託会社の内部統制の保証報告書</td>
+<td>〔補足〕ページにより<strong>記述が食い違う</strong>（FAQ は SOC2 Type2 と SOC3、2026-02 のお知らせは SOC2 Type1 の新規取得）。<strong>確定的に覚えない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ISMAP の対象機能</strong>には、<strong>ディスク暗号化・自動バックアップ・ロードバランサ・VPN ルータ（旧 VPC ルータ）・データベース・GSLB・DNS・オートスケール・イベントログ・利用料金管理・KMS・シークレットマネージャー・クラウド HSM</strong> などが含まれる。<strong>仮想サーバの利用開始後の OS の更新は利用者側の責任</strong>と明記されている。<strong>パブリック ISO イメージは言明の範囲外</strong>。</li>
+<li><strong>ISO/IEC 27017</strong> はクラウドサービス固有の管理策（第3章）。</li>
+</ul>
+<h3>3-2. 暗号化</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対象</th>
+<th>方式・要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>通信</strong></td>
+<td><strong>SSH/SCP</strong>・<strong>VPN</strong>（IPsec など）・<strong>SSL/TLS</strong>（Web サーバ。証明書は「さくらの SSL」）。<strong>コントロールパネルと API は SSL/TLS</strong>。<strong>ウェブアクセラレータとオブジェクトストレージは HTTPS</strong></td>
+</tr>
+<tr>
+<td><strong>ディスク</strong></td>
+<td><strong>ディスク暗号化機能</strong>：<strong>基盤内の仮想デバイスドライバが透過的に暗号化</strong>。<strong>AES256-XTS</strong>。<strong>鍵は利用者が KMS で管理</strong>。<strong>新規作成時のみ有効化</strong>（後から有効・無効は不可）。<strong>追加料金なし</strong>（「暗号化」のマニュアルの記載）</td>
+</tr>
+<tr>
+<td><strong>OS 以上の階層</strong></td>
+<td><strong>標準では提供されない</strong>。<strong>LUKS</strong>（Linux のディスク全体の暗号化）などで<strong>利用者が設計</strong>する</td>
+</tr>
+<tr>
+<td><strong>鍵・秘密情報</strong></td>
+<td><strong>KMS</strong>（鍵管理）・<strong>クラウド HSM</strong>（鍵を専用のハードウェアで保護）・<strong>シークレットマネージャー</strong>（秘密情報の保管）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ディスク暗号化の制約</strong>：</p>
+<ul>
+<li><strong>暗号化ありディスクからは、暗号化ありディスクへのコピーのみ</strong>（<strong>アーカイブや暗号化なしへはコピー不可</strong>）。<strong>暗号化なしディスクとアーカイブからは、どこへでもコピー可</strong>。</li>
+<li><strong>暗号化ありディスクには自動バックアップを設定できない</strong>（内部的にアーカイブへのコピーだから）。</li>
+<li><strong>サーバから見ると通常のディスク</strong>なので、<strong>サーバへの不正侵入やアプリの脆弱性による読み出しは防げない</strong>（OS 上の別の対策が要る）。</li>
+<li><strong>暗号化ありと暗号化なしのディスクを同一サーバに混在できる</strong>。<strong>ディスク修正機能は利用可</strong>。<strong>アプライアンス内部のディスクとアーカイブは未対応</strong>。</li>
+</ul>
+<p>〔補足〕<strong>ディスク暗号化のページ自体には課金の記載が無く</strong>、「追加料金なし」は「暗号化」のページの記載。<strong>KMS キーの料金は別かもしれない</strong>ので、価格は扱わない。</p>
+<h3>3-3. データ漏洩対策・マルウェア対策</h3>
+<p>さくらのクラウドの<strong>セキュリティ関連製品</strong>（マニュアルの分類「セキュリティ」）：<strong>KMS・シークレットマネージャー・クラウド HSM・AIWAF-VE（WAF）・SiteGuard Server Edition（WAF）・WebSite Scouter（Web 脆弱性診断・ネットワーク診断）</strong>。〔補足〕<strong>マルウェア対策（ウイルス対策）をクラウド基盤が提供するかの記載は確認できなかった</strong>。<strong>OS 以上の防御は利用者の責任</strong>（第5節 5-2）。</p>
+<p><strong>事業者側の対応</strong>（FAQ）：<strong>インシデントは ISMS に準じた手順</strong>で対応し、<strong>影響のおそれがある場合は「さくらのサポート情報」やメールで通知</strong>。<strong>利用者の負荷テスト・脆弱性診断は、原則として事前連絡不要</strong>（他の利用者への影響があれば制限されることがある）。<strong>作成したディスクとアーカイブのデータは国内に保管</strong>される。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>ディスク暗号化はサーバ内からの読み出しを防がない</strong>。<strong>「暗号化＝バックアップ可能」ではない</strong>（暗号化ディスクは自動バックアップ不可）。<strong>ISMS と ISMAP は別の制度</strong>（ISMAP は政府調達向けの評価制度）。</p>
+</blockquote>
+<hr />
+<h2>4. アプリケーションのセキュリティ（3.2.3）</h2>
+<h3>4-1. グローバルネットワークとローカルネットワーク</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>内容</th>
+<th>向く使い方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>グローバルネットワーク</strong></td>
+<td><strong>インターネットに接続</strong>する（共有セグメント・ルータ＋スイッチ）</td>
+<td>Web サーバなど<strong>外部公開が必要</strong>な層</td>
+</tr>
+<tr>
+<td><strong>ローカルネットワーク</strong></td>
+<td><strong>スイッチ</strong>で作る<strong>プライベートな閉じた</strong>ネットワーク</td>
+<td><strong>DB・社内システム・管理用</strong>など<strong>外に出さない</strong>層</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>基本の考え方</strong>：<strong>公開する層（Web）だけをグローバルに置き、DB やバックエンドはローカルに置く</strong>。ローカル側のサーバがインターネットに出る必要があれば <strong>VPN ルータ</strong>（NAT）を経由する。</p>
+<h3>4-2. 不正アクセス対策と DDoS 対策</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パケットフィルタ</strong></td>
+<td><strong>NIC 単位の着信制限</strong>（第7章）。<strong>公開する以外のポートを閉じる</strong></td>
+</tr>
+<tr>
+<td><strong>VPN ルータのファイアウォール</strong></td>
+<td>送信・受信のルール。<strong>ローカル側の出入口を絞る</strong></td>
+</tr>
+<tr>
+<td><strong>WAF</strong></td>
+<td><strong>Web アプリへの攻撃</strong>（SQL インジェクションなど）を防ぐ。<strong>AIWAF-VE・SiteGuard</strong> などの製品</td>
+</tr>
+<tr>
+<td><strong>脆弱性診断</strong></td>
+<td><strong>WebSite Scouter</strong>（Web 脆弱性診断・ネットワーク診断）</td>
+</tr>
+<tr>
+<td><strong>エンハンスドロードバランサ</strong></td>
+<td>接続点が<strong>攻撃で停止した場合に IP アドレスを自動で変更する機能</strong>がある（BCP・DR のマニュアル）</td>
+</tr>
+<tr>
+<td><strong>管理者・サーバの認証強化</strong></td>
+<td>公開鍵認証・2 要素認証・サービスプリンシパル</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>DDoS 対策</strong>：〔補足〕<strong>今回確認した公式ページに、基盤の DDoS 対策の仕組み（自動緩和など）の記載を確認できなかった</strong>。上のエンハンスドロードバランサの<strong>IP 自動変更</strong>と、**攻撃を受けた場合に事業者がどう対処するか（通信制限の可能性）**は、約款・サポートで確認する前提とする。<strong>DDoS は大量の通信で可用性を損なう攻撃</strong>（第3章）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>パケットフィルタは「どれにも合致しなければ通す」</strong>。<strong>「ファイアウォールはどのサービスでも標準で付く」とは限らない</strong>（利用者が設計）。<strong>WAF は通信の下位層（L3/L4）ではなく Web アプリ（L7）を守る</strong>。</p>
+</blockquote>
+<hr />
+<h2>5. 可用性の設計（1）：SLA・責任分界点・障害とメンテナンス（3.3.1）</h2>
+<h3>5-1. さくらのクラウドの品質保証（SLA）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>稼働率の水準</strong></td>
+<td><strong>月間のサーバ稼働率 99.95% 以上</strong></td>
+</tr>
+<tr>
+<td><strong>計算式</strong></td>
+<td>（月の総稼働時間 − 障害の累計時間）÷ 月の総稼働時間 × 100。総稼働時間は<strong>暦月の初日から末日まで</strong></td>
+</tr>
+<tr>
+<td>目安</td>
+<td><strong>30 日の月で、障害の累計が約 21.6 分を超える</strong>と基準を下回る（ページの計算上の目安）</td>
+</tr>
+<tr>
+<td><strong>対象</strong></td>
+<td><strong>SLA 適用サーバ</strong>（利用者が使うサーバ）</td>
+</tr>
+<tr>
+<td><strong>「障害」とみなす状態</strong>（いずれか）</td>
+<td><strong>サーバの電源が入らない</strong>／<strong>サーバに全くアクセスできない</strong>／<strong>接続されたディスクに全くアクセスできない</strong></td>
+</tr>
+<tr>
+<td><strong>障害時間の認定</strong></td>
+<td><strong>事業者が障害情報で報告した時間</strong>、または<strong>利用者が証明できる時間</strong></td>
+</tr>
+<tr>
+<td><strong>補償</strong></td>
+<td><strong>基準を満たさなかった部分に相当する料金を減額</strong>。<strong>返金ではなく、翌月以降の請求から控除</strong></td>
+</tr>
+<tr>
+<td><strong>対象料金</strong></td>
+<td><strong>サーバ料金とディスク料金のみ</strong></td>
+</tr>
+<tr>
+<td><strong>申告期限</strong></td>
+<td><strong>稼働率が基準を下回った月の翌月 15 日まで</strong>。所定の様式（<strong>さくらのクラウド減額申請書</strong>）をメールで送る</td>
+</tr>
+<tr>
+<td>公開</td>
+<td><strong>稼働率の実績は公開されていない</strong>（FAQ）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>主な除外事項</strong>（減額されない）：<strong>事前告知または緊急のメンテナンス</strong>／<strong>利用者が構築した OS・ドライバ・ミドルウェアの環境が原因</strong>／<strong>利用者の PC やインターネット環境など管理外</strong>／<strong>プラン変更などサービス仕様による停止</strong>／<strong>コントロールパネルから操作できた場合</strong>／<strong>第三者の攻撃</strong>／<strong>障害の継続時間を利用者が証明できない場合</strong>／<strong>火災・停電・地震などの不可抗力</strong>／<strong>β 提供期間中のサービス</strong> など。</p>
+<p>〔補足〕<strong>SLA の減額割合の算出方法</strong>は、確認したページに記載が無かった。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>SLA の稼働率は「システム全体」ではなく「サーバ」の稼働率</strong>で、<strong>対象はサーバ料金とディスク料金だけ</strong>。<strong>アプライアンスやネットワークの障害は対象外</strong>（〔補足〕対象の詳細は約款）。<strong>減額は返金ではない</strong>。<strong>メンテナンスと、コントロールパネルから操作できた場合は除外</strong>。<strong>申告しなければ減額されない</strong>（翌月 15 日まで）。<strong>99.95% を超える稼働を保証するものではない</strong>。</p>
+</blockquote>
+<h3>5-2. 責任分界点</h3>
+<p><strong>責任の区分</strong>（サポート案内）：<strong>事業者がサービス継続に責任を負う範囲</strong>と、<strong>利用者の責任で運用する範囲</strong>に分かれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>事業者の責任</th>
+<th>利用者の責任</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>設備・基盤</strong></td>
+<td><strong>データセンター設備・物理機器・仮想化基盤（ハイパーバイザー・仮想ネットワーク）の安定稼働</strong></td>
+<td>－</td>
+</tr>
+<tr>
+<td><strong>クラウドの機能</strong></td>
+<td><strong>API・課金・ユーザ管理・操作ログ（イベントログ）などの基本機能</strong>、<strong>暗号化基盤とクラウドが提供するファイアウォールの稼働</strong></td>
+<td>－</td>
+</tr>
+<tr>
+<td><strong>OS・ミドルウェア</strong></td>
+<td>－</td>
+<td><strong>OS の初期構築・更新・防御</strong>、Web サーバや DB などの導入・運用</td>
+</tr>
+<tr>
+<td><strong>アプリ・データ</strong></td>
+<td>－</td>
+<td><strong>アプリの設計・脆弱性対応・性能管理</strong>、<strong>アプリ層のファイアウォールやアクセス権限</strong>、<strong>業務データの保護とバックアップ</strong></td>
+</tr>
+<tr>
+<td><strong>アプライアンス</strong></td>
+<td><strong>提供・稼働基盤の維持</strong></td>
+<td><strong>利用設定・運用管理・バージョンアップの判断</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>APIやコントロールパネルを通じた仮想サーバ・アプライアンスの設定変更</strong>と<strong>OS 以上</strong>は、<strong>利用者の責任範囲</strong>。</li>
+<li><strong>広範囲な設備破損・大規模災害・OS やアプリの不具合・誤操作などの論理障害</strong>について、<strong>さくらのクラウドはデータの完全性を保証できない</strong>。<strong>利用者が定期的にバックアップを取る</strong>（第4章 4-3 のディスクコピー・アーカイブコピー）。</li>
+<li><strong>無償 OS は、初回のサーバ起動以降のサポートがない</strong>。ただし<strong>アーカイブの不具合による初回起動の失敗・仮想化機構の不具合・ホストサーバの異常</strong>は事業者の範囲。<strong>Windows OS の動作やセキュリティ更新は責任境界によりサポート外</strong>（RDP ライセンスの購入などは対応）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>「OS の更新は事業者」ではなく利用者</strong>（ISMAP のページにも明記）。<strong>アプライアンスは「稼働基盤は事業者、設定と運用は利用者」</strong>。<strong>ホストサーバ障害など基盤起因の障害は事業者の責任</strong>。</p>
+</blockquote>
+<h3>5-3. ダウンタイムの考え方・メンテナンスや障害の確認</h3>
+<p><strong>ダウンタイムの考え方</strong>：</p>
+<ul>
+<li><strong>ホストサーバに障害が起きると、そのサーバ上の仮想サーバは止まり、自動復旧プログラムが別のホストで起動する</strong>（ディスクイメージはストレージ側なので、<strong>ディスク内のデータは消えない</strong>が、<strong>突然の OS 停止による論理的な破損の可能性</strong>はある）。<strong>手動起動が健全なホストで行われると、自動復旧は中断される</strong>。</li>
+<li><strong>ホストサーバメンテナンスでは、告知時刻以降に、まず ACPI によるシャットダウンが試みられ、停止しなければ強制電源断</strong>となる。<strong>メンテナンス前に利用者自身がサーバを停止・起動し、起動先ホストサーバを変更する作業</strong>が推奨される。</li>
+<li><strong>ネットワーク機器は二重化</strong>されており、<strong>故障やメンテナンスで予備系統に切り替わると、経路変動で IP 層で数秒の断</strong>が生じることがある（UDP はパケット欠落、TCP は再送と遅延）。</li>
+<li><strong>ストレージ障害</strong>：<strong>ストレージプール型</strong>は<strong>コントローラの異常でスタンバイへ即時切替</strong>し、<strong>ディスクは RAID 構成</strong>。<strong>アクティブ・スタンバイ型</strong>は<strong>切替えに通常数十秒〜数分</strong>（I/O は遅延するが<strong>接続は切れない</strong>）。<strong>アーカイブを収容するストレージは、ディスクのストレージとは独立</strong>。</li>
+<li><strong>ホストサーバの健康確認は数分おき</strong>、<strong>異常の発生から検知・利用者への連絡までおおむね 10 分程度</strong>（連絡ポリシー）。</li>
+</ul>
+<p><strong>メンテナンス・障害の確認方法</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>サービス・ウェブサイトの稼働情報</strong></td>
+<td>status.cloud.sakura.ad.jp</td>
+</tr>
+<tr>
+<td><strong>メンテナンス・障害情報</strong>（さくらのサポート情報）</td>
+<td>help.sakura.ad.jp の status（「クラウド」で絞り込み）</td>
+</tr>
+<tr>
+<td><strong>コントロールパネル</strong></td>
+<td><strong>障害中はアラート</strong>、<strong>予定メンテナンスのあるリソースにアイコン</strong>、<strong>ホストメンテナンス予定確認画面</strong></td>
+</tr>
+<tr>
+<td><strong>メール</strong></td>
+<td><strong>会員 ID の登録アドレスまたは緊急連絡用メールアドレス</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>メンテナンスの事前通知</strong>（連絡ポリシーの表）：<strong>サーバ・アプライアンスはおおむね 1 か月前</strong>（ウェブ・メール・ホストメンテナンス予定確認画面）、<strong>ストレージ・ネットワーク・コントロールパネルと API・オブジェクトストレージはおおむね 2 週間前</strong>（ウェブ）。〔補足〕<strong>ページ内の詳細説明（サーバは原則 4 週間前、ストレージは原則 1 か月前）と表が食い違う</strong>ため、期間の数字は<strong>カードには使わない</strong>。<strong>緊急メンテナンスは事前通知の原則が適用されない場合がある</strong>。<strong>ホストサーバ障害時のメールの件名は、「異常検知のお知らせ」「不具合発生のお知らせ」「不具合復旧のお知らせ」の 3 種類</strong>。</p>
+<h3>5-4. アクティビティグラフ</h3>
+<p><strong>アクティビティグラフ</strong>は、<strong>サーバのトラフィックやディスク I/O、CPU 時間</strong>などの<strong>稼働状況をコントロールパネルで確認</strong>できる機能。<strong>利用状況の把握・性能の確認・負荷の原因調査</strong>に使う（〔補足〕詳細な項目と保持期間は今回の取得範囲では確認していない）。<strong>オートスケールの標準のトリガーはこのアクティビティグラフの CPU 時間</strong>（第8節）。</p>
+<hr />
+<h2>6. 可用性の設計（2）：DR・アプライアンスと拠点分散（3.3.1）</h2>
+<h3>6-1. DR と地理的な分散（BCP・DR のマニュアル）</h3>
+<ul>
+<li><strong>重要な部分を地理的に離れた複数のデータセンタに分散配置</strong>し、<strong>1 拠点が完全に停止してもサービスを継続し、データを失わない</strong>ことを目指す。<strong>同一構成のシステムを複数拠点に置くだけでは足りず、障害の検知・自動切替・定期バックアップの仕組みも必要</strong>。</li>
+<li><strong>利用者がリージョンとゾーンを選べる</strong>サービス：さくらのクラウド（<strong>東京・石狩</strong>）・VPS（<strong>東京・大阪・石狩</strong>）・専用サーバ PHY（<strong>石狩のみ</strong>）・ハウジング（<strong>東京・大阪・石狩</strong>）。<strong>複数サービスにまたがる DR は、拠点の違いに注意</strong>。</li>
+<li><strong>同一リージョンのゾーン間の分散は、地域全体の災害には不十分</strong>で、<strong>リージョンをまたぐ構成</strong>が有効（第6章 1-1）。</li>
+</ul>
+<h3>6-2. アプライアンスによる可用性の向上</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>可用性への貢献</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ロードバランサ（冗長構成）・エンハンスドロードバランサ</strong></td>
+<td><strong>ヘルスチェックでダウンしたサーバを自動で外す</strong>。エンハンスドは<strong>他サービスのサーバも分散先にできる</strong></td>
+</tr>
+<tr>
+<td><strong>GSLB</strong></td>
+<td><strong>複数リージョンにまたがるシステムの負荷分散</strong>。<strong>障害時は正常な側へ誘導</strong></td>
+</tr>
+<tr>
+<td><strong>自動バックアップ</strong></td>
+<td><strong>指定したディスクから定期的にアーカイブを取得</strong>（<strong>曜日と世代数を指定</strong>）。<strong>上限は 5 設定／プロジェクト</strong>。<strong>暗号化ディスクは対象外</strong></td>
+</tr>
+<tr>
+<td><strong>データベースアプライアンスの冗長化オプション・リードレプリカ・クラスタ</strong></td>
+<td>第7章 3</td>
+</tr>
+<tr>
+<td><strong>VPN ルータの VRRP 冗長化</strong>（プレミアム以上）</td>
+<td>第7章 1-4</td>
+</tr>
+<tr>
+<td><strong>ブリッジ接続・ハイブリッド接続</strong></td>
+<td><strong>リージョンをまたいだ L2 接続</strong>（DR・BCP 向け）</td>
+</tr>
+<tr>
+<td><strong>ローカルルータ</strong></td>
+<td><strong>会員 ID・クラウドアカウントをまたぐ L3 接続</strong></td>
+</tr>
+<tr>
+<td><strong>AWS 接続オプション</strong></td>
+<td><strong>AWS へ閉域網で接続</strong>（<strong>他社クラウドとの併用・DR 先</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>6-3. 他サービスとの併用</h3>
+<p><strong>VPS・専用サーバ PHY・ハウジング</strong>を<strong>ブリッジ・ハイブリッド接続・ローカルルータ</strong>でクラウドとつなぎ、<strong>拠点やサービス種別の違うシステムで冗長化</strong>できる（第7章 2・4）。</p>
+<hr />
+<h2>7. 判断の型（可用性）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>月間のサーバ稼働率が 99.95% 未満</td>
+<td>SLA の減額対象（<strong>翌月 15 日までに申告</strong>）</td>
+</tr>
+<tr>
+<td>SLA の補償</td>
+<td>返金ではなく<strong>翌月以降の請求から減額</strong>（サーバ料金とディスク料金のみ）</td>
+</tr>
+<tr>
+<td>OS・ミドルウェアの更新</td>
+<td><strong>利用者の責任</strong></td>
+</tr>
+<tr>
+<td>物理機器・仮想化基盤・クラウドの基本機能</td>
+<td><strong>事業者の責任</strong></td>
+</tr>
+<tr>
+<td>広域災害に備える</td>
+<td><strong>リージョンをまたぐ</strong>構成（ブリッジ・GSLB・ハイブリッド接続）</td>
+</tr>
+<tr>
+<td>定期的にディスクのバックアップ</td>
+<td><strong>自動バックアップ</strong>（アーカイブ、5 設定まで）</td>
+</tr>
+<tr>
+<td>メンテナンス・障害の確認</td>
+<td>稼働情報のページ・サポート情報・コントロールパネル・メール</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. 拡張性の設計（3.3.2）：オートスケール</h2>
+<h3>8-1. 2 つのスケール方式</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>垂直スケール</strong>（スケールアップ／ダウン）</td>
+<td><strong>サーバのプラン（コア数・メモリ）を段階的に上下</strong>させる。<strong>ルータ＋スイッチ</strong>（回線のプラン）も対象</td>
+</tr>
+<tr>
+<td><strong>水平スケール</strong>（スケールアウト／イン）</td>
+<td><strong>サーバの台数を増減</strong>させる。**最小台数（min_size）と最大台数（max_size）**で範囲を決める。**負荷がなければ 0 台（監視対象のサーバのみ）**にもできる</td>
+</tr>
+<tr>
+<td><strong>台数維持機能</strong>（水平のみ）</td>
+<td><strong>10 分間隔でヘルスチェック</strong>し、NG のサーバを<strong>作り直して台数を保つ</strong>。<strong>上流のロードバランサのヘルスチェック結果も参照</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>8-2. トリガーと動作</h3>
+<ul>
+<li><strong>標準のトリガー</strong>：<strong>アクティビティグラフの CPU 時間（サーバ）</strong>、または**ルータ＋スイッチのアクティビティ（トラフィック量）**を <strong>10 分間隔</strong>で監視。</li>
+<li><strong>拡張トリガー</strong>：<strong>API 呼び出し</strong>、<strong>EventBus 経由のモニタリングスイートのアラート</strong>、<strong>時間帯指定のスケジュール</strong>。</li>
+<li><strong>クールダウン</strong>は設定ファイルで指定（設定例は 300）。<strong>課金</strong>は<strong>1 時間未満の利用も 1 時間単位に切り上げ</strong>（プランを切り替えると、<strong>各プランで 1 時間分</strong>ずつかかる）。</li>
+<li><strong>制約</strong>：<strong>大きなディスクの水平スケールはタイムアウトの可能性</strong>／<strong>台数維持は短い応答遅延を異常と誤判定しうる</strong>／<strong>設定は定期的に検証</strong>され、不正になると<strong>動作を停止し、緊急連絡用メールに通知</strong>。<strong>ルータ＋スイッチはトラフィック 0 ではスケールダウンしない</strong>。</li>
+</ul>
+<h3>8-3. スケーラブルなストレージ</h3>
+<p><strong>オブジェクトストレージ</strong>は、<strong>バケットあたり 10TiB・1,000 万オブジェクト</strong>の範囲で容量を気にせず使え、<strong>サーバにディスクを追加せずに容量を増やせる</strong>（第6章 3-5）。<strong>アーカイブとの違い</strong>：オブジェクトストレージは<strong>インターネットから HTTPS でアクセス</strong>でき、<strong>アプリから直接読み書き</strong>する用途にも向く。<strong>専有ストレージはオンライン容量拡張（縮小は不可）</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>オートスケールのトリガーは標準では 10 分間隔</strong>で、<strong>秒単位の急激な負荷には追いつかない</strong>。<strong>水平スケールで増えるサーバ</strong>は、<strong>ロードバランサ</strong>の配下に入れる設計が前提。<strong>オートスケールは自動復旧（台数維持）とは別の機能</strong>。</p>
+</blockquote>
+<hr />
+<h2>9. 拡張性の設計：リソースの上限と制限（3.3.2）</h2>
+<h3>9-1. 上限の考え方</h3>
+<p>**上限（クォータ）**は、<strong>API のプログラミングミスによる誤操作や、急速な在庫枯渇による他の利用者への影響を防ぐ</strong>ため、<strong>プロジェクト・ゾーン・サーバ単位に作成数や拡張数に設ける</strong>もの。</p>
+<ul>
+<li><strong>引き上げの依頼</strong>：FAQ に従う。<strong>用途のヒアリング</strong>が行われることがあり、<strong>提供の都合で応えられない場合もある</strong>。<strong>引き上げ後でも、利用状況によって引き下げられる可能性</strong>がある。</li>
+<li><strong>変更できない項目</strong>（基盤の制約）がある：<strong>サーバあたりの NIC は 10 個・接続ディスクは 3 個</strong>／<strong>DNS ゾーンあたりのレコード 2,000</strong>。</li>
+</ul>
+<h3>9-2. 主な上限値（初期値）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>品目</th>
+<th>上限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>共通</td>
+<td>プロジェクト／フォルダ／ユーザ（会員 ID あたり）</td>
+<td><strong>3／50／100</strong></td>
+</tr>
+<tr>
+<td>サーバ</td>
+<td>サーバ</td>
+<td><strong>ゾーンごと 100 台</strong>（個人会員は 20 台）</td>
+</tr>
+<tr>
+<td>サーバ</td>
+<td>メモリ割当量</td>
+<td><strong>全ゾーン合計 300GB</strong></td>
+</tr>
+<tr>
+<td>サーバ</td>
+<td>NIC／接続ディスク（サーバあたり）</td>
+<td><strong>10／3</strong>（変更不可）</td>
+</tr>
+<tr>
+<td>サーバ</td>
+<td>専有ホスト</td>
+<td><strong>3 ホスト</strong></td>
+</tr>
+<tr>
+<td>サーバ</td>
+<td>コア専有</td>
+<td><strong>Intel Xeon 24 コア／AMD EPYC 7003 128 コア／EPYC 9004 192 コア</strong></td>
+</tr>
+<tr>
+<td>ディスク</td>
+<td>ディスク／アーカイブ／ISO（ゾーンごと）</td>
+<td><strong>100 個・20TB／200 個・40TB／50 個</strong></td>
+</tr>
+<tr>
+<td>ネットワーク</td>
+<td>スイッチ／ルータ＋スイッチ（ゾーンごと）</td>
+<td><strong>20／4</strong></td>
+</tr>
+<tr>
+<td>ネットワーク</td>
+<td>ブリッジ接続／ローカルルータ／AWS 接続</td>
+<td><strong>4 契約／10 台／10 契約</strong></td>
+</tr>
+<tr>
+<td>アプライアンス</td>
+<td>自動バックアップ</td>
+<td><strong>5 設定</strong></td>
+</tr>
+<tr>
+<td>アプライアンス</td>
+<td>VPN ルータ／ロードバランサ／DB／NFS（ゾーンごと）</td>
+<td><strong>各 20 台</strong></td>
+</tr>
+<tr>
+<td>アプライアンス</td>
+<td>エンハンスドロードバランサ／GSLB</td>
+<td><strong>各 10 契約</strong></td>
+</tr>
+<tr>
+<td>アプライアンス</td>
+<td>DNS</td>
+<td><strong>100 ゾーン・ゾーンあたり 2,000 レコード</strong></td>
+</tr>
+<tr>
+<td>アプライアンス</td>
+<td>シンプル監視</td>
+<td><strong>200 個</strong></td>
+</tr>
+<tr>
+<td>アプライアンス</td>
+<td>オブジェクトストレージ</td>
+<td><strong>20 バケット</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>上限は固定ではなく、依頼で引き上げられる場合がある</strong>が、<strong>NIC や接続ディスクの数など基盤の制約のものは変更できない</strong>。<strong>個人会員のサーバ上限は 20 台</strong>。<strong>「制限値」は品目ごとの具体的な初期値</strong>（ページは「上限」と「制限値」を別の定義では区別していない〔補足〕）。</p>
+</blockquote>
+<hr />
+<h2>10. 判断の型（セキュリティ・拡張性）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>人ではなくシステムが API にアクセスする</td>
+<td>サービスプリンシパル</td>
+</tr>
+<tr>
+<td>操作の主体（ユーザ・グループ・サービスプリンシパル）</td>
+<td>プリンシパル</td>
+</tr>
+<tr>
+<td>組織・フォルダ・プロジェクトで権限を付与</td>
+<td>IAM ポリシー</td>
+</tr>
+<tr>
+<td>ユーザ・グループの管理権限</td>
+<td>ID ポリシー（ID 管理者・ID 閲覧者）</td>
+</tr>
+<tr>
+<td>課金が増減する操作・API キーの発行</td>
+<td>アクセスレベル 4（作成・削除）</td>
+</tr>
+<tr>
+<td>電源操作とリモートコンソール</td>
+<td>アクセスレベル 2</td>
+</tr>
+<tr>
+<td>SAML 2.0・NameID はメールアドレス</td>
+<td>SSO</td>
+</tr>
+<tr>
+<td>SCIM でユーザを自動反映</td>
+<td>ユーザープロビジョニング</td>
+</tr>
+<tr>
+<td>コントロールパネル・API の操作の記録</td>
+<td>イベントログ（最大 1 年の期間指定）</td>
+</tr>
+<tr>
+<td>ディスクの暗号化（AES256-XTS・鍵は KMS）</td>
+<td>ディスク暗号化（新規作成時のみ）</td>
+</tr>
+<tr>
+<td>政府情報システム向けの評価制度</td>
+<td>ISMAP</td>
+</tr>
+<tr>
+<td>負荷に応じてサーバの台数を自動で増減</td>
+<td>オートスケール（水平スケール）</td>
+</tr>
+<tr>
+<td>負荷に応じてプランを自動で上下</td>
+<td>オートスケール（垂直スケール）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>出典（事実 → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>内容</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>会員 ID・ユーザ・プロジェクト・フォルダ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/controlpanel/index.html">https://manual.sakura.ad.jp/cloud/controlpanel/index.html</a> ・ <a href="https://manual.sakura.ad.jp/cloud/controlpanel/user-project.html">https://manual.sakura.ad.jp/cloud/controlpanel/user-project.html</a></td>
+</tr>
+<tr>
+<td>IAM ポリシー・ロール・付与階層</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/controlpanel/iam-policy.html">https://manual.sakura.ad.jp/cloud/controlpanel/iam-policy.html</a></td>
+</tr>
+<tr>
+<td>ID ポリシー・ID ロール</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/controlpanel/id-policy.html">https://manual.sakura.ad.jp/cloud/controlpanel/id-policy.html</a></td>
+</tr>
+<tr>
+<td>サービスプリンシパル</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/controlpanel/service-principal.html">https://manual.sakura.ad.jp/cloud/controlpanel/service-principal.html</a></td>
+</tr>
+<tr>
+<td>アクセスレベル</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/controlpanel/access-level.html">https://manual.sakura.ad.jp/cloud/controlpanel/access-level.html</a></td>
+</tr>
+<tr>
+<td>2 要素認証</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/controlpanel/settings/2-factor-auth.html">https://manual.sakura.ad.jp/cloud/controlpanel/settings/2-factor-auth.html</a></td>
+</tr>
+<tr>
+<td>SSO</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/controlpanel/settings/sso.html">https://manual.sakura.ad.jp/cloud/controlpanel/settings/sso.html</a></td>
+</tr>
+<tr>
+<td>ユーザープロビジョニング</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/controlpanel/settings/user-provisionings.html">https://manual.sakura.ad.jp/cloud/controlpanel/settings/user-provisionings.html</a></td>
+</tr>
+<tr>
+<td>イベントログ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/controlpanel/eventlog/eventlog.html">https://manual.sakura.ad.jp/cloud/controlpanel/eventlog/eventlog.html</a> ・ <a href="https://manual.sakura.ad.jp/cloud/support/security/controlpanel.html">https://manual.sakura.ad.jp/cloud/support/security/controlpanel.html</a></td>
+</tr>
+<tr>
+<td>サーバへの SSH アクセス・作成直後の保護</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/security/server.html">https://manual.sakura.ad.jp/cloud/support/security/server.html</a></td>
+</tr>
+<tr>
+<td>第三者認証・ISMS クラウド（ISO/IEC 27017）</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/security/authorize.html">https://manual.sakura.ad.jp/cloud/support/security/authorize.html</a></td>
+</tr>
+<tr>
+<td>ISMAP の対象・範囲</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/ismap/index.html">https://manual.sakura.ad.jp/cloud/ismap/index.html</a></td>
+</tr>
+<tr>
+<td>SOC 報告書（食い違い）</td>
+<td><a href="https://www.sakura.ad.jp/corporate/information/announcements/2026/02/02/1968223345/">https://www.sakura.ad.jp/corporate/information/announcements/2026/02/02/1968223345/</a>（検索結果の題名のみ確認）</td>
+</tr>
+<tr>
+<td>暗号化（通信・ディスク）</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/crypto.html">https://manual.sakura.ad.jp/cloud/support/crypto.html</a> ・ <a href="https://manual.sakura.ad.jp/cloud/storage/disk-encryption.html">https://manual.sakura.ad.jp/cloud/storage/disk-encryption.html</a></td>
+</tr>
+<tr>
+<td>セキュリティ製品の一覧</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/product-security.html">https://manual.sakura.ad.jp/cloud/product-security.html</a></td>
+</tr>
+<tr>
+<td>セキュリティ全般・データセンター（国内保管・入退館）</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/security/other.html">https://manual.sakura.ad.jp/cloud/support/security/other.html</a> ・ <a href="https://manual.sakura.ad.jp/cloud/support/security/datacenter.html">https://manual.sakura.ad.jp/cloud/support/security/datacenter.html</a></td>
+</tr>
+<tr>
+<td>SLA</td>
+<td><a href="https://cloud.sakura.ad.jp/sla/">https://cloud.sakura.ad.jp/sla/</a> ・ <a href="https://manual.sakura.ad.jp/cloud/support/support/sla.html">https://manual.sakura.ad.jp/cloud/support/support/sla.html</a></td>
+</tr>
+<tr>
+<td>責任分界点・サポート範囲</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/user-support.html">https://manual.sakura.ad.jp/cloud/support/user-support.html</a></td>
+</tr>
+<tr>
+<td>バックアップは利用者の責任</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/backup.html">https://manual.sakura.ad.jp/cloud/support/backup.html</a></td>
+</tr>
+<tr>
+<td>メンテナンス・障害の連絡</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/notice-policy.html">https://manual.sakura.ad.jp/cloud/support/notice-policy.html</a> ・ <a href="https://manual.sakura.ad.jp/cloud/support/support/maintenance.html">https://manual.sakura.ad.jp/cloud/support/support/maintenance.html</a></td>
+</tr>
+<tr>
+<td>ホストサーバ障害・ストレージ障害・ネットワーク二重化</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/technical/trouble.html">https://manual.sakura.ad.jp/cloud/support/technical/trouble.html</a></td>
+</tr>
+<tr>
+<td>BCP・DR・拠点・アプライアンスでの冗長化</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/bcp-dr.html">https://manual.sakura.ad.jp/cloud/support/bcp-dr.html</a></td>
+</tr>
+<tr>
+<td>オートスケール</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/autoscale/autoscale.html">https://manual.sakura.ad.jp/cloud/autoscale/autoscale.html</a></td>
+</tr>
+<tr>
+<td>リソースの上限</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/payment/resource-limit.html">https://manual.sakura.ad.jp/cloud/payment/resource-limit.html</a></td>
+</tr>
+<tr>
+<td>試験のシラバスの項目</td>
+<td><a href="https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf">https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf</a></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="07-network-db.html">さくらのクラウドの構成要素と設計 後半（ネットワーク・アプライアンス・データベース・他サービス連携）</a></div><div><a href="09-cost.html">コストパフォーマンスの設計（課金条件・割引パスポート・プリペイド・料金アラート・プラン選定・自動化）</a> →</div></div>
+</div></body></html>

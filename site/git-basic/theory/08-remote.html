@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>リモートとタグ（remote・fetch・pull・push・追跡ブランチ・tag） | Git と GitHub の基礎</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ リモートとタグ（remote・fetch・pull・push・追跡ブランチ・tag）</nav>
+<h1>リモートとタグ（remote・fetch・pull・push・追跡ブランチ・tag）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>リモート追跡ブランチ</strong>（<code>origin/main</code>）が «最後に確認したときのリモートの写し» であることを前提に、<code>fetch</code>・<code>pull</code>・<code>push</code> を使い分けられる。</li>
+<li>push が拒否される理由（<code>non-fast-forward</code>・<code>fetch first</code>）を読み、安全に解消できる。</li>
+<li><code>--force</code> と <code>--force-with-lease</code> の違いを、実行結果で説明できる。</li>
+<li>タグを作り、<strong>push しないとリモートに行かない</strong>ことを踏まえて共有できる。</li>
+</ul>
+<p>教材全体での比重は <strong>10%</strong>（教材独自の配分）。実機は git 2.53.0。リモートは <strong>ローカルのベアリポジトリ</strong>（<code>origin.git</code>）で、<code>alice</code> と <code>bob</code> の2人が clone して使う想定。通信は実行していないので、https／ssh の認証や <code>credential.helper</code> の設定は〔補足〕扱い（一般知識であり、実行では確かめていない）。</p>
+<hr />
+<h2>1. リモートと追跡ブランチ</h2>
+<p><strong>リモート</strong>は «他のリポジトリの名前と URL の組» で、<code>.git/config</code> の <code>[remote &quot;origin&quot;]</code> に書かれる。<code>git clone</code> すると <code>origin</code> ができる。</p>
+<pre><code>$ git init -q --bare -b main origin.git
+$ git init -q -b main alice &amp;&amp; cd alice
+$ echo 1 &gt; a.txt; git add a.txt; git commit -qm 'a1'
+$ git remote add origin ../origin.git; git remote -v
+origin	../origin.git (fetch)
+origin	../origin.git (push)
+$ git push
+fatal: The current branch main has no upstream branch.
+To push the current branch and set the remote as upstream, use
+
+    git push --set-upstream origin main
+
+To have this happen automatically for branches without a tracking
+upstream, see 'push.autoSetupRemote' in 'git help config'.
+
+(終了コード 128)
+$ git push -u origin main
+To ../origin.git
+ * [new branch]      main -&gt; main
+branch 'main' set up to track 'origin/main'.
+$ git branch -vv
+* main f14c5e9 [origin/main] a1
+$ tail -8 .git/config
+	bare = false
+	logallrefupdates = true
+[remote &quot;origin&quot;]
+	url = ../origin.git
+	fetch = +refs/heads/*:refs/remotes/origin/*
+[branch &quot;main&quot;]
+	remote = origin
+	merge = refs/heads/main
+$ git remote show origin
+* remote origin
+  Fetch URL: ../origin.git
+  Push  URL: ../origin.git
+  HEAD branch: main
+  Remote branch:
+    main tracked
+  Local branch configured for 'git pull':
+    main merges with remote main
+  Local ref configured for 'git push':
+    main pushes to main (up to date)
+$ git rev-parse main origin/main | cut -c1-7; cat .git/refs/remotes/origin/main | cut -c1-7
+f14c5e9
+f14c5e9
+f14c5e9
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li><code>git remote add 名前 URL</code> で追加し、<code>git remote -v</code> で一覧。1つのリポジトリが複数のリモートを持てる。</li>
+<li><strong><code>git push</code> は upstream が未設定だと失敗する</strong>（<code>The current branch main has no upstream branch.</code>）。<strong><code>git push -u origin main</code></strong>（<code>--set-upstream</code>）で、初回に <strong>ブランチとリモートのブランチを結び付ける</strong>。</li>
+<li><code>.git/config</code> の <code>[branch &quot;main&quot;]</code> の <code>remote = origin</code>・<code>merge = refs/heads/main</code> が結び付けの正体。<code>[remote &quot;origin&quot;]</code> の <code>fetch = +refs/heads/*:refs/remotes/origin/*</code> は <strong>«リモートの <code>refs/heads/*</code> を、手元の <code>refs/remotes/origin/*</code> に写す»</strong> という対応（refspec）。</li>
+<li><strong><code>origin/main</code> は <code>refs/remotes/origin/main</code> というファイル（1 章の参照）<strong>で、</strong><code>fetch</code>／<code>push</code> したときだけ更新される</strong>。ネットワークに自動でつながるわけではない。<code>git rev-parse</code> で <code>main</code> と同じ値を示している。</li>
+<li><code>git branch -vv</code> の <code>[origin/main]</code> が upstream。<code>git remote show origin</code> は <strong>リモートに問い合わせて</strong>、HEAD ブランチ・追跡状況・push の行き先を出す。</li>
+</ul>
+<h3>1-1. リモートの管理</h3>
+<pre><code>$ git config --get-all remote.origin.fetch
++refs/heads/*:refs/remotes/origin/*
+$ git remote rename origin up; git branch -vv | head -2; git remote rename up origin
+* main e7dcc06 [up/main] a5
+$ git remote set-url origin ../origin.git; git remote get-url origin
+../origin.git
+$ git remote remove origin; git remote -v; git branch -vv | head -2
+* main e7dcc06 a5
+</code></pre>
+<ul>
+<li><code>git remote rename origin up</code> で、<strong>追跡ブランチの名前も <code>up/…</code> に変わる</strong>（<code>[up/feat]</code>）。</li>
+<li><code>set-url</code> で URL を変える（https から ssh へ、など）、<code>remove</code> で削除。<strong>remove すると、そのリモートの追跡ブランチと upstream の設定も消える</strong>（最後の <code>git branch -vv</code> で <code>[…]</code> が消えた）。</li>
+</ul>
+<hr />
+<h2>2. fetch：取り込まずに、様子を見る</h2>
+<p><code>git fetch</code> は <strong>リモートの新しいコミットをダウンロードして、追跡ブランチ（<code>origin/main</code>）だけを更新する</strong>。<strong>自分のブランチと作業ツリーは変えない</strong>。</p>
+<pre><code># --- bob ---
+$ echo b &gt; b.txt; git add b.txt; git commit -qm 'b1（bob）'; git push -q
+# --- alice ---
+$ git status -sb
+## main...origin/main
+$ git fetch
+From ../origin
+   f14c5e9..f264f72  main       -&gt; origin/main
+$ git status -sb
+## main...origin/main [behind 1]
+$ git branch -vv; git log --oneline main..origin/main; git log --oneline origin/main..main | wc -l
+* main f14c5e9 [origin/main: behind 1] a1
+f264f72 b1（bob）
+0
+$ git rev-list --left-right --count main...origin/main
+0	1
+$ git diff --stat main origin/main
+ b.txt | 1 +
+ 1 file changed, 1 insertion(+)
+$ git merge --ff-only origin/main; git log --oneline
+Updating f14c5e9..f264f72
+Fast-forward
+ b.txt | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 b.txt
+f264f72 b1（bob）
+f14c5e9 a1
+</code></pre>
+<ul>
+<li>bob が push した直後でも、alice の <code>git status</code> は «同期している» と表示する（<strong>まだ fetch していないので、手元の <code>origin/main</code> は古いまま</strong>）。<code>status -sb</code> が示す ahead／behind は、<strong>最後に fetch した時点の追跡ブランチとの比較</strong>。</li>
+<li><code>git fetch</code> のあと <strong><code>[behind 1]</code></strong> になった。<code>From ../origin</code> と <code>f14c5e9..f264f72 main -&gt; origin/main</code> は «追跡ブランチがここからここへ進んだ» の意味。</li>
+<li>取り込む前に見られる：<code>git log main..origin/main</code>（相手にだけあるコミット。4 章の <code>..</code>）、<code>git diff main origin/main</code>、<code>git rev-list --left-right --count main...origin/main</code>（左＝自分だけ・右＝相手だけ）。</li>
+<li>取り込みは <code>git merge origin/main</code>（fast-forward なら <code>--ff-only</code> で安全に）、または <code>git rebase origin/main</code>。</li>
+</ul>
+<hr />
+<h2>3. pull：fetch ＋ 取り込み</h2>
+<p><strong><code>git pull</code> ＝ <code>git fetch</code> ＋（<code>git merge</code> または <code>git rebase</code>）</strong>。どちらで取り込むかは設定で決まる。<strong>自分と相手の両方が進んでいる（分岐＝divergent）とき</strong>の挙動が、版と設定で変わる点。</p>
+<pre><code>$ echo a2 &gt;&gt; a.txt; git commit -qam 'a2（alice）'
+# --- bob ---
+$ git pull -q; echo b2 &gt;&gt; b.txt; git commit -qam 'b2（bob）'; git push -q
+# --- alice ---
+$ git fetch -q; git status -sb
+## main...origin/main [ahead 1, behind 1]
+$ git pull
+hint: You have divergent branches and need to specify how to reconcile them.
+hint: You can do so by running one of the following commands sometime before
+hint: your next pull:
+hint:
+hint:   git config pull.rebase false  # merge
+hint:   git config pull.rebase true   # rebase
+hint:   git config pull.ff only       # fast-forward only
+hint:
+hint: You can replace &quot;git config&quot; with &quot;git config --global&quot; to set a default
+hint: preference for all repositories. You can also pass --rebase, --no-rebase,
+hint: or --ff-only on the command line to override the configured default per
+hint: invocation.
+fatal: Need to specify how to reconcile divergent branches.
+(終了コード 128)
+$ git pull --ff-only
+hint: Diverging branches can't be fast-forwarded, you need to either:
+hint:
+hint: 	git merge --no-ff
+hint:
+hint: or:
+hint:
+hint: 	git rebase
+hint:
+hint: Disable this message with &quot;git config set advice.diverging false&quot;
+fatal: Not possible to fast-forward, aborting.
+(終了コード 128)
+$ git push
+To ../origin.git
+ ! [rejected]        main -&gt; main (non-fast-forward)
+error: failed to push some refs to '../origin.git'
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart. If you want to integrate the remote changes,
+hint: use 'git pull' before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
+(終了コード 1)
+$ git pull --rebase; git log --oneline --graph --decorate
+Rebasing (1/1)
+Successfully rebased and updated refs/heads/main.
+* 90df0ec (HEAD -&gt; main) a2（alice）
+* 8ee5b51 (origin/main, origin/HEAD) b2（bob）
+* f264f72 b1（bob）
+* f14c5e9 a1
+$ git push; git status -sb
+To ../origin.git
+   8ee5b51..90df0ec  main -&gt; main
+## main...origin/main
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li><code>[ahead 1, behind 1]</code>：自分に1つ、相手に1つの新しいコミットがある（<strong>分岐</strong>）。</li>
+<li><strong><code>git pull</code> は「分岐を解消する方法を指定してください」で失敗</strong>した（<code>fatal: Need to specify how to reconcile divergent branches.</code>）。この環境では <code>pull.rebase</code>／<code>pull.ff</code> が未設定。<strong>〔版〕2.27 で警告が出るようになり</strong>（リリースノート 2.27.0）、<strong>2.53 では警告ではなくエラー</strong>で止まる。</li>
+<li><strong><code>git pull --ff-only</code></strong> は、fast-forward できなければ失敗する。<strong>マージコミットを勝手に作らせない</strong>ための形。</li>
+<li>分岐のまま <code>git push</code> すると <strong><code>rejected (non-fast-forward)</code></strong>。<strong>push は「相手の履歴の先に自分の履歴が続いている」ときだけ受け付けられる</strong>（fast-forward のとき）。</li>
+<li><strong><code>git pull --rebase</code></strong> は、自分のコミットを相手の先端の上に載せ替える（6 章）。履歴が一直線になり、そのあと <code>push</code> が通る。</li>
+</ul>
+<h3>3-1. 設定で既定を決める</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pull.rebase=false</code></td>
+<td>分岐していたらマージコミット（<code>--no-rebase</code>）</td>
+</tr>
+<tr>
+<td><code>pull.rebase=true</code></td>
+<td>分岐していたら rebase</td>
+</tr>
+<tr>
+<td><code>pull.ff=only</code></td>
+<td>fast-forward できなければ失敗</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ git config --get pull.rebase; git config --get pull.ff; echo &quot;(終了コード $?)&quot;
+(終了コード 1)
+# --- alice ---
+$ echo a3 &gt;&gt; a.txt; git commit -qam 'a3（alice）'
+# --- bob ---
+$ echo b3 &gt; b.txt; git add b.txt; git commit -qm 'b3（bob）'; git push -q
+# --- alice ---
+$ git -c pull.rebase=false pull --no-edit; git log --oneline --graph --decorate
+From /tmp/demo/c08/pc/origin
+   a3a62d6..ed3b103  main       -&gt; origin/main
+Merge made by the 'ort' strategy.
+ b.txt | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 b.txt
+*   3bf2456 (HEAD -&gt; main) Merge branch 'main' of /tmp/demo/c08/pc/origin
+|\  
+| * ed3b103 (origin/main, origin/HEAD) b3（bob）
+* | 720947a a3（alice）
+|/  
+* a3a62d6 c2
+* 509c7ec a1
+$ git push -q; git status -sb
+## main...origin/main
+</code></pre>
+<ul>
+<li><strong><code>pull.rebase=false</code></strong>（その1回だけ <code>-c</code> で与えた）で、<code>Merge branch 'main' of …</code> というマージコミットができた。マージコミットのメッセージの «of リモートのパス» は、<strong>pull のときに URL が入る</strong>。</li>
+<li>どれを選ぶかは <strong>チームの方針</strong>。<strong>他人の履歴に影響しない（自分のコミットだけを動かす）</strong> 点で、push 前の rebase は安全。<strong>push 済みのコミットは rebase しない</strong>（6 章）。</li>
+</ul>
+<hr />
+<h2>4. push：拒否と force</h2>
+<h3>4-1. 拒否の読み方</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>メッセージ</th>
+<th>意味</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rejected … (non-fast-forward)</code></td>
+<td>自分の履歴が相手の履歴の <strong>先に続いていない</strong>（分岐した）</td>
+<td><code>pull</code>（<code>--rebase</code>）で取り込んでから再度 push</td>
+</tr>
+<tr>
+<td><code>rejected … (fetch first)</code></td>
+<td><strong>リモートに、手元にまだ無いコミット</strong>がある</td>
+<td><code>fetch</code> してから</td>
+</tr>
+<tr>
+<td><code>rejected … (stale info)</code></td>
+<td><code>--force-with-lease</code> の安全確認に失敗（下）</td>
+<td><code>fetch</code> して中身を確認</td>
+</tr>
+<tr>
+<td><code>rejected … (already exists)</code></td>
+<td>同名のタグが別の内容でリモートにある（7 節）</td>
+<td>本当に付け替えるなら <code>--force</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3>4-2. 履歴を書き換えたあとの push</h3>
+<p>push 済みのコミットを <code>--amend</code>（3 章）で作り直すと、<strong>手元のコミットとリモートのコミットが別物</strong>になり、普通の push は拒否される。<strong>書き換えた履歴で上書きしたいときだけ force が要る</strong>。</p>
+<pre><code># --- alice：未 push のコミットを1つ作っておく ---
+$ echo a3 &gt;&gt; a.txt; git commit -qam 'a3（alice・未 push）'
+# --- bob：push 済みの c2 を amend ---
+$ git commit --amend -qm 'c2 を書き換えた（bob）'; git status -sb
+## main...origin/main [ahead 1, behind 1]
+$ git push
+To /tmp/demo/c08/fo/origin.git
+ ! [rejected]        main -&gt; main (non-fast-forward)
+error: failed to push some refs to '/tmp/demo/c08/fo/origin.git'
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart. If you want to integrate the remote changes,
+hint: use 'git pull' before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
+(終了コード 1)
+$ git push --force-with-lease
+To /tmp/demo/c08/fo/origin.git
+ + 004e8e4...079fe2c main -&gt; main (forced update)
+(終了コード 0)
+$ git log --oneline origin/main
+079fe2c c2 を書き換えた（bob）
+7726946 a1
+# --- alice（何も知らない） ---
+$ git fetch -q; git status -sb
+## main...origin/main [ahead 2, behind 1]
+$ git pull --rebase -q; git log --oneline --graph --decorate
+* 946c0da (HEAD -&gt; main) a3（alice・未 push）
+* 079fe2c (origin/main, origin/HEAD) c2 を書き換えた（bob）
+* 7726946 a1
+</code></pre>
+<ul>
+<li><code>git push</code> は <code>non-fast-forward</code> で拒否された。<strong><code>--force-with-lease</code></strong> は、<strong>「最後に fetch して見たときのリモートの位置と、今のリモートの位置が同じ場合だけ上書きする」</strong> 安全な force。成功して <code>+ 004e8e4...079fe2c main -&gt; main (forced update)</code>（<code>+</code> が forced）。</li>
+<li>alice 側は、<code>fetch</code> すると <strong>「ahead 2, behind 1」</strong>（書き換えられた履歴と、元の履歴の両方を持つ）。<code>git pull --rebase</code> は <strong>「元の c2」を自分の側のコミットとは数えず</strong>（<code>reflog</code> からの判断）、<strong>未 push の <code>a3</code> だけを新しい <code>c2</code> の上に載せ直した</strong>。force push された側が最後に取るべき手順は多くの場合これで、<strong>別のコミットを二重に取り込まずに済む</strong>〔補足：この判断は <code>pull --rebase</code> が追跡ブランチの reflog を使うことによる（<code>man git-pull</code> と <code>man git-rebase</code> の fork-point の記述）。実行では結果だけ確かめた〕。</li>
+<li>ただし <strong>force push は他の人の履歴を狂わせる</strong>ので、<strong>共有しているブランチ（特に <code>main</code>）には使わない</strong>。使うのは自分専用の作業ブランチだけ、が原則。</li>
+</ul>
+<pre><code># --- alice が新しいコミットを push ---
+$ echo a3 &gt;&gt; a.txt; git commit -qam 'a3（alice）'; git push -q
+# --- bob（fetch していない）が amend して force-with-lease ---
+$ git commit --amend -qm 'c2 を書き換えた（bob）'
+$ git push --force-with-lease
+To /tmp/demo/c08/fw/origin.git
+ ! [rejected]        main -&gt; main (stale info)
+error: failed to push some refs to '/tmp/demo/c08/fw/origin.git'
+(終了コード 1)
+$ git log --oneline origin/main
+175ed2c c2
+53f9f68 a1
+# 比較：--force なら黙って alice の a3 を消す
+$ git push --force
+To /tmp/demo/c08/fw/origin.git
+ + ed7c461...19e4ae9 main -&gt; main (forced update)
+(終了コード 0)
+$ git -C ../origin.git log --oneline main
+19e4ae9 c2 を書き換えた（bob）
+53f9f68 a1
+</code></pre>
+<ul>
+<li><strong>「stale info」</strong>：alice が <code>a3</code> を push した（bob は知らない）あと、bob が書き換えて <code>--force-with-lease</code> したら <strong>拒否された</strong>。bob の手元の <code>origin/main</code> は、alice の push 前の位置を指しているため。<strong>他の人の push を上書きで消さない</strong>のが <code>--force-with-lease</code> の価値。</li>
+<li>対して <strong><code>--force</code> は確認なしで上書きし、alice の <code>a3</code> が消えた</strong>（<code>origin.git</code> の <code>log</code> に <code>a3</code> が無い）。<strong>force は <code>--force-with-lease</code> を使う</strong>。</li>
+<li>ただし lease は <strong>自分が最後に fetch した位置</strong> を基準にするので、<strong>直前に <code>git fetch</code> してしまうと（中身を見ずに）上書きしてしまう</strong>ことになる。<strong>fetch したら中身を確認してから</strong>。</li>
+</ul>
+<h3>4-3. push の対象を決める：push.default と upstream</h3>
+<pre><code>$ git switch -q -c feat; echo f &gt; f.txt; git add f.txt; git commit -qm feat
+$ git push
+fatal: The current branch feat has no upstream branch.
+To push the current branch and set the remote as upstream, use
+
+    git push --set-upstream origin feat
+
+To have this happen automatically for branches without a tracking
+upstream, see 'push.autoSetupRemote' in 'git help config'.
+
+(終了コード 128)
+$ git push -u origin feat; git branch -vv | head -3
+To /tmp/demo/c08/up/origin.git
+ * [new branch]      feat -&gt; feat
+branch 'feat' set up to track 'origin/feat'.
+* feat 8abe04a [origin/feat] feat
+  main d0d7c43 [origin/main] c2
+$ git switch -q -c other2; git branch -u origin/feat; git branch -vv | grep other2; git rev-parse --abbrev-ref @{u}
+branch 'other2' set up to track 'origin/feat'.
+* other2 8abe04a [origin/feat] feat
+origin/feat
+$ git branch -u origin/feat other2 -q; git push
+fatal: The upstream branch of your current branch does not match
+the name of your current branch.  To push to the upstream branch
+on the remote, use
+
+    git push origin HEAD:feat
+
+To push to the branch of the same name on the remote, use
+
+    git push origin HEAD
+
+To choose either option permanently, see push.default in 'git help config'.
+
+To avoid automatically configuring an upstream branch when its name
+won't match the local branch, see option 'simple' of branch.autoSetupMerge
+in 'git help config'.
+
+$ git push origin HEAD:refs/heads/other-name; git ls-remote --heads origin
+To /tmp/demo/c08/up/origin.git
+ * [new branch]      HEAD -&gt; other-name
+8abe04a1aeab2c15d28c26d283cff6e12e790d4a	refs/heads/feat
+d0d7c430962daa06f18ba7c45bc1d93ad688d1b9	refs/heads/main
+8abe04a1aeab2c15d28c26d283cff6e12e790d4a	refs/heads/other-name
+</code></pre>
+<ul>
+<li>初回は <code>git push -u origin feat</code>。<strong>名前を省いた <code>git push</code> は «upstream に紐付いたブランチだけを push»</strong> する。</li>
+<li><strong><code>push.default</code> の既定は <code>simple</code></strong>（<code>man git-config</code>：«the default since Git 2.0»）。<strong>「upstream の名前が自分のブランチ名と違う」と拒否される</strong>（上の <code>other2</code> が <code>origin/feat</code> を追跡して <code>git push</code> すると <code>The upstream branch … does not match the name of your current branch</code>）。意図して別名へ送るなら <code>git push origin HEAD:別名</code>。</li>
+<li><code>git branch -u origin/feat</code> で upstream を後から設定できる。<code>@{u}</code>（<code>@{upstream}</code>）で upstream のコミットを指せる。</li>
+<li>自動で設定させたいなら <code>push.autoSetupRemote</code>（<code>git push</code> が初回に <code>-u</code> 相当をする。エラーの案内にも出る）。実行で確かめた：<code>git -c push.autoSetupRemote=true push</code> で、upstream 未設定の新しいブランチが <code>branch 'nb' set up to track 'origin/nb'</code> となって push された。</li>
+</ul>
+<hr />
+<h2>5. ブランチの削除と prune</h2>
+<pre><code># --- bob ---
+$ git switch -q -c topic; echo t &gt; t.txt; git add t.txt; git commit -qm 'topic'; git push -q -u origin topic
+# --- alice ---
+$ git fetch -q; git branch -r
+  origin/HEAD -&gt; origin/main
+  origin/main
+  origin/topic
+# --- bob：リモートのブランチを削除 ---
+$ git switch -q main; git push origin --delete topic
+To /tmp/demo/c08/de/origin.git
+ - [deleted]         topic
+# --- alice ---
+$ git fetch; git branch -r
+  origin/HEAD -&gt; origin/main
+  origin/main
+  origin/topic
+$ git fetch --prune; git branch -r
+From /tmp/demo/c08/de/origin
+ - [deleted]         (none)     -&gt; origin/topic
+  origin/HEAD -&gt; origin/main
+  origin/main
+</code></pre>
+<ul>
+<li><code>git push origin --delete topic</code> で <strong>リモートのブランチを消す</strong>。</li>
+<li><strong>alice の <code>origin/topic</code> は、<code>fetch</code> しただけでは残る</strong>（追跡ブランチは «最後に見た写し»）。<strong><code>git fetch --prune</code></strong> で <code>- [deleted] (none) -&gt; origin/topic</code> と消える。設定 <code>fetch.prune=true</code> で自動化できる。</li>
+<li>bob の手元には、upstream がリモートで消えたブランチが <code>[origin/topic: gone]</code> と残る（<code>git branch -vv</code> で分かる）。<strong>手元のブランチ自体は自分で <code>git branch -d</code></strong>。</li>
+</ul>
+<hr />
+<h2>6. タグ</h2>
+<p><strong>タグは «特定のコミットに付ける変わらない名前»</strong>（リリースの印など）。<code>refs/tags/</code> に置かれる（1 章）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>コマンド</th>
+<th>実体</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>軽量タグ</strong></td>
+<td><code>git tag 名前</code></td>
+<td>コミットを直接指す参照だけ（オブジェクトは増えない）</td>
+</tr>
+<tr>
+<td><strong>注釈付きタグ</strong></td>
+<td><code>git tag -a 名前 -m 'メッセージ'</code></td>
+<td><strong>タグオブジェクト</strong>（作成者・日時・メッセージを持つ）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ git tag light; git tag -a v1.0 -m 'リリース 1.0'; git tag; git cat-file -t light; git cat-file -t v1.0
+light
+v1.0
+commit
+tag
+$ git push; git ls-remote --tags origin
+Everything up-to-date
+$ git push origin v1.0; git ls-remote --tags origin
+To /tmp/demo/c08/tg/origin.git
+ * [new tag]         v1.0 -&gt; v1.0
+17ccf440b9942de361838a8a4cdd8c05581f83d1	refs/tags/v1.0
+94057cb993a859c5a9dee403e78b75767c047edc	refs/tags/v1.0^{}
+$ git push --tags -q; git ls-remote --tags origin
+94057cb993a859c5a9dee403e78b75767c047edc	refs/tags/light
+17ccf440b9942de361838a8a4cdd8c05581f83d1	refs/tags/v1.0
+94057cb993a859c5a9dee403e78b75767c047edc	refs/tags/v1.0^{}
+# --- bob ---
+$ git fetch -q; git tag
+light
+v1.0
+# --- alice ---
+$ echo a5 &gt;&gt; a.txt; git commit -qam 'a5'; git tag -a v1.1 -m 'リリース 1.1'; git tag -a v2.0 -m 'リリース 2.0'; git tag -a v1.10 -m 'v1.10'
+$ git tag --sort=-v:refname; echo ---; git tag
+v2.0
+v1.10
+v1.1
+v1.0
+light
+---
+light
+v1.0
+v1.1
+v1.10
+v2.0
+$ git push --follow-tags -q; git ls-remote --tags origin | sed 's/^[0-9a-f]*\t//'
+refs/tags/light
+refs/tags/v1.0
+refs/tags/v1.0^{}
+refs/tags/v1.1
+refs/tags/v1.1^{}
+refs/tags/v1.10
+refs/tags/v1.10^{}
+refs/tags/v2.0
+refs/tags/v2.0^{}
+$ git tag -d light; git push origin --delete light; git ls-remote --tags origin | sed 's/^[0-9a-f]*\t//'
+Deleted tag 'light' (was 94057cb)
+To /tmp/demo/c08/tg/origin.git
+ - [deleted]         light
+refs/tags/v1.0
+refs/tags/v1.0^{}
+refs/tags/v1.1
+refs/tags/v1.1^{}
+refs/tags/v1.10
+refs/tags/v1.10^{}
+refs/tags/v2.0
+refs/tags/v2.0^{}
+$ git tag -f v1.1 HEAD~1 2&gt;&amp;1; git rev-parse v1.1 | cut -c1-7
+Updated tag 'v1.1' (was 97dbd22)
+94057cb
+$ git push origin v1.1
+To /tmp/demo/c08/tg/origin.git
+ ! [rejected]        v1.1 -&gt; v1.1 (already exists)
+error: failed to push some refs to '/tmp/demo/c08/tg/origin.git'
+hint: Updates were rejected because the tag already exists in the remote.
+(終了コード 1)
+$ git push --force origin v1.1 -q; git fetch -q
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li><code>git cat-file -t</code> で、軽量タグは <code>commit</code>、注釈付きは <code>tag</code>。リリースの印には <strong>注釈付き</strong>を使うのが普通（<code>git describe</code> の既定も注釈付きだけを使う。4 章）。</li>
+<li><strong><code>git push</code>（引数なし）はタグを送らない</strong>（<code>Everything up-to-date</code>）。<strong><code>git push origin タグ名</code></strong> で1つ、<strong><code>git push --tags</code></strong> で全部、<strong><code>git push --follow-tags</code></strong> は «送るコミットから辿れる <strong>注釈付きタグ</strong>だけ» を送る。</li>
+<li><code>git ls-remote --tags origin</code> に出る <strong><code>v1.0^{}</code></strong> は «そのタグが指す先のコミット»（注釈付きタグだけ2行になる）。</li>
+<li><strong>bob の <code>git fetch</code> で、取り込んだコミットを指すタグは自動で一緒に取れた</strong>（<code>light</code>・<code>v1.0</code>）。</li>
+<li><code>git tag --sort=-v:refname</code> は <strong>バージョンの数値順</strong>（<code>v1.10</code> は <code>v1.1</code> より後）。既定の並びは <strong>文字の辞書順</strong>（<code>v1.1</code> の次が <code>v1.10</code>）。</li>
+<li><strong>リモートのタグを消す</strong>：<code>git tag -d</code>（手元）＋ <code>git push origin --delete タグ名</code>。</li>
+<li><strong>付け替え</strong>：<code>git tag -f</code> で手元のタグは動かせるが、<strong>push は <code>already exists</code> で拒否される</strong>。<code>--force</code> で上書きすると、<strong>すでに取得した人の手元のタグは変わらず、食い違う</strong>。<strong>公開したタグは動かさない</strong>（新しいタグを作る）。</li>
+</ul>
+<hr />
+<h2>7. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>どうする</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>他の人の変更を見に行きたい（取り込まない）</td>
+<td><code>git fetch</code>、そのあと <code>git log main..origin/main</code></td>
+</tr>
+<tr>
+<td>取り込みたい</td>
+<td><code>git pull</code>（設定済みなら）／<code>git merge --ff-only origin/main</code>／<code>git rebase origin/main</code></td>
+</tr>
+<tr>
+<td>pull が <code>divergent</code> で失敗する</td>
+<td><code>--rebase</code>／<code>--no-rebase</code>／<code>--ff-only</code> を選ぶ（または <code>pull.rebase</code> を設定）</td>
+</tr>
+<tr>
+<td>push が <code>non-fast-forward</code>／<code>fetch first</code> で拒否される</td>
+<td><code>fetch</code> → 中身を確認 → rebase か merge → push</td>
+</tr>
+<tr>
+<td>自分のブランチを書き換えて push し直す</td>
+<td><code>git push --force-with-lease</code>（<code>--force</code> は使わない）</td>
+</tr>
+<tr>
+<td>共有ブランチで履歴の誤りに気付いた</td>
+<td>書き換えず <code>revert</code>（7 章）</td>
+</tr>
+<tr>
+<td>リモートで消えたブランチの追跡を掃除する</td>
+<td><code>git fetch --prune</code></td>
+</tr>
+<tr>
+<td>リリースの印を付けて共有する</td>
+<td><code>git tag -a v1.0 -m …</code>、<code>git push origin v1.0</code></td>
+</tr>
+<tr>
+<td>自動で push 先を決めたい</td>
+<td><code>git push -u origin 名前</code>（初回）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. 落としやすい点</h2>
+<ol>
+<li><strong><code>fetch</code> は取り込まない</strong>。<code>origin/main</code> が動くだけで、手元の <code>main</code> は変わらない。</li>
+<li><strong><code>git status</code> の ahead／behind は最後の fetch の時点</strong>。リモートの今の状態ではない。</li>
+<li><strong><code>git pull</code> ＝ fetch ＋ merge（または rebase）</strong>。分岐していると、設定が無ければ失敗する。</li>
+<li><strong><code>--force</code> は他人の push を黙って消す</strong>。<code>--force-with-lease</code> を使い、しかも <strong>直前の <code>fetch</code> で確認を飛ばさない</strong>。</li>
+<li><strong>push 済みのコミットを amend／rebase したら force が要る</strong>。共有ブランチではしない。</li>
+<li><strong><code>git push</code> はタグを送らない</strong>。</li>
+<li><strong><code>origin/main</code> はリモートの «コピー»</strong>。ブランチを消されても <code>fetch --prune</code> するまで残る。</li>
+<li><strong><code>push.default simple</code> は、upstream と名前が違うと拒否する</strong>。</li>
+<li><strong>公開済みのタグを動かさない</strong>。</li>
+<li><strong><code>git remote remove</code> は upstream の設定も消す</strong>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（URL か実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>git remote add</code>／<code>-v</code>／<code>show</code>／<code>rename</code>／<code>set-url</code>／<code>remove</code></td>
+<td><a href="https://git-scm.com/docs/git-remote">https://git-scm.com/docs/git-remote</a>・実行：<code>setup</code>・<code>refspec</code> ブロック</td>
+</tr>
+<tr>
+<td><code>push -u</code> で upstream を設定、未設定の <code>git push</code> はエラー</td>
+<td><a href="https://git-scm.com/docs/git-push">https://git-scm.com/docs/git-push</a>・実行：<code>setup</code> ブロック</td>
+</tr>
+<tr>
+<td><code>.git/config</code> の <code>fetch = +refs/heads/*:refs/remotes/origin/*</code> と <code>[branch]</code> の <code>remote</code>／<code>merge</code></td>
+<td>実行：<code>setup</code>・<code>refspec</code> ブロック。<a href="https://git-scm.com/docs/git-config">https://git-scm.com/docs/git-config</a></td>
+</tr>
+<tr>
+<td><code>fetch</code> は追跡ブランチだけを更新し、<code>status -sb</code> の ahead／behind は最後の fetch との比較</td>
+<td><a href="https://git-scm.com/docs/git-fetch">https://git-scm.com/docs/git-fetch</a>・実行：<code>fetch</code> ブロック</td>
+</tr>
+<tr>
+<td>分岐した状態の <code>pull</code> は設定が無いと失敗する（2.27 で警告、2.53 ではエラー）</td>
+<td><code>/usr/share/doc/git/RelNotes/2.27.0.adoc</code>・実行：<code>divergent</code> ブロック</td>
+</tr>
+<tr>
+<td><code>pull.rebase</code>・<code>pull.ff</code>、<code>pull --rebase</code>／<code>--ff-only</code></td>
+<td><a href="https://git-scm.com/docs/git-pull">https://git-scm.com/docs/git-pull</a>・実行：<code>divergent</code>・<code>pullcfg</code> ブロック</td>
+</tr>
+<tr>
+<td>push の <code>non-fast-forward</code>／<code>fetch first</code> による拒否</td>
+<td><a href="https://git-scm.com/docs/git-push">https://git-scm.com/docs/git-push</a>（Note about fast-forwards）・実行：<code>divergent</code>・<code>pullcfg</code> ブロック</td>
+</tr>
+<tr>
+<td><code>--force-with-lease</code> は最後に fetch した位置と一致するときだけ上書き、<code>stale info</code> で拒否</td>
+<td><a href="https://git-scm.com/docs/git-push">https://git-scm.com/docs/git-push</a>・実行：<code>force</code>・<code>forcewhy</code> ブロック</td>
+</tr>
+<tr>
+<td><code>--force</code> は確認なしで上書きし、他人のコミットが消える</td>
+<td>実行：<code>forcewhy</code> ブロック</td>
+</tr>
+<tr>
+<td>force push を受けた側の <code>pull --rebase</code> は未 push のコミットだけを載せ直す</td>
+<td>実行：<code>force</code> ブロック。<a href="https://git-scm.com/docs/git-pull">https://git-scm.com/docs/git-pull</a></td>
+</tr>
+<tr>
+<td><code>push.default</code> の既定は <code>simple</code>（Git 2.0 以降）で、upstream と名前が違うと拒否</td>
+<td><code>man git-config</code>・<a href="https://git-scm.com/docs/git-config">https://git-scm.com/docs/git-config</a>・実行：<code>upstream</code> ブロック</td>
+</tr>
+<tr>
+<td><code>push origin --delete</code>、<code>fetch --prune</code>、<code>gone</code></td>
+<td><a href="https://git-scm.com/docs/git-push">https://git-scm.com/docs/git-push</a>・<a href="https://git-scm.com/docs/git-fetch">https://git-scm.com/docs/git-fetch</a>・実行：<code>delete</code> ブロック</td>
+</tr>
+<tr>
+<td>軽量タグと注釈付きタグの違い、<code>push</code> はタグを送らない、<code>--tags</code>／<code>--follow-tags</code>、<code>^{}</code></td>
+<td><a href="https://git-scm.com/docs/git-tag">https://git-scm.com/docs/git-tag</a>・<a href="https://git-scm.com/docs/git-push">https://git-scm.com/docs/git-push</a>・実行：<code>tags</code> ブロック</td>
+</tr>
+<tr>
+<td><code>git tag --sort=-v:refname</code> はバージョン順</td>
+<td><a href="https://git-scm.com/docs/git-tag">https://git-scm.com/docs/git-tag</a>・実行：<code>tags</code> ブロック</td>
+</tr>
+<tr>
+<td>公開済みのタグの付け替えは push で <code>already exists</code> と拒否される</td>
+<td>実行：<code>tags</code> ブロック</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="07-undo.html">取り消しと復旧（reset・revert・reflog・stash・clean）</a></div><div><a href="09-advanced.html">大きめの運用（worktree・submodule・フック・署名・gc・部分クローン）</a> →</div></div>
+</div></body></html>

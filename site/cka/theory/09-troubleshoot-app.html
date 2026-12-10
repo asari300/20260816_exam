@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>トラブルシューティング（アプリケーション・Pod・Service・ネットワーク） | Certified Kubernetes Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ トラブルシューティング（アプリケーション・Pod・Service・ネットワーク）</nav>
+<h1>トラブルシューティング（アプリケーション・Pod・Service・ネットワーク）</h1>
+<p>前章がクラスター側なら、この章は<strong>アプリケーション側</strong>。<strong>ノードとコントロールプレーンが正常なこと</strong>を前提に、Pod → Service → 外部公開の順に確認する。対象は Kubernetes v1.37。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>サービスとネットワークをトラブルシュートする</td>
+<td>4〜7</td>
+</tr>
+<tr>
+<td>コンテナーの出力ストリームを管理・評価する</td>
+<td>1（<code>kubectl logs</code>。前章 5 に詳細）</td>
+</tr>
+<tr>
+<td>（カリキュラム外の補足）Pod・ワークロードの障害</td>
+<td>1〜3</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. Pod の障害の切り分け</h2>
+<p>最初の3手は毎回同じ。</p>
+<pre><code class="language-bash">kubectl get pod web-1 -o wide                  # STATUS・RESTARTS・どのノードか
+kubectl describe pod web-1                     # State・Last State・Reason・Exit Code・Events（末尾）
+kubectl logs web-1 [-c コンテナー] [--previous] # アプリの出力
+</code></pre>
+<p><code>STATUS</code> の列は、コンテナーの状態や理由を要約したもの。<strong><code>describe</code> の <code>Events</code> が最も多くを語る</strong>。</p>
+<h3>1.1 STATUS と原因</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>STATUS</th>
+<th>意味</th>
+<th>主な原因</th>
+<th>確認と対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Pending</strong></td>
+<td><strong>スケジュールされていない</strong>（ノードが決まっていない）</td>
+<td>資源不足（<code>Insufficient cpu/memory</code>）、nodeSelector／affinity に合うノードが無い、taint に tolerations が無い、PVC が未バインド、<strong>スケジューラー停止</strong></td>
+<td><code>describe pod</code> の Events の <code>FailedScheduling</code>（<code>0/3 nodes are available: ...</code> の内訳）。04 章</td>
+</tr>
+<tr>
+<td><strong>ContainerCreating</strong></td>
+<td>ノードに割り当て済みで、コンテナーを作成中</td>
+<td>イメージの取得中、<strong>ボリュームのマウント失敗</strong>（PVC・Secret・ConfigMap が無い）、CNI の障害（sandbox の作成失敗）</td>
+<td>Events の <code>FailedMount</code>・<code>FailedCreatePodSandBox</code>。名前空間・名前の誤り</td>
+</tr>
+<tr>
+<td><strong>ErrImagePull / ImagePullBackOff</strong></td>
+<td>イメージを取得できない（<code>BackOff</code> は再試行の待ち）</td>
+<td>イメージ名・タグの誤り、存在しない、<strong>プライベートレジストリで <code>imagePullSecrets</code> が無い・誤り</strong>、レジストリに届かない、レート制限</td>
+<td>Events の <code>Failed to pull image ...</code> に理由。<code>kubectl set image</code> で直す、Secret を作る（<code>kubectl create secret docker-registry</code>）。ノードで <code>crictl pull</code> を試す</td>
+</tr>
+<tr>
+<td><strong>CrashLoopBackOff</strong></td>
+<td>コンテナーが起動と終了を繰り返し、<strong>再起動の待ちが指数的に伸びている</strong></td>
+<td>アプリのエラー、設定（環境変数・ファイル）の誤り、<strong>liveness プローブの失敗</strong>、資源（OOM）、コマンドの誤り</td>
+<td><code>kubectl logs --previous</code>、<code>describe</code> の <code>Last State</code>／<code>Exit Code</code></td>
+</tr>
+<tr>
+<td><strong>Error / RunContainerError</strong></td>
+<td>コンテナーの起動に失敗</td>
+<td>実行ファイルが無い（<code>command</code> の誤り）、権限、マウントの誤り</td>
+<td>Events・<code>describe</code> の <code>Reason</code>・<code>Message</code></td>
+</tr>
+<tr>
+<td><strong>CreateContainerConfigError</strong></td>
+<td>コンテナーの設定を作れない</td>
+<td><strong>参照する ConfigMap・Secret・キーが無い</strong>（<code>configMapKeyRef</code>・<code>secretKeyRef</code>）、<code>runAsNonRoot</code> と root のイメージの不整合など</td>
+<td>Events に <code>configmap &quot;x&quot; not found</code>、<code>couldn't find key ... in Secret</code>。作る、または名前を直す</td>
+</tr>
+<tr>
+<td><strong>OOMKilled</strong>（Reason）</td>
+<td>コンテナーが <strong>メモリの limit を超えて</strong>カーネルに強制終了された</td>
+<td><code>limits.memory</code> が小さい、リーク</td>
+<td><code>describe</code> の <code>Last State: Terminated  Reason: OOMKilled</code>。limit を増やす。同じ Pod が再起動を繰り返せば CrashLoopBackOff に見える</td>
+</tr>
+<tr>
+<td><strong>Init:0/1・Init:Error・Init:CrashLoopBackOff</strong></td>
+<td>init コンテナーが終わっていない／失敗</td>
+<td>依存する Service が無い（待機ループ）、設定の誤り</td>
+<td><code>kubectl logs web-1 -c &lt;init コンテナー名&gt;</code></td>
+</tr>
+<tr>
+<td><strong>Running だが READY が 0/1</strong></td>
+<td><strong>readiness プローブが失敗している</strong>（Service の宛先から外れる）</td>
+<td>アプリが準備できていない、プローブのパス・ポートの誤り</td>
+<td>Events の <code>Readiness probe failed</code>。<code>kubectl port-forward</code> で直接確認</td>
+</tr>
+<tr>
+<td><strong>Terminating のまま</strong></td>
+<td>削除が完了しない</td>
+<td>ファイナライザー、<strong>ノードが NotReady</strong>（kubelet が応答しない）、終了処理の待ち（<code>terminationGracePeriodSeconds</code>）</td>
+<td><code>kubectl get pod -o yaml</code> の <code>metadata.finalizers</code>。ノードの状態。最終手段 <code>kubectl delete pod --force --grace-period=0</code>（<strong>データの整合性に注意</strong>）</td>
+</tr>
+<tr>
+<td><strong>Completed</strong></td>
+<td>正常終了（Job の Pod など）</td>
+<td></td>
+<td>正常</td>
+</tr>
+<tr>
+<td><strong>Evicted</strong>（Failed）</td>
+<td>ノードの圧迫で追い出された</td>
+<td>ノードの資源不足</td>
+<td>前章 6</td>
+</tr>
+<tr>
+<td><strong>Unknown</strong></td>
+<td>ノードと通信できず状態が不明</td>
+<td>ノード障害</td>
+<td>前章 2</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>CrashLoopBackOff</code> は「原因」ではなく「繰り返し落ちている」という状態</strong>。原因は <code>logs --previous</code>・<code>Exit Code</code>・<code>describe</code> で調べる。再起動の待ち時間は指数的に伸び、コンテナーが十分長く動けば（例：10分）リセットされる。</li>
+<li><strong>終了コード</strong>〔補足：一般的な慣習〕：<code>0</code> 正常、<code>1</code> などのアプリのエラー、<strong><code>137</code>＝SIGKILL（OOMKilled やプローブの強制終了）</strong>、<strong><code>143</code>＝SIGTERM</strong>。</li>
+<li><code>restartPolicy</code>：<strong><code>Always</code>（既定。Deployment などはこれ）</strong>・<code>OnFailure</code>・<code>Never</code>。<strong>Job の Pod は <code>OnFailure</code>／<code>Never</code> のみ</strong>。</li>
+</ul>
+<h3>1.2 よくある原因の例</h3>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: web
+spec:
+  containers:
+  - name: app
+    image: nginx:1.27
+    env:
+    - name: DB_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: db-secret          # この Secret が無い／キーが違うと CreateContainerConfigError
+          key: password
+    resources:
+      requests:
+        memory: 64Mi
+      limits:
+        memory: 128Mi              # これを超えると OOMKilled
+    livenessProbe:
+      httpGet:
+        path: /healthz             # 存在しないパスだと失敗し続け、再起動を繰り返す
+        port: 80
+      initialDelaySeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /
+        port: 80
+</code></pre>
+<ul>
+<li><strong>liveness の失敗はコンテナーの再起動</strong>、<strong>readiness の失敗は Service の宛先から外すだけ</strong>（再起動しない）。起動が遅いアプリには startupProbe（03 章）。</li>
+<li><strong>イメージの <code>latest</code> やタグの無指定</strong>は <code>imagePullPolicy: Always</code> になり、レジストリへの到達が必要。タグを指定すると <code>IfNotPresent</code>。</li>
+</ul>
+<h3>1.3 実行中の Pod の調べ方</h3>
+<pre><code class="language-bash">kubectl exec -it web-1 -- sh                          # 中に入る（-c でコンテナーを指定）
+kubectl exec web-1 -- cat /etc/config/app.conf        # 設定ファイルの中身
+kubectl exec web-1 -- env | sort                      # 環境変数
+kubectl port-forward pod/web-1 8080:80                # ローカルの 8080 から Pod の 80 へ（Service も可：svc/web 8080:80）
+kubectl cp web-1:/var/log/app.log ./app.log           # ファイルを取り出す（tar が必要）
+kubectl get pod web-1 -o yaml                         # 実際の spec と status（ノードで補完された値）
+kubectl get pod web-1 -o jsonpath='{.status.containerStatuses[*].lastState}'
+kubectl get pods -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeName,STATUS:.status.phase
+kubectl get pods --sort-by=.status.startTime
+</code></pre>
+<ul>
+<li>シェルの無い軽量イメージ（distroless など）では、<strong>エフェメラルコンテナー</strong>を追加して調べる：</li>
+</ul>
+<pre><code class="language-bash">kubectl debug -it web-1 --image=busybox:1.37 --target=app      # 既存コンテナーのプロセス名前空間を共有して調べる
+kubectl debug web-1 -it --image=busybox:1.37 --copy-to=web-debug --container=app -- sh   # Pod を複製して、コマンドを変えて起動
+kubectl debug web-1 --copy-to=web-debug --set-image=app=nginx:1.27-debian   # 複製してイメージを差し替え
+</code></pre>
+<ul>
+<li>追加には <code>pods/ephemeralcontainers</code> サブリソースの <strong>update</strong> 権限が必要（<code>patch</code> だけでは足りない）。<strong>エフェメラルコンテナーは後から削除できず、再起動もされない</strong>〔補足：詳細は公式〕。</li>
+<li>起動直後に落ちるコンテナーは、<code>--copy-to</code> でコマンドを <code>sleep</code> などに変えた複製を作ると中を調べられる。</li>
+</ul>
+<hr />
+<h2>2. ワークロードのレベル（Deployment・ReplicaSet・Job）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>確認と対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Deployment の <code>READY</code> が増えない</td>
+<td>Pod の障害（上の表）／<strong>ReplicaSet が Pod を作れない</strong>（ResourceQuota の超過・LimitRange・SA が無い・アドミッションの拒否）</td>
+<td><code>kubectl describe rs &lt;名前&gt;</code> の Events（<code>FailedCreate</code>）。<code>kubectl get events</code></td>
+</tr>
+<tr>
+<td>ロールアウトが止まる</td>
+<td>新しい Pod が Ready にならない（イメージ・プローブ・資源）、<code>maxUnavailable</code> の制約</td>
+<td><code>kubectl rollout status deploy/web</code>、<code>kubectl get rs</code>、<code>kubectl describe deploy web</code>（<code>Progressing</code>・<code>Available</code> の理由、<strong><code>ProgressDeadlineExceeded</code></strong>）</td>
+</tr>
+<tr>
+<td>更新後に動かなくなった</td>
+<td>新しい版に不具合</td>
+<td><strong><code>kubectl rollout undo deploy/web</code></strong>（<code>--to-revision=N</code>）、<code>kubectl rollout history deploy/web</code></td>
+</tr>
+<tr>
+<td>変更が反映されない</td>
+<td>Pod テンプレート以外（replicas など）の変更ではロールアウトされない／ConfigMap を変えても Pod は自動で再起動しない</td>
+<td><code>kubectl rollout restart deploy/web</code></td>
+</tr>
+<tr>
+<td>Pod が作られない（クォータ）</td>
+<td><strong>ResourceQuota の超過</strong>、または Pod に requests/limits が無くて拒否される（クォータがある名前空間では必要）</td>
+<td><code>kubectl describe quota -n &lt;ns&gt;</code>、<code>kubectl describe rs</code></td>
+</tr>
+<tr>
+<td>値が拒否される</td>
+<td><strong>LimitRange</strong> の最大・最小・既定値</td>
+<td><code>kubectl describe limitrange -n &lt;ns&gt;</code></td>
+</tr>
+<tr>
+<td>Job が終わらない／失敗</td>
+<td><code>backoffLimit</code>（既定 6）、<code>activeDeadlineSeconds</code>、Pod の失敗</td>
+<td><code>kubectl describe job</code>、<code>kubectl logs job/&lt;名前&gt;</code>、<code>kubectl get pods -l job-name=&lt;名前&gt;</code></td>
+</tr>
+<tr>
+<td>CronJob が動かない</td>
+<td><code>schedule</code> の書式、<code>suspend: true</code>、<code>startingDeadlineSeconds</code>、時刻はコントローラー（既定 UTC）</td>
+<td><code>kubectl describe cronjob</code>、<code>kubectl get jobs</code></td>
+</tr>
+<tr>
+<td>StatefulSet が進まない</td>
+<td>前の Pod が Ready でない（順序付き）、PVC が未バインド、<code>volumeClaimTemplates</code></td>
+<td><code>kubectl describe sts</code>、<code>kubectl get pvc</code></td>
+</tr>
+<tr>
+<td>DaemonSet が一部のノードにいない</td>
+<td>taint に toleration が無い、nodeSelector、資源</td>
+<td><code>kubectl describe ds</code>、ノードの taints</td>
+</tr>
+<tr>
+<td>HPA が動かない</td>
+<td>metrics-server が無い、Pod に <strong>requests が無い</strong>、<code>&lt;unknown&gt;</code></td>
+<td><code>kubectl describe hpa</code>、前章 7</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">kubectl rollout status deploy/web --timeout=60s
+kubectl rollout history deploy/web --revision=2
+kubectl rollout undo deploy/web --to-revision=1
+kubectl get rs -l app=web
+kubectl set image deploy/web nginx=nginx:1.27   # イメージの修正（コンテナー名=イメージ）
+kubectl describe deploy web | sed -n '/Conditions/,/Events/p'
+</code></pre>
+<ul>
+<li><strong>複数の <code>kubectl get pods</code> で状態が変わる</strong>ときは <code>-w</code>（watch）で追う。</li>
+</ul>
+<hr />
+<h2>3. 設定とアクセス権の障害</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>確認と対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Error from server (Forbidden): ... cannot list resource</code></td>
+<td><strong>RBAC の権限不足</strong></td>
+<td><code>kubectl auth can-i list pods --as=system:serviceaccount:&lt;ns&gt;:&lt;sa&gt; -n &lt;ns&gt;</code>、Role／RoleBinding の <code>subjects</code>・<code>namespace</code>（02 章）</td>
+</tr>
+<tr>
+<td>Pod 内のアプリが API で 403</td>
+<td>ServiceAccount に権限が無い／<code>serviceAccountName</code> の誤り</td>
+<td><code>kubectl get pod -o jsonpath='{.spec.serviceAccountName}'</code>、RoleBinding</td>
+</tr>
+<tr>
+<td>Pod 内からの API 呼び出しが 401</td>
+<td>トークンの失効・<code>automountServiceAccountToken: false</code></td>
+<td>トークンのマウントを確認</td>
+</tr>
+<tr>
+<td>ConfigMap を変えたのに反映されない</td>
+<td><strong>環境変数</strong>は Pod の再起動まで反映されない。<strong>ボリュームのマウント</strong>は遅れて（数十秒〜）反映されるが、<strong><code>subPath</code> のマウントは反映されない</strong></td>
+<td><code>kubectl rollout restart</code>、subPath を避ける</td>
+</tr>
+<tr>
+<td>Secret／ConfigMap が見つからない</td>
+<td>名前空間の違い（Pod と同じ名前空間のみ）、綴り</td>
+<td><code>kubectl get cm,secret -n &lt;ns&gt;</code></td>
+</tr>
+<tr>
+<td>想定の名前空間・クラスターで操作していない</td>
+<td><code>kubectl config current-context</code> と <code>-n</code></td>
+<td><code>kubectl config view --minify</code>、<code>kubectl config set-context --current --namespace=&lt;ns&gt;</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. Service の疎通を調べる順序</h2>
+<p><strong>Service に届かないとき、外側から順に層を確認する</strong>。公式の Service デバッグ手順に沿う。</p>
+<pre><code class="language-text">①Pod は動いているか → ②Service は存在し、selector は合うか → ③EndpointSlice に Pod の IP があるか
+→ ④Pod の IP とポートに直接届くか → ⑤DNS で名前が引けるか → ⑥ClusterIP で届くか → ⑦kube-proxy / NetworkPolicy
+</code></pre>
+<pre><code class="language-bash"># ①②③
+kubectl get pods -l app=web -o wide                       # Pod が Running かつ READY か
+kubectl get svc web -o yaml                               # selector・port・targetPort
+kubectl get endpointslices -l kubernetes.io/service-name=web    # ENDPOINTS が &lt;none&gt; なら selector の不一致か Ready な Pod が無い
+kubectl get pods --show-labels                            # Pod のラベルと Service の selector を見比べる
+# ④ Pod に直接
+kubectl run tmp --rm -it --restart=Never --image=busybox:1.37 -- wget -qO- -T 3 http://10.244.0.5:8080
+# ⑤⑥ クラスター内から
+kubectl run tmp --rm -it --restart=Never --image=busybox:1.37 -- nslookup web.default.svc.cluster.local
+kubectl run tmp --rm -it --restart=Never --image=busybox:1.37 -- wget -qO- -T 3 http://web.default:80
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>ENDPOINTS</code> が <code>&lt;none&gt;</code></strong></td>
+<td>Service の <code>selector</code> が Pod のラベルと不一致（綴り・<code>app</code> と <code>run</code> など）、Pod が <strong>Ready でない</strong>（readiness 失敗）、Pod が別の名前空間</td>
+<td>ラベルを合わせる。readiness を直す。<strong>selector の無い Service は EndpointSlice を作らない</strong></td>
+</tr>
+<tr>
+<td>接続拒否（connection refused）</td>
+<td><strong><code>targetPort</code> がコンテナーの実際の待ち受けポートと違う</strong>、アプリが <code>127.0.0.1</code> だけで待っている</td>
+<td><code>targetPort</code>、アプリのバインド先（<code>0.0.0.0</code>）を確認</td>
+</tr>
+<tr>
+<td>タイムアウト</td>
+<td><strong>NetworkPolicy</strong> が拒否、kube-proxy・CNI の障害、ノード間の通信</td>
+<td>6、前章 4</td>
+</tr>
+<tr>
+<td><code>Service</code> は動くが <strong>外から</strong>届かない</td>
+<td>Service のタイプ（ClusterIP は外から不可）、NodePort の範囲（30000–32767）とファイアウォール、LoadBalancer の <code>EXTERNAL-IP</code> が <code>&lt;pending&gt;</code></td>
+<td><code>kubectl get svc</code> の TYPE と PORT(S)</td>
+</tr>
+<tr>
+<td>名前が引けない（<code>nslookup</code> が失敗）</td>
+<td>CoreDNS の障害、別の名前空間（<code>web</code> ではなく <code>web.&lt;ns&gt;</code>）、Pod の <code>dnsPolicy</code></td>
+<td>05 章の DNS の手順。<code>kubectl -n kube-system get pods -l k8s-app=kube-dns</code>、ログ</td>
+</tr>
+<tr>
+<td><strong>Pod 自身が Service 経由で自分に届かない</strong></td>
+<td>ヘアピン（hairpin）の問題（kubelet の <code>hairpin-mode</code>・CNI）</td>
+<td>公式の「Pod fails to reach itself via the Service IP」の項</td>
+</tr>
+<tr>
+<td>Headless Service でクラスター IP が無い</td>
+<td>仕様（<code>clusterIP: None</code>）。DNS が Pod の IP を直接返す</td>
+<td>05 章</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>port</code>・<code>targetPort</code>・<code>nodePort</code> の取り違えが多い</strong>：<code>port</code>（Service のポート）→ <code>targetPort</code>（Pod のポート）。<code>targetPort</code> は名前（Pod の <code>containerPort</code> の <code>name</code>）でも指定できる。</li>
+<li>Service が <strong>Pod にだけ届かず、Pod の IP には届く</strong>なら kube-proxy（iptables／nftables のルール）を疑う。ClusterIP に届くのに特定の Pod だけ外れるなら readiness。</li>
+</ul>
+<hr />
+<h2>5. DNS の障害</h2>
+<pre><code class="language-bash">kubectl apply -f https://k8s.io/examples/admin/dns/dnsutils.yaml     # 公式のデバッグ用 Pod
+kubectl exec -it dnsutils -- nslookup kubernetes.default
+kubectl exec -it dnsutils -- cat /etc/resolv.conf                   # nameserver がクラスターの DNS の ClusterIP か、search に &lt;ns&gt;.svc.cluster.local があるか、ndots:5
+kubectl -n kube-system get pods -l k8s-app=kube-dns
+kubectl -n kube-system logs -l k8s-app=kube-dns --tail=30
+kubectl -n kube-system get svc kube-dns                              # ClusterIP（Pod の resolv.conf の nameserver と一致するはず）
+kubectl -n kube-system get configmap coredns -o yaml                 # Corefile（forward の先など）
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラスター内の名前（<code>svc.cluster.local</code>）が引けない</td>
+<td>CoreDNS が停止、Service <code>kube-dns</code> に Endpoints が無い、NetworkPolicy が DNS（53）を塞ぐ</td>
+<td>CoreDNS の Pod とログ。<strong>egress の NetworkPolicy で 53/UDP・TCP を許可</strong></td>
+</tr>
+<tr>
+<td>外部の名前（<code>example.com</code>）が引けない</td>
+<td>CoreDNS の <code>forward</code> の先（<code>/etc/resolv.conf</code> から継承）に届かない</td>
+<td>Corefile の <code>forward . /etc/resolv.conf</code>、ノードの resolv.conf</td>
+</tr>
+<tr>
+<td>CoreDNS が <code>CrashLoopBackOff</code></td>
+<td>Corefile の誤り、<strong>ループ検出</strong>（<code>loop</code> プラグイン。ノードの resolv.conf がローカルのリゾルバー 127.0.0.53 を指す）</td>
+<td>CoreDNS のログに <code>Loop ... detected</code>。kubelet の <code>resolvConf</code> を実際の DNS を指すファイルに変える〔補足〕</td>
+</tr>
+<tr>
+<td>名前解決が遅い・不安定</td>
+<td><code>ndots:5</code> による多数の検索、DNS の負荷</td>
+<td>FQDN の末尾に <code>.</code> を付ける、<code>dnsConfig</code> の <code>options</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. NetworkPolicy による遮断</h2>
+<p>通信が通らないとき、<strong>NetworkPolicy を疑う順序</strong>：</p>
+<ol>
+<li><code>kubectl get networkpolicy -A</code>（対象の名前空間にあるか）</li>
+<li><code>kubectl describe networkpolicy &lt;名前&gt;</code>：<code>PodSelector</code> が対象の Pod に当たるか、<code>Allowing ingress traffic</code> の内容。</li>
+<li>送り側の egress と、受け側の ingress の<strong>両方</strong>が許可しているか（どちらかの側に隔離のポリシーがあるとき）。</li>
+<li><strong>名前空間のラベル</strong>で選んでいるなら、<code>kubectl get ns --show-labels</code>（<code>kubernetes.io/metadata.name</code> は自動で付く）。</li>
+<li>DNS（53）を egress で許可しているか。</li>
+</ol>
+<pre><code class="language-bash">kubectl get pods -n prod --show-labels
+kubectl exec -n prod client -- wget -qO- -T 3 http://db:5432     # タイムアウトなら遮断の疑い
+kubectl delete networkpolicy default-deny-all -n prod              # 切り分けのため一時的に外して試す（元に戻す前提）
+</code></pre>
+<ul>
+<li>拒否は<strong>接続拒否ではなくタイムアウト</strong>として現れることが多い。<code>connection refused</code> なら、ポリシーではなく宛先のアプリ・ポートを疑う。</li>
+<li><strong>CNI が NetworkPolicy に対応していない</strong>と、ポリシーは作成できても効かない（逆に「効いていない」ときの原因）。06 章。</li>
+</ul>
+<hr />
+<h2>7. Ingress・Gateway の障害</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>見る場所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ingress の <code>ADDRESS</code> が空</td>
+<td>Ingress コントローラーの有無、<code>ingressClassName</code></td>
+</tr>
+<tr>
+<td>404（コントローラーの既定ページ）</td>
+<td><code>host</code>・<code>path</code>・<code>pathType</code>、リクエストの <code>Host</code> ヘッダー（<code>curl -H &quot;Host: shop.example.com&quot; http://&lt;IP&gt;/</code>）</td>
+</tr>
+<tr>
+<td>502／503</td>
+<td>バックエンドの Service の EndpointSlice、ポート</td>
+</tr>
+<tr>
+<td>Gateway が <code>Programmed</code> にならない／HTTPRoute が <code>Accepted</code> でない</td>
+<td>GatewayClass とコントローラー、<code>parentRefs</code>、<code>allowedRoutes</code>、<code>ResolvedRefs</code>（ReferenceGrant）。<code>kubectl describe gateway</code>／<code>httproute</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>詳細は 06 章。</p>
+<hr />
+<h2>8. 症状 → 見る場所 → 原因 → 対処（アプリ側の早見表）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>見る場所</th>
+<th>原因</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod が <code>Pending</code></td>
+<td><code>describe pod</code> の Events</td>
+<td>資源・taint・nodeSelector・PVC</td>
+<td>要求を下げる／toleration を足す／PVC を直す</td>
+</tr>
+<tr>
+<td><code>ImagePullBackOff</code></td>
+<td><code>describe pod</code> の Events</td>
+<td>イメージ名・タグ・認証</td>
+<td><code>kubectl set image</code>、<code>imagePullSecrets</code></td>
+</tr>
+<tr>
+<td><code>CrashLoopBackOff</code></td>
+<td><code>kubectl logs --previous</code>、<code>Exit Code</code></td>
+<td>アプリのエラー・設定・liveness・OOM</td>
+<td>設定の修正、limit の見直し、プローブの修正</td>
+</tr>
+<tr>
+<td><code>CreateContainerConfigError</code></td>
+<td>Events</td>
+<td>ConfigMap・Secret・キーが無い</td>
+<td>作る／名前を直す</td>
+</tr>
+<tr>
+<td><code>READY 0/1</code> で Running</td>
+<td>Events の <code>Readiness probe failed</code></td>
+<td>readiness の誤り</td>
+<td>プローブのパス・ポートを直す</td>
+</tr>
+<tr>
+<td>Service に届かない（<code>ENDPOINTS &lt;none&gt;</code>）</td>
+<td><code>get endpointslices</code>、ラベル</td>
+<td>selector の不一致・Pod が Ready でない</td>
+<td>selector とラベルを合わせる</td>
+</tr>
+<tr>
+<td>Service に届かない（タイムアウト）</td>
+<td>NetworkPolicy・kube-proxy・CNI</td>
+<td>遮断・転送の不具合</td>
+<td>ポリシーを直す</td>
+</tr>
+<tr>
+<td>名前が引けない</td>
+<td><code>nslookup</code>、CoreDNS</td>
+<td>DNS の障害・egress が 53 を塞ぐ</td>
+<td>CoreDNS を直す、egress を許可</td>
+</tr>
+<tr>
+<td><code>Forbidden</code></td>
+<td><code>kubectl auth can-i --as</code></td>
+<td>RBAC</td>
+<td>Role／RoleBinding を直す</td>
+</tr>
+<tr>
+<td>ロールアウトが終わらない</td>
+<td><code>rollout status</code>、<code>describe deploy</code>、<code>get rs</code></td>
+<td>新しい Pod が Ready にならない</td>
+<td>原因を直す、<code>rollout undo</code></td>
+</tr>
+<tr>
+<td>反映されない</td>
+<td><code>kubectl get -o yaml</code></td>
+<td>環境変数は再起動まで／subPath／別の名前空間</td>
+<td><code>rollout restart</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. 試験で時間を守るための型</h2>
+<ol>
+<li><strong>まず <code>kubectl get</code>、次に <code>describe</code>、最後に <code>logs</code></strong>。Events を最初に読む。</li>
+<li>原因の特定に時間をかけすぎない。<strong><code>kubectl get pod -o yaml</code> の spec と問題の記述を見比べる</strong>。</li>
+<li>修正は <strong><code>kubectl edit</code></strong>（または <code>kubectl set image</code>・<code>kubectl patch</code>）で。<strong>Pod の多くのフィールドは変更できない</strong>（不変）ので、<code>kubectl get pod web -o yaml &gt; pod.yaml</code> →編集→ <code>kubectl replace --force -f pod.yaml</code>（削除して作り直す）。Deployment は Pod テンプレートを編集すれば再作成される。</li>
+<li>直したら<strong>必ず確認</strong>：<code>kubectl get pods</code>、<code>kubectl rollout status</code>、<code>kubectl get endpointslices</code>、<code>curl</code>／<code>wget</code>。</li>
+<li>ノードのコマンドが必要な問題は、指定のホストへ <code>ssh</code> して（試験の指示に従う）、作業後に<strong>元のホストに戻る</strong>。</li>
+</ol>
+<hr />
+<h2>10. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Pending</code> と <code>ContainerCreating</code></td>
+<td>スケジュール前／ノードに割り当て済みで作成中</td>
+</tr>
+<tr>
+<td>liveness と readiness</td>
+<td>失敗でコンテナーを再起動／失敗で Service から外すだけ</td>
+</tr>
+<tr>
+<td><code>CrashLoopBackOff</code> と <code>OOMKilled</code></td>
+<td>落ちて待っている状態／メモリ超過で強制終了された理由（結果として前者になる）</td>
+</tr>
+<tr>
+<td><code>logs</code> と <code>logs --previous</code></td>
+<td>現在のコンテナー／前のインスタンス（クラッシュ直前）</td>
+</tr>
+<tr>
+<td><code>port</code>・<code>targetPort</code>・<code>nodePort</code></td>
+<td>Service のポート／Pod のポート／ノードのポート</td>
+</tr>
+<tr>
+<td><code>ENDPOINTS &lt;none&gt;</code> の原因</td>
+<td>selector の不一致・Pod が Ready でない</td>
+</tr>
+<tr>
+<td>タイムアウトと接続拒否</td>
+<td>通信が捨てられた（NetworkPolicy など）／宛先で拒否（ポートやアプリ）</td>
+</tr>
+<tr>
+<td><code>rollout undo</code> と <code>rollout restart</code></td>
+<td>前の版に戻す／同じ版で Pod を作り直す</td>
+</tr>
+<tr>
+<td><code>kubectl exec</code> と <code>kubectl debug</code></td>
+<td>既存のコンテナーの中／エフェメラルコンテナーやコピーで調べる</td>
+</tr>
+<tr>
+<td><code>top</code>（使用量）と <code>describe node</code>（requests の合計）</td>
+<td>実使用量／予約量</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>11. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod のデバッグ（<code>Pending</code>・<code>Waiting</code>・<code>Terminating</code>・クラッシュ）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/</td>
+</tr>
+<tr>
+<td>実行中の Pod のデバッグ（<code>kubectl exec</code>・エフェメラルコンテナー・<code>kubectl debug --copy-to</code>・<code>pods/ephemeralcontainers</code> は update 権限）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/</td>
+</tr>
+<tr>
+<td>Service のデバッグ（EndpointSlice・DNS・ClusterIP・kube-proxy・ヘアピン）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/</td>
+</tr>
+<tr>
+<td>DNS の名前解決のデバッグ（dnsutils・resolv.conf・CoreDNS のログ）</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/</td>
+</tr>
+<tr>
+<td>Pod のライフサイクル・<code>CrashLoopBackOff</code>・<code>restartPolicy</code> の既定 <code>Always</code></td>
+<td>https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/</td>
+</tr>
+<tr>
+<td>資源の limit とメモリの OOM kill・<code>FailedScheduling</code>（<code>insufficient cpu</code>）</td>
+<td>https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/</td>
+</tr>
+<tr>
+<td>init コンテナーのデバッグ</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/</td>
+</tr>
+<tr>
+<td>終了メッセージ（<code>terminationMessagePath</code>・<code>terminationMessagePolicy</code>）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/</td>
+</tr>
+<tr>
+<td><code>kubectl</code> の <code>logs</code>・<code>debug</code>・<code>port-forward</code>・<code>rollout</code>・<code>events</code> のオプション</td>
+<td>手元の kubectl v1.37.4 の <code>--help</code> で確認</td>
+</tr>
+<tr>
+<td>NetworkPolicy・Ingress・Gateway</td>
+<td>06 章の事実の一覧</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（終了コードの慣習、CoreDNS のループ検出の対処、エフェメラルコンテナーの制約の詳細）はカードにしない。<strong>カードにしてよい</strong>のは、状態の名前と意味、コマンドとオプション、「<code>ENDPOINTS</code> が <code>&lt;none&gt;</code> なら selector」のような、上の公式ページにある切り分けの手順。</p>
+
+<div class="pager"><div>← <a href="08-troubleshoot-cluster.html">トラブルシューティング（クラスター・ノード・コントロールプレーン・ログと監視）</a></div><div></div></div>
+</div></body></html>

@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SQL文（SELECT・INSERT・UPDATE・DELETE・結合・集計・サブクエリ・WITH・ウィンドウ関数・MERGE） | OSS-DB Exam Silver</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ SQL文（SELECT・INSERT・UPDATE・DELETE・結合・集計・サブクエリ・WITH・ウィンドウ関数・MERGE）</nav>
+<h1>SQL文（SELECT・INSERT・UPDATE・DELETE・結合・集計・サブクエリ・WITH・ウィンドウ関数・MERGE）</h1>
+<p>試験範囲 <strong>S3.1「SQL コマンド」のうち、問い合わせとデータ操作（SELECT・INSERT・UPDATE・DELETE）</strong>。S3.1 全体は重要度 13（26%）で、この教材では知識項目の数で <strong>本章 6%・09 章 14%・10 章 6%</strong> に割り振っている（公式の配分ではない）。<strong>書いた SQL の結果を問う</strong>出題が多いので、全例を実機で実行した。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験範囲の項目（番号と用語だけ）</th>
+<th>この章の節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SELECT の基本・DISTINCT・ORDER BY・LIMIT・NULL</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>結合（JOIN）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>集計・GROUP BY・HAVING</td>
+<td>4</td>
+</tr>
+<tr>
+<td>サブクエリ・集合演算</td>
+<td>5</td>
+</tr>
+<tr>
+<td>WITH 問い合わせ・ウィンドウ関数</td>
+<td>6</td>
+</tr>
+<tr>
+<td>INSERT・UPDATE・DELETE・RETURNING・ON CONFLICT・MERGE</td>
+<td>7</td>
+</tr>
+<tr>
+<td>TRUNCATE</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機は PostgreSQL 19.0。以下のデータで実行した（日本語の名前は <strong>コード順（<code>C.UTF-8</code> の照合）</strong> で並ぶので、<code>ORDER BY name</code> の結果は五十音順にならない。<code>ORDER BY emp_id</code> を使う）。</p>
+<pre><code>CREATE TABLE dept (dept_id int PRIMARY KEY, dname text NOT NULL);
+CREATE TABLE emp (emp_id int PRIMARY KEY, name text NOT NULL, dept_id int REFERENCES dept, salary int, hired date, boss_id int);
+INSERT INTO dept VALUES (10,'営業'),(20,'開発'),(30,'総務');
+INSERT INTO emp VALUES (1,'佐藤',10,300,'2020-04-01',NULL),(2,'鈴木',10,250,'2021-04-01',1),(3,'高橋',20,400,'2019-04-01',1),(4,'田中',20,350,'2022-04-01',3),(5,'伊藤',NULL,200,'2023-04-01',3),(6,'渡辺',20,NULL,'2023-10-01',3);
+SELECT * FROM emp ORDER BY emp_id;
+ emp_id | name | dept_id | salary |   hired    | boss_id
+--------+------+---------+--------+------------+---------
+      1 | 佐藤 |      10 |    300 | 2020-04-01 |
+      2 | 鈴木 |      10 |    250 | 2021-04-01 |       1
+      3 | 高橋 |      20 |    400 | 2019-04-01 |       1
+      4 | 田中 |      20 |    350 | 2022-04-01 |       3
+      5 | 伊藤 |         |    200 | 2023-04-01 |       3
+      6 | 渡辺 |      20 |        | 2023-10-01 |       3
+</code></pre>
+<hr />
+<h2>1. SELECT の基本</h2>
+<p><strong>句の書く順と評価される順</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書く順</th>
+<th>評価される順</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SELECT</code></td>
+<td>5</td>
+<td>取り出す列・式</td>
+</tr>
+<tr>
+<td><code>FROM</code></td>
+<td><strong>1</strong></td>
+<td>表・結合</td>
+</tr>
+<tr>
+<td><code>WHERE</code></td>
+<td><strong>2</strong></td>
+<td><strong>行</strong>の絞り込み（集計関数は使えない）</td>
+</tr>
+<tr>
+<td><code>GROUP BY</code></td>
+<td>3</td>
+<td>グループ化</td>
+</tr>
+<tr>
+<td><code>HAVING</code></td>
+<td><strong>4</strong></td>
+<td><strong>グループ</strong>の絞り込み（集計関数が使える）</td>
+</tr>
+<tr>
+<td><code>ORDER BY</code></td>
+<td>6</td>
+<td>並べ替え</td>
+</tr>
+<tr>
+<td><code>LIMIT</code>／<code>OFFSET</code>／<code>FETCH FIRST</code></td>
+<td>7</td>
+<td>件数の制限</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>WHERE</code> は SELECT の別名を<strong>使えない</strong>が、<code>ORDER BY</code> と <code>GROUP BY</code> は <strong>別名や出力列の番号（<code>ORDER BY 2</code>）</strong> が使える。</li>
+</ul>
+<pre><code>SELECT name, salary FROM emp WHERE salary &gt;= 300 ORDER BY salary DESC;
+ name | salary
+------+--------
+ 高橋 |    400
+ 田中 |    350
+ 佐藤 |    300
+SELECT name AS &quot;氏名&quot;, salary AS 給与 FROM emp WHERE emp_id = 1;
+ 氏名 | 給与
+------+------
+ 佐藤 |  300
+</code></pre>
+<h3>ORDER BY・NULL の並び・LIMIT</h3>
+<pre><code>SELECT name, salary FROM emp ORDER BY salary;               -- 昇順（既定 ASC）。NULL は最後
+ 伊藤 | 200 / 鈴木 | 250 / 佐藤 | 300 / 田中 | 350 / 高橋 | 400 / 渡辺 | (NULL)
+SELECT name, salary FROM emp ORDER BY salary NULLS FIRST;   -- NULL を先頭に
+ 渡辺 | (NULL) / 伊藤 | 200 / ...
+SELECT name, salary FROM emp ORDER BY salary DESC NULLS LAST LIMIT 2 OFFSET 1;
+ 田中 | 350
+ 佐藤 | 300
+SELECT name FROM emp ORDER BY emp_id FETCH FIRST 2 ROWS ONLY;      -- 標準 SQL の書き方
+ 佐藤 / 鈴木
+SELECT name, salary FROM emp ORDER BY dept_id, salary LIMIT 0;     -- 0 件
+SELECT salary FROM emp ORDER BY 1 LIMIT ALL;                       -- 制限なし
+</code></pre>
+<ul>
+<li><strong>既定では、昇順（<code>ASC</code>）で NULL は最後、降順（<code>DESC</code>）で NULL は最初</strong>（NULL は «一番大きい値» として扱われる）。<code>NULLS FIRST</code>／<code>NULLS LAST</code> で変える。</li>
+<li><strong><code>OFFSET n</code></strong> は先頭 n 行を飛ばす。<strong><code>ORDER BY</code> なしの <code>LIMIT</code> は、返る行が不定</strong>。</li>
+</ul>
+<h3>DISTINCT・DISTINCT ON</h3>
+<pre><code>SELECT DISTINCT dept_id FROM emp ORDER BY 1;
+      10
+      20
+  (NULL)                                 ← NULL も1つの値として扱う
+SELECT DISTINCT ON (dept_id) dept_id, name, salary FROM emp ORDER BY dept_id, salary DESC;
+      10 | 佐藤 |    300
+      20 | 渡辺 | (NULL)                 ← DESC では NULL が先頭に来るので、渡辺が «最大» になる
+  (NULL) | 伊藤 |    200
+</code></pre>
+<ul>
+<li><strong><code>DISTINCT ON (列)</code></strong> は <strong>PostgreSQL 独自</strong>：<strong>列の値ごとに、<code>ORDER BY</code> で先頭になる1行</strong>だけを返す。<strong>NULL が先頭に来る降順の落とし穴</strong>に注意。</li>
+</ul>
+<hr />
+<h2>2. NULL・比較・パターンマッチ</h2>
+<p><strong>NULL＝値が «不明»</strong>。<strong>NULL との比較は、結果が «不明（NULL）» になり、<code>WHERE</code> では偽として扱われる</strong>。</p>
+<pre><code>SELECT name FROM emp WHERE salary = NULL;           -- 0 行（= では NULL を拾えない）
+SELECT name FROM emp WHERE salary IS NULL;          -- 渡辺
+SELECT name FROM emp WHERE salary IS DISTINCT FROM 300 ORDER BY 1;   -- NULL も含めて «300 でない»
+ 伊藤 / 渡辺 / 田中 / 鈴木 / 高橋
+SELECT NULL = NULL, NULL IS NULL, NULL AND false, NULL OR true, NOT NULL::boolean;
+ (NULL) | t | f | t | (NULL)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>式</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NULL = NULL</code></td>
+<td><strong>NULL</strong>（真ではない）</td>
+</tr>
+<tr>
+<td><code>NULL IS NULL</code></td>
+<td><strong>true</strong></td>
+</tr>
+<tr>
+<td><code>NULL AND false</code></td>
+<td><strong>false</strong></td>
+</tr>
+<tr>
+<td><code>NULL AND true</code></td>
+<td>NULL</td>
+</tr>
+<tr>
+<td><code>NULL OR true</code></td>
+<td><strong>true</strong></td>
+</tr>
+<tr>
+<td><code>NULL OR false</code></td>
+<td>NULL</td>
+</tr>
+<tr>
+<td><code>NOT NULL</code></td>
+<td>NULL</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>3値論理</strong>：<code>WHERE</code> に残るのは、<strong>条件が <code>true</code> のとき</strong>だけ。</p>
+<p><strong><code>NOT IN</code> と NULL</strong>（定番の引っかけ）：</p>
+<pre><code>SELECT 1 WHERE 3 NOT IN (1,2,NULL);     -- 0 行！
+</code></pre>
+<ul>
+<li><strong><code>x NOT IN (1, 2, NULL)</code></strong> は、<strong><code>x &lt;&gt; 1 AND x &lt;&gt; 2 AND x &lt;&gt; NULL</code></strong> と同じで、最後が NULL になるため <strong>結果が NULL（行が返らない）</strong>。<strong>副問い合わせの結果に NULL が混じる <code>NOT IN</code> は罠</strong>。<strong><code>NOT EXISTS</code></strong> を使うと安全。</li>
+</ul>
+<p><strong>集計と NULL</strong>：</p>
+<pre><code>SELECT count(*), count(dept_id), count(DISTINCT dept_id) FROM emp;
+ 6 | 5 | 2
+</code></pre>
+<ul>
+<li><strong><code>count(*)</code> は NULL の行も数える</strong>。<strong><code>count(列)</code> は NULL を除く</strong>。<code>sum</code>・<code>avg</code>・<code>min</code>・<code>max</code> も NULL を無視する。<strong>行がすべて NULL なら <code>sum</code> は NULL</strong>（<code>0</code> ではない）。</li>
+</ul>
+<p><strong>NULL を扱う関数</strong>：</p>
+<pre><code>SELECT name,
+       CASE WHEN salary &gt;= 350 THEN 'high' WHEN salary &gt;= 250 THEN 'mid' ELSE 'low' END AS lvl,
+       COALESCE(salary, 0) AS s0,
+       NULLIF(dept_id, 20) AS n20
+FROM emp ORDER BY emp_id;
+ name | lvl  | s0  | n20
+------+------+-----+-----
+ 佐藤 | mid  | 300 |  10
+ 鈴木 | mid  | 250 |  10
+ 高橋 | high | 400 |
+ 田中 | high | 350 |
+ 伊藤 | low  | 200 |
+ 渡辺 | low  |   0 |            ← 渡辺の給与は NULL だが ELSE に落ちる（NULL &gt;= 350 は真でない）
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>COALESCE(a, b, …)</code></strong></td>
+<td><strong>最初に NULL でない値</strong></td>
+</tr>
+<tr>
+<td><strong><code>NULLIF(a, b)</code></strong></td>
+<td><strong><code>a = b</code> なら NULL</strong>、そうでなければ a</td>
+</tr>
+<tr>
+<td><code>CASE WHEN … THEN … ELSE … END</code></td>
+<td>条件分岐（ELSE を省くと NULL）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>文字列の結合と NULL</h3>
+<pre><code>SELECT 'a' || 'b' || 1, concat('a', NULL, 'b'), 'a' || NULL;
+ ab1 | ab | (NULL)
+</code></pre>
+<ul>
+<li><strong><code>||</code> は NULL が混じると結果が NULL</strong>。<strong><code>concat()</code> は NULL を無視</strong>する。</li>
+</ul>
+<h3>比較演算子・パターン</h3>
+<pre><code>SELECT name FROM emp WHERE salary BETWEEN 250 AND 350 ORDER BY 1;   -- 両端を含む
+ 佐藤 / 田中 / 鈴木
+SELECT name FROM emp WHERE dept_id IN (10,30) ORDER BY 1;
+ 佐藤 / 鈴木
+SELECT name FROM emp WHERE name LIKE '_藤' OR name LIKE '%田%' ORDER BY 1;
+ 伊藤 / 佐藤 / 田中
+SELECT 'ABC' LIKE 'abc', 'ABC' ILIKE 'abc', 'abc' ~ '^a.c$', 'a%c' LIKE 'a\%c', 'abc' SIMILAR TO 'a(b|x)c';
+ f | t | t | t | t
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算子</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LIKE</code></td>
+<td><strong><code>%</code>＝0文字以上、<code>_</code>＝ちょうど1文字</strong>。<strong>大文字小文字を区別する</strong>。エスケープは <code>\</code>（既定）</td>
+</tr>
+<tr>
+<td><strong><code>ILIKE</code></strong></td>
+<td><strong>大文字小文字を区別しない</strong> LIKE（<strong>PostgreSQL 独自</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>~</code>／<code>~*</code>／<code>!~</code>／<code>!~*</code></strong></td>
+<td><strong>POSIX 正規表現</strong>（<code>*</code> は大文字小文字無視、<code>!</code> は否定）</td>
+</tr>
+<tr>
+<td><code>SIMILAR TO</code></td>
+<td>SQL 標準の正規表現</td>
+</tr>
+<tr>
+<td><strong><code>BETWEEN a AND b</code></strong></td>
+<td><strong>a 以上 b 以下</strong>（両端を含む）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>LIKE</code> は文字列全体に一致させる</strong>（<code>'%…%'</code> で部分一致）。<strong>正規表現 <code>~</code> は部分一致</strong>（<code>^</code> <code>$</code> で固定）。</li>
+</ul>
+<h3>算術と型変換</h3>
+<pre><code>SELECT 7/2, 7.0/2, 7%2, 2^3, -7/2, mod(-7,2);
+ 3 | 3.5000000000000000 | 1 | 8 | -3 | -1
+SELECT '2' + 3;                                  -- 5（'2' は型の決まっていないリテラルなので数値に解釈される）
+SELECT '2'::int + 3, CAST('2.5' AS numeric) * 2, 5::text || 'x';
+ 5 | 5.0 | 5x
+</code></pre>
+<ul>
+<li><strong>整数どうしの割り算は整数</strong>（切り捨て。<strong>0 方向に丸める</strong>：<code>-7/2</code> は <code>-3</code>、<code>mod(-7,2)</code> は <code>-1</code>）。</li>
+<li><strong><code>DIV</code> 演算子は PostgreSQL にない</strong>（<code>5 DIV 2</code> は構文エラー）。<strong><code>::型</code></strong> と <strong><code>CAST(値 AS 型)</code></strong> で型変換。</li>
+</ul>
+<hr />
+<h2>3. 結合（JOIN）</h2>
+<pre><code>SELECT e.name, d.dname FROM emp e JOIN dept d ON d.dept_id = e.dept_id ORDER BY e.emp_id;      -- 内部結合：5 行（伊藤は dept_id が NULL なので出ない）
+SELECT e.name, d.dname FROM emp e LEFT JOIN dept d ON d.dept_id = e.dept_id ORDER BY e.emp_id; -- 6 行
+ 伊藤 | (NULL)
+SELECT d.dname, e.name FROM emp e RIGHT JOIN dept d ON d.dept_id = e.dept_id ORDER BY d.dept_id, e.emp_id;   -- 6 行
+ 総務 | (NULL)
+SELECT d.dname, e.name FROM emp e FULL JOIN dept d ON d.dept_id = e.dept_id ORDER BY d.dept_id NULLS LAST, e.emp_id;   -- 7 行
+ 総務 | (NULL)
+      | 伊藤
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>結合</th>
+<th>内容</th>
+<th>行数（上の例）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>INNER JOIN</code></strong>（<code>JOIN</code>）</td>
+<td><strong>両方に一致する行だけ</strong></td>
+<td>5</td>
+</tr>
+<tr>
+<td><strong><code>LEFT [OUTER] JOIN</code></strong></td>
+<td><strong>左の表のすべての行</strong>＋一致する右（無ければ NULL）</td>
+<td>6</td>
+</tr>
+<tr>
+<td><strong><code>RIGHT [OUTER] JOIN</code></strong></td>
+<td><strong>右の表のすべての行</strong>＋一致する左</td>
+<td>6</td>
+</tr>
+<tr>
+<td><strong><code>FULL [OUTER] JOIN</code></strong></td>
+<td><strong>両方のすべての行</strong>（一致しない側は NULL）</td>
+<td>7</td>
+</tr>
+<tr>
+<td><strong><code>CROSS JOIN</code></strong></td>
+<td><strong>直積</strong>（すべての組み合わせ。<code>ON</code> なし）</td>
+<td>6 × 3 = 18</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>別の書き方</strong>：</p>
+<pre><code>SELECT e.name, d.dname FROM emp e CROSS JOIN dept d WHERE e.emp_id = 1 ORDER BY 2;
+ 佐藤 | 営業 / 佐藤 | 総務 / 佐藤 | 開発                       -- 3 行（部署の数）
+SELECT name FROM emp NATURAL JOIN dept ORDER BY 1;               -- 同名の列（dept_id）で自動結合：5 行
+SELECT name, dname FROM emp JOIN dept USING (dept_id) ORDER BY emp_id;   -- 同名の列を USING で指定
+SELECT e.name, b.name AS boss FROM emp e LEFT JOIN emp b ON b.emp_id = e.boss_id ORDER BY e.emp_id;   -- 自己結合
+ 佐藤 | (NULL)
+ 鈴木 | 佐藤
+ 高橋 | 佐藤
+ 田中 | 高橋
+ 伊藤 | 高橋
+ 渡辺 | 高橋
+</code></pre>
+<ul>
+<li><strong><code>ON</code></strong> は結合条件、<strong><code>USING (列)</code></strong> は <strong>両側に同名の列があるときの短縮</strong>（結果にその列が1つだけ出る）、<strong><code>NATURAL JOIN</code></strong> は <strong>同名の列すべて</strong>で自動的に結合（<strong>列が追加されると意味が変わる危険がある</strong>）。</li>
+<li><strong><code>FROM a, b WHERE a.x = b.x</code></strong> という古い書き方でも内部結合になる。</li>
+<li><strong>外部結合で、<code>WHERE</code> に右側の列の条件を書くと、実質内部結合になる</strong>（NULL の行が落ちる）。右側の条件は <strong><code>ON</code> に書く</strong>。</li>
+<li><strong><code>LEFT JOIN</code> で <code>WHERE 右.キー IS NULL</code></strong> とすると、<strong>«右に対応する行がない左の行»</strong>（アンチジョイン）が取れる。</li>
+<li><strong><code>LATERAL</code></strong>：<strong>前に出てきた表の列をサブクエリから参照</strong>できる（部署ごとの最高給与者）：</li>
+</ul>
+<pre><code>SELECT d.dname, x.name FROM dept d, LATERAL (SELECT name FROM emp e WHERE e.dept_id = d.dept_id ORDER BY salary DESC NULLS LAST LIMIT 1) x ORDER BY 1;
+ 営業 | 佐藤
+ 開発 | 高橋
+</code></pre>
+<hr />
+<h2>4. 集計・GROUP BY・HAVING</h2>
+<pre><code>SELECT dept_id, count(*), count(salary), sum(salary), avg(salary), min(salary), max(salary) FROM emp GROUP BY dept_id ORDER BY 1;
+ dept_id | count | count | sum |         avg          | min | max
+---------+-------+-------+-----+----------------------+-----+-----
+      10 |     2 |     2 | 550 | 275.0000000000000000 | 250 | 300
+      20 |     3 |     2 | 750 | 375.0000000000000000 | 350 | 400
+  (NULL) |     1 |     1 | 200 | 200.0000000000000000 | 200 | 200
+</code></pre>
+<ul>
+<li><strong><code>GROUP BY</code> では NULL は1つのグループ</strong>になる（<code>dept_id</code> が NULL の行）。</li>
+<li><strong>渡辺（部署 20）の給与は NULL</strong>。部署 20 の <code>count(*)</code> は 3、<code>count(salary)</code> は 2、<strong><code>avg</code> は NULL を除いた 2 行の平均</strong>（375）。</li>
+</ul>
+<pre><code>SELECT dept_id, count(*) FROM emp GROUP BY dept_id HAVING count(*) &gt;= 2 ORDER BY 1;     -- グループの条件は HAVING
+ 10 | 2
+ 20 | 3
+SELECT salary FROM emp GROUP BY dept_id;
+ERROR:  column &quot;emp.salary&quot; must appear in the GROUP BY clause or be used in an aggregate function
+SELECT count(*) AS total FROM emp HAVING count(*) &gt; 100;      -- GROUP BY がなくても HAVING は書ける（全体が1グループ）
+(0 rows)
+</code></pre>
+<ul>
+<li><strong><code>SELECT</code> に書く列は、<code>GROUP BY</code> にあるか集計関数の中</strong>でなければエラー（<strong>主キーで <code>GROUP BY</code> した場合は、同じ表のほかの列も書ける</strong>）。</li>
+<li><strong><code>WHERE</code> は集計前の行、<code>HAVING</code> は集計後のグループ</strong>。</li>
+</ul>
+<p><strong>集計の便利な書き方</strong>：</p>
+<pre><code>SELECT dept_id, string_agg(name, ',' ORDER BY emp_id) AS names, array_agg(emp_id ORDER BY emp_id) FROM emp GROUP BY dept_id ORDER BY 1;
+      10 | 佐藤,鈴木      | {1,2}
+      20 | 高橋,田中,渡辺 | {3,4,6}
+  (NULL) | 伊藤           | {5}
+SELECT dept_id, count(*) FILTER (WHERE salary &gt; 300) AS hi FROM emp GROUP BY dept_id ORDER BY 1;
+      10 | 0
+      20 | 2
+  (NULL) | 0
+SELECT dept_id, sum(salary) FROM emp GROUP BY ROLLUP (dept_id) ORDER BY 1;
+      10 |  550
+      20 |  750
+  (NULL) | 1500        ← 全体の小計（ROLLUP の総計行）
+  (NULL) |  200        ← 本物の NULL グループ
+</code></pre>
+<ul>
+<li><strong><code>ROLLUP</code>／<code>CUBE</code>／<code>GROUPING SETS</code></strong>：小計・総計を一度に出す。上の例では、<strong>総計行と NULL グループの両方が <code>dept_id = NULL</code></strong> なので区別がつかない（区別には <code>GROUPING()</code> 関数）。</li>
+<li><strong><code>FILTER (WHERE …)</code></strong>：集計の対象行を絞る（<code>count(*) FILTER (WHERE …)</code>）。</li>
+</ul>
+<hr />
+<h2>5. サブクエリ・集合演算</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>例</th>
+<th>返り値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スカラー副問い合わせ</strong></td>
+<td><code>(SELECT max(salary) FROM emp)</code></td>
+<td><strong>1行1列</strong>（複数行なら実行時エラー：<code>more than one row returned by a subquery used as an expression</code>）</td>
+</tr>
+<tr>
+<td><strong><code>IN</code>／<code>NOT IN</code>／<code>ANY</code>／<code>ALL</code></strong></td>
+<td><code>salary &gt; ANY (SELECT …)</code></td>
+<td>複数行1列</td>
+</tr>
+<tr>
+<td><strong><code>EXISTS</code>／<code>NOT EXISTS</code></strong></td>
+<td><code>EXISTS (SELECT 1 FROM … WHERE 外側と関連)</code></td>
+<td>真偽（<strong>行があるかどうかだけ</strong>）</td>
+</tr>
+<tr>
+<td><strong>FROM 句の副問い合わせ</strong></td>
+<td><code>FROM (SELECT …) AS t</code></td>
+<td>表（<strong>別名が必要</strong>。〔版〕<strong>別名を省略できるのは 16 以降</strong>。14 では <code>subquery in FROM must have an alias</code> のエラー。<a href="https://www.postgresql.org/docs/16/release-16.html">https://www.postgresql.org/docs/16/release-16.html</a>・<a href="https://www.postgresql.org/docs/14/sql-select.html">https://www.postgresql.org/docs/14/sql-select.html</a>）</td>
+</tr>
+<tr>
+<td>相関副問い合わせ</td>
+<td>外側の列を参照</td>
+<td>外側の行ごとに評価</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>SELECT name, salary FROM emp WHERE salary &gt; (SELECT avg(salary) FROM emp) ORDER BY 1;     -- 平均 300 より大きい
+ 田中 | 350
+ 高橋 | 400
+SELECT dname FROM dept d WHERE EXISTS (SELECT 1 FROM emp e WHERE e.dept_id = d.dept_id) ORDER BY 1;
+ 営業 / 開発
+SELECT dname FROM dept d WHERE NOT EXISTS (SELECT 1 FROM emp e WHERE e.dept_id = d.dept_id);
+ 総務
+SELECT e.name FROM emp e WHERE e.salary &gt; ANY (SELECT salary FROM emp WHERE dept_id = 10) ORDER BY 1;   -- 営業のだれか1人より多い（250 より多い）
+ 佐藤 / 田中 / 高橋
+SELECT e.name FROM emp e WHERE e.salary &gt; ALL (SELECT salary FROM emp WHERE dept_id = 10) ORDER BY 1;   -- 営業の全員より多い（300 より多い）
+ 田中 / 高橋
+SELECT * FROM emp WHERE emp_id = (SELECT emp_id FROM emp);
+ERROR:  more than one row returned by a subquery used as an expression
+SELECT name, (SELECT dname FROM dept d WHERE d.dept_id = e.dept_id) FROM emp e ORDER BY emp_id LIMIT 2;     -- SELECT 句の副問い合わせ
+ 佐藤 | 営業
+ 鈴木 | 営業
+</code></pre>
+<ul>
+<li><strong><code>&gt; ANY</code></strong> は <strong>最小値より大きい</strong>、<strong><code>&gt; ALL</code></strong> は <strong>最大値より大きい</strong>。<strong><code>= ANY</code> は <code>IN</code> と同じ</strong>。</li>
+<li><strong><code>EXISTS</code> は副問い合わせの結果の中身（<code>SELECT 1</code>）を見ない</strong>。</li>
+</ul>
+<p><strong>集合演算</strong>（<strong>列の数と型が合う</strong>問い合わせどうし）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算</th>
+<th>内容</th>
+<th>重複</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>UNION</code></strong></td>
+<td><strong>和集合</strong></td>
+<td><strong>除く</strong></td>
+</tr>
+<tr>
+<td><strong><code>UNION ALL</code></strong></td>
+<td>和集合</td>
+<td><strong>残す</strong>（速い）</td>
+</tr>
+<tr>
+<td><strong><code>INTERSECT</code></strong></td>
+<td><strong>積集合</strong>（両方にある）</td>
+<td>除く（<code>ALL</code> で残す）</td>
+</tr>
+<tr>
+<td><strong><code>EXCEPT</code></strong></td>
+<td><strong>差集合</strong>（前にあって後にない）</td>
+<td>除く（<code>ALL</code> で残す）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>SELECT dept_id FROM dept UNION SELECT dept_id FROM emp ORDER BY 1;           -- 10・20・30・NULL の 4 行
+SELECT dept_id FROM dept UNION ALL SELECT dept_id FROM emp ORDER BY 1;       -- 9 行（10 が3つ、20 が4つ …）
+SELECT dept_id FROM dept INTERSECT SELECT dept_id FROM emp ORDER BY 1;       -- 10・20
+SELECT dept_id FROM dept EXCEPT SELECT dept_id FROM emp ORDER BY 1;          -- 30
+SELECT dept_id FROM emp EXCEPT ALL SELECT dept_id FROM dept ORDER BY 1;      -- 10・20・20・NULL の 4 行
+</code></pre>
+<ul>
+<li><strong>集合演算では NULL どうしが «同じ» として扱われる</strong>（<code>UNION</code> の結果に NULL は1行だけ）。<strong><code>ORDER BY</code> は最後に1回だけ</strong>書く。</li>
+</ul>
+<hr />
+<h2>6. WITH 問い合わせとウィンドウ関数</h2>
+<h3>WITH（共通テーブル式、CTE）</h3>
+<pre><code>WITH dept_avg AS (SELECT dept_id, avg(salary) AS a FROM emp GROUP BY dept_id)
+SELECT e.name, e.salary, round(d.a) AS avg FROM emp e JOIN dept_avg d ON d.dept_id = e.dept_id WHERE e.salary &gt; d.a ORDER BY 1;
+ 佐藤 | 300 | 275
+ 高橋 | 400 | 375
+</code></pre>
+<p><strong>再帰（<code>WITH RECURSIVE</code>）</strong>：階層や連番に使う。<strong>初期部分 <code>UNION ALL</code> 再帰部分</strong>。</p>
+<pre><code>WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n &lt; 5) SELECT n FROM t;
+ 1 / 2 / 3 / 4 / 5
+WITH RECURSIVE sub(emp_id, name, lvl) AS (
+  SELECT emp_id, name, 1 FROM emp WHERE boss_id IS NULL
+  UNION ALL
+  SELECT e.emp_id, e.name, s.lvl+1 FROM emp e JOIN sub s ON e.boss_id = s.emp_id)
+SELECT * FROM sub ORDER BY lvl, emp_id;
+      1 | 佐藤 | 1
+      2 | 鈴木 | 2
+      3 | 高橋 | 2
+      4 | 田中 | 3
+      5 | 伊藤 | 3
+      6 | 渡辺 | 3
+</code></pre>
+<ul>
+<li><strong>WITH の中に <code>INSERT … RETURNING</code> を書ける</strong>（データ変更を伴う CTE）：</li>
+</ul>
+<pre><code>WITH ins AS (INSERT INTO item (name, qty) VALUES ('cte1', 1) RETURNING id) SELECT id FROM ins;
+ id
+----
+ 16
+</code></pre>
+<ul>
+<li>〔版〕<strong>12 以降、再帰でなく副作用がなく1回しか参照されない CTE は、外側の問い合わせへ展開される</strong>（12 のリリースノート。<code>MATERIALIZED</code>／<code>NOT MATERIALIZED</code> で指定できる）。11 以前は CTE が必ず «最適化の壁» だった。</li>
+</ul>
+<h3>ウィンドウ関数</h3>
+<p><strong>行を集約せず、各行に «窓（パーティション）» の集計結果を付ける</strong>。<code>関数() OVER ([PARTITION BY …] [ORDER BY …])</code>。</p>
+<pre><code>SELECT name, salary,
+       rank() OVER (ORDER BY salary DESC NULLS LAST) r,
+       row_number() OVER (PARTITION BY dept_id ORDER BY salary DESC NULLS LAST) rn,
+       sum(salary) OVER (PARTITION BY dept_id) dsum
+FROM emp ORDER BY emp_id;
+ name | salary | r | rn | dsum
+------+--------+---+----+------
+ 佐藤 |    300 | 3 |  1 |  550
+ 鈴木 |    250 | 4 |  2 |  550
+ 高橋 |    400 | 1 |  1 |  750
+ 田中 |    350 | 2 |  2 |  750
+ 伊藤 |    200 | 5 |  1 |  200
+ 渡辺 |        | 6 |  3 |  750
+SELECT name, salary, lag(salary) OVER (ORDER BY emp_id) prev, sum(salary) OVER (ORDER BY emp_id) running FROM emp ORDER BY emp_id;
+ 佐藤 | 300 |        |  300
+ 鈴木 | 250 |    300 |  550
+ 高橋 | 400 |    250 |  950
+ 田中 | 350 |    400 | 1300
+ 伊藤 | 200 |    350 | 1500
+ 渡辺 |     | 200    | 1500          ← NULL は足されない
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>row_number()</code></td>
+<td>窓の中の連番</td>
+</tr>
+<tr>
+<td><strong><code>rank()</code></strong></td>
+<td>順位（<strong>同順位があると次の番号が飛ぶ</strong>）</td>
+</tr>
+<tr>
+<td><code>dense_rank()</code></td>
+<td>順位（<strong>飛ばない</strong>）</td>
+</tr>
+<tr>
+<td><code>lag(列)</code>／<code>lead(列)</code></td>
+<td><strong>前の行／次の行の値</strong></td>
+</tr>
+<tr>
+<td><code>first_value</code>・<code>last_value</code>・<code>ntile</code></td>
+<td>最初・最後の値・N 等分</td>
+</tr>
+<tr>
+<td>集計関数（<code>sum</code>・<code>avg</code> …）＋ <code>OVER</code></td>
+<td><strong>窓ごとの集計</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>OVER (ORDER BY …)</code> で集計関数を使うと «累計»</strong>（既定の窓は «先頭から現在行まで»）。</li>
+</ul>
+<hr />
+<h2>7. INSERT・UPDATE・DELETE・RETURNING・ON CONFLICT・MERGE</h2>
+<h3>INSERT</h3>
+<pre><code>CREATE TABLE item (id serial PRIMARY KEY, name text UNIQUE, qty int DEFAULT 0, price numeric(8,2));
+INSERT INTO item (name, qty, price) VALUES ('ペン', 10, 100), ('ノート', 5, 250.5);   -- 複数行
+INSERT INTO item (name) VALUES ('消しゴム');                  -- 省いた列は DEFAULT（qty は 0、price は NULL）
+INSERT INTO item DEFAULT VALUES;                              -- すべて既定値（name は NULL）
+INSERT INTO item VALUES (DEFAULT, 'のり', 3, 80) RETURNING id, name;
+ 5 | のり
+CREATE TABLE item_empty (LIKE item INCLUDING ALL);            -- 構造だけコピー
+INSERT INTO item_empty (name, qty) SELECT name, qty FROM item WHERE name IS NOT NULL;   -- SELECT の結果を挿入
+INSERT 0 4
+CREATE TABLE item_copy AS SELECT * FROM item WHERE qty &gt; 0;   -- 結果から表を作る（SELECT 3）
+SELECT * INTO newstock FROM stock;                            -- 同様（SELECT INTO。PL/pgSQL では別の意味）
+</code></pre>
+<ul>
+<li><strong><code>INSERT INTO 表 (列…) VALUES (…)</code> の列を省略すると、定義順にすべての値を書く</strong>必要がある。</li>
+<li><strong><code>RETURNING</code></strong>：<strong>挿入・更新・削除した行を返す</strong>（<code>INSERT … RETURNING id</code> で採番された値を取る）。<strong>PostgreSQL の拡張</strong>。</li>
+<li><strong>コマンドタグ</strong>：<code>INSERT 0 4</code>（先頭の <code>0</code> は古い OID の名残、最後が行数）・<code>UPDATE 5</code>・<code>DELETE 1</code>・<code>SELECT 3</code>。</li>
+</ul>
+<p><strong>一意制約違反と <code>ON CONFLICT</code>（UPSERT）</strong>：</p>
+<pre><code>INSERT INTO item (name, qty) VALUES ('ペン', 99);
+ERROR:  duplicate key value violates unique constraint &quot;item_name_key&quot;
+DETAIL:  Key (name)=(ペン) already exists.
+INSERT INTO item (name, qty) VALUES ('ペン', 99) ON CONFLICT (name) DO NOTHING;
+INSERT 0 0                                                    ← 何もしない
+INSERT INTO item (name, qty) VALUES ('ペン', 99) ON CONFLICT (name) DO UPDATE SET qty = item.qty + EXCLUDED.qty RETURNING *;
+ id | name | qty | price
+----+------+-----+--------
+  1 | ペン | 109 | 100.00                                   ← 既存の行を更新（EXCLUDED が «挿入しようとした行»）
+</code></pre>
+<ul>
+<li><strong><code>ON CONFLICT (列) DO NOTHING／DO UPDATE SET …</code></strong>。<strong><code>EXCLUDED</code></strong> は挿入しようとした行を指す疑似テーブル。〔版〕<strong>9.5 で追加</strong>（9.5 のリリースノート）。</li>
+</ul>
+<p><strong>採番（<code>serial</code>）の注意</strong>：</p>
+<pre><code>SELECT ... （上の続き）
+INSERT INTO item (name) VALUES ('seq1') RETURNING id;     → 14
+DELETE FROM item WHERE name = 'seq1';
+INSERT INTO item (name) VALUES ('seq2') RETURNING id;     → 15       ← 削除した番号は再利用されない
+</code></pre>
+<ul>
+<li><strong>失敗した <code>INSERT</code>（一意制約違反）・<code>ON CONFLICT DO NOTHING</code>・ロールバックした <code>INSERT</code> でも番号は消費される</strong>（上の例で <code>のり</code> が 5、その後の <code>seq1</code> が 14 になった。<strong>採番は欠番が出る</strong>）。</li>
+<li><strong><code>LIKE … INCLUDING ALL</code> でコピーした表の <code>DEFAULT nextval(...)</code> は、元の表と同じシーケンスを共有する</strong>（<code>item_empty</code> の最初の行の <code>id</code> が 13、<code>TRUNCATE ... RESTART IDENTITY</code> をしても <code>serial</code> のシーケンスは戻らなかった）。〔識別列（<code>GENERATED … AS IDENTITY</code>）なら <code>RESTART IDENTITY</code> で戻る：8 節〕</li>
+</ul>
+<h3>UPDATE</h3>
+<pre><code>UPDATE item SET qty = qty + 1 WHERE name = 'ノート' RETURNING id, qty;
+ 2 | 6
+UPDATE item SET price = 0;                                    -- WHERE なし＝全行（UPDATE 5）
+UPDATE item SET (qty, price) = (7, 7) WHERE id = 2;           -- 複数列をまとめて
+UPDATE item i SET qty = c.qty FROM item_copy c WHERE c.id = i.id AND i.id = 1 RETURNING i.id, i.qty;   -- 別の表の値で更新
+ 1 | 109
+</code></pre>
+<ul>
+<li><strong><code>WHERE</code> を付け忘れると全行が更新される</strong>。<strong><code>UPDATE … FROM</code></strong> は PostgreSQL の拡張（標準では副問い合わせで書く）。</li>
+</ul>
+<h3>DELETE</h3>
+<pre><code>DELETE FROM item WHERE id = 3 RETURNING *;
+ 3 | 消しゴム | 0 | 0.00
+DELETE FROM item_copy c USING item i WHERE i.id = c.id AND i.qty = 7;      -- 他の表と結合して削除（USING は拡張）
+DELETE 1
+DELETE FROM item_copy;                                        -- 全件削除（DELETE 2）
+</code></pre>
+<h3>MERGE（15 以降）</h3>
+<pre><code>CREATE TABLE stock (id int PRIMARY KEY, qty int);
+CREATE TABLE incoming (id int, qty int);
+INSERT INTO stock VALUES (1,10),(2,20);
+INSERT INTO incoming VALUES (2,5),(3,7),(1,-10);
+MERGE INTO stock s USING incoming i ON s.id = i.id
+  WHEN MATCHED AND s.qty + i.qty = 0 THEN DELETE
+  WHEN MATCHED THEN UPDATE SET qty = s.qty + i.qty
+  WHEN NOT MATCHED THEN INSERT VALUES (i.id, i.qty);
+MERGE 3
+SELECT * FROM stock ORDER BY id;
+ 2 | 25                       ← 加算
+ 3 |  7                       ← 追加
+                              ← id 1 は合計 0 になるので削除
+</code></pre>
+<ul>
+<li>〔版〕<strong><code>MERGE</code> は 15 で追加</strong>（14.25 の実機で構文エラー）。<strong><code>WHEN NOT MATCHED BY SOURCE</code> と <code>RETURNING</code>（<code>merge_action()</code>）は 17 で追加</strong>（17 のリリースノート）。</li>
+</ul>
+<hr />
+<h2>8. TRUNCATE と DELETE の違い</h2>
+<pre><code>CREATE TABLE tr (id int GENERATED ALWAYS AS IDENTITY, v text);
+INSERT INTO tr (v) SELECT 'x' FROM generate_series(1,3);
+BEGIN; TRUNCATE tr; SELECT count(*) FROM tr; ROLLBACK;     → 0 のあと ROLLBACK
+SELECT count(*) FROM tr;                                    → 3                  ← TRUNCATE もロールバックできる
+TRUNCATE tr;
+INSERT INTO tr (v) VALUES ('y') RETURNING id;               → 4                  ← 採番は戻らない
+TRUNCATE tr RESTART IDENTITY;
+INSERT INTO tr (v) VALUES ('z') RETURNING id;               → 1                  ← RESTART IDENTITY で戻る
+TRUNCATE stock;
+ERROR:  cannot truncate a table referenced in a foreign key constraint
+DETAIL:  Table &quot;trc&quot; references &quot;stock&quot;.
+HINT:  Truncate table &quot;trc&quot; at the same time, or use TRUNCATE ... CASCADE.
+TRUNCATE stock CASCADE;
+NOTICE:  truncate cascades to table &quot;trc&quot;
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>DELETE</strong></th>
+<th><strong>TRUNCATE</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>条件指定（<code>WHERE</code>）</td>
+<td><strong>できる</strong></td>
+<td><strong>できない</strong>（全行）</td>
+</tr>
+<tr>
+<td>速度</td>
+<td>遅い（1行ずつ。不要行が残り VACUUM が要る）</td>
+<td><strong>速い</strong>（ファイルごと入れ替え。ファイルが縮む）</td>
+</tr>
+<tr>
+<td>行レベルの <code>DELETE</code> トリガー</td>
+<td><strong>発火する</strong></td>
+<td><strong>発火しない</strong>（<code>TRUNCATE</code> トリガーはある）</td>
+</tr>
+<tr>
+<td>トランザクション</td>
+<td>ロールバックできる</td>
+<td><strong>ロールバックできる</strong>（PostgreSQL の特徴）</td>
+</tr>
+<tr>
+<td>採番（シーケンス）</td>
+<td>戻らない</td>
+<td>既定は戻らない。<strong><code>RESTART IDENTITY</code></strong> で戻る</td>
+</tr>
+<tr>
+<td>外部キーで参照されている表</td>
+<td>行ごとに検査</td>
+<td><strong>そのままではエラー</strong>（<code>CASCADE</code> か同時指定）</td>
+</tr>
+<tr>
+<td>ロック</td>
+<td><code>ROW EXCLUSIVE</code></td>
+<td><strong><code>ACCESS EXCLUSIVE</code></strong></td>
+</tr>
+<tr>
+<td>MVCC</td>
+<td>他のトランザクションは古い行を見続けられる</td>
+<td><strong>他のトランザクションからは見え方が変わる</strong>（MVCC に安全でない）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>TRUNCATE</code> は DDL 扱いのコマンドだが、PostgreSQL ではトランザクション内で使えてロールバックできる</strong>（ほかの DBMS では暗黙のコミットを伴うものがある）。</p>
+</blockquote>
+<hr />
+<h2>9. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問われ方</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NULL を探す</td>
+<td><strong><code>IS NULL</code></strong>（<code>= NULL</code> ではない）</td>
+</tr>
+<tr>
+<td>NULL を別の値に置き換える</td>
+<td><strong><code>COALESCE</code></strong></td>
+</tr>
+<tr>
+<td><code>NOT IN</code> で結果が空になる</td>
+<td><strong>副問い合わせに NULL が含まれる</strong></td>
+</tr>
+<tr>
+<td>行の絞り込みと、グループの絞り込み</td>
+<td><strong><code>WHERE</code></strong> と <strong><code>HAVING</code></strong></td>
+</tr>
+<tr>
+<td>左の表の行をすべて残す</td>
+<td><strong><code>LEFT JOIN</code></strong></td>
+</tr>
+<tr>
+<td>両側の行をすべて残す</td>
+<td><strong><code>FULL JOIN</code></strong></td>
+</tr>
+<tr>
+<td>重複を除いた和集合／重複を残す</td>
+<td><strong><code>UNION</code></strong>／<strong><code>UNION ALL</code></strong></td>
+</tr>
+<tr>
+<td>部分一致（大文字小文字を無視）</td>
+<td><strong><code>ILIKE</code></strong>（<code>LIKE</code> は区別する）</td>
+</tr>
+<tr>
+<td>挿入した行の採番値を得る</td>
+<td><strong><code>INSERT … RETURNING id</code></strong></td>
+</tr>
+<tr>
+<td>重複したら更新（UPSERT）</td>
+<td><strong><code>ON CONFLICT … DO UPDATE</code></strong>（15 以降は <code>MERGE</code> も）</td>
+</tr>
+<tr>
+<td>他の表と結合して更新・削除</td>
+<td><strong><code>UPDATE … FROM</code></strong>・<strong><code>DELETE … USING</code></strong></td>
+</tr>
+<tr>
+<td>全件を速く消す</td>
+<td><strong><code>TRUNCATE</code></strong>（<code>WHERE</code> は不可）</td>
+</tr>
+<tr>
+<td>行を集約せずに順位や累計を出す</td>
+<td><strong>ウィンドウ関数（<code>OVER</code>）</strong></td>
+</tr>
+<tr>
+<td>階層・連番の生成</td>
+<td><strong><code>WITH RECURSIVE</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>旧版との違い（PostgreSQL 14 実機）</h2>
+<pre><code>MERGE INTO v2 USING v2 x ON true WHEN MATCHED THEN DO NOTHING;
+ERROR:  syntax error at or near &quot;MERGE&quot;                    ← MERGE は 15 で追加
+INSERT INTO acct VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET bal = acct.bal + EXCLUDED.bal RETURNING *;
+  1 | 106                                                  ← ON CONFLICT … RETURNING は 14 でも動く
+SELECT CAST(3.7 AS int), 2.5::int, round(2.5), round(2.5::float8), substr('abcdef', 0, 3);
+ 4 | 3 | 3 | 2 | ab
+</code></pre>
+<ul>
+<li>〔版〕<strong><code>MERGE</code> は 14 には無い</strong>（15 のリリースノート）。<strong><code>INSERT … ON CONFLICT</code>（9.5 から）は使える</strong>。</li>
+<li><strong><code>round(2.5)</code> は <code>numeric</code> では 3、<code>double precision</code> では 2</strong>（浮動小数点の丸めは偶数寄り。実機 14）。<strong>整数への <code>CAST</code> は四捨五入</strong>（<code>2.5::int</code> は 3）で、版による違いは確認していない。</li>
+</ul>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SELECT</code> の句と構文（<code>DISTINCT ON</code>・<code>LIMIT</code>・<code>OFFSET</code>・<code>FETCH FIRST</code>・<code>NULLS FIRST/LAST</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-select.html">https://www.postgresql.org/docs/19/sql-select.html</a></td>
+</tr>
+<tr>
+<td>問い合わせの基本（結合・グループ化・集合演算・<code>WITH</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/queries.html">https://www.postgresql.org/docs/19/queries.html</a></td>
+</tr>
+<tr>
+<td>比較・論理演算・NULL の3値論理</td>
+<td><a href="https://www.postgresql.org/docs/19/functions-comparison.html">https://www.postgresql.org/docs/19/functions-comparison.html</a> ・ <a href="https://www.postgresql.org/docs/19/functions-logical.html">https://www.postgresql.org/docs/19/functions-logical.html</a></td>
+</tr>
+<tr>
+<td><code>LIKE</code>・<code>SIMILAR TO</code>・POSIX 正規表現</td>
+<td><a href="https://www.postgresql.org/docs/19/functions-matching.html">https://www.postgresql.org/docs/19/functions-matching.html</a></td>
+</tr>
+<tr>
+<td>副問い合わせの式（<code>EXISTS</code>・<code>IN</code>・<code>ANY</code>・<code>ALL</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/functions-subquery.html">https://www.postgresql.org/docs/19/functions-subquery.html</a></td>
+</tr>
+<tr>
+<td>集約関数・<code>FILTER</code>・<code>ROLLUP</code></td>
+<td><a href="https://www.postgresql.org/docs/19/functions-aggregate.html">https://www.postgresql.org/docs/19/functions-aggregate.html</a> ・ <a href="https://www.postgresql.org/docs/19/queries-table-expressions.html#QUERIES-GROUPING-SETS">https://www.postgresql.org/docs/19/queries-table-expressions.html#QUERIES-GROUPING-SETS</a></td>
+</tr>
+<tr>
+<td>ウィンドウ関数</td>
+<td><a href="https://www.postgresql.org/docs/19/functions-window.html">https://www.postgresql.org/docs/19/functions-window.html</a> ・ <a href="https://www.postgresql.org/docs/19/tutorial-window.html">https://www.postgresql.org/docs/19/tutorial-window.html</a></td>
+</tr>
+<tr>
+<td><code>INSERT</code>（<code>ON CONFLICT</code>・<code>RETURNING</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-insert.html">https://www.postgresql.org/docs/19/sql-insert.html</a></td>
+</tr>
+<tr>
+<td><code>UPDATE</code>・<code>DELETE</code></td>
+<td><a href="https://www.postgresql.org/docs/19/sql-update.html">https://www.postgresql.org/docs/19/sql-update.html</a> ・ <a href="https://www.postgresql.org/docs/19/sql-delete.html">https://www.postgresql.org/docs/19/sql-delete.html</a></td>
+</tr>
+<tr>
+<td><code>MERGE</code>（15 で追加。17 で <code>NOT MATCHED BY SOURCE</code>・<code>RETURNING</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-merge.html">https://www.postgresql.org/docs/19/sql-merge.html</a> ・ <a href="https://www.postgresql.org/docs/15/release-15.html">https://www.postgresql.org/docs/15/release-15.html</a> ・ <a href="https://www.postgresql.org/docs/17/release-17.html">https://www.postgresql.org/docs/17/release-17.html</a></td>
+</tr>
+<tr>
+<td><code>TRUNCATE</code></td>
+<td><a href="https://www.postgresql.org/docs/19/sql-truncate.html">https://www.postgresql.org/docs/19/sql-truncate.html</a></td>
+</tr>
+<tr>
+<td><code>CASE</code>・<code>COALESCE</code>・<code>NULLIF</code></td>
+<td><a href="https://www.postgresql.org/docs/19/functions-conditional.html">https://www.postgresql.org/docs/19/functions-conditional.html</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td>PostgreSQL 19.0（公式 Docker イメージ）。旧版の差は PostgreSQL 14 で実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="07-maintenance.html">VACUUM・統計・システム情報（VACUUM・ANALYZE・autovacuum・統計ビュー・EXPLAIN・システムカタログ）</a></div><div><a href="09-objects.html">データ型・表定義・各種オブジェクト（型・制約・ALTER TABLE・インデックス・ビュー・シーケンス・パーティション・表領域）</a> →</div></div>
+</div></body></html>

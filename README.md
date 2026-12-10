@@ -30,7 +30,12 @@ Python は **uv** で管理する。
 | [Google Cloud Associate Cloud Engineer (ACE)](exams/gcp-ace/) | `exams/gcp-ace/` | 完成（過去問なし・`kind: syllabus`・理論書4章・251枚・検証通過）。択一は125/125、穴埋めは154/155か所（裁定1）、未解決0 |
 | [Microsoft Azure Administrator (AZ-104)](exams/azure-az104/) | `exams/azure-az104/` | 完成（過去問なし・`kind: syllabus`・理論書5章・250枚・検証通過）。択一は125/125、穴埋めは151/155か所（裁定4）、未解決0 |
 | [Databricks Certified Data Engineer Associate](exams/databricks-dea/) | `exams/databricks-dea/` | 完成（過去問なし・`kind: syllabus`・理論書7章・250枚・検証通過）。択一は124/125（裁定1）、穴埋めは139/139か所、未解決0 |
+| [さくらのクラウド検定 ベーシック](exams/sakura-cloud-basic/) | `exams/sakura-cloud-basic/` | 完成（過去問なし・`kind: syllabus`・理論書9章・配点の公表なし・250枚・検証通過）。択一は117/125（裁定8）、穴埋めは132/142か所（裁定10）、未解決0 |
 | [Claude Certified Architect – Foundations (CCAR-F)](exams/claude-cca-foundations/) | `exams/claude-cca-foundations/` | 完成（過去問なし・`kind: syllabus`・理論書5章・250枚・検証通過）。択一は125/125、穴埋めは150/150か所一致、未解決0。現時点で受験できるのは Claude Partner Network の所属者のみ |
+| [Certified Kubernetes Administrator (CKA)](exams/cka/) | `exams/cka/` | 完成（過去問なし・`kind: syllabus`・理論書9章・253枚・検証通過）。択一は127/127、穴埋めは147/147か所一致、未解決0。実技試験なので、カードは理論書の事実を問う形にしてある |
+| [Certified Kubernetes Application Developer (CKAD)](exams/ckad/) | `exams/ckad/` | 完成（過去問なし・`kind: syllabus`・理論書12章・216枚・検証通過）。択一は109/109、穴埋めは148/148か所一致、未解決0。実技試験なので、カードは理論書の事実を問う形にしてある。クラスターは立てず、コマンドは公式バイナリの `--help`・`--dry-run=client`・オフラインの出力で確かめた |
+| [OSS-DB Silver (PostgreSQL 12〜14)](exams/oss-db-silver/) | `exams/oss-db-silver/` | 完成（過去問なし・`kind: syllabus`・理論書11章・284枚・検証通過）。択一は140/141（裁定1）、穴埋めは189/189か所一致、未解決0 |
+| [Git と GitHub の基礎](exams/git-basic/) | `exams/git-basic/` | 完成（過去問なし・`kind: syllabus`・認定試験の対策教材ではない・理論書11章〔Git 9章・GitHub 2章、約80%：20%〕・212枚・検証通過）。択一は109/111（裁定2）、穴埋めは121/121か所一致、未解決0。Git の例は git 2.53.0 で実行して確かめた。GitHub の記述は docs.github.com によるもので、GitHub 上では実行していない |
 
 枚数は `dist/<slug>/COUNTS.md` の合計（公式＋理論＋択一〔穴埋め選択を含む〕＋穴埋め）。
 突合は `reports/<slug>/resolve_report.md` の件数で、「x/y（裁定n）」は y 件中 x 件が一致し、
@@ -184,7 +189,8 @@ exam.yaml に `kind: syllabus` と書く（既定は過去問あり）。作る�
 | 項目 | 内容 |
 | --- | --- |
 | `years` / `sections` / `scoring` | 書かなくてよい（空扱い） |
-| `fields[].weight` | シラバスが公表する分野の出題比率（%）。トップページに出る。任意 |
+| `scope` | `own` と書くと «範囲を自分で決めた学習セット»（公式のシラバスに準拠していない）。固定の説明文・試験一覧の表記・比率の見出し（「分野の配分（カード枚数の目安）」）がそれに合わせて変わる。書かなければ公式シラバス準拠として扱う。任意 |
+| `fields[].weight` | シラバスが公表する分野の出題比率（%）。トップページに出る。`scope: own` のときはカード枚数の配分。任意 |
 | `sources.syllabus` | `[{name, url, retrieved, note}]`。`fetch` が `sources/pdf/` に取得し、取得日つきで `SOURCES.md` を書く |
 | `sources.provenance` / `notes` | SOURCES.md の本文。ベンダーの著作権表記を書く |
 
@@ -222,7 +228,7 @@ cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable inst
 
 ## 現状と残課題
 
-- 2026-12-10 時点で `exams/` の24試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
+- 2026-12-11 時点で `exams/` の29試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
   2026-11-15 の時点では5試験だった。
 - 2026-11-15 に全体を監査し、指摘を issue #1〜#13 にして直した（作業記録
   `logs/work/2026-11-15-audit-fixes.md`）。主なもの:

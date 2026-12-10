@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>変更の記録（status・add・commit・diff・rm・mv・restore） | Git と GitHub の基礎</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 変更の記録（status・add・commit・diff・rm・mv・restore）</nav>
+<h1>変更の記録（status・add・commit・diff・rm・mv・restore）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>git status</code> の出力から、<strong>変更が作業ツリー・index・HEAD のどこまで進んでいるか</strong>を読み取れる。</li>
+<li><code>add -u</code>／<code>add .</code>／<code>add -A</code>、<code>add -p</code> を <strong>何が index に入るか</strong>で使い分けられる。</li>
+<li>直前のコミットを <code>--amend</code> で直し、そのときハッシュが変わることを説明できる。</li>
+<li>ファイルの削除・リネームを記録し、<code>restore</code> で <strong>index・作業ツリーのどちらを戻すか</strong>を選べる。</li>
+</ul>
+<p>教材全体での比重は <strong>9%</strong>（教材独自の配分）。実機は git 2.53.0（使い捨てのリポジトリ）。取り消しの全体像（reset・revert・reflog）は 7 章。</p>
+<hr />
+<h2>1. 状態を読む：git status</h2>
+<pre><code>$ git init -q rec &amp;&amp; cd rec
+$ git status
+On branch main
+
+No commits yet
+
+nothing to commit (create/copy files and use &quot;git add&quot; to track)
+$ printf 'one\ntwo\nthree\n' &gt; a.txt; echo b &gt; b.txt; git add a.txt b.txt; git commit -qm 'a と b を追加'
+$ echo c &gt; c.txt; echo 'four' &gt;&gt; a.txt; rm b.txt; git status
+On branch main
+Changes not staged for commit:
+  (use &quot;git add/rm &lt;file&gt;...&quot; to update what will be committed)
+  (use &quot;git restore &lt;file&gt;...&quot; to discard changes in working directory)
+	modified:   a.txt
+	deleted:    b.txt
+
+Untracked files:
+  (use &quot;git add &lt;file&gt;...&quot; to include in what will be committed)
+	c.txt
+
+no changes added to commit (use &quot;git add&quot; and/or &quot;git commit -a&quot;)
+$ git status --short --branch
+## main
+ M a.txt
+ D b.txt
+?? c.txt
+</code></pre>
+<ul>
+<li>見出しごとに意味がある。<strong>Changes to be committed</strong> は index と HEAD の差（次のコミットに入る）、<strong>Changes not staged for commit</strong> は作業ツリーと index の差、<strong>Untracked files</strong> は追跡していない新規ファイル。</li>
+<li>括弧内の <code>use &quot;git restore &lt;file&gt;…&quot;</code> のような案内は、<strong>その状態で使えるコマンド</strong>を示している。</li>
+<li><code>--short --branch</code>（<code>-sb</code>）は1行ずつ2文字の記号で出す。<strong>左の1文字が index と HEAD の差、右の1文字が作業ツリーと index の差</strong>（1 章）。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表示</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>??</code></td>
+<td>未追跡</td>
+</tr>
+<tr>
+<td><code> M</code></td>
+<td>作業ツリーだけ変更（未ステージ）</td>
+</tr>
+<tr>
+<td><code>M </code></td>
+<td>index に変更あり（ステージ済み）</td>
+</tr>
+<tr>
+<td><code>MM</code></td>
+<td>ステージ後にさらに編集した</td>
+</tr>
+<tr>
+<td><code>A </code></td>
+<td>新規ファイルがステージ済み</td>
+</tr>
+<tr>
+<td><code> D</code> / <code>D </code></td>
+<td>削除（未ステージ／ステージ済み）</td>
+</tr>
+<tr>
+<td><code>R </code></td>
+<td>リネーム（<code>旧 -&gt; 新</code>）がステージ済み</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. index に入れる：git add</h2>
+<p><code>git add</code> は <strong>作業ツリーの今の内容を index に写す</strong>。実行した瞬間の内容が入り、あとの編集は入らない（1 章の <code>MM</code>）。</p>
+<p>状態を <code>a.txt</code> 変更・<code>b.txt</code> 削除・<code>c.txt</code> 新規にして、別々のコピーで試した。</p>
+<pre><code># 状態：a.txt 変更・b.txt 削除・c.txt 新規。それぞれ別のコピーで試す
+$ git add -u; git status --short
+M  a.txt
+D  b.txt
+?? c.txt
+$ git add .; git status --short
+M  a.txt
+D  b.txt
+A  c.txt
+$ git add c.txt; git status --short
+ M a.txt
+ D b.txt
+A  c.txt
+$ cd sub; git add .; git status --short
+ M ../a.txt
+ D ../b.txt
+A  s.txt
+?? ../c.txt
+$ git add -A; git status --short
+M  ../a.txt
+D  ../b.txt
+A  ../c.txt
+A  s.txt
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>形</th>
+<th>新規</th>
+<th>変更</th>
+<th>削除</th>
+<th>範囲</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>git add -u</code></td>
+<td><strong>入らない</strong></td>
+<td>入る</td>
+<td>入る</td>
+<td>追跡中のファイルだけ（<strong>サブディレクトリで実行しても、リポジトリ全体</strong>の追跡中のファイル）</td>
+</tr>
+<tr>
+<td><code>git add .</code></td>
+<td>入る</td>
+<td>入る</td>
+<td>入る</td>
+<td><strong>今いるディレクトリ以下</strong>（2.x は削除も含む）</td>
+</tr>
+<tr>
+<td><code>git add -A</code></td>
+<td>入る</td>
+<td>入る</td>
+<td>入る</td>
+<td><strong>リポジトリ全体</strong>（どこで実行しても）</td>
+</tr>
+<tr>
+<td><code>git add ファイル</code></td>
+<td>そのファイルだけ</td>
+<td>〃</td>
+<td>〃</td>
+<td>指定したパス</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>例の <code>cd sub; git add .</code> は <strong>サブディレクトリの中の <code>s.txt</code> だけ</strong>が入り、親の変更は入らなかった。<code>git add -A</code> は上のディレクトリの変更（<code>../a.txt</code> など）も入った。<strong>«add . したのに入っていない» はこれ</strong>。</li>
+<li>版：<strong>2.53 では <code>git add .</code> も <code>git add -A</code> も削除を含む</strong>（実行で確認）。古い版の <code>add .</code> は削除を含まなかったと説明する記事があるが、この環境の man ページに記述が無く確かめていない〔補足〕。</li>
+</ul>
+<h3>2-1. 変更の一部だけを入れる：add -p</h3>
+<p>1つのファイルの中の <strong>どの塊（hunk）をコミットに入れるか</strong>を選べる。対話は y（入れる）・n（入れない）・q（終了）・s（分割）・e（手で編集）など。例では、離れた2か所を変更して、最初だけ y、次を n と答えた（入力は標準入力から渡した）。</p>
+<pre><code>$ printf '%s\n' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 &gt; n.txt; git add n.txt; git commit -qm 'n.txt'
+$ sed -i -e '2s/.*/TWO/' -e '19s/.*/NINETEEN/' n.txt; git diff --stat
+ n.txt | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+$ printf 'y\nn\n' | git add -p n.txt
+diff --git a/n.txt b/n.txt
+index 0ff3bbb..065df04 100644
+--- a/n.txt
++++ b/n.txt
+@@ -1,5 +1,5 @@
+ 1
+-2
++TWO
+ 3
+ 4
+ 5
+(1/2) Stage this hunk [y,n,q,a,d,k,K,j,J,g,/,e,p,P,?]? @@ -16,5 +16,5 @@
+ 16
+ 17
+ 18
+-19
++NINETEEN
+ 20
+(2/2) Stage this hunk [y,n,q,a,d,K,J,g,/,e,p,P,?]? 
+$ git diff --staged
+diff --git a/n.txt b/n.txt
+index 0ff3bbb..1567f14 100644
+--- a/n.txt
++++ b/n.txt
+@@ -1,5 +1,5 @@
+ 1
+-2
++TWO
+ 3
+ 4
+ 5
+$ git status --short
+MM n.txt
+$ git commit -qm '2行目だけ'; git status --short; git diff --stat
+ M n.txt
+ n.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ git restore n.txt; git status --short
+</code></pre>
+<ul>
+<li><strong>index には2行目の変更だけ</strong>が入り、19行目は作業ツリーだけに残った（<code>MM</code>）。コミット後は、残った19行目の変更が <code>M</code>（未ステージ）として見える。</li>
+<li>「コミットを小さく・1つの目的に」するための道具。<strong>コミット前に <code>git diff --staged</code> で、入れるものを必ず確認する</strong>。</li>
+<li>最後に <code>git restore n.txt</code> で、残った変更を捨てた（5 節）。</li>
+</ul>
+<hr />
+<h2>3. 記録する：git commit</h2>
+<pre><code>$ echo h &gt; h.txt; git add h.txt; git commit -m '件名' -m '本文の段落'
+[main d46013c] 件名
+ 1 file changed, 1 insertion(+)
+ create mode 100644 h.txt
+$ git log -1 --format=%B
+件名
+
+本文の段落
+
+$ git commit -m 'no change'
+On branch main
+nothing to commit, working tree clean
+(終了コード 1)
+$ git commit --allow-empty -qm '空のコミット'; git show --stat --format=%s HEAD
+空のコミット
+$ echo g &gt; g.txt; git add g.txt
+$ git commit
+Aborting commit due to empty commit message.
+(終了コード 1)
+</code></pre>
+<ul>
+<li><code>-m</code> を2回書くと <strong>1つ目が件名、2つ目が本文</strong>（空行で区切られる）。件名は1行で短く、本文に «なぜ» を書くのが慣習。</li>
+<li><strong>変更が無いと <code>nothing to commit</code> で終了コード 1</strong>（失敗扱い）。意図して空のコミットを作るなら <code>--allow-empty</code>。</li>
+<li><code>-m</code> を付けないとエディタが起きる（<code>core.editor</code> などで決まる。この環境では <code>true</code> に差し替えてあるので、メッセージが空のまま閉じて <strong><code>Aborting commit due to empty commit message.</code></strong> になった）。<strong>メッセージが空だと中止される</strong>。</li>
+<li><strong><code>git commit -a</code></strong> は追跡中のファイルの変更・削除を自動で add してコミットする（<strong>新規ファイルは入らない</strong>）。</li>
+<li>コミットされるのは <strong>index の内容</strong>。作業ツリーではない。</li>
+</ul>
+<h3>3-1. 直前のコミットを直す：--amend</h3>
+<pre><code>$ echo d &gt; d.txt; git add d.txt; git commit -qm 'd を足す（誤字：ふじこ）'; git rev-parse --short HEAD
+7316bf2
+$ git commit --amend -m 'd を足す'
+[main 37c5567] d を足す
+ Date: Fri Jan 2 15:00:00 2026 +0000
+ 1 file changed, 1 insertion(+)
+ create mode 100644 d.txt
+$ git rev-parse --short HEAD; git log --oneline -3
+37c5567
+37c5567 d を足す
+b9f7ad2 空のコミット
+d46013c 件名
+$ echo e &gt; e.txt; git add e.txt; git commit --amend --no-edit -q; git show --stat --format=%s HEAD
+d を足す
+
+ d.txt | 1 +
+ e.txt | 1 +
+ 2 files changed, 2 insertions(+)
+</code></pre>
+<ul>
+<li><strong><code>--amend</code> はコミットを書き換えるのではなく、新しいコミットを作って、ブランチをそちらへ向ける</strong>。上の例でハッシュが <code>7316bf2</code> から <code>37c5567</code> に変わった（日時は元の作者日時を保つ）。<strong>古いコミットは名札を失っただけで残っている</strong>（reflog から辿れる。7 章）。</li>
+<li><code>--no-edit</code> は <strong>メッセージをそのままに</strong>、index にあるものを前のコミットへ足す。«ファイルの入れ忘れ» を直す定番。</li>
+<li><strong>すでに push したコミットを amend すると、履歴が分岐する</strong>（8 章）。共有していないコミットだけ直す。</li>
+</ul>
+<hr />
+<h2>4. 差分を読む：git diff</h2>
+<p>比べる2つを覚えると、引数のない形が何かが決まる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>比べるもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>git diff</code></td>
+<td><strong>作業ツリー ← index</strong>（未ステージの変更）</td>
+</tr>
+<tr>
+<td><code>git diff --staged</code>（<code>--cached</code>）</td>
+<td><strong>index ← HEAD</strong>（次のコミットに入る変更）</td>
+</tr>
+<tr>
+<td><code>git diff HEAD</code></td>
+<td><strong>作業ツリー ← HEAD</strong>（上の2つを足したもの）</td>
+</tr>
+<tr>
+<td><code>git diff A B</code></td>
+<td>コミット A と B の tree の差</td>
+</tr>
+<tr>
+<td><code>git diff A</code></td>
+<td>コミット A と作業ツリーの差</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ printf 'alpha\nbeta  gamma\n' &gt; w.txt; git add w.txt; git commit -qm w
+$ printf 'alpha\nbeta gamma\nDELTA\n' &gt; w.txt; git diff
+diff --git a/w.txt b/w.txt
+index 26f397c..bc08c23 100644
+--- a/w.txt
++++ b/w.txt
+@@ -1,2 +1,3 @@
+ alpha
+-beta  gamma
++beta gamma
++DELTA
+$ git diff -w --stat
+ w.txt | 1 +
+ 1 file changed, 1 insertion(+)
+$ git diff --word-diff
+diff --git a/w.txt b/w.txt
+index 26f397c..bc08c23 100644
+--- a/w.txt
++++ b/w.txt
+@@ -1,2 +1,3 @@
+alpha
+beta gamma
+{+DELTA+}
+$ git add w.txt; git diff; echo '---staged'; git diff --staged --name-status; git diff HEAD --name-status
+---staged
+M	w.txt
+M	w.txt
+$ git commit -qm 'w 更新'; git diff HEAD~1 HEAD --stat; git diff HEAD~1 --stat
+ w.txt | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+ w.txt | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+</code></pre>
+<ul>
+<li>差分は <code>-</code> が古い側、<code>+</code> が新しい側。<code>@@ -1,2 +1,3 @@</code> は «古い側の1行目から2行／新しい側の1行目から3行» の塊。</li>
+<li><code>-w</code>（空白の違いを無視）で、<code>beta  gamma</code> → <code>beta gamma</code> の差は消え、追加された <code>DELTA</code> の1行だけになった。<code>--word-diff</code> は <strong>単語単位</strong>で <code>{+ +}</code>／<code>[- -]</code> と示す。</li>
+<li><strong>add のあとの <code>git diff</code> は空</strong>（差が index へ移ったから。<code>--staged</code> で見る）。«消えた» と慌てない。</li>
+<li><code>--stat</code> は変更の量、<code>--name-status</code> はファイル名と種別（<code>M</code> <code>A</code> <code>D</code> <code>R</code>）だけ。</li>
+<li><code>git diff HEAD~1 HEAD</code> と <code>git diff HEAD~1</code> は、作業ツリーが HEAD と同じなら一致する。</li>
+<li>範囲の指定の違い（<code>A..B</code> と <code>A...B</code>）は 4 章。</li>
+</ul>
+<hr />
+<h2>5. 削除とリネーム：git rm・git mv</h2>
+<p>Git は <strong>リネームを記録しない</strong>（1 章：名前は tree にあるだけ）。変更前後を比べて、内容の近さで «リネームだった» と推測して見せる。</p>
+<pre><code>$ mv a.txt a2.txt; git status --short
+ D a.txt
+?? a2.txt
+$ git add -A; git status --short
+R  a.txt -&gt; a2.txt
+$ git diff --staged -M --summary
+ rename a.txt =&gt; a2.txt (100%)
+$ git reset -q; mv a2.txt a.txt; git mv a.txt renamed.txt; git status --short
+R  a.txt -&gt; renamed.txt
+$ git commit -qm 'リネーム'; git log --follow --oneline -- renamed.txt | cat
+7bcaeb1 リネーム
+fe92a75 c を追加し b を削除
+888e8b8 a と b を追加
+$ echo local &gt;&gt; renamed.txt; git rm renamed.txt
+error: the following file has local modifications:
+    renamed.txt
+(use --cached to keep the file, or -f to force removal)
+(終了コード 1)
+$ git rm --cached renamed.txt; git status --short; ls renamed.txt
+rm 'renamed.txt'
+D  renamed.txt
+?? renamed.txt
+renamed.txt
+$ git add renamed.txt; git commit -qm 'renamed.txt を再び追跡'; git rm -q renamed.txt; git status --short; ls renamed.txt
+D  renamed.txt
+ls: cannot access 'renamed.txt': No such file or directory
+</code></pre>
+<ul>
+<li><code>mv</code> で手動でリネームすると、<code>status</code> は <strong><code> D a.txt</code> と <code>?? a2.txt</code></strong>（削除＋新規）。<code>git add -A</code> したあとは <strong><code>R  a.txt -&gt; a2.txt</code></strong> と見える（内容が同じなので 100%）。<code>git mv</code> は «mv して add -A» と同じ結果になる。</li>
+<li><strong>推測なので、内容を大きく書き換えるとリネームとして認識されない</strong>（既定は一定以上の類似度。<code>-M</code> の類似度の指定で調整できる）。履歴を追うときは <code>git log --follow -- ファイル</code> を使う。</li>
+<li><code>git rm ファイル</code> は <strong>作業ツリーとindex の両方から消す</strong>。<strong>未コミットの変更があると拒否される</strong>（上の <code>error: the following file has local modifications</code>）。強制は <code>-f</code>。</li>
+<li><strong><code>git rm --cached ファイル</code> は index からだけ消す</strong>（ファイルは作業ツリーに残り、<code>??</code>（未追跡）になる）。<code>.gitignore</code> に追加したい追跡済みファイルを外すときの手順（2 章）。</li>
+<li>大文字小文字だけのリネームは、大文字小文字を区別しないファイルシステム（多くの Windows・macOS）で注意が要る〔補足：ここでは実行していない〕。</li>
+</ul>
+<hr />
+<h2>6. 変更を戻す：git restore</h2>
+<p><strong><code>git restore</code> は «ファイルを別の場所の内容に戻す»</strong> コマンド（2.23 で追加。<code>checkout</code> の «ファイルを戻す» 用途を分けたもの）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>何が変わるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>git restore ファイル</code></td>
+<td><strong>作業ツリー ← index</strong>。未ステージの変更を <strong>捨てる</strong>（元に戻せない）</td>
+</tr>
+<tr>
+<td><code>git restore --staged ファイル</code>（<code>-S</code>）</td>
+<td><strong>index ← HEAD</strong>。ステージを取り消す（作業ツリーは<strong>そのまま</strong>）</td>
+</tr>
+<tr>
+<td><code>git restore -S -W ファイル</code></td>
+<td>index も作業ツリーも HEAD に戻す</td>
+</tr>
+<tr>
+<td><code>git restore --source=コミット ファイル</code></td>
+<td><strong>作業ツリー ← 指定したコミット</strong>の内容</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ echo v1 &gt; f.txt; git add f.txt; git commit -qm f1; echo v2 &gt; f.txt; git commit -qam f2
+$ echo v3 &gt;&gt; f.txt; git add f.txt; echo v4 &gt;&gt; f.txt; git status --short
+MM f.txt
+$ git restore --staged f.txt; git status --short; cat f.txt
+ M f.txt
+v2
+v3
+v4
+$ git restore f.txt; git status --short; cat f.txt
+v2
+$ echo v3 &gt;&gt; f.txt; git add f.txt; echo v4 &gt;&gt; f.txt; git restore -S -W f.txt; git status --short; cat f.txt
+v2
+$ git restore --source=HEAD~1 f.txt; cat f.txt; git status --short
+v1
+ M f.txt
+$ git restore f.txt; rm f.txt; git status --short; git restore f.txt; cat f.txt
+ D f.txt
+v2
+# 古い書き方（今も動く）
+$ echo q &gt;&gt; f.txt; git checkout -- f.txt; git status --short; cat f.txt
+v2
+$ echo q &gt;&gt; f.txt; git add f.txt; git reset -q HEAD f.txt; git status --short; git checkout -- f.txt; git status --short
+ M f.txt
+</code></pre>
+<ul>
+<li>最初の <code>MM</code> から、<code>--staged</code> だけだと <strong>作業ツリーの内容（v2 v3 v4）は残り</strong>、index だけが HEAD に戻った（<code> M</code>）。続けて <code>git restore f.txt</code> で作業ツリーも index（＝HEAD）に戻り <code>v2</code> に。</li>
+<li><code>-S -W</code> は一度に両方。</li>
+<li><code>--source=HEAD~1</code> で <strong>過去のコミット時点の内容</strong>を作業ツリーに取り出せる（index は変わらないので <code> M</code> と見える）。</li>
+<li>削除してしまったファイルも <code>git restore ファイル</code> で index から戻る。</li>
+<li>古い書き方：<strong><code>git checkout -- ファイル</code> は <code>git restore ファイル</code>、<code>git reset HEAD ファイル</code> は <code>git restore --staged ファイル</code></strong> と同じ。記事や既存のスクリプトで今もよく見る。<strong><code>git restore</code> は作業ツリーを無言で上書きするので、<code>git diff</code> で捨てる内容を確かめてから</strong>。</li>
+</ul>
+<hr />
+<h2>7. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>今の状態を知りたい</td>
+<td><code>git status</code>（<code>-sb</code> で短く）</td>
+</tr>
+<tr>
+<td>何を add したか確認</td>
+<td><code>git diff --staged</code></td>
+</tr>
+<tr>
+<td>変更の一部だけコミット</td>
+<td><code>git add -p</code></td>
+</tr>
+<tr>
+<td>追跡中のファイルの変更・削除をまとめて入れる</td>
+<td><code>git add -u</code></td>
+</tr>
+<tr>
+<td>新規も含めて全部入れる</td>
+<td><code>git add -A</code></td>
+</tr>
+<tr>
+<td>入れ忘れ・誤字を直前のコミットに足す</td>
+<td><code>git add …</code> → <code>git commit --amend --no-edit</code></td>
+</tr>
+<tr>
+<td>ステージを取り消す（編集は残す）</td>
+<td><code>git restore --staged ファイル</code></td>
+</tr>
+<tr>
+<td>未ステージの編集を捨てる</td>
+<td><code>git restore ファイル</code></td>
+</tr>
+<tr>
+<td>過去の版のファイルを取り出す</td>
+<td><code>git restore --source=コミット ファイル</code></td>
+</tr>
+<tr>
+<td>ファイルを消して記録</td>
+<td><code>git rm ファイル</code>（追跡だけやめるなら <code>--cached</code>）</td>
+</tr>
+<tr>
+<td>ファイルを移動して記録</td>
+<td><code>git mv</code>（<code>mv</code> ＋ <code>git add -A</code> でも移動は同じに記録されるが、<code>-A</code> は <strong>ほかの変更もすべて</strong> index に入れる）</td>
+</tr>
+<tr>
+<td>変更が無いのに空のコミット</td>
+<td><code>git commit --allow-empty</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. 落としやすい点</h2>
+<ol>
+<li><strong><code>git add .</code> はカレントディレクトリ以下だけ</strong>。サブディレクトリで実行すると親の変更は入らない。<code>-A</code> はリポジトリ全体。</li>
+<li><strong><code>add -u</code> は新規ファイルを入れない</strong>。<code>commit -a</code> も同じ。</li>
+<li><strong>add したあとの編集はコミットに入らない</strong>（<code>MM</code>）。コミット前に <code>git status</code> を見る。</li>
+<li><strong><code>git diff</code> が空 = 変更が無い、ではない</strong>。ステージ済みなら <code>--staged</code> に出ている。</li>
+<li><strong><code>restore ファイル</code> は破壊的</strong>。未コミットの編集は戻せない。</li>
+<li><strong><code>--amend</code> はコミットを作り直す</strong>。共有済みのコミットには使わない。</li>
+<li><strong>リネームは推測</strong>。大きく書き換えると «削除＋新規» に見える。</li>
+<li><strong><code>rm --cached</code> は作業ツリーを残す</strong>。<code>rm</code> は消す。</li>
+<li><strong>空のコミットメッセージは中止になる</strong>（エディタで何も書かずに閉じたとき）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（URL か実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>git status</code> の見出しと <code>--short</code> の2文字（左が HEAD と index、右が index と作業ツリー）</td>
+<td><a href="https://git-scm.com/docs/git-status">https://git-scm.com/docs/git-status</a>・実行：<code>status</code> ブロック</td>
+</tr>
+<tr>
+<td><code>add -u</code> は新規を入れない、<code>add .</code> はカレント以下（削除含む）、<code>add -A</code> は全体</td>
+<td><a href="https://git-scm.com/docs/git-add">https://git-scm.com/docs/git-add</a>・実行：<code>addvariants</code> ブロック</td>
+</tr>
+<tr>
+<td><code>add -p</code> で hunk 単位に index へ入れる</td>
+<td><a href="https://git-scm.com/docs/git-add">https://git-scm.com/docs/git-add</a>（interactive mode）・実行：<code>addp</code> ブロック</td>
+</tr>
+<tr>
+<td><code>-m</code> の2回指定は件名と本文</td>
+<td><a href="https://git-scm.com/docs/git-commit">https://git-scm.com/docs/git-commit</a>・実行：<code>commit</code> ブロック</td>
+</tr>
+<tr>
+<td>変更なしの commit は失敗（終了コード 1）、空メッセージは中止</td>
+<td>実行：<code>commit</code> ブロック</td>
+</tr>
+<tr>
+<td><code>commit -a</code> は新規を含まない</td>
+<td><a href="https://git-scm.com/docs/git-commit">https://git-scm.com/docs/git-commit</a>（<code>-a</code>）</td>
+</tr>
+<tr>
+<td><code>--amend</code> で新しいコミットが作られハッシュが変わる、<code>--no-edit</code> でメッセージを保つ</td>
+<td>実行：<code>amend</code> ブロック。<a href="https://git-scm.com/docs/git-commit">https://git-scm.com/docs/git-commit</a></td>
+</tr>
+<tr>
+<td><code>git diff</code>／<code>--staged</code>／<code>HEAD</code> が比べる対象</td>
+<td><a href="https://git-scm.com/docs/git-diff">https://git-scm.com/docs/git-diff</a>・実行：<code>diffs</code> ブロック</td>
+</tr>
+<tr>
+<td><code>-w</code>・<code>--word-diff</code>・<code>--stat</code>・<code>--name-status</code></td>
+<td><a href="https://git-scm.com/docs/git-diff">https://git-scm.com/docs/git-diff</a>・実行：<code>diffs</code> ブロック</td>
+</tr>
+<tr>
+<td>手でリネームすると削除＋新規、add 後に <code>R</code> と推測される。<code>git mv</code> も同じ結果</td>
+<td>実行：<code>rmmv</code> ブロック。<a href="https://git-scm.com/docs/git-mv">https://git-scm.com/docs/git-mv</a></td>
+</tr>
+<tr>
+<td><code>git rm</code> は未コミットの変更があると拒否、<code>--cached</code> は index だけ</td>
+<td>実行：<code>rmmv</code> ブロック。<a href="https://git-scm.com/docs/git-rm">https://git-scm.com/docs/git-rm</a></td>
+</tr>
+<tr>
+<td><code>git log --follow</code> でリネームをまたいで追う</td>
+<td>実行：<code>rmmv</code> ブロック。<a href="https://git-scm.com/docs/git-log">https://git-scm.com/docs/git-log</a></td>
+</tr>
+<tr>
+<td><code>restore</code> の既定・<code>--staged</code>・<code>-S -W</code>・<code>--source</code> の動作</td>
+<td><a href="https://git-scm.com/docs/git-restore">https://git-scm.com/docs/git-restore</a>・実行：<code>restore</code> ブロック</td>
+</tr>
+<tr>
+<td><code>checkout -- ファイル</code>・<code>reset HEAD ファイル</code> は <code>restore</code> と同じ結果</td>
+<td>実行：<code>restore</code> ブロック</td>
+</tr>
+<tr>
+<td><code>restore</code> と <code>switch</code> は 2.23 で導入</td>
+<td><code>/usr/share/doc/git/RelNotes/2.23.0.adoc</code>（Two new commands switch と restore の記述）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-setup.html">設定とリポジトリの開始（git config・init・clone・.gitignore・.gitattributes）</a></div><div><a href="04-history.html">履歴を読む（log・show・blame・範囲指定・bisect）</a> →</div></div>
+</div></body></html>

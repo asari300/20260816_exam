@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>リレーショナルデータベースとSQLの一般知識（関係モデル・DBMSの役割・DDL/DML/DCL・正規化） | OSS-DB Exam Silver</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ リレーショナルデータベースとSQLの一般知識（関係モデル・DBMSの役割・DDL/DML/DCL・正規化）</nav>
+<h1>リレーショナルデータベースとSQLの一般知識（関係モデル・DBMSの役割・DDL/DML/DCL・正規化）</h1>
+<p>試験範囲 <strong>S1.2「リレーショナルデータベースに関する一般知識」</strong>（重要度 4・全体の <strong>8%</strong>）にあたる。公式の FAQ によれば、この項目は <strong>PostgreSQL に限らず «RDBMS の一般知識»</strong> を問い、SQL については <strong>文法や実行結果に立ち入らず、SQL の役割や DML／DDL／DCL の区別</strong>を問う。正規化は <strong>応用情報技術者試験レベル</strong>（各正規形の用語と意味を理解している）とされる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験範囲の項目</th>
+<th>この章の節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>リレーショナルデータモデルの基本概念</td>
+<td>1・2・3</td>
+</tr>
+<tr>
+<td>データベース管理システムの役割</td>
+<td>4</td>
+</tr>
+<tr>
+<td>SQL に関する一般知識（SQL の分類 DDL / DML / DCL）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>データベースの設計と正規化</td>
+<td>6・7</td>
+</tr>
+</tbody>
+</table></div>
+<p>この章の SQL はすべて PostgreSQL 19 で実行して確かめた（エラーも実際のもの）。</p>
+<hr />
+<h2>1. 関係モデルの用語</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関係モデルの用語</th>
+<th>SQL・実装での呼び方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>リレーション（関係）</strong></td>
+<td><strong>表（テーブル）</strong></td>
+<td>属性の組を並べた集合</td>
+</tr>
+<tr>
+<td><strong>タプル</strong></td>
+<td><strong>行（レコード）</strong></td>
+<td>リレーションの1件</td>
+</tr>
+<tr>
+<td><strong>属性</strong></td>
+<td><strong>列（カラム）</strong></td>
+<td>名前と型（ドメイン）を持つ</td>
+</tr>
+<tr>
+<td><strong>ドメイン</strong></td>
+<td><strong>データ型・制約</strong></td>
+<td>属性が取りうる値の集合</td>
+</tr>
+<tr>
+<td><strong>次数（degree）</strong></td>
+<td>列の数</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>基数（cardinality）</strong></td>
+<td>行の数</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>関係（リレーション）は <strong>行の順序を持たない集合</strong>。表の行は «何番目» ではなく<strong>キーで特定</strong>する。SQL の結果の並びは <code>ORDER BY</code> を付けない限り保証されない。</li>
+<li><strong>«リレーション» は表であって、表と表の関連（リレーションシップ）ではない</strong>。ER 図の «リレーションシップ» は表どうしのつながりで、別の言葉。</li>
+</ul>
+<h3>キー</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キー</th>
+<th>意味</th>
+<th>PostgreSQL での指定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スーパーキー</strong></td>
+<td>行を一意に決められる列の集合（余分な列を含んでもよい）</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>候補キー</strong></td>
+<td>行を一意に決められる<strong>最小</strong>の列の集合（これ以上減らせない）</td>
+<td><code>UNIQUE</code></td>
+</tr>
+<tr>
+<td><strong>主キー（PK）</strong></td>
+<td>候補キーのうち<strong>代表として選んだ1つ</strong>。<strong>NULL を許さず</strong>重複しない。<strong>1表に1つ</strong></td>
+<td><code>PRIMARY KEY</code></td>
+</tr>
+<tr>
+<td><strong>代替キー</strong></td>
+<td>主キーにならなかった候補キー</td>
+<td><code>UNIQUE NOT NULL</code></td>
+</tr>
+<tr>
+<td><strong>外部キー（FK）</strong></td>
+<td>他の表の（主キーや一意な）列を参照する列。表どうしを結びつける</td>
+<td><code>REFERENCES</code> / <code>FOREIGN KEY</code></td>
+</tr>
+<tr>
+<td><strong>複合キー</strong></td>
+<td>複数列からなるキー</td>
+<td><code>PRIMARY KEY (a, b)</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>主キーは <strong>一意＋ NOT NULL</strong>。公式ドキュメントも «値が一意で、かつ NULL でない» と書く。</li>
+</ul>
+<h3>整合性</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>整合性</th>
+<th>内容</th>
+<th>違反するとどうなるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>実体整合性</strong></td>
+<td>主キーは重複せず NULL でない</td>
+<td>重複や NULL の INSERT が拒否される</td>
+</tr>
+<tr>
+<td><strong>参照整合性</strong></td>
+<td>NULL でない外部キーの値は、参照先に存在する値でなければならない（NULL は許される。ただし列が NOT NULL なら入れられない。複数列の外部キーで一部だけ NULL のときは MATCH の指定による）</td>
+<td>存在しない値の挿入や、参照されている行の削除が拒否される</td>
+</tr>
+<tr>
+<td><strong>ドメイン（値）整合性</strong></td>
+<td>列の値が型や <code>CHECK</code> を満たす</td>
+<td><code>CHECK</code> 違反・型違反で拒否される</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. 実機で確かめる：キーと参照整合性</h2>
+<p>注文の表を <strong>非正規形</strong>で作ったものと、<strong>第3正規形に分解</strong>したものを両方作る（正規化は 7 節）。</p>
+<pre><code class="language-sql">CREATE TABLE customers (customer_id int PRIMARY KEY, name text NOT NULL, city text NOT NULL);
+CREATE TABLE products (product_id int PRIMARY KEY, name text NOT NULL, price int NOT NULL CHECK (price &gt;= 0));
+CREATE TABLE orders (order_id int PRIMARY KEY, customer_id int NOT NULL REFERENCES customers);
+CREATE TABLE order_items (order_id int REFERENCES orders, product_id int REFERENCES products,
+                          qty int NOT NULL, PRIMARY KEY (order_id, product_id));
+INSERT INTO customers VALUES (1,'佐藤','東京'),(2,'鈴木','大阪');
+INSERT INTO products VALUES (10,'ペン',100),(11,'ノート',200);
+INSERT INTO orders VALUES (1,1),(2,2);
+INSERT INTO order_items VALUES (1,10,2),(1,11,1),(2,11,3);
+</code></pre>
+<p><strong>参照整合性違反</strong>（存在しない顧客を指す注文／参照されている顧客の削除）：</p>
+<pre><code class="language-sql">INSERT INTO orders VALUES (3, 99);
+</code></pre>
+<pre><code>ERROR:  insert or update on table &quot;orders&quot; violates foreign key constraint &quot;orders_customer_id_fkey&quot;
+DETAIL:  Key (customer_id)=(99) is not present in table &quot;customers&quot;.
+</code></pre>
+<pre><code class="language-sql">DELETE FROM customers WHERE customer_id = 1;
+</code></pre>
+<pre><code>ERROR:  update or delete on table &quot;customers&quot; violates foreign key constraint &quot;orders_customer_id_fkey&quot; on table &quot;orders&quot;
+DETAIL:  Key (customer_id)=(1) is still referenced from table &quot;orders&quot;.
+</code></pre>
+<p><strong>実体整合性違反</strong>（主キーの重複／NOT NULL 違反）：</p>
+<pre><code class="language-sql">INSERT INTO customers VALUES (1,'重複','京都');
+</code></pre>
+<pre><code>ERROR:  duplicate key value violates unique constraint &quot;customers_pkey&quot;
+DETAIL:  Key (customer_id)=(1) already exists.
+</code></pre>
+<pre><code class="language-sql">INSERT INTO customers VALUES (3, NULL, '京都');
+</code></pre>
+<pre><code>ERROR:  null value in column &quot;name&quot; of relation &quot;customers&quot; violates not-null constraint
+DETAIL:  Failing row contains (3, null, 京都).
+</code></pre>
+<ul>
+<li>主キーを付けると、<strong>一意制約の名前は <code>表名_pkey</code></strong> になり、同名の<strong>一意インデックスが自動で作られる</strong>（09 章）。</li>
+<li>外部キーの制約名は <strong><code>表名_列名_fkey</code></strong>。</li>
+</ul>
+<hr />
+<h2>3. 関係演算と SQL の対応</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関係演算</th>
+<th>内容</th>
+<th>SQL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>選択（selection）</strong></td>
+<td><strong>条件に合う行</strong>を取り出す（行の絞り込み）</td>
+<td><code>WHERE</code></td>
+</tr>
+<tr>
+<td><strong>射影（projection）</strong></td>
+<td><strong>指定した列だけ</strong>を取り出す（列の絞り込み）</td>
+<td><code>SELECT 列名</code></td>
+</tr>
+<tr>
+<td><strong>結合（join）</strong></td>
+<td>2つの表を条件で結び、行を組み合わせる</td>
+<td><code>JOIN ... ON</code></td>
+</tr>
+<tr>
+<td><strong>和（union）</strong></td>
+<td>2つの表の行をあわせる（重複は除く）</td>
+<td><code>UNION</code></td>
+</tr>
+<tr>
+<td><strong>差（difference）</strong></td>
+<td>一方にあって他方にない行</td>
+<td><code>EXCEPT</code></td>
+</tr>
+<tr>
+<td><strong>積（直積）</strong></td>
+<td>2つの表の全組み合わせ</td>
+<td><code>CROSS JOIN</code></td>
+</tr>
+<tr>
+<td><strong>共通（intersection）</strong></td>
+<td>両方にある行</td>
+<td><code>INTERSECT</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-sql">SELECT name FROM customers;                     -- 射影
+SELECT * FROM products WHERE price &gt;= 200;      -- 選択
+</code></pre>
+<pre><code> name
+------
+ 佐藤
+ 鈴木
+(2 rows)
+
+ product_id |  name  | price
+------------+--------+-------
+         11 | ノート |   200
+(1 row)
+</code></pre>
+<pre><code class="language-sql">SELECT o.order_id, c.name, p.name AS product, i.qty              -- 結合
+  FROM orders o JOIN customers c USING (customer_id)
+  JOIN order_items i USING (order_id) JOIN products p USING (product_id) ORDER BY 1,3;
+</code></pre>
+<pre><code> order_id | name | product | qty
+----------+------+---------+-----
+        1 | 佐藤 | ノート  |   1
+        1 | 佐藤 | ペン    |   2
+        2 | 鈴木 | ノート  |   3
+(3 rows)
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>選択は行、射影は列</strong>。日本語の «選択» は «SELECT» 文の <code>SELECT</code> 句（= 射影）と取り違えやすい。</p>
+</blockquote>
+<hr />
+<h2>4. DBMS の役割と ACID</h2>
+<p><strong>データベース管理システム（DBMS）が受け持つこと</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>役割</th>
+<th>内容</th>
+<th>PostgreSQL の仕組み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>データの定義と操作</td>
+<td>SQL で表を定義し、問い合わせ・更新する</td>
+<td>SQL</td>
+</tr>
+<tr>
+<td><strong>同時実行制御</strong></td>
+<td>複数の利用者が同時にアクセスしても矛盾を起こさない</td>
+<td><strong>MVCC</strong>・ロック（11 章）</td>
+</tr>
+<tr>
+<td><strong>障害回復</strong></td>
+<td>異常終了しても、確定した更新を失わない</td>
+<td><strong>WAL</strong>（05 章）</td>
+</tr>
+<tr>
+<td><strong>整合性の維持</strong></td>
+<td>制約（キー・外部キー・CHECK）を守らせる</td>
+<td>制約・トリガー（09 章）</td>
+</tr>
+<tr>
+<td><strong>機密保護</strong></td>
+<td>権限のある人だけが見られる・変えられる</td>
+<td>ロールと GRANT／REVOKE（06 章）</td>
+</tr>
+<tr>
+<td><strong>データ独立性</strong></td>
+<td>アプリが物理的な格納方法に依存しない</td>
+<td>SQL・ビュー（09 章）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ACID（トランザクションの4つの性質）</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>性質</th>
+<th>意味</th>
+<th>PostgreSQL では</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A</strong>tomicity（原子性）</td>
+<td>全部実行されるか、全部実行されないか</td>
+<td><code>COMMIT</code>／<code>ROLLBACK</code></td>
+</tr>
+<tr>
+<td><strong>C</strong>onsistency（一貫性）</td>
+<td>実行の前後で、制約を満たした状態が保たれる</td>
+<td>制約チェック</td>
+</tr>
+<tr>
+<td><strong>I</strong>solation（独立性・分離性）</td>
+<td>同時に走る他のトランザクションの影響を受けない</td>
+<td>分離レベル（11 章）</td>
+</tr>
+<tr>
+<td><strong>D</strong>urability（永続性）</td>
+<td>確定したら、障害があっても失われない</td>
+<td>WAL の先行書き込み</td>
+</tr>
+</tbody>
+</table></div>
+<p>公式のチュートリアルは、<strong>原子性</strong>を «銀行の口座間の振替が、片方だけ反映されては困る» という例で、<strong>永続性</strong>を «確定を通知された後にクラッシュしても失われない» という例で説明している。</p>
+<hr />
+<h2>5. SQL の分類</h2>
+<p>SQL 文は目的で分類される。試験は <strong>DDL・DML・DCL</strong> の3つ（加えて、トランザクション制御の <strong>TCL</strong> を分けて数えることもある）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>正式名</th>
+<th>目的</th>
+<th>代表的な文</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DDL</strong></td>
+<td>Data Definition Language</td>
+<td><strong>データの構造（オブジェクト）を定義・変更・削除</strong></td>
+<td><code>CREATE</code> <code>ALTER</code> <code>DROP</code>（<code>TRUNCATE</code> も通常ここに入れる）</td>
+</tr>
+<tr>
+<td><strong>DML</strong></td>
+<td>Data Manipulation Language</td>
+<td><strong>データそのものを問い合わせ・追加・更新・削除</strong></td>
+<td><code>SELECT</code> <code>INSERT</code> <code>UPDATE</code> <code>DELETE</code>（<code>MERGE</code>・<code>COPY</code> も）</td>
+</tr>
+<tr>
+<td><strong>DCL</strong></td>
+<td>Data Control Language</td>
+<td><strong>権限の付与・剥奪</strong></td>
+<td><code>GRANT</code> <code>REVOKE</code></td>
+</tr>
+<tr>
+<td><strong>TCL</strong></td>
+<td>Transaction Control Language</td>
+<td><strong>トランザクションの制御</strong></td>
+<td><code>BEGIN</code> <code>COMMIT</code> <code>ROLLBACK</code> <code>SAVEPOINT</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>実機で、各分類の文を実行したときのコマンドタグ（実行結果の1行）：</p>
+<pre><code>CREATE TABLE ddl_demo (id int);          → CREATE TABLE
+ALTER TABLE ddl_demo ADD COLUMN note text; → ALTER TABLE
+INSERT INTO ddl_demo VALUES (1, 'a');    → INSERT 0 1
+UPDATE ddl_demo SET note = 'b';          → UPDATE 1
+DELETE FROM ddl_demo;                    → DELETE 1
+GRANT SELECT ON ddl_demo TO reader;      → GRANT
+REVOKE SELECT ON ddl_demo FROM reader;   → REVOKE
+BEGIN; ROLLBACK;                         → BEGIN / ROLLBACK
+TRUNCATE ddl_demo;                       → TRUNCATE TABLE
+</code></pre>
+<ul>
+<li><strong><code>SELECT</code> は DML に含める</strong>のが試験の整理（データを «操作» する側）。データを変更しない問い合わせを DQL と別に呼ぶ流儀もある。</li>
+<li><strong><code>TRUNCATE</code></strong> は行を消すが、<strong>DDL に分類</strong>されることが多い（実体は表を空にする構造操作）。ただし PostgreSQL では <strong>トランザクション内で実行でき、ロールバックできる</strong>（08 章）。</li>
+<li><strong><code>COPY</code></strong> は SQL コマンド（サーバー側）で、行を出し入れする点で DML 寄り（05 章）。</li>
+<li>〔補足：DDL／DML／DCL／TCL という呼び名は SQL 標準の公式な章立てではなく、一般に使われる分類名。PostgreSQL のドキュメントは SQL コマンドを «Data Definition»（第5章）・«Data Manipulation»（第6章）などの章立てで説明するが、コマンドを DDL／DML／DCL に仕分けた一覧は無い〕</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>GRANT</code>・<code>REVOKE</code> は <strong>DCL</strong>。<code>CREATE USER</code>／<code>CREATE ROLE</code> は <strong>DDL</strong>（ロールというオブジェクトを作る）であって DCL ではない。権限の付与剥奪だけが DCL。</p>
+</blockquote>
+<hr />
+<h2>6. ER 図とデータベース設計</h2>
+<ul>
+<li><strong>ER 図（実体関連図）</strong>：<strong>エンティティ（実体）</strong>・<strong>属性</strong>・<strong>リレーションシップ（関連）</strong> で設計を表す。エンティティが表に、属性が列に、関連が外部キー（多対多なら<strong>中間表</strong>）に対応する。</li>
+<li>多対多（注文と商品）は、そのまま表にできず、<strong>注文明細のような中間表</strong>を挟む。上の <code>order_items</code> が中間表で、主キーは <code>(order_id, product_id)</code> の複合キー。</li>
+<li>設計の流れ：<strong>概念設計</strong>（ER 図）→ <strong>論理設計</strong>（表・キー・正規化）→ <strong>物理設計</strong>（型・インデックス・表領域）。</li>
+<li><strong>正規化</strong>は論理設計の中心で、<strong>データの重複と更新時の矛盾（更新異常）を減らす</strong>ために表を分ける。</li>
+</ul>
+<hr />
+<h2>7. 正規化</h2>
+<p><strong>関数従属</strong>：列 A の値が決まると列 B の値が1つに決まるとき、«B は A に関数従属する»（A → B）。正規形はこの関係をもとに定義する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>正規形</th>
+<th>条件</th>
+<th>取り除くもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>第1正規形（1NF）</strong></td>
+<td><strong>1つのセルに1つの値</strong>（繰り返しや<strong>複数値の列が無い</strong>）</td>
+<td>繰り返し項目・リスト</td>
+</tr>
+<tr>
+<td><strong>第2正規形（2NF）</strong></td>
+<td>1NF で、<strong>非キー列が、候補キーの一部だけで決まる（部分関数従属）ことが無い</strong></td>
+<td>複合の候補キーの一部に従属する列</td>
+</tr>
+<tr>
+<td><strong>第3正規形（3NF）</strong></td>
+<td>2NF で、<strong>非キー列が、別の非キー列を介して候補キーに従属する（推移的関数従属）ことが無い</strong></td>
+<td>非キー列 → 非キー列</td>
+</tr>
+<tr>
+<td><strong>ボイス・コッド正規形（BCNF）</strong></td>
+<td><strong>自明でない関数従属の決定項が、すべて候補キー（厳密には超キー）</strong></td>
+<td>候補キーでない決定項</td>
+</tr>
+</tbody>
+</table></div>
+<p>覚え方：<strong>1NF は «繰り返しをなくす»、2NF は «複合キーの一部に従属する列を切り出す»、3NF は «非キー列に従属する列を切り出す»</strong>。</p>
+<h3>例：注文表を分解する</h3>
+<p>非正規形の表（1つの <code>items</code> 列に複数の商品が入り、顧客の市区が注文ごとに繰り返される）：</p>
+<pre><code class="language-sql">CREATE TABLE orders_unf (order_id int, customer text, customer_city text, items text);
+INSERT INTO orders_unf VALUES (1, '佐藤', '東京', 'ペン,ノート'), (2, '鈴木', '大阪', 'ノート');
+SELECT * FROM orders_unf;
+</code></pre>
+<pre><code> order_id | customer | customer_city |    items
+----------+----------+---------------+-------------
+        1 | 佐藤     | 東京          | ペン,ノート
+        2 | 鈴木     | 大阪          | ノート
+(2 rows)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手順</th>
+<th>問題</th>
+<th>分解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1NF にする</td>
+<td><code>items</code> に «ペン,ノート» と<strong>複数の値</strong>が入っている</td>
+<td>注文と商品の組ごとに<strong>1行</strong>にする（<code>order_items</code>）</td>
+</tr>
+<tr>
+<td>2NF にする</td>
+<td>主キーが <code>(order_id, product_id)</code> のとき、<strong>商品名・単価は <code>product_id</code> だけで決まる</strong>（部分関数従属）</td>
+<td>商品を <code>products</code> に切り出す</td>
+</tr>
+<tr>
+<td>3NF にする</td>
+<td><code>order_id → customer_id → 顧客名・市区</code> のように、<strong>顧客の属性は顧客 ID（非キー列）で決まる</strong>（推移的関数従属）</td>
+<td>顧客を <code>customers</code> に切り出す</td>
+</tr>
+</tbody>
+</table></div>
+<p>分解後の 4 表（2 節）では、<strong>顧客の市区を変えるときに1行だけ直せばよく</strong>、更新漏れによる矛盾が起きない。</p>
+<ul>
+<li><strong>更新異常</strong>：同じ事実が複数行にあると、1か所だけ直して矛盾する。<strong>挿入異常</strong>：注文が無いと顧客を登録できない。<strong>削除異常</strong>：最後の注文を消すと顧客情報も消える。</li>
+<li>正規化しすぎると結合が増えて遅くなることがあり、**性能のために意図的に正規化を崩す（非正規化）**ことがある。ただし試験は «正規形の定義» を問う。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>候補キーがすべて1列だけの表は、部分関数従属が起こりえない</strong>ので、1NF を満たせば自動的に 2NF。2NF を考える意味があるのは<strong>複合の候補キーがある</strong>とき。主キーが1列でも、主キーにならなかった候補キーが複合なら、その一部に従属する非キー列が起こりうる（主キーだけを見て 2NF と決めない）。</p>
+</blockquote>
+<hr />
+<h2>8. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問われ方</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>行を絞る／列を絞る</td>
+<td>行＝<strong>選択（WHERE）</strong>、列＝<strong>射影（SELECT 列）</strong></td>
+</tr>
+<tr>
+<td>主キーの条件</td>
+<td><strong>一意・NOT NULL</strong>。<strong>1表に1つ</strong>（候補キーは複数あってよい）</td>
+</tr>
+<tr>
+<td>外部キーの役割</td>
+<td><strong>参照整合性</strong>を守る。存在しない値を入れられない</td>
+</tr>
+<tr>
+<td>GRANT／REVOKE</td>
+<td><strong>DCL</strong></td>
+</tr>
+<tr>
+<td>CREATE／ALTER／DROP</td>
+<td><strong>DDL</strong></td>
+</tr>
+<tr>
+<td>INSERT／UPDATE／DELETE／SELECT</td>
+<td><strong>DML</strong></td>
+</tr>
+<tr>
+<td>部分関数従属を取り除く</td>
+<td><strong>第2正規形</strong></td>
+</tr>
+<tr>
+<td>推移的関数従属を取り除く</td>
+<td><strong>第3正規形</strong></td>
+</tr>
+<tr>
+<td>1つのセルに複数の値</td>
+<td><strong>第1正規形に反する</strong></td>
+</tr>
+<tr>
+<td>多対多の関連</td>
+<td><strong>中間表</strong>（外部キー2つ）で表す</td>
+</tr>
+<tr>
+<td>ACID の D</td>
+<td>永続性（確定後は失われない。WAL）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>関係モデルの用語・リレーションとテーブルの対応</td>
+<td><a href="https://www.postgresql.org/docs/19/tutorial-concepts.html">https://www.postgresql.org/docs/19/tutorial-concepts.html</a></td>
+</tr>
+<tr>
+<td>主キー＝一意かつ NOT NULL・複合主キー・外部キーと参照整合性・CHECK 制約</td>
+<td><a href="https://www.postgresql.org/docs/19/ddl-constraints.html">https://www.postgresql.org/docs/19/ddl-constraints.html</a></td>
+</tr>
+<tr>
+<td>原子性・永続性（チュートリアルの説明）</td>
+<td><a href="https://www.postgresql.org/docs/19/tutorial-transactions.html">https://www.postgresql.org/docs/19/tutorial-transactions.html</a></td>
+</tr>
+<tr>
+<td>SQL コマンドの一覧（CREATE・ALTER・DROP・GRANT・REVOKE・INSERT など）</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-commands.html">https://www.postgresql.org/docs/19/sql-commands.html</a></td>
+</tr>
+<tr>
+<td>参照整合性違反・主キー重複・NOT NULL 違反のエラー、コマンドタグ</td>
+<td>PostgreSQL 19.0 で実行（本章の出力）</td>
+</tr>
+<tr>
+<td>複数列の外部キーで一部だけ NULL の行は、既定（MATCH SIMPLE）では入り、MATCH FULL では <code>MATCH FULL does not allow mixing of null and nonnull key values.</code> で拒否される</td>
+<td>PostgreSQL 14.25 で実行。<a href="https://www.postgresql.org/docs/14/sql-createtable.html">https://www.postgresql.org/docs/14/sql-createtable.html</a></td>
+</tr>
+<tr>
+<td>試験の方針（FAQ）：S1.2 は RDBMS 一般、SQL は役割と DML／DDL／DCL の区別、正規化は応用情報技術者レベル</td>
+<td><a href="https://oss-db.jp/faq">https://oss-db.jp/faq</a>（公式。言い換えて記載）</td>
+</tr>
+<tr>
+<td>〔補足〕正規形（1NF〜BCNF）の定義・ACID・ER 図・関係演算</td>
+<td>データベース理論の一般知識。PostgreSQL のドキュメントには載らない。実機の SQL では例示だけ確認</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-oss.html">OSS-DBとPostgreSQLの一般知識（機能・ライセンス・バージョン・コミュニティ）</a></div><div><a href="03-cluster-tools.html">クラスタの作成と標準付属ツール（initdb・PGDATA・テンプレート・pg_ctl・psql・createdb ほか）</a> →</div></div>
+</div></body></html>
