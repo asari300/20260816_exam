@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>セキュリティ（リスクマネジメントと JIS Q 31000・管理基準・残留リスク・CSIRT・不正のトライアングル・暗号とハッシュ・認証・攻撃と対策・脆弱性評価 CVSS・SIEM・ゼロトラスト） | 情報セキュリティマネジメント試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ セキュリティ（リスクマネジメントと JIS Q 31000・管理基準・残留リスク・CSIRT・不正のトライアングル・暗号とハッシュ・認証・攻撃と対策・脆弱性評価 CVSS・SIEM・ゼロトラスト）</nav>
+<h1>セキュリティ（リスクマネジメント・管理基準・暗号と認証・攻撃と対策・脆弱性評価・ログ分析・ゼロトラスト）</h1>
+<p>4回の公開問題で <strong>25問</strong>（科目A 48問分の約半分。公開問題の科目A 48問のうち <strong>各回6〜7問</strong>）。この試験でいちばん出る分野で、出題の型は2つ。</p>
+<ol>
+<li><strong>用語の定義の取り違えを見抜く型</strong>（「リスク分析の意義はどれか」「ゼロトラストの説明はどれか」）。</li>
+<li><strong>事例から対策を選ぶ型</strong>（「SQL インジェクションを防ぐのはどれか」「DNS キャッシュポイズニング対策はどれか」）。</li>
+</ol>
+<p>計算はない。<strong>IP（ITパスポート）より一歩深く</strong>、同じ用語でも «規格の定義どおりの言い回し» が問われる。AP・SC の問題で確かめた事項には出典を付け、公開問題と AP・SC・IP の過去問のどちらにもない事項は〔補足〕とした。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>論点</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>§1 リスクマネジメント</td>
+<td>JIS Q 31000 のプロセス・リスクアセスメント・残留リスク・リスク対応</td>
+<td>R06-A-01・R07-A-01・R08-A-01</td>
+</tr>
+<tr>
+<td>§2 管理基準・組織・人</td>
+<td>情報セキュリティ管理基準・ラベル付け・不正のトライアングル・CSIRT マテリアル</td>
+<td>R05-A-01・R06-A-02・R07-A-04・R08-A-02</td>
+</tr>
+<tr>
+<td>§3 物理・インシデント</td>
+<td>アンチパスバック・デジタルフォレンジックス</td>
+<td>R05-A-02・R05-A-03</td>
+</tr>
+<tr>
+<td>§4 暗号・ハッシュ・PKI</td>
+<td>共通鍵と公開鍵・SHA-256・TLS とサーバ証明書</td>
+<td>R05-A-04・R05-A-05・R06-A-06</td>
+</tr>
+<tr>
+<td>§5 認証</td>
+<td>リスクベース認証・チャレンジレスポンス認証</td>
+<td>R06-A-05・R08-A-04</td>
+</tr>
+<tr>
+<td>§6 攻撃と対策</td>
+<td>Web アプリの脅威・SPF・DNS キャッシュポイズニング・マルウェア検出・サイバーキルチェーン</td>
+<td>R05-A-07・R05-A-06・R07-A-05・R06-A-03・R06-A-04</td>
+</tr>
+<tr>
+<td>§7 技術的対策と評価</td>
+<td>SIEM・ゼロトラスト・CVSS・ホワイトボックステスト・セキュア OS・DMZ</td>
+<td>R07-A-02・R07-A-03・R07-A-06・R08-A-05・R08-A-06・R08-A-03</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. リスクマネジメント</h2>
+<h3>1-1. JIS Q 31000:2019 のプロセス（R06-A-01・R07-A-01）</h3>
+<p>JIS Q 31000 は <strong>リスクマネジメントの指針</strong>（ISO 31000 の日本語版）。プロセスは次のように並ぶ。</p>
+<pre><code class="language-text">組織の状況の確定 → リスクアセスメント［リスク特定 → リスク分析 → リスク評価］ → リスク対応
+   ＋ コミュニケーション及び協議 / モニタリング及びレビュー / 記録作成及び報告（全体にかかる）
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意義（規格の言い回し）</th>
+<th>一言</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>リスク特定</strong></td>
+<td><strong>組織の目的の達成を助ける又は妨害する可能性のあるリスクを発見し、認識し、記述する</strong></td>
+<td>見つける</td>
+</tr>
+<tr>
+<td><strong>リスク分析</strong></td>
+<td><strong>必要に応じてリスクのレベルを含め、リスクの性質及び特徴を理解する</strong></td>
+<td>大きさ・性質を理解する</td>
+</tr>
+<tr>
+<td><strong>リスク評価</strong></td>
+<td><strong>リスク分析の結果をリスク基準と比較して、リスクが受容可能か許容可能かを決める</strong>〔補足〕</td>
+<td>基準と比べる</td>
+</tr>
+<tr>
+<td><strong>リスク対応</strong></td>
+<td><strong>リスクに対処するための選択肢を選定し、実施する</strong></td>
+<td>手を打つ</td>
+</tr>
+<tr>
+<td><strong>モニタリング及びレビュー</strong></td>
+<td><strong>プロセスの設計、実施及び結末の質及び効果を保証し、改善する</strong></td>
+<td>見直す</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問（答え）</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>R06-A-01（イ リスク特定、リスク分析、リスク評価）</strong></td>
+<td><strong>リスクアセスメントを構成するのは 特定・分析・評価の3つ</strong>。ア・ウは「リスク受容」、ウ・エは「リスク対応」を含むが、<strong>受容も対応もリスクアセスメントの外</strong>（評価の結果を受けて行う）。</td>
+</tr>
+<tr>
+<td><strong>R07-A-01（エ リスク分析）</strong></td>
+<td>エ「リスク分析の意義は、リスクの性質及び特徴の理解」が定義どおり。<strong>ア</strong> は «プロセスの質を保証し改善する» ＝ <strong>モニタリング及びレビュー</strong> の意義、<strong>イ</strong> は «選択肢を選定し実施する» ＝ <strong>リスク対応</strong> の意義、<strong>ウ</strong> は «発見し認識し記述する» ＝ <strong>リスク特定</strong> の意義。<strong>選択肢は用語と意義が1つずつずらしてある</strong>。</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>見つける（特定）→ 大きさを知る（分析）→ 基準と比べる（評価）→ 手を打つ（対応）</strong>。SC の JIS Q 27000 の用語（SC R05A-11・R07H-10）、IP のリスク対応4分類（R05-IP-72・R06-IP-64・R07-IP-91）と同じ並び。</p>
+</blockquote>
+<h3>1-2. リスク対応の4分類と残留リスク（R08-A-01）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>リスク対応</th>
+<th>内容</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>低減（軽減）</strong></td>
+<td>発生確率や影響を下げる対策を講じる</td>
+<td>パッチの適用・暗号化・バックアップ</td>
+</tr>
+<tr>
+<td><strong>回避</strong></td>
+<td>リスクを伴う活動自体をやめる</td>
+<td>個人情報を扱う業務を廃止する</td>
+</tr>
+<tr>
+<td><strong>共有（移転）</strong></td>
+<td>保険・外部委託などで別の主体と分け合う</td>
+<td>サイバー保険（IP R06-IP-64）</td>
+</tr>
+<tr>
+<td><strong>保有（受容）</strong></td>
+<td>認識した上で、あえて対策せず受け入れる</td>
+<td>損害が小さいリスクの放置</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>残留リスク＝リスク対応を行った後に残るリスク</strong>（<strong>R08-A-01 の答え：ウ</strong>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 経営者の意思決定に従って <strong>保有したリスク</strong> は含まれない</td>
+<td>× 保有したリスクは対応後も残るので <strong>残留リスクに含まれる</strong></td>
+</tr>
+<tr>
+<td>イ <strong>特定されていないリスク</strong> は含まれない</td>
+<td>× 〔補足〕残留リスクは、対応した後の状態をいうので、特定できていないリスクが残っていることも含めて考える（ISO の用語解説の注記）</td>
+</tr>
+<tr>
+<td><strong>ウ リスク対応を行った後に残るリスク</strong></td>
+<td><strong>○</strong> 定義そのもの</td>
+</tr>
+<tr>
+<td>エ リスクを生じさせる活動を継続しないという決定で <strong>回避したリスク</strong> も残留リスクである</td>
+<td>× 〔補足〕回避したリスクは、その活動をやめたので残らない</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>対策を打った後も «ゼロにはならない»。残った分を経営者（リスク所有者）が承認する</strong>（SC では、リスクアセスメントの最後を «残留リスクの承認» と整理している。SC 08-sc-mgmt）。科目Bの «しきい値以下なら受容可能» （R05-B-13）は、この判断の具体例。</p>
+<hr />
+<h2>2. 管理基準・情報の分類・人の要因・組織</h2>
+<h3>2-1. 情報セキュリティ管理基準（平成28年）（R05-A-01・答え：イ）</h3>
+<p><strong>情報セキュリティ管理基準</strong>（経済産業省）は <strong>情報セキュリティ監査</strong> の判断基準としても使う。構成は <strong>マネジメント基準</strong>（組織が情報セキュリティマネジメントを構築・運用するための基準）と <strong>管理策基準</strong>（個々の管理策。JIS Q 27002 の管理策に対応）〔補足〕。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア «ガバナンス基準»・«管理策基準»・«マネジメント基準» の <strong>三つ</strong> の基準で構成</td>
+<td>× 〔補足〕基準は <strong>マネジメント基準と管理策基準の二つ</strong>。ガバナンスは別の基準（システム管理基準など）に含まれる</td>
+</tr>
+<tr>
+<td><strong>イ JIS Q 27001:2014・JIS Q 27002:2014 との整合性をとっている</strong></td>
+<td><strong>○</strong> 平成28年版は <strong>JIS Q 27001・27002 と整合</strong> させた</td>
+</tr>
+<tr>
+<td>ウ 情報セキュリティ対策は «管理策基準» に挙げられた管理策の <strong>中から選択</strong> することとしている</td>
+<td>× 〔補足〕管理策は <strong>自組織のリスクアセスメントの結果に基づいて決める</strong>。管理策基準は選択肢の一覧にとどまらず、必要なら <strong>それ以外の管理策も追加</strong> する</td>
+</tr>
+<tr>
+<td>エ トップマネジメントが «マネジメント基準» の事項の <strong>中から自組織に合うものを選んで</strong> 実施する</td>
+<td>× 〔補足〕マネジメント基準は <strong>組織が満たすべき要求事項</strong> であって、選んで済ませるものではない</td>
+</tr>
+</tbody>
+</table></div>
+<p>IP の ISMS（R08-IP-100・R08-IP-93）、AP の JIS Q 27001（AP 11-security）と同じ体系。<strong>監査人が使う «ものさし»</strong> としては <a href="08-kansa.md">システム監査</a> の R07-A-08 に再び出る。</p>
+<h3>2-2. 情報のラベル付け（R06-A-02・答え：エ）</h3>
+<p><strong>情報の取扱基準で、社外秘などの «管理レベル» を決め、文書や媒体にラベル（表示）を付ける</strong>。目的の一つは、<strong>従業員に «これは社外秘情報» と分からせ、持ち出されたときに «知らなかった» という言い訳をさせない</strong>こと。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 権限のない従業員が文書にアクセスできないようにする <strong>ペーパレス化</strong></td>
+<td>× アクセス制御の話で、«社外秘と知らなかった» の言い訳を封じるものではない</td>
+</tr>
+<tr>
+<td>イ 信頼関係の維持を目的にした <strong>職場環境の整備</strong></td>
+<td>× 動機を減らす（〔補足〕不正のトライアングルの «動機» 対策）が、周知ではない</td>
+</tr>
+<tr>
+<td>ウ <strong>電子メールの外部送信データ量の制限</strong></td>
+<td>× 技術的な持出し抑止で、認識させる対策ではない</td>
+</tr>
+<tr>
+<td><strong>エ 情報の管理レベルについての ラベル付け</strong></td>
+<td><strong>○</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>科目B <strong>R08-B-15</strong> は、このラベル付けの規則（極秘・関係者外秘・社外秘・公開）を使った事例。→ <a href="12-kamoku-b.md">科目B</a>。</p>
+<h3>2-3. 不正のトライアングル（R07-A-04・答え：ア）</h3>
+<p><strong>不正が起きるときは、«動機（プレッシャ）»・«機会»・«正当化» の3要素がそろう</strong>（米国の犯罪学者クレッシーの理論）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容（R07-A-04 の記述との対応）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>機会</strong></td>
+<td><strong>情報システムなどの技術や物理的な環境、組織のルールなど、内部者の不正を可能又は容易にする環境が存在すること</strong>（<strong>ア・答え</strong>）</td>
+</tr>
+<tr>
+<td><strong>動機（プレッシャ）</strong></td>
+<td><strong>ノルマによるプレッシャなど</strong>、不正をしたくなる事情（ウの記述は動機の説明で、«正当化» ではない）</td>
+</tr>
+<tr>
+<td><strong>正当化</strong></td>
+<td><strong>良心のかしゃくを乗り越える都合の良い解釈や、他人への責任転嫁</strong>など、自分を納得させる理由付け（エの記述は正当化の説明で、«動機» ではない）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア «機会» の説明</strong></td>
+<td><strong>○</strong></td>
+</tr>
+<tr>
+<td>イ «情報と伝達» は …必要な情報が識別・把握・処理され、組織内外に正しく伝えられるようにすること</td>
+<td>× これは <strong>内部統制の基本的要素</strong>（IP R06-IP-54。<a href="08-kansa.md">システム監査</a> §2）。不正のトライアングルの要素ではない</td>
+</tr>
+<tr>
+<td>ウ «正当化» は ノルマによるプレッシャなど</td>
+<td>× それは <strong>動機</strong></td>
+</tr>
+<tr>
+<td>エ «動機» は 都合の良い解釈・責任転嫁による理由付け</td>
+<td>× それは <strong>正当化</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>対策の考え方</strong>〔補足〕：機会を減らす（アクセス権の最小化・職務分掌・ログの監視）が技術的に最も打ちやすい。動機・正当化は <strong>教育・規則と罰則・職場環境</strong> で抑える。</p>
+<h3>2-4. CSIRT マテリアル（R08-A-02・答え：ア）</h3>
+<p><strong>CSIRT（Computer Security Incident Response Team）＝組織内の情報セキュリティインシデントに対応する体制</strong>（IP R07-IP-68、AP R07A-40）。JPCERT コーディネーションセンターが、<strong>組織的なインシデント対応体制の構築を支援する目的</strong> で作成した資料が <strong>CSIRT マテリアル</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア CSIRT マテリアル</strong></td>
+<td><strong>○</strong>（JPCERT/CC）</td>
+</tr>
+<tr>
+<td>イ ISMS ユーザーズガイド</td>
+<td>× 〔補足〕ISMS 適合性評価制度の利用者向けの手引き（JIPDEC）</td>
+</tr>
+<tr>
+<td>ウ 証拠保全ガイドライン</td>
+<td>× 〔補足〕デジタルフォレンジックの手順を示した文書（民間団体の作成）</td>
+</tr>
+<tr>
+<td>エ 組織における内部不正防止ガイドライン</td>
+<td>× 〔補足〕IPA が公表した、内部不正対策の指針</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>作成者（JPCERT/CC・IPA・JIPDEC）の区別が問われる</strong>。SC の CSIRT・PSIRT・SOC の整理（SC 08-sc-mgmt）も参照。</p>
+<hr />
+<h2>3. 物理的対策とインシデント対応</h2>
+<h3>3-1. 入退室管理：アンチパスバック（R05-A-02・答え：イ）</h3>
+<p><strong>入室時と退室時に ID カードで認証し、入室時の認証に使われなかったカードでの退室、退室時に使われなかったカードでの再入室を許可しない仕組み＝アンチパスバック</strong>。<strong>カードの貸し借り・«共連れ» による不正入室</strong> を防ぐ。IP R07-IP-77 でも誤答の選択肢として登場した。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容〔補足〕</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア <strong>TPMOR</strong>（Two Person Minimum Occupancy Rule）</td>
+<td><strong>2人以上が同時にいないと入室を許可しない</strong>（1人きりの作業を禁じる）</td>
+</tr>
+<tr>
+<td><strong>イ アンチパスバック</strong></td>
+<td><strong>答え</strong></td>
+</tr>
+<tr>
+<td>ウ <strong>インターロックゲート</strong></td>
+<td><strong>2つの扉のうち一方が開いている間は他方が開かない</strong>（共連れ対策の «二重扉»）</td>
+</tr>
+<tr>
+<td>エ <strong>パニックオープン</strong></td>
+<td><strong>非常時に扉が自動で開く</strong>（避難を優先）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-2. デジタルフォレンジックス（R05-A-03・答え：ウ）</h3>
+<p><strong>デジタルフォレンジックス＝情報セキュリティインシデントの発生時に、法的な証拠となるデータを収集し、保管し、調査分析すること</strong>（IP R07-IP-74、AP R07A-44）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か〔補足〕</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア サイバー攻撃の脅威情報を <strong>標準化された方法で記述</strong> し、セキュリティ対策機器に提供</td>
+<td><strong>STIX／TAXII</strong>（脅威情報の記述と交換の標準）</td>
+</tr>
+<tr>
+<td>イ 受信メールの添付ファイルを <strong>動作させて不正な振る舞いを確認</strong>（保存前）</td>
+<td><strong>サンドボックス</strong> を使ったメールの検査</td>
+</tr>
+<tr>
+<td><strong>ウ 法的な証拠となるデータの収集・保管・調査分析</strong></td>
+<td><strong>答え</strong></td>
+</tr>
+<tr>
+<td>エ 内部ネットワークの通信データを <strong>暗号化</strong></td>
+<td><strong>通信の暗号化</strong>（盗聴対策）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>証拠保全は «揮発性の高いものから先に» 集める</strong>（SC R07H-15：ARP キャッシュの次はルーティングテーブル、電源を切っても残るディスクやログは後）。<strong>初動では、被害の拡大防止（隔離）と証拠保全の両立</strong> を考える。</p>
+<hr />
+<h2>4. 暗号・ハッシュ・TLS</h2>
+<h3>4-1. 共通鍵暗号と公開鍵暗号（R05-A-04・答え：エ）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>共通鍵暗号</th>
+<th>公開鍵暗号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>鍵</td>
+<td><strong>暗号化鍵＝復号鍵</strong>（同じ鍵）</td>
+<td><strong>公開鍵と秘密鍵のペア</strong></td>
+</tr>
+<tr>
+<td>速度</td>
+<td><strong>速い</strong>（大量のデータ向き）</td>
+<td><strong>遅い</strong></td>
+</tr>
+<tr>
+<td>鍵の配布</td>
+<td><strong>難しい</strong>（安全に渡す必要がある）</td>
+<td>容易（公開鍵は公開してよい）</td>
+</tr>
+<tr>
+<td>代表</td>
+<td>AES</td>
+<td>RSA・楕円曲線暗号</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 公開鍵・共通鍵 <strong>ともに</strong> 大きな合成数の素因数分解の困難さが安全性の根拠</td>
+<td>× 〔補足〕素因数分解の困難さは <strong>RSA（公開鍵）</strong> の根拠。共通鍵暗号（AES など）の安全性の根拠ではない</td>
+</tr>
+<tr>
+<td>イ 公開鍵は原則 <strong>セッションごとに異なる鍵</strong>、共通鍵は一度作った鍵を <strong>複数のセッションで繰り返し利用</strong></td>
+<td>× 〔補足〕<strong>逆</strong>。共通鍵（セッション鍵）が通信ごとに作り直される。公開鍵・秘密鍵のペアは長く使う</td>
+</tr>
+<tr>
+<td>ウ 公開鍵は仕様が標準化されているが、共通鍵は <strong>ベンダー独自の仕様</strong> が一般的</td>
+<td>× 〔補足〕共通鍵暗号にも <strong>AES などの標準</strong> がある</td>
+</tr>
+<tr>
+<td><strong>エ 大量のデータを短時間で暗号化するには、公開鍵暗号より共通鍵暗号が適している</strong></td>
+<td><strong>○</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ハイブリッド暗号</strong>（IP R05-IP-86）：大量のデータは共通鍵で暗号化し、その共通鍵だけを受信者の公開鍵で暗号化して送る。TLS もこの形。</p>
+<h3>4-2. ハッシュ関数と SHA-256（R05-A-05・答え：エ）</h3>
+<p><strong>ハッシュ関数＝任意の長さのデータから、決まった長さの値（ハッシュ値）を作る関数</strong>（IP R08-IP-91）。<strong>SHA-256 のハッシュ値は 256 ビット＝32 バイト＝16進数で64桁</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 内容を変更せずに再度ハッシュ値を算出すると、A と B で異なる</td>
+<td>× <strong>同じ入力なら同じ値</strong>（再計算で変わらない）</td>
+</tr>
+<tr>
+<td>イ ハッシュ値 n のデータ量は <strong>64バイト</strong></td>
+<td>× <strong>64桁（16進）＝256ビット＝32バイト</strong>。16進数1桁は4ビットなので 64×4＝256ビット</td>
+</tr>
+<tr>
+<td>ウ A と B を連結したファイル C の16進桁数は <strong>128桁</strong></td>
+<td>× <strong>入力が長くなっても出力は固定長</strong>（64桁のまま）</td>
+</tr>
+<tr>
+<td><strong>エ ファイル A の内容とファイル B の内容は同じである</strong></td>
+<td><strong>○</strong> 〔補足〕SHA-256 では <strong>異なる入力が同じ値になる（衝突）</strong> ことは現実的に起きないとして扱い、ハッシュ値が一致すれば内容が同じと判断する</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ハッシュ値の用途</strong>：<strong>ファイルが改ざんされていないかの確認（完全性）</strong>、パスワードの保存。<strong>一方向性</strong>があり、ハッシュ値から元のデータは復元できない。</p>
+<h3>4-3. TLS とサーバ証明書（R06-A-06・答え：ウ）</h3>
+<p><strong>PC が Web サーバにアクセスするとき、サーバ証明書を受け取る → ① 証明書が正当か（認証局が署名したものか）を、認証局の公開鍵で検証する</strong> → ② サーバの公開鍵（証明書に入っている）を使って、通信に使う共通鍵を安全に決める、という順（IP R06-IP-66・R08-IP-90、AP/SC の PKI）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 共通鍵を <strong>認証局の公開鍵で復号</strong> する</td>
+<td>× 公開鍵で «復号» はしない。鍵の共有に使う公開鍵は <strong>サーバの公開鍵</strong>（認証局のではない）</td>
+</tr>
+<tr>
+<td>イ 共通鍵を作り、<strong>認証局の公開鍵で暗号化</strong> する</td>
+<td>× 暗号化に使うのは <strong>サーバの公開鍵</strong>〔補足〕</td>
+</tr>
+<tr>
+<td><strong>ウ サーバ証明書の正当性を、認証局の公開鍵で検証する</strong></td>
+<td><strong>○</strong>（証明書にある認証局の <strong>デジタル署名</strong> を検証する）</td>
+</tr>
+<tr>
+<td>エ 秘匿データを <strong>認証局の公開鍵で暗号化</strong> する</td>
+<td>× 認証局は通信の相手ではない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>認証局の公開鍵＝証明書の署名を確かめるためのもの</strong>。通信の暗号化に使う鍵は別（サーバの公開鍵から決まる共通鍵）。</p>
+</blockquote>
+<hr />
+<h2>5. 認証</h2>
+<h3>5-1. リスクベース認証（R06-A-05・答え：イ）</h3>
+<p><strong>リスクベース認証＝いつもと違う環境（IP アドレス・ブラウザ・端末・場所）からの認証要求のときに、追加の認証を求める</strong>方式（IP R08-IP-71・R06-IP-82、AP の 3D セキュア 2.0）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 画面の点を正しい順に一筆書きでなぞる</td>
+<td><strong>パターンロック</strong>（知識による認証）</td>
+</tr>
+<tr>
+<td><strong>イ 通常と異なる IP アドレス・ブラウザなどからの要求に追加の認証を行う</strong></td>
+<td><strong>リスクベース認証（答え）</strong></td>
+</tr>
+<tr>
+<td>ウ 認証局が、サーバ証明書の発行で、ドメイン利用権・法的／物理的実在性を確認する</td>
+<td><strong>EV 証明書</strong> の発行手順〔補足〕（組織の実在性まで確認）</td>
+</tr>
+<tr>
+<td>エ ゆがんだ文字の画像を入力させる</td>
+<td><strong>CAPTCHA</strong>（人間かどうかの判別。IP R05-IP-99）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>5-2. チャレンジレスポンス認証（R08-A-04・答え：エ）</h3>
+<p><strong>サーバが毎回違う乱数（チャレンジ）を送り、クライアントが «パスワードと乱数を演算» した結果（レスポンス）を返し、サーバが同じ計算をして照合する</strong>。<strong>パスワード自体をネットワークに流さず</strong>、盗聴して再送しても（乱数が違うので）通らない（AP 11-security の CHAP の説明と同じ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 固定パスワードを TLS で送り、サーバで検証</td>
+<td><strong>パスワード認証</strong>（通信路は暗号化されているが、毎回同じパスワードを送る）</td>
+</tr>
+<tr>
+<td>イ 端末のシリアル番号を秘密鍵で暗号化して送り、サーバで検証</td>
+<td>〔補足〕<strong>端末の秘密鍵による署名</strong>（デジタル署名に近い方式）</td>
+</tr>
+<tr>
+<td>ウ トークンが表示する、認証のたびに変わる数字列をパスワードとして送る</td>
+<td><strong>ワンタイムパスワード</strong>（トークン方式）</td>
+</tr>
+<tr>
+<td><strong>エ パスワードと、サーバから受け取った乱数をクライアントで演算し、結果を送信</strong></td>
+<td><strong>チャレンジレスポンス認証（答え）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ワンタイムパスワード（ウ）と混同しない</strong>：どちらも «毎回違う値» だが、OTP は <strong>クライアントが時刻や回数から自分で作る</strong>、チャレンジレスポンスは <strong>サーバが乱数を出題する</strong>。</p>
+<hr />
+<h2>6. 攻撃と対策</h2>
+<h3>6-1. Web アプリケーションの脅威と対策（R05-A-07・答え：イ）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>脅威</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SQL インジェクション</strong></td>
+<td><strong>プレースホルダ（バインド機構）を使う</strong>。入力値を SQL 文の «値» として扱い、文の構造を変えさせない。<strong>入力の無害化（サニタイジング）</strong> も（IP R08-IP-95）</td>
+</tr>
+<tr>
+<td><strong>クロスサイトスクリプティング（XSS）</strong></td>
+<td>出力時の <strong>エスケープ処理</strong>（HTML で意味を持つ文字を無害化）。WAF（IP R06-IP-90）</td>
+</tr>
+<tr>
+<td><strong>OS コマンドインジェクション</strong></td>
+<td><strong>シェルを起動する関数を使わない</strong>（外部コマンドの呼び出しを避ける）</td>
+</tr>
+<tr>
+<td><strong>セッションハイジャック</strong></td>
+<td><strong>推測困難なセッション ID</strong>（乱数）を使う・TLS・ログイン後の ID の再発行</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア OS コマンドインジェクションを防ぐために <strong>セッション ID に乱数</strong> を使う</td>
+<td>× 乱数のセッション ID は <strong>セッションハイジャック</strong> 対策。コマンドインジェクションには <strong>シェルを起動しない</strong></td>
+</tr>
+<tr>
+<td><strong>イ SQL インジェクションを防ぐために プレースホルダ を使う</strong></td>
+<td><strong>○</strong></td>
+</tr>
+<tr>
+<td>ウ XSS を防ぐために <strong>Web サーバ内のファイルを外部から直接参照できない</strong> ようにする</td>
+<td>× それは <strong>ディレクトリトラバーサル</strong> 対策〔補足〕。XSS には <strong>エスケープ</strong></td>
+</tr>
+<tr>
+<td>エ セッションハイジャックを防ぐために <strong>シェルを起動できない</strong> ようにする</td>
+<td>× それは <strong>OS コマンドインジェクション</strong> 対策</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ア〜エは、«脅威» と «対策» の組みを入れ替えて作ってある</strong>。4つの脅威それぞれの対策を1対1で覚える。</p>
+<h3>6-2. SPF（R05-A-06・答え：ア）</h3>
+<p><strong>SPF（Sender Policy Framework）＝送信側ドメインの管理者が、正規の送信メールサーバの IP アドレスを DNS に登録しておき、受信側メールサーバがそれを参照して、送信元 IP アドレスが正規かどうかを判定する</strong>仕組み。<strong>送信元ドメインの詐称（なりすましメール）対策</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア 正規の送信メールサーバの IP アドレスを DNS に登録し、受信側が参照して判定</strong></td>
+<td><strong>SPF（答え）</strong></td>
+</tr>
+<tr>
+<td>イ 送信側でメッセージに <strong>デジタル署名</strong> を施し、受信側で検証</td>
+<td><strong>DKIM</strong>〔補足〕（署名で送信ドメインと本文の改ざんを確認）</td>
+</tr>
+<tr>
+<td>ウ 第三者が提供する <strong>スパム送信元 IP のデータベース</strong> を参照</td>
+<td><strong>DNSBL（ブラックリスト）</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>エ ファイアウォールを通過した要求パケットへの <strong>応答かどうか</strong> を判断し、動的に制御</td>
+<td><strong>ステートフルインスペクション</strong> 型のファイアウォール〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<h3>6-3. DNS キャッシュポイズニング（R07-A-05・答え：イ）</h3>
+<p><strong>DNS キャッシュポイズニング＝DNS キャッシュサーバに偽の応答（ドメイン名と IP アドレスの対応）を覚えさせ、利用者を偽サイトに誘導する</strong>攻撃（IP R06-IP-100、AP R06A-42）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 待ち受けポートを <strong>53番に固定</strong> する</td>
+<td>× 〔補足〕問合せの <strong>送信元ポート番号を固定</strong> すると、攻撃者に推測されやすい。<strong>ランダム化</strong> が対策</td>
+</tr>
+<tr>
+<td><strong>イ 外部の DNS クライアントからの再帰的問合せを受け付けない設定にする</strong></td>
+<td><strong>○</strong> 〔補足〕外部から再帰問合せができる «オープンリゾルバ» をなくし、攻撃者が任意の名前を問い合わせてキャッシュを汚染する手口を断つ</td>
+</tr>
+<tr>
+<td>ウ 権威 DNS サーバへの問合せの <strong>トランザクション ID を固定</strong> する</td>
+<td>× 〔補足〕<strong>固定すると推測される</strong>。<strong>ランダム化</strong> が対策</td>
+</tr>
+<tr>
+<td>エ 権威 DNS サーバへ <strong>非再帰的問合せ</strong> を行う設定にする</td>
+<td>× 〔補足〕キャッシュサーバは権威サーバに対して <strong>再帰的に名前解決</strong> を進める必要があり、設定として不適切</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>推測されにくくする（ポート・ID のランダム化）／外部に開放しない（再帰問合せの制限）</strong>。SC のカミンスキー攻撃・DNSSEC（SC 06-sc-dns-mail）も参照。</p>
+</blockquote>
+<h3>6-4. マルウェアの検出方法（R06-A-03・答え：エ）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>検出方法</th>
+<th>内容</th>
+<th><strong>検査対象を実行するか</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パターンマッチング法</strong>（シグネチャ法）</td>
+<td>既知のマルウェアの <strong>特徴的なコード（パターン）</strong> と照合</td>
+<td><strong>不要</strong>（ファイルを調べるだけ）</td>
+</tr>
+<tr>
+<td><strong>コンペア法</strong></td>
+<td><strong>感染前のファイルの複製と、現在のファイルを比較</strong> して変化を見つける</td>
+<td><strong>不要</strong></td>
+</tr>
+<tr>
+<td><strong>チェックサム法</strong></td>
+<td><strong>ファイルのチェックサム（ハッシュ値）の変化</strong> で改ざんを見つける</td>
+<td><strong>不要</strong></td>
+</tr>
+<tr>
+<td><strong>ビヘイビア法</strong>（ふるまい検知）</td>
+<td><strong>実際に動かして</strong>（またはサンドボックスで）不審な振る舞いを検出。未知のマルウェアにも有効。誤検知が出る</td>
+<td><strong>必要（答え）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>（SC 09-sc-vuln-ops の整理）。<strong>«実行して振る舞いを見る» ＝ ビヘイビア</strong>。</p>
+<h3>6-5. サイバーキルチェーン（R06-A-04・答え：ウ）</h3>
+<p><strong>サイバーキルチェーン＝攻撃者の視点から、攻撃の手口を «偵察から目的の実行まで» の段階に分けたモデル</strong>（AP R07A-36：偵察 → 武器化 → 配送 → エクスプロイト → インストール → C&amp;C → 目的の実行の7段階）。各段階で防御策を打てば、<strong>連鎖（チェーン）を断ち切れる</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 委託先の情報セキュリティリスクが委託元にも影響するという考え方のリスク分析</td>
+<td><strong>サプライチェーンリスク</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>イ クライアントとサーバの通信を中継して盗聴する攻撃手法</td>
+<td><strong>中間者攻撃（MITM）</strong>〔補足〕</td>
+</tr>
+<tr>
+<td><strong>ウ 攻撃者の視点から、攻撃の手口を段階に分けたもの</strong></td>
+<td><strong>答え</strong></td>
+</tr>
+<tr>
+<td>エ 取引データを時系列につなげたチェーンに保存し、改ざんを検知可能にする</td>
+<td><strong>ブロックチェーン</strong>〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. 技術的対策・脆弱性評価・ログ分析</h2>
+<h3>7-1. SIEM（R07-A-02・答え：ア）</h3>
+<p><strong>SIEM（Security Information and Event Management）＝さまざまな機器のログを集中管理し、横断的な分析・相関分析によって、目視では見つけにくい攻撃の兆候を検知・分析・可視化する</strong>製品（AP 11-security）。<strong>複数の機器のログを突き合わせる</strong> ことで、単体のログでは見えない攻撃（例：ログイン失敗の後に別サーバで成功）を発見する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア ログの集中管理・相関分析で、兆候を検知・可視化</strong></td>
+<td><strong>SIEM（答え）</strong></td>
+</tr>
+<tr>
+<td>イ パケットをキャプチャし、暗号化データが改ざんされていないかをチェック</td>
+<td>〔補足〕SIEM の機能ではない（暗号化データの改ざんは中身を見ずに判定できない）</td>
+</tr>
+<tr>
+<td>ウ FW・IDS・マルウェア対策など複数の機能を <strong>一つの機器</strong> で実現</td>
+<td><strong>UTM（統合脅威管理）</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>エ ファイルの改ざんを検知すると、バックアップで <strong>直ちに修復</strong></td>
+<td>〔補足〕改ざん検知・自動復旧の機能（SIEM は検知・分析まで）</td>
+</tr>
+</tbody>
+</table></div>
+<p>SIEM と SOC・SOAR・UEBA の関係は SC 09-sc-vuln-ops。</p>
+<h3>7-2. ゼロトラスト（R07-A-03・答え：イ）</h3>
+<p><strong>ゼロトラスト＝内部ネットワークであっても必ずしも安全ではないことを前提として、すべてのアクセスを検証する</strong>考え方（IP R08-IP-92）。<strong>«社内だから信頼する» という境界防御の前提をやめる</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 開発元から修正プログラムなどが提供されていない脆弱性が残っている状態</td>
+<td><strong>ゼロデイ（の脆弱性）</strong>（IP R07-IP-73）</td>
+</tr>
+<tr>
+<td><strong>イ 内部ネットワークであっても必ずしも安全ではないことを前提に対策を講じる考え方</strong></td>
+<td><strong>ゼロトラスト（答え）</strong></td>
+</tr>
+<tr>
+<td>ウ 秘密情報そのものを明かさずに、知っていることを相手に知らせる方法</td>
+<td><strong>ゼロ知識証明</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>エ マルウェア定義ファイルを使わず、PC の振る舞いから感染を検知する手法</td>
+<td><strong>ビヘイビア法</strong>（§6-4）</td>
+</tr>
+</tbody>
+</table></div>
+<p>**«ゼロ» が付く用語の取り違え（ゼロデイ・ゼロトラスト・ゼロ知識）**を狙った問題。</p>
+<h3>7-3. CVSS（R07-A-06・答え：ア）</h3>
+<p><strong>CVSS（共通脆弱性評価システム）＝脆弱性の深刻度を 0.0〜10.0 で評価する手法</strong>（SC R06H-09）。v3 は3つの評価基準でできている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>評価基準</th>
+<th>内容</th>
+<th>時間で変化</th>
+<th>利用環境で変化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>基本評価基準</strong>（Base）</td>
+<td><strong>脆弱性そのものの特性</strong>（攻撃元・複雑さ・必要な権限・影響など）</td>
+<td><strong>しない</strong></td>
+<td><strong>しない</strong>（エの記述）</td>
+</tr>
+<tr>
+<td><strong>現状評価基準</strong>（Temporal）</td>
+<td><strong>攻撃コードの出現の有無、利用可能な対策のレベル</strong> など、<strong>現時点の状況</strong></td>
+<td><strong>する</strong>（<strong>ア・答え</strong>）</td>
+<td>しない</td>
+</tr>
+<tr>
+<td><strong>環境評価基準</strong>（Environmental）</td>
+<td><strong>製品利用者ごと</strong> の環境（資産の重要度・既存の対策）</td>
+<td>する場合がある</td>
+<td><strong>する</strong>（イの記述）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア 攻撃コードの出現の有無、利用可能な対策のレベルに応じて、評価結果が時間の経過で変化する</strong></td>
+<td><strong>現状評価基準（答え）</strong></td>
+</tr>
+<tr>
+<td>イ 脆弱性及び想定される脅威に応じ、<strong>製品利用者ごと</strong> に評価結果が異なる</td>
+<td><strong>環境評価基準</strong> の説明</td>
+</tr>
+<tr>
+<td>ウ 製品利用者が対応を決めるための評価で、<strong>時間の経過で変化しない</strong></td>
+<td>× 〔補足〕現状評価基準が時間で変化することと食い違う</td>
+</tr>
+<tr>
+<td>エ 評価結果は <strong>利用環境によらず同じで、時間でも変化しない</strong></td>
+<td><strong>基本評価基準</strong> の説明</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>CVSS は «深刻度» であり «リスク» そのものではない</strong>。自組織での優先度は、環境や悪用の有無を加えて決める（SC 09-sc-vuln-ops）。</p>
+<h3>7-4. 脆弱性の検出：ホワイトボックステスト（R08-A-05・答え：ウ）</h3>
+<p><strong>ホワイトボックステスト＝検査対象の内部構造・内部仕様を知った上で行うテスト</strong>（プログラムの内部を見て、入力値を変えて実行する）。<strong>ブラックボックステスト＝内部を知らずに外から試す</strong>（SC の開発章でも同じ整理）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>分類</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 外部仕様をもとに、問題を引き起こしそうなデータを大量に送り込み、応答を監視</td>
+<td><strong>ファジング</strong>（ブラックボックス型）〔補足〕</td>
+</tr>
+<tr>
+<td>イ ネットワーク構成などの情報を得ずに、既知の脆弱性を攻撃して侵入できるかを確認</td>
+<td><strong>ペネトレーションテスト</strong>（ブラックボックス型）〔補足〕</td>
+</tr>
+<tr>
+<td><strong>ウ プログラムの内部構造・内部仕様をもとに、脆弱性の可能性がある箇所の入力値を変えて実行</strong></td>
+<td><strong>ホワイトボックステスト（答え）</strong></td>
+</tr>
+<tr>
+<td>エ 内部仕様を参照せず、変数領域のあふれを見つけるツールを利用</td>
+<td><strong>ブラックボックス型</strong>（内部仕様を参照しない）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>7-5. セキュア OS（R08-A-06・答え：ア）</h3>
+<p><strong>セキュア OS ＝ 強制アクセス制御（MAC）と最小特権で、管理者権限を持つアカウントが乗っ取られても被害を限定する OS</strong>〔補足〕。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>セキュア OS</th>
+<th>一般的な OS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>アクセス制御</strong></td>
+<td><strong>OS の管理者が定めたセキュリティポリシーの下で一元的に制御</strong>。リソースやプログラムの <strong>所有者が変更できない</strong>（強制アクセス制御）</td>
+<td><strong>所有者が保持して制御</strong>（任意アクセス制御）</td>
+</tr>
+<tr>
+<td><strong>管理者権限管理</strong></td>
+<td><strong>管理の分野ごとに異なる管理用アカウント</strong> を作り、<strong>必要最小限の管理者特権</strong> を与える（<strong>最小特権の原則</strong>）</td>
+<td>特権アカウント（root・Administrator）に <strong>全権限</strong> を与える</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ア（強制アクセス制御＋分野別の最小権限）が答え</strong>。イは管理者権限が全権（セキュア OS ではない）、ウ・エは所有者がアクセス権を制御（任意アクセス制御）。</p>
+<h3>7-6. DMZ（R08-A-03・答え：ア）</h3>
+<p><strong>DMZ（DeMilitarized Zone）＝インターネットと内部ネットワークの間に設置されるネットワーク</strong>。公開サーバ（Web・メール・DNS）を置き、<strong>侵入されても内部ネットワークへの被害を抑える</strong>（IP R06-IP-90 エ・R07-IP-77 ア、SC 10-sc-network の FW ルールと DMZ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア インターネットと内部ネットワークの間に設置されるネットワーク</strong></td>
+<td><strong>DMZ（答え）</strong></td>
+</tr>
+<tr>
+<td>イ 外部から持ち込んだ PC が感染していないかを、社内接続前に確認する <strong>隔離された専用ネットワーク</strong></td>
+<td><strong>検疫ネットワーク</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>ウ 通信内容を監視し、不正な通信パターンと一致したら遮断</td>
+<td><strong>IPS（侵入防止システム）</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>エ 不正通信の検知に使う、セキュリティベンダーから入手する <strong>シグネチャ情報</strong></td>
+<td><strong>シグネチャ</strong>（パターンファイル）〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. 覚え方まとめ</h2>
+<ol>
+<li><strong>リスクアセスメント＝特定・分析・評価</strong>。受容と対応はアセスメントの <strong>外</strong>。残留リスク＝<strong>対応後に残るリスク</strong>（保有したリスクも含む）。</li>
+<li><strong>選択肢は «用語と意義を1つずつずらす»</strong>。定義の言い回し（見つける・理解する・基準と比べる・手を打つ）で判別する。</li>
+<li><strong>対策の対応を1対1で覚える</strong>：SQL＝プレースホルダ／XSS＝エスケープ／OS コマンド＝シェルを使わない／セッションハイジャック＝乱数のセッション ID。</li>
+<li><strong>SPF＝IP アドレスを DNS に登録／DKIM＝署名</strong>。<strong>DNS ポイズニング＝再帰問合せを外に開けない・ポートや ID をランダム化</strong>。</li>
+<li><strong>ゼロトラスト（境界を信頼しない）／ゼロデイ（修正前の脆弱性）／ゼロ知識証明（知識を明かさずに証明）</strong>。</li>
+<li><strong>CVSS：基本＝変わらない／現状＝時間で変わる／環境＝利用者ごとに変わる</strong>。</li>
+<li><strong>ビヘイビア法だけが «実行して» 調べる</strong>。アンチパスバック＝カードの出入りの整合、TPMOR＝2人ルール。</li>
+<li>科目B にも直結する：リスク値の算出・ラベル付け・フォレンジックス・CSIRT → <a href="12-kamoku-b.md">情報セキュリティ管理（科目B）</a>。</li>
+</ol>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 科目A・科目Bで <strong>25問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-01.html">科目A 問1</a></td>
+<td>必須</td>
+<td>情報セキュリティ管理基準(平成28年)に関する記述のうち,適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-02.html">科目A 問2</a></td>
+<td>必須</td>
+<td>入室時と退室時にIDカードを用いて認証を行い,入退室を管理する。このとき,入室時の認証に…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-03.html">科目A 問3</a></td>
+<td>必須</td>
+<td>デジタルフォレンジックスの説明はどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-04.html">科目A 問4</a></td>
+<td>必須</td>
+<td>暗号方式に関する記述のうち,適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-05.html">科目A 問5</a></td>
+<td>必須</td>
+<td>セキュアハッシュ関数SHA-256 を用いてファイルA 及びファイルB のハッシュ値を算…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-06.html">科目A 問6</a></td>
+<td>必須</td>
+<td>迷惑メール対策のSPF(Sender Policy Framework)の仕組みはどれか…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/A-07.html">科目A 問7</a></td>
+<td>必須</td>
+<td>Webアプリケーションにおけるセキュリティ上の脅威とその対策に関する記述のうち,適切なも…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-01.html">科目A 問1</a></td>
+<td>必須</td>
+<td>JIS Q 31000:2019(リスクマネジメント-指針)におけるリスクアセスメントを…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-02.html">科目A 問2</a></td>
+<td>必須</td>
+<td>情報の取扱基準の中で,社外秘情報の持出しを禁じ,周知した上で,従業員に情報を不正に持ち出…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-03.html">科目A 問3</a></td>
+<td>必須</td>
+<td>マルウェアの検出方法のうち,検査対象のプログラムを実行する必要があるものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-04.html">科目A 問4</a></td>
+<td>必須</td>
+<td>サイバーキルチェーンに関する説明として,適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-05.html">科目A 問5</a></td>
+<td>必須</td>
+<td>リスクベース認証の説明として,適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/A-06.html">科目A 問6</a></td>
+<td>必須</td>
+<td>A 社のWeb サーバは,サーバ証明書を使ってTLS 通信を行っている。PC からA 社…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/A-01.html">科目A 問1</a></td>
+<td>必須</td>
+<td>JIS Q 31000:2019(リスクマネジメント-指針)におけるリスクマネジメントプ…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/A-02.html">科目A 問2</a></td>
+<td>必須</td>
+<td>SIEM 製品によるセキュリティ上の効果として,最も適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/A-03.html">科目A 問3</a></td>
+<td>必須</td>
+<td>ゼロトラストの説明として,最も適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/A-04.html">科目A 問4</a></td>
+<td>必須</td>
+<td>不正が発生する際には“不正のトライアングル”の3 要素全てが存在すると考えられている。“…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/A-05.html">科目A 問5</a></td>
+<td>必須</td>
+<td>DNS キャッシュサーバでのDNS キャッシュポイズニング攻撃の対策はどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/A-06.html">科目A 問6</a></td>
+<td>必須</td>
+<td>CVSS v3について,基本評価基準,現状評価基準,環境評価基準のうち,現状評価基準の特…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-01.html">科目A 問1</a></td>
+<td>必須</td>
+<td>情報セキュリティのリスクマネジメントにおける残留リスクに関する記述のうち,適切なものはど…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-02.html">科目A 問2</a></td>
+<td>必須</td>
+<td>組織的なインシデント対応体制の構築を支援する目的でJPCERT コーディネーションセンタ…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-03.html">科目A 問3</a></td>
+<td>必須</td>
+<td>DMZ はどれか。…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-04.html">科目A 問4</a></td>
+<td>必須</td>
+<td>チャレンジレスポンス認証方式に該当するものはどれか。…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-05.html">科目A 問5</a></td>
+<td>必須</td>
+<td>情報セキュリティでの脆弱性の検出に用いられるホワイトボックステストに該当するものはどれか…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/A-06.html">科目A 問6</a></td>
+<td>必須</td>
+<td>セキュアOSのアクセス制御と管理者権限管理を説明した適切な組みはどれか。…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-homu.html">法務（電子署名法・個人情報保護法・特定電子メール法・刑法の電子計算機損壊等業務妨害・不正アクセス禁止法との区別）</a> →</div></div>
+</div></body></html>
