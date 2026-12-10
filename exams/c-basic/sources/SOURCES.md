@@ -45,10 +45,10 @@ exam.yaml の `weight` は **この教材で決めた配分で、公式の比率
 ## 実行の環境
 
 - **gcc 15.3.0**（公式 `docker.io/library/gcc` イメージ、digest `sha256:153dc8ba4da632a9f113a39462b37232aeae478ec5d47e0b6d909bece4a65511`）と、手元の **clang 21.1.8**（Ubuntu 版）。
-- フラグは `-std=c17 -Wall -Wextra -pedantic`（C23 の例は `-std=c23`、C11・C99 の例はそれぞれ `-std=c11`・`-std=c99`）。メモリに触れる例は `-fsanitize=address,undefined` も付けた。
+- フラグは `-std=c17 -Wall -Wextra -pedantic`（C23 の例は `-std=c23`、`__STDC_VERSION__` の表示は `-std=c99`・`-std=c11` も）。`-O2`・`-fwrapv`・`-Wconversion`・`-Wshadow`・`-fanalyzer` を付けた例は、各例のところに書いた。メモリに触れる例は `-fsanitize=address,undefined` も付けた。
 - **実行は rootless の podman コンテナの中**で行った（`--network=none --memory=512m --cap-drop=all`、例のソースは読み取り専用でマウント、`--privileged` なし、ポート公開なし、1回ずつ、`timeout 5`）。gcc はコンテナの中でコンパイルして実行。clang は手元でコンパイルし、できたバイナリを同じコンテナの中で実行した（clang をコンテナに入れていないため）。
 - 前提: **x86-64 Linux、LP64**（`int` 32・`long` 64・ポインタ 64）、2の補数、`CHAR_BIT` は 8、素の `char` は符号付き。これらに依存する結果は本文にそう書いた。
-- 章に埋めた ```c のコードを `chk.py`（検査用の道具。リポジトリには入れていない）が取り出し、gcc と clang の両方でコンパイル・実行して、直後の ```text と突き合わせた。警告 0 が条件（警告を見せる例は `diag`）。
+- 章に埋めた ```c のコード（実行する例 139 本）を `chk.py`（検査用の道具。リポジトリには入れていない）が取り出し、gcc と clang の両方でコンパイル・実行して、直後の ```text と突き合わせた。警告 0 が条件（警告を見せる例は診断だけを比べる `diag`。診断の文言が違う29本は gcc のみ）。複数ファイルの例は同じ章のファイルを一緒にリンクした。
 - 結果が処理系で変わるものは、出力を事実として貼らず、「この処理系はこうなった」と明記した。
 
 ## 注記
