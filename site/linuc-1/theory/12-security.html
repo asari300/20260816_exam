@@ -1,0 +1,2802 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.12 セキュリティ（ローカル・ネットワークサービス・暗号化と公開鍵認証） | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.12 セキュリティ（ローカル・ネットワークサービス・暗号化と公開鍵認証）</nav>
+<h1>1.12 セキュリティ</h1>
+<p>102試験の主題1.12（重要度の小計 <strong>12</strong>）。項目は 1.12.1「ローカルセキュリティの管理」（重要度4）、1.12.2「ネットワークサービスの保護」（4）、1.12.3「暗号化と公開鍵認証の利用」（4）。
+<strong><code>chage</code> の各項目の意味と <code>/etc/shadow</code> の対応</strong>、<strong><code>sudo</code> の書式と <code>visudo</code></strong>、<strong><code>ss</code> <code>nmap</code> <code>lsof</code> <code>fuser</code> の使い分け</strong>、<strong>firewalld の実行時設定と永続設定の区別（<code>--permanent</code> と <code>--reload</code>）</strong>、<strong><code>ufw</code> の基本</strong>、<strong><code>ssh-keygen</code> から <code>authorized_keys</code> までの流れとファイルの権限</strong>、<strong>ポート転送の3種類</strong>、<strong>GnuPG の公開鍵・秘密鍵の使い分け</strong>が中心になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.12.1</td>
+<td>シャドウパスワード（<code>/etc/passwd</code> <code>/etc/shadow</code>）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>1.12.1</td>
+<td>パスワードエージングとロック（<code>passwd</code> <code>usermod</code> <code>chage</code> <code>/etc/login.defs</code> <code>/etc/nologin</code> <code>TMOUT</code>）</td>
+<td>2〜4</td>
+</tr>
+<tr>
+<td>1.12.1</td>
+<td>ログイン状況の把握（<code>who</code> <code>w</code> <code>last</code>）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>1.12.1</td>
+<td>資源の制限（<code>ulimit</code>）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.12.1</td>
+<td>管理者権限の委譲（<code>visudo</code> <code>su</code> <code>sudo</code> <code>/etc/sudoers</code> <code>/etc/sudoers.d/</code>）</td>
+<td>7</td>
+</tr>
+<tr>
+<td>1.12.2</td>
+<td>開いているポートの確認（<code>ss</code> <code>nmap</code> <code>lsof</code> <code>fuser</code>）、不要なサービスの停止（<code>systemctl</code>）</td>
+<td>9・10</td>
+</tr>
+<tr>
+<td>1.12.2</td>
+<td>ファイアウォール（<code>firewalld</code> <code>firewall-cmd</code> <code>ufw</code>）</td>
+<td>11・12</td>
+</tr>
+<tr>
+<td>1.12.3</td>
+<td>公開鍵暗号、OpenSSH（<code>ssh-keygen</code> <code>ssh-agent</code> <code>ssh-add</code> <code>ssh_config</code> <code>authorized_keys</code> <code>known_hosts</code> <code>ssh-copy-id</code>）、鍵の種類（<code>rsa</code> <code>ecdsa</code> <code>ed25519</code>）</td>
+<td>14〜16</td>
+</tr>
+<tr>
+<td>1.12.3</td>
+<td>SSH ポート転送</td>
+<td>17</td>
+</tr>
+<tr>
+<td>1.12.3</td>
+<td>GnuPG（<code>gpg</code> <code>gpg-agent</code> <code>~/.gnupg/</code>）</td>
+<td>18</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機の出力は <strong>Debian 13 のコンテナ</strong>（systemd が PID 1。OpenSSH 10.0p2、sudo 1.9.16、GnuPG 2.4.7）で取り、RPM 系の既定値は <strong>AlmaLinux 10.3 のコンテナ</strong>（OpenSSH 9.9p1、sudo 1.9.17p2、GnuPG 2.4.5）で確かめた。使ったユーザー・ホスト名・アドレスは <code>user</code> <code>example.com</code> <code>192.0.2.0/24</code> などの文書用の値に置き換えている。<strong>firewalld のデーモンはコンテナの中で応答を得られず</strong>（後述）、<code>firewall-cmd</code> の実行時の動作は man ページによる。</p>
+<hr />
+<h2>1. シャドウパスワード</h2>
+<p>昔は暗号化したパスワードを <code>/etc/passwd</code> に置いたが、<code>/etc/passwd</code> は <strong>全ユーザーが読める</strong>（ユーザー名と UID の対応を引くため）ので、ハッシュを <strong><code>/etc/shadow</code>（root だけが読める）</strong> へ分けた。これが<strong>シャドウパスワード</strong>。</p>
+<pre><code class="language-console">$ ls -l /etc/passwd /etc/shadow
+-rw-r--r-- 1 root root   ... /etc/passwd
+-rw-r----- 1 root shadow ... /etc/shadow
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>/etc/passwd</code>（7項目）</th>
+<th><code>/etc/shadow</code>（9項目）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>権限</td>
+<td><strong>誰でも読める</strong></td>
+<td><strong>root のみ</strong>（Debian は <code>root:shadow</code> の <code>0640</code>）</td>
+</tr>
+<tr>
+<td>パスワード欄</td>
+<td><strong><code>x</code></strong>（「shadow を見よ」の印）</td>
+<td><strong>ハッシュ</strong>、<code>!</code>（ロック）、<code>*</code>（パスワードでは入れない）</td>
+</tr>
+<tr>
+<td>内容</td>
+<td>ユーザー名・UID・GID・コメント・ホーム・シェル</td>
+<td>ユーザー名・ハッシュ・<strong>最終変更日</strong>・最短日数・最長日数・警告日数・猶予日数・失効日</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機（作ったばかりのユーザー <code>sec1</code>）。</p>
+<pre><code class="language-console"># grep '^sec1' /etc/passwd
+sec1:x:3001:3001::/home/sec1:/bin/bash
+# grep '^sec1' /etc/shadow            # ハッシュは $HASH に置換
+sec1:$HASH:20797:0:99999:7:::
+</code></pre>
+<p><code>shadow</code> の項目（<code>shadow(5)</code>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">#</th>
+<th>項目</th>
+<th>実機の値</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td>ユーザー名</td>
+<td><code>sec1</code></td>
+<td></td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td><strong>ハッシュ</strong></td>
+<td><code>$y$...</code>（yescrypt）</td>
+<td><strong>先頭が <code>!</code> ならロック</strong>。<code>*</code> や <code>!</code> だけならパスワードでは入れない</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td><strong>最終変更日</strong></td>
+<td><code>20797</code></td>
+<td><strong>1970-01-01 からの日数</strong>。<strong><code>0</code> は「次のログインで変更を強制」</strong>。空は「エージング機能なし」</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td>最短日数</td>
+<td><code>0</code></td>
+<td><strong>変更してから何日は再変更できないか</strong></td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td><strong>最長日数</strong></td>
+<td><code>99999</code></td>
+<td><strong>何日で期限切れか</strong>（<code>99999</code> は事実上無期限）</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td>警告日数</td>
+<td><code>7</code></td>
+<td><strong>期限の何日前から警告するか</strong></td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td>猶予日数</td>
+<td>（空）</td>
+<td>期限切れ後に <strong>何日までは変更すれば入れるか</strong>。過ぎるとロック</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td>失効日</td>
+<td>（空）</td>
+<td><strong>アカウントが使えなくなる日</strong>（1970-01-01 からの日数）</td>
+</tr>
+<tr>
+<td style="text-align:right">9</td>
+<td>予約</td>
+<td>（空）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>date +%s</code> を 86400 で割った値（実機で <code>20797</code>）が「今日の日数」。<code>passwd</code> でパスワードを作ったばかりなので項目3と一致している。</p>
+<p>ハッシュ欄の先頭の <code>$y$</code>（yescrypt）は <strong>ENCRYPT_METHOD の既定</strong>（Debian 13・AlmaLinux 10 ともに <code>/etc/login.defs</code> が <code>ENCRYPT_METHOD YESCRYPT</code>、実機）。<code>$6$</code> は SHA-512、<code>$5$</code> は SHA-256、<code>$1$</code> は MD5 で古い。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>/etc/passwd</code> の第2欄の <strong><code>x</code> はパスワードそのものではなく「shadow を見よ」という印</strong>。<code>x</code> を <code>!</code> と取り違えない。
+<strong>引っかけ</strong>：<code>shadow</code> の日付は <strong>日付ではなく「1970-01-01 からの日数」</strong>（<code>chage -l</code> が日付に直して表示する）。</p>
+</blockquote>
+<hr />
+<h2>2. パスワードとアカウントの制御：<code>passwd</code>、<code>usermod</code>、<code>chage</code></h2>
+<h3><code>passwd</code></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>passwd</code>（<code>passwd ユーザー</code>）</td>
+<td><strong>パスワードを変更</strong>（一般ユーザーは自分だけ。root は全員）</td>
+</tr>
+<tr>
+<td><strong><code>passwd -l ユーザー</code></strong></td>
+<td><strong>ロック</strong>（ハッシュ欄の先頭に <code>!</code> を付ける）</td>
+</tr>
+<tr>
+<td><strong><code>passwd -u ユーザー</code></strong></td>
+<td><strong>ロック解除</strong></td>
+</tr>
+<tr>
+<td><code>passwd -e ユーザー</code></td>
+<td><strong>直ちに期限切れ</strong>（次のログインで変更を強制。最終変更日を 0 にする）</td>
+</tr>
+<tr>
+<td><code>passwd -S ユーザー</code></td>
+<td><strong>状態の表示</strong></td>
+</tr>
+<tr>
+<td><code>passwd -n 日 -x 日 -w 日 -i 日</code></td>
+<td><strong>最短・最長・警告・猶予</strong>（<code>chage</code> の <code>-m -M -W -I</code> と同じ）</td>
+</tr>
+<tr>
+<td><code>passwd -d ユーザー</code></td>
+<td><strong>パスワードを空にする</strong>（パスワード無しで入れる状態になるので危険）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># passwd -S sec1
+sec1 P 1970-01-01 7 90 14 5
+# passwd -l sec1
+passwd: password changed.
+# passwd -S sec1
+sec1 L 1970-01-01 7 90 14 5
+# grep '^sec1' /etc/shadow | cut -c1-9
+sec1:!$y$
+# passwd -u sec1
+passwd: password changed.
+</code></pre>
+<p><code>passwd -S</code> の7項目：<strong>ユーザー名・状態（<code>P</code> 使える／<code>L</code> ロック／<code>NP</code> パスワード無し）・最終変更日・最短・最長・警告・猶予</strong>。ロックするとハッシュの先頭に <strong><code>!</code> が付くだけ</strong>で、ハッシュ自体は残る（解除すると元に戻る）。</p>
+<h3><code>chage</code></h3>
+<p><strong>パスワードエージング（期限）を表示・設定</strong>する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+<th><code>shadow</code> の項目</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>-l</code></strong></td>
+<td><strong>一覧表示</strong>（日付で見せる）</td>
+<td></td>
+</tr>
+<tr>
+<td><strong><code>-d 日付</code></strong></td>
+<td><strong>最終変更日</strong>（<code>0</code> で次回に変更を強制。<code>YYYY-MM-DD</code> も可）</td>
+<td>3</td>
+</tr>
+<tr>
+<td><strong><code>-m 日</code></strong></td>
+<td><strong>最短日数</strong></td>
+<td>4</td>
+</tr>
+<tr>
+<td><strong><code>-M 日</code></strong></td>
+<td><strong>最長日数</strong></td>
+<td>5</td>
+</tr>
+<tr>
+<td><strong><code>-W 日</code></strong></td>
+<td><strong>警告日数</strong></td>
+<td>6</td>
+</tr>
+<tr>
+<td><strong><code>-I 日</code></strong></td>
+<td><strong>猶予日数</strong>（<code>-1</code> で無効）</td>
+<td>7</td>
+</tr>
+<tr>
+<td><strong><code>-E 日付</code></strong></td>
+<td><strong>アカウントの失効日</strong>（<code>-1</code> で無期限）</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># chage -l sec1
+Last password change					: Dec 10, 2026
+Password expires					: never
+Password inactive					: never
+Account expires						: never
+Minimum number of days between password change		: 0
+Maximum number of days between password change		: 99999
+Number of days of warning before password expires	: 7
+# chage -M 90 -m 7 -W 14 -I 5 -E 2027-12-31 sec1
+# chage -l sec1
+Last password change					: Dec 10, 2026
+Password expires					: Mar 10, 2027
+Password inactive					: Mar 15, 2027
+Account expires						: Dec 31, 2027
+Minimum number of days between password change		: 7
+Maximum number of days between password change		: 90
+Number of days of warning before password expires	: 14
+# grep '^sec1' /etc/shadow | sed 's/:\$[^:]*:/:$H:/'
+sec1:$H:20797:7:90:14:5:21183:
+</code></pre>
+<p><strong><code>Password expires</code> は「最終変更日 + 最長日数」</strong>（2026-12-10 + 90日 = 2027-03-10）、<strong><code>Password inactive</code> は「期限 + 猶予日数」</strong>（2027-03-10 + 5日 = 2027-03-15）。<code>Account expires</code> は <strong>パスワードとは別の期限</strong>で、過ぎるとパスワードが正しくても入れない。</p>
+<pre><code class="language-console"># chage -d 0 sec1
+# chage -l sec1 | head -2
+Last password change					: password must be changed
+Password expires					: password must be changed
+# usermod -e 2020-01-01 sec1
+# su -l sec1 -c id
+Your account has expired; please contact your system administrator.
+su: Authentication failure
+</code></pre>
+<h3><code>usermod</code> の関連オプション</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>usermod -L ユーザー</code></strong></td>
+<td><strong>ロック</strong>（<code>passwd -l</code> と同じ。ハッシュ欄に <code>!</code>）</td>
+</tr>
+<tr>
+<td><strong><code>usermod -U ユーザー</code></strong></td>
+<td>ロック解除</td>
+</tr>
+<tr>
+<td><strong><code>usermod -e 日付 ユーザー</code></strong>（空文字 <code>''</code> で無期限）</td>
+<td><strong>アカウントの失効日</strong>（<code>chage -E</code> と同じ）</td>
+</tr>
+<tr>
+<td><strong><code>usermod -f 日数 ユーザー</code></strong>（<code>-1</code> で無効）</td>
+<td><strong>猶予日数</strong>（<code>chage -I</code>）</td>
+</tr>
+<tr>
+<td><code>usermod -s /usr/sbin/nologin ユーザー</code></td>
+<td><strong>ログインシェルを変更</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>passwd -l</code> / <code>usermod -L</code> はパスワード認証だけを止める</strong>。<strong>公開鍵認証では入れてしまう</strong>（実機：Debian 13 の sshd〔<code>UsePAM yes</code>〕で、<code>usermod -L</code> と <code>passwd -l</code> のどちらのあとも鍵でのログインが成功した）。<strong>アカウントごと止めるのは <code>chage -E 0</code></strong>（失効日を過去にする。同じ実験で鍵でも拒否された）か、シェルを <code>nologin</code> にする。
+<strong>引っかけ</strong>：<code>chage -d 0</code> は <strong>パスワードの期限切れ扱い</strong>で、<strong>アカウントの期限（<code>-E</code>）とは別物</strong>。
+<strong>引っかけ</strong>：<code>passwd -x</code>（最長）と <code>passwd -n</code>（最短）は <strong><code>chage -M</code> と <code>-m</code></strong>。向きを取り違えやすい（<code>x</code> = maximum、<code>n</code> = minimum）。</p>
+</blockquote>
+<hr />
+<h2>3. 新しいユーザーの既定値と、ログインの拒否</h2>
+<h3><code>/etc/login.defs</code></h3>
+<p><strong>新しいユーザーを作るとき</strong>の既定値と、ログインに関する規則を定める。実機（Debian 13）：</p>
+<pre><code class="language-console"># grep -E '^(PASS_|LOGIN_|ENCRYPT|UMASK)' /etc/login.defs
+PASS_MAX_DAYS	99999
+PASS_MIN_DAYS	0
+PASS_WARN_AGE	7
+LOGIN_RETRIES		5
+LOGIN_TIMEOUT		60
+ENCRYPT_METHOD YESCRYPT
+</code></pre>
+<p>AlmaLinux 10 では <code>UMASK 022</code>、<code>PASS_MAX_DAYS 99999</code>、<code>PASS_MIN_DAYS 0</code>、<code>PASS_MIN_LEN 8</code>、<code>PASS_WARN_AGE 7</code>、<code>ENCRYPT_METHOD YESCRYPT</code>（実機）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PASS_MAX_DAYS</code> <code>PASS_MIN_DAYS</code> <code>PASS_WARN_AGE</code></td>
+<td><strong>新しいユーザーに設定する</strong>パスワード期限の既定値</td>
+</tr>
+<tr>
+<td><code>LOGIN_RETRIES</code> <code>LOGIN_TIMEOUT</code></td>
+<td>ログインの再試行回数と、パスワード入力の制限時間（秒）</td>
+</tr>
+<tr>
+<td><code>ENCRYPT_METHOD</code></td>
+<td>ハッシュの方式</td>
+</tr>
+<tr>
+<td><code>UMASK</code></td>
+<td>新しいユーザーの umask（ホームの作成権限）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>/etc/login.defs</code> を変えても、すでにあるユーザーには効かない</strong>。実機で <code>PASS_MAX_DAYS</code> を 45 にして新しいユーザー <code>sec2</code> を作ると、<code>sec2</code> の最長日数は <code>45</code>、既存の <code>sec1</code> は <code>chage -M</code> で入れた <code>60</code> のまま変わらなかった。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>login.defs</code> の <code>PASS_MAX_DAYS</code> は <strong>既存ユーザーに遡って適用されない</strong>。既存ユーザーは <code>chage -M</code> で直す。</p>
+</blockquote>
+<h3>ログインを拒否する2つの方法</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>内容</th>
+<th>効く範囲</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ログインシェルを <code>nologin</code> にする</strong>（<code>usermod -s /usr/sbin/nologin</code>）</td>
+<td>シェルを起動せず、<strong>メッセージを出して終了</strong>（終了状態は 1）</td>
+<td><strong>そのユーザーだけ</strong>。<strong>サービス用ユーザーの標準</strong></td>
+</tr>
+<tr>
+<td><strong><code>/etc/nologin</code> ファイルを作る</strong></td>
+<td><strong>root 以外のログインを全員拒否</strong>（メンテナンス用）</td>
+<td><strong>全ユーザー</strong>（<code>login</code> と <code>sshd</code> の PAM が確認）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># usermod -s /usr/sbin/nologin sec1
+# su -l sec1 -c id
+This account is currently not available.
+# echo 'maintenance until 12:00' &gt; /etc/nologin
+$ ssh -p 2222 user@127.0.0.1 'echo logged in'     # sshd に公開鍵で入ろうとした
+maintenance until 12:00
+
+Connection closed by 127.0.0.1 port 2222
+# rm /etc/nologin
+</code></pre>
+<p><code>/etc/nologin</code> の <strong>中身がログイン拒否のときに表示される</strong>。<strong>ファイルを消せばすぐ戻る</strong>（再起動不要）。</p>
+<p>シェルのパスは Debian 13 でも AlmaLinux 10 でも <strong><code>/usr/sbin/nologin</code></strong>（実機：AlmaLinux 10 の <code>bin</code> や <code>nobody</code> の <code>/etc/passwd</code> の行が <code>/usr/sbin/nologin</code>。AlmaLinux 10 は <code>/sbin</code> が <code>usr/sbin</code> へのリンクなので <code>/sbin/nologin</code> でも同じ）。古い資料では <code>/sbin/nologin</code> と書かれる。<code>/etc/shells</code> に載っていないシェルは <code>chsh</code> で選べない。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>su -l</code> は <code>/etc/nologin</code> を見ない</strong>。実機（Debian 13）で <code>/etc/nologin</code> があっても <code>su -l sec1 -c id</code> は成功した（<code>/etc/pam.d/su-l</code> に <code>pam_nologin</code> が無いため）。止まるのは <strong><code>login</code>（コンソール）と <code>sshd</code></strong>（AlmaLinux 10 の実機：<code>/etc/pam.d/sshd</code> と <code>/etc/pam.d/login</code> に <code>pam_nologin.so</code>）。
+<strong>引っかけ</strong>：<strong><code>/etc/nologin</code> で root は拒否されない</strong>（実機：<code>/etc/nologin</code> があるとき、一般ユーザーの鍵でのログインは拒否され、root は ssh で入れた）。
+<strong>引っかけ</strong>：<code>/etc/nologin</code>（ファイル）と <code>/usr/sbin/nologin</code>（コマンド＝ログインシェル）は <strong>別物</strong>。名前が同じだが、前者は <strong>全員を止める印</strong>、後者は <strong>1ユーザーのシェル</strong>。</p>
+</blockquote>
+<hr />
+<h2>4. 自動ログアウト：<code>TMOUT</code></h2>
+<p><strong><code>TMOUT</code> に秒数を入れると、入力が無い状態がその秒数続いたシェルが自動で終了する</strong>（bash の変数）。</p>
+<pre><code class="language-console">$ TMOUT=2
+$ （2秒入力しない）
+timed out waiting for input: auto-logout
+</code></pre>
+<p>実機（対話的な bash に <code>TMOUT=2</code> と入れて放置すると <code>timed out waiting for input: auto-logout</code> で終了した）。<strong><code>read</code> コマンドも <code>TMOUT</code> の影響を受け</strong>、<code>read</code> が時間切れになると終了状態 <strong>142</strong>（128 + SIGALRM の 14）で返る。</p>
+<p><strong>全ユーザーに適用するには <code>/etc/profile</code>（または <code>/etc/profile.d/*.sh</code>）に書き、<code>readonly</code> にして変更を防ぐ</strong>。</p>
+<pre><code class="language-bash"># /etc/profile.d/autologout.sh
+readonly TMOUT=600
+export TMOUT
+</code></pre>
+<p><code>readonly TMOUT=5</code> の後で <code>TMOUT=100</code> と書くと <strong><code>TMOUT: readonly variable</code></strong> で拒否された（実機）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>TMOUT</code> は対話的なシェルの入力待ちに効く</strong>。実行中のコマンド（<code>sleep</code> など）には効かず、<strong>ssh の接続維持（<code>ClientAliveInterval</code>）とは別</strong>。
+<strong>引っかけ</strong>：ユーザーが <strong>自分で <code>TMOUT=0</code> と打てば無効にできる</strong>。止めるには <strong><code>readonly</code></strong> にする。</p>
+</blockquote>
+<hr />
+<h2>5. ログイン状況：<code>who</code>、<code>w</code>、<code>last</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>who</code></strong></td>
+<td><strong>今ログインしているユーザー</strong>（ユーザー・端末・ログイン時刻・接続元）</td>
+</tr>
+<tr>
+<td><code>who -a</code>（<code>-b</code> <code>-r</code> <code>-q</code> <code>-H</code>）</td>
+<td>全情報（<code>-a</code>）、<strong>起動時刻</strong>（<code>-b</code>）、ランレベル（<code>-r</code>）、<strong>ユーザー数</strong>（<code>-q</code>）、見出し付き（<code>-H</code>）</td>
+</tr>
+<tr>
+<td><strong><code>w</code></strong></td>
+<td><strong>ログイン中のユーザーと、何をしているか</strong> + 上段に <strong>起動後の時間と負荷平均</strong></td>
+</tr>
+<tr>
+<td><code>w ユーザー</code></td>
+<td>指定ユーザーだけ</td>
+</tr>
+<tr>
+<td><strong><code>last</code></strong></td>
+<td><strong>過去のログイン履歴</strong>（新しい順。<code>/var/log/wtmp</code> の内容）</td>
+</tr>
+<tr>
+<td><code>last -n 件数</code>（<code>last -5</code>）</td>
+<td>最新の件数</td>
+</tr>
+<tr>
+<td><code>last reboot</code></td>
+<td><strong>再起動の履歴</strong></td>
+</tr>
+<tr>
+<td><strong><code>lastb</code></strong></td>
+<td><strong>ログインに失敗した履歴</strong>（<code>/var/log/btmp</code>。root のみ）</td>
+</tr>
+<tr>
+<td><strong><code>lastlog</code></strong></td>
+<td><strong>各ユーザーの最終ログイン</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ who -H
+NAME     LINE         TIME         COMMENT
+user     sshd pts/0   Dec 10 17:56 (127.0.0.1)
+$ who -q
+user
+# users=1
+$ w
+ 17:56:21 up 3 days, 12:18,  1 user,  load average: 0.93, 0.63, 0.82
+USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU  WHAT
+user     pts/0    127.0.0.1        17:56    2.00s  0.00s   ?    sleep 25
+$ last -n 2 -F
+user     pts/0        127.0.0.1        Thu Dec 10 17:56:19 2026 - still logged in
+user                                   Thu Dec 10 17:56:18 2026 - Thu Dec 10 17:56:18 2026  (00:00)
+</code></pre>
+<p><code>w</code> の見出し：<strong><code>USER</code>（ユーザー）<code>TTY</code>（端末）<code>FROM</code>（接続元）<code>LOGIN@</code>（ログイン時刻）<code>IDLE</code>（無操作の時間）<code>JCPU</code>（その端末の全プロセスのCPU時間）<code>PCPU</code>（今のプロセスのCPU時間）<code>WHAT</code>（実行中のコマンド）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記録先</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>/var/run/utmp</code></strong>（<code>/run/utmp</code>）</td>
+<td><strong>現在のログイン</strong>（<code>who</code> <code>w</code>）</td>
+</tr>
+<tr>
+<td><strong><code>/var/log/wtmp</code></strong></td>
+<td><strong>ログインの履歴</strong>（<code>last</code>）</td>
+</tr>
+<tr>
+<td><strong><code>/var/log/btmp</code></strong></td>
+<td><strong>失敗したログイン</strong>（<code>lastb</code>）</td>
+</tr>
+<tr>
+<td><code>/var/log/lastlog</code></td>
+<td><strong>ユーザー別の最終ログイン</strong>（<code>lastlog</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ（Debian 13 の違い）</strong>：<strong>Debian 13 では <code>last</code> が <code>wtmpdb</code> パッケージ</strong>（<code>/usr/bin/last</code> → <code>wtmpdb</code>）で、<strong><code>lastlog</code> は <code>lastlog2</code></strong>。履歴は <strong><code>/var/lib/wtmpdb/wtmp.db</code></strong>（SQLite）に入る（実機：<code>dpkg -S $(command -v last)</code> が <code>wtmpdb: /usr/bin/last</code>、<code>last</code> コマンドは追加インストールが要った）。<strong><code>lastb</code> はこの環境に無かった</strong>。<strong>AlmaLinux 10 は <code>util-linux</code> の <code>last</code> <code>lastb</code> と、<code>shadow-utils</code> の <code>lastlog</code></strong>（実機：<code>rpm -qf</code> で確認）。<strong>試験は従来の <code>wtmp</code> / <code>btmp</code> / <code>lastlog</code> の説明で答えて良い</strong>が、Debian 13 の実機では別の名前になる。</p>
+</blockquote>
+<hr />
+<h2>6. 資源の制限：<code>ulimit</code></h2>
+<p><strong>シェルとそこから起動するプロセスが使える資源に上限を付ける</strong>（<strong>シェルの組み込みコマンド</strong>）。</p>
+<pre><code class="language-console">$ ulimit -a
+core file size              (blocks, -c) 0
+file size                   (blocks, -f) unlimited
+max locked memory           (kbytes, -l) 65536
+max memory size             (kbytes, -m) unlimited
+open files                          (-n) 1024
+stack size                  (kbytes, -s) 8192
+cpu time                   (seconds, -t) unlimited
+max user processes                  (-u) 31729
+virtual memory              (kbytes, -v) unlimited
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>資源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>-n</code></strong></td>
+<td><strong>開けるファイル数</strong>（open files。既定 1024）</td>
+</tr>
+<tr>
+<td><strong><code>-u</code></strong></td>
+<td><strong>ユーザーが持てるプロセス数</strong></td>
+</tr>
+<tr>
+<td><strong><code>-f</code></strong></td>
+<td><strong>作れるファイルの大きさ</strong>（ブロック。bash は 1024 バイト単位）</td>
+</tr>
+<tr>
+<td><strong><code>-c</code></strong></td>
+<td><strong>コアダンプの大きさ</strong>（<code>0</code> で出さない）</td>
+</tr>
+<tr>
+<td><strong><code>-v</code></strong></td>
+<td><strong>仮想メモリ</strong>（キロバイト）</td>
+</tr>
+<tr>
+<td><strong><code>-t</code></strong></td>
+<td><strong>CPU 時間</strong>（秒）</td>
+</tr>
+<tr>
+<td><code>-s</code></td>
+<td>スタックの大きさ</td>
+</tr>
+<tr>
+<td><strong><code>-S</code></strong> / <strong><code>-H</code></strong></td>
+<td><strong>ソフトリミット</strong>／<strong>ハードリミット</strong></td>
+</tr>
+<tr>
+<td><code>-a</code></td>
+<td>一覧</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ソフトとハードの関係</strong>（実機）。</p>
+<pre><code class="language-console">$ ulimit -Sn; ulimit -Hn
+1024
+1048576
+$ ulimit -Sn 800        # ソフトを 800 に
+$ ulimit -Hn 600        # ハードをソフト未満にしようとして失敗
+bash: ulimit: open files: cannot modify limit: Invalid argument
+$ ulimit -n 300         # -S/-H を付けないと両方を 300 にする
+$ ulimit -Sn; ulimit -Hn
+300
+300
+$ ulimit -Sn 400        # ハードを超えるので失敗
+bash: ulimit: open files: cannot modify limit: Invalid argument
+</code></pre>
+<p><strong>ソフトリミット</strong>は <strong>実際に適用される値</strong>で、<strong>一般ユーザーが自分でハードまで上げ下げできる</strong>。<strong>ハードリミット</strong>は <strong>ソフトの上限</strong>で、<strong>一般ユーザーは下げるだけ</strong>（上げられない）。<strong><code>-S</code> も <code>-H</code> も付けずに設定すると、両方を同時に変える</strong>（実機：<code>ulimit -n 300</code> が <code>S=300 H=300</code>）。</p>
+<pre><code class="language-console">$ ulimit -f 1                                   # ファイルサイズを 1 ブロック（1024 バイト）に
+$ head -c 4096 /dev/zero &gt; /tmp/big
+File size limit exceeded                        # SIGXFSZ で終了（終了状態 153）
+$ ls -l /tmp/big
+-rw-rw-r-- 1 user user 1024 Dec 10 17:56 /tmp/big
+</code></pre>
+<pre><code class="language-console">$ ulimit -u 30; for i in $(seq 40); do sleep 5 &amp; done
+bash: fork: retry: Resource temporarily unavailable
+</code></pre>
+<h3>恒久的な設定：<code>/etc/security/limits.conf</code> と <code>limits.d/</code></h3>
+<p><strong>ログインのたびに適用する上限</strong>を、<strong>PAM の <code>pam_limits</code></strong> が読む。</p>
+<pre><code class="language-text"># /etc/security/limits.d/50-demo.conf
+user  soft  nofile  333
+user  hard  nofile  444
+@users hard nproc 100
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>欄</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>ユーザー名</strong>、<code>@グループ</code>、<code>*</code>（全員）</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong><code>soft</code></strong> / <strong><code>hard</code></strong> / <code>-</code>（両方）</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>項目</strong>（<code>nofile</code> 開けるファイル数、<code>nproc</code> プロセス数、<code>core</code>、<code>fsize</code>、<code>cpu</code>、<code>as</code> など）</td>
+</tr>
+<tr>
+<td>4</td>
+<td>値</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機では、この設定を置くと <strong><code>su -l user</code> と <code>ssh</code> のログイン</strong>の両方で <code>ulimit -Sn</code> が <code>333</code>、<code>-Hn</code> が <code>444</code> になった。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>limits.conf</code> は PAM（<code>pam_limits</code>）を通るログインに効く</strong>。<strong>systemd のサービスには効かず</strong>、サービスの上限は <strong>ユニットの <code>LimitNOFILE=</code></strong> などで決める（実機：<code>systemctl show -p LimitNOFILE cron</code> が <code>1048576</code>）。
+<strong>引っかけ</strong>：<code>ulimit</code> は <strong>シェル単位</strong>（その子プロセスに引き継がれる）。ほかのシェルや、すでに動いているプロセスには効かない。確認は <strong><code>/proc/PID/limits</code></strong> か <strong><code>prlimit --pid PID</code></strong>。
+<strong>引っかけ</strong>：<strong><code>ulimit -f</code> の単位</strong>は bash では <strong>1024 バイト</strong>。<code>ulimit -a</code> の表示の <code>(blocks, -f)</code> を信じて 512 バイトと思い込まない（実機：<code>ulimit -f 1</code> で 1024 バイトで止まった）。</p>
+</blockquote>
+<hr />
+<h2>7. 管理者権限の委譲：<code>su</code>、<code>sudo</code>、<code>visudo</code></h2>
+<h3><code>su</code></h3>
+<p><strong>別のユーザーに切り替える</strong>（<strong>そのユーザーのパスワード</strong>が要る。root から切り替えるときは不要）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>環境変数</th>
+<th>作業ディレクトリ</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>su ユーザー</code></strong></td>
+<td><strong>元のまま</strong>（<code>USER</code> <code>HOME</code> の扱いは設定による）</td>
+<td><strong>元のまま</strong></td>
+<td>ログインシェルにならない</td>
+</tr>
+<tr>
+<td><strong><code>su - ユーザー</code></strong>（<code>-l</code>）</td>
+<td><strong>ログインし直した環境</strong>（元の変数は消える）</td>
+<td><strong>相手のホーム</strong></td>
+<td><code>/etc/profile</code> などを読む</td>
+</tr>
+<tr>
+<td><code>su -m ユーザー</code>（<code>-p</code>）</td>
+<td><strong>元の環境を保つ</strong>（<code>HOME</code> <code>SHELL</code> も）</td>
+<td>元のまま</td>
+<td></td>
+</tr>
+<tr>
+<td><code>su -s シェル ユーザー</code></td>
+<td></td>
+<td></td>
+<td><strong>シェルを指定</strong></td>
+</tr>
+<tr>
+<td><code>su -c 'コマンド' ユーザー</code></td>
+<td></td>
+<td></td>
+<td><strong>1つだけ実行</strong></td>
+</tr>
+<tr>
+<td><code>su</code></td>
+<td></td>
+<td></td>
+<td><strong>root</strong> へ</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機（root のホームで、環境変数 <code>FOO=bar</code> を設定してから <code>su</code>）。</p>
+<pre><code class="language-console"># su sec1 -c 'echo &quot;HOME=$HOME PWD=$PWD USER=$USER FOO=$FOO&quot;'
+HOME=/home/sec1 PWD=/root USER=sec1 FOO=bar
+# su -l sec1 -c 'echo &quot;HOME=$HOME PWD=$PWD USER=$USER FOO=$FOO&quot;'
+HOME=/home/sec1 PWD=/home/sec1 USER=sec1 FOO=
+# su -m sec1 -c 'echo &quot;HOME=$HOME PWD=$PWD USER=$USER FOO=$FOO&quot;'
+HOME=/root PWD=/root USER= FOO=bar
+</code></pre>
+<ul>
+<li><strong><code>su sec1</code></strong>：作業ディレクトリは <strong>元のまま</strong>（<code>/root</code>）、<code>FOO</code> も残る。ただし <strong><code>HOME</code> と <code>USER</code> は相手のもの</strong>に変わる。</li>
+<li><strong><code>su -l sec1</code></strong>：<strong>環境が一新</strong>され、<strong>作業ディレクトリは相手のホーム</strong>、<strong><code>FOO</code> は消える</strong>。</li>
+<li><strong><code>su -m sec1</code></strong>：<strong><code>HOME</code> も元のまま</strong>（<code>/root</code>）。</li>
+</ul>
+<h3><code>sudo</code></h3>
+<p><strong>許可されたコマンドを、別のユーザー（既定は root）として実行する</strong>。<strong>自分のパスワード</strong>を入れる（相手のパスワードではない）。設定は <strong><code>/etc/sudoers</code></strong>（と <code>/etc/sudoers.d/</code>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sudo コマンド</code></td>
+<td>root として実行</td>
+</tr>
+<tr>
+<td><strong><code>sudo -u ユーザー コマンド</code></strong></td>
+<td><strong>指定のユーザー</strong>として実行</td>
+</tr>
+<tr>
+<td><strong><code>sudo -i</code></strong></td>
+<td><strong>root のログインシェル</strong>（<code>su -</code> と同じ環境）</td>
+</tr>
+<tr>
+<td><strong><code>sudo -s</code></strong></td>
+<td><strong>root のシェル</strong>（環境は元のまま近い）</td>
+</tr>
+<tr>
+<td><strong><code>sudo -l</code></strong>（<code>-U ユーザー</code>）</td>
+<td><strong>実行を許されたコマンドの一覧</strong></td>
+</tr>
+<tr>
+<td><strong><code>sudo -k</code></strong></td>
+<td><strong>認証の記憶（タイムスタンプ）を消す</strong></td>
+</tr>
+<tr>
+<td><code>sudo -n</code></td>
+<td>パスワードを聞かず、要るなら失敗</td>
+</tr>
+<tr>
+<td><code>sudo -E</code></td>
+<td>環境変数を保つ</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機（<code>sudo -u sec1</code> を別ユーザーから）。</p>
+<pre><code class="language-console">$ cd /tmp
+$ sudo -u sec1 bash -c 'echo &quot;id=$(id -un) HOME=$HOME PWD=$PWD&quot;'
+id=sec1 HOME=/home/sec1 PWD=/tmp
+$ sudo -u sec1 -i bash -c 'echo &quot;id=$(id -un) HOME=$HOME PWD=$PWD&quot;'
+id=sec1 HOME=/home/sec1 PWD=/home/sec1
+$ sudo -u sec1 -s bash -c 'echo &quot;HOME=$HOME PWD=$PWD&quot;'
+HOME=/home/sec1 PWD=/tmp
+</code></pre>
+<p><strong><code>-i</code> は作業ディレクトリが相手のホーム</strong>、<code>-s</code> と省略形は <strong>元のまま</strong>。</p>
+<h3><code>/etc/sudoers</code> の書式</h3>
+<p><strong><code>誰が ホスト=(実行するユーザー:グループ) コマンド</code></strong> の形。</p>
+<pre><code class="language-text"># /etc/sudoers（Debian 13 の既定）
+Defaults	env_reset
+Defaults	mail_badpass
+Defaults	secure_path=&quot;/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin&quot;
+Defaults	use_pty
+root	ALL=(ALL:ALL) ALL
+%sudo	ALL=(ALL:ALL) ALL
+@includedir /etc/sudoers.d
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>部分</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>root</code> / <strong><code>%sudo</code></strong></td>
+<td><strong>ユーザー名</strong> / <strong><code>%</code> が付くとグループ</strong></td>
+</tr>
+<tr>
+<td>最初の <code>ALL</code></td>
+<td><strong>どのホストで</strong>（ホスト名または <code>ALL</code>）</td>
+</tr>
+<tr>
+<td><strong><code>(ALL:ALL)</code></strong></td>
+<td><strong>どのユーザー:グループとして実行できるか</strong></td>
+</tr>
+<tr>
+<td>最後の <code>ALL</code></td>
+<td><strong>どのコマンドを</strong>（フルパスで指定。<code>ALL</code> は全部）</td>
+</tr>
+<tr>
+<td><code>Defaults</code></td>
+<td>全体の既定の設定。<strong><code>Defaults:ユーザー</code></strong> でそのユーザーだけ</td>
+</tr>
+<tr>
+<td><strong><code>@includedir</code></strong>（<code>#includedir</code>）</td>
+<td><strong>ディレクトリの中の設定を読む</strong>（<code>/etc/sudoers.d/</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>管理者グループの名前は <strong>Debian 系が <code>sudo</code>、RPM 系が <code>wheel</code></strong>（実機：Debian 13 は <code>sudo:x:27:</code>、AlmaLinux 10 は <code>wheel:x:10:</code> と <code>%wheel ALL=(ALL) ALL</code>）。</p>
+<p>AlmaLinux 10 の <code>/etc/sudoers</code> は <strong><code>Defaults always_set_home</code></strong> や <code>env_keep</code> に <code>LANG</code> <code>LC_*</code> などを加えている（実機）。Debian 13 の <code>secure_path</code> は <code>/usr/local/sbin:...</code>、AlmaLinux 10 は <code>/sbin:/bin:/usr/sbin:/usr/bin</code>。</p>
+<p><code>/etc/sudoers.d/</code> に <strong>特定のコマンドだけを許す</strong>例（実機）。</p>
+<pre><code class="language-text"># /etc/sudoers.d/10-op1
+op1 ALL=(root) /usr/bin/systemctl status *, /usr/bin/systemctl restart cron
+Defaults:op1 timestamp_timeout=0
+</code></pre>
+<pre><code class="language-console">$ sudo systemctl status cron --no-pager        # 許可されている
+[sudo] password for op1:
+● cron.service - Regular background program processing daemon
+$ sudo systemctl stop cron                     # 許可されていない
+Sorry, user op1 is not allowed to execute '/usr/bin/systemctl stop cron' as root on host.
+# sudo -l -U op1
+User op1 may run the following commands on host:
+    (root) /usr/bin/systemctl status *, /usr/bin/systemctl restart cron
+</code></pre>
+<p><strong>一覧にないユーザー</strong>が <code>sudo</code> を使うと、<code>op1 is not in the sudoers file.</code>（実機）。</p>
+<p><strong>パスワードを聞かない</strong>（<code>NOPASSWD</code>）：</p>
+<pre><code class="language-text">adm1 ALL=(ALL) NOPASSWD: ALL
+</code></pre>
+<p><strong><code>NOPASSWD:</code> はコマンドの直前、コロン付き</strong>（<code>NOPASSWD ALL</code> は文法エラー）。実機：<code>op1 ALL=(ALL) NOPASSWD ALL</code> は <code>syntax error</code>。</p>
+<h3><code>visudo</code></h3>
+<p><strong><code>/etc/sudoers</code> を編集するための専用コマンド</strong>。<strong>保存するときに文法を検査</strong>する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>使い方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>visudo</code></strong></td>
+<td><code>/etc/sudoers</code> を編集（<strong>ロックをかけ、構文検査をしてから保存</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>visudo -f /etc/sudoers.d/ファイル</code></strong></td>
+<td><strong>別のファイル</strong>を編集</td>
+</tr>
+<tr>
+<td><strong><code>visudo -c</code></strong></td>
+<td><strong>検査だけ</strong>（<code>-f</code> で特定のファイル）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># visudo -c
+/etc/sudoers: parsed OK
+/etc/sudoers.d/10-op1: parsed OK
+# echo 'op1 ALL=(ALL) NOPASSWD ALL' &gt; /etc/sudoers.d/99-bad
+# visudo -c
+/etc/sudoers.d/99-bad:1:24: syntax error
+op1 ALL=(ALL) NOPASSWD ALL
+                       ^~~
+# chmod 644 /etc/sudoers.d/10-op1
+# visudo -c
+/etc/sudoers.d/10-op1: bad permissions, should be mode 0440
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>/etc/sudoers.d/</code> のファイルの権限は <code>0440</code></strong>。違うと <code>bad permissions, should be mode 0440</code> になる（実機）。
+<strong>引っかけ</strong>：<strong><code>/etc/sudoers</code> を普通のエディタで編集してはいけない</strong>。文法を間違えると <strong><code>sudo</code> が一切使えなくなる</strong>。<strong>必ず <code>visudo</code></strong>。
+<strong>引っかけ</strong>：<code>sudo</code> は <strong>呼び出したユーザー自身のパスワード</strong>を聞く（<code>su</code> は相手のパスワード）。
+<strong>引っかけ</strong>：<code>sudo</code> の操作は <strong>ログに残る</strong>。実機（Debian 13）：<code>journalctl -t sudo</code> に <code>adm1 : PWD=/home/adm1 ; USER=root ; COMMAND=/usr/bin/bash ...</code>、<code>/var/log/auth.log</code> にも同じ記録。RPM 系は <code>/var/log/secure</code>。
+<strong>引っかけ</strong>：<code>su</code> と <code>sudo -i</code> は似るが、<strong><code>su</code> は相手のパスワードを共有する</strong>ことになり、<strong>誰が何をしたかの記録が粗い</strong>。<code>sudo</code> で <strong>コマンド単位に許可・記録</strong>する方が管理しやすい。</p>
+</blockquote>
+<hr />
+<h2>8. 判断の型（ローカルセキュリティ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>パスワードのハッシュはどこ</td>
+<td><code>/etc/shadow</code>（<code>/etc/passwd</code> の第2欄は <code>x</code>）</td>
+</tr>
+<tr>
+<td>90日ごとに変更させたい</td>
+<td><code>chage -M 90 ユーザー</code></td>
+</tr>
+<tr>
+<td>次のログインで変更させたい</td>
+<td><code>chage -d 0</code>、<code>passwd -e</code></td>
+</tr>
+<tr>
+<td>アカウントを一時的に止める</td>
+<td><code>usermod -L</code> / <code>passwd -l</code>（ハッシュに <code>!</code>）、完全には <code>chage -E 0</code></td>
+</tr>
+<tr>
+<td>アカウントの期限を決める</td>
+<td><code>chage -E 日付</code>、<code>usermod -e</code></td>
+</tr>
+<tr>
+<td>パスワードの期限は</td>
+<td>最終変更日 + 最長日数。猶予日数を足すとロック</td>
+</tr>
+<tr>
+<td>新規ユーザーの既定値</td>
+<td><code>/etc/login.defs</code>、<code>/etc/default/useradd</code>、<code>/etc/skel/</code>（既存ユーザーには効かない）</td>
+</tr>
+<tr>
+<td>サービス用ユーザーのログインを禁止</td>
+<td>シェルを <code>/usr/sbin/nologin</code>（古い資料は <code>/sbin/nologin</code>）</td>
+</tr>
+<tr>
+<td>全員を一時的にログイン禁止</td>
+<td><code>/etc/nologin</code>（root 以外。<code>login</code> と <code>sshd</code> に効く）</td>
+</tr>
+<tr>
+<td>放置したシェルを自動で終了</td>
+<td><code>TMOUT=秒</code>（<code>readonly</code>）</td>
+</tr>
+<tr>
+<td>今のログインを見る</td>
+<td><code>who</code>、<code>w</code></td>
+</tr>
+<tr>
+<td>ログイン履歴、失敗、最終</td>
+<td><code>last</code>、<code>lastb</code>、<code>lastlog</code></td>
+</tr>
+<tr>
+<td>ユーザーのプロセス数・ファイル数に上限</td>
+<td><code>ulimit -u</code> <code>-n</code>（ソフトとハード）、恒久は <code>/etc/security/limits.conf</code></td>
+</tr>
+<tr>
+<td>一般ユーザーに特定のコマンドだけ許可</td>
+<td><code>/etc/sudoers.d/</code> に書く（<code>visudo -f</code>）</td>
+</tr>
+<tr>
+<td>sudoers を安全に編集</td>
+<td><code>visudo</code>（<code>-c</code> で検査）</td>
+</tr>
+<tr>
+<td>root として環境ごと入る</td>
+<td><code>sudo -i</code>、<code>su -</code></td>
+</tr>
+<tr>
+<td>自分に許されたコマンドの確認</td>
+<td><code>sudo -l</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. 開いているポートの確認：<code>ss</code>、<code>nmap</code>、<code>lsof</code>、<code>fuser</code></h2>
+<p><strong>アタックサーフェス（攻撃対象領域）を減らす</strong>ために、<strong>どのサービスが待ち受けているか</strong>を調べる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>見る範囲</th>
+<th>向き</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>ss</code></strong></td>
+<td><strong>自分のホストの</strong>ソケット</td>
+<td><strong>内側から</strong>（どのプロセスが待ち受けているか）</td>
+</tr>
+<tr>
+<td><strong><code>lsof</code></strong></td>
+<td><strong>開いているファイルとソケット</strong></td>
+<td><strong>プロセス側から</strong>（そのプロセスが何を開いているか）</td>
+</tr>
+<tr>
+<td><strong><code>fuser</code></strong></td>
+<td><strong>そのポート・ファイルを使っているプロセス</strong></td>
+<td><strong>ポート／ファイル側から</strong></td>
+</tr>
+<tr>
+<td><strong><code>nmap</code></strong></td>
+<td><strong>ネットワーク越し</strong>に開いているポートを探す</td>
+<td><strong>外側から</strong>（攻撃者の目で見る）</td>
+</tr>
+</tbody>
+</table></div>
+<h3><code>ss</code></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>-t</code></strong> <code>-u</code></td>
+<td><strong>TCP</strong>、<strong>UDP</strong></td>
+</tr>
+<tr>
+<td><strong><code>-l</code></strong></td>
+<td><strong>待ち受け（LISTEN）</strong> のみ</td>
+</tr>
+<tr>
+<td><strong><code>-n</code></strong></td>
+<td><strong>名前を引かず数値で表示</strong>（ポート番号）</td>
+</tr>
+<tr>
+<td><strong><code>-p</code></strong></td>
+<td><strong>プロセス</strong>を表示（<strong>他人のプロセスは root でないと出ない</strong>）</td>
+</tr>
+<tr>
+<td><code>-a</code></td>
+<td>すべての状態</td>
+</tr>
+<tr>
+<td><code>-s</code></td>
+<td>統計</td>
+</tr>
+<tr>
+<td><code>-H</code></td>
+<td>見出しなし</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>ss -tulnp</code> が定番（<strong>TCP と UDP の待ち受けを、数値で、プロセス付きで</strong>）。</p>
+<pre><code class="language-console"># ss -tulnp
+Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+tcp   LISTEN 0      5          127.0.0.1:8000       0.0.0.0:*    users:((&quot;python3&quot;,pid=4212,fd=3))
+tcp   LISTEN 0      128        127.0.0.1:2222       0.0.0.0:*    users:((&quot;sshd&quot;,pid=8192,fd=7))
+tcp   LISTEN 0      25         127.0.0.1:10514      0.0.0.0:*    users:((&quot;rsyslogd&quot;,pid=7388,fd=5))
+tcp   LISTEN 0      128          0.0.0.0:22         0.0.0.0:*    users:((&quot;sshd&quot;,pid=45,fd=6))
+tcp   LISTEN 0      128             [::]:22            [::]:*    users:((&quot;sshd&quot;,pid=45,fd=7))
+</code></pre>
+<p><strong><code>Local Address</code> の読み方</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表示</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>127.0.0.1:8000</code></strong></td>
+<td><strong>自分自身からだけ</strong>接続できる（外からは届かない）</td>
+</tr>
+<tr>
+<td><strong><code>0.0.0.0:22</code></strong></td>
+<td><strong>IPv4 のすべてのアドレス</strong>で待ち受け（外から接続できる）</td>
+</tr>
+<tr>
+<td><strong><code>[::]:22</code></strong></td>
+<td><strong>IPv6 のすべてのアドレス</strong>で待ち受け</td>
+</tr>
+<tr>
+<td><code>192.0.2.10:80</code></td>
+<td><strong>そのアドレスのインターフェース</strong>だけ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>一般ユーザーで実行すると <code>Process</code> の列は空</strong>（実機）。</p>
+<h3><code>nmap</code></h3>
+<p><strong>ネットワーク越しのポートスキャナー</strong>。<strong>許可のないホストをスキャンしてはいけない</strong>（自分の管理するホストだけ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nmap ホスト</code></td>
+<td><strong>よく使われる上位1000ポート</strong>を調べる</td>
+</tr>
+<tr>
+<td><strong><code>-p ポート</code></strong>（<code>-p 22,80</code> <code>-p 1-1000</code> <code>-p-</code>）</td>
+<td><strong>ポートを指定</strong>（<code>-p-</code> は全 65535 ポート）</td>
+</tr>
+<tr>
+<td><strong><code>-sT</code></strong></td>
+<td><strong>TCP connect スキャン</strong>（<strong>一般ユーザーでも可</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>-sS</code></strong></td>
+<td><strong>SYN スキャン</strong>（既定。<strong>root（raw ソケット）が必要</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>-sU</code></strong></td>
+<td><strong>UDP スキャン</strong>（root が必要）</td>
+</tr>
+<tr>
+<td><strong><code>-sV</code></strong></td>
+<td><strong>サービスのバージョンを調べる</strong></td>
+</tr>
+<tr>
+<td><strong><code>-Pn</code></strong></td>
+<td><strong>ホストの死活確認を省略</strong>（ping を無視するホストでもスキャン）</td>
+</tr>
+<tr>
+<td><strong><code>-sn</code></strong></td>
+<td><strong>ポートはスキャンせず、ホストが生きているかだけ</strong></td>
+</tr>
+<tr>
+<td><code>-F</code></td>
+<td>高速（上位100ポート）</td>
+</tr>
+<tr>
+<td><code>--top-ports N</code></td>
+<td>上位 N ポート</td>
+</tr>
+<tr>
+<td><code>-O</code></td>
+<td>OS の推定（root が必要）</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機（コンテナの <code>127.0.0.1</code> に対して。コンテナに raw ソケットの権限が無いため <code>-sT</code>）。</p>
+<pre><code class="language-console">$ nmap -sT -Pn -p 22,2222,8000,10514,5432 127.0.0.1
+PORT      STATE  SERVICE
+22/tcp    open   ssh
+2222/tcp  open   EtherNetIP-1
+5432/tcp  closed postgresql
+8000/tcp  open   http-alt
+10514/tcp open   unknown
+$ nmap -sT -Pn -sV -p 2222 127.0.0.1
+PORT     STATE SERVICE VERSION
+2222/tcp open  ssh     OpenSSH 10.0p2 Debian 7+deb13u4 (protocol 2.0)
+$ nmap -sT -Pn -F 127.0.0.1                   # 上位100ポートだけ
+22/tcp   open  ssh
+8000/tcp open  http-alt
+$ nmap -sT -Pn -p- 127.0.0.1                  # 全ポート
+22/tcp    open  ssh
+2222/tcp  open  EtherNetIP-1
+8000/tcp  open  http-alt
+10514/tcp open  unknown
+</code></pre>
+<ul>
+<li><strong><code>STATE</code></strong>：<strong><code>open</code></strong> 待ち受けている、<strong><code>closed</code></strong> 到達できるが待ち受けていない、<strong><code>filtered</code></strong>（ファイアウォールが捨てて判別できない。本実機では出なかった）。</li>
+<li><strong><code>SERVICE</code> はポート番号からの推測</strong>（<code>2222/tcp</code> が <code>EtherNetIP-1</code> と出たが実体は sshd）。<strong><code>-sV</code> で実際のサービスを調べる</strong>。</li>
+<li><strong><code>-F</code> は上位100ポートだけ</strong>なので、2222 や 10514 のような<strong>珍しいポートは見落とす</strong>。<strong>全部を調べるのは <code>-p-</code></strong>。</li>
+</ul>
+<p>実機で <strong>一般ユーザーが <code>nmap</code>（既定の SYN スキャン）や <code>-sU</code> を使うと</strong> <code>Couldn't open a raw socket. Error: Operation not permitted</code> になった（コンテナに <code>CAP_NET_RAW</code> が無いため。通常のホストでは <strong>root が必要</strong>）。</p>
+<h3><code>lsof</code> と <code>fuser</code></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>lsof -i</code></strong></td>
+<td><strong>ネットワークの接続</strong>を持つプロセス</td>
+</tr>
+<tr>
+<td><code>lsof -i :2222</code></td>
+<td><strong>そのポート</strong></td>
+</tr>
+<tr>
+<td><code>lsof -i tcp -sTCP:LISTEN -P -n</code></td>
+<td><strong>TCP の待ち受けだけ</strong>、ポートと IP を数値のまま</td>
+</tr>
+<tr>
+<td><code>lsof -p PID</code></td>
+<td><strong>そのプロセスが開いているファイル</strong></td>
+</tr>
+<tr>
+<td><code>lsof -u ユーザー</code></td>
+<td><strong>そのユーザーのプロセス</strong></td>
+</tr>
+<tr>
+<td><code>lsof +D ディレクトリ</code></td>
+<td><strong>ディレクトリ以下を開いているプロセス</strong></td>
+</tr>
+<tr>
+<td><strong><code>fuser -v 22/tcp</code></strong>（<code>fuser -n tcp 22</code>）</td>
+<td><strong>そのポートを使っているプロセス</strong></td>
+</tr>
+<tr>
+<td><code>fuser -v ファイル</code></td>
+<td><strong>そのファイルを使っているプロセス</strong></td>
+</tr>
+<tr>
+<td><strong><code>fuser -k</code></strong></td>
+<td><strong>そのプロセスを kill する</strong>（使うプロセスを止める）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># lsof -i :2222
+COMMAND  PID USER FD   TYPE   DEVICE SIZE/OFF NODE NAME
+sshd    8192 root 7u  IPv4 46255918      0t0  TCP localhost:2222 (LISTEN)
+# fuser -v 22/tcp
+                     USER        PID ACCESS COMMAND
+22/tcp:              root         45 F.... sshd
+# fuser -v /var/log/syslog
+                     USER        PID ACCESS COMMAND
+/var/log/syslog:     root       7388 F.... rsyslogd
+# python3 -m http.server 8765 --bind 127.0.0.1 &amp;    # 試験用の待ち受け
+# fuser -n tcp 8765
+8765/tcp:             11484
+# fuser -k -n tcp 8765
+8765/tcp:             11484
+# ss -tln | grep -c 8765
+0
+</code></pre>
+<p><code>fuser</code> の <code>ACCESS</code> 欄：<strong><code>F</code></strong>（ファイルを開いている）、<strong><code>c</code></strong>（カレントディレクトリ）、<strong><code>e</code></strong>（実行中）、<strong><code>m</code></strong>（メモリ上に載せている）など。<strong><code>fuser -k</code> は待ち受けていたプロセスを止める</strong>（実機：その後 <code>ss</code> で 8765 が消えた）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>ss</code> は自分のホストの内側</strong>、<strong><code>nmap</code> は外側から</strong>見る。<strong>内側で <code>127.0.0.1</code> だけで待ち受けているサービスは、外から <code>nmap</code> しても見えない</strong>。逆に <strong><code>0.0.0.0</code> で待ち受けていても、ファイアウォールが塞げば <code>nmap</code> で <code>filtered</code></strong>。両方を見て初めて実態が分かる。
+<strong>引っかけ</strong>：<strong><code>netstat</code>（net-tools）は古い</strong>。<code>ss</code> が現在の標準（1.09）。
+<strong>引っかけ</strong>：<strong><code>fuser</code> は PID を標準出力、見出しを標準エラー</strong>に出す。<code>fuser -v</code> で見出し付きになる。</p>
+</blockquote>
+<hr />
+<h2>10. 使わないサービスを止める：<code>systemctl</code></h2>
+<p><strong>待ち受けるサービスが少ないほど攻撃される場所も減る</strong>。<strong>使わないサービスは「止めて、起動時にも立ち上がらないようにする」</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>systemctl stop ユニット</code></strong></td>
+<td><strong>今止める</strong>（再起動すると戻る）</td>
+</tr>
+<tr>
+<td><strong><code>systemctl disable ユニット</code></strong></td>
+<td><strong>起動時に立ち上げない</strong>（<strong>今は止まらない</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>systemctl disable --now ユニット</code></strong></td>
+<td><strong>止めて、無効にする</strong>（上の2つを一度に）</td>
+</tr>
+<tr>
+<td><code>systemctl enable --now ユニット</code></td>
+<td><strong>有効にして今すぐ起動</strong></td>
+</tr>
+<tr>
+<td><strong><code>systemctl mask ユニット</code></strong></td>
+<td><strong><code>/dev/null</code> へのリンクにし、起動を完全に禁止</strong>（手動の <code>start</code> も拒否）</td>
+</tr>
+<tr>
+<td><code>systemctl unmask ユニット</code></td>
+<td>マスクの解除</td>
+</tr>
+<tr>
+<td><code>systemctl is-active</code> <code>is-enabled</code></td>
+<td>今の状態、起動時の設定</td>
+</tr>
+<tr>
+<td><code>systemctl list-unit-files --state=enabled</code></td>
+<td>起動時に立ち上がるもの</td>
+</tr>
+<tr>
+<td><code>systemctl list-sockets</code></td>
+<td><strong>ソケット（待ち受け）を持つユニット</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>実機（<code>atd</code>）。</p>
+<pre><code class="language-console"># systemctl is-active atd; systemctl is-enabled atd
+active
+enabled
+# systemctl disable --now atd
+Removed '/etc/systemd/system/multi-user.target.wants/atd.service'.
+# systemctl is-active atd; systemctl is-enabled atd
+inactive
+disabled
+# systemctl mask atd
+Created symlink '/etc/systemd/system/atd.service' → '/dev/null'.
+# systemctl start atd
+Failed to start atd.service: Unit atd.service is masked.
+# systemctl unmask atd
+Removed '/etc/systemd/system/atd.service'.
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>disable</code> だけでは今動いているサービスは止まらない</strong>。止めるのは <code>stop</code>、両方なら <code>disable --now</code>。
+<strong>引っかけ</strong>：<strong>ソケットアクティベーション</strong>（<code>xxx.socket</code>）で待ち受けているサービスは、<strong><code>.service</code> を止めても <code>.socket</code> が待ち受け続け</strong>、接続があれば再び起動する。<strong><code>.socket</code> も止めて無効にする</strong>（Debian 13 の <code>ssh</code> は実機で <code>ssh.service</code> が <code>enabled</code>、<code>ssh.socket</code> が <code>disabled</code> だった）。
+<strong>引っかけ</strong>：<code>mask</code> は <strong>「無効」より強い</strong>。ほかのサービスの依存で勝手に起動されることも防ぐ。</p>
+</blockquote>
+<hr />
+<h2>11. firewalld</h2>
+<p><strong>RPM 系（RHEL 系）の標準のファイアウォール管理</strong>。<strong>デーモン（<code>firewalld</code>）が netfilter（nftables）を操作</strong>し、<strong>操作は <code>firewall-cmd</code></strong>。Debian でも <code>firewalld</code> パッケージで使える。</p>
+<h3>ゾーンとサービス</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ゾーン</strong></td>
+<td><strong>信頼の度合いで分けたルールの集まり</strong>。インターフェースやアドレスをゾーンに割り当てる</td>
+</tr>
+<tr>
+<td><strong>サービス</strong></td>
+<td><strong>ポートとプロトコルの組に付けた名前</strong>（<code>ssh</code> = 22/tcp、<code>http</code> = 80/tcp）</td>
+</tr>
+<tr>
+<td><strong>デフォルトゾーン</strong></td>
+<td>ゾーンを指定しない通信に使うゾーン</td>
+</tr>
+</tbody>
+</table></div>
+<p>標準のゾーン（実機の <code>/usr/lib/firewalld/zones/</code>）：<strong><code>block</code></strong> <code>dmz</code> <strong><code>drop</code></strong> <code>external</code> <code>home</code> <code>internal</code> <code>nm-shared</code> <code>public</code> <code>trusted</code> <code>work</code>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ゾーン</th>
+<th>性格</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>drop</code></strong></td>
+<td><strong>すべて捨てる</strong>（応答もしない）</td>
+</tr>
+<tr>
+<td><strong><code>block</code></strong></td>
+<td><strong>すべて拒否</strong>（ICMP で「拒否」と返す）</td>
+</tr>
+<tr>
+<td><strong><code>public</code></strong></td>
+<td><strong>既定。信頼できないネットワーク</strong>。選んだ入力だけ許す</td>
+</tr>
+<tr>
+<td><code>home</code> <code>internal</code> <code>work</code></td>
+<td>信頼度が高め</td>
+</tr>
+<tr>
+<td><strong><code>trusted</code></strong></td>
+<td><strong>すべて許す</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>既定のデフォルトゾーンは <code>public</code></strong>（AlmaLinux 10 の <code>firewalld.conf</code> が <code>DefaultZone=public</code>。実機）。<strong><code>public</code> の既定のサービスは <code>ssh</code> と <code>dhcpv6-client</code></strong>（Debian 13 の firewalld 2.3.1。実機）で、<strong>AlmaLinux 10 は <code>cockpit</code> も加わる</strong>（<code>cockpit dhcpv6-client ssh</code>。実機）。</p>
+<pre><code class="language-console"># firewall-offline-cmd --get-default-zone
+public
+# firewall-offline-cmd --list-all
+public (default)
+  target: default
+  ingress-priority: 0
+  egress-priority: 0
+  icmp-block-inversion: no
+  interfaces: 
+  sources: 
+  services: dhcpv6-client ssh
+  ports: 
+  protocols: 
+  forward: yes
+  masquerade: no
+  forward-ports: 
+  source-ports: 
+  icmp-blocks: 
+  rich rules: 
+</code></pre>
+<p>（上は <strong>デーモンが無くても設定ファイルを直接編集する <code>firewall-offline-cmd</code></strong> の出力。<code>firewall-cmd --list-all</code> と同じ形式。）</p>
+<h3><code>firewall-cmd</code> の基本</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>firewall-cmd --state</code></strong></td>
+<td><strong>デーモンが動いているか</strong>（<code>running</code> / <code>not running</code>）</td>
+</tr>
+<tr>
+<td><strong><code>firewall-cmd --get-default-zone</code></strong></td>
+<td><strong>デフォルトゾーン</strong></td>
+</tr>
+<tr>
+<td><code>firewall-cmd --get-active-zones</code></td>
+<td><strong>使われているゾーン</strong>とそのインターフェース</td>
+</tr>
+<tr>
+<td><strong><code>firewall-cmd --list-all</code></strong>（<code>--zone=ゾーン</code>）</td>
+<td><strong>そのゾーンの全設定</strong>（services・ports など）</td>
+</tr>
+<tr>
+<td><code>firewall-cmd --get-zones</code> / <code>--get-services</code></td>
+<td><strong>ゾーン／サービスの一覧</strong>（実機で259個のサービス）</td>
+</tr>
+<tr>
+<td><strong><code>--add-service=http</code></strong></td>
+<td><strong>サービスを許可</strong></td>
+</tr>
+<tr>
+<td><strong><code>--remove-service=http</code></strong></td>
+<td><strong>許可を取り消す</strong></td>
+</tr>
+<tr>
+<td><strong><code>--add-port=8080/tcp</code></strong>（<code>5000-5010/udp</code>）</td>
+<td><strong>ポートを許可</strong></td>
+</tr>
+<tr>
+<td><strong><code>--remove-port=8080/tcp</code></strong></td>
+<td>ポートの許可を取り消す</td>
+</tr>
+<tr>
+<td><strong><code>--permanent</code></strong></td>
+<td><strong>永続的な設定</strong>（<strong>今すぐは効かない</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>--reload</code></strong></td>
+<td><strong>永続設定を読み直して実行中に反映</strong>（<strong>実行時だけの設定は消える</strong>）</td>
+</tr>
+<tr>
+<td><code>--runtime-to-permanent</code></td>
+<td><strong>今の実行時設定を永続設定へ保存</strong></td>
+</tr>
+<tr>
+<td><code>--timeout=秒</code></td>
+<td>実行時の設定を <strong>指定秒で自動削除</strong></td>
+</tr>
+<tr>
+<td><code>--set-default-zone=ゾーン</code></td>
+<td>デフォルトゾーンを変更</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># firewall-cmd --state
+not running
+# echo $?
+252
+</code></pre>
+<p>デーモンが無いコンテナでは <code>not running</code>、終了状態 <strong>252</strong>（<code>NOT_RUNNING</code>。実機）。</p>
+<h3><strong>実行時の設定と永続設定</strong></h3>
+<p><strong>firewalld の設定は2層</strong>（<code>firewall-cmd(1)</code>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>実行時（runtime）</th>
+<th>永続（permanent）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>付け方</td>
+<td><strong><code>--permanent</code> を付けない</strong></td>
+<td><strong><code>--permanent</code> を付ける</strong></td>
+</tr>
+<tr>
+<td>効くか</td>
+<td><strong>今すぐ</strong></td>
+<td><strong>今は効かない</strong>（<code>--reload</code> か再起動で反映）</td>
+</tr>
+<tr>
+<td>再起動すると</td>
+<td><strong>消える</strong></td>
+<td><strong>残る</strong></td>
+</tr>
+<tr>
+<td>保存先</td>
+<td>メモリ上</td>
+<td><strong><code>/etc/firewalld/</code></strong>（XML）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>永続化の2つの流れ</strong>。</p>
+<pre><code class="language-console"># （流れ1）実行時に試し、うまくいったら保存
+# firewall-cmd --add-service=http
+# firewall-cmd --runtime-to-permanent
+# （流れ2）永続に書いて反映
+# firewall-cmd --permanent --add-service=http
+# firewall-cmd --reload
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>--permanent</code> だけで <code>--reload</code> を忘れると、今は効いていない</strong>。逆に <strong><code>--permanent</code> なしで追加したものは、<code>--reload</code> や再起動で消える</strong>。
+<strong>引っかけ</strong>：<strong><code>--reload</code> は永続設定が新しい実行時設定になる</strong>ので、<strong>実行時だけで追加したルールは失われる</strong>（<code>firewall-cmd(1)</code> の <code>--reload</code>）。</p>
+</blockquote>
+<p><strong>永続設定の中身</strong>（<code>firewall-offline-cmd</code> で <code>http</code> <code>https</code> を追加、8080/tcp を追加、<code>http</code> を削除）：</p>
+<pre><code class="language-console"># firewall-offline-cmd --add-service=http --add-service=https
+success
+success
+# firewall-offline-cmd --add-port=8080/tcp
+success
+# firewall-offline-cmd --remove-service=http
+Removing service 'http' from default zone.
+success
+# cat /etc/firewalld/zones/public.xml
+&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
+&lt;zone&gt;
+  &lt;short&gt;Public&lt;/short&gt;
+  &lt;description&gt;For use in public areas. ...&lt;/description&gt;
+  &lt;service name=&quot;ssh&quot;/&gt;
+  &lt;service name=&quot;dhcpv6-client&quot;/&gt;
+  &lt;service name=&quot;https&quot;/&gt;
+  &lt;port port=&quot;8080&quot; protocol=&quot;tcp&quot;/&gt;
+  &lt;forward/&gt;
+&lt;/zone&gt;
+</code></pre>
+<p><strong>変更した永続設定は <code>/etc/firewalld/zones/ゾーン名.xml</code></strong>、既定の定義は <strong><code>/usr/lib/firewalld/</code></strong>（パッケージが置く。<strong>直接編集しない</strong>）。サービスの定義（<code>/usr/lib/firewalld/services/ssh.xml</code>）には <code>&lt;port protocol=&quot;tcp&quot; port=&quot;22&quot;/&gt;</code> とある（実機）。</p>
+<blockquote>
+<p><strong>注意</strong>：<strong>Debian 13 のコンテナで <code>firewalld</code> のデーモンを起動しても、<code>firewall-cmd</code> が <code>Did not receive a reply</code>（D-Bus の応答が来ない）となり、実行時の動作は確認できなかった</strong>。上の <code>firewall-cmd --state</code> の <code>not running</code> と、<strong><code>firewall-offline-cmd</code> による永続設定の編集</strong>までを実機で確認し、<code>--add-service</code> などの <strong>実行時の動作</strong>は <code>firewall-cmd(1)</code> による。</p>
+</blockquote>
+<hr />
+<h2>12. ufw</h2>
+<p><strong>Debian 系（Ubuntu で標準）の簡易なファイアウォール管理</strong>。<strong>iptables（nftables）の設定を簡単な書式で書く</strong>。RPM 系の標準ではない（AlmaLinux 10 のリポジトリに <code>ufw</code> は無かった。実機）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>ufw status</code></strong>（<code>verbose</code> <code>numbered</code>）</td>
+<td><strong>状態とルールの表示</strong>（<code>verbose</code> は既定のポリシーも）</td>
+</tr>
+<tr>
+<td><strong><code>ufw enable</code></strong> / <code>disable</code></td>
+<td><strong>有効化</strong>（起動時にも有効）／無効化</td>
+</tr>
+<tr>
+<td><strong><code>ufw allow 22/tcp</code></strong>（<code>ufw allow ssh</code>）</td>
+<td><strong>許可</strong>（ポート/プロトコル、またはサービス名）</td>
+</tr>
+<tr>
+<td><strong><code>ufw deny 23/tcp</code></strong></td>
+<td><strong>拒否</strong>（捨てる）</td>
+</tr>
+<tr>
+<td><code>ufw reject ...</code></td>
+<td>拒否して通知を返す</td>
+</tr>
+<tr>
+<td><strong><code>ufw limit 22/tcp</code></strong></td>
+<td><strong>接続回数を制限</strong>（短時間に6回以上で拒否。ブルートフォース対策）</td>
+</tr>
+<tr>
+<td><code>ufw allow from 192.0.2.0/24 to any port 3306 proto tcp</code></td>
+<td><strong>送信元・宛先を指定</strong></td>
+</tr>
+<tr>
+<td><strong><code>ufw delete 番号</code></strong>（<code>ufw delete allow 22/tcp</code>）</td>
+<td><strong>ルールの削除</strong>（番号は <code>status numbered</code>）</td>
+</tr>
+<tr>
+<td><code>ufw default deny incoming</code></td>
+<td><strong>既定のポリシー</strong></td>
+</tr>
+<tr>
+<td><code>ufw reload</code> / <code>ufw reset</code></td>
+<td>再読み込み／初期化</td>
+</tr>
+<tr>
+<td><code>ufw app list</code></td>
+<td><strong>アプリケーションのプロファイル</strong>（<code>/etc/ufw/applications.d/</code>）</td>
+</tr>
+<tr>
+<td><code>ufw logging on</code></td>
+<td>ログ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>既定のポリシー</strong>：<code>/etc/default/ufw</code> の <code>DEFAULT_INPUT_POLICY=&quot;DROP&quot;</code>（入力は拒否）、<code>DEFAULT_OUTPUT_POLICY=&quot;ACCEPT&quot;</code>（出力は許可）、<code>DEFAULT_FORWARD_POLICY=&quot;DROP&quot;</code>（実機）。<strong>インストール直後は <code>Status: inactive</code></strong>（<code>/etc/ufw/ufw.conf</code> の <code>ENABLED=no</code>。実機）。</p>
+<p>実機（ユーザー名前空間の中で <code>iptables</code>（nf_tables）が使える状態にして実行）。</p>
+<pre><code class="language-console"># ufw status verbose
+Status: inactive
+# ufw enable
+Firewall is active and enabled on system startup
+# ufw allow 22/tcp
+Rule added
+Rule added (v6)
+# ufw allow ssh
+Skipping adding existing rule
+Skipping adding existing rule (v6)
+# ufw allow from 192.0.2.0/24 to any port 3306 proto tcp
+Rule added
+# ufw deny 23/tcp
+Rule added
+Rule added (v6)
+# ufw allow 8000:8010/tcp
+Rule added
+Rule added (v6)
+# ufw limit 22/tcp
+Rule updated
+Rule updated (v6)
+# ufw status numbered
+Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] 22/tcp                     LIMIT IN    Anywhere                  
+[ 2] 3306/tcp                   ALLOW IN    192.0.2.0/24              
+[ 3] 23/tcp                     DENY IN     Anywhere                  
+[ 4] 8000:8010/tcp              ALLOW IN    Anywhere                  
+[ 5] 22/tcp (v6)                LIMIT IN    Anywhere (v6)             
+[ 6] 23/tcp (v6)                DENY IN     Anywhere (v6)             
+[ 7] 8000:8010/tcp (v6)         ALLOW IN    Anywhere (v6)             
+</code></pre>
+<ul>
+<li><strong><code>ufw allow ssh</code> は <code>22/tcp</code> と同じ</strong>（<code>/etc/services</code> のサービス名）。すでにあるので <code>Skipping adding existing rule</code>。</li>
+<li><strong><code>ufw limit 22/tcp</code> は既存の <code>allow 22/tcp</code> を <code>LIMIT</code> に置き換えた</strong>（<code>Rule updated</code>）。</li>
+<li><strong>IPv4 と IPv6 は別のルール</strong>として並ぶ（<code>(v6)</code>）。</li>
+</ul>
+<pre><code class="language-console"># ufw delete 3
+...
+Proceed with operation (y|n)? y
+Rule deleted
+# ufw status numbered
+[ 1] 22/tcp                     LIMIT IN    Anywhere
+[ 2] 3306/tcp                   ALLOW IN    192.0.2.0/24
+[ 3] 8000:8010/tcp              ALLOW IN    Anywhere
+[ 4] Anywhere                   DENY IN     198.51.100.7
+[ 5] 22/tcp (v6)                LIMIT IN    Anywhere (v6)
+[ 6] 23/tcp (v6)                DENY IN     Anywhere (v6)
+...
+</code></pre>
+<p><strong>番号で消すと、その1行（ここでは IPv4 の <code>23/tcp</code>）だけが消え、IPv6 版（<code>23/tcp (v6)</code>）は残る</strong>（実機）。<strong>ルールを内容で指定して消す</strong>（<code>ufw delete deny 23/tcp</code>）と、IPv4 と IPv6 の両方が消える（<code>Rules updated</code> と <code>Rules updated (v6)</code>。実機）。プロトコルを省いた <code>ufw delete deny 23</code> や動作が違う <code>ufw delete allow 23/tcp</code> は同じ規則と見なされず、<code>Could not delete non-existent rule</code> になる。</p>
+<p>ルールは <strong><code>/etc/ufw/user.rules</code></strong>（IPv6 は <code>user6.rules</code>）に保存される（実機：<code>### tuple ### limit tcp 22 0.0.0.0/0 any 0.0.0.0/0 in</code> の形）。</p>
+<p><strong>ufw の「永続化」は不要</strong>（<code>ufw enable</code> で書いたルールは、そのまま次回起動時にも有効）。<strong>firewalld の <code>--permanent</code> に当たる区別が無い</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>firewalld</th>
+<th>ufw</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>標準のディストリビューション</td>
+<td><strong>RHEL 系</strong></td>
+<td><strong>Ubuntu</strong>（Debian では追加）</td>
+</tr>
+<tr>
+<td>概念</td>
+<td><strong>ゾーン・サービス</strong></td>
+<td><strong>単純な allow/deny の一覧</strong></td>
+</tr>
+<tr>
+<td>状態の確認</td>
+<td><code>firewall-cmd --state</code> <code>--list-all</code></td>
+<td><code>ufw status</code></td>
+</tr>
+<tr>
+<td>許可</td>
+<td><code>--add-service</code> <code>--add-port</code></td>
+<td><code>allow</code></td>
+</tr>
+<tr>
+<td>永続化</td>
+<td><strong><code>--permanent</code> + <code>--reload</code></strong>（実行時と永続は別）</td>
+<td><strong>すぐに永続</strong>（<code>ufw enable</code> 後）</td>
+</tr>
+<tr>
+<td>設定ファイル</td>
+<td><code>/etc/firewalld/</code></td>
+<td><code>/etc/ufw/</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>ufw</code> を <code>enable</code> する前にルールを追加しても、<code>enable</code> するまで効かない</strong>。<strong>SSH で作業している場合は、先に <code>ufw allow 22/tcp</code> してから <code>ufw enable</code></strong>（自分を締め出さないため）。
+<strong>引っかけ</strong>：<strong><code>firewalld</code> と <code>ufw</code> を同時に使わない</strong>（どちらも netfilter を操作し、互いのルールを壊す）。</p>
+</blockquote>
+<hr />
+<h2>13. 判断の型（ネットワークサービスの保護）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>待ち受けているポートとプロセスを見たい</td>
+<td><code>ss -tulnp</code>（root で）</td>
+</tr>
+<tr>
+<td>あるポートを使っているプロセス</td>
+<td><code>ss -tlnp | grep :ポート</code>、<code>lsof -i :ポート</code>、<code>fuser -n tcp ポート</code></td>
+</tr>
+<tr>
+<td>あるファイルを開いているプロセス</td>
+<td><code>lsof ファイル</code>、<code>fuser -v ファイル</code></td>
+</tr>
+<tr>
+<td>外から見たときの開いているポート</td>
+<td><code>nmap -p- ホスト</code>（自分の管理下のホストだけ）</td>
+</tr>
+<tr>
+<td>一般ユーザーでスキャンしたい</td>
+<td><code>nmap -sT</code></td>
+</tr>
+<tr>
+<td><code>127.0.0.1:ポート</code> と表示</td>
+<td>自分からしか届かない</td>
+</tr>
+<tr>
+<td>使わないサービスを止める</td>
+<td><code>systemctl disable --now</code></td>
+</tr>
+<tr>
+<td>起動を完全に禁止</td>
+<td><code>systemctl mask</code></td>
+</tr>
+<tr>
+<td>firewalld の状態</td>
+<td><code>firewall-cmd --state</code>、<code>--get-default-zone</code>、<code>--list-all</code></td>
+</tr>
+<tr>
+<td>サービスを許可して再起動後も残す</td>
+<td><code>--permanent --add-service=</code> + <code>--reload</code>（または <code>--runtime-to-permanent</code>）</td>
+</tr>
+<tr>
+<td>ポートを許可</td>
+<td><code>--add-port=8080/tcp</code></td>
+</tr>
+<tr>
+<td>試したあと戻したい</td>
+<td><code>--permanent</code> なしで追加（<code>--reload</code> で消える）</td>
+</tr>
+<tr>
+<td>ufw の状態と許可</td>
+<td><code>ufw status</code>、<code>ufw allow 22/tcp</code></td>
+</tr>
+<tr>
+<td>ssh を過度の試行から守る</td>
+<td><code>ufw limit 22/tcp</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. 公開鍵暗号の基礎</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>共通鍵暗号</strong></th>
+<th><strong>公開鍵暗号</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>鍵</td>
+<td><strong>同じ鍵</strong>で暗号化・復号</td>
+<td><strong>公開鍵と秘密鍵のペア</strong></td>
+</tr>
+<tr>
+<td>速さ</td>
+<td>速い</td>
+<td>遅い</td>
+</tr>
+<tr>
+<td>課題</td>
+<td><strong>鍵を安全に渡す方法</strong>が要る</td>
+<td>鍵の渡し方の問題が小さい</td>
+</tr>
+<tr>
+<td>例</td>
+<td>AES</td>
+<td>RSA、ECDSA、Ed25519</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>公開鍵暗号の2つの使い方</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>使う鍵</th>
+<th>流れ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>暗号化（秘匿）</strong></td>
+<td>相手の <strong>公開鍵で暗号化</strong>し、相手が <strong>自分の秘密鍵で復号</strong></td>
+<td>公開鍵は誰に配っても良い</td>
+</tr>
+<tr>
+<td><strong>署名（本人確認・改ざん検知）</strong></td>
+<td><strong>自分の秘密鍵で署名</strong>し、相手が <strong>自分の公開鍵で検証</strong></td>
+<td><strong>署名は秘密鍵を持つ人にしか作れない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>秘密鍵は決して他人に渡さない</strong>。公開鍵は配ってよい。</p>
+<p><strong>SSH の公開鍵認証</strong>は「署名」の方：<strong>クライアントが秘密鍵で署名し、サーバーが <code>authorized_keys</code> の公開鍵で検証</strong>する（秘密鍵そのものはネットワークを流れない）。</p>
+<hr />
+<h2>15. OpenSSH の基本：サーバーの確認、鍵の種類</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>/etc/ssh/sshd_config</code></strong></td>
+<td><strong>サーバー</strong>（<code>sshd</code>）の設定</td>
+</tr>
+<tr>
+<td><strong><code>/etc/ssh/ssh_config</code></strong></td>
+<td><strong>クライアント</strong>（<code>ssh</code>）の全体設定</td>
+</tr>
+<tr>
+<td><strong><code>~/.ssh/config</code></strong></td>
+<td><strong>ユーザーごとのクライアント設定</strong>（<code>ssh_config</code> より優先）</td>
+</tr>
+<tr>
+<td><code>/etc/ssh/ssh_host_*_key</code></td>
+<td><strong>サーバーのホスト鍵（秘密鍵）</strong>。<code>.pub</code> が公開鍵</td>
+</tr>
+<tr>
+<td><strong><code>~/.ssh/known_hosts</code></strong></td>
+<td><strong>接続先サーバーのホスト鍵</strong>の記録（クライアント側）</td>
+</tr>
+<tr>
+<td><strong><code>~/.ssh/authorized_keys</code></strong></td>
+<td><strong>このユーザーとして入ってよい公開鍵</strong>（サーバー側）</td>
+</tr>
+<tr>
+<td><code>~/.ssh/id_ed25519</code>（<code>id_rsa</code> <code>id_ecdsa</code>）</td>
+<td><strong>ユーザーの秘密鍵</strong>（<code>.pub</code> が公開鍵）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>鍵の種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>アルゴリズム</th>
+<th><code>ssh-keygen -t</code></th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RSA</strong></td>
+<td><code>rsa</code></td>
+<td><strong>古くからある</strong>。<strong>鍵が長い</strong>（既定 3072 ビット。実機で公開鍵が571バイト）。広く互換性がある</td>
+</tr>
+<tr>
+<td><strong>ECDSA</strong></td>
+<td><code>ecdsa</code></td>
+<td><strong>楕円曲線</strong>。<strong>鍵が短い</strong>（256ビットで公開鍵が179バイト）。曲線に NIST のものを使う</td>
+</tr>
+<tr>
+<td><strong>Ed25519</strong></td>
+<td><code>ed25519</code></td>
+<td><strong>楕円曲線（Curve25519）</strong>。<strong>鍵が短く（公開鍵が91バイト）、速く、実装が安全で、<code>ssh-keygen</code> の既定</strong>（<code>ssh-keygen(1)</code>：<code>&quot;ed25519 (the default)&quot;</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ ssh-keygen -t ed25519 -N &quot;&quot; -C &quot;user@host&quot; -f ~/.ssh/id_ed25519
+Generating public/private ed25519 key pair.
+Your identification has been saved in /home/user/.ssh/id_ed25519
+Your public key has been saved in /home/user/.ssh/id_ed25519.pub
+The key fingerprint is:
+SHA256:...
+$ ls -l ~/.ssh
+-rw------- 1 user user 399 Dec 10 17:55 id_ed25519
+-rw-r--r-- 1 user user  91 Dec 10 17:55 id_ed25519.pub
+$ cat ~/.ssh/id_ed25519.pub
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAAXOxOmEhW09GP6aRDZQOVnZ4SlsIvhPwTGy3ciNCx user@host
+$ ssh-keygen -lf ~/.ssh/id_ed25519.pub              # フィンガープリントを表示
+256 SHA256:hmPUQPlZv7pvJEATSyyz7fgnQnw0z0i8BbA5BSH4RKA user@host (ED25519)
+$ ssh-keygen -t rsa -b 3072 -N &quot;&quot; -f /tmp/k_rsa -q
+$ ssh-keygen -lf /tmp/k_rsa.pub
+3072 SHA256:HeERx30vW9QiiNP0eJMgBBJTqaX2vIe7I8SvlRZnAS0 user@host (RSA)
+$ ssh-keygen -t ecdsa -b 256 -N &quot;&quot; -f /tmp/k_ecdsa -q
+$ ssh-keygen -lf /tmp/k_ecdsa.pub
+256 SHA256:Ajo+qWrpC/KWbumUM7K9bLWn+TjfXmMf5iBBgU++nVk user@host (ECDSA)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>ssh-keygen</code> のオプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>-t 種類</code></strong></td>
+<td><strong>鍵の種類</strong>（<code>rsa</code> <code>ecdsa</code> <code>ed25519</code>）</td>
+</tr>
+<tr>
+<td><strong><code>-b ビット数</code></strong></td>
+<td><strong>鍵の長さ</strong>（RSA で <code>-b 4096</code>）</td>
+</tr>
+<tr>
+<td><strong><code>-C コメント</code></strong></td>
+<td><strong>コメント</strong>（<code>user@host</code> など。鍵の識別用）</td>
+</tr>
+<tr>
+<td><strong><code>-f ファイル</code></strong></td>
+<td>出力先</td>
+</tr>
+<tr>
+<td><strong><code>-N パスフレーズ</code></strong></td>
+<td><strong>パスフレーズ</strong>（<code>-N &quot;&quot;</code> で無し）</td>
+</tr>
+<tr>
+<td><strong><code>-l -f 公開鍵</code></strong></td>
+<td><strong>フィンガープリントを表示</strong></td>
+</tr>
+<tr>
+<td><code>-R ホスト</code></td>
+<td><strong><code>known_hosts</code> からそのホストを削除</strong></td>
+</tr>
+<tr>
+<td><code>-A</code></td>
+<td><strong>ホスト鍵がなければ全種類作る</strong>（サーバー用）</td>
+</tr>
+<tr>
+<td><code>-p</code></td>
+<td>既存の鍵のパスフレーズを変更</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>秘密鍵のファイル権限は <code>0600</code></strong>（実機で <code>ssh-keygen</code> が自動で <code>-rw-------</code> にする）。<strong>緩いと ssh が鍵を使わない</strong>。
+<strong>引っかけ</strong>：<strong>フィンガープリントは公開鍵のハッシュ</strong>で、<strong>本人確認（サーバーのホスト鍵を初回に確かめる）に使う</strong>。鍵そのものではない。
+<strong>引っかけ</strong>：<strong>鍵に付けるパスフレーズは、秘密鍵ファイルを暗号化するもの</strong>。<strong>サーバーのログイン用パスワードとは別</strong>。</p>
+</blockquote>
+<hr />
+<h2>16. 公開鍵認証の準備と使い方</h2>
+<h3>流れ</h3>
+<ol>
+<li><strong>クライアントで鍵を作る</strong>（<code>ssh-keygen</code>）。</li>
+<li><strong>公開鍵をサーバーの <code>~/.ssh/authorized_keys</code> に追加する</strong>（<code>ssh-copy-id</code>）。</li>
+<li><strong>サーバー側のファイルの権限を整える</strong>。</li>
+<li><strong>鍵認証で接続する</strong>（<code>ssh</code>）。必要なら <strong><code>ssh-agent</code></strong> にパスフレーズ付きの鍵を預ける。</li>
+</ol>
+<pre><code class="language-console">$ ssh-copy-id -p 2222 user@127.0.0.1
+/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: &quot;/home/user/.ssh/id_ed25519.pub&quot;
+/usr/bin/ssh-copy-id: INFO: attempting to log in with the new key(s), to filter out any that are already installed
+/usr/bin/ssh-copy-id: INFO: 1 key(s) remain to be installed -- if you are prompted now it is to install the new keys
+Number of key(s) added: 1
+Now try logging into the machine, with: &quot;ssh -p 2222 'user@127.0.0.1'&quot;
+$ ssh -p 2222 -o PasswordAuthentication=no user@127.0.0.1 'echo key-login ok'
+key-login ok
+</code></pre>
+<p><strong><code>ssh-copy-id</code> は、公開鍵を相手の <code>~/.ssh/authorized_keys</code> に追記し、権限も整える</strong>（実機：サーバー側の <code>~/.ssh/authorized_keys</code> が <code>-rw-------</code>）。<strong>初回はパスワード認証が要る</strong>（鍵がまだ無いため）。</p>
+<p><strong>ファイルの権限</strong>（<code>sshd_config</code> の <code>StrictModes yes</code> が既定。実機の <code>sshd -T</code>）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>権限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>~/.ssh/</code></td>
+<td><strong><code>0700</code></strong>（自分だけ）</td>
+</tr>
+<tr>
+<td><code>~/.ssh/authorized_keys</code></td>
+<td><strong><code>0600</code></strong>（<code>0644</code> でも可）</td>
+</tr>
+<tr>
+<td>秘密鍵</td>
+<td><strong><code>0600</code></strong></td>
+</tr>
+<tr>
+<td><code>~</code>（ホーム）</td>
+<td><strong>自分以外が書き込めない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ chmod 777 ~/.ssh
+$ ssh -p 2222 -o PasswordAuthentication=no -o BatchMode=yes user@127.0.0.1 'echo ok'
+user@127.0.0.1: Permission denied (publickey,password).
+# tail -1 /tmp/sshd.log                         # サーバー側のログ
+Authentication refused: bad ownership or modes for directory /home/user/.ssh
+$ chmod 700 ~/.ssh
+$ ssh -p 2222 -o PasswordAuthentication=no -o BatchMode=yes user@127.0.0.1 'echo key-login ok again'
+key-login ok again
+</code></pre>
+<p><strong>サーバーの権限が緩いと、鍵認証が静かに失敗し、パスワード認証へ進む</strong>（<code>bad ownership or modes</code>）。<strong>原因はサーバー側のログ（Debian は <code>auth.log</code>／<code>journalctl -u ssh</code>、RPM は <code>/var/log/secure</code>）に出る</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>鍵認証が通らない原因の第一は権限</strong>。<code>~/.ssh</code> を <code>0700</code>、<code>authorized_keys</code> を <code>0600</code>、秘密鍵を <code>0600</code> にする。クライアント側で <code>ssh -v</code> を付けると、どの鍵を提示したか（<code>Offering public key: ...</code>）と、最終的な認証方式（<code>Authenticated to ... using &quot;publickey&quot;</code>）が見える。</p>
+</blockquote>
+<h3><code>known_hosts</code> と「ホスト鍵が変わった」警告</h3>
+<p><strong>初回接続で、サーバーの公開鍵（ホスト鍵）を <code>~/.ssh/known_hosts</code> に記録</strong>する。<strong>次回以降、同じ鍵かを確認</strong>する。</p>
+<pre><code class="language-console">$ ssh -p 2222 user@127.0.0.1 true
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+$ cut -c1-70 ~/.ssh/known_hosts
+|1|fU79xjfg/r4ZE3tV/p/w9PJy6LE=|r7+fus8HeSEyex8o9WryA8mWjh8= ssh-ed255
+</code></pre>
+<p><strong>Debian の <code>/etc/ssh/ssh_config</code> は <code>HashKnownHosts yes</code></strong>（ホスト名がハッシュ化されて <code>|1|...</code> で保存される。実機）。<strong>ホスト名を検索するには <code>ssh-keygen -F ホスト</code></strong>。</p>
+<p><strong>サーバーのホスト鍵が変わった（再インストールや中間者攻撃）と、接続を拒否する</strong>（実機：サーバー側で ed25519 のホスト鍵を作り直して接続）：</p>
+<pre><code class="language-console">$ ssh -p 2222 -o BatchMode=yes user@127.0.0.1 true
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!
+...
+$ ssh-keygen -R &quot;[127.0.0.1]:2222&quot;             # 古い記録を削除
+$ ssh -p 2222 -o StrictHostKeyChecking=accept-new user@127.0.0.1 'echo ok after -R'
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+ok after -R
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>この警告は「サーバーを入れ替えた」場合の正常な動作のこともあるが、中間者攻撃の可能性もある</strong>。<strong><code>ssh-keygen -R</code> で消す前に、フィンガープリントを別の経路で確かめる</strong>。
+<strong>引っかけ</strong>：<strong><code>known_hosts</code>（クライアントが覚えるサーバーの鍵）と <code>authorized_keys</code>（サーバーが許す、ユーザーの鍵）は逆向き</strong>。</p>
+</blockquote>
+<h3><code>ssh-agent</code> と <code>ssh-add</code></h3>
+<p><strong>パスフレーズ付きの秘密鍵を、メモリに預けておき、毎回パスフレーズを打たずに使う</strong>ための仕組み。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>eval $(ssh-agent -s)</code></strong></td>
+<td><strong>エージェントを起動</strong>し、環境変数（<code>SSH_AUTH_SOCK</code> <code>SSH_AGENT_PID</code>）を現在のシェルに設定</td>
+</tr>
+<tr>
+<td><strong><code>ssh-add 鍵ファイル</code></strong></td>
+<td><strong>鍵を預ける</strong>（パスフレーズを聞かれる）</td>
+</tr>
+<tr>
+<td><strong><code>ssh-add -l</code></strong></td>
+<td><strong>預けている鍵の一覧</strong>（フィンガープリント）</td>
+</tr>
+<tr>
+<td><code>ssh-add -L</code></td>
+<td><strong>公開鍵の全文</strong>で一覧</td>
+</tr>
+<tr>
+<td><strong><code>ssh-add -d 鍵ファイル</code></strong></td>
+<td><strong>その鍵を取り除く</strong></td>
+</tr>
+<tr>
+<td><strong><code>ssh-add -D</code></strong></td>
+<td><strong>全部取り除く</strong></td>
+</tr>
+<tr>
+<td><code>ssh-add -t 秒</code></td>
+<td><strong>時間で自動で忘れる</strong></td>
+</tr>
+<tr>
+<td><code>ssh-agent -k</code></td>
+<td><strong>エージェントを終了</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ ssh-keygen -q -t ed25519 -N &quot;s3cret&quot; -f ~/.ssh/id_pp -C pp-key      # パスフレーズ付き
+$ eval $(ssh-agent -s)
+$ ssh-add -l
+The agent has no identities.
+$ ssh-add ~/.ssh/id_pp
+Identity added: /home/user/.ssh/id_pp (pp-key)
+$ ssh-add -l
+256 SHA256:v+vbX6ApKAt7M53F3jQlJyYHE/lOP+NRpIuXgIm449c pp-key (ED25519)
+$ ssh-add -d ~/.ssh/id_pp
+Identity removed: /home/user/.ssh/id_pp ED25519 (pp-key)
+$ ssh-add -D
+All identities removed.
+$ ssh-agent -k
+</code></pre>
+<p>（実機では <code>ssh-add</code> のパスフレーズ入力を <code>SSH_ASKPASS</code> で自動化した。対話ではプロンプトが出る。）</p>
+<p><strong><code>ssh-agent</code> が動いているかは <code>SSH_AUTH_SOCK</code> が設定されているかで分かる</strong>。<strong>エージェント転送</strong>（<code>ssh -A</code>、<code>ForwardAgent yes</code>）は、<strong>接続先でも手元のエージェントの鍵を使える</strong>が、<strong>接続先の管理者や侵害された接続先が、その間エージェントを使える</strong>ので、<strong>信頼できる相手だけ</strong>（実機では未実行。<code>ssh_config(5)</code> による）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>ssh-agent</code> はそれを起動したシェルとその子にしか環境変数が伝わらない</strong>。<code>ssh-agent</code> だけ実行しても <code>eval</code> しないと、現在のシェルから使えない。
+<strong>引っかけ</strong>：<strong><code>ssh-add</code> は秘密鍵を預けるだけで、サーバーへの登録（<code>ssh-copy-id</code>）は別</strong>。</p>
+</blockquote>
+<h3>クライアント設定：<code>~/.ssh/config</code></h3>
+<pre><code class="language-text"># ~/.ssh/config
+Host lab
+    HostName 127.0.0.1
+    Port 2222
+    User user
+    IdentityFile ~/.ssh/id_ed25519
+</code></pre>
+<pre><code class="language-console">$ ssh lab 'hostname -s; echo via alias'
+9f624c2ae431
+via alias
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Host 名前</code></strong></td>
+<td><strong>この名前で呼んだときの設定</strong>（ワイルドカード可）</td>
+</tr>
+<tr>
+<td><code>HostName</code></td>
+<td><strong>実際の接続先</strong>（名前や IP）</td>
+</tr>
+<tr>
+<td><code>Port</code></td>
+<td>ポート</td>
+</tr>
+<tr>
+<td><code>User</code></td>
+<td>ユーザー名</td>
+</tr>
+<tr>
+<td><strong><code>IdentityFile</code></strong></td>
+<td><strong>使う秘密鍵</strong></td>
+</tr>
+<tr>
+<td><code>ForwardAgent</code></td>
+<td>エージェントの転送</td>
+</tr>
+<tr>
+<td><code>LocalForward</code> <code>RemoteForward</code> <code>DynamicForward</code></td>
+<td>ポート転送</td>
+</tr>
+<tr>
+<td><code>ProxyJump</code></td>
+<td><strong>踏み台</strong>経由</td>
+</tr>
+<tr>
+<td><code>StrictHostKeyChecking</code></td>
+<td>ホスト鍵の確認の厳しさ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>設定ファイルの優先順位</strong>（<code>ssh_config(5)</code>）：<strong>コマンドラインの引数 → <code>~/.ssh/config</code> → <code>/etc/ssh/ssh_config</code></strong>。<strong>各項目は「最初に見つかった値」が採用</strong>されるので、<strong>ホスト固有の設定は前に、<code>Host *</code> の一般設定は後ろに書く</strong>。</p>
+<p>Debian 13 の <code>/etc/ssh/ssh_config</code> は <code>Include /etc/ssh/ssh_config.d/*.conf</code>、<code>SendEnv LANG LC_* COLORTERM NO_COLOR</code>、<code>HashKnownHosts yes</code>、<code>GSSAPIAuthentication yes</code>（実機）。AlmaLinux 10 は <code>Include /etc/ssh/ssh_config.d/*.conf</code>、<code>Match final all</code> の中で <code>Include /etc/crypto-policies/back-ends/openssh.config</code>、<code>GSSAPIAuthentication yes</code>、<code>ForwardX11Trusted yes</code>。</p>
+<h3>サーバー（<code>sshd_config</code>）の既定</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>Debian 13（実機の <code>sshd -T</code>）</th>
+<th>AlmaLinux 10（実機の <code>sshd -T</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PermitRootLogin</code></td>
+<td><code>without-password</code>（<code>prohibit-password</code> の古い名前）</td>
+<td><strong><code>yes</code></strong></td>
+</tr>
+<tr>
+<td><code>PasswordAuthentication</code></td>
+<td><code>yes</code></td>
+<td><code>yes</code></td>
+</tr>
+<tr>
+<td><code>PubkeyAuthentication</code></td>
+<td><code>yes</code></td>
+<td><code>yes</code></td>
+</tr>
+<tr>
+<td><code>AuthorizedKeysFile</code></td>
+<td><code>.ssh/authorized_keys .ssh/authorized_keys2</code></td>
+<td><code>.ssh/authorized_keys</code></td>
+</tr>
+<tr>
+<td><code>StrictModes</code></td>
+<td><code>yes</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>（AlmaLinux 10 の最小のコンテナで確認した値。<code>/etc/ssh/sshd_config.d/</code> の断片で変わりうる。）</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>PermitRootLogin yes</code> はパスワードで root が入れる</strong>。<strong><code>prohibit-password</code>（<code>without-password</code>）は鍵だけ</strong>。<strong><code>no</code> は完全禁止</strong>。
+<strong>引っかけ</strong>：<strong><code>sshd_config</code> を変えたら <code>systemctl reload sshd</code>（Debian は <code>ssh</code>）</strong>。<strong>既存の接続は切れない</strong>。</p>
+</blockquote>
+<hr />
+<h2>17. SSH ポート転送</h2>
+<p><strong>SSH の暗号化された接続を使って、別のポートの通信を運ぶ</strong>。3種類。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>オプション</th>
+<th>向き</th>
+<th>使い方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ローカル転送</strong></td>
+<td><strong><code>-L 手元ポート:宛先ホスト:宛先ポート</code></strong></td>
+<td><strong>手元のポート → SSH → 宛先</strong></td>
+<td><strong>手元の <code>localhost:手元ポート</code> へ接続すると、SSH サーバー側から宛先に届く</strong>（内部のサービスへ入る）</td>
+</tr>
+<tr>
+<td><strong>リモート転送</strong></td>
+<td><strong><code>-R 相手ポート:宛先ホスト:宛先ポート</code></strong></td>
+<td><strong>相手のポート → SSH → 手元側の宛先</strong></td>
+<td><strong>SSH サーバー側のポートへの接続を、手元（または手元から届く先）へ運ぶ</strong></td>
+</tr>
+<tr>
+<td><strong>ダイナミック転送</strong></td>
+<td><strong><code>-D ポート</code></strong></td>
+<td><strong>手元のポートが SOCKS プロキシになる</strong></td>
+<td><strong>ブラウザなどの通信を SSH 経由にする</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>補助のオプション：<strong><code>-N</code></strong>（コマンドを実行しない）、<strong><code>-f</code></strong>（バックグラウンドへ）。</p>
+<p>実機（<code>127.0.0.1:8000</code> で簡単な Web サーバーを動かし、<code>lab</code>（<code>127.0.0.1:2222</code> の sshd）へ接続）。</p>
+<pre><code class="language-console">$ ssh -f -N -L 18080:127.0.0.1:8000 lab
+$ curl -s http://127.0.0.1:18080/index.txt
+from the remote side
+$ ss -tlnp | grep 18080
+LISTEN 0      128        127.0.0.1:18080      0.0.0.0:*    users:((&quot;ssh&quot;,pid=8456,fd=5))
+LISTEN 0      128            [::1]:18080         [::]:*    users:((&quot;ssh&quot;,pid=8456,fd=4))
+$ ssh -f -N -R 19090:127.0.0.1:8000 lab
+$ curl -s http://127.0.0.1:19090/index.txt
+from the remote side
+$ ssh -f -N -D 11080 lab
+$ curl -s --socks5-hostname 127.0.0.1:11080 http://127.0.0.1:8000/index.txt
+from the remote side
+</code></pre>
+<ul>
+<li><strong><code>-L</code></strong>：<strong>手元の <code>18080</code> で待ち受けるのは <code>ssh</code> プロセス</strong>（<code>ss</code> の <code>users:((&quot;ssh&quot;,...))</code>）。<strong>接続すると、ssh サーバー側から <code>127.0.0.1:8000</code> へ届く</strong>。<strong>宛先は「ssh サーバーから見た」アドレス</strong>であることが重要。</li>
+<li><strong><code>-R</code></strong>：<strong>サーバー側の <code>19090</code> で待ち受け</strong>、接続を<strong>クライアント側</strong>から <code>127.0.0.1:8000</code> へ届ける。</li>
+<li><strong><code>-D</code></strong>：<strong>手元の <code>11080</code> が SOCKS プロキシ</strong>。<strong>宛先のホスト名はプロキシ側で解決</strong>する（<code>curl --socks5-hostname</code>）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>-L</code> と <code>-R</code> の向き</strong>：<strong><code>-L</code> は「手元に待ち受けを作る」、<code>-R</code> は「相手側に待ち受けを作る」</strong>。<strong>L = Local（手元）、R = Remote（相手）</strong>。
+<strong>引っかけ</strong>：<strong><code>-L</code> の「宛先ホスト」は、SSH サーバーから見た名前</strong>。<code>-L 18080:localhost:8000</code> の <code>localhost</code> は <strong>サーバー自身</strong>を指す。
+<strong>引っかけ</strong>：<strong>転送は既定で <code>127.0.0.1</code> にだけ待ち受ける</strong>（<code>GatewayPorts no</code>）。<strong>ほかのホストからも使わせるには <code>-L 0.0.0.0:...</code>（または <code>GatewayPorts</code>）</strong>。<strong>そうすると外に開くので注意</strong>。
+<strong>引っかけ</strong>：<strong>ポート転送は ssh の認証を通ったユーザー全員が使える</strong>。<strong>サーバー側で禁止するのは <code>AllowTcpForwarding no</code></strong>（<code>sshd -T</code> で実機は <code>allowtcpforwarding yes</code> が既定）。</p>
+</blockquote>
+<hr />
+<h2>18. GnuPG</h2>
+<p><strong>OpenPGP を実装したツール</strong>（コマンドは <strong><code>gpg</code></strong>）。<strong>ファイルやメールの暗号化と署名</strong>に使う。<strong>公開鍵暗号</strong>（14節）の <strong>暗号化と署名</strong>の両方を扱う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>gpg --full-generate-key</code></strong>（<code>--gen-key</code>）</td>
+<td><strong>鍵の生成</strong>（対話。鍵の種類・期限・名前・メール・パスフレーズ）</td>
+</tr>
+<tr>
+<td><code>gpg --batch --generate-key パラメータファイル</code></td>
+<td><strong>非対話の生成</strong></td>
+</tr>
+<tr>
+<td><strong><code>gpg --list-keys</code></strong>（<code>-k</code>）</td>
+<td><strong>公開鍵の一覧</strong></td>
+</tr>
+<tr>
+<td><strong><code>gpg --list-secret-keys</code></strong>（<code>-K</code>）</td>
+<td><strong>秘密鍵の一覧</strong></td>
+</tr>
+<tr>
+<td><code>gpg --fingerprint</code></td>
+<td><strong>フィンガープリント</strong></td>
+</tr>
+<tr>
+<td><strong><code>gpg --export -a ユーザー</code></strong></td>
+<td><strong>公開鍵を出力</strong>（<code>-a</code> は ASCII の囲み）</td>
+</tr>
+<tr>
+<td><strong><code>gpg --import ファイル</code></strong></td>
+<td><strong>鍵を取り込む</strong></td>
+</tr>
+<tr>
+<td><strong><code>gpg -e -r 相手</code></strong>（<code>--encrypt --recipient</code>）</td>
+<td><strong>相手の公開鍵で暗号化</strong></td>
+</tr>
+<tr>
+<td><strong><code>gpg -d ファイル</code></strong>（<code>--decrypt</code>）</td>
+<td><strong>復号</strong></td>
+</tr>
+<tr>
+<td><strong><code>gpg -c ファイル</code></strong>（<code>--symmetric</code>）</td>
+<td><strong>共通鍵（パスフレーズ）で暗号化</strong></td>
+</tr>
+<tr>
+<td><strong><code>gpg -s</code></strong> / <strong><code>--clearsign</code></strong> / <strong><code>--detach-sign</code></strong></td>
+<td><strong>署名</strong>（埋め込み／平文のまま署名を付ける／署名を別ファイルに）</td>
+</tr>
+<tr>
+<td><strong><code>gpg --verify</code></strong></td>
+<td><strong>署名の検証</strong></td>
+</tr>
+<tr>
+<td><code>gpg --edit-key ユーザー</code></td>
+<td><strong>鍵の編集</strong>（<code>trust</code> で信頼度、<code>expire</code> で期限）</td>
+</tr>
+<tr>
+<td><code>gpg --delete-secret-and-public-key</code></td>
+<td>鍵の削除</td>
+</tr>
+<tr>
+<td><code>gpg --gen-revoke</code> / <code>--generate-revocation</code></td>
+<td><strong>失効証明書の作成</strong></td>
+</tr>
+<tr>
+<td><code>gpg -a</code></td>
+<td><strong>ASCII アーマー</strong>（テキスト形式の出力。<code>-----BEGIN PGP MESSAGE-----</code>）</td>
+</tr>
+<tr>
+<td><code>gpg --homedir ディレクトリ</code></td>
+<td><strong>別の鍵束</strong>（<code>GNUPGHOME</code> 環境変数でも指定）</td>
+</tr>
+</tbody>
+</table></div>
+<h3><code>~/.gnupg/</code> と <code>gpg-agent</code></h3>
+<p><strong>初めて <code>gpg</code> を実行すると <code>~/.gnupg/</code> が作られる</strong>（実機）。</p>
+<pre><code class="language-console">$ gpg --list-keys
+gpg: directory '/home/user/.gnupg' created
+gpg: keybox '/home/user/.gnupg/pubring.kbx' created
+gpg: /home/user/.gnupg/trustdb.gpg: trustdb created
+$ ls -ld ~/.gnupg
+drwx------ 2 user user 4096 Dec 10 18:06 /home/user/.gnupg
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>~/.gnupg/</code> の中</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>pubring.kbx</code></strong></td>
+<td><strong>公開鍵束</strong>（keybox 形式）</td>
+</tr>
+<tr>
+<td><strong><code>private-keys-v1.d/</code></strong></td>
+<td><strong>秘密鍵</strong>（<strong><code>gpg-agent</code> が管理</strong>。1鍵につき1ファイル）</td>
+</tr>
+<tr>
+<td><code>trustdb.gpg</code></td>
+<td><strong>信頼度のデータベース</strong></td>
+</tr>
+<tr>
+<td><strong><code>openpgp-revocs.d/</code></strong></td>
+<td><strong>鍵生成時に自動で作られる失効証明書</strong></td>
+</tr>
+<tr>
+<td><code>gpg.conf</code> <code>gpg-agent.conf</code></td>
+<td>設定ファイル</td>
+</tr>
+<tr>
+<td><code>random_seed</code></td>
+<td>乱数の種</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>~/.gnupg</code> の権限は <code>0700</code></strong>。実機で <code>0755</code> に変えると <strong><code>gpg: WARNING: unsafe permissions on homedir</code></strong> と警告された。</p>
+<p><strong><code>gpg-agent</code> は秘密鍵とパスフレーズを預かる常駐プロセス</strong>で、<code>gpg</code> が <strong>必要なときに自動で起動</strong>する（実機：<code>pgrep</code> で <code>gpg-agent --supervised</code> が見え、ソケットは <code>/run/user/1000/gnupg/S.gpg-agent</code>）。<strong><code>gpgconf --kill gpg-agent</code></strong> で終了、<strong><code>gpg-connect-agent 'getinfo version' /bye</code></strong> で動作確認（実機：<code>D 2.4.7</code> / <code>OK</code>）。<strong><code>ssh-agent</code> と似た役割</strong>（秘密鍵を預かり、毎回パスフレーズを聞かない）。</p>
+<h3>鍵の生成と一覧（実機）</h3>
+<pre><code class="language-console">$ gpg --batch --generate-key /home/user/keyparams
+gpg: revocation certificate stored as '/home/user/.gnupg/openpgp-revocs.d/4BE481264A1B29C6E5CDE2C0065F26FE8D053338.rev'
+$ gpg --list-keys
+/home/user/.gnupg/pubring.kbx
+-----------------------------
+pub   ed25519 2026-12-10 [SC] [expires: 2027-12-10]
+      18F229F75739E0C76452A140F16DC9402B87C698
+uid           [ultimate] Test User &lt;user@example.com&gt;
+sub   cv25519 2026-12-10 [E] [expires: 2027-12-10]
+$ gpg -K
+sec   ed25519 2026-12-10 [SC] [expires: 2027-12-10]
+      18F229F75739E0C76452A140F16DC9402B87C698
+uid           [ultimate] Test User &lt;user@example.com&gt;
+ssb   cv25519 2026-12-10 [E] [expires: 2027-12-10]
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表示</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>pub</code></strong> / <code>sec</code></td>
+<td><strong>公開鍵（主鍵）</strong> / <strong>秘密鍵（主鍵）</strong></td>
+</tr>
+<tr>
+<td><strong><code>sub</code></strong> / <code>ssb</code></td>
+<td><strong>公開サブ鍵</strong> / <strong>秘密サブ鍵</strong></td>
+</tr>
+<tr>
+<td><strong><code>[SC]</code></strong></td>
+<td><strong>S</strong> = 署名（Sign）、<strong>C</strong> = 他の鍵の証明（Certify）</td>
+</tr>
+<tr>
+<td><strong><code>[E]</code></strong></td>
+<td><strong>暗号化（Encrypt）</strong>（サブ鍵が担当）</td>
+</tr>
+<tr>
+<td><code>[A]</code></td>
+<td>認証（Authenticate）</td>
+</tr>
+<tr>
+<td><strong><code>ed25519</code></strong> <code>cv25519</code></td>
+<td><strong>鍵の種類</strong>（Ed25519 が署名、Curve25519 が暗号化）</td>
+</tr>
+<tr>
+<td><code>[ultimate]</code></td>
+<td><strong>信頼度</strong>（自分の鍵）</td>
+</tr>
+<tr>
+<td><code>[expires: ...]</code></td>
+<td><strong>有効期限</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>GnuPG の鍵は「署名・証明用の主鍵」と「暗号化用のサブ鍵」の組</strong>になる（実機のとおり <code>[SC]</code> と <code>[E]</code>）。</p>
+<h3>暗号化・署名・検証（実機）</h3>
+<pre><code class="language-console">$ gpg -e -r user@example.com -o memo.txt.gpg memo.txt        # 公開鍵で暗号化
+$ gpg -d memo.txt.gpg                                         # 秘密鍵で復号
+gpg: encrypted with cv25519 key, ID A580F20029D4637D, created 2026-12-10
+      &quot;Test User &lt;user@example.com&gt;&quot;
+secret memo
+$ gpg --armor -e -r user@example.com -o memo.asc memo.txt
+$ head -2 memo.asc
+-----BEGIN PGP MESSAGE-----
+
+$ gpg --clearsign -o memo.clear memo.txt                      # 署名を平文に埋め込む
+$ gpg --verify memo.clear
+gpg: Good signature from &quot;Test User &lt;user@example.com&gt;&quot; [ultimate]
+$ gpg --detach-sign -o memo.sig memo.txt                      # 署名を別ファイルへ
+$ gpg --verify memo.sig memo.txt
+gpg: Good signature from &quot;Test User &lt;user@example.com&gt;&quot; [ultimate]
+$ echo tampered &gt;&gt; memo.txt; gpg --verify memo.sig memo.txt   # 改ざんすると
+gpg: BAD signature from &quot;Test User &lt;user@example.com&gt;&quot; [ultimate]
+$ gpg -c -o memo.sym memo.txt                                 # パスフレーズで暗号化（共通鍵）
+$ gpg -d memo.sym
+gpg: encrypted with 1 passphrase
+secret memo
+</code></pre>
+<p><strong>暗号化に使うのは相手の「公開鍵」、復号に使うのは相手の「秘密鍵」</strong>。<strong>署名には自分の秘密鍵、検証には相手が持つ自分の公開鍵</strong>（14節）。</p>
+<h3>公開鍵の受け渡しと信頼</h3>
+<p><strong>相手に暗号化してもらうには、自分の公開鍵を渡す</strong>（<code>gpg --armor --export ユーザー &gt; pub.asc</code>、相手が <code>gpg --import pub.asc</code>）。</p>
+<pre><code class="language-console">$ gpg --armor --export user@example.com &gt; pub.asc
+$ export GNUPGHOME=$HOME/gh2                                  # 別の鍵束（別人のつもり）
+$ gpg --import pub.asc
+gpg: key 065F26FE8D053338: public key &quot;Test User &lt;user@example.com&gt;&quot; imported
+$ gpg -e -r user@example.com -o hi.gpg hi.txt
+gpg: A580F20029D4637D: There is no assurance this key belongs to the named user
+gpg: hi.txt: encryption failed: Unusable public key
+$ echo &quot;&lt;フィンガープリント&gt;:6:&quot; | gpg --import-ownertrust
+gpg: inserting ownertrust of 6
+$ gpg -e -r user@example.com -o hi.gpg hi.txt                 # 信頼を与えたので成功
+</code></pre>
+<p><strong>取り込んだだけの鍵は信頼されておらず、<code>gpg -e</code> が拒否する</strong>（<code>Unusable public key</code>。対話では「本当に使うか」を尋ねる）。<strong>フィンガープリントを相手と電話などで確認してから、<code>gpg --edit-key</code> の <code>trust</code> や <code>--import-ownertrust</code>（実機で使用。<code>6</code> は ultimate）で信頼を与える</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>暗号化は相手の公開鍵、復号は自分の秘密鍵。署名は自分の秘密鍵、検証は相手の公開鍵</strong>。<strong>4つの組み合わせを取り違えない</strong>。
+<strong>引っかけ</strong>：<strong><code>gpg -c</code>（共通鍵）は公開鍵を使わない</strong>。パスフレーズで暗号化・復号する。
+<strong>引っかけ</strong>：<strong>失効証明書は鍵と同時に作って安全な場所へ置く</strong>。<strong>秘密鍵を失ったとき、失効させるために要る</strong>（<code>openpgp-revocs.d/</code>）。
+<strong>引っかけ</strong>：<strong><code>gpg --list-keys</code> は公開鍵、<code>gpg -K</code>（<code>--list-secret-keys</code>）は秘密鍵</strong>。</p>
+</blockquote>
+<hr />
+<h2>19. 判断の型（暗号化と公開鍵認証）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>鍵ペアを作る</td>
+<td><code>ssh-keygen -t ed25519</code></td>
+</tr>
+<tr>
+<td>公開鍵をサーバーに置く</td>
+<td><code>ssh-copy-id</code>（<code>~/.ssh/authorized_keys</code> へ追記）</td>
+</tr>
+<tr>
+<td>鍵認証が効かない</td>
+<td><strong>権限</strong>：<code>~/.ssh</code> 0700、<code>authorized_keys</code> 0600、秘密鍵 0600。サーバーのログを見る</td>
+</tr>
+<tr>
+<td>パスフレーズを毎回打ちたくない</td>
+<td><code>ssh-agent</code> + <code>ssh-add</code></td>
+</tr>
+<tr>
+<td>預けた鍵を見る・消す</td>
+<td><code>ssh-add -l</code>、<code>-d</code>、<code>-D</code></td>
+</tr>
+<tr>
+<td>サーバーの鍵が変わった警告</td>
+<td><code>ssh-keygen -R ホスト</code>（確認してから）</td>
+</tr>
+<tr>
+<td>接続先の別名と設定</td>
+<td><code>~/.ssh/config</code>（<code>Host</code> <code>HostName</code> <code>User</code> <code>IdentityFile</code>）</td>
+</tr>
+<tr>
+<td>手元から内部のサービスへ</td>
+<td><code>-L 手元:宛先:ポート</code></td>
+</tr>
+<tr>
+<td>相手側から手元のサービスへ</td>
+<td><code>-R</code></td>
+</tr>
+<tr>
+<td>ブラウザを SSH 経由にする</td>
+<td><code>-D</code>（SOCKS）</td>
+</tr>
+<tr>
+<td>ファイルを暗号化して相手に送る</td>
+<td><code>gpg -e -r 相手</code>（相手の公開鍵）</td>
+</tr>
+<tr>
+<td>自分の署名を付ける</td>
+<td><code>gpg --clearsign</code> / <code>--detach-sign</code></td>
+</tr>
+<tr>
+<td>署名を確認する</td>
+<td><code>gpg --verify</code></td>
+</tr>
+<tr>
+<td>パスフレーズだけで暗号化</td>
+<td><code>gpg -c</code></td>
+</tr>
+<tr>
+<td>鍵の一覧（公開／秘密）</td>
+<td><code>gpg -k</code> / <code>gpg -K</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（102-500）のみで問われる点、旧版にしかない点（カードにしない）</h2>
+<ul>
+<li><strong>LPIC-1 110.1（ローカルセキュリティ）</strong>：<strong><code>find</code> で SUID/SGID の検索、<code>fuser</code> <code>lsof</code> <code>nmap</code> <code>netstat</code>、<code>/etc/nologin</code> <code>/etc/inetd.conf</code> <code>xinetd</code>、TCP wrappers（<code>/etc/hosts.allow</code> <code>/etc/hosts.deny</code>）</strong> など。LinuC 11.0 の項目に <code>netstat</code> TCP wrappers <code>xinetd</code> は無い。</li>
+<li><strong>LPIC-1 110.2（SSH）</strong>：<strong><code>/etc/ssh/sshd_config</code> のサーバー設定</strong>、SSH ポート転送、鍵の保管。LinuC 11.0 ではクライアント側（<code>ssh_config</code> <code>~/.ssh/config</code>）と鍵の扱いが中心。</li>
+<li><strong>LPIC-1 110.3（GnuPG）</strong>：<strong><code>gpg</code> の基本</strong>（<code>--gen-key</code> <code>--import</code> <code>--export</code> <code>--encrypt</code> <code>--decrypt</code> <code>--sign</code> <code>--verify</code>）。LinuC 11.0 は <code>gpg-agent</code> と <code>~/.gnupg/</code> が加わる。</li>
+<li><strong>旧 LinuC のファイアウォール</strong>：<strong><code>iptables</code> <code>ip6tables</code>、<code>nftables</code> の <code>nft</code></strong>。LinuC 11.0 の項目は <strong>firewalld と ufw</strong> のみ（<code>iptables</code> の詳細は範囲に無い）。</li>
+<li>出典：https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>。項目名と用語だけを参照）。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/etc/passwd</code> の第2欄が <code>x</code>、<code>/etc/shadow</code> の9項目と <code>0640 root:shadow</code></td>
+<td>実出力（Debian 13、<code>grep</code> と <code>ls -l</code>）。<code>shadow(5)</code>（9項目と0の意味）</td>
+</tr>
+<tr>
+<td>ハッシュの方式の既定が yescrypt（<code>$y$</code>）、<code>ENCRYPT_METHOD YESCRYPT</code></td>
+<td>実出力（Debian 13 と AlmaLinux 10 の <code>/etc/login.defs</code>、<code>shadow</code> のハッシュ先頭）</td>
+</tr>
+<tr>
+<td><code>chage -l</code> の7行と、<code>-M -m -W -I -E -d</code> の効果、期限の計算</td>
+<td>実出力（shadow-utils。<code>shadow</code> の値との対応も実出力）。オプションの説明は <code>chage(1)</code></td>
+</tr>
+<tr>
+<td><code>passwd -S</code> の7項目、<code>-l</code> で先頭に <code>!</code>、<code>-u</code> で戻る</td>
+<td>実出力。項目の意味は <code>passwd(1)</code></td>
+</tr>
+<tr>
+<td><code>chage -d 0</code> が <code>password must be changed</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>usermod -e</code> 過去日付で <code>Your account has expired</code></td>
+<td>実出力（<code>su -l</code>）</td>
+</tr>
+<tr>
+<td><code>usermod -L</code> / <code>passwd -l</code> でも鍵認証で入れる。<code>chage -E 0</code> なら鍵でも拒否される</td>
+<td>実出力（Debian 13、再確認 2026-12-11。自分のコンテナ内の <code>sshd -p 2299</code>〔127.0.0.1〕に鍵で接続。<code>UsePAM yes</code>）</td>
+</tr>
+<tr>
+<td><code>login.defs</code> を変えても既存ユーザーに効かない（<code>PASS_MAX_DAYS</code>）</td>
+<td>実出力（<code>sec2</code> は 45、<code>sec1</code> は 60）</td>
+</tr>
+<tr>
+<td>nologin シェルのメッセージ、<code>/etc/nologin</code> で <code>sshd</code> の接続が拒否される</td>
+<td>実出力。<code>su -l</code> が <code>/etc/nologin</code> で止まらないことも実出力（Debian 13）</td>
+</tr>
+<tr>
+<td><code>/etc/nologin</code> が root を拒否しない</td>
+<td><code>nologin(5)</code>。実出力（Debian 13、再確認 2026-12-11：<code>/etc/nologin</code> ありで一般ユーザーは ssh で拒否、root は成功）</td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：Debian 13 の <code>sshd -T</code> の既定は <code>permitrootlogin without-password</code>、<code>passwordauthentication yes</code>、<code>maxauthtries 6</code>、<code>logingracetime 120</code>、<code>allowtcpforwarding yes</code>、<code>gatewayports no</code>、<code>strictmodes yes</code>、<code>x11forwarding yes</code>、<code>clientaliveinterval 0</code>。ホームが <code>777</code> だと鍵認証が拒否され（<code>bad ownership or modes for directory /home/sx</code>）、ログには <code>Authentication refused</code></td>
+<td>実出力（Debian 13、OpenSSH 10.0p2。<code>sshd -T</code>、<code>/tmp/sshd.log</code>）</td>
+</tr>
+<tr>
+<td>AlmaLinux 10 の <code>pam_nologin</code> が <code>sshd</code> と <code>login</code> にある</td>
+<td>実出力（<code>grep -rn pam_nologin /etc/pam.d</code>）</td>
+</tr>
+<tr>
+<td><code>TMOUT</code> の自動ログアウトと <code>readonly</code></td>
+<td>実出力（pty 上の bash）。<code>read</code> の終了状態 142 も実出力</td>
+</tr>
+<tr>
+<td><code>who</code> <code>w</code> <code>last</code> の出力と各項目の意味</td>
+<td>実出力（<code>who(1)</code> の説明）。<code>w</code> の列の意味は <code>w(1)</code> による</td>
+</tr>
+<tr>
+<td>Debian 13 の <code>last</code> が <code>wtmpdb</code>、<code>lastlog</code> が <code>lastlog2</code>、<code>lastb</code> が無い</td>
+<td>実出力（<code>dpkg -S</code>、<code>command -v</code>）。AlmaLinux 10 の <code>last</code> <code>lastb</code> <code>lastlog</code> の所属パッケージも実出力（<code>rpm -qf</code>）</td>
+</tr>
+<tr>
+<td><code>utmp</code> <code>wtmp</code> <code>btmp</code> <code>lastlog</code> の記録先</td>
+<td>一般的な説明。Debian 13 では <code>/var/run/utmp</code> が見つからなかった（実出力）ため、<strong>パスの細部は確認していない</strong></td>
+</tr>
+<tr>
+<td><code>ulimit</code> のソフト／ハードの挙動、<code>-n</code> が両方を変える、<code>-f</code> の単位</td>
+<td>実出力（bash 5.2）</td>
+</tr>
+<tr>
+<td><code>limits.d</code> の設定が <code>su -l</code> と ssh のログインで効く</td>
+<td>実出力（<code>pam_limits</code>）。systemd のサービスに効かないことは <code>limits.conf(5)</code> による。<strong>サービスでの実機確認はしていない</strong>（<code>LimitNOFILE</code> の値だけ実出力）</td>
+</tr>
+<tr>
+<td><code>su</code> の4通りの環境の違い</td>
+<td>実出力（root から <code>su sec1</code>、<code>su -l</code>、<code>su -m</code>）</td>
+</tr>
+<tr>
+<td><code>sudo -u</code> <code>-i</code> <code>-s</code> の作業ディレクトリの違い</td>
+<td>実出力（sudo 1.9.16）</td>
+</tr>
+<tr>
+<td><code>/etc/sudoers</code> の既定、<code>%sudo</code>（Debian）、<code>%wheel</code>（AlmaLinux）、<code>@includedir</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>visudo -c</code> の構文エラーと <code>bad permissions, should be mode 0440</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>NOPASSWD:</code> の位置の誤りで <code>syntax error</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td>sudo の記録が <code>journalctl -t sudo</code> と <code>/var/log/auth.log</code> に残る</td>
+<td>実出力（Debian 13）。RPM 系の <code>/var/log/secure</code> は<strong>未確認</strong></td>
+</tr>
+<tr>
+<td><code>ss -tulnp</code> の出力と <code>Local Address</code> の読み方、一般ユーザーでは <code>Process</code> が空</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>nmap -sT</code> の結果、<code>-sV</code>、<code>-F</code>、<code>-p-</code>、raw ソケットが無いとき一般ユーザーでは失敗</td>
+<td>実出力（nmap 7.95）</td>
+</tr>
+<tr>
+<td><code>lsof -i</code> <code>fuser -v</code> <code>fuser -k</code> の出力</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>systemctl disable --now</code> <code>mask</code> <code>unmask</code> の動作</td>
+<td>実出力（atd）</td>
+</tr>
+<tr>
+<td><code>ssh.service</code> が <code>enabled</code> で <code>ssh.socket</code> が <code>disabled</code>（Debian 13）</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td>firewalld のゾーン一覧、既定ゾーン <code>public</code>、サービス <code>ssh</code> <code>dhcpv6-client</code>（AlmaLinux は <code>cockpit</code> も）</td>
+<td>実出力（Debian 13 の firewalld 2.3.1 と AlmaLinux 10 の <code>firewall-offline-cmd</code>）</td>
+</tr>
+<tr>
+<td><code>firewall-cmd --state</code> が <code>not running</code>、終了状態 252</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>firewall-offline-cmd</code> による永続設定の追加・削除と <code>/etc/firewalld/zones/public.xml</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>firewall-cmd</code> の実行時の動作（<code>--add-service</code> <code>--permanent</code> <code>--reload</code> <code>--runtime-to-permanent</code>）</td>
+<td><code>firewall-cmd(1)</code>。<strong>デーモンがコンテナで応答せず実機の確認ができなかった</strong></td>
+</tr>
+<tr>
+<td><code>ufw</code> の <code>enable</code> <code>allow</code> <code>deny</code> <code>limit</code> <code>delete</code> と <code>status numbered</code>、<code>user.rules</code> の内容、<code>ufw allow ssh</code> が <code>22/tcp</code> と同じ</td>
+<td>実出力（ufw 0.36.2。ユーザー名前空間の中の iptables-nft で実行）</td>
+</tr>
+<tr>
+<td><code>ufw delete 番号</code> で v6 側が残る</td>
+<td>実出力。<code>ufw delete deny 23/tcp</code> で両方消えることは <code>ufw(8)</code> による（未実行）</td>
+</tr>
+<tr>
+<td>AlmaLinux 10 に <code>ufw</code> が無い</td>
+<td>実出力（<code>dnf list --available ufw</code>）</td>
+</tr>
+<tr>
+<td><code>ssh-keygen</code> の既定が ed25519、鍵ごとの公開鍵のバイト数、フィンガープリント</td>
+<td><code>ssh-keygen(1)</code>。バイト数とフィンガープリントは実出力</td>
+</tr>
+<tr>
+<td><code>ssh-copy-id</code>、権限、<code>bad ownership or modes</code>、<code>known_hosts</code> のハッシュ化、ホスト鍵の変更警告と <code>-R</code></td>
+<td>実出力（OpenSSH 10.0p2）</td>
+</tr>
+<tr>
+<td><code>ssh-agent</code> <code>ssh-add</code> の <code>-l</code> <code>-L</code> <code>-d</code> <code>-D</code></td>
+<td>実出力（<code>SSH_ASKPASS</code> で自動入力）</td>
+</tr>
+<tr>
+<td><code>ssh -A</code> / <code>ForwardAgent</code> の説明</td>
+<td><code>ssh_config(5)</code>。<strong>未実行</strong></td>
+</tr>
+<tr>
+<td><code>ssh_config</code> が「最初に得た値を使う」</td>
+<td><code>ssh_config(5)</code></td>
+</tr>
+<tr>
+<td><code>sshd -T</code> の既定値（Debian 13 と AlmaLinux 10）</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td>ポート転送の <code>-L</code> <code>-R</code> <code>-D</code> の動作</td>
+<td>実出力（<code>127.0.0.1</code> 同士のループバック。<code>ss</code> の待ち受けも実出力）</td>
+</tr>
+<tr>
+<td><code>GatewayPorts</code> が既定で <code>127.0.0.1</code> だけに待ち受けること、<code>AllowTcpForwarding no</code> による禁止</td>
+<td><code>sshd_config(5)</code>・<code>ssh(1)</code> による。<code>allowtcpforwarding yes</code> が既定であることは実出力。禁止した状態は<strong>未実行</strong></td>
+</tr>
+<tr>
+<td>GnuPG の <code>~/.gnupg/</code> の構成、<code>gpg --batch --generate-key</code>、<code>--list-keys</code> <code>-K</code> の表示、暗号化・復号・署名・検証・改ざん検出・共通鍵・取り込みと信頼</td>
+<td>実出力（GnuPG 2.4.7）</td>
+</tr>
+<tr>
+<td>取り込んだだけの鍵では <code>gpg -e</code> が <code>Unusable public key</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>~/.gnupg</code> の権限が緩いと <code>unsafe permissions</code> の警告</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>gpg-agent</code> の動作、ソケット、<code>gpgconf --kill</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>gpg-agent</code> が <code>ssh-agent</code> に似た役割</td>
+<td>一般的な説明。ssh 用のソケット（<code>enable-ssh-support</code>）は<strong>未確認</strong></td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：<code>visudo -c</code> は <code>/etc/sudoers.d/</code> のファイルが <code>0440</code> でなければ <code>bad permissions, should be mode 0440</code>（<code>0400</code> <code>0640</code> <code>0644</code> はいずれも警告）。<code>nmap -sT -Pn -F 127.0.0.1</code> は名前空間内のループバックで開いているポートだけを列挙（<code>22/tcp open ssh</code>、自前の <code>8000</code>）、<code>-sS</code> は非 root では <code>Couldn't open a raw socket</code>。<code>fuser -k -n tcp 8765</code> で使用中のプロセスを kill できる。<code>ufw allow 22/tcp</code>・<code>deny 23/tcp</code>・<code>allow from 192.0.2.0/24 to any port 3306 proto tcp</code> の後、<code>ufw status numbered</code> は IPv4 と IPv6 を別行に並べ（<code>[ 4] 22/tcp (v6)</code>）、<code>ufw delete 3</code> で番号指定、<code>ufw delete deny 23/tcp</code> で規則指定の削除ができ、v6 の規則も一緒に消える。<code>ufw</code> は権限が無いと <code>you must be root</code></td>
+<td>実出力（Debian 13、<code>unshare -Urn</code> と自前のコンテナ）</td>
+</tr>
+<tr>
+<td><strong>カード検証 2026-12-11</strong>：<code>ufw deny 23/tcp</code> のあと、<code>ufw delete deny 23</code>・<code>ufw delete allow 23/tcp</code> は <code>Could not delete non-existent rule</code>（v6 も）、<code>ufw delete deny 23/tcp</code> は <code>Rules updated</code> と <code>Rules updated (v6)</code> で <code>ufw show added</code> が空になる（権限の警告は出るが規則の編集は通った）。<code>ssh-keygen</code> を <code>-t</code> なしで実行すると <code>ed25519</code>（Debian 13 の OpenSSH 10.0、AlmaLinux 10 の OpenSSH 9.9）。<code>usermod -L</code> <code>passwd -l</code> <code>passwd -d</code> のあとも鍵で入れ、<code>chage -E 0</code> のあとは <code>Connection closed</code>。<code>/etc/nologin</code> があると一般ユーザーの鍵ログインは <code>Connection closed</code>、root は成功</td>
+<td>実出力（Debian 13 の使い捨てコンテナ内の sshd、AlmaLinux 10.3。<code>PasswordAuthentication=no</code> の鍵認証）</td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11（AlmaLinux 10.3）</strong>：<code>sshd -T</code> の既定は <code>permitrootlogin yes</code>（<code>/etc/ssh/sshd_config.d/25-permitrootlogin.conf</code> が <code>PermitRootLogin yes</code> を置く。<code>sshd_config</code> 本体はコメントの <code>#PermitRootLogin prohibit-password</code>）、<code>passwordauthentication yes</code>、<code>maxauthtries 6</code>、<code>x11forwarding yes</code>、<code>usepam yes</code>。コンテナ内で <code>firewall-cmd --state</code> は D-Bus に繋がらず <code>DBUS_ERROR</code>（rc 36）。<code>firewall-offline-cmd</code> の既定ゾーンは <code>public</code>（サービスは <code>cockpit dhcpv6-client ssh</code>）</td>
+<td>実出力（AlmaLinux 10.3 のコンテナ）</td>
+</tr>
+<tr>
+<td>LPIC-1 102-500 の 110.1〜110.3 の用語</td>
+<td>https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="11-services.html">1.11 重要なシステムサービス（システム時刻・タイムゾーン・chrony・rsyslog・journald・logrotate）</a></div><div><a href="13-virt-cloud.html">1.13 仮想化とクラウド環境の基礎</a> →</div></div>
+</div></body></html>

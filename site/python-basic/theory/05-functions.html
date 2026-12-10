@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>関数（引数・スコープ・クロージャ・lambda） | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 関数（引数・スコープ・クロージャ・lambda）</nav>
+<h1>関数（引数・スコープ・クロージャ・lambda）</h1>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li>引数の種類（位置・キーワード・既定値・<code>*args</code>・<code>**kwargs</code>・位置専用・キーワード専用）を組み合わせた定義と呼び出しを正しく書ける</li>
+<li>名前がどのスコープで解決されるか（LEGB）を、<code>global</code> <code>nonlocal</code> の有無も含めて言える</li>
+<li><strong>可変な既定値</strong>と<strong>クロージャの遅延束縛</strong>という、2大落とし穴の原因を説明できる</li>
+<li><code>lambda</code>・<code>map</code>・<code>filter</code>・<code>sorted(key=...)</code> を読み書きできる</li>
+</ul>
+<hr />
+<h2>1. 関数の定義と戻り値</h2>
+<pre><code class="language-python">def area(w, h=1):
+    &quot;&quot;&quot;長方形の面積を返す。&quot;&quot;&quot;
+    return w * h
+
+print(area(3, 4), area(5), area.__name__, area.__doc__)
+
+def no_return(x):
+    x + 1
+
+def early(x):
+    if x &lt; 0:
+        return &quot;負&quot;
+    return &quot;非負&quot;
+
+def pair(a, b):
+    return a + b, a - b
+
+print(no_return(1), early(-1), early(1))
+s, d = pair(5, 3)
+print(pair(5, 3), s, d)
+</code></pre>
+<pre><code class="language-text">12 5 area 長方形の面積を返す。
+None 負 非負
+(8, 2) 8 2
+</code></pre>
+<ul>
+<li><code>def 名前(引数):</code> で定義する。本体はインデントしたブロック。関数名は変数と同じ規則（第1章）。</li>
+<li><strong><code>return</code> は関数をその場で終わらせ</strong>、値を呼び出し元に返す。<code>return</code> が無い、または値なしの <code>return</code> なら <strong><code>None</code></strong> が返る。<code>print()</code> で表示することと、<code>return</code> で返すことは別だ。</li>
+<li>複数の値を返すのは、<strong>タプルを返している</strong>（<code>return a + b, a - b</code>）。受け取り側でアンパックできる。</li>
+<li>関数もオブジェクトで、<code>__name__</code> や、最初に書いた文字列（<strong>docstring</strong>）が <code>__doc__</code> に入る。</li>
+</ul>
+<p>関数は<strong>値</strong>なので、変数に代入したり、引数に渡したり、リストに入れたりできる。</p>
+<pre><code class="language-python">def twice(f, x):
+    return f(f(x))
+
+def inc(n):
+    return n + 1
+
+g = inc
+print(twice(inc, 5), g is inc, [fn(1) for fn in (inc, str, float)])
+</code></pre>
+<pre><code class="language-text">7 True [2, '1', 1.0]
+</code></pre>
+<hr />
+<h2>2. 引数</h2>
+<h3>位置引数・キーワード引数・既定値</h3>
+<pre><code class="language-python">def power(base, exp=2):
+    return base ** exp
+
+print(power(3), power(3, 3), power(exp=3, base=2), power(2, exp=5))
+for bad in (&quot;power()&quot;, &quot;power(1, 2, 3)&quot;, &quot;power(1, base=2)&quot;, &quot;power(1, x=2)&quot;):
+    try:
+        eval(bad)
+    except TypeError as e:
+        print(bad, &quot;-&gt;&quot;, e)
+</code></pre>
+<pre><code class="language-text">9 27 8 32
+power() -&gt; power() missing 1 required positional argument: 'base'
+power(1, 2, 3) -&gt; power() takes from 1 to 2 positional arguments but 3 were given
+power(1, base=2) -&gt; power() got multiple values for argument 'base'
+power(1, x=2) -&gt; power() got an unexpected keyword argument 'x'
+</code></pre>
+<ul>
+<li><strong>位置引数</strong>は並びで対応づけ、<strong>キーワード引数</strong> <code>名前=値</code> は名前で対応づける。キーワード引数は順序が自由だが、<strong>値を直接書く位置引数のあとに</strong>書く（<code>power(2, exp=5)</code> はよいが、<code>power(exp=5, 2)</code> は構文エラー）。</li>
+<li>既定値の付いた引数は、省略できる。<strong>位置で渡せる引数では、既定値の付いた引数のあとに既定値なしの引数は置けない</strong>（<code>def f(a=1, b)</code> は構文エラー）。<code>*</code> より後のキーワード専用の引数は、この制限を受けない（<code>def f(a=1, *, b)</code> は書ける）。</li>
+<li>足りない・多い・重複・存在しない名前の引数は <code>TypeError</code> になる。</li>
+</ul>
+<p>組み込みの <code>print()</code> もキーワード引数で <code>sep</code>（区切り）と <code>end</code>（末尾）を受け取る（第1章）。</p>
+<h3>既定値は定義時に一度だけ評価される</h3>
+<p><strong>既定値の式は、<code>def</code> を実行したとき一度だけ評価される</strong>。呼び出しのたびに評価し直されない。</p>
+<pre><code class="language-python">def add_to(x, lst=[]):
+    lst.append(x)
+    return lst
+
+print(add_to(1), add_to(2), add_to(3, []))
+
+def add_to_fixed(x, lst=None):
+    if lst is None:
+        lst = []
+    lst.append(x)
+    return lst
+
+print(add_to_fixed(1), add_to_fixed(2))
+print(add_to.__defaults__)
+
+import itertools
+counter = itertools.count()
+def stamp(n=next(counter)):
+    return n
+print(stamp(), stamp(), next(counter))
+</code></pre>
+<pre><code class="language-text">[1, 2] [1, 2] [3]
+[1] [2]
+([1, 2],)
+0 0 1
+</code></pre>
+<p>可変な既定値（リスト・辞書・集合）は、<strong>呼び出しをまたいで同じオブジェクトを使い回す</strong>ので、前の呼び出しの結果が残る。「無いことを表す <code>None</code>」を既定値にして、関数の中で新しく作る（上の <code>add_to_fixed</code>）。不変な既定値（数・文字列・<code>None</code>・タプル）は問題ない。</p>
+<h3><code>*args</code> と <code>**kwargs</code></h3>
+<pre><code class="language-python">def show(a, b=0, *args, **kwargs):
+    print(a, b, args, kwargs)
+
+show(1)
+show(1, 2, 3, 4, x=5, y=6)
+nums = [10, 20, 30]
+opts = {&quot;b&quot;: 1, &quot;z&quot;: 2}
+show(*nums)
+show(0, **opts)
+
+def total(*numbers):
+    return sum(numbers), type(numbers).__name__
+
+print(total(1, 2, 3), total())
+</code></pre>
+<pre><code class="language-text">1 0 () {}
+1 2 (3, 4) {'x': 5, 'y': 6}
+10 20 (30,) {}
+0 1 () {'z': 2}
+(6, 'tuple') (0, 'tuple')
+</code></pre>
+<ul>
+<li>定義の <code>*args</code> は、<strong>余った位置引数を <code>tuple</code> に集める</strong>。<code>**kwargs</code> は、<strong>余ったキーワード引数を <code>dict</code> に集める</strong>。名前は慣習で、<code>*</code> と <code>**</code> が本体。</li>
+<li>呼び出しの <code>*列</code> は、反復可能オブジェクトを<strong>位置引数に展開</strong>、<code>**辞書</code> は<strong>キーワード引数に展開</strong>する。</li>
+<li>並びの順序は、<strong>通常の引数 → 既定値付き → <code>*args</code> → <code>**kwargs</code></strong>。</li>
+</ul>
+<h3>位置専用（<code>/</code>）とキーワード専用（<code>*</code>）</h3>
+<pre><code class="language-python">def f(a, b, /, c, *, d):
+    return (a, b, c, d)
+
+print(f(1, 2, 3, d=4), f(1, 2, c=3, d=4))
+for bad in (&quot;f(a=1, b=2, c=3, d=4)&quot;, &quot;f(1, 2, 3, 4)&quot;):
+    try:
+        eval(bad)
+    except TypeError as e:
+        print(&quot;TypeError&quot;)
+print(sorted((&quot;b&quot;, &quot;a&quot;), key=None, reverse=True))
+</code></pre>
+<pre><code class="language-text">(1, 2, 3, 4) (1, 2, 3, 4)
+TypeError
+TypeError
+['b', 'a']
+</code></pre>
+<ul>
+<li><strong><code>/</code> より前</strong>の引数は<strong>位置でしか渡せない</strong>（位置専用。3.8 で追加）。<strong><code>*</code>（または <code>*args</code>）より後</strong>の引数は<strong>キーワードでしか渡せない</strong>（キーワード専用）。<code>/</code> と <code>*</code> の間は、どちらでもよい。</li>
+<li>組み込み関数にも多い（<code>sorted(iterable, /, *, key=None, reverse=False)</code>）。API を明確にしたいときに使う。</li>
+</ul>
+<h3>引数の渡され方（オブジェクト参照渡し）</h3>
+<p>関数に渡されるのは、<strong>オブジェクトへの参照</strong>（名前の束縛）だ。仮引数の名前は、呼び出し側の値に結びつけられる。</p>
+<pre><code class="language-python">def rebind(x):
+    x = [0]
+
+def mutate(x):
+    x.append(0)
+
+def counter_up(n):
+    n += 1
+    return n
+
+a = [1]
+rebind(a)
+print(a)
+mutate(a)
+print(a)
+k = 5
+counter_up(k)
+print(k)
+</code></pre>
+<pre><code class="language-text">[1]
+[1, 0]
+5
+</code></pre>
+<ul>
+<li>仮引数に<strong>別の値を代入しても</strong>（<code>x = [0]</code>）、呼び出し側には届かない（名前が付け替わるだけ）。</li>
+<li><strong>可変オブジェクトを変更する</strong>（<code>x.append(0)</code>）と、呼び出し側からも見える。</li>
+<li>整数や文字列のような不変オブジェクトは、関数の中で変更できない。結果は <code>return</code> で返す。</li>
+</ul>
+<hr />
+<h2>3. スコープと名前の解決</h2>
+<p>名前の検索は、内側から外側へ <strong>L</strong>ocal（関数内）→ <strong>E</strong>nclosing（外側の関数）→ <strong>G</strong>lobal（モジュール）→ <strong>B</strong>uilt-in（組み込み）の順に行う（<strong>LEGB</strong>）。</p>
+<pre><code class="language-python">x = &quot;global&quot;
+
+def outer():
+    x = &quot;enclosing&quot;
+    def inner():
+        return x
+    return inner()
+
+def read_global():
+    return x
+
+def local_shadow():
+    x = &quot;local&quot;
+    return x
+
+print(outer(), read_global(), local_shadow(), x)
+print(len, &quot;len&quot; in dir(__builtins__))
+</code></pre>
+<pre><code class="language-text">enclosing global local global
+&lt;built-in function len&gt; True
+</code></pre>
+<ul>
+<li>関数の中で名前に<strong>代入すると、その名前はその関数のローカル</strong>になる（外の同名の変数は変わらない。これが<strong>シャドーイング</strong>）。読むだけなら外側の名前が見える。</li>
+<li>名前が見つからないと <code>NameError</code>。</li>
+</ul>
+<h3><code>global</code> と <code>nonlocal</code></h3>
+<pre><code class="language-python">count = 0
+
+def bad():
+    count += 1
+
+def good():
+    global count
+    count += 1
+
+try:
+    bad()
+except UnboundLocalError as e:
+    print(&quot;UnboundLocalError&quot;, issubclass(UnboundLocalError, NameError))
+good(); good()
+print(count)
+
+def make():
+    n = 0
+    def inc():
+        nonlocal n
+        n += 1
+        return n
+    return inc
+
+c = make()
+print(c(), c(), c())
+</code></pre>
+<pre><code class="language-text">UnboundLocalError True
+2
+1 2 3
+</code></pre>
+<ul>
+<li>関数の中のどこかに <code>count += 1</code>（代入）があると、<code>count</code> は<strong>その関数全体でローカル</strong>と決まる。代入より前に読むと <code>UnboundLocalError</code>（<code>NameError</code> の子クラス）。エラーメッセージは 3.11 で変わった。</li>
+</ul>
+<pre><code class="language-python">count = 0
+def bad():
+    count += 1
+try:
+    bad()
+except UnboundLocalError as e:
+    print(e)
+</code></pre>
+<pre><code class="language-text">local variable 'count' referenced before assignment
+</code></pre>
+<pre><code class="language-python">count = 0
+def bad():
+    count += 1
+try:
+    bad()
+except UnboundLocalError as e:
+    print(e)
+</code></pre>
+<pre><code class="language-text">cannot access local variable 'count' where it is not associated with a value
+</code></pre>
+<ul>
+<li><strong><code>global 名前</code></strong> で、モジュールの変数に代入できると宣言する。<strong><code>nonlocal 名前</code></strong> で、<strong>外側の関数</strong>の変数に代入できると宣言する。</li>
+<li>読むだけなら宣言は要らない。<strong>変更</strong>（<code>lst.append(1)</code> のようなメソッド呼び出し）は代入ではないので、宣言なしで外側のリストを変えられる。</li>
+<li><strong>グローバル変数の多用は避ける</strong>。どの関数が値を書き換えるか追えず、テストもしにくい。値は引数で渡して、戻り値で受け取る。</li>
+</ul>
+<p><strong>組み込みの名前を上書きしない</strong>（<code>list = [1, 2]</code>、<code>sum = 0</code>、<code>input = ...</code>）。そのスコープでは本来の関数が呼べなくなる。</p>
+<pre><code class="language-python">nums = [3, 4]
+sum = 0
+for n in nums:
+    sum += n
+try:
+    print(sum(nums))
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+del sum
+print(sum(nums))
+</code></pre>
+<pre><code class="language-text">TypeError: 'int' object is not callable
+7
+</code></pre>
+<hr />
+<h2>4. クロージャ</h2>
+<p><strong>クロージャ</strong>は、外側の関数の変数を<strong>覚えたまま</strong>返される内側の関数だ。</p>
+<pre><code class="language-python">def make_multiplier(n):
+    def multiply(x):
+        return x * n
+    return multiply
+
+double = make_multiplier(2)
+triple = make_multiplier(3)
+print(double(5), triple(5), double.__closure__[0].cell_contents)
+
+def accumulator():
+    total = 0
+    def add(x):
+        nonlocal total
+        total += x
+        return total
+    return add
+
+acc = accumulator()
+print(acc(10), acc(5), accumulator()(1))
+</code></pre>
+<pre><code class="language-text">10 15 2
+10 15 1
+</code></pre>
+<ul>
+<li><code>make_multiplier</code> が終わった後も、<code>multiply</code> は <code>n</code> を使える。値でなく<strong>変数（セル）そのもの</strong>を覚えている。呼び出しごとに別のセルができるので、<code>double</code> と <code>triple</code> は別々の <code>n</code> を持つ。</li>
+<li><code>nonlocal</code> を使うと、内側の関数が覚えた変数を更新できる（状態を持つ関数）。</li>
+</ul>
+<h3>遅延束縛</h3>
+<p>クロージャは<strong>変数を</strong>覚えるので、変数の値は<strong>呼び出したとき</strong>の値になる。ループで関数を作るときの典型的な落とし穴だ。</p>
+<pre><code class="language-python">funcs = [lambda: i for i in range(3)]
+print([f() for f in funcs])
+
+funcs = [lambda i=i: i for i in range(3)]
+print([f() for f in funcs])
+
+def make(i):
+    return lambda: i
+
+funcs = [make(i) for i in range(3)]
+print([f() for f in funcs])
+
+from functools import partial
+funcs = [partial(int.__add__, i) for i in range(3)]
+print([f(10) for f in funcs])
+</code></pre>
+<pre><code class="language-text">[2, 2, 2]
+[0, 1, 2]
+[0, 1, 2]
+[10, 11, 12]
+</code></pre>
+<p>最初のリストは、3つの <code>lambda</code> がすべて<strong>同じ変数 <code>i</code></strong> を指していて、ループが終わった後の <code>i</code>（<code>2</code>）を返す。直し方は、<strong>既定値で呼び出し時の値を固定する</strong>（<code>i=i</code>）、<strong>関数の引数として渡す</strong>（<code>make(i)</code>）、<code>functools.partial</code> で引数を固定する、のいずれか。</p>
+<hr />
+<h2>5. lambda</h2>
+<p><code>lambda 引数: 式</code> は、<strong>1つの式だけ</strong>を持つ名前のない関数をその場で作る。式の値が戻り値になる。</p>
+<pre><code class="language-python">add = lambda a, b=1: a + b
+print(add(2), add(2, 5), add.__name__, (lambda x: x * 2)(4))
+pairs = [(&quot;b&quot;, 2), (&quot;a&quot;, 3), (&quot;c&quot;, 1)]
+print(sorted(pairs), sorted(pairs, key=lambda p: p[1]), max(pairs, key=lambda p: p[1]))
+print(sorted([&quot;bb&quot;, &quot;a&quot;, &quot;ccc&quot;], key=len, reverse=True))
+for src in (&quot;lambda x: return x&quot;, &quot;lambda x: y = x&quot;, &quot;lambda x: x + 1&quot;):
+    try:
+        compile(src, &quot;t&quot;, &quot;eval&quot;)
+        print(&quot;ok&quot;)
+    except SyntaxError:
+        print(&quot;SyntaxError&quot;, src)
+</code></pre>
+<pre><code class="language-text">3 7 &lt;lambda&gt; 8
+[('a', 3), ('b', 2), ('c', 1)] [('c', 1), ('b', 2), ('a', 3)] ('a', 3)
+['ccc', 'bb', 'a']
+SyntaxError lambda x: return x
+SyntaxError lambda x: y = x
+ok
+</code></pre>
+<ul>
+<li>本体は<strong>式1つだけ</strong>で、<code>return</code> も代入文も書けない（文は書けない）。複数の文や、名前を付けて何度も使うなら、<code>def</code> を使う。</li>
+<li><code>sorted</code> <code>min</code> <code>max</code> の <code>key=</code> や、<code>map</code> <code>filter</code> に渡す短い関数に向く。</li>
+<li>関数を引数に受け取る関数（<code>map</code> <code>filter</code> <code>sorted</code> など）や、関数を返す関数を<strong>高階関数</strong>という。PEP 8 は、lambda を変数に代入するのでなく <code>def</code> を使うことを勧める。</li>
+<li>関数のオブジェクトは名前を <code>&lt;lambda&gt;</code> に持つ（出力の <code>&lt;lambda&gt;</code>）。トレースバックで読みにくいのも、<code>def</code> が勧められる理由だ。</li>
+</ul>
+<h3>map と filter</h3>
+<pre><code class="language-python">nums = [1, 2, 3, 4, 5, 6]
+m = map(lambda x: x * x, nums)
+f = filter(lambda x: x % 2 == 0, nums)
+print(type(m).__name__, type(f).__name__)
+print(list(m), list(f), list(m))
+print(list(map(str.upper, [&quot;a&quot;, &quot;b&quot;])), list(map(lambda a, b: a + b, [1, 2], [10, 20, 30])))
+print([x * x for x in nums], [x for x in nums if x % 2 == 0])
+print(list(filter(None, [0, 1, &quot;&quot;, &quot;a&quot;, None, []])))
+</code></pre>
+<pre><code class="language-text">map filter
+[1, 4, 9, 16, 25, 36] [2, 4, 6] []
+['A', 'B'] [11, 22]
+[1, 4, 9, 16, 25, 36] [2, 4, 6]
+[1, 'a']
+</code></pre>
+<ul>
+<li><strong>Python 3 の <code>map</code> と <code>filter</code> は、リストではなく、イテレータ（遅延評価のオブジェクト）を返す</strong>。中身を取り出すには <code>list(...)</code> などで消費する。1度消費すると<strong>空になる</strong>（<code>list(m)</code> の2回目）。</li>
+<li>複数のリストを渡した <code>map</code> は、<strong>短いほうに合わせて</strong>止まる。<code>filter(None, 列)</code> は、真の要素だけを残す。</li>
+<li>内包表記（第4章）でも同じことが書け、<code>lambda</code> が要らないぶん読みやすいことが多い。</li>
+</ul>
+<hr />
+<h2>6. 再帰と呼び出しの深さ</h2>
+<p>関数は<strong>自分自身を呼べる</strong>（再帰）。終了条件が無い、または深すぎるとスタックを使い果たす。</p>
+<pre><code class="language-python">def fact(n):
+    return 1 if n &lt;= 1 else n * fact(n - 1)
+
+def forever(n):
+    return forever(n + 1)
+
+print(fact(5), fact(20))
+try:
+    forever(0)
+except RecursionError as e:
+    print(type(e).__name__, issubclass(RecursionError, RuntimeError))
+import sys
+print(sys.getrecursionlimit())
+</code></pre>
+<pre><code class="language-text">120 2432902008176640000
+RecursionError True
+1000
+</code></pre>
+<p>Python の再帰の深さには上限があり（CPython の既定は 1000。<code>sys.getrecursionlimit()</code>）、超えると <code>RecursionError</code> になる。深い再帰が要るときは、ループに書き直す。〔補足〕 CPython が末尾呼び出しの最適化をしないことは、この教材では公式ドキュメントで確かめていない（下の「落としやすい点」の表も同じ）。</p>
+<hr />
+<h2>7. docstring と注釈</h2>
+<pre><code class="language-python">def greet(name: str, times: int = 1) -&gt; str:
+    &quot;&quot;&quot;name に挨拶する。&quot;&quot;&quot;
+    return (&quot;こんにちは、&quot; + name + &quot;。&quot;) * times
+
+print(greet(&quot;A&quot;), greet.__annotations__)
+print(greet(&quot;B&quot;, 2))
+</code></pre>
+<pre><code class="language-text">こんにちは、A。 {'name': &lt;class 'str'&gt;, 'times': &lt;class 'int'&gt;, 'return': &lt;class 'str'&gt;}
+こんにちは、B。こんにちは、B。
+</code></pre>
+<p>引数の <code>: 型</code> と戻り値の <code>-&gt; 型</code> は**注釈（アノテーション）**で、<code>__annotations__</code> に記録されるだけで、<strong>実行時には検査されない</strong>。型ヒントの意味と使い方は第12章。</p>
+<p><strong>版による違い（3.14）</strong>: 注釈の式は、3.13 までは <code>def</code> を実行した時点で評価されるが、3.14 からは<strong>遅延評価</strong>される（PEP 649・749）。まだ定義されていない名前を注釈に書いたときの挙動が変わる。</p>
+<pre><code class="language-python">try:
+    def f(x: Undefined) -&gt; None:
+        pass
+    print(&quot;定義できた&quot;)
+except NameError as e:
+    print(&quot;NameError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">NameError: name 'Undefined' is not defined
+</code></pre>
+<pre><code class="language-python">def f(x: Undefined) -&gt; None:
+    pass
+print(&quot;定義できた&quot;)
+try:
+    f.__annotations__
+except NameError as e:
+    print(&quot;NameError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">定義できた
+NameError: name 'Undefined' is not defined
+</code></pre>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>def f(x, lst=[])</code></td>
+<td>既定値は<strong>定義時に1回</strong>評価。リストを使い回す。<code>None</code> を既定値にして中で作る</td>
+</tr>
+<tr>
+<td>関数の中で外の変数に代入</td>
+<td>ローカルが新しくできる。<code>global</code> / <code>nonlocal</code> が要る。読むだけなら不要</td>
+</tr>
+<tr>
+<td>代入より前に読む</td>
+<td><code>UnboundLocalError</code>。関数のどこかに代入があると、その名前は全体でローカル</td>
+</tr>
+<tr>
+<td><code>print()</code> と <code>return</code> を混同</td>
+<td><code>return</code> が無い関数は <code>None</code> を返す。<code>x = print(1)</code> の <code>x</code> は <code>None</code></td>
+</tr>
+<tr>
+<td>引数の再代入が呼び出し側に届く</td>
+<td>届かない（名前の付け替え）。可変オブジェクトの<strong>変更</strong>は届く</td>
+</tr>
+<tr>
+<td>ループで作った <code>lambda</code> が最後の値を返す</td>
+<td>クロージャは変数を覚える（遅延束縛）。<code>i=i</code> で固定</td>
+</tr>
+<tr>
+<td><code>map</code> / <code>filter</code> がリスト</td>
+<td><strong>イテレータ</strong>。<code>list()</code> で消費する。1回しか使えない</td>
+</tr>
+<tr>
+<td><code>lambda</code> に文を書く</td>
+<td>式1つだけ。<code>return</code> も代入文も不可</td>
+</tr>
+<tr>
+<td><code>*args</code> がリスト</td>
+<td><strong>タプル</strong>。<code>**kwargs</code> は辞書</td>
+</tr>
+<tr>
+<td><code>def f(a=1, b)</code></td>
+<td>構文エラー。位置で渡す引数では、既定値付きのあとに既定値なしは置けない（<code>*</code> より後のキーワード専用は別）</td>
+</tr>
+<tr>
+<td><code>list</code>・<code>sum</code>・<code>id</code> を変数名にする</td>
+<td>組み込みを隠す（シャドーイング）。以降その関数が呼べない</td>
+</tr>
+<tr>
+<td>位置専用の引数をキーワードで渡す</td>
+<td><code>TypeError</code>。<code>/</code> より前は位置でしか渡せない</td>
+</tr>
+<tr>
+<td>再帰の深さが無制限</td>
+<td>既定 1000 で <code>RecursionError</code>（CPython）</td>
+</tr>
+<tr>
+<td>型ヒントで実行時に型エラー</td>
+<td>注釈は検査されない</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>def</code> 文・既定値の評価のタイミング・引数の種類</td>
+<td><a href="https://docs.python.org/3/reference/compound_stmts.html#function-definitions">https://docs.python.org/3/reference/compound_stmts.html#function-definitions</a></td>
+</tr>
+<tr>
+<td>呼び出しの文法・<code>*</code> と <code>**</code> による展開・引数と仮引数の対応</td>
+<td><a href="https://docs.python.org/3/reference/expressions.html#calls">https://docs.python.org/3/reference/expressions.html#calls</a></td>
+</tr>
+<tr>
+<td>位置専用引数 <code>/</code>（3.8）</td>
+<td><a href="https://peps.python.org/pep-0570/">https://peps.python.org/pep-0570/</a></td>
+</tr>
+<tr>
+<td>キーワード専用引数</td>
+<td><a href="https://peps.python.org/pep-3102/">https://peps.python.org/pep-3102/</a></td>
+</tr>
+<tr>
+<td>名前の解決・スコープ・<code>global</code> <code>nonlocal</code>・<code>UnboundLocalError</code></td>
+<td><a href="https://docs.python.org/3/reference/executionmodel.html#naming-and-binding">https://docs.python.org/3/reference/executionmodel.html#naming-and-binding</a></td>
+</tr>
+<tr>
+<td><code>nonlocal</code> の導入</td>
+<td><a href="https://peps.python.org/pep-3104/">https://peps.python.org/pep-3104/</a></td>
+</tr>
+<tr>
+<td><code>lambda</code> の文法</td>
+<td><a href="https://docs.python.org/3/reference/expressions.html#lambda">https://docs.python.org/3/reference/expressions.html#lambda</a></td>
+</tr>
+<tr>
+<td><code>map</code> <code>filter</code> が反復子を返すこと</td>
+<td><a href="https://docs.python.org/3/library/functions.html#map">https://docs.python.org/3/library/functions.html#map</a> ・ <a href="https://docs.python.org/3/library/functions.html#filter">https://docs.python.org/3/library/functions.html#filter</a></td>
+</tr>
+<tr>
+<td>再帰の深さの上限</td>
+<td><a href="https://docs.python.org/3/library/sys.html#sys.getrecursionlimit">https://docs.python.org/3/library/sys.html#sys.getrecursionlimit</a></td>
+</tr>
+<tr>
+<td>関数のコーディングスタイル（lambda への代入など）</td>
+<td><a href="https://peps.python.org/pep-0008/">https://peps.python.org/pep-0008/</a></td>
+</tr>
+<tr>
+<td>チュートリアル（関数の定義・引数・lambda・docstring・注釈）</td>
+<td><a href="https://docs.python.org/3/tutorial/controlflow.html#defining-functions">https://docs.python.org/3/tutorial/controlflow.html#defining-functions</a> ・ <a href="https://docs.python.org/3/tutorial/controlflow.html#more-on-defining-functions">https://docs.python.org/3/tutorial/controlflow.html#more-on-defining-functions</a></td>
+</tr>
+<tr>
+<td>注釈の遅延評価（3.14）</td>
+<td><a href="https://peps.python.org/pep-0649/">https://peps.python.org/pep-0649/</a> ・ <a href="https://peps.python.org/pep-0749/">https://peps.python.org/pep-0749/</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-collections.html">コレクションと内包表記</a></div><div><a href="06-iter-deco.html">イテレータ・ジェネレータ・デコレータ</a> →</div></div>
+</div></body></html>

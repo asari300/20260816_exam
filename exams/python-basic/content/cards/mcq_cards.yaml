@@ -1,0 +1,3043 @@
+# 穴埋め選択（四肢択一・空欄に入る結果や語句を選ぶ）
+#
+# Python 言語の学習セット。過去問・例題・サンプル問題は使っていない（問題はすべてオリジナル）。
+# 出典は content/theory とその確認済みの記述だけ。〔補足〕を付けた記述は使わない。
+# プログラムを載せたカードは、問題文のコードを Python 3.10〜3.15 の公式イメージで実行し、
+# 出力（または未処理の例外）が正答と一致し、誤答とは一致しないことを確かめてある。
+# `question` の中に空の空欄 `[[]]` を1つ置く。コードは行頭の ``` で挟む（字下げが保たれる）。
+# ID は S-<記号>-連番。記号は MDL=実行モデル・型・演算子 CTL=制御構造 STR=文字列 COL=コレクション FUN=関数
+#   ITR=イテレータ・ジェネレータ・デコレータ MOD=モジュール EXC=例外 CLS=クラス IO=入出力 LIB=標準ライブラリ PRC=テスト・型ヒント・開発
+# 解説は選択肢を内容で指す。
+cards:
+- id: S-MDL-001
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - 整数除算
+  - 剰余
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(-7 // 2, -7 % 3)
+    ```
+  choices:
+  - -3 2
+  - -3 -1
+  - -4 -1
+  - -4 2
+  answer: 4
+  explanation: // は負の無限大の方向へ切り下げるので -7 // 2 は -4、% は割る数と同じ符号になるので -7 % 3 は 2 で、a == (a // b) * b + a % b が成り立つ。 0 に向かって丸める C 言語や Java の流儀なら -3 と -1 になるが、Python の // と % はそうならない。 -4 -1 は // だけ切り下げて剰余を C 流にした組み合わせで、この2つは常に整合する定義なので組み合わせられない。 -3 2 は // を 0 方向、% を Python 流にしたもので、同じ理由で成り立たない。
+- id: S-MDL-002
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - round
+  - 偶数丸め
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(round(2.5), round(3.5), round(-2.5))
+    ```
+  choices:
+  - 2 3 -2
+  - 2 4 -2
+  - 2 3 -3
+  - 3 4 -3
+  answer: 2
+  explanation: round() は、ちょうど中間の値を偶数のほうへ丸める。2.5 は 2、3.5 は 4、-2.5 は -2 になる。 3 4 -3 は四捨五入（中間を絶対値の大きい側へ）の結果で、round() の規則ではない。 2 3 -2 は小数部を捨てる int() の結果、2 3 -3 は切り下げの math.floor() の結果で、どちらも別の関数の動き。
+- id: S-MDL-003
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - and
+  - or
+  - 戻り値
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(3 and 4, 0 or 5, 7 or 8)
+    ```
+  choices:
+  - 4 5 7
+  - 3 5 7
+  - 4 5 8
+  - True True True
+  answer: 1
+  explanation: and と or は真偽値ではなく、結果を決めたオペランドそのものを返す。3 and 4 は左が真なので右の 4、0 or 5 は左が偽なので右の 5、7 or 8 は左が真なので左の 7。 True True True は、結果を bool にすると思い込んだ場合の答え。3 5 7 は and も左を返すと考えた場合で、and は左が真のとき右を返す。 4 5 8 は or が最後のオペランドを返すと考えた場合で、or は左が真ならそこで止めて左を返す（短絡評価）。
+- id: S-MDL-004
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - 連鎖比較
+  - 評価回数
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def f():
+        print("f", end=" ")
+        return 2
+
+    print(1 < f() < 3)
+    ```
+  choices:
+  - 'True'
+  - True f
+  - f True
+  - f f True
+  answer: 3
+  explanation: 連鎖比較 a < b < c は a < b and b < c と同じ意味だが、中央の b は一度しか評価されない。f() は1回だけ呼ばれて「f 」を出し、そのあと比較の結果 True が出る。 f が2回出る形は、1 < f() and f() < 3 と展開した場合で、連鎖比較はそう展開されない。 f を出さない True だけの形は、f() の呼び出しで print が実行されることを見落としている。True が先に出る形は、print の引数が評価される順序が逆で、引数の式を先に評価してから表示する。
+- id: S-MDL-005
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - べき乗
+  - 優先順位
+  - 結合
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(-2 ** 2, 2 ** 3 ** 2)
+    ```
+  choices:
+  - 4 512
+  - -4 64
+  - 4 64
+  - -4 512
+  answer: 4
+  explanation: '** は左側の単項マイナスより強く結びつくので -2 ** 2 は -(2 ** 2) = -4、** は右から結合するので 2 ** 3 ** 2 は 2 ** (3 ** 2) = 512。 4 64 は、マイナスを先に結びつけ、** を左から計算した場合。-4 64 は前半だけ正しく、後半を左結合 (2 ** 3) ** 2 と読んだ場合。4 512 は後半だけ正しく、前半を (-2) ** 2 と読んだ場合。'
+- id: S-MDL-006
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - 真の除算
+  - float
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(7 / 2, 7 // 2.0, 2 ** -1, 4 / 2)
+    ```
+  choices:
+  - 3.5 3.0 0 2
+  - 3.5 3 0.5 2
+  - 3.5 3.0 0.5 2.0
+  - 3 3.0 0.5 2
+  answer: 3
+  explanation: / は割り切れても常に float を返すので 4 / 2 は 2.0。// は片方でも float なら結果も float になるので 7 // 2.0 は 3.0。整数の ** に負の指数を使うと float になり 2 ** -1 は 0.5。 3.5 3 0.5 2 は、割り切れる / や float との // が整数で返ると考えた場合。3 3.0 0.5 2 は 7 / 2 を整数除算と取り違えた場合。3.5 3.0 0 2 は 2 ** -1 を整数のまま切り捨てると考えた場合で、Python は 0.5 を返す。
+- id: S-MDL-007
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - is
+  - ==
+  - 同一性
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    a = [1, 2]
+    b = [1, 2]
+    c = a
+    print(a == b, a is b, a is c)
+    ```
+  choices:
+  - False False True
+  - True True True
+  - True False True
+  - True False False
+  answer: 3
+  explanation: == は中身が等しいか、is は同じオブジェクトかを調べる。a と b は別々に作ったリストなので、中身は等しい（True）が同一ではない（False）。c = a は同じオブジェクトに名前を付けるだけなので a is c は True。 True True True は is を中身の比較と思った場合。False False True は == を同一性の比較と思った場合。True False False は c = a でコピーが作られると思った場合で、代入は名前の束縛にすぎない。
+- id: S-MDL-008
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - 不変
+  - +=
+  - エイリアス
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    a = [1]
+    b = a
+    b += [2]
+    s = "ab"
+    t = s
+    t += "c"
+    print(a, s)
+    ```
+  choices:
+  - '[1, 2] ab'
+  - '[1, 2] abc'
+  - '[1] abc'
+  - '[1] ab'
+  answer: 1
+  explanation: リストの += はその場で拡張するので、同じリストを指す a からも見え [1, 2] になる。文字列は不変で、+= は新しい文字列を作って t に付け替えるだけなので s は ab のまま。 [1] ab はリストの += も新しいオブジェクトを作ると考えた場合。[1, 2] abc は文字列も元のオブジェクトが変わると考えた場合。[1] abc はリストと文字列の性質を取り違えた場合。
+- id: S-MDL-009
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - int
+  - 型変換
+  - 例外
+  question: |-
+    次のプログラムは、2回目の print で未処理の [[]] が起きて止まる。
+    ```
+    for s in ["12", "3.5"]:
+        print(int(s))
+    ```
+  choices:
+  - TypeError
+  - ValueError
+  - NameError
+  - AttributeError
+  answer: 2
+  explanation: int("3.5") は、引数が文字列という型自体は正しいが、整数として読めない値なので ValueError になる（1回目の 12 は正しく表示される）。 TypeError は型が不適切なときの例外で、int() は文字列を受け取れるので当たらない。AttributeError は無い属性を参照したとき、NameError は未定義の名前を参照したときの例外で、どちらもこのコードには該当しない。
+- id: S-MDL-010
+  field: 実行モデル・字句・型と演算子
+  importance: B
+  topics:
+  - bool
+  - int
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(True + True, isinstance(True, int), sum([True, False, True]))
+    ```
+  choices:
+  - True True 2
+  - TypeError
+  - 2 False 2
+  - 2 True 2
+  answer: 4
+  explanation: bool は int のサブクラスで、True は 1、False は 0 として計算できる。True + True は 2、isinstance(True, int) は True、sum は 1 + 0 + 1 で 2。 2 False 2 は bool が int の子であることを知らない場合。True True 2 は True + True が bool のまま残ると考えた場合で、加算の結果は int になる。TypeError になるのは、数と見なせない型を足したときで、bool は数として扱える。
+- id: S-MDL-011
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - 真偽値
+  - 偽値
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(bool("False"), bool(0.0), bool([0]), bool(""))
+    ```
+  choices:
+  - True True True False
+  - True False True False
+  - True False False False
+  - False False True False
+  answer: 2
+  explanation: 空でない文字列は内容にかかわらず真なので bool("False") は True。0.0 は偽。要素が1つでもあるリストは、その要素が 0 でも真。空文字列は偽。 False False True False は文字列 "False" を偽と読んだ場合。True False False False は [0] を偽と読んだ場合で、リストの真偽は長さで決まり中身は見ない。True True True False は 0.0 を真と読んだ場合で、0 と 0.0 はどちらも偽。
+- id: S-MDL-012
+  field: 実行モデル・字句・型と演算子
+  importance: A
+  topics:
+  - 浮動小数点
+  - 誤差
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(0.1 + 0.2 == 0.3, round(0.1 + 0.2, 10) == 0.3, 0.5 + 0.25 == 0.75)
+    ```
+  choices:
+  - False True False
+  - False False True
+  - True True True
+  - False True True
+  answer: 4
+  explanation: float は2進数で値を持つため 0.1 や 0.2 は正確に表せず、0.1 + 0.2 は 0.30000000000000004 になって == 0.3 は False。10桁に丸めれば 0.3 に一致する。0.5 と 0.25 は2進数で正確に表せるので、和は 0.75 と一致する。 True True True は小数がすべて正確に足されると考えた場合。False False True は丸めても一致しないと考えた場合で、round(..., 10) は 0.3 に一致する。False True False は 0.5 + 0.25 も誤差を持つと考えた場合で、2のべきで表せる小数には誤差が出ない。
+- id: S-MDL-013
+  field: 実行モデル・字句・型と演算子
+  importance: B
+  topics:
+  - CPython
+  - 言語の保証
+  - 実装の都合
+  question: 次のうち、言語の約束ではなく CPython という実装の都合に当たるのは [[]] である。
+  choices:
+  - // が負の無限大の方向へ丸めること
+  - 小さな整数のオブジェクトを使い回して、同じ値なら同一になること
+  - 辞書がキーを入れた順に取り出されること（3.7 以降）
+  - and と or が右のオペランドを必要なときだけ評価すること
+  answer: 2
+  explanation: 小さな整数のキャッシュは CPython の実装の都合で、言語は整数の同一性を保証していない（そのため値の比較に is を使ってはいけない）。 辞書の挿入順は 3.7 から言語の仕様。// の丸め方向と and/or の短絡評価も言語リファレンスに書かれた約束で、どの処理系でも同じ。
+- id: S-MDL-014
+  field: 実行モデル・字句・型と演算子
+  importance: B
+  topics:
+  - キーワード
+  - 識別子
+  question: 次のうち、変数名として代入しようとすると構文エラーになるのは [[]] である。
+  choices:
+  - type
+  - print
+  - None
+  - match
+  answer: 3
+  explanation: None は True や class と同じキーワードで、名前には使えない。match と type はソフトキーワードで、特定の文脈でだけキーワードとして働くため、普通の名前としても使える。 print は組み込み関数の名前でキーワードではないので、代入できてしまう（組み込みを隠すので避ける）。
+- id: S-CTL-001
+  field: 制御構造
+  importance: A
+  topics:
+  - ループの else
+  - break
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    for n in [3, 5, 7]:
+        if n % 2 == 0:
+            break
+    else:
+        print("none")
+    print("end")
+    ```
+  choices:
+  - end
+  - end none
+  - none end
+  - none
+  answer: 3
+  explanation: ループの else は、break で中断されずにループが最後まで回ったときに実行される。3・5・7 はどれも偶数でなく break されないので、else の none が出て、続けて end が出る。 end だけの形は、else が break のないときは実行されないと考えた場合で、実際は逆。none だけの形は、else のあとの print も実行されることを見落としている。end none は else が for 文の後ろに置かれた処理より後に走ると考えた場合で、else は for 文の一部としてその場で実行される。
+- id: S-CTL-002
+  field: 制御構造
+  importance: A
+  topics:
+  - continue
+  - break
+  - while
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    i = 0
+    while i < 5:
+        i += 1
+        if i == 2:
+            continue
+        if i == 4:
+            break
+        print(i, end=" ")
+    ```
+  choices:
+  - 1 3 4
+  - '3'
+  - 1 2 3
+  - 1 3
+  answer: 4
+  explanation: i は 1 から始まり、2 のときは continue で print を飛ばし、4 のときは print の前に break で終わる。表示されるのは 1 と 3 だけ。 1 2 3 は continue が何もしないと考えた場合。1 3 4 は break が print のあとに働くと考えた場合で、break は文を実行した時点でループを抜ける。3 だけの形は 1 の回の表示を見落としている。
+- id: S-CTL-003
+  field: 制御構造
+  importance: A
+  topics:
+  - range
+  - 負の刻み
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(list(range(10, 0, -3)), list(range(5, 5)), len(range(2, 11, 4)))
+    ```
+  choices:
+  - '[10, 7, 4, 1] [] 3'
+  - '[10, 7, 4, 1] [] 2'
+  - '[10, 7, 4, 1] [5] 3'
+  - '[10, 7, 4] [] 3'
+  answer: 1
+  explanation: range(10, 0, -3) は 10 から -3 ずつ進み、stop の 0 を含まないので 10, 7, 4, 1。range(5, 5) は始点と終点が同じなので空。range(2, 11, 4) は 2, 6, 10 の3個。 [10, 7, 4] は 1 を落としたもので、1 は 0 より大きいので含まれる。[5] は始点を含むと考えた場合だが、stop と同じ値のときは1つも作られない。個数が 2 の形は、10 を stop の 11 より前と数えなかった場合。
+- id: S-CTL-004
+  field: 制御構造
+  importance: A
+  topics:
+  - ループ変数
+  - スコープ
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    for i in range(3):
+        pass
+    print(i)
+    ```
+  choices:
+  - '3'
+  - '2'
+  - '0'
+  - NameError
+  answer: 2
+  explanation: for のループ変数は、ループが終わったあとも残り、最後に取り出した値 2 を指している。 3 は range の stop の値で、range は stop を含まないので i が 3 になることはない。0 は最初の値で、変数は更新され続ける。NameError になるのは、ループが1回も回らず変数が一度も束縛されなかった場合だけ。
+- id: S-CTL-005
+  field: 制御構造
+  importance: A
+  topics:
+  - 入れ子のループ
+  - break
+  question: |-
+    次のプログラムを実行すると、count の値は [[]] になる。
+    ```
+    count = 0
+    for i in range(3):
+        for j in range(3):
+            if j == 1:
+                break
+            count += 1
+    print(count)
+    ```
+  choices:
+  - '1'
+  - '3'
+  - '6'
+  - '9'
+  answer: 2
+  explanation: break は一番内側のループだけを抜ける。外側の i は3回回り、内側は毎回 j = 0 で count を1増やし、j = 1 で抜けるので合計 3。 1 は break が外側のループまで抜けると考えた場合。6 は j = 1 でも1回数えてから抜けると考えた場合、9 は break が効かない場合の回数。
+- id: S-CTL-006
+  field: 制御構造
+  importance: A
+  topics:
+  - match
+  - シーケンスパターン
+  - 文字列
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def f(x):
+        match x:
+            case [a, b]:
+                return a + b
+            case "ab":
+                return "str"
+            case _:
+                return "other"
+
+    print(f("ab"), f([1, 2]), f((3, 4)), f(5))
+    ```
+  choices:
+  - str 3 7 str
+  - str 3 7 other
+  - str 3 other other
+  - ab 3 7 other
+  answer: 2
+  explanation: シーケンスパターン [a, b] は、リストやタプルには合うが、文字列とバイト列には合わない。"ab" は2番目の case に合って str、[1, 2] は 3、(3, 4) も 7、5 は他のどれにも合わず other になる。 ab になる形は、文字列も1文字ずつの並びとして合うと考えた場合。タプルが other になる形は、[a, b] がリスト専用だと考えた場合で、タプルにも合う。最後が str になる形は、整数にも "ab" が合うと考えた場合で、リテラルは == で比べられ 5 == "ab" は偽。
+- id: S-CTL-007
+  field: 制御構造
+  importance: A
+  topics:
+  - match
+  - 名前の束縛
+  question: |-
+    次のプログラムは、v が RED と等しいときだけ "matched" を返すつもりで書かれている。実行すると、表示されるのは [[]] である。
+    ```
+    RED = 1
+
+    def f(v):
+        match v:
+            case RED:
+                return "matched"
+
+    print(f(99))
+    ```
+  choices:
+  - None
+  - NameError
+  - SyntaxError
+  - matched
+  answer: 4
+  explanation: case の中の名前だけのパターンは、値と比べるのではなく、値を名前に束縛するキャプチャパターンで、どんな値にも合う。そのため 99 でも合い、matched が返る。定数と比べるには Color.RED のようにドットを含む名前を使う。 None は合わずに終わった場合の戻り値だが、ここでは合う。RED は定義済みなので NameError にはならない。SyntaxError になるのは、このキャプチャの後ろにさらに case を書いたときで、この書き方なら構文は正しい。
+- id: S-CTL-008
+  field: 制御構造
+  importance: B
+  topics:
+  - match
+  - リテラルパターン
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    match 1.0:
+        case 1:
+            print("one")
+        case _:
+            print("other")
+    ```
+  choices:
+  - TypeError
+  - '1'
+  - other
+  - one
+  answer: 4
+  explanation: 数のリテラルパターンは == で比べられ、1.0 == 1 は真なので最初の case に合う。型まで同じでなければならないという規則はない。 other は型が違えば合わないと考えた場合。1 は case の中身を表示すると考えた場合で、print に渡しているのは文字列 one。TypeError は int と float を比べられないと考えた場合で、数どうしは比較できる。
+- id: S-CTL-009
+  field: 制御構造
+  importance: A
+  topics:
+  - range
+  - 例外
+  question: |-
+    次のプログラムは、1行目で未処理の [[]] が起きて止まる。
+    ```
+    for i in range(0, 1, 0.5):
+        print(i)
+    ```
+  choices:
+  - SyntaxError
+  - StopIteration
+  - TypeError
+  - ValueError
+  answer: 3
+  explanation: range は整数だけを受け取り、float を渡すと型が不適切なので TypeError になる。刻みを小数にしたいときは、整数で回して掛けるなどの工夫が要る。 ValueError は刻みが 0 のときの例外で、0.5 は値の問題ではなく型の問題。SyntaxError は文法の誤りのときで、このコードは文法的には正しい。StopIteration はイテレータが尽きたときの例外で、ここでは関係しない。
+- id: S-CTL-010
+  field: 制御構造
+  importance: A
+  topics:
+  - or
+  - 条件式
+  - 落とし穴
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    x = 5
+    if x == 1 or 2:
+        print("yes")
+    else:
+        print("no")
+    ```
+  choices:
+  - 'no'
+  - SyntaxError
+  - 'yes'
+  - TypeError
+  answer: 3
+  explanation: x == 1 or 2 は (x == 1) or 2 と読まれ、右辺の 2 は真なので、条件はいつでも真になる。x が 5 でも yes が出る。複数の候補と比べるなら x in (1, 2) と書く。 no は x が 1 でも 2 でもないので偽になると考えた場合。SyntaxError と TypeError は、or の右に数を書くこと自体は文法・型の誤りにならないので当たらない。
+- id: S-CTL-011
+  field: 制御構造
+  importance: B
+  topics:
+  - for
+  - else
+  - break
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    for n in range(3):
+        if n == 5:
+            break
+    else:
+        print("A")
+
+    for n in []:
+        pass
+    else:
+        print("B")
+
+    for n in range(3):
+        if n == 1:
+            break
+    else:
+        print("C")
+    ```
+  choices:
+  - A
+  - B
+  - A B C
+  - A B
+  answer: 4
+  explanation: for の else は、break で中断されずにループが終わったときに実行される。1つ目は break されずに最後まで回るので A、2つ目は1回も回らない空のループだが break もされていないので B、3つ目は break で抜けるので C は出ない。 A だけの形は、1回も回らないループでは else が実行されないと考えた場合。B だけの形は、else が1回も回らなかったときのためのものだと考えた場合。A B C の形は、break されても else が実行されると考えた場合。
+- id: S-CTL-012
+  field: 制御構造
+  importance: B
+  topics:
+  - zip
+  - enumerate
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(list(zip("ab", [1, 2, 3])), list(enumerate("ab", start=1)))
+    ```
+  choices:
+  - '[(''a'', 1), (''b'', 2)] [(''a'', 1), (''b'', 2)]'
+  - '[(''a'', 1), (''b'', 2), (None, 3)] [(1, ''a''), (2, ''b'')]'
+  - '[(''a'', 1), (''b'', 2)] [(1, ''a''), (2, ''b'')]'
+  - '[(''a'', 1), (''b'', 2)] [(0, ''a''), (1, ''b'')]'
+  answer: 3
+  explanation: zip は短いほうに合わせて止まるので、3 は使われない。enumerate は start で番号の開始値を決め、(番号, 要素) の組を作る。 (None, 3) が付く形は長いほうに合わせて足りない側を None で埋めると考えた場合で、それは itertools.zip_longest の動き。番号と要素の順が逆になる形は、enumerate の組の並びを取り違えている。start=1 を無視して 0 から始める形は、start 引数の指定を見落としている。
+- id: S-STR-001
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - スライス
+  - 負の刻み
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    s = "abcdef"
+    print(s[1:4], s[::-2], s[-3:], s[4:1:-1])
+    ```
+  choices:
+  - bcd fdb def edc
+  - bcde fdb def edc
+  - bcd fdb def edcb
+  - bcd ace def dcb
+  answer: 1
+  explanation: スライスは stop を含まない。s[1:4] は bcd、s[::-2] は後ろから1つおきで fdb、s[-3:] は後ろ3文字で def、s[4:1:-1] は添字 4・3・2 を逆順に取って edc。 bcde は stop の文字まで含めた場合。edcb は逆順でも stop の添字 1 の文字まで含めた場合で、stop は逆順でも含まれない。ace と dcb は、刻みの向きや始点・終点を取り違えた場合で、s[::-2] は末尾から数える。
+- id: S-STR-002
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - strip
+  - lstrip
+  - 文字の集合
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print("abcba".strip("ab"), "www.a.com".lstrip("w."))
+    ```
+  choices:
+  - cba a.com
+  - c a.com
+  - cba www.a.com
+  - c www.a.com
+  answer: 2
+  explanation: strip・lstrip・rstrip の引数は文字の集合で、並びではない。"abcba" は両端から a か b でなくなるまで削られて c、"www.a.com" は先頭から w と . でなくなるまで削られて a.com になる。 接頭辞や接尾辞を「ab」という並びで取り除くと考えると cba や www.a.com になるが、そのための道具は removeprefix・removesuffix。
+- id: S-STR-003
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - split
+  - 空白
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print("a b  c".split(" "), "a b  c".split())
+    ```
+  choices:
+  - '[''a'', ''b'', '''', ''c''] [''a'', ''b'', ''c'']'
+  - '[''a'', ''b'', '''', ''c''] [''a'', ''b'', '''', ''c'']'
+  - '[''a'', ''b'', ''c''] [''a'', ''b'', ''c'']'
+  - '[''a'', ''b'', ''c''] [''a'', ''b'', '''', ''c'']'
+  answer: 1
+  explanation: split(" ") は空白1つごとに切るので、連続する空白の間に空文字列の要素が出る。引数なしの split() は連続する空白をまとめて1つの区切りとみなす。 両方とも空文字列を含まない形は split(" ") も空白をまとめると考えた場合、両方とも含む形は引数なしの split() も空白1つずつで切ると考えた場合。2つの結果が逆になる形は、引数の有無の動きを取り違えている。
+- id: S-STR-004
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - join
+  - 例外
+  question: |-
+    次のプログラムは、未処理の [[]] で止まる。
+    ```
+    print(",".join([1, 2]))
+    ```
+  choices:
+  - IndexError
+  - AttributeError
+  - ValueError
+  - TypeError
+  answer: 4
+  explanation: join は文字列の列を区切りでつなぐメソッドで、数が混ざると、要素の型が不適切なので TypeError になる。変換するなら ",".join(str(n) for n in [1, 2]) のように書く。 ValueError は型は正しいが値が不適切なときの例外。AttributeError は join という名前の属性がないとき（str には join がある）。IndexError は添字が範囲外のときで、join は添字を使わない。
+- id: S-STR-005
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - find
+  - 偽値
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    s = "banana"
+    if s.find("b"):
+        print("found")
+    else:
+        print("not found")
+    ```
+  choices:
+  - ValueError
+  - found
+  - not found
+  - '-1'
+  answer: 3
+  explanation: find は見つかった位置を返す。"b" は先頭にあるので 0 を返し、0 は偽なので else 側の not found が出る。位置で判定するなら != -1、あるかどうかだけなら in を使う。 found は「見つかれば真」と考えた場合。ValueError は見つからないときに index が起こす例外で、find は起こさない。-1 は find が見つからないときに返す値で、表示されるのは print に渡した文字列。
+- id: S-STR-006
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - bytes
+  - エンコード
+  - len
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(len("あい"), len("あい".encode("utf-8")), b"a" == "a")
+    ```
+  choices:
+  - 6 6 False
+  - 2 2 True
+  - 2 6 True
+  - 2 6 False
+  answer: 4
+  explanation: len(str) は文字数なので 2、UTF-8 では日本語1文字が3バイトなので encode した bytes の len は 6。str と bytes の == は、型が違うのでエラーにならずいつも False。 2 2 True は文字数とバイト数が同じで、bytes と str が等しくなると考えた場合。6 6 False は len が常にバイト数だと考えた場合。2 6 True は前半は正しいが、b"a" と "a" が等しくなると考えた場合で、比較はいつも False。
+- id: S-STR-007
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - 不変
+  - メソッド
+  - 戻り値
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    s = "abc"
+    s.upper()
+    t = s.upper()
+    print(s, t)
+    ```
+  choices:
+  - ABC abc
+  - abc abc
+  - abc ABC
+  - ABC ABC
+  answer: 3
+  explanation: 文字列は不変で、upper() は新しい文字列を返すだけで元の s を変えない。結果を使わなかった s.upper() の行は何も起こさず、t に受けた方だけが ABC になる。 ABC ABC は upper() が元の文字列を書き換えると考えた場合。abc abc は t にも大文字が入らないと考えた場合、ABC abc は代入の向きを取り違えた形。
+- id: S-STR-008
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - f文字列
+  - 書式指定
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(f"{3.14159:.2f} {42:05d} {1234567:,} {0.256:.1%}")
+    ```
+  choices:
+  - 3.14 00042 1,234,567 0.3%
+  - 3.14 42000 1,234,567 25.6%
+  - 3.1 00042 1,234,567 25.6%
+  - 3.14 00042 1,234,567 25.6%
+  answer: 4
+  explanation: .2f は小数点以下2桁、05d は幅5を0で埋める、, は3桁区切り、% は100倍して % を付ける（.1% は小数点以下1桁）ので 25.6% になる。 0.3% は % が100倍せずに記号を付けるだけだと考えた場合。3.1 は .2f を有効数字2桁と考えた場合。42000 は 0 の指定を右側に足すと考えた場合で、0 は左を埋める。
+- id: S-STR-009
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - '%演算子'
+  - タプル
+  question: |-
+    次のプログラムは、未処理の [[]] で止まる。
+    ```
+    t = (1, 2)
+    print("%s" % t)
+    ```
+  choices:
+  - TypeError
+  - IndexError
+  - KeyError
+  - ValueError
+  answer: 1
+  explanation: '% の右辺がタプルのときは、タプルの要素が置換の引数として展開される。変換指定が1つなのに要素が2つあるので、引数が多すぎて TypeError になる。1つのタプルを値として表示したいなら "%s" % (t,) と書く。 ValueError は書式文字列の指定自体が不正なときで、%s は正しい。KeyError は名前付きの指定（%(name)s）で辞書にキーがないとき、IndexError は添字の範囲外のときで、どちらもここでは起きない。'
+- id: S-STR-010
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - 文字列の比較
+  - 辞書順
+  - sorted
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print("apple" < "Apple", "10" < "9", "Z" < "a", sorted(["b", "A", "a"]))
+    ```
+  choices:
+  - False True True ['a', 'A', 'b']
+  - False True True ['A', 'a', 'b']
+  - True True False ['A', 'a', 'b']
+  - False False True ['A', 'a', 'b']
+  answer: 2
+  explanation: 文字列は先頭から1文字ずつコードポイントで比べる。ASCII では大文字（A は 65）が小文字（a は 97）より小さいので "apple" < "Apple" は偽、"Z" < "a" は真。"10" と "9" は先頭の "1" と "9" で決まり "10" が小さい。sorted は同じ順序で A, a, b になる。 1つ目や3つ目が逆になる形は、大文字と小文字を同じ順序と見るか、小文字が先と考えた場合。"10" < "9" を偽とする形は数値の大小で比べた場合で、文字列の比較は数値順にならない。a が A より前に並ぶ形は、sorted が大文字小文字を区別せずに入力の順を保つと考えた場合。
+- id: S-STR-012
+  field: 文字列と書式化
+  importance: B
+  topics:
+  - Unicode
+  - 正規化
+  - len
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。"\u00e9" は é を1つのコードポイントで、"e\u0301" は e と、直前の文字に重ねて表示される結合アクセント記号（U+0301）の2つで書いたもので、画面では同じ見た目になる。
+    ```
+    a = "\u00e9"
+    b = "e\u0301"
+    print(a == b, len(a), len(b))
+    ```
+  choices:
+  - True 1 1
+  - False 1 1
+  - True 1 2
+  - False 1 2
+  answer: 4
+  explanation: a は é を1つのコードポイントで、b は e と結合文字の2つで書いたもので、見た目は同じでも len は 1 と 2、== は文字列をコードポイントの並びとして比べるので False。同じと見なしたいときは unicodedata.normalize で正規化してから比べる。 True になる形は見た目が同じなら等しいと考えた場合。len が両方 1 になる形は、結合文字が別の文字として数えられないと考えた場合で、len はコードポイントの数を返す。
+- id: S-STR-013
+  field: 文字列と書式化
+  importance: A
+  topics:
+  - is 系メソッド
+  - isdigit
+  - 空文字列
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print("".isalpha(), "ab".isalpha(), "ab1".isalpha(), "ab1".isalnum())
+    ```
+  choices:
+  - False True False False
+  - True True False True
+  - False True True True
+  - False True False True
+  answer: 4
+  explanation: is 系のメソッドは、空文字列に対して常に False を返す。isalpha は文字だけの文字列で真なので ab は True、数字が混じる ab1 は False。isalnum は文字か数字だけなら真なので ab1 は True。 先頭が True の形は、空文字列なら条件に違反する文字が無いので真になると考えた場合。3つ目が True の形は、isalpha が数字を許すと考えた場合。最後が False の形は、isalnum が数字の混じった文字列を認めないと考えた場合。
+- id: S-COL-001
+  field: コレクションと内包表記
+  importance: A
+  topics:
+  - エイリアス
+  - リストの掛け算
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    row = [0] * 3
+    grid = [row] * 3
+    grid[0][0] = 1
+    print(grid)
+    ```
+  choices:
+  - '[[1, 0, 0], [0, 0, 0], [0, 0, 0]]'
+  - '[[1, 1, 1], [1, 1, 1], [1, 1, 1]]'
+  - '[[1, 1, 1], [0, 0, 0], [0, 0, 0]]'
+  - '[[1, 0, 0], [1, 0, 0], [1, 0, 0]]'
+  answer: 4
+  explanation: '[row] * 3 は、同じ内側のリスト row への参照を3つ並べるだけで、行ごとのコピーは作らない。どの行も同じオブジェクトなので、1か所を書き換えると3行すべてに見える。行ごとに別のリストにするには、内包表記で行ごとに新しく [0] * 3 を作る。 1行目だけが変わる形は行がコピーされると考えた場合。1行目がすべて 1 になる形や全部 1 になる形は、代入が行全体や全体に及ぶと考えた場合で、書き換わるのは添字で指した1要素だけ。'
+- id: S-COL-002
+  field: コレクションと内包表記
+  importance: A
+  topics:
+  - 浅いコピー
+  - deepcopy
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import copy
+    x = [1, 2]
+    a = [x, [3]]
+    b = a.copy()
+    c = copy.deepcopy(a)
+    x.append(9)
+    print(b, c)
+    ```
+  choices:
+  - '[[1, 2, 9], [3]] [[1, 2, 9], [3]]'
+  - '[[1, 2], [3]] [[1, 2, 9], [3]]'
+  - '[[1, 2], [3]] [[1, 2], [3]]'
+  - '[[1, 2, 9], [3]] [[1, 2], [3]]'
+  answer: 4
+  explanation: copy() は外側のリストだけを複製する浅いコピーで、中の x は共有される。b の中の x は元のリストと同じなので 9 が見える。deepcopy は内側まで複製するので c は変わらない。 両方変わらない形は copy() でも内側が複製されると考えた場合。両方変わる形は deepcopy も内側を共有すると考えた場合。b と c が逆になる形は、2つのコピーの性質を取り違えている。
+- id: S-COL-003
+  field: コレクションと内包表記
+  importance: A
+  topics:
+  - sort
+  - 戻り値
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    a = [3, 1, 2]
+    b = a.sort()
+    print(a, b)
+    ```
+  choices:
+  - '[1, 2, 3] None'
+  - '[3, 1, 2] [1, 2, 3]'
+  - '[1, 2, 3] [1, 2, 3]'
+  - '[3, 1, 2] None'
+  answer: 1
+  explanation: list.sort() は元のリストをその場で並べ替え、戻り値は None。そのため a は整列済みになり b は None。新しいリストを返すのは sorted() のほう。 b にも整列したリストが入る形は sort が新しいリストを返すと考えた場合。a が元のままの形は、sort が元を変えないと考えた場合で、これは sorted() の動き。a が元のままで b が None の形は、何も起こらないと考えた場合。
+- id: S-COL-004
+  field: コレクションと内包表記
+  importance: A
+  topics:
+  - +=
+  - エイリアス
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    x = [1, 2]
+    y = x
+    x += [3]
+    x = x + [4]
+    print(x, y)
+    ```
+  choices:
+  - '[1, 2, 3, 4] [1, 2]'
+  - '[1, 2, 3, 4] [1, 2, 3, 4]'
+  - '[1, 2, 3, 4] [1, 2, 3]'
+  - '[1, 2, 4] [1, 2, 3]'
+  answer: 3
+  explanation: リストの += はその場で拡張するので y からも [1, 2, 3] に見える。x = x + [4] は新しいリストを作って x に付け替えるので、y は変わらない。 y も [1, 2, 3, 4] になる形は、2つ目も元のリストを変えると考えた場合。y が [1, 2] のままの形は、+= も新しいリストを作ると考えた場合。x が [1, 2, 4] の形は、+= の結果が x に反映されないと考えた場合。
+- id: S-COL-005
+  field: コレクションと内包表記
+  importance: B
+  topics:
+  - タプル
+  - 不変
+  - 複合代入
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    t = ([1], 2)
+    try:
+        t[0] += [9]
+    except TypeError:
+        pass
+    print(t)
+    ```
+  choices:
+  - ([1], 2)
+  - ([1, 9], 2, 9)
+  - ([1], 2, 9)
+  - ([1, 9], 2)
+  answer: 4
+  explanation: t[0] += [9] は、まずリストをその場で拡張してから、結果をタプルの要素へ代入しようとして TypeError になる。拡張はすでに行われているので、例外が出てもリストは [1, 9] に変わっている。 ([1], 2) になる形は、エラーなら何も起きないと考えた場合。要素が増える形は、+= がタプルに要素を追加すると考えた場合で、タプルの長さは変わらない。
+- id: S-COL-006
+  field: コレクションと内包表記
+  importance: A
+  topics:
+  - 辞書
+  - 反復中の変更
+  question: |-
+    次のプログラムを実行すると、2回目の繰り返しで未処理の [[]] が起きて止まる。
+    ```
+    d = {"a": 1, "b": 2}
+    for k in d:
+        d["c"] = 3
+    ```
+  choices:
+  - StopIteration
+  - KeyError
+  - ValueError
+  - RuntimeError
+  answer: 4
+  explanation: 辞書を反復している途中でキーを足すと、反復の途中で要素の数が変わったことが検出されて RuntimeError になる。値だけを更新する場合はエラーにならない。キーの一覧のコピー（list(d)）を回せば安全に書き換えられる。 KeyError は存在しないキーを読んだときの例外で、ここで起きるのは追加。ValueError は値が不適切なときの例外。StopIteration はイテレータが尽きたことを知らせる例外で、for 文が内部で処理するので外へは出ない。
+- id: S-COL-007
+  field: コレクションと内包表記
+  importance: A
+  topics:
+  - 辞書のキー
+  - ハッシュ
+  - 同値な数
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    d = {}
+    d[1] = "a"
+    d[True] = "b"
+    d[1.0] = "c"
+    print(d)
+    ```
+  choices:
+  - '{1: ''a''}'
+  - '{1: ''a'', 1.0: ''c''}'
+  - '{1: ''c''}'
+  - '{1: ''a'', True: ''b'', 1.0: ''c''}'
+  answer: 3
+  explanation: 1 と True と 1.0 は == で等しく、ハッシュ値も等しいので、辞書の中では同じキーとして扱われる。キーのオブジェクトは最初に入れた 1 のままで、値だけが最後の "c" に上書きされる。 3つのキーが別々に並ぶ形は、型が違えば別のキーになると考えた場合。値が "a" のままの形は、2回目以降の代入が無視されると考えた場合。1 と 1.0 が別になる形は、int と float を別のキーと考えた場合。
+- id: S-COL-008
+  field: コレクションと内包表記
+  importance: A
+  topics:
+  - 内包表記
+  - 入れ子の for
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print([(x, y) for x in range(2) for y in "ab"])
+    ```
+  choices:
+  - '[(0, ''a''), (0, ''b'')]'
+  - '[(0, ''a''), (1, ''b'')]'
+  - '[(0, ''a''), (0, ''b''), (1, ''a''), (1, ''b'')]'
+  - '[(0, ''a''), (1, ''a''), (0, ''b''), (1, ''b'')]'
+  answer: 3
+  explanation: for 句を複数書くと、左のものが外側のループになる。x が 0 の間に y が a, b と回り、次に x が 1 になる。 x が内側になる形は、右の for が外側と考えた場合。対になる要素だけの形は zip と取り違えた場合。x = 0 の分だけの形は、外側の x が 1 まで回ることを見落としている。
+- id: S-COL-009
+  field: コレクションと内包表記
+  importance: A
+  topics:
+  - 辞書メソッド
+  - get
+  - setdefault
+  - pop
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    d = {"a": 1}
+    print(d.get("z"), d.setdefault("b", 2), d.pop("a"), d)
+    ```
+  choices:
+  - 'None 2 1 {''b'': 2}'
+  - 'None 2 1 {''a'': 1, ''b'': 2}'
+  - '0 2 1 {''b'': 2}'
+  - 'None None 1 {''a'': 1, ''b'': 2}'
+  answer: 1
+  explanation: get は無いキーなら None を返し、辞書は変えない。setdefault は無ければ値を入れてその値を返す。pop は取り出して削除し、値を返すので、最後の辞書は b だけ残る。 setdefault が None を返す形は、何も返さないと考えた場合。get の既定が 0 になる形は、既定値を省略すると 0 だと考えた場合で、省略時は None。a が残る形は、pop が削除せず値を返すだけだと考えた場合。
+- id: S-COL-010
+  field: コレクションと内包表記
+  importance: A
+  topics:
+  - 反復中の変更
+  - remove
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    nums = [2, 4, 6, 7]
+    for n in nums:
+        if n % 2 == 0:
+            nums.remove(n)
+    print(nums)
+    ```
+  choices:
+  - '[2, 4, 6, 7]'
+  - '[7]'
+  - '[4, 6, 7]'
+  - '[4, 7]'
+  answer: 4
+  explanation: リストを回している最中に要素を消すと、後ろの要素が前へずれて、次の要素を飛ばす。1回目で 2 を消すと 4 が先頭に来て、次に見る位置は 6、6 を消すと 7 が位置1に来て終わるので 4 が残る。 [7] は全部の偶数が消えると考えた場合で、飛ばされた 4 が残る。元のままの形は消えないと考えた場合。[4, 6, 7] は1回しか消えないと考えた場合。安全に書くなら、新しいリストを内包表記で作るか、コピーを回す。
+- id: S-COL-011
+  field: コレクションと内包表記
+  importance: A
+  topics:
+  - ハッシュ可能
+  - 辞書のキー
+  question: 次のうち、辞書のキーにできないものは [[]] である。
+  choices:
+  - frozenset({1})
+  - (1, [2])
+  - None
+  - (1, 2)
+  answer: 2
+  explanation: タプルは中身がすべてハッシュ可能なときだけハッシュ可能で、リストを含む (1, [2]) は hash() が TypeError になるのでキーにできない。 (1, 2) は中身が整数だけなので可能。frozenset は不変の集合でハッシュ可能。None もハッシュ可能で、キーにできる。
+- id: S-COL-012
+  field: コレクションと内包表記
+  importance: B
+  topics:
+  - sorted
+  - key
+  - 安定
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    words = ["bb", "a", "cc", "d"]
+    print(sorted(words, key=len))
+    ```
+  choices:
+  - '[''d'', ''a'', ''cc'', ''bb'']'
+  - '[''a'', ''d'', ''bb'', ''cc'']'
+  - '[''a'', ''bb'', ''cc'', ''d'']'
+  - '[''bb'', ''cc'', ''a'', ''d'']'
+  answer: 2
+  explanation: key=len で長さを基準に並べ、sorted は安定なので、長さが同じ要素は元の順序を保つ。長さ1の a, d の順と、長さ2の bb, cc の順はそのまま。 d が a より前の形や cc が bb より前の形は、同じキーの要素が逆順になると考えた場合で、安定ソートは元の順を保つ。元の並びのままの形は key が効かないと考えた場合。長い順に並ぶ形は、降順が既定だと考えた場合。
+- id: S-COL-013
+  field: コレクションと内包表記
+  importance: B
+  topics:
+  - アンパック
+  - 星付き代入
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    a, *b, c = range(5)
+    print(a, b, c)
+    ```
+  choices:
+  - 0 [1, 2] 4
+  - 0 [1, 2, 3] 4
+  - 0 [1, 2, 3, 4] 4
+  - 0 (1, 2, 3) 4
+  answer: 2
+  explanation: '* を付けた名前は、残りの要素を集めて、常にリストにする。a が 0、c が最後の 4、その間の 1, 2, 3 が b に入る。 タプルになる形は、右辺の型に合わせると考えた場合で、* の受け皿はいつもリスト。b に最後まで含む形は、c の分を除いていない。2個だけの形は、真ん中の要素を落としている。'
+- id: S-COL-014
+  field: コレクションと内包表記
+  importance: B
+  topics:
+  - 辞書の順序
+  - 削除と再挿入
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    d = {"b": 1, "a": 2}
+    del d["b"]
+    d["b"] = 3
+    print(list(d))
+    ```
+  choices:
+  - '[''b'', ''a'']'
+  - '[''b'']'
+  - '[''a'']'
+  - '[''a'', ''b'']'
+  answer: 4
+  explanation: 辞書は挿入順を保つ。b を一度削除してから入れ直すと、新しく挿入したものとして末尾に来る。値の上書きなら順序は変わらないが、削除して入れ直した場合は別。 元の順序の ['b', 'a'] は、入れ直してもキーの位置が戻ると考えた場合。1つしか残らない形は、キーを入れ直すと上書きや削除が起きると考えた場合。
+- id: S-FUN-001
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - 可変な既定値
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def add(x, lst=[]):
+        lst.append(x)
+        return lst
+
+    add(1)
+    print(add(2))
+    ```
+  choices:
+  - '[]'
+  - '[1, 2]'
+  - '[1]'
+  - '[2]'
+  answer: 2
+  explanation: 既定値の式は def を実行したときに一度だけ評価され、呼び出しをまたいで同じリストが使われる。最初の呼び出しで入れた 1 が残っていて、2回目は [1, 2] になる。 [2] は呼び出しのたびに新しい空リストが作られると考えた場合。[1] や [] は2回目の追加が反映されないと考えた場合。リストを使い回したくなければ、既定値を None にして関数の中で作る。
+- id: S-FUN-002
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - 既定値の評価時点
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    x = 1
+
+    def f(a=x):
+        return a
+
+    x = 2
+    print(f())
+    ```
+  choices:
+  - None
+  - '1'
+  - '2'
+  - NameError
+  answer: 2
+  explanation: 既定値 x は def を実行した時点で評価され、その値の 1 が保存される。あとで x を 2 に変えても、f() の a は 1 のまま。 2 は呼び出しの時点で x を調べ直すと考えた場合。None は引数を省略すると None になると考えた場合。NameError は x が見つからないと考えた場合で、def の時点で x は定義済み。
+- id: S-FUN-003
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - クロージャ
+  - 遅延束縛
+  - lambda
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    funcs = [lambda: i for i in range(3)]
+    print([f() for f in funcs])
+    ```
+  choices:
+  - '[3, 3, 3]'
+  - '[0, 0, 0]'
+  - '[2, 2, 2]'
+  - '[0, 1, 2]'
+  answer: 3
+  explanation: '3つの lambda は、値ではなく同じ変数 i を覚えていて、呼び出したときの i を返す。ループが終わった時点の i は最後の値 2 なので、すべて 2 になる。 0, 1, 2 になる形は定義した時点の値が固定されると考えた場合（lambda i=i: i のように既定値で固定すれば得られる）。3 になる形は i が range の stop まで進むと考えた場合で、range は stop を含まない。0 ばかりの形は最初の値だけを覚えると考えた場合。'
+- id: S-FUN-004
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - UnboundLocalError
+  - スコープ
+  question: |-
+    次のプログラムは、inc() の中で未処理の [[]] が起きて止まる。
+    ```
+    count = 0
+
+    def inc():
+        count += 1
+
+    inc()
+    ```
+  choices:
+  - KeyError
+  - UnboundLocalError
+  - TypeError
+  - SyntaxError
+  answer: 2
+  explanation: 関数の中に count への代入（+= を含む）があると、count はその関数全体でローカル変数になる。右辺で読む時点でローカルの count はまだ値を持たないので UnboundLocalError になる。外側の変数を書き換えるには global count と宣言する。 TypeError は演算の型が合わないときで、0 に 1 を足すことは問題ない。SyntaxError は文法の誤りのときで、このコードは文法的には正しい。KeyError は辞書のキーが無いときの例外で、変数の参照では起きない。
+- id: S-FUN-005
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - nonlocal
+  - クロージャ
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def make():
+        n = 0
+        def inc():
+            nonlocal n
+            n += 1
+            return n
+        return inc
+
+    a = make()
+    b = make()
+    print(a(), a(), b())
+    ```
+  choices:
+  - 1 2 2
+  - 1 2 1
+  - 1 2 3
+  - 1 1 1
+  answer: 2
+  explanation: make() を呼ぶたびに、別の n（別のセル）を持つクロージャができる。a の n は 1, 2 と増え、b は独立した n を持つので最初の呼び出しで 1 になる。 1 2 3 は a と b が同じ n を共有すると考えた場合。1 1 1 は n が呼び出しのたびに 0 に戻ると考えた場合。1 2 2 は b が a の途中の状態を引き継ぐと考えた場合。
+- id: S-FUN-006
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - 可変個引数
+  - args
+  - kwargs
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def f(a, b=2, *args, **kw):
+        return a, b, args, kw
+
+    print(f(1, 3, 4, x=5))
+    ```
+  choices:
+  - '(1, 3, [4], {''x'': 5})'
+  - '(1, 2, (3, 4), {''x'': 5})'
+  - '(1, 3, (4,), {''x'': 5})'
+  - (1, 3, (4,), ('x', 5))
+  answer: 3
+  explanation: 位置引数は a, b の順に 1, 3 が入り、余った 4 が *args にタプルとして集まる。キーワード引数 x=5 は **kw に辞書として集まる。 b が既定値の 2 のままの形は、位置で渡した 3 が *args に回ると考えた場合で、b が先に埋まる。*args がリストの形は誤りで、タプルになる。**kw がタプルの形は誤りで、辞書になる。
+- id: S-FUN-007
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - 位置専用引数
+  - キーワード専用引数
+  question: |-
+    次の関数に対して、呼び出すと TypeError になるのは [[]] である。
+    ```ctx
+    def f(a, /, b, *, c):
+        return a + b + c
+    ```
+  choices:
+  - f(1, b=2, c=3)
+  - f(1, 2, c=3)
+  - f(1, c=3, b=2)
+  - f(a=1, b=2, c=3)
+  answer: 4
+  explanation: / より前の a は位置専用なので、a=1 のようにキーワードでは渡せない。* より後ろの c はキーワード専用で、/ と * の間の b は位置でもキーワードでもよい。 f(1, 2, c=3) は位置 a, b とキーワード c で、f(1, b=2, c=3) は b をキーワードにしただけで、f(1, c=3, b=2) はキーワードの順序を変えただけで、どれも条件を満たす。
+- id: S-FUN-008
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - 戻り値
+  - None
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def double(x):
+        x * 2
+
+    print(double(3))
+    ```
+  choices:
+  - '0'
+  - None
+  - '3'
+  - '6'
+  answer: 2
+  explanation: return の無い関数は None を返す。x * 2 は計算するだけで値を返さないので、print には None が渡される。 6 は式の値が自動で返ると考えた場合で、Python は最後の式の値を返さない。3 は引数がそのまま返ると考えた場合。0 は値を返さないと 0 になると考えた場合。
+- id: S-FUN-009
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - 組み込み名のシャドーイング
+  question: |-
+    次のプログラムを実行した結果（表示される内容、または未処理の例外）は [[]] である。
+    ```
+    sum = 0
+    for n in [1, 2]:
+        sum += n
+    print(sum([3, 4]))
+    ```
+  choices:
+  - NameError
+  - '3'
+  - '7'
+  - TypeError
+  answer: 4
+  explanation: sum = 0 で組み込みの sum を整数に付け替えてしまったので、sum([3, 4]) は整数を呼び出そうとして TypeError（'int' object is not callable）になる。組み込みの名前は変数名にしない。 7 は組み込みの sum がそのまま使えると考えた場合で、付け替えた後は使えない。3 は変数 sum の値で、ここで呼ばれているのは関数のほう。NameError は名前が見つからないときだが、sum は変数として定義されている。
+- id: S-FUN-010
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - map
+  - イテレータ
+  - 使い切り
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    m = map(str.upper, ["a", "b"])
+    print(list(m), list(m))
+    ```
+  choices:
+  - '[''A'', ''B''] [''A'', ''B'']'
+  - '[] []'
+  - '[''A'', ''B''] []'
+  - <map object> ['A', 'B']
+  answer: 3
+  explanation: map はリストではなくイテレータを返し、一度取り出すと使い切る。1回目の list(m) で全部取り出し、2回目は何も残っていないので空になる。 2回とも同じ中身の形は map の結果がリストと考えた場合。両方空の形は map が何も作らないと考えた場合。最初が map オブジェクトの表示になる形は、list() に渡せば中身を取り出すことを見落としている。
+- id: S-FUN-011
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: A
+  topics:
+  - 引数の渡し方
+  - 参照
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def f(a, lst):
+        a += 1
+        lst += [a]
+        lst = [0]
+
+    x, y = 1, [5]
+    f(x, y)
+    print(x, y)
+    ```
+  choices:
+  - 1 [5, 2]
+  - 1 [0]
+  - 1 [5]
+  - 2 [5, 2]
+  answer: 1
+  explanation: 整数は不変なので a += 1 は関数内の a を付け替えるだけで、呼び出し側の x は 1 のまま。lst += [a] は渡されたリストをその場で変えるので y は [5, 2] になる。最後の lst = [0] は仮引数の名前を付け替えるだけで、y には届かない。 x が 2 になる形は不変な値も呼び出し側で変わると考えた場合。y が [5] のままの形は += もコピーに対して働くと考えた場合。y が [0] になる形は仮引数への代入が呼び出し側に届くと考えた場合。
+- id: S-FUN-012
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: B
+  topics:
+  - 既定値
+  - NameError
+  question: |-
+    次のプログラムを実行すると、def 文の実行の時点で未処理の [[]] が起きる。a という名前は他に定義されていない。
+    ```
+    def f(a, b=a):
+        return a + b
+    ```
+  choices:
+  - SyntaxError
+  - UnboundLocalError
+  - NameError
+  - TypeError
+  answer: 3
+  explanation: 既定値の式は def を実行したときに評価される。その時点では引数 a はまだ存在せず、外側にも a がないので NameError になる。既定値に別の引数を使うことはできない。 SyntaxError は文法の誤りのときで、この書き方は文法的には正しい。TypeError は呼び出し時の引数の型の不一致で、まだ呼び出していない。UnboundLocalError は関数の中でローカル変数を代入前に読んだときで、既定値の評価は関数の外で行われる。
+- id: S-FUN-013
+  field: 関数（引数・スコープ・クロージャ・lambda）
+  importance: B
+  topics:
+  - lambda
+  - key
+  - max
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    words = ["aa", "b", "cccc", "dd"]
+    print(max(words, key=len), min(words, key=lambda w: -len(w)))
+    ```
+  choices:
+  - aa dd
+  - b cccc
+  - cccc cccc
+  - cccc b
+  answer: 3
+  explanation: max は key が最大の要素を返すので len が最大の cccc。min に key=-len を渡すと、-len が最小、つまり長さが最大の要素が選ばれ、これも cccc。 cccc b は min が単に最短の要素を返すと考えた場合で、key が -len なので最小になるのは最長の要素。b cccc は max と min の対応を取り違えた場合。aa dd は key を使わず文字列の大小で比べた場合や、最初のほうの要素を選ぶと考えた場合。
+- id: S-ITR-001
+  field: イテレータ・ジェネレータ・デコレータ
+  importance: A
+  topics:
+  - ジェネレータ式
+  - 使い切り
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    g = (x * 2 for x in range(3))
+    print(list(g), list(g))
+    ```
+  choices:
+  - '[0, 2, 4] [0, 2, 4]'
+  - '[0, 2, 4] [0, 2]'
+  - '[0, 2, 4] []'
+  - '[] []'
+  answer: 3
+  explanation: ジェネレータは使い切りで、1回目の list(g) で最後まで取り出すと、2回目は何も残っていない。もう一度必要なら、ジェネレータ式を書き直して新しいジェネレータを作る。 2回とも同じ中身の形はジェネレータがリストのように何度も回せると考えた場合。両方空の形は、1回目も取り出せないと考えた場合。2回目が途中まで残る形は、取り出した分だけが減ると考えた場合で、list() は最後まで取り出す。
+- id: S-ITR-002
+  field: イテレータ・ジェネレータ・デコレータ
+  importance: A
+  topics:
+  - ジェネレータ関数
+  - 遅延評価
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def gen():
+        print("start")
+        yield 1
+
+    g = gen()
+    print("made")
+    next(g)
+    ```
+  choices:
+  - made start
+  - start
+  - start made
+  - made
+  answer: 1
+  explanation: ジェネレータ関数を呼んでも本体は動かず、ジェネレータが返るだけ。最初の next() で本体が動き出し、yield まで進む。だから先に made、次に start が出る。 start が先の形は呼び出した時点で本体が走ると考えた場合。start だけの形や made だけの形は、どちらかの表示を見落としている。
+- id: S-ITR-003
+  field: イテレータ・ジェネレータ・デコレータ
+  importance: A
+  topics:
+  - iter
+  - 反復可能
+  - イテレータ
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    it = iter([1, 2])
+    nums = [1, 2]
+    print(iter(it) is it, iter(nums) is iter(nums))
+    ```
+  choices:
+  - True False
+  - False False
+  - True True
+  - False True
+  answer: 1
+  explanation: イテレータに iter() を適用すると自分自身が返るので iter(it) is it は真。リストは反復可能だがイテレータではなく、iter() のたびに新しいイテレータが作られるので、2つの iter(nums) は別のオブジェクトで偽になる。 両方真の形はリストの iter() も同じオブジェクトを返すと考えた場合。両方偽の形はイテレータの iter() も新しいものを作ると考えた場合。逆になる形は、リストとイテレータの性質を取り違えている。
+- id: S-ITR-004
+  field: イテレータ・ジェネレータ・デコレータ
+  importance: A
+  topics:
+  - yield from
+  - return
+  - StopIteration
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def sub():
+        yield 1
+        return "done"
+
+    def outer():
+        r = yield from sub()
+        yield r
+
+    print(list(outer()))
+    ```
+  choices:
+  - '[1, ''done'', None]'
+  - '[1, ''done'']'
+  - '[1]'
+  - '[''done'']'
+  answer: 2
+  explanation: ジェネレータの return の値は要素にならず、yield from の式の値として受け取れる。outer は sub の要素 1 をそのまま返し、受け取った "done" を最後に yield するので [1, 'done'] になる。 [1] は return の値が失われると考えた場合。['done'] は sub の要素が返らないと考えた場合。末尾に None が付く形は、ジェネレータの終了が要素 None になると考えた場合で、終了は StopIteration で伝わる。
+- id: S-ITR-005
+  field: イテレータ・ジェネレータ・デコレータ
+  importance: A
+  topics:
+  - デコレータ
+  - 適用順序
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def tag(t):
+        def deco(f):
+            return lambda: f"<{t}>" + f() + f"</{t}>"
+        return deco
+
+    @tag("b")
+    @tag("i")
+    def text():
+        return "x"
+
+    print(text())
+    ```
+  choices:
+  - <b>x</b>
+  - <b><i>x</b></i>
+  - <i><b>x</b></i>
+  - <b><i>x</i></b>
+  answer: 4
+  explanation: デコレータは下から先に適用される。まず tag("i") が text を包み、その結果を tag("b") が包むので、b が外側、i が内側になる。 i が外側の形は、上から先に適用されると考えた場合。b だけの形は、上のデコレータだけが効くと考えた場合。タグの閉じる順が合わない形は、入れ子の構造を取り違えている。
+- id: S-ITR-006
+  field: イテレータ・ジェネレータ・デコレータ
+  importance: A
+  topics:
+  - functools.wraps
+  - __name__
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def deco(f):
+        def wrapper(*args, **kwargs):
+            return f(*args, **kwargs)
+        return wrapper
+
+    @deco
+    def hello():
+        pass
+
+    print(hello.__name__)
+    ```
+  choices:
+  - hello
+  - deco
+  - args
+  - wrapper
+  answer: 4
+  explanation: '@deco は hello = deco(hello) と同じで、hello という名前には wrapper が結びつく。functools.wraps を付けていないので、__name__ も wrapper のまま。wraps を付ければ元の hello が引き継がれる。 hello になる形は元の関数の名前が引き継がれると考えた場合で、それは wraps の働き。deco はデコレータ自身の名前で、返された関数の名前ではない。args は wrapper の引数名で、関数の名前ではない。'
+- id: S-ITR-007
+  field: イテレータ・ジェネレータ・デコレータ
+  importance: A
+  topics:
+  - ジェネレータ
+  - StopIteration
+  - PEP 479
+  question: |-
+    次のプログラムは、2回目の取り出しで未処理の [[]] が起きて止まる。
+    ```
+    def g():
+        yield 1
+        raise StopIteration
+
+    for x in g():
+        print(x)
+    ```
+  choices:
+  - RuntimeError
+  - GeneratorExit
+  - StopIteration
+  - ValueError
+  answer: 1
+  explanation: ジェネレータの中で StopIteration を送出すると、自動で RuntimeError に変えられる（3.7 以降）。ジェネレータを終わらせたいときは return を使う。 StopIteration のままなら、for 文が正常な終了と見なしてしまうが、そうはならない。ValueError は値が不適切なとき。GeneratorExit は close() されたときにジェネレータへ送られる例外で、ここでは使われない。
+- id: S-ITR-008
+  field: イテレータ・ジェネレータ・デコレータ
+  importance: B
+  topics:
+  - ジェネレータ式
+  - 遅延評価
+  - スコープ
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    n = 2
+    g = (x * n for x in range(3))
+    n = 10
+    print(list(g))
+    ```
+  choices:
+  - '[0, 10, 20]'
+  - '[0, 1, 2]'
+  - '[0, 2, 4]'
+  - '[0, 10, 4]'
+  answer: 1
+  explanation: ジェネレータ式で作った時点で評価されるのは、いちばん左の for の反復可能オブジェクト（range の部分）だけ。要素の式 x * n は取り出すたびに評価されるので、そのとき n は 10 になっている。 [0, 2, 4] は n の値が作った時点で固定されると考えた場合。[0, 1, 2] は n が使われないと考えた場合。[0, 10, 4] は途中で n が変わると考えた場合で、取り出し始める前にすべて変わっている。
+- id: S-ITR-009
+  field: イテレータ・ジェネレータ・デコレータ
+  importance: B
+  topics:
+  - デコレータ
+  - 引数付き
+  question: 引数付きのデコレータを @deco(3) と書いて関数 f に付けたとき、これと同じ意味になるのは [[]] である。
+  choices:
+  - f = deco(3, f)
+  - f = deco(3)(f)
+  - f = deco(f, 3)
+  - f = deco(f)(3)
+  answer: 2
+  explanation: 引数付きの @deco は、まず deco に引数を渡して評価し、デコレータ（関数を受け取る関数）を得て、それを f に適用する。正答の形がそれを表している。デコレータ工場として、関数が3重に入れ子になる。 f を先に渡す形は順序が逆。引数と関数を同時に1つの関数へ渡す2つの形は、@ の構文がそういう展開をしないので誤り。
+- id: S-ITR-010
+  field: イテレータ・ジェネレータ・デコレータ
+  importance: A
+  topics:
+  - イテレータ
+  - __iter__
+  - __next__
+  - 使い切り
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class Count:
+        def __init__(self, n):
+            self.n = n
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            if self.n == 0:
+                raise StopIteration
+            self.n -= 1
+            return self.n
+
+    c = Count(3)
+    print(list(c), list(c))
+    ```
+  choices:
+  - '[3, 2, 1] []'
+  - '[2, 1, 0] []'
+  - '[2, 1, 0] [2, 1, 0]'
+  - '[3, 2, 1] [3, 2, 1]'
+  answer: 2
+  explanation: __iter__ が自分自身を返すので Count はイテレータで、状態 n を持ち続ける。1回目で n が 0 まで減って使い切り、2回目は最初から StopIteration になって空になる。値は n を減らしてから返すので 2, 1, 0。 2回とも同じ形は、__iter__ が毎回新しい状態のイテレータを返す場合の動き（例えば iter(リスト) を返す）。3, 2, 1 になる形は、減らす前の値を返すと考えた場合。
+- id: S-MOD-001
+  field: モジュール・パッケージ・仮想環境
+  importance: A
+  topics:
+  - from-import
+  - 名前空間
+  question: |-
+    次のプログラムは、print の引数を評価する途中で未処理の [[]] が起きて止まる。
+    ```
+    from math import sqrt
+    print(sqrt(16), math.sqrt(16))
+    ```
+  choices:
+  - ImportError
+  - NameError
+  - AttributeError
+  - ModuleNotFoundError
+  answer: 2
+  explanation: from math import sqrt は sqrt だけを現在の名前空間に入れ、math という名前は束縛しない。math.sqrt の math が未定義なので NameError になる。math.sqrt を使うには import math も書く。 ModuleNotFoundError と ImportError は、モジュールが見つからない・名前を取り出せないときの例外で、math は見つかり sqrt も取り出せている。AttributeError は、あるオブジェクトに属性がないときで、math という名前自体が存在しない場合は NameError。
+- id: S-MOD-002
+  field: モジュール・パッケージ・仮想環境
+  importance: A
+  topics:
+  - sys.modules
+  - モジュールは一度だけ
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import math as m
+    import math
+
+    m.answer = 42
+    print(math.answer)
+    ```
+  choices:
+  - AttributeError
+  - '42'
+  - None
+  - NameError
+  answer: 2
+  explanation: モジュールは一度だけ読み込まれ、sys.modules に登録される。別名 m で import しても、2回目の import math でも、同じモジュールオブジェクトが使われる。m に付けた属性は math からも見える。 AttributeError や NameError になる形は、別名と元の名前が別のオブジェクトだと考えた場合。None は属性が未設定のときの値のように見えるが、存在しない属性を読むと AttributeError になる。
+- id: S-MOD-003
+  field: モジュール・パッケージ・仮想環境
+  importance: A
+  topics:
+  - __name__
+  - __main__
+  question: |-
+    greet.py には print(__name__) の1行だけが書かれている。次の main.py を python main.py で実行したとき、表示は [[]] の順になる。
+    ```ctx
+    # main.py
+    import greet
+    print(__name__)
+    ```
+  choices:
+  - greet greet
+  - __main__ greet
+  - __main__ __main__
+  - greet __main__
+  answer: 4
+  explanation: import greet で greet.py が読み込まれるとき、その中の __name__ はモジュール名の greet になる。その後 main.py 自身の print では、スクリプトとして直接実行されているので __main__ になる。この違いを使って、ライブラリとしてもスクリプトとしても使えるファイルを作る。 __main__ が先になる形は、main.py の print が先に動くと考えた場合で、import は上の行から実行される。両方 greet や両方 __main__ になる形は、__name__ がファイルごとに変わらないと考えた場合。
+- id: S-MOD-004
+  field: モジュール・パッケージ・仮想環境
+  importance: A
+  topics:
+  - 名前の衝突
+  - sys.path
+  question: main.py と同じディレクトリに自作の random.py を置き、そのディレクトリで python main.py と実行した。main.py の中の import random は、標準ライブラリの random とは違い、[[]]。
+  choices:
+  - 同じ名前なので ImportError になる
+  - 標準の random が読み込まれ、自作のファイルは無視される
+  - 自作の random.py が読み込まれ、標準の random は隠れる
+  - 2つのモジュールが合成され、どちらの関数も使える
+  answer: 3
+  explanation: sys.path の先頭は実行したスクリプトのあるディレクトリで、先頭から順に探されるので、自作の random.py が先に見つかって標準の random が隠れる（そのため標準の関数も使えなくなる）。標準ライブラリと同じ名前のファイルは作らない。 標準が優先される形は、標準ライブラリが先に探されると考えた場合。合成される形や ImportError になる形は、同名のモジュールに特別な処理があると考えた場合で、そのような処理はない。
+- id: S-MOD-005
+  field: モジュール・パッケージ・仮想環境
+  importance: A
+  topics:
+  - 循環インポート
+  question: mod_a.py が先頭で import mod_b を実行し、mod_b.py が先頭で from mod_a import VALUE を実行する（VALUE は mod_a の後半で定義される）。mod_a を import すると、未処理の [[]] が起きる。
+  choices:
+  - RecursionError
+  - SyntaxError
+  - ImportError
+  - NameError
+  answer: 3
+  explanation: mod_a の実行中に mod_b が読み込まれ、mod_b は途中までしか実行されていない mod_a から VALUE を取り出そうとして失敗する（cannot import name … partially initialized module）。名前を取り出せないときの例外は ImportError。 RecursionError は、import が無限に再帰するのではなく、読み込み中のモジュールが sys.modules に登録済みなので起きない。SyntaxError は文法の誤り。NameError は名前の参照に失敗したときで、from … import の失敗は ImportError。
+- id: S-MOD-006
+  field: モジュール・パッケージ・仮想環境
+  importance: A
+  topics:
+  - 仮想環境
+  - sys.prefix
+  question: プログラムが仮想環境の中で動いているかどうかは、[[]] で判定できる。
+  choices:
+  - sys.prefix != sys.base_prefix
+  - sys.prefix == sys.base_prefix
+  - sys.path[0] == ""
+  - sys.platform == "venv"
+  answer: 1
+  explanation: 仮想環境の内側では sys.prefix が環境のディレクトリを指し、元の Python の場所を指す sys.base_prefix とは異なる。外側では2つは同じ。 == の形は、条件が逆。sys.path[0] が空文字列になるのは、-c や対話モードで実行したときで、仮想環境とは関係ない。sys.platform は OS を表す値（linux など）で、venv という値にはならない。
+- id: S-MOD-007
+  field: モジュール・パッケージ・仮想環境
+  importance: A
+  topics:
+  - pip
+  - python -m pip
+  question: pip install と書かずに python -m pip install と書くと、[[]] ことが確実になる。
+  choices:
+  - 仮想環境が自動で作られて、その中にインストールされる
+  - pip 自体が最新版に更新されてから実行される
+  - 依存するパッケージのインストールが省かれる
+  - 今使っている python に対応した pip でインストールされる
+  answer: 4
+  explanation: pip だけだと、PATH の都合で別の Python に付属する pip が呼ばれることがある。python -m pip なら、その python が使うパッケージの置き場所にインストールされる。 仮想環境を作る働きは python -m venv のもので、-m pip にはない。pip の更新や依存関係の扱いも、-m を付けても変わらない。
+- id: S-MOD-008
+  field: モジュール・パッケージ・仮想環境
+  importance: B
+  topics:
+  - 相対インポート
+  - スクリプト
+  question: |-
+    パッケージの外で、スクリプトとして直接実行されたファイルに次の行があると、未処理の [[]] が起きる。
+    ```
+    from . import util
+    ```
+  choices:
+  - NameError
+  - SyntaxError
+  - RecursionError
+  - ImportError
+  answer: 4
+  explanation: 相対インポートは、そのファイルが属するパッケージを基準にドットで位置を表す。直接実行したスクリプトにはパッケージがないので ImportError（attempted relative import with no known parent package）になる。 NameError は未定義の名前を参照したとき。SyntaxError は文法の誤りだが、相対インポートの書き方自体は文法的に正しく、実行時に失敗する。RecursionError は再帰が深すぎるときの例外で、関係しない。
+- id: S-MOD-009
+  field: モジュール・パッケージ・仮想環境
+  importance: B
+  topics:
+  - __pycache__
+  - バイトコード
+  question: CPython が __pycache__ に .pyc を保存することで速くなるのは、[[]] 時間である。
+  choices:
+  - ループなどの計算そのもの
+  - pip でのインストール
+  - 他のモジュールを import したときの読み込み
+  - スクリプトを直接実行したときの起動
+  answer: 3
+  explanation: .pyc は import したモジュールのバイトコードで、ソースが変わっていなければ次回からコンパイルを省ける。速くなるのは読み込みだけで、実行速度は変わらない。 直接実行したスクリプト自身は .pyc に保存されない。計算の速さはバイトコードの実行で決まり、.pyc の有無に影響されない。pip のインストールとは無関係。
+- id: S-EXC-001
+  field: 例外
+  importance: A
+  topics:
+  - finally
+  - return
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def f():
+        try:
+            return "try"
+        finally:
+            print("finally")
+
+    print(f())
+    ```
+  choices:
+  - try
+  - try finally
+  - finally try
+  - finally
+  answer: 3
+  explanation: finally は、try の中の return で関数を抜けるときでも、抜ける直前に実行される。f() が値を返す前に finally が出て、そのあと呼び出し側の print が try を出す。 try finally の順は return の後で finally が走ると考えた場合。try だけの形は finally が実行されないと考えた場合。finally だけの形は、戻り値が表示されないと考えた場合で、return した値は print に渡されて表示される。
+- id: S-EXC-002
+  field: 例外
+  importance: A
+  topics:
+  - except の順序
+  - 継承
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    try:
+        int("x")
+    except Exception:
+        print("A")
+    except ValueError:
+        print("B")
+    ```
+  choices:
+  - A
+  - A B
+  - B
+  - SyntaxError
+  answer: 1
+  explanation: except は上から順に調べ、最初に型が合ったものだけが実行される。ValueError は Exception の子なので、先の except Exception に合って A が出る。子の except ValueError には到達しない。具体的な（子の）例外を先に書く。 B は具体的な型のほうが優先されると考えた場合。A B は両方実行されると考えた場合。SyntaxError は、到達できない except があると文法エラーになると考えた場合で、Python は構文エラーにしない。
+- id: S-EXC-003
+  field: 例外
+  importance: A
+  topics:
+  - else
+  - finally
+  - 実行の流れ
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def run(x):
+        try:
+            10 / x
+        except ZeroDivisionError:
+            print("except", end=" ")
+        else:
+            print("else", end=" ")
+        finally:
+            print("finally", end=" ")
+
+    run(2)
+    run(0)
+    ```
+  choices:
+  - except finally else finally
+  - else except finally finally
+  - else finally except finally
+  - else finally except
+  answer: 3
+  explanation: 引数 2 の呼び出しは例外が起きないので try → else → finally。引数 0 の呼び出しは ZeroDivisionError が起きて except に移り、else は実行されず、そのあと finally。finally は例外の有無にかかわらず実行される。 最初の呼び出しが except から始まる形は、順序が逆。else のあとに except が来る形は、else と except が両方実行されると考えた場合。最後の finally が無い形は、例外が起きたときは finally が実行されないと考えた場合。
+- id: S-EXC-004
+  field: 例外
+  importance: A
+  topics:
+  - except
+  - or
+  - タプル
+  question: |-
+    次のプログラムは、未処理の [[]] で止まる。
+    ```
+    try:
+        len(5)
+    except ValueError or TypeError:
+        print("caught")
+    ```
+  choices:
+  - TypeError
+  - NameError
+  - SyntaxError
+  - ValueError
+  answer: 1
+  explanation: ValueError or TypeError は式として最初の真の値 ValueError に評価されるので、この except は ValueError だけを捕まえる。len(5) の TypeError は捕まらず、そのまま外へ出る。複数の型は (ValueError, TypeError) のようにタプルで書く。 ValueError は len(5) が起こす例外ではない。NameError は名前が未定義のときで、どちらの名前も組み込み。SyntaxError は文法の誤りだが、この書き方は文法的には正しい。
+- id: S-EXC-005
+  field: 例外
+  importance: A
+  topics:
+  - as
+  - 例外オブジェクト
+  - スコープ
+  question: |-
+    次のプログラムは、最後の行で未処理の [[]] が起きて止まる。
+    ```
+    try:
+        1 / 0
+    except ZeroDivisionError as e:
+        pass
+    print(e)
+    ```
+  choices:
+  - AttributeError
+  - NameError
+  - KeyError
+  - ZeroDivisionError
+  answer: 2
+  explanation: except の as で受けた変数は、except ブロックを出るときに削除される。そのため後ろの print(e) では e が未定義で NameError になる。あとで使いたいなら別の名前に代入しておく。 ZeroDivisionError は最初の除算の例外だが、except で捕まえて処理済み。AttributeError は属性が無いときの例外、KeyError は辞書のキーが無いときの例外で、変数が未定義のときのものではない。
+- id: S-EXC-006
+  field: 例外
+  importance: A
+  topics:
+  - raise from
+  - __cause__
+  - 例外の連鎖
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    try:
+        try:
+            1 / 0
+        except ZeroDivisionError as e:
+            raise ValueError("v") from e
+    except ValueError as e2:
+        print(type(e2.__cause__).__name__, e2.__suppress_context__)
+    ```
+  choices:
+  - ZeroDivisionError True
+  - NoneType True
+  - ZeroDivisionError False
+  - NoneType False
+  answer: 1
+  explanation: raise 新 from 元 は、元の例外を __cause__ に入れ、「直接の原因」として明示する。このとき __suppress_context__ も True になり、自動の文脈（__context__）の表示を抑える。 __suppress_context__ が False の形は、from を付けても付けなくても同じと考えた場合。__cause__ が None（NoneType）になる形は、from で元の例外が残らないと考えた場合で、from が原因を記録する。
+- id: S-EXC-007
+  field: 例外
+  importance: B
+  topics:
+  - KeyError
+  - args
+  - str
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    try:
+        {"a": 1}["zz"]
+    except KeyError as e:
+        print(e.args, str(e))
+    ```
+  choices:
+  - ('zz',) zz
+  - ('zz',) 'zz'
+  - () zz
+  - ('KeyError',) 'zz'
+  answer: 2
+  explanation: KeyError の args は、例外を作ったときの引数のタプルで、キーの 'zz' だけが入る。KeyError の str() は、キーを repr で表すので引用符が付いて 'zz' になる。 引用符が付かない形は、他の例外と同じく引数をそのまま文字列にすると考えた場合で、KeyError は例外的にキーを repr する。args が例外の名前を含む形や空の形は、args の中身を取り違えている。
+- id: S-EXC-008
+  field: 例外
+  importance: A
+  topics:
+  - 例外の階層
+  - issubclass
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(issubclass(KeyError, LookupError),
+          issubclass(KeyboardInterrupt, Exception),
+          issubclass(ZeroDivisionError, ArithmeticError),
+          issubclass(AttributeError, NameError))
+    ```
+  choices:
+  - False False True False
+  - True False True False
+  - True False True True
+  - True True True False
+  answer: 2
+  explanation: KeyError は LookupError の子で、ZeroDivisionError は ArithmeticError の子。KeyboardInterrupt は BaseException の子で Exception の子ではない（except Exception では捕まらない）。AttributeError は NameError の子ではなく、どちらも Exception の直接の子。 KeyboardInterrupt を Exception の子とする形は、Ctrl-C も except Exception で捕まると考えた場合。AttributeError を NameError の子とする形は、名前に関する例外としてまとめて考えた場合。KeyError を LookupError の子でないとする形は、辞書の例外を別系統と考えた場合。
+- id: S-EXC-009
+  field: 例外
+  importance: B
+  topics:
+  - 独自の例外
+  - args
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class MyErr(Exception):
+        def __init__(self, field):
+            self.field = field
+
+    e = MyErr("x")
+    print(e.args, e.field)
+    ```
+  choices:
+  - ('x',) None
+  - TypeError
+  - ('x',) x
+  - () x
+  answer: 3
+  explanation: args は、例外を作るときに渡した引数のタプルで、__init__ で super().__init__ を呼ばなくても ('x',) が入る。field は __init__ で保存した属性。 args が空になる形は、super().__init__() を呼ばないと args が空になると考えた場合で、空になるのは引数なしで呼んだときのほう。field が None の形は属性が保存されないと考えた場合。TypeError は __init__ の引数が合わないときで、1つ渡して1つ受けている。
+- id: S-EXC-010
+  field: 例外
+  importance: A
+  topics:
+  - BaseException
+  - SystemExit
+  - KeyboardInterrupt
+  question: 'try の中で起きたときに、except Exception: では捕まらない例外は [[]] である。'
+  choices:
+  - SystemExit
+  - OSError
+  - KeyError
+  - ZeroDivisionError
+  answer: 1
+  explanation: SystemExit（sys.exit() が起こす）と KeyboardInterrupt（Ctrl-C）は BaseException の子で、Exception の子ではない。だから except Exception ではプログラムを止める操作まで握りつぶさずに済む。 KeyError・OSError・ZeroDivisionError は Exception の子孫なので、except Exception で捕まる。
+- id: S-EXC-011
+  field: 例外
+  importance: B
+  topics:
+  - assert
+  - タプル
+  question: assert (x > 0, "x は正") のように、条件とメッセージを1組の括弧で囲んで書くと、既定の設定では [[]]。
+  choices:
+  - x が何であっても検査は失敗しない
+  - 常に AssertionError になる
+  - 文法エラーになる
+  - x が 0 以下のときだけ AssertionError になる
+  answer: 1
+  explanation: 括弧で囲むと、条件とメッセージは1つのタプルになる。空でないタプルは常に真なので、検査は何があっても失敗しない。コンパイル時に SyntaxWarning（assertion is always true, perhaps remove parentheses?）が出るが、警告なので実行は続く（警告をエラーにする -W error を付けたときだけ SyntaxError で止まる）。正しくは assert x > 0, "x は正" とカンマを括弧の外に書く。 0 以下のときだけ失敗する形は、括弧の中が条件とメッセージとして別々に扱われると考えた場合で、実際は1つのタプル。常に失敗する形は、タプルが偽と見なされると考えた場合で、空でないタプルは真。文法エラーになる形は、括弧の書き方が文法的に誤りと考えた場合で、式としては正しく、既定では警告が出るだけ。
+- id: S-CLS-001
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - クラス変数
+  - インスタンス変数
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class C:
+        n = 0
+
+    a = C()
+    b = C()
+    a.n = 5
+    C.n = 9
+    print(a.n, b.n)
+    ```
+  choices:
+  - 5 9
+  - 9 9
+  - 5 0
+  - 5 5
+  answer: 1
+  explanation: a.n = 5 は、インスタンス a だけに n という属性を作り、クラス変数を隠す。C.n = 9 はクラス変数を書き換えるので、自分の n を持たない b から見ると 9 になる。a はすでに自分の n を持つので 5 のまま。 9 9 は a.n = 5 がクラス変数を書き換えると考えた場合。5 0 は C.n = 9 が効かないと考えた場合。5 5 は a.n = 5 がクラス変数を書き換え、さらに C.n = 9 が反映されないと考えた場合で、どちらの規則とも合わない。
+- id: S-CLS-002
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - クラス変数
+  - 可変
+  - 共有
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class C:
+        items = []
+
+        def add(self, x):
+            self.items.append(x)
+
+    a = C()
+    b = C()
+    a.add(1)
+    print(b.items)
+    ```
+  choices:
+  - '[1, 1]'
+  - '[1]'
+  - '[]'
+  - AttributeError
+  answer: 2
+  explanation: items はクラス変数で、全インスタンスで同じリストを共有する。self.items.append は代入ではなく、共有されたリストを変更するだけなので、a から追加した 1 が b からも見える。インスタンスごとに持たせるなら __init__ で self.items = [] とする。 [] は a と b が別のリストを持つと考えた場合。[1, 1] は追加が2回行われると考えた場合。AttributeError は b に items が無いと考えた場合で、クラス変数はインスタンスからも読める。
+- id: S-CLS-003
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - クラス変数
+  - 複合代入
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class C:
+        total = 0
+
+    a = C()
+    a.total += 1
+    print(a.total, C.total)
+    ```
+  choices:
+  - 1 0
+  - 1 1
+  - 0 0
+  - 0 1
+  answer: 1
+  explanation: a.total += 1 は、a.total を読み（インスタンスに無いのでクラスの 0）、足した 1 をインスタンス a に新しい属性として書く。クラス変数は変わらないので C.total は 0 のまま。クラス変数を増やすなら C.total += 1 と書く。 1 1 は += がクラス変数を書き換えると考えた場合。0 1 や 0 0 は、足した結果がどこにも反映されない、またはクラスだけに反映されると考えた場合。
+- id: S-CLS-004
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - 多重継承
+  - MRO
+  - super
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class A:
+        def f(self):
+            print("A", end=" ")
+
+    class B(A):
+        def f(self):
+            print("B", end=" ")
+            super().f()
+
+    class C(A):
+        def f(self):
+            print("C", end=" ")
+            super().f()
+
+    class D(B, C):
+        def f(self):
+            print("D", end=" ")
+            super().f()
+
+    D().f()
+    ```
+  choices:
+  - D B C A
+  - D B A C
+  - D B A
+  - D C B A
+  answer: 1
+  explanation: MRO は D → B → C → A → object で、各クラスが super().f() を呼ぶと、MRO の次のクラスへ1回ずつ進む。B の super() は親の A ではなく MRO で次の C を指すので、C も呼ばれてから A に着く。 D B A は B の super() が親クラス A を直接指すと考えた場合。D B A C は A が C の前に来ると考えた場合で、共通の祖先は最後に1回だけ置かれる。D C B A は class D(B, C) の右の C が先になると考えた場合で、左のクラスが先。
+- id: S-CLS-005
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - __eq__
+  - __hash__
+  - ハッシュ可能
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class P:
+        def __init__(self, x):
+            self.x = x
+
+        def __eq__(self, other):
+            return self.x == other.x
+
+    try:
+        print(len({P(1), P(1)}))
+    except TypeError:
+        print("unhashable")
+    ```
+  choices:
+  - unhashable
+  - '1'
+  - '0'
+  - '2'
+  answer: 1
+  explanation: クラスで __eq__ だけを定義して __hash__ を定義しないと、__hash__ は None になり、そのインスタンスはハッシュ不能になる。集合の要素にしようとして TypeError になるので、except が unhashable を出す。集合や辞書で使うなら __hash__ も定義する。 1 は等しい要素が1つにまとまると考えた場合で、まとめるにはハッシュ値が必要。2 は等しくても別のオブジェクトとして残ると考えた場合で、__hash__ が無ければそもそも集合に入れられない。0 は要素が空になると考えた場合。
+- id: S-CLS-006
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - __str__
+  - __repr__
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class V:
+        def __repr__(self):
+            return "V1"
+
+        def __str__(self):
+            return "one"
+
+    v = V()
+    print(v, [v], f"{v}", repr(v))
+    ```
+  choices:
+  - one [V1] one V1
+  - one [V1] V1 V1
+  - one [one] one V1
+  - V1 [V1] V1 V1
+  answer: 1
+  explanation: print と f 文字列は __str__ を使い、リストの中の要素の表示と repr() は __repr__ を使う。そのため one、[V1]、one、V1 になる。 リストの中が one になる形は、リストの表示も __str__ を使うと考えた場合。すべて V1 の形は __repr__ だけが使われると考えた場合。f 文字列だけ V1 になる形は、書式化が __repr__ を使うと考えた場合で、既定の書式化は str を使う。
+- id: S-CLS-007
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - property
+  - setter
+  question: |-
+    次のプログラムは、最後の行で未処理の [[]] が起きて止まる。
+    ```
+    class T:
+        @property
+        def c(self):
+            return 1
+
+    t = T()
+    t.c = 5
+    ```
+  choices:
+  - AttributeError
+  - TypeError
+  - NameError
+  - ValueError
+  answer: 1
+  explanation: setter を定義していない property は読み取り専用で、代入しようとすると AttributeError になる。値を設定できるようにするには @c.setter を付けたメソッドを定義する。 TypeError は型が不適切なとき、ValueError は値が不適切なときの例外で、代入の可否は属性の扱いの問題。NameError は未定義の名前を参照したときで、t も c もここでは定義されている。
+- id: S-CLS-008
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - 名前マングリング
+  - hasattr
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class A:
+        def __init__(self):
+            self.__x = 1
+
+    a = A()
+    print(hasattr(a, "__x"), hasattr(a, "_A__x"))
+    ```
+  choices:
+  - True True
+  - False False
+  - True False
+  - False True
+  answer: 4
+  explanation: クラスの中の self.__x は _A__x という名前に書き換えられて保存される。そのため __x という名前の属性は存在せず、変形後の _A__x だけが存在する。これは非公開の強制ではなく、名前の衝突を避ける仕組み。 True False は変形がなく __x がそのまま存在すると考えた場合。True True は両方の名前で見えると考えた場合。False False は変形後の名前でも見えないと考えた場合で、非公開は厳密ではない。
+- id: S-CLS-009
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - isinstance
+  - bool
+  - type
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    print(isinstance(True, int), type(True) is int, issubclass(bool, int))
+    ```
+  choices:
+  - False True True
+  - True False True
+  - False False False
+  - True True True
+  answer: 2
+  explanation: bool は int のサブクラスなので、isinstance は True を整数と認め、issubclass(bool, int) も True。type(True) は bool そのものなので type(True) is int は False。isinstance はサブクラスも含めて調べ、type() の比較は完全一致になる。 type(True) is int が True になる形は、型の完全一致でもサブクラスが同じに見えると考えた場合。すべて False の形は bool と int が無関係と考えた場合。isinstance だけ False の形は、サブクラスを認めないと考えた場合。
+- id: S-CLS-010
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - classmethod
+  - 継承
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class A:
+        @classmethod
+        def make(cls):
+            return cls()
+
+    class B(A):
+        pass
+
+    print(type(B.make()).__name__)
+    ```
+  choices:
+  - type
+  - NoneType
+  - B
+  - A
+  answer: 3
+  explanation: クラスメソッドの第1引数 cls には、メソッドを呼び出したクラス（ここでは B）が渡される。cls() は B のインスタンスを作るので、type の名前は B。継承したクラスでも、代替コンストラクタが自分のクラスのインスタンスを返せる。 A は cls が定義したクラスに固定されると考えた場合。type は type(B.make()) がクラスそのものを返すと考えた場合で、返るのはインスタンスの型。NoneType は make が値を返さないと考えた場合だが、return がある。
+- id: S-CLS-011
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - __init__
+  - super
+  - 継承
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class A:
+        def __init__(self):
+            self.a = 1
+
+    class B(A):
+        def __init__(self):
+            self.b = 2
+
+    print(hasattr(B(), "a"))
+    ```
+  choices:
+  - 'True'
+  - AttributeError
+  - TypeError
+  - 'False'
+  answer: 4
+  explanation: 子クラスが __init__ を定義すると、親の __init__ は自動では呼ばれない。B() は A.__init__ を実行しないので属性 a は作られず、hasattr は False を返す。親の初期化が要るときは super().__init__() を呼ぶ。 True は親の初期化も自動で走ると考えた場合。AttributeError は hasattr が属性の無いときに例外を出すと考えた場合で、hasattr は例外を出さずに False を返す。TypeError は引数の不一致のときの例外で、ここでは引数は合っている。
+- id: S-CLS-012
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - dataclass
+  - 可変な既定値
+  question: |-
+    次のプログラムを実行した結果（表示される内容、または未処理の例外）は [[]] である。
+    ```
+    from dataclasses import dataclass
+
+    @dataclass
+    class D:
+        xs: list = []
+
+    print(D().xs)
+    ```
+  choices:
+  - '[]'
+  - ValueError
+  - TypeError
+  - AttributeError
+  answer: 2
+  explanation: dataclass は、リストや辞書のような可変な既定値を直接書くことを、クラスを定義した時点で ValueError で拒否する。インスタンスごとに別のリストを作るには、field(default_factory=list) を使う。 [] と表示される形は、普通の既定値と同じように書けると考えた場合。TypeError は型が不適切なときの例外で、既定値の検査は値の種類に基づく。AttributeError は属性が無いときの例外で、ここでは属性は参照していない。
+- id: S-CLS-013
+  field: クラスとオブジェクト
+  importance: B
+  topics:
+  - 属性の探索順序
+  - property
+  - __dict__
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class A:
+        @property
+        def p(self):
+            return "property"
+
+        def m(self):
+            return "method"
+
+    a = A()
+    a.__dict__["p"] = "inst p"
+    a.__dict__["m"] = "inst m"
+    print(a.p, a.m)
+    ```
+  choices:
+  - property inst m
+  - property method
+  - inst p method
+  - inst p inst m
+  answer: 1
+  explanation: 属性の探索では、クラスにある property のようなデータ記述子が、インスタンスの __dict__ より優先される。普通のメソッドは、インスタンスの __dict__ にある同名の値に負けるので m は "inst m" になる。 両方がインスタンスの値になる形は、インスタンスの __dict__ がいつも先に探されると考えた場合。両方がクラス側になる形は、クラスの定義がいつも優先されると考えた場合。property だけがインスタンスの値になる形は、優先順位が逆。
+- id: S-CLS-014
+  field: クラスとオブジェクト
+  importance: B
+  topics:
+  - 特殊メソッド
+  - 型から探される
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class V:
+        def __len__(self):
+            return 2
+
+    v = V()
+    v.__len__ = lambda: 99
+    print(len(v), v.__len__())
+    ```
+  choices:
+  - 99 2
+  - 99 99
+  - 2 99
+  - 2 2
+  answer: 3
+  explanation: len(v) のように構文や組み込み関数から呼ばれる特殊メソッドは、インスタンスではなくクラスから探される。そのため len(v) はクラスの __len__ を使って 2 になる。v.__len__() と直接書いたときだけは、インスタンスの属性（lambda）が使われて 99。 99 99 はインスタンスの属性が優先されると考えた場合。2 2 は v.__len__ の代入が効かないと考えた場合。99 2 は2つの呼び方の使われ方が逆。
+- id: S-CLS-015
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - 抽象クラス
+  - ABC
+  question: |-
+    次のプログラムは、最後の行で未処理の [[]] が起きて止まる。
+    ```
+    from abc import ABC, abstractmethod
+
+    class S(ABC):
+        @abstractmethod
+        def area(self):
+            ...
+
+    S()
+    ```
+  choices:
+  - TypeError
+  - ValueError
+  - AttributeError
+  - NotImplementedError
+  answer: 1
+  explanation: 抽象メソッドを持つクラスは、サブクラスが実装するまでインスタンスを作れず、作ろうとすると TypeError になる。 NotImplementedError は、抽象メソッドの中で自分で送出する慣習の例外で、ABC を使うとそこまで到達せずインスタンス化の時点で止まる。AttributeError は属性が無いとき、ValueError は値が不適切なときの例外で、ここでは該当しない。
+- id: S-CLS-016
+  field: クラスとオブジェクト
+  importance: A
+  topics:
+  - super
+  - 単一継承
+  - メソッドの上書き
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class A:
+        def hi(self):
+            return "A"
+
+    class B(A):
+        def hi(self):
+            return super().hi() + "B"
+
+    class C(B):
+        def hi(self):
+            return super().hi() + "C"
+
+    print(C().hi())
+    ```
+  choices:
+  - CBA
+  - BC
+  - C
+  - ABC
+  answer: 4
+  explanation: C().hi() は super().hi()（B の hi）を先に呼び、その結果に "C" を足す。B の hi も A の hi を先に呼んで "B" を足すので、A、B、C の順に連結されて ABC になる。 CBA は子の文字が先に来ると考えた場合で、足すのは親の結果のあと。C だけの形は super() を使っても親が呼ばれないと考えた場合。BC は A まで遡らないと考えた場合。
+- id: S-CLS-017
+  field: クラスとオブジェクト
+  importance: B
+  topics:
+  - クラスのメタデータ
+  - __name__
+  - __bases__
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    class A:
+        pass
+
+    class B(A):
+        pass
+
+    print(B.__name__, B.__bases__[0].__name__, type(B()).__name__)
+    ```
+  choices:
+  - B A A
+  - B object B
+  - A A B
+  - B A B
+  answer: 4
+  explanation: __name__ はそのクラス自身の名前で B。__bases__ は直接の親クラスのタプルで、先頭の要素は A。type(B()) はインスタンスのクラスで、これも B。 object になる形は、すべてのクラスの最上位の親が object であることと、直接の親を取り違えた場合。最初が A の形は __name__ が親の名前だと考えた場合。最後が A の形は、インスタンスの型が親のクラスだと考えた場合。
+- id: S-IO-001
+  field: ファイルと入出力
+  importance: A
+  topics:
+  - モード w
+  - 上書き
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    with open("m.txt", "w") as f:
+        f.write("one\n")
+    with open("m.txt", "w") as f:
+        f.write("two\n")
+    with open("m.txt") as f:
+        print(f.read().split())
+    ```
+  choices:
+  - '[''two'']'
+  - '[''one'', ''two'']'
+  - '[]'
+  - '[''one'']'
+  answer: 1
+  explanation: '"w" モードは、開いた時点で既存の中身を消して空にする。2回目の open で one は消え、two だけが残る。追記したいときは "a" で開く。 [''one'', ''two''] は w が追記すると考えた場合。[''one''] は2回目の書き込みが反映されないと考えた場合。[] は書き込みが保存されないと考えた場合で、with を抜けるとき閉じられて内容が書き出される。'
+- id: S-IO-002
+  field: ファイルと入出力
+  importance: A
+  topics:
+  - read
+  - seek
+  - 読み取り位置
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import io
+    f = io.StringIO("ab\ncd\n")
+    a = f.read()
+    b = f.read()
+    print(len(a), len(b))
+    ```
+  choices:
+  - 6 0
+  - 0 6
+  - 6 6
+  - 3 3
+  answer: 1
+  explanation: read() は読み取り位置から最後まで読み、位置は末尾へ進む。2回目の read() は何も残っておらず空文字列を返す。もう一度読むなら seek(0) で先頭へ戻す。 6 6 は2回目も先頭から読み直すと考えた場合。3 3 は read() が1行ずつ読むと考えた場合で、1行ずつは readline。0 6 は順序を取り違えている。
+- id: S-IO-003
+  field: ファイルと入出力
+  importance: A
+  topics:
+  - write
+  - 改行
+  - print
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import io
+    f = io.StringIO()
+    f.write("a")
+    f.write("b")
+    print("c", file=f)
+    print(repr(f.getvalue()))
+    ```
+  choices:
+  - '''abc'''
+  - '''abc\n'''
+  - '''ab\nc'''
+  - '''a\nb\nc\n'''
+  answer: 2
+  explanation: write は渡した文字列をそのまま書くだけで、改行を付けない。print は末尾に改行を付けるので、最後の c の後ろだけに改行が付く。 a と b の間にも改行がある形は write が改行を付けると考えた場合。改行がまったく無い形は print も付けないと考えた場合。b と c の間にだけ改行がある形は、print が先頭に改行を付けると考えた場合。
+- id: S-IO-004
+  field: ファイルと入出力
+  importance: A
+  topics:
+  - バイナリ
+  - bytes
+  - モード
+  question: |-
+    次のプログラムは、write の呼び出しで未処理の [[]] が起きて止まる。
+    ```
+    with open("d.bin", "wb") as f:
+        f.write("abc")
+    ```
+  choices:
+  - TypeError
+  - OSError
+  - UnicodeEncodeError
+  - ValueError
+  answer: 1
+  explanation: バイナリモード（b）で開いたファイルには bytes しか書けず、str を渡すと TypeError になる。b"abc" か "abc".encode() にする。 ValueError は値が不適切なときの例外で、型の不一致は TypeError。UnicodeEncodeError は文字を符号化できないときで、ここでは符号化の段階まで進まない。OSError は OS の入出力が失敗したときの例外で、ファイルは開けている。
+- id: S-IO-005
+  field: ファイルと入出力
+  importance: A
+  topics:
+  - x モード
+  - FileExistsError
+  question: |-
+    次のプログラムは、最後の行で未処理の [[]] が起きて止まる（once.txt が無い状態から実行する）。
+    ```
+    import os
+    if os.path.exists("once.txt"):
+        os.remove("once.txt")
+    open("once.txt", "x").close()
+    open("once.txt", "x").close()
+    ```
+  choices:
+  - IsADirectoryError
+  - PermissionError
+  - FileExistsError
+  - FileNotFoundError
+  answer: 3
+  explanation: '"x" モードは新しいファイルを作るためのモードで、すでに存在すると FileExistsError になる（上書きしない）。 FileNotFoundError は存在しないファイルを読むときなどの例外。PermissionError は権限がないとき。IsADirectoryError は指定したパスがディレクトリのとき。いずれもここでは当てはまらない。'
+- id: S-IO-006
+  field: ファイルと入出力
+  importance: A
+  topics:
+  - csv
+  - 型
+  - 文字列
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import csv, io
+    rows = list(csv.reader(io.StringIO("a,1\nb,2\n")))
+    print(rows[0][1] + rows[1][1])
+    ```
+  choices:
+  - a1b2
+  - TypeError
+  - '12'
+  - '3'
+  answer: 3
+  explanation: csv.reader が返す各欄は、数字に見えても文字列。+ は文字列の連結になり、"1" + "2" で 12 になる。足し算にするには int() で変換する。 3 は自動で数値になると考えた場合。TypeError は文字列と整数を混ぜた場合の例外だが、どちらも文字列。a1b2 は行をまとめて連結すると考えた場合。
+- id: S-IO-007
+  field: ファイルと入出力
+  importance: A
+  topics:
+  - json
+  - 辞書のキー
+  - 型
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import json
+    print(json.loads(json.dumps({1: "a", "b": (2, 3)})))
+    ```
+  choices:
+  - '{''1'': ''a'', ''b'': [2, 3]}'
+  - '{''1'': ''a'', ''b'': (2, 3)}'
+  - '{1: ''a'', ''b'': (2, 3)}'
+  - '{1: ''a'', ''b'': [2, 3]}'
+  answer: 1
+  explanation: JSON のオブジェクトのキーは文字列だけなので、整数のキー 1 は "1" になって戻る。JSON には配列しかなく、タプルは配列に変換されるので、読み戻すとリストになる。 キーが整数のままの形や値がタプルのままの形は、JSON が Python の型をそのまま保存すると考えた場合。
+- id: S-IO-008
+  field: ファイルと入出力
+  importance: A
+  topics:
+  - pathlib
+  - 絶対パス
+  - 結合
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    from pathlib import PurePosixPath
+    print(PurePosixPath("data") / "/etc" / "x")
+    ```
+  choices:
+  - /x
+  - data/etc/x
+  - /etc/x
+  - data//etc/x
+  answer: 3
+  explanation: / で結合するとき、右側が絶対パスなら、それより左はすべて捨てられる。"data" は "/etc" で捨てられ、そのあとに x が付いて /etc/x になる。os.path.join でも同じ。 data/etc/x は絶対パスも相対パスと同じように連結されると考えた場合。data//etc/x は区切りがそのまま重なると考えた場合。/x は途中の etc まで捨てられると考えた場合。
+- id: S-IO-009
+  field: ファイルと入出力
+  importance: A
+  topics:
+  - with
+  - 例外
+  - 閉じる
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    with open("w.txt", "w") as f:
+        try:
+            raise ValueError
+        except ValueError:
+            pass
+    print(f.closed)
+    ```
+  choices:
+  - NameError
+  - 'False'
+  - None
+  - 'True'
+  answer: 4
+  explanation: with ブロックを出ると、例外の有無にかかわらずファイルは閉じられる。f という名前は with のあとも残るので、f.closed は True になる。 False は閉じるのを明示的に呼ばないと閉じないと考えた場合。NameError は with の変数がブロックの外で消えると考えた場合で、with の as の変数は消えない。
+- id: S-IO-010
+  field: ファイルと入出力
+  importance: B
+  topics:
+  - bytearray
+  - 可変
+  - bytes
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    a = bytearray(b"abc")
+    a[0] = 65
+    b = b"abc"
+    try:
+        b[0] = 65
+    except TypeError:
+        b = "immutable"
+    print(a, b)
+    ```
+  choices:
+  - bytearray(b'Abc') immutable
+  - bytearray(b'Abc') b'Abc'
+  - bytearray(b'abc') b'abc'
+  - bytearray(b'abc') immutable
+  answer: 1
+  explanation: bytearray は可変で、添字に 0 から 255 の整数を代入できる。65 は文字 A のコードなので Abc になる。bytes は不変で、要素への代入は TypeError になる。 a が abc のままの形は代入が効かないと考えた場合。b が Abc になる形は bytes も代入できると考えた場合。
+- id: S-LIB-001
+  field: 標準ライブラリめぐり
+  importance: A
+  topics:
+  - math.floor
+  - 負数
+  - trunc
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import math
+    print(math.floor(-2.7), math.trunc(-2.7), math.ceil(-2.7), round(-2.7))
+    ```
+  choices:
+  - -3 -2 -2 -3
+  - -3 -3 -2 -2
+  - -3 -2 -3 -3
+  - -2 -2 -3 -3
+  answer: 1
+  explanation: floor は負の無限大方向への切り下げで -3。trunc は 0 方向への切り捨てで -2。ceil は切り上げで -2。round は最も近い整数で -3。 floor を -2 にする形は、小数部を切り捨てる操作と混同した場合。ceil を -3 にする形は、絶対値が大きくなる方向と考えた場合。
+- id: S-LIB-002
+  field: 標準ライブラリめぐり
+  importance: A
+  topics:
+  - random.randint
+  - randrange
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import random
+    random.seed(1)
+    a = {random.randint(1, 3) for _ in range(200)}
+    b = {random.randrange(1, 3) for _ in range(200)}
+    print(sorted(a), sorted(b))
+    ```
+  choices:
+  - '[1, 2, 3] [1, 2]'
+  - '[1, 2] [1, 2]'
+  - '[1, 2] [1, 2, 3]'
+  - '[1, 2, 3] [1, 2, 3]'
+  answer: 1
+  explanation: randint(1, 3) は両端を含み、1, 2, 3 が出る。randrange(1, 3) は range と同じく終端を含まず、1 と 2 だけが出る。200回試せば、すべての値が出ると見てよい。 両方 [1, 2] の形は randint も終端を含まないと考えた場合。両方 [1, 2, 3] の形は randrange も終端を含むと考えた場合。左右が逆の形は、2つの関数の区別を取り違えている。
+- id: S-LIB-003
+  field: 標準ライブラリめぐり
+  importance: A
+  topics:
+  - random.shuffle
+  - 戻り値
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import random
+    xs = [1, 2, 3]
+    r = random.shuffle(xs)
+    print(r, sorted(xs))
+    ```
+  choices:
+  - TypeError
+  - None []
+  - None [1, 2, 3]
+  - '[1, 2, 3] [1, 2, 3]'
+  answer: 3
+  explanation: shuffle はリストをその場で並べ替え、戻り値は None。新しいリストが欲しいときは random.sample(xs, len(xs)) を使う。並べ替えても要素は変わらないので sorted(xs) は [1, 2, 3]。 r がリストになる形は新しいリストを返すと考えた場合。空リストの形は xs が空になると考えた場合。TypeError はリストを渡せないと考えた場合で、リストが対象。
+- id: S-LIB-004
+  field: 標準ライブラリめぐり
+  importance: A
+  topics:
+  - re.match
+  - re.search
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import re
+    s = "abc123"
+    print(bool(re.match(r"\d+", s)), bool(re.search(r"\d+", s)))
+    ```
+  choices:
+  - False False
+  - False True
+  - True True
+  - True False
+  answer: 2
+  explanation: re.match は文字列の先頭からだけ照合し、先頭が数字でないので失敗する。re.search は文字列のどこにあっても探すので 123 が見つかる。 両方 True の形は match もどこでも探すと考えた場合。True False や両方 False の形は、search が先頭だけを見ると考えた、または数字が見つからないと考えた場合。
+- id: S-LIB-005
+  field: 標準ライブラリめぐり
+  importance: A
+  topics:
+  - 正規表現
+  - 欲張り
+  - 最短一致
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import re
+    s = "<a><b>"
+    print(re.match(r"<.+>", s).group(), re.match(r"<.+?>", s).group())
+    ```
+  choices:
+  - <a><b> <a><b>
+  - <a><b> <a>
+  - <a> <a><b>
+  - <a> <a>
+  answer: 2
+  explanation: .+ は欲張りで、できるだけ長く一致させるので最後の > まで含む <a><b> になる。.+? は最短一致で、最初の > で止まる <a>。 逆の形は欲張りと最短一致の区別の取り違え。両方 <a> や両方 <a><b> の形は、? の有無で挙動が変わらないと考えた場合。
+- id: S-LIB-006
+  field: 標準ライブラリめぐり
+  importance: A
+  topics:
+  - re.match
+  - None
+  - AttributeError
+  question: |-
+    次のプログラムは、最後の行で未処理の [[]] が起きて止まる。
+    ```
+    import re
+    m = re.match(r"\d+", "abc")
+    print(m.group())
+    ```
+  choices:
+  - IndexError
+  - AttributeError
+  - TypeError
+  - ValueError
+  answer: 2
+  explanation: '照合に失敗すると match は None を返す。None に .group() を呼ぶので AttributeError になる。先に if m: で確かめる。 ValueError は値が不適切なとき、IndexError は添字が範囲外のとき、TypeError は型が不適切なときの例外で、属性が無いことの結果ではない。'
+- id: S-LIB-007
+  field: 標準ライブラリめぐり
+  importance: A
+  topics:
+  - itertools.groupby
+  - 連続
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    from itertools import groupby
+    print([k for k, _ in groupby("aabaa")])
+    ```
+  choices:
+  - '[''b'', ''a'']'
+  - '[''a'', ''b'']'
+  - '[''a'', ''b'', ''a'']'
+  - '[''a'', ''a'', ''b'', ''a'', ''a'']'
+  answer: 3
+  explanation: groupby は隣り合った同じキーだけをまとめる。aa、b、aa の3つの組になり、キーは a、b、a。全体で同じキーをまとめたいときは、先に並べ替える。 ['a', 'b'] は離れた同じキーも1つにまとまると考えた場合。5文字すべての形は1文字ごとに組を作ると考えた場合。
+- id: S-LIB-008
+  field: 標準ライブラリめぐり
+  importance: A
+  topics:
+  - Decimal
+  - 文字列
+  - 浮動小数点
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    from decimal import Decimal
+    print(Decimal("0.1") + Decimal("0.2") == Decimal("0.3"),
+          Decimal(0.1) == Decimal("0.1"))
+    ```
+  choices:
+  - False False
+  - False True
+  - True False
+  - True True
+  answer: 3
+  explanation: Decimal("0.1") のように文字列から作ると、10進の値が正確に保たれ、0.1 + 0.2 は 0.3 に等しい。Decimal(0.1) は、float の 0.1（2進の近似値）をそのまま写すので 0.1 とは等しくない。 両方 True の形は float から作っても正確と考えた場合。False 始まりの形は Decimal の足し算にも誤差が出ると考えた場合。
+- id: S-LIB-009
+  field: 標準ライブラリめぐり
+  importance: A
+  topics:
+  - collections.Counter
+  - most_common
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    from collections import Counter
+    c = Counter("abracadabra")
+    print(c.most_common(2), c["z"])
+    ```
+  choices:
+  - '[(''a'', 5), (''r'', 2)] KeyError'
+  - '[(''a'', 5), (''b'', 2)] KeyError'
+  - '[(''a'', 5), (''b'', 2)] 0'
+  - '[(''a'', 5), (''b'', 2)] None'
+  answer: 3
+  explanation: most_common に 2 を渡すと件数の多い順に上位2件で、a が5件、b と r が2件ずつ。同数のものは最初に現れた順に並ぶので b が先に来る。存在しないキーを調べると、Counter は KeyError ではなく 0 を返す。 c["z"] が None になる形は辞書の get と取り違えた場合。KeyError になる形は通常の辞書と同じと考えた場合。
+- id: S-LIB-010
+  field: 標準ライブラリめぐり
+  importance: A
+  topics:
+  - datetime
+  - ナイーブ
+  - アウェア
+  question: |-
+    次のプログラムは、最後の行で未処理の [[]] が起きて止まる。
+    ```
+    from datetime import datetime, timezone
+    a = datetime(2026, 1, 1)
+    b = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    print(a < b)
+    ```
+  choices:
+  - AttributeError
+  - TypeError
+  - ValueError
+  - OverflowError
+  answer: 2
+  explanation: タイムゾーンを持たないナイーブな日時と、持つアウェアな日時は大小比較できず TypeError になる（== は False を返すだけ）。どちらかにそろえてから比べる。 ValueError は値が範囲外のときの例外で、ここでは値自体は正しい。AttributeError は属性が無いとき、OverflowError は数値が大きすぎるときの例外で、どちらも関係ない。
+- id: S-LIB-011
+  field: 標準ライブラリめぐり
+  importance: B
+  topics:
+  - functools.partial
+  - reduce
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    from functools import partial, reduce
+    p = partial(pow, 2)
+    print(p(5), reduce(lambda a, b: a - b, [10, 3, 2]))
+    ```
+  choices:
+  - 25 -5
+  - 32 9
+  - 25 5
+  - 32 5
+  answer: 4
+  explanation: partial(pow, 2) は第1引数を 2 に固定するので p(5) は pow(2, 5) = 32。reduce は左から順に畳み込むので (10 - 3) - 2 = 5。 25 は固定した引数が後ろの引数と考えた場合。9 や -5 は右から畳み込む、または全部を最初の値から引くと考えた場合の計算。
+- id: S-PRC-001
+  field: テスト・デバッグ・型ヒント・開発の進め方
+  importance: A
+  topics:
+  - 型ヒント
+  - 実行時
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    def f(x: int) -> int:
+        return x
+
+    print(f("a"))
+    ```
+  choices:
+  - TypeError
+  - 何も表示されない
+  - ValueError
+  - a
+  answer: 4
+  explanation: 型ヒントは実行時に検査されない。注釈は無視され、文字列がそのまま返って a が表示される。型の誤りは mypy などの型チェッカーが、実行せずに検査して見つける。 TypeError や ValueError は、実行時に引数の型が検査されると考えた場合。何も表示されない形は、エラーも出力もなく終わると考えた場合で、print があるので表示される。
+- id: S-PRC-002
+  field: テスト・デバッグ・型ヒント・開発の進め方
+  importance: A
+  topics:
+  - logging
+  - 既定のレベル
+  question: |-
+    ログの設定（basicConfig など）を何も呼んでいない状態のルートロガーについて、次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    import logging
+    root = logging.getLogger()
+    print(root.isEnabledFor(logging.WARNING), root.isEnabledFor(logging.INFO))
+    ```
+  choices:
+  - True False
+  - True True
+  - False True
+  - False False
+  answer: 1
+  explanation: 設定なしのルートロガーのレベルは WARNING で、それ以上（warning, error, critical）だけが出力され、info と debug は出ない。出したいときは basicConfig(level=...) でレベルを下げる。 両方 True の形は info も出ると考えた場合。両方 False の形は設定なしでは何も出ないと考えた場合。False True の形は、レベルの高低が逆。
+- id: S-PRC-003
+  field: テスト・デバッグ・型ヒント・開発の進め方
+  importance: A
+  topics:
+  - unittest
+  - 失敗
+  - エラー
+  question: unittest のテストで assertEqual(1, 2) が実行されたとき、結果は [[]] になる。
+  choices:
+  - 成功（OK）
+  - 失敗（FAIL）
+  - スキップ
+  - エラー（ERROR）
+  answer: 2
+  explanation: assert の検査が偽になったテストは「失敗」。想定していない例外が出たテストは「エラー」と区別される。 エラーの形は、assert の不一致も例外と考える取り違え。成功は等しくない値でも通ると考えた場合。スキップは skip を指定したときだけ。
+- id: S-PRC-004
+  field: テスト・デバッグ・型ヒント・開発の進め方
+  importance: A
+  topics:
+  - トレースバック
+  - 読み方
+  question: |-
+    次の実行結果は、app.py の中で FileNotFoundError が起きて止まったときのトレースバックである。例外が実際に起きた場所（ファイル名・行番号・関数）を示しているのは [[]] である（版によって付く ^ や ~ の印は省いてある）。
+    ```ctx
+    Traceback (most recent call last):
+      File "app.py", line 7, in <module>
+        main()
+      File "app.py", line 5, in main
+        return load("x.txt")
+      File "app.py", line 2, in load
+        return open(path).read()
+    FileNotFoundError: [Errno 2] No such file or directory: 'x.txt'
+    ```
+  choices:
+  - 最初の File 行（line 7, in module）
+  - 真ん中の File 行（line 5, in main）
+  - 最後の FileNotFoundError の行
+  - 最後の File 行（line 2, in load）
+  answer: 4
+  explanation: トレースバックは、外側の呼び出しから内側の呼び出しへ順に並び、最後の File 行が例外の起きた場所（open を呼んだ load の中）。それより上の File 行は、そこへ至る呼び出しの経路。最後の行は場所ではなく、例外の種類と理由を示す。 最初の File 行を原因と読む形は、上から順に実行された場所と考えた場合で、そこは呼び出しの出発点にすぎない。
+- id: S-PRC-005
+  field: テスト・デバッグ・型ヒント・開発の進め方
+  importance: A
+  topics:
+  - unittest
+  - test メソッド名
+  question: |-
+    次のプログラムを python -m unittest で実行すると、実行されるテストは [[]] 個である。
+    ```ctx
+    import unittest
+
+    class T(unittest.TestCase):
+        def test_a(self):
+            pass
+
+        def testb(self):
+            pass
+
+        def check_c(self):
+            pass
+
+        def a_test(self):
+            pass
+
+        def Test_d(self):
+            pass
+    ```
+  choices:
+  - '1'
+  - '2'
+  - '3'
+  - '4'
+  answer: 2
+  explanation: unittest は、TestCase のサブクラスの中で、名前が小文字の test で始まるメソッドをテストとして見つけて実行する。ここでは test_a と testb の2つだけが対象になる。check_c は先頭が違い、a_test は末尾にあるだけ、Test_d は大文字で始まるので、いずれも実行されない（補助として自分で呼べば動く）。 数が多い形は、名前のどこかに test を含むものや、大文字小文字を区別しないものまで数えた場合。
+- id: S-PRC-006
+  field: テスト・デバッグ・型ヒント・開発の進め方
+  importance: B
+  topics:
+  - 型ヒント
+  - Optional
+  question: '型ヒント x: Optional[int] が表しているのは [[]] ということである。'
+  choices:
+  - x に None が渡されると、自動で 0 に置き換えられる
+  - 引数 x は省略してよい（呼び出しで渡さなくてよい）
+  - x が int でないと、実行時に TypeError になる
+  - x は int か None のどちらかである
+  answer: 4
+  explanation: Optional[X] は「X か None」を表し、X | None（3.10 から）と同じ意味。型ヒントは書き手と型チェッカーへの情報で、実行時に値を検査したり、置き換えたりはしない。引数を省略できるかどうかは、既定値があるかどうかで決まり、Optional とは別。 省略してよいとする形は、名前から引数が任意になると考えた場合。自動で置き換えられる形と TypeError になる形は、型ヒントが実行時に働くと考えた場合。
+- id: S-PRC-007
+  field: テスト・デバッグ・型ヒント・開発の進め方
+  importance: A
+  topics:
+  - assert
+  - -O
+  question: 利用者の入力を検査する目的で assert を使うと、[[]] ので、検査として適さない。
+  choices:
+  - 例外の種類が常に ValueError になる
+  - 条件に関数呼び出しを書けない
+  - Python を -O 付きで実行すると取り除かれる
+  - メッセージが表示されない
+  answer: 3
+  explanation: assert は -O オプション付きで実行すると取り除かれ、検査が消える。必ず守りたい入力の検査は if と raise で書く。 例外の種類は AssertionError で、メッセージも書ける。条件の式に関数呼び出しを書くことも制限されない。
+- id: S-PRC-008
+  field: テスト・デバッグ・型ヒント・開発の進め方
+  importance: B
+  topics:
+  - pdb
+  - breakpoint
+  question: 環境変数 PYTHONBREAKPOINT を 0 に設定して実行すると、プログラム中の breakpoint() の呼び出しは [[]]。
+  choices:
+  - pdb が起動して、プログラムの先頭の行で止まる
+  - 呼ばれた時点でプログラムが終了する
+  - 警告を出したうえで、pdb を起動する
+  - 何もせず、次の行から実行が続く
+  answer: 4
+  explanation: PYTHONBREAKPOINT=0 は、breakpoint() の呼び出しを何もしないものにする。コードから breakpoint() を消さなくても、停止せずに実行できる。 先頭の行で止まる形は、0 を行番号と考えた場合。終了する形は、デバッガを呼べないので止まると考えた場合。警告つきで起動する形は、無効化が警告を伴うと考えた場合で、そのような動作はない。

@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>モジュール・パッケージ・仮想環境 | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ モジュール・パッケージ・仮想環境</nav>
+<h1>モジュール・パッケージ・仮想環境</h1>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li><code>import</code> の各形の違いと、読み込んだ名前がどの名前空間に入るかを説明できる</li>
+<li>Python がモジュールをどこから探すか（<code>sys.path</code>）を説明し、名前の衝突が起きる原因を突き止められる</li>
+<li>自作のモジュールとパッケージを作って使え、<code>if __name__ == &quot;__main__&quot;:</code> の意味を言える</li>
+<li>仮想環境を作り、<code>pip</code> と <code>requirements.txt</code> でパッケージを管理する流れを説明できる</li>
+</ul>
+<p>この章の例は、実行のたびに作る<strong>一時ディレクトリ</strong>の中にファイルを書いてから読み込んでいる（ファイルの置き場所そのものは出力しない）。</p>
+<hr />
+<h2>1. import の形</h2>
+<p><strong>モジュール</strong>は、Python のコードを書いた1つのファイル（<code>.py</code>）。<code>import</code> で、別のファイルのコードを使う。</p>
+<pre><code class="language-python">import math
+import math as m
+from math import sqrt, pi
+from math import floor as fl
+print(math.sqrt(16), m.sqrt(16), sqrt(16), fl(2.7), round(pi, 2))
+print(type(math).__name__, math.__name__, &quot;sqrt&quot; in dir(math))
+</code></pre>
+<pre><code class="language-text">4.0 4.0 4.0 2 3.14
+module math True
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>読み込まれる名前</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>import math</code></td>
+<td><code>math</code>（モジュールそのもの）。使うときは <code>math.sqrt</code></td>
+</tr>
+<tr>
+<td><code>import math as m</code></td>
+<td><code>m</code>（別名）</td>
+</tr>
+<tr>
+<td><code>from math import sqrt</code></td>
+<td><code>sqrt</code>（モジュール内の名前だけ。<code>math</code> は束縛されない）</td>
+</tr>
+<tr>
+<td><code>from math import sqrt as s</code></td>
+<td><code>s</code></td>
+</tr>
+<tr>
+<td><code>from math import *</code></td>
+<td>モジュールの<strong>公開名</strong>すべて（下記）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>import</code> した名前は、<strong>その <code>import</code> を書いた側の名前空間</strong>に入る。モジュールもオブジェクトで、<code>dir(モジュール)</code> でその中の名前の一覧、<code>help(モジュール)</code> で説明が見られる。</li>
+<li><strong>モジュールの読み込みと実行は一度だけ</strong>。2回目の <code>import</code> は、<code>sys.modules</code>（読み込み済みの辞書）から取り出すだけで、コードを再実行しない。</li>
+</ul>
+<pre><code class="language-python">import sys, importlib
+print(&quot;math&quot; in sys.modules, &quot;json&quot; in sys.modules)
+import json
+print(&quot;json&quot; in sys.modules, sys.modules[&quot;json&quot;] is json)
+</code></pre>
+<pre><code class="language-text">False False
+True True
+</code></pre>
+<h3>ワイルドカード <code>from m import *</code> の危険</h3>
+<p><code>from モジュール import *</code> は、<strong>どの名前が入るか読み手に分からず</strong>、既存の名前を黙って上書きする。ふつうは使わない。<code>__all__</code>（文字列のリスト）があるモジュールでは、その名前だけが入る。なければ、<strong><code>_</code> で始まらない名前</strong>すべて。</p>
+<pre><code class="language-python">import sys, tempfile, pathlib, textwrap
+root = pathlib.Path(tempfile.mkdtemp())
+(root / &quot;tools.py&quot;).write_text(textwrap.dedent(&quot;&quot;&quot;
+    __all__ = [&quot;public&quot;]
+    def public(): return &quot;public&quot;
+    def other(): return &quot;other&quot;
+    def _private(): return &quot;_private&quot;
+&quot;&quot;&quot;))
+(root / &quot;plain.py&quot;).write_text(&quot;def a(): return 1\ndef _b(): return 2\n&quot;)
+sys.path.insert(0, str(root))
+ns = {}
+exec(&quot;from tools import *&quot;, ns)
+print(sorted(k for k in ns if k != &quot;__builtins__&quot;))
+ns = {}
+exec(&quot;from plain import *&quot;, ns)
+print(sorted(k for k in ns if k != &quot;__builtins__&quot;))
+</code></pre>
+<pre><code class="language-text">['public']
+['a']
+</code></pre>
+<hr />
+<h2>2. モジュールの探し方</h2>
+<p><code>import 名前</code> のとき、Python は次の順で探す。</p>
+<ol>
+<li><strong><code>sys.modules</code></strong>（すでに読み込んだものの辞書）</li>
+<li>組み込みモジュール</li>
+<li><strong><code>sys.path</code></strong> のリストの各ディレクトリを、<strong>先頭から順に</strong></li>
+</ol>
+<p><code>sys.path</code> の先頭は、<strong>実行したスクリプトのあるディレクトリ</strong>（<code>python -c</code> や対話モードでは空文字列 <code>''</code> = カレントディレクトリ）で、続いて環境変数 <code>PYTHONPATH</code> の内容、標準ライブラリ、インストール先（<code>site-packages</code>）になる。</p>
+<pre><code class="language-python">import sys, os
+print(sys.path[0] == os.getcwd(), isinstance(sys.path, list))
+print(any(p.endswith(&quot;site-packages&quot;) for p in sys.path))
+</code></pre>
+<pre><code class="language-text">True True
+True
+</code></pre>
+<pre><code class="language-sh">python -c &quot;import sys; print(repr(sys.path[0]))&quot;
+</code></pre>
+<pre><code class="language-text">''
+</code></pre>
+<p><code>sys.path</code> は普通のリストなので、実行中に <code>append</code> / <code>insert</code> で足せる。ただし、プログラムの中でパスをいじるより、プロジェクトの構成や環境変数で解決するのが望ましい。</p>
+<h3>名前の衝突</h3>
+<p><strong>先頭にあるディレクトリが優先される</strong>。自分のファイルに標準ライブラリと同じ名前（<code>random.py</code>、<code>json.py</code>、<code>test.py</code> など）を付けると、標準ライブラリのほうが隠れる。ただし、<strong>すでに読み込み済み</strong>（<code>sys.modules</code> にある）の名前は、そちらが優先される。また、<strong>組み込みモジュール</strong>（<code>sys.builtin_module_names</code> の名前。<code>sys</code> など。<code>itertools</code> や <code>time</code> も、公式イメージの CPython では組み込み）は <code>sys.path</code> より先に探されるので、同名のファイルを置いても隠れない。<code>math</code> <code>json</code> <code>random</code> <code>string</code> などは隠れる。</p>
+<pre><code class="language-python">import sys, tempfile, pathlib
+root = pathlib.Path(tempfile.mkdtemp())
+(root / &quot;colorsys.py&quot;).write_text(&quot;def rgb_to_hsv(r, g, b): return 'my colorsys'\n&quot;)
+sys.path.insert(0, str(root))
+import colorsys
+print(colorsys.rgb_to_hsv(1, 0, 0), hasattr(colorsys, &quot;hsv_to_rgb&quot;))
+</code></pre>
+<pre><code class="language-text">my colorsys False
+</code></pre>
+<p>自作の <code>colorsys.py</code> が先に見つかり、標準の <code>colorsys</code> ではなくなっている（<code>hsv_to_rgb</code> も無い）。自分のファイル名は、標準ライブラリやインストール済みのパッケージと重ならないようにする。</p>
+<h3>循環インポート</h3>
+<p>モジュール A が B を、B が A を <code>import</code> すると、片方の<strong>途中までしか実行されていない</strong>モジュールを見ることになる。</p>
+<pre><code class="language-python">import sys, tempfile, pathlib
+root = pathlib.Path(tempfile.mkdtemp())
+(root / &quot;mod_a.py&quot;).write_text(&quot;import mod_b\nVALUE = 1\n&quot;)
+(root / &quot;mod_b.py&quot;).write_text(&quot;from mod_a import VALUE\n&quot;)
+sys.path.insert(0, str(root))
+try:
+    import mod_a
+except ImportError as e:
+    print(type(e).__name__, &quot;-&quot;, str(e).split(&quot; (&quot;)[0])
+</code></pre>
+<pre><code class="language-text">ImportError - cannot import name 'VALUE' from partially initialized module 'mod_a'
+</code></pre>
+<p><code>mod_a</code> の実行中に <code>mod_b</code> が読み込まれ、<code>mod_b</code> は <code>mod_a</code> の <code>VALUE</code> を欲しがるが、<code>mod_a</code> は <code>import mod_b</code> で止まっていて <code>VALUE</code> がまだ無い。直し方は、共通部分を第3のモジュールに出す、<code>import</code> を関数の中に移す、<code>from ... import 名前</code> をやめて <code>import モジュール</code> にして使う時点で名前を引く、など。</p>
+<hr />
+<h2>3. 自作モジュールと <code>__name__</code></h2>
+<p>ファイルがモジュールなので、<code>greeting.py</code> を作ればそのまま <code>import greeting</code> できる。モジュールには自動で <code>__name__</code> が入り、<strong>インポートされたときはモジュール名、スクリプトとして直接実行されたときは <code>&quot;__main__&quot;</code></strong> になる。</p>
+<pre><code class="language-python">import subprocess, sys, tempfile, pathlib, textwrap
+root = pathlib.Path(tempfile.mkdtemp())
+(root / &quot;greeting.py&quot;).write_text(textwrap.dedent(&quot;&quot;&quot;
+    print(&quot;読み込み時の __name__ =&quot;, __name__)
+
+    def hello(name):
+        return &quot;hello, &quot; + name
+
+    if __name__ == &quot;__main__&quot;:
+        print(&quot;直接実行された:&quot;, hello(&quot;script&quot;))
+&quot;&quot;&quot;))
+(root / &quot;use.py&quot;).write_text(&quot;import greeting\nprint(greeting.hello('importer'))\n&quot;)
+for args in ([&quot;greeting.py&quot;], [&quot;use.py&quot;], [&quot;-m&quot;, &quot;greeting&quot;]):
+    r = subprocess.run([sys.executable, *args], cwd=root, capture_output=True, text=True)
+    print(args, &quot;-&gt;&quot;, r.stdout.strip().replace(&quot;\n&quot;, &quot; / &quot;))
+</code></pre>
+<pre><code class="language-text">['greeting.py'] -&gt; 読み込み時の __name__ = __main__ / 直接実行された: hello, script
+['use.py'] -&gt; 読み込み時の __name__ = greeting / hello, importer
+['-m', 'greeting'] -&gt; 読み込み時の __name__ = __main__ / 直接実行された: hello, script
+</code></pre>
+<ul>
+<li>直接 <code>python greeting.py</code> で実行すると <code>__name__</code> は <code>&quot;__main__&quot;</code> になり、<code>if __name__ == &quot;__main__&quot;:</code> の中が動く。<strong>他のファイルから <code>import</code> したときは、その中身は動かない</strong>。「ライブラリとしても、スクリプトとしても使えるファイル」を作る定番の書き方だ。</li>
+<li><code>python -m greeting</code> も、モジュールをスクリプトとして実行する（<code>__name__</code> は <code>&quot;__main__&quot;</code>）。</li>
+</ul>
+<h3><code>__pycache__</code> とバイトコード</h3>
+<p><code>import</code> すると、CPython は読み込んだモジュールを<strong>バイトコードにしたものを <code>__pycache__</code> ディレクトリに保存</strong>する（<code>.pyc</code> ファイル）。次回からは、ソースが変わっていなければ、コンパイルを省いて読み込みが速くなる。</p>
+<pre><code class="language-python">import sys, tempfile, pathlib, importlib.util
+root = pathlib.Path(tempfile.mkdtemp())
+(root / &quot;m1.py&quot;).write_text(&quot;X = 1\n&quot;)
+sys.path.insert(0, str(root))
+import m1
+print(sorted(p.name for p in (root / &quot;__pycache__&quot;).iterdir()) == [&quot;m1.&quot; + sys.implementation.cache_tag + &quot;.pyc&quot;])
+print(importlib.util.cache_from_source(&quot;pkg/m1.py&quot;).replace(sys.implementation.cache_tag, &quot;TAG&quot;))
+</code></pre>
+<pre><code class="language-text">True
+pkg/__pycache__/m1.TAG.pyc
+</code></pre>
+<ul>
+<li><code>.pyc</code> の名前は <code>モジュール名.cpython-312.pyc</code> のように、<strong>版ごとのタグ</strong>が付く（上の <code>TAG</code> が、3.12 なら <code>cpython-312</code>）。複数の版が同じソースを共有できる。</li>
+<li><strong>実行速度が上がるわけではない</strong>。速くなるのは読み込み（import）のときだけ。<strong>直接実行したスクリプト自身は保存されない</strong>。</li>
+<li>削除しても自動で作り直される。バージョン管理には含めない（<code>.gitignore</code>）。実装の都合（CPython）の仕組みである。</li>
+</ul>
+<hr />
+<h2>4. パッケージ</h2>
+<p><strong>パッケージ</strong>は、<strong>モジュールをまとめたディレクトリ</strong>。<code>import パッケージ.モジュール</code> のようにドット区切りで指定する。目印の <strong><code>__init__.py</code></strong>（空でもよい）があるディレクトリが、通常のパッケージ。</p>
+<pre><code class="language-python">import sys, tempfile, pathlib, textwrap
+root = pathlib.Path(tempfile.mkdtemp())
+pkg = root / &quot;shop&quot;
+(pkg / &quot;util&quot;).mkdir(parents=True)
+(pkg / &quot;__init__.py&quot;).write_text('print(&quot;shop を初期化&quot;)\nfrom .prices import tax\n')
+(pkg / &quot;prices.py&quot;).write_text(&quot;RATE = 0.1\ndef tax(x): return round(x * RATE)\n&quot;)
+(pkg / &quot;util&quot; / &quot;__init__.py&quot;).write_text(&quot;&quot;)
+(pkg / &quot;util&quot; / &quot;fmt.py&quot;).write_text(&quot;from ..prices import tax\ndef label(x): return f'{x}円 (税 {tax(x)})'\n&quot;)
+sys.path.insert(0, str(root))
+
+import shop.util.fmt
+print(shop.tax(100), shop.prices.RATE, shop.util.fmt.label(200))
+from shop.util import fmt
+from shop import prices as p
+print(fmt.label(50), p.RATE, shop.__name__, shop.util.fmt.__name__)
+print(shop.__path__ == [str(pkg)], type(shop).__name__)
+</code></pre>
+<pre><code class="language-text">shop を初期化
+10 0.1 200円 (税 20)
+50円 (税 5) 0.1 shop shop.util.fmt
+True module
+</code></pre>
+<ul>
+<li><code>import shop.util.fmt</code> は、<code>shop</code> → <code>shop.util</code> → <code>shop.util.fmt</code> の順に読み込み、<strong>名前としては先頭の <code>shop</code> だけ</strong>を束縛する。以後は <code>shop.util.fmt.label(...)</code> のように**完全な名前（修飾名）**でたどる。</li>
+<li><strong><code>__init__.py</code> の役割</strong>: そのパッケージが <code>import</code> されたとき最初に実行される。初期化処理を書いたり、<code>from .prices import tax</code> のように<strong>下位モジュールの名前をパッケージ直下に出して</strong>使いやすくしたりする。<code>__all__</code> でワイルドカードの対象も決められる。</li>
+<li><strong>相対インポート</strong>: パッケージの中では、<code>from . import x</code>（同じ階層）や <code>from ..prices import tax</code>（1つ上の階層）のように、ドットで位置を表せる。<strong>パッケージの外</strong>（スクリプトとして直接実行したファイル）では使えない。</li>
+<li>関連するモジュールをパッケージにまとめる理由は、名前を整理し、衝突を避け、まとまりを1つの単位として配布できるため。</li>
+</ul>
+<p><code>__init__.py</code> が<strong>無い</strong>ディレクトリでも、3.3 以降は<strong>名前空間パッケージ</strong>（PEP 420）として <code>import</code> できる。複数の場所に分かれた同名のディレクトリを、1つのパッケージとして扱うための仕組みだ。</p>
+<pre><code class="language-python">import sys, tempfile, pathlib
+root = pathlib.Path(tempfile.mkdtemp())
+(root / &quot;nspkg&quot;).mkdir()
+(root / &quot;nspkg&quot; / &quot;one.py&quot;).write_text(&quot;V = 1\n&quot;)
+sys.path.insert(0, str(root))
+import nspkg.one
+print(nspkg.one.V, nspkg.__file__, list(nspkg.__path__) == [str(root / &quot;nspkg&quot;)])
+</code></pre>
+<pre><code class="language-text">1 None True
+</code></pre>
+<hr />
+<h2>5. 仮想環境と pip</h2>
+<p>プロジェクトごとにライブラリの種類や版が違うと、1つの Python に全部入れたときに<strong>衝突</strong>する。そこで、プロジェクトごとに独立した Python 環境（<strong>仮想環境</strong>）を作る。標準ライブラリの <code>venv</code> が使える。</p>
+<pre><code class="language-sh">python -m venv .venv
+.venv/bin/python -c &quot;import sys; print(sys.prefix != sys.base_prefix)&quot;
+</code></pre>
+<pre><code class="language-text">True
+</code></pre>
+<ul>
+<li><code>python -m venv ディレクトリ</code> で環境ができる。中の <code>bin/python</code>（Windows では <code>Scripts\python.exe</code>）は、<strong>その環境専用</strong>のインタープリタ。<code>activate</code> スクリプトで、シェルの <code>python</code> と <code>pip</code> をそこへ向けられる。</li>
+<li>環境の内側では <strong><code>sys.prefix</code> と <code>sys.base_prefix</code> が違う</strong>（外側では同じ）。これで仮想環境の中かどうかが分かる。</li>
+<li><strong>パッケージはその環境の <code>site-packages</code> にだけ</strong>入る。環境を消せば、跡形なく片付く。</li>
+</ul>
+<p><code>pip</code> は、パッケージのインストーラ（標準で付属する）。<strong><code>python -m pip</code></strong> と書くと、<strong>今使っている Python に対応した pip</strong> を確実に呼べる（<code>pip</code> だけだと、別の Python の pip を呼ぶことがある）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>python -m pip install パッケージ</code></td>
+<td>インストール（<code>パッケージ==1.2.3</code> で版を指定、<code>-U</code> で更新）</td>
+</tr>
+<tr>
+<td><code>python -m pip list</code></td>
+<td>インストール済みの一覧</td>
+</tr>
+<tr>
+<td><code>python -m pip freeze</code></td>
+<td><code>名前==版</code> の形で一覧（<code>requirements.txt</code> の素）</td>
+</tr>
+<tr>
+<td><code>python -m pip uninstall パッケージ</code></td>
+<td>削除</td>
+</tr>
+<tr>
+<td><code>python -m pip install -r requirements.txt</code></td>
+<td>一覧ファイルからまとめて入れる</td>
+</tr>
+</tbody>
+</table></div>
+<p>この環境にはネットワークが無いので、PyPI からのインストールは実行していない。代わりに、<strong>手で作った最小のホイール</strong>（<code>.whl</code>）を、<code>--no-index</code> でインストール・一覧・削除してみる。</p>
+<pre><code class="language-python">import os, subprocess, sys, tempfile, zipfile, pathlib
+root = pathlib.Path(tempfile.mkdtemp())
+whl = root / &quot;demo_pkg-1.0-py3-none-any.whl&quot;
+meta = &quot;Metadata-Version: 2.1\nName: demo-pkg\nVersion: 1.0\n&quot;
+wheel = &quot;Wheel-Version: 1.0\nGenerator: hand\nRoot-Is-Purelib: true\nTag: py3-none-any\n&quot;
+with zipfile.ZipFile(whl, &quot;w&quot;) as z:
+    z.writestr(&quot;demo_pkg.py&quot;, &quot;def hi(): return 'hi from demo_pkg'\n&quot;)
+    z.writestr(&quot;demo_pkg-1.0.dist-info/METADATA&quot;, meta)
+    z.writestr(&quot;demo_pkg-1.0.dist-info/WHEEL&quot;, wheel)
+    z.writestr(&quot;demo_pkg-1.0.dist-info/RECORD&quot;, &quot;&quot;)
+
+def run(*args):
+    r = subprocess.run(args, cwd=root, capture_output=True, text=True)
+    lines = [l for l in r.stdout.strip().splitlines() if not l.startswith((&quot;pip==&quot;, &quot;setuptools==&quot;))]
+    return r.returncode, &quot;\n&quot;.join(lines)
+
+env_dir = root / &quot;venv&quot;
+print(run(sys.executable, &quot;-m&quot;, &quot;venv&quot;, str(env_dir))[0])
+py = str(env_dir / &quot;bin&quot; / &quot;python&quot;)
+print(run(py, &quot;-c&quot;, &quot;import sys; print(sys.prefix != sys.base_prefix)&quot;))
+print(run(py, &quot;-m&quot;, &quot;pip&quot;, &quot;install&quot;, &quot;--no-index&quot;, &quot;--no-deps&quot;, &quot;-q&quot;, str(whl))[0])
+print(run(py, &quot;-m&quot;, &quot;pip&quot;, &quot;list&quot;, &quot;--format=freeze&quot;))
+print(run(py, &quot;-c&quot;, &quot;import demo_pkg; print(demo_pkg.hi())&quot;))
+print(run(py, &quot;-m&quot;, &quot;pip&quot;, &quot;uninstall&quot;, &quot;-y&quot;, &quot;-q&quot;, &quot;demo-pkg&quot;)[0])
+print(run(py, &quot;-m&quot;, &quot;pip&quot;, &quot;list&quot;, &quot;--format=freeze&quot;))
+print(run(sys.executable, &quot;-c&quot;, &quot;import demo_pkg&quot;)[0] != 0)
+</code></pre>
+<pre><code class="language-text">0
+(0, 'True')
+0
+(0, 'demo-pkg==1.0')
+(0, 'hi from demo_pkg')
+0
+(0, '')
+True
+</code></pre>
+<ul>
+<li>インストール後の一覧（<code>pip freeze</code> と同じ <code>名前==版</code> の形）が <code>demo-pkg==1.0</code> を出し（<code>pip</code> 自身と <code>setuptools</code> の行は、版で変わるので除いている）、仮想環境の中の Python だけが <code>import demo_pkg</code> できる。外側の Python からは <code>import</code> できない（最後の行）。</li>
+<li>版の指定には、<code>==1.2.3</code>（完全一致）、<code>&gt;=1.2</code>、<code>~=1.2</code>（互換のある範囲）などの書き方がある。</li>
+</ul>
+<p><strong><code>requirements.txt</code></strong> は、<strong>依存パッケージと版</strong>を1行に1つずつ書いたテキストで、<code>python -m pip install -r requirements.txt</code> で同じ環境を再現できる。<code>pip freeze &gt; requirements.txt</code> で現在の環境から作れる。</p>
+<pre><code class="language-text">requests==2.32.3
+numpy&gt;=1.26
+</code></pre>
+<p>〔補足〕 上は書き方の例で、実行して確かめたものではない（ここの版は例）。プロジェクトの設定を <code>pyproject.toml</code> に書く方法もあるが、この教材では扱わない。</p>
+<p>仮想環境に最初から入るパッケージは版によって違う。</p>
+<pre><code class="language-python">import subprocess, sys, tempfile, pathlib
+root = pathlib.Path(tempfile.mkdtemp())
+subprocess.run([sys.executable, &quot;-m&quot;, &quot;venv&quot;, str(root / &quot;v&quot;)], check=True)
+r = subprocess.run([str(root / &quot;v&quot; / &quot;bin&quot; / &quot;python&quot;), &quot;-m&quot;, &quot;pip&quot;, &quot;list&quot;, &quot;--format=freeze&quot;],
+                   capture_output=True, text=True)
+print(sorted(line.split(&quot;==&quot;)[0] for line in r.stdout.split()))
+</code></pre>
+<pre><code class="language-text">['pip', 'setuptools']
+</code></pre>
+<pre><code class="language-python">import subprocess, sys, tempfile, pathlib
+root = pathlib.Path(tempfile.mkdtemp())
+subprocess.run([sys.executable, &quot;-m&quot;, &quot;venv&quot;, str(root / &quot;v&quot;)], check=True)
+r = subprocess.run([str(root / &quot;v&quot; / &quot;bin&quot; / &quot;python&quot;), &quot;-m&quot;, &quot;pip&quot;, &quot;list&quot;, &quot;--format=freeze&quot;],
+                   capture_output=True, text=True)
+print(sorted(line.split(&quot;==&quot;)[0] for line in r.stdout.split()))
+</code></pre>
+<pre><code class="language-text">['pip']
+</code></pre>
+<p>3.12 から、<code>venv</code> は <code>setuptools</code> を自動で入れなくなった。古い版の <code>distutils</code>（3.12 で削除）も同じ流れの変更だ。</p>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>import</code> するたびにコードが動く</td>
+<td><strong>初回だけ</strong>。2回目以降は <code>sys.modules</code> から取り出す</td>
+</tr>
+<tr>
+<td><code>from m import x</code> で <code>m</code> も使える</td>
+<td><code>m</code> は束縛されない。<code>m.y</code> は <code>NameError</code>（<code>import m</code> も書く）</td>
+</tr>
+<tr>
+<td><code>from m import *</code> が便利</td>
+<td>どの名前が入るか分からない・上書きの危険。<code>__all__</code> が無ければ <code>_</code> 始まり以外すべて</td>
+</tr>
+<tr>
+<td>自分のファイル名を <code>random.py</code> や <code>json.py</code> にする</td>
+<td>検索パスの先頭が優先されて標準ライブラリを隠す</td>
+</tr>
+<tr>
+<td>循環インポートで <code>ImportError</code></td>
+<td>共通部分を別モジュールへ。または使う時点で <code>import</code> する</td>
+</tr>
+<tr>
+<td><code>if __name__ == &quot;__main__&quot;:</code> を書かない</td>
+<td><code>import</code> しただけで、テスト用のコードまで動いてしまう</td>
+</tr>
+<tr>
+<td><code>__pycache__</code> が速度を上げる</td>
+<td>読み込み（import）の時間だけ。直接実行するスクリプトは対象外</td>
+</tr>
+<tr>
+<td><code>__init__.py</code> が無いと import できない</td>
+<td>3.3 以降は名前空間パッケージとして動く。ただし通常は置く</td>
+</tr>
+<tr>
+<td>相対インポートをスクリプトで使う</td>
+<td>パッケージの外（直接実行）では使えない</td>
+</tr>
+<tr>
+<td><code>pip install</code> をシステムの Python に直接</td>
+<td>仮想環境を作って、その中で行う</td>
+</tr>
+<tr>
+<td><code>pip</code> と <code>python -m pip</code> は同じ</td>
+<td><code>pip</code> が別の Python のものを指すことがある。<code>python -m pip</code> なら確実</td>
+</tr>
+<tr>
+<td>仮想環境をプロジェクトにコピーして配る</td>
+<td><code>requirements.txt</code> を配り、各自が作る（環境は場所に依存する）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>import</code> 文・モジュールの探し方・<code>sys.modules</code>・名前空間パッケージ</td>
+<td><a href="https://docs.python.org/3/reference/import.html">https://docs.python.org/3/reference/import.html</a></td>
+</tr>
+<tr>
+<td><code>sys.path</code> の組み立て・先頭の要素</td>
+<td><a href="https://docs.python.org/3/library/sys.html#sys.path">https://docs.python.org/3/library/sys.html#sys.path</a></td>
+</tr>
+<tr>
+<td><code>__main__</code>・<code>__name__ == &quot;__main__&quot;</code></td>
+<td><a href="https://docs.python.org/3/library/__main__.html">https://docs.python.org/3/library/__main__.html</a></td>
+</tr>
+<tr>
+<td>モジュールの章（<code>dir()</code>・<code>__pycache__</code>・パッケージ・相対インポート）</td>
+<td><a href="https://docs.python.org/3/tutorial/modules.html">https://docs.python.org/3/tutorial/modules.html</a></td>
+</tr>
+<tr>
+<td>名前空間パッケージ（PEP 420）</td>
+<td><a href="https://peps.python.org/pep-0420/">https://peps.python.org/pep-0420/</a></td>
+</tr>
+<tr>
+<td><code>.pyc</code> のファイル名のタグ・<code>__pycache__</code></td>
+<td><a href="https://peps.python.org/pep-3147/">https://peps.python.org/pep-3147/</a></td>
+</tr>
+<tr>
+<td><code>venv</code> と仮想環境（<code>sys.prefix</code> と <code>sys.base_prefix</code>）</td>
+<td><a href="https://docs.python.org/3/library/venv.html">https://docs.python.org/3/library/venv.html</a></td>
+</tr>
+<tr>
+<td>3.12 で <code>venv</code> が setuptools を入れなくなった・<code>distutils</code> の削除</td>
+<td><a href="https://docs.python.org/3/whatsnew/3.12.html">https://docs.python.org/3/whatsnew/3.12.html</a></td>
+</tr>
+<tr>
+<td>仮想環境とパッケージ（チュートリアル）</td>
+<td><a href="https://docs.python.org/3/tutorial/venv.html">https://docs.python.org/3/tutorial/venv.html</a></td>
+</tr>
+<tr>
+<td><code>pip</code> の使い方（<code>install</code> <code>freeze</code> <code>uninstall</code> <code>-r</code>）</td>
+<td><a href="https://pip.pypa.io/en/stable/cli/pip_install/">https://pip.pypa.io/en/stable/cli/pip_install/</a> ・ <a href="https://pip.pypa.io/en/stable/cli/pip_freeze/">https://pip.pypa.io/en/stable/cli/pip_freeze/</a> ・ <a href="https://pip.pypa.io/en/stable/user_guide/#requirements-files">https://pip.pypa.io/en/stable/user_guide/#requirements-files</a></td>
+</tr>
+<tr>
+<td>ホイールの構成（<code>dist-info</code>）</td>
+<td><a href="https://packaging.python.org/en/latest/specifications/binary-distribution-format/">https://packaging.python.org/en/latest/specifications/binary-distribution-format/</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="06-iter-deco.html">イテレータ・ジェネレータ・デコレータ</a></div><div><a href="08-exceptions.html">例外</a> →</div></div>
+</div></body></html>

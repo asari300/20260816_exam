@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>文字列と書式化 | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 文字列と書式化</nav>
+<h1>文字列と書式化</h1>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li>文字列が<strong>不変</strong>であることの意味と、文字列と <code>bytes</code> の違いを説明できる</li>
+<li>添字・スライス・メソッドを組み合わせて、文字列の加工結果を実行せずに言える</li>
+<li>文字列の比較と並べ替えが<strong>文字コード（コードポイント）順</strong>であることを踏まえて結果を予測できる</li>
+<li>f 文字列・<code>format()</code>・<code>%</code> で、桁・寄せ・符号・パーセントなどの書式を指定できる</li>
+</ul>
+<hr />
+<h2>1. 文字列の基本</h2>
+<p><code>str</code> は <strong>Unicode の文字（コードポイント）の並び</strong>で、<strong>不変</strong>（immutable）だ。</p>
+<pre><code class="language-python">s = &quot;Python&quot;
+print(len(s), s[0], s[-1], s[1:4], s[:2], s[2:], s[::2], s[::-1])
+print(s[10:20] == &quot;&quot;, &quot;th&quot; in s, &quot;TH&quot; in s)
+try:
+    s[10]
+except IndexError as e:
+    print(&quot;IndexError:&quot;, e)
+try:
+    s[0] = &quot;J&quot;
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">6 P n yth Py thon Pto nohtyP
+True True False
+IndexError: string index out of range
+TypeError: 'str' object does not support item assignment
+</code></pre>
+<ul>
+<li>添字は 0 始まりで、<strong>負の添字は後ろから</strong>（<code>-1</code> が最後）。</li>
+<li><strong>スライス</strong> <code>s[start:stop:step]</code> は、<code>stop</code> を含まない。範囲を超えても<strong>エラーにならず</strong>、あるぶんだけ返す（<code>s[10:20]</code> は空文字列）。ただし、<strong>1つの添字</strong>が範囲外だと <code>IndexError</code>。<code>s[::-1]</code> は逆順。</li>
+<li><code>in</code> は<strong>部分文字列</strong>かどうかを調べる。大文字と小文字は区別される。</li>
+<li><strong>不変</strong>なので、一部だけを書き換えることはできない。<code>&quot;J&quot; + s[1:]</code> のように新しい文字列を作る。メソッドも、元の文字列を変えずに<strong>新しい文字列を返す</strong>。</li>
+</ul>
+<pre><code class="language-python">s = &quot;hello&quot;
+t = s.upper()
+print(s, t)
+s = &quot;J&quot; + s[1:]
+print(s)
+print(&quot;ab&quot; &quot;cd&quot;, &quot;ab&quot; + &quot;cd&quot;, &quot;ab&quot; * 3, &quot;-&quot; * 10)
+</code></pre>
+<pre><code class="language-text">hello HELLO
+Jello
+abcd abcd ababab ----------
+</code></pre>
+<p>隣り合った文字列リテラルは、<code>+</code> なしでも<strong>連結される</strong>。</p>
+<p>引用符の使い分け・エスケープ（<code>\n</code> <code>\t</code> <code>\\</code> <code>\'</code>）・三重引用符・raw 文字列は第1章で扱った。</p>
+<hr />
+<h2>2. 文字と文字コード</h2>
+<p><strong><code>str</code>（文字の列）と <code>bytes</code>（バイトの列）は別の型</strong>で、混ぜて使えない。文字を保存・送信するときに <code>bytes</code> に変換（<strong>エンコード</strong>）し、読み込むときに文字列に戻す（<strong>デコード</strong>）。</p>
+<pre><code class="language-python">print(ord(&quot;A&quot;), ord(&quot;あ&quot;), chr(97), chr(0x3042), &quot;\u3042&quot;)
+print(len(&quot;あ&quot;), len(&quot;あ&quot;.encode(&quot;utf-8&quot;)), &quot;あ&quot;.encode(&quot;utf-8&quot;))
+b = &quot;Aあ&quot;.encode(&quot;utf-8&quot;)
+print(b, len(b), b[0], list(b))
+print(b.decode(&quot;utf-8&quot;), b&quot;abc&quot;.decode(&quot;ascii&quot;))
+try:
+    &quot;あ&quot;.encode(&quot;ascii&quot;)
+except UnicodeEncodeError as e:
+    print(&quot;UnicodeEncodeError&quot;)
+try:
+    b&quot;\xff&quot;.decode(&quot;utf-8&quot;)
+except UnicodeDecodeError as e:
+    print(&quot;UnicodeDecodeError&quot;)
+print(b&quot;\xff&quot;.decode(&quot;utf-8&quot;, errors=&quot;replace&quot;), &quot;あ&quot;.encode(&quot;ascii&quot;, errors=&quot;ignore&quot;))
+print(b&quot;a&quot; == &quot;a&quot;, type(b&quot;a&quot;[0]).__name__)
+try:
+    b&quot;a&quot; + &quot;a&quot;
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">65 12354 a あ あ
+1 3 b'\xe3\x81\x82'
+b'A\xe3\x81\x82' 4 65 [65, 227, 129, 130]
+Aあ abc
+UnicodeEncodeError
+UnicodeDecodeError
+� b''
+False int
+TypeError: can't concat str to bytes
+</code></pre>
+<ul>
+<li><code>ord(文字)</code> は文字の<strong>コードポイント</strong>（整数）、<code>chr(整数)</code> はその逆。<code>&quot;\u3042&quot;</code> のように、コードポイントを直接書くこともできる。</li>
+<li><code>len()</code> は<strong>バイト数ではなく文字数</strong>。日本語1文字は UTF-8 で3バイトになる。</li>
+<li><code>bytes</code> の添字は<strong>整数</strong>（<code>b[0]</code> は <code>65</code>）で、1文字の <code>bytes</code> ではない。</li>
+<li>変換できないとき <code>UnicodeEncodeError</code> / <code>UnicodeDecodeError</code> が起きる。<code>errors=&quot;replace&quot;</code> や <code>&quot;ignore&quot;</code> で握りつぶせるが、<strong>情報が失われる</strong>。</li>
+<li><strong><code>str</code> と <code>bytes</code> の <code>==</code> は常に <code>False</code></strong>（エラーにならない）。</li>
+<li><code>encode()</code> / <code>decode()</code> の既定は UTF-8。ファイルの読み書きでの文字コードの扱いは第10章。</li>
+</ul>
+<p>コードポイントの数と「見た目の1文字」は一致するとは限らない。</p>
+<pre><code class="language-python">import unicodedata
+a = &quot;\u00e9&quot;
+b = &quot;e\u0301&quot;
+print(a, b, len(a), len(b), a == b)
+print(unicodedata.normalize(&quot;NFC&quot;, b) == a, len(&quot;😀&quot;))
+</code></pre>
+<pre><code class="language-text">é é 1 2 False
+True 1
+</code></pre>
+<p>「é」を1つのコードポイントで書いた場合と、「e」＋結合文字で書いた場合は、見た目が同じでも <code>len</code> と <code>==</code> の結果が違う。必要なら <code>unicodedata.normalize</code> で正規化してから比べる。</p>
+<hr />
+<h2>3. 文字列メソッド</h2>
+<p>文字列のメソッドはすべて<strong>新しい値を返す</strong>（元は変わらない）。</p>
+<h3>大文字・小文字</h3>
+<pre><code class="language-python">s = &quot;hello World&quot;
+print(s.lower(), s.upper(), s.capitalize(), s.title(), s.swapcase())
+print(&quot;they're&quot;.title(), &quot;straße&quot;.upper(), &quot;STRASSE&quot;.casefold() == &quot;straße&quot;.casefold())
+</code></pre>
+<pre><code class="language-text">hello world HELLO WORLD Hello world Hello World HELLO wORLD
+They'Re STRASSE True
+</code></pre>
+<ul>
+<li><code>capitalize()</code> は先頭だけ大文字にし、<strong>残りを小文字にする</strong>。<code>title()</code> は各単語の先頭を大文字にする（アポストロフィの後も別の単語とみなされることがある）。</li>
+<li>大文字小文字を無視した比較には、<code>lower()</code> より強力な <code>casefold()</code> を使う。</li>
+</ul>
+<h3>検索</h3>
+<pre><code class="language-python">s = &quot;banana&quot;
+print(s.find(&quot;an&quot;), s.find(&quot;an&quot;, 2), s.rfind(&quot;an&quot;), s.find(&quot;x&quot;))
+print(s.index(&quot;an&quot;), s.count(&quot;an&quot;), s.count(&quot;a&quot;, 2))
+print(s.startswith(&quot;ba&quot;), s.endswith((&quot;na&quot;, &quot;xx&quot;)), s.startswith(&quot;an&quot;, 1))
+try:
+    s.index(&quot;x&quot;)
+except ValueError as e:
+    print(&quot;ValueError:&quot;, e)
+if s.find(&quot;b&quot;):
+    print(&quot;先頭に見つかったのに、ここは実行されない&quot;)
+</code></pre>
+<pre><code class="language-text">1 3 3 -1
+1 2 2
+True True True
+ValueError: substring not found
+</code></pre>
+<ul>
+<li><code>find</code> は見つからないと <strong><code>-1</code></strong> を返す。<code>index</code> は <code>ValueError</code>。<code>rfind</code> / <code>rindex</code> は<strong>右から</strong>探す。</li>
+<li>第2・第3引数で探索範囲（開始・終了）を限定できる。<code>count</code> は<strong>重ならない</strong>出現を数える。</li>
+<li><code>startswith</code> / <code>endswith</code> は、<strong>タプル</strong>で複数の候補を渡せる。</li>
+<li>**<code>find</code> は「見つかった位置」**を返す。先頭（位置 0）で見つかると <code>0</code> で偽になる。<code>if s.find(x):</code> ではなく <code>if x in s:</code> か <code>!= -1</code> と書く。</li>
+</ul>
+<h3>分割・結合</h3>
+<pre><code class="language-python">print(&quot;a b  c&quot;.split(), &quot;a b  c&quot;.split(&quot; &quot;), &quot;a,b,,c&quot;.split(&quot;,&quot;))
+print(&quot;a,b,c&quot;.split(&quot;,&quot;, 1), &quot;a,b,c&quot;.rsplit(&quot;,&quot;, 1), &quot;x=1=2&quot;.partition(&quot;=&quot;))
+print(&quot;l1\nl2\r\nl3&quot;.splitlines(), &quot;,&quot;.join([&quot;a&quot;, &quot;b&quot;, &quot;c&quot;]), &quot;&quot;.join([&quot;x&quot;, &quot;y&quot;]))
+try:
+    &quot;,&quot;.join([1, 2])
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+print(&quot;,&quot;.join(str(n) for n in range(4)))
+</code></pre>
+<pre><code class="language-text">['a', 'b', 'c'] ['a', 'b', '', 'c'] ['a', 'b', '', 'c']
+['a', 'b,c'] ['a,b', 'c'] ('x', '=', '1=2')
+['l1', 'l2', 'l3'] a,b,c xy
+TypeError: sequence item 0: expected str instance, int found
+0,1,2,3
+</code></pre>
+<ul>
+<li><strong>引数なしの <code>split()</code></strong> は、連続する空白をまとめて1つの区切りとみなし、前後の空白は無視する。<strong><code>split(&quot; &quot;)</code> は空白1つずつで切る</strong>ので、空文字列の要素が出る。</li>
+<li><code>split(区切り, 最大分割回数)</code>。<code>rsplit</code> は右から。<code>partition</code> は「前・区切り・後」の3つ組を返す。</li>
+<li><code>区切り.join(列)</code> は、<strong>文字列の列</strong>を区切りでつなぐ。数を混ぜると <code>TypeError</code>。<strong>メソッドは区切りの側にある</strong>（リストの側ではない）。</li>
+</ul>
+<h3>空白・文字の除去と置換</h3>
+<pre><code class="language-python">s = &quot;  hi \n&quot;
+print(repr(s.strip()), repr(s.lstrip()), repr(s.rstrip()))
+print(&quot;xxhixx&quot;.strip(&quot;x&quot;), &quot;abcba&quot;.strip(&quot;ab&quot;), &quot;www.a.com&quot;.lstrip(&quot;w.&quot;))
+print(&quot;file.txt&quot;.removesuffix(&quot;.txt&quot;), &quot;test_x&quot;.removeprefix(&quot;test_&quot;))
+print(&quot;a-b-c&quot;.replace(&quot;-&quot;, &quot;+&quot;), &quot;a-b-c&quot;.replace(&quot;-&quot;, &quot;+&quot;, 1))
+print(&quot;7&quot;.zfill(3), &quot;ab&quot;.center(6, &quot;*&quot;), &quot;ab&quot;.ljust(5, &quot;.&quot;), &quot;ab&quot;.rjust(5))
+</code></pre>
+<pre><code class="language-text">'hi' 'hi \n' '  hi'
+hi c a.com
+file x
+a+b+c a+b-c
+007 **ab** ab...    ab
+</code></pre>
+<ul>
+<li><code>strip</code> の引数は<strong>文字の集合</strong>で、並びではない。<code>&quot;abcba&quot;.strip(&quot;ab&quot;)</code> は <code>a</code> か <code>b</code> でなくなるまで両端から削るので <code>&quot;c&quot;</code>。接頭辞・接尾辞を取り除きたいときは <code>removeprefix</code> / <code>removesuffix</code>（3.9 で追加）。</li>
+<li><code>replace(旧, 新, 回数)</code>。回数を省くとすべて置換する。</li>
+<li><code>zfill</code> <code>center</code> <code>ljust</code> <code>rjust</code> は、幅をそろえる。</li>
+</ul>
+<h3>文字の種類を調べる is 系メソッド</h3>
+<pre><code class="language-python">tests = [&quot;abc&quot;, &quot;ABC&quot;, &quot;abc123&quot;, &quot;123&quot;, &quot;&quot;, &quot; &quot;, &quot;Hello&quot;, &quot;²&quot;, &quot;三&quot;]
+for t in tests:
+    print(repr(t), t.isalpha(), t.isdigit(), t.isalnum(), t.islower(), t.isupper(), t.isspace())
+print(&quot;1&quot;.isdecimal(), &quot;²&quot;.isdigit(), &quot;²&quot;.isdecimal(), &quot;三&quot;.isnumeric(), &quot;Hello World&quot;.istitle())
+</code></pre>
+<pre><code class="language-text">'abc' True False True True False False
+'ABC' True False True False True False
+'abc123' False False True True False False
+'123' False True True False False False
+'' False False False False False False
+' ' False False False False False True
+'Hello' True False True False False False
+'²' False True True False False False
+'三' True False True False False False
+True True False True True
+</code></pre>
+<ul>
+<li><code>isalpha</code>（文字）、<code>isdigit</code>（数字）、<code>isalnum</code>（文字か数字）、<code>islower</code>、<code>isupper</code>、<code>isspace</code> は、<strong>空文字列に対して常に <code>False</code></strong>。</li>
+<li><code>islower()</code> は「<strong>大小の区別がある文字が1つ以上あり、すべて小文字</strong>」なので、<code>&quot;abc123&quot;</code> は真、<code>&quot;123&quot;</code> は偽。</li>
+<li><code>isdigit()</code> は上付きの <code>²</code> なども真にする。<code>isdecimal()</code> は10進の数字だけ、<code>isnumeric()</code> は漢数字なども含む。<code>int(&quot;²&quot;)</code> は <code>ValueError</code> になるので、「<code>isdigit()</code> なら <code>int()</code> できる」は成り立たない。</li>
+<li>複数の判定は <code>and</code> <code>or</code> で組み合わせる（例: <code>s.isalpha() and s.isupper()</code>）。</li>
+</ul>
+<hr />
+<h2>4. 比較と並べ替え</h2>
+<p>文字列は、<strong>先頭から1文字ずつ、コードポイントの大小</strong>で比べる（辞書順）。</p>
+<pre><code class="language-python">print(&quot;a&quot; &lt; &quot;b&quot;, &quot;Z&quot; &lt; &quot;a&quot;, &quot;apple&quot; &lt; &quot;apple pie&quot;, &quot;10&quot; &lt; &quot;9&quot;, &quot;A&quot; &lt; &quot;a&quot;)
+print(sorted(&quot;hello&quot;), sorted([&quot;banana&quot;, &quot;Apple&quot;, &quot;cherry&quot;]))
+print(sorted([&quot;banana&quot;, &quot;Apple&quot;, &quot;cherry&quot;], key=str.lower))
+print(sorted([&quot;b&quot;, &quot;a&quot;, &quot;C&quot;], reverse=True), &quot;&quot;.join(sorted(&quot;hello&quot;)))
+print(&quot;abc&quot; == &quot;abc&quot;, &quot;abc&quot; != &quot;abd&quot;)
+</code></pre>
+<pre><code class="language-text">True True True True True
+['e', 'h', 'l', 'l', 'o'] ['Apple', 'banana', 'cherry']
+['Apple', 'banana', 'cherry']
+['b', 'a', 'C'] ehllo
+True True
+</code></pre>
+<ul>
+<li><strong>英字（ASCII）では大文字が小文字より前</strong>に並ぶ（<code>&quot;Z&quot; &lt; &quot;a&quot;</code>）。コードポイント順なので、<code>&quot;É&quot;</code>（U+00C9）のようにコードポイントが大きい大文字は <code>&quot;a&quot;</code> より後になる。<strong>数字の文字列は数値順にならない</strong>（<code>&quot;10&quot; &lt; &quot;9&quot;</code>）。長さの違いは、短いほうが接頭辞なら短いほうが小さい。</li>
+<li><code>sorted(文字列)</code> は、<strong>文字のリスト</strong>を返す（文字列ではない）。文字列にするには <code>&quot;&quot;.join(...)</code>。</li>
+<li>大文字小文字を無視して並べるには、<code>key=str.lower</code>（第5章で <code>key</code> を扱う）。</li>
+<li>標準の比較は<strong>コードポイント順</strong>で、言語ごとの辞書順（日本語の五十音順など）とは限らない。〔補足〕 ロケールに応じた並べ替えの方法（<code>locale</code> モジュールなど）は、この教材では実行して確かめていない。</li>
+</ul>
+<hr />
+<h2>5. 書式化</h2>
+<h3>f 文字列（3.6 で追加）</h3>
+<p>文字列リテラルの前に <code>f</code> を付け、<code>{式}</code> の部分に値を埋め込む。式は<strong>実行時に評価される</strong>。</p>
+<pre><code class="language-python">name, n, price = &quot;Alice&quot;, 3, 1234.5
+print(f&quot;{name} は {n} 個で {n * price} 円&quot;)
+print(f&quot;{name!r}, {name!s}, {price=}&quot;)
+print(f&quot;{{波括弧}} {n}&quot;)
+</code></pre>
+<pre><code class="language-text">Alice は 3 個で 3703.5 円
+'Alice', Alice, price=1234.5
+{波括弧} 3
+</code></pre>
+<ul>
+<li><code>{式!r}</code> は <code>repr()</code> の結果、<code>!s</code> は <code>str()</code>。<code>{式=}</code>（3.8 で追加）は「<code>式=値</code>」の形で出力する（デバッグ向け）。</li>
+<li>波括弧そのものは <code>{{</code> <code>}}</code> と重ねて書く。</li>
+</ul>
+<p><strong>書式指定</strong>は <code>{式:指定}</code> で、<code>[[塗り]寄せ][符号][#][0][幅][,または_][.精度][型]</code> の順に書く。</p>
+<pre><code class="language-python">print(f&quot;[{42:5d}] [{42:&lt;5}] [{42:^5}] [{42:&gt;5}] [{42:05d}] [{'ab':*^6}]&quot;)
+print(f&quot;{3.14159:.2f} {2.5:.0f} {1234567:,} {1234567.891:,.2f} {0.256:.1%}&quot;)
+print(f&quot;{255:x} {255:#x} {255:08b} {255:o} {1e6:e} {1234.5:10.1f}|&quot;)
+print(f&quot;{3:+d} {-3:+d} {3: d} {'abc':&gt;6} {'abc':.2}&quot;)
+w, p = 8, 3
+print(f&quot;[{3.14159:{w}.{p}f}]&quot;)
+</code></pre>
+<pre><code class="language-text">[   42] [42   ] [ 42  ] [   42] [00042] [**ab**]
+3.14 2 1,234,567 1,234,567.89 25.6%
+ff 0xff 11111111 377 1.000000e+06     1234.5|
++3 -3  3    abc ab
+[   3.142]
+</code></pre>
+<ul>
+<li>型の記号: <code>d</code>（10進整数）、<code>f</code>（固定小数点）、<code>e</code>（指数）、<code>%</code>（百分率。100 倍して <code>%</code> を付ける）、<code>x</code> <code>o</code> <code>b</code>（16・8・2進）、<code>s</code>（文字列）。</li>
+<li><strong>幅</strong>は最小幅（それより長ければ、はみ出す）。数値は<strong>右寄せ</strong>、文字列は<strong>左寄せ</strong>が既定。<code>&lt;</code> 左・<code>^</code> 中央・<code>&gt;</code> 右。<code>0</code> を付けると、0 で埋める。<code>,</code> は3桁区切り。</li>
+<li>精度 <code>.2f</code> は小数点以下 2 桁（丸めは第1章の通り偶数側）。文字列に <code>.2</code> を付けると<strong>先頭 2 文字</strong>で切る。</li>
+<li>幅や精度も <code>{w}</code> <code>{p}</code> のように<strong>入れ子で指定</strong>できる。</li>
+</ul>
+<p><strong>版による違い（3.12）</strong>: f 文字列の中の式で、<strong>外側と同じ種類の引用符</strong>を使うことが、3.12 から許される（PEP 701）。3.11 までは構文エラー。</p>
+<pre><code class="language-python">src = 'd = {&quot;k&quot;: 1}\nprint(f&quot;{d[&quot;k&quot;]}&quot;)'
+try:
+    exec(src)
+except SyntaxError:
+    print(&quot;SyntaxError&quot;)
+d = {&quot;k&quot;: 1}
+print(f&quot;{d['k']}&quot;)
+</code></pre>
+<pre><code class="language-text">SyntaxError
+1
+</code></pre>
+<pre><code class="language-python">d = {&quot;k&quot;: 1}
+print(f&quot;{d[&quot;k&quot;]}&quot;, f&quot;{'/'.join(['a', 'b'])}&quot;)
+</code></pre>
+<pre><code class="language-text">1 a/b
+</code></pre>
+<p>古い版の互換が必要なら、内側は別の引用符にする。</p>
+<h3>str.format()（3.0 以降の方式）</h3>
+<pre><code class="language-python">print(&quot;{} と {}&quot;.format(&quot;A&quot;, &quot;B&quot;), &quot;{1} {0} {1}&quot;.format(&quot;x&quot;, &quot;y&quot;))
+print(&quot;{name} は {age} 歳&quot;.format(name=&quot;Bob&quot;, age=30))
+print(&quot;{:&gt;8.2f}|{:,}&quot;.format(3.14159, 1000000))
+point = {&quot;x&quot;: 1, &quot;y&quot;: 2}
+print(&quot;{p[x]},{p[y]}&quot;.format(p=point), &quot;{0.real}&quot;.format(3 + 4j))
+print(&quot;{:{}}&quot;.format(&quot;ab&quot;, 5) + &quot;|&quot;, &quot;{{x}}&quot;.format())
+</code></pre>
+<pre><code class="language-text">A と B y x y
+Bob は 30 歳
+    3.14|1,000,000
+1,2 3.0
+ab   | {x}
+</code></pre>
+<p><code>{}</code> に位置・名前・添字を指定できる。書式指定の部分は f 文字列と同じ文法。波括弧そのものを出すときに <code>{{</code> <code>}}</code> と重ねる点も同じ。テンプレートを<strong>後から</strong>（別の場所で）値と組み合わせたいときは、<code>format</code> を使う。</p>
+<h3>% 演算子（古い書式）</h3>
+<pre><code class="language-python">print(&quot;%s は %d 歳, %5.2f, %05d, %x, %%&quot; % (&quot;Carol&quot;, 30, 3.14159, 42, 255))
+print(&quot;%(a)s-%(b)s&quot; % {&quot;a&quot;: 1, &quot;b&quot;: 2}, &quot;%r&quot; % &quot;x&quot;, &quot;%s&quot; % [1, 2])
+try:
+    print(&quot;%s と %s&quot; % &quot;ab&quot;)
+except TypeError as e:
+    print(&quot;TypeError:&quot;, str(e).startswith(&quot;not enough arguments&quot;))
+print(&quot;%s&quot; % (5,), &quot;%s と %s&quot; % (&quot;a&quot;, &quot;b&quot;))
+</code></pre>
+<pre><code class="language-text">Carol は 30 歳,  3.14, 00042, ff, %
+1-2 'x' [1, 2]
+TypeError: True
+5 a と b
+</code></pre>
+<ul>
+<li><code>%s</code>（文字列化）、<code>%d</code>（整数）、<code>%f</code>（小数）、<code>%x</code>（16進）、<code>%r</code>、<code>%%</code>（% 自身）。値が複数のときは<strong>タプル</strong>、名前付きは辞書を渡す。</li>
+<li>値が<strong>タプルかもしれない</strong>ときは <code>% (値,)</code> と書く。単一の引数をタプルで渡すと、展開されてしまう。</li>
+<li>引数が足りないときの <code>TypeError</code> のメッセージは、3.15 で末尾に <code>(got 1)</code> のような個数が付く（3.14 までは付かない）。</li>
+</ul>
+<pre><code class="language-python">try:
+    &quot;%s と %s&quot; % &quot;ab&quot;
+except TypeError as e:
+    print(e)
+</code></pre>
+<pre><code class="language-text">not enough arguments for format string (got 1)
+</code></pre>
+<ul>
+<li>新しいコードは f 文字列を使う。<code>%</code> と <code>format()</code> は既存のコードを読むために覚える。</li>
+</ul>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>s[0] = &quot;J&quot;</code> で書き換える</td>
+<td><code>TypeError</code>。文字列は不変。新しい文字列を作る</td>
+</tr>
+<tr>
+<td>メソッドが元の文字列を変える</td>
+<td>変えない。<strong>戻り値を使う</strong>（<code>s.upper()</code> だけでは何も起きない）</td>
+</tr>
+<tr>
+<td><code>s[10:20]</code> もエラー</td>
+<td>スライスは<strong>エラーにならない</strong>（空）。単一の添字 <code>s[10]</code> は <code>IndexError</code></td>
+</tr>
+<tr>
+<td><code>if s.find(x):</code></td>
+<td>位置 0 で偽、見つからない <code>-1</code> は真。<code>x in s</code> を使う</td>
+</tr>
+<tr>
+<td><code>split(&quot; &quot;)</code> と <code>split()</code> が同じ</td>
+<td><code>split()</code> は連続空白をまとめ前後を無視。<code>split(&quot; &quot;)</code> は空文字列の要素が出る</td>
+</tr>
+<tr>
+<td><code>&quot;abcba&quot;.strip(&quot;ab&quot;)</code> は接頭辞の除去</td>
+<td><strong>文字の集合</strong>。接頭辞は <code>removeprefix</code></td>
+</tr>
+<tr>
+<td><code>&quot;,&quot;.join([1, 2])</code></td>
+<td><code>TypeError</code>。要素は <code>str</code> でなければならない</td>
+</tr>
+<tr>
+<td><code>len(&quot;日本語&quot;) == 9</code></td>
+<td><code>3</code>（文字数）。バイト数は <code>len(s.encode(&quot;utf-8&quot;))</code></td>
+</tr>
+<tr>
+<td><code>str</code> と <code>bytes</code> を比べる・足す</td>
+<td><code>==</code> は常に偽、<code>+</code> は <code>TypeError</code>。<code>encode</code>・<code>decode</code> で変換</td>
+</tr>
+<tr>
+<td><code>&quot;10&quot; &lt; &quot;9&quot;</code> が数値の比較</td>
+<td>辞書順なので真。数値は <code>int</code> に直してから</td>
+</tr>
+<tr>
+<td><code>&quot;Z&quot; &lt; &quot;a&quot;</code> は偽</td>
+<td>真。ASCII の英字は大文字が前（コードポイント順）</td>
+</tr>
+<tr>
+<td><code>isdigit()</code> なら <code>int()</code> できる</td>
+<td><code>&quot;²&quot;.isdigit()</code> は真だが <code>int(&quot;²&quot;)</code> は失敗</td>
+</tr>
+<tr>
+<td><code>&quot;&quot;.isalpha()</code> は真</td>
+<td>空文字列では、<code>isalpha</code> などの is 系は偽（<code>&quot;&quot;.isspace()</code> も偽）</td>
+</tr>
+<tr>
+<td><code>&quot;%s と %s&quot; % &quot;ab&quot;</code></td>
+<td><code>TypeError</code>。1つだけ渡す値がタプルになりうるなら <code>% (x,)</code></td>
+</tr>
+<tr>
+<td><code>title()</code> が単語頭だけ大文字にする</td>
+<td>アポストロフィの後も大文字になる（<code>&quot;they're&quot;.title()</code>）</td>
+</tr>
+<tr>
+<td>同じ文字に見えるのに <code>==</code> が偽</td>
+<td>結合文字などで、コードポイントが違う。<code>unicodedata.normalize</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文字列メソッドの一覧と仕様（<code>find</code> <code>split</code> <code>strip</code> <code>is*</code> <code>casefold</code> など）</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#string-methods">https://docs.python.org/3/library/stdtypes.html#string-methods</a></td>
+</tr>
+<tr>
+<td>テキストシーケンス型 <code>str</code>・不変性・スライス</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#text-sequence-type-str">https://docs.python.org/3/library/stdtypes.html#text-sequence-type-str</a></td>
+</tr>
+<tr>
+<td><code>bytes</code> と <code>bytearray</code></td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#binary-sequence-types-bytes-bytearray-memoryview">https://docs.python.org/3/library/stdtypes.html#binary-sequence-types-bytes-bytearray-memoryview</a></td>
+</tr>
+<tr>
+<td><code>ord</code> <code>chr</code> <code>sorted</code></td>
+<td><a href="https://docs.python.org/3/library/functions.html">https://docs.python.org/3/library/functions.html</a></td>
+</tr>
+<tr>
+<td><code>removeprefix</code> <code>removesuffix</code>（3.9 で追加）</td>
+<td><a href="https://peps.python.org/pep-0616/">https://peps.python.org/pep-0616/</a></td>
+</tr>
+<tr>
+<td>f 文字列・書式指定ミニ言語</td>
+<td><a href="https://docs.python.org/3/reference/lexical_analysis.html#f-strings">https://docs.python.org/3/reference/lexical_analysis.html#f-strings</a> ・ <a href="https://docs.python.org/3/library/string.html#formatspec">https://docs.python.org/3/library/string.html#formatspec</a></td>
+</tr>
+<tr>
+<td>f 文字列の文法の改定（3.12。同じ引用符・複数行の式）</td>
+<td><a href="https://peps.python.org/pep-0701/">https://peps.python.org/pep-0701/</a></td>
+</tr>
+<tr>
+<td><code>str.format()</code> の書式文字列の文法</td>
+<td><a href="https://docs.python.org/3/library/string.html#formatstrings">https://docs.python.org/3/library/string.html#formatstrings</a></td>
+</tr>
+<tr>
+<td><code>%</code> による書式化（printf 風）</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#printf-style-string-formatting">https://docs.python.org/3/library/stdtypes.html#printf-style-string-formatting</a></td>
+</tr>
+<tr>
+<td>Unicode の扱いの解説（HOWTO）</td>
+<td><a href="https://docs.python.org/3/howto/unicode.html">https://docs.python.org/3/howto/unicode.html</a></td>
+</tr>
+<tr>
+<td><code>unicodedata</code></td>
+<td><a href="https://docs.python.org/3/library/unicodedata.html">https://docs.python.org/3/library/unicodedata.html</a></td>
+</tr>
+<tr>
+<td>チュートリアル（文字列・出力の整形）</td>
+<td><a href="https://docs.python.org/3/tutorial/introduction.html#text">https://docs.python.org/3/tutorial/introduction.html#text</a> ・ <a href="https://docs.python.org/3/tutorial/inputoutput.html#fancier-output-formatting">https://docs.python.org/3/tutorial/inputoutput.html#fancier-output-formatting</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-control.html">制御構造</a></div><div><a href="04-collections.html">コレクションと内包表記</a> →</div></div>
+</div></body></html>

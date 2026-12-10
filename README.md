@@ -36,6 +36,8 @@ Python は **uv** で管理する。
 | [Certified Kubernetes Application Developer (CKAD)](exams/ckad/) | `exams/ckad/` | 完成（過去問なし・`kind: syllabus`・理論書12章・216枚・検証通過）。択一は109/109、穴埋めは148/148か所一致、未解決0。実技試験なので、カードは理論書の事実を問う形にしてある。クラスターは立てず、コマンドは公式バイナリの `--help`・`--dry-run=client`・オフラインの出力で確かめた |
 | [OSS-DB Silver (PostgreSQL 12〜14)](exams/oss-db-silver/) | `exams/oss-db-silver/` | 完成（過去問なし・`kind: syllabus`・理論書11章・284枚・検証通過）。択一は140/141（裁定1）、穴埋めは189/189か所一致、未解決0 |
 | [Git と GitHub の基礎](exams/git-basic/) | `exams/git-basic/` | 完成（過去問なし・`kind: syllabus`・認定試験の対策教材ではない・理論書11章〔Git 9章・GitHub 2章、約80%：20%〕・212枚・検証通過）。択一は109/111（裁定2）、穴埋めは121/121か所一致、未解決0。Git の例は git 2.53.0 で実行して確かめた。GitHub の記述は docs.github.com によるもので、GitHub 上では実行していない |
+| [LinuC レベル1 Version 11.0（101・102試験）](exams/linuc-1/) | `exams/linuc-1/` | 完成（過去問なし・`kind: syllabus`・公式の出題範囲〔主題1.01〜1.13〕・理論書13章・288枚・検証通過）。択一は149/150（裁定1）、穴埋めは170/170か所一致、未解決0。実機は Debian 13 と AlmaLinux 10.3 の使い捨てコンテナで確かめた。firewalld の実行時の動作・docker・時計の書き換えは、コンテナで実行できず man ページと公式文書による |
+| [Python プログラミング（基礎〜中級）](exams/python-basic/) | `exams/python-basic/` | 完成（過去問なし・`kind: syllabus`・認定試験の対策教材ではない・理論書12章・253枚・検証通過）。択一は141/141、穴埋めは124/124か所一致、未解決0。理論のコードと出力、およびコード付きカードは Python 3.10〜3.15 の6版の公式イメージで実行して確かめた |
 
 枚数は `dist/<slug>/COUNTS.md` の合計（公式＋理論＋択一〔穴埋め選択を含む〕＋穴埋め）。
 突合は `reports/<slug>/resolve_report.md` の件数で、「x/y（裁定n）」は y 件中 x 件が一致し、
@@ -214,6 +216,14 @@ exam.yaml に `kind: syllabus` と書く（既定は過去問あり）。作る�
 再解答（手順4-b）では空欄ごとに文字列で突き合わせるので、
 **答えは一意に決まる短い語句・数値にすること**（言い換えが効くと検証が成立しない）。
 
+### カードにコードを載せる
+
+カードの本文（`question` `text` `explanation` `note`）に、行頭の ``` で挟んだ範囲を書くと、
+字下げ・連続する空白・`**` をそのまま保つコードブロック（`<pre class="code">`）で出る。
+ブロックの外は従来どおり空白が1つにまとまる。ブロックの中で `$` を2個使うと数式として扱われ、
+`\(` は数式の区切りと衝突するので避ける。穴埋めの `[[答え]]` はブロックの中にも置け、裏面では太字になる。
+穴埋め選択の `question` に `[[1, 2]]` のような入れ子のリストを書くと答え入りの空欄と見なされる（V122）ので、`[ [1, 2] ]` と空白を空ける。
+
 ## 作業の進め方
 
 作業は **git worktree の feature ブランチ**で行う。`main` の作業ツリーは直接編集しない。
@@ -228,7 +238,7 @@ cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable inst
 
 ## 現状と残課題
 
-- 2026-12-11 時点で `exams/` の29試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
+- 2026-12-11 時点で `exams/` の31試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
   2026-11-15 の時点では5試験だった。
 - 2026-11-15 に全体を監査し、指摘を issue #1〜#13 にして直した（作業記録
   `logs/work/2026-11-15-audit-fixes.md`）。主なもの:

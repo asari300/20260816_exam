@@ -1,0 +1,1825 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.11 重要なシステムサービス（システム時刻・タイムゾーン・chrony・rsyslog・journald・logrotate） | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.11 重要なシステムサービス（システム時刻・タイムゾーン・chrony・rsyslog・journald・logrotate）</nav>
+<h1>1.11 重要なシステムサービス</h1>
+<p>102試験の主題1.11（重要度の小計 <strong>8</strong>）。項目は 1.11.1「システム時刻の管理」（重要度3）と 1.11.2「システムのログ」（5）。
+<strong>システム時計とハードウェア時計とタイムゾーンの関係</strong>、<strong>chrony の設定と <code>chronyc</code> の読み方</strong>、<strong>rsyslog の「ファシリティ.優先度 アクション」の書式</strong>、<strong><code>journalctl</code> の絞り込み</strong>、<strong><code>logrotate</code> の指示語</strong>が中心になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.11.1</td>
+<td>システムの日付と時刻の設定（<code>date</code> <code>timedatectl</code>）</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>1.11.1</td>
+<td>ハードウェア時計（<code>hwclock</code>）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>1.11.1</td>
+<td>タイムゾーン（<code>/usr/share/zoneinfo/</code> <code>/etc/timezone</code> <code>/etc/localtime</code>、<code>TZ</code> <code>tzselect</code> <code>timedatectl</code>）</td>
+<td>4・5</td>
+</tr>
+<tr>
+<td>1.11.1</td>
+<td>時刻同期（<code>chronyd</code> <code>chronyc</code> <code>chrony.conf</code>、<code>systemd-timesyncd</code> <code>timedatectl</code> <code>/etc/systemd/timesyncd.conf</code>）</td>
+<td>6・7</td>
+</tr>
+<tr>
+<td>1.11.2</td>
+<td>rsyslog の設定（<code>rsyslog.conf</code> <code>rsyslogd</code>）、ファシリティ・優先度・アクション</td>
+<td>9・10</td>
+</tr>
+<tr>
+<td>1.11.2</td>
+<td>ログ出力を中央のサーバーへ送る／受ける</td>
+<td>11</td>
+</tr>
+<tr>
+<td>1.11.2</td>
+<td>ジャーナルの問い合わせ・絞り込み・削除（<code>journalctl</code> <code>/etc/systemd/journald.conf</code> <code>/var/log/journal/</code>）</td>
+<td>12・13</td>
+</tr>
+<tr>
+<td>1.11.2</td>
+<td><code>logger</code> <code>systemd-cat</code></td>
+<td>10・12</td>
+</tr>
+<tr>
+<td>1.11.2</td>
+<td>ログのローテーション（<code>logrotate</code> <code>/etc/logrotate.conf</code> <code>/etc/logrotate.d/</code> <code>/var/log/</code>）</td>
+<td>14</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機の出力は <strong>Debian 13 のコンテナ</strong>（systemd が PID 1。<code>CAP_SYS_TIME</code> が無いため時刻は書き換えられない）で取り、RPM 系の既定値は <strong>AlmaLinux 10.3 のコンテナ</strong>で確かめた。<strong>時計を書き換える操作（<code>date -s</code>、<code>timedatectl set-time</code>、<code>hwclock</code> の書き込み）は権限が無く実行できない</strong>。その部分は man ページによる。</p>
+<hr />
+<h2>1. 2つの時計：システム時計とハードウェア時計</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>システム時計</th>
+<th>ハードウェア時計（RTC）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>持ち主</td>
+<td><strong>カーネル</strong></td>
+<td><strong>マザーボード</strong>（電池で動く）</td>
+</tr>
+<tr>
+<td>動く間</td>
+<td>実行中の時刻をカウント</td>
+<td>電源が切れても進む</td>
+</tr>
+<tr>
+<td>単位</td>
+<td>UTC を内部に持ち、表示のとき <strong>タイムゾーン</strong>を掛ける</td>
+<td><strong>UTC か現地時間</strong>かは設定による</td>
+</tr>
+<tr>
+<td>見る</td>
+<td><code>date</code>、<code>timedatectl</code></td>
+<td><code>hwclock</code>、<code>timedatectl</code>（<code>RTC time</code>）</td>
+</tr>
+<tr>
+<td>流れ</td>
+<td>起動時に <strong>RTC から読む</strong>。NTP で補正。終了時に <strong>RTC へ書き戻す</strong>（<code>hwclock --systohc</code>、または <code>rtcsync</code>）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ハードウェア時計は UTC で持つのが推奨</strong>（Linux の標準）。Windows は現地時間を使うので、同じ機器で両方を動かすと時刻がずれる（<code>timedatectl set-local-rtc</code> と <code>RTC in local TZ</code> の項目）。</p>
+<hr />
+<h2>2. 時刻の表示と設定：<code>date</code>、<code>timedatectl</code></h2>
+<pre><code class="language-console">$ date
+Thu Dec 10 17:43:36 UTC 2026
+$ date -u
+Thu Dec 10 17:43:36 UTC 2026
+$ date '+%F %T %Z %z'
+2026-12-10 17:43:36 UTC +0000
+$ date +%s                              # UNIX 時間（1970-01-01 00:00 UTC からの秒数）
+1796924616
+$ date -d '2026-12-10 15:00 UTC' +%s
+1796914800
+$ date -d @1796900400 -u
+Thu Dec 10 11:00:00 UTC 2026
+$ date -d 'tomorrow' +%F
+2026-12-11
+$ date -d '2026-12-10 +90 days' +%F
+2027-03-10
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション・書式</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>date</code></td>
+<td>現在時刻</td>
+</tr>
+<tr>
+<td><code>-u</code></td>
+<td>UTC で表示</td>
+</tr>
+<tr>
+<td><code>-d 文字列</code></td>
+<td>指定した日時を表示（<code>now</code>、<code>tomorrow</code>、<code>2 weeks ago</code>、<code>@秒</code> など）</td>
+</tr>
+<tr>
+<td><code>-s 文字列</code></td>
+<td><strong>システム時計を設定</strong>（root）。<code>date -s '2030-01-01 00:00:00'</code></td>
+</tr>
+<tr>
+<td><code>+%F</code> <code>+%T</code> <code>+%Z</code> <code>+%z</code></td>
+<td>日付（<code>2026-12-10</code>）、時刻、タイムゾーン略称、UTC からのずれ（<code>+0900</code>）</td>
+</tr>
+<tr>
+<td><code>+%s</code></td>
+<td>UNIX 時間</td>
+</tr>
+<tr>
+<td><code>date MMDDhhmm[[CC]YY][.ss]</code></td>
+<td>古い書式の設定（<code>date 121015042026</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># date -s '2030-01-01 00:00:00'
+date: cannot set date: Operation not permitted
+Tue Jan  1 00:00:00 UTC 2030
+</code></pre>
+<p>権限が無い（コンテナに <code>CAP_SYS_TIME</code> が無い）と、<strong>設定は失敗するが、メッセージの後に「設定しようとした時刻」が表示される</strong>（実機）。<strong>表示された時刻にはなっていない</strong>。</p>
+<h3><code>timedatectl</code></h3>
+<p><strong>systemd の時刻・タイムゾーンの設定コマンド</strong>。<code>systemd-timedated</code> と通信する。</p>
+<pre><code class="language-console">$ timedatectl status
+               Local time: Thu 2026-12-10 17:43:36 UTC
+           Universal time: Thu 2026-12-10 17:43:36 UTC
+                 RTC time: n/a
+                Time zone: Etc/UTC (UTC, +0000)
+System clock synchronized: yes
+              NTP service: inactive
+          RTC in local TZ: no
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>行</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Local time</code> / <code>Universal time</code></td>
+<td>現地時間と UTC</td>
+</tr>
+<tr>
+<td><code>RTC time</code></td>
+<td>ハードウェア時計の時刻（コンテナでは <code>n/a</code>）</td>
+</tr>
+<tr>
+<td><code>Time zone</code></td>
+<td>現在のタイムゾーン</td>
+</tr>
+<tr>
+<td><code>System clock synchronized</code></td>
+<td><strong>時刻が NTP などで同期しているか</strong></td>
+</tr>
+<tr>
+<td><code>NTP service</code></td>
+<td><strong>NTP の同期サービス（timesyncd など）が動いているか</strong></td>
+</tr>
+<tr>
+<td><code>RTC in local TZ</code></td>
+<td><strong>RTC が現地時間か</strong>（<code>no</code> なら UTC）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サブコマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>timedatectl</code>（<code>status</code>）</td>
+<td>状態の表示</td>
+</tr>
+<tr>
+<td><code>timedatectl show</code></td>
+<td>機械向けの表示（<code>Timezone=Asia/Tokyo</code> の形）</td>
+</tr>
+<tr>
+<td><code>set-time '2030-01-01 00:00:00'</code></td>
+<td><strong>時刻の設定</strong>（RTC も更新）</td>
+</tr>
+<tr>
+<td><code>set-timezone Asia/Tokyo</code></td>
+<td><strong>タイムゾーンの設定</strong></td>
+</tr>
+<tr>
+<td><code>list-timezones</code></td>
+<td>選べるタイムゾーン（実機で485個）</td>
+</tr>
+<tr>
+<td><code>set-ntp true</code> / <code>false</code></td>
+<td>NTP 同期の有効化／無効化（timesyncd を前提にする）</td>
+</tr>
+<tr>
+<td><code>set-local-rtc 0</code> / <code>1</code></td>
+<td>RTC を UTC／現地時間にする</td>
+</tr>
+<tr>
+<td><code>timesync-status</code></td>
+<td>systemd-timesyncd の状態</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># timedatectl set-time '2030-01-01 00:00:00'
+Failed to set time: Access denied
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>timedatectl set-time</code> は <strong>NTP が有効だと拒否される</strong>（「NTP が時刻を管理している」）ことがある。手動で時刻を直す前に <code>set-ntp false</code>。
+<strong>引っかけ</strong>：<strong><code>date -s</code> はシステム時計だけ</strong>。RTC は変わらない。再起動すると RTC の古い時刻に戻りうる。<code>timedatectl set-time</code> は <strong>RTC も更新</strong>する（<code>timedatectl(1)</code>）。</p>
+</blockquote>
+<hr />
+<h2>3. ハードウェア時計：<code>hwclock</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hwclock</code>（<code>-r</code> <code>--show</code>）</td>
+<td><strong>RTC を読んで表示</strong>（常に現地時間で表示）</td>
+</tr>
+<tr>
+<td><strong><code>-w</code></strong>（<code>--systohc</code>）</td>
+<td><strong>システム時計 → RTC</strong> に書く</td>
+</tr>
+<tr>
+<td><strong><code>-s</code></strong>（<code>--hctosys</code>）</td>
+<td><strong>RTC → システム時計</strong> に書く</td>
+</tr>
+<tr>
+<td><code>-u</code>（<code>--utc</code>） / <code>-l</code>（<code>--localtime</code>）</td>
+<td>RTC が UTC か現地時間かを指定</td>
+</tr>
+<tr>
+<td><code>-a</code>（<code>--adjust</code>）</td>
+<td>ドリフト（進み・遅れ）を補正</td>
+</tr>
+</tbody>
+</table></div>
+<p>覚え方は <strong><code>w</code> = write to hardware</strong>（<code>systohc</code>: system to hardware clock）、<strong><code>s</code> = set system</strong>（<code>hctosys</code>: hardware clock to system）。<code>/etc/adjtime</code> に補正値と <strong>RTC が UTC か現地時間か</strong>が記録される。</p>
+<p>このコンテナには <code>/dev/rtc*</code> が無く、<strong><code>hwclock</code> は実行できない</strong>（<code>hwclock</code> は <code>util-linux-extra</code> に分かれている。Debian 13 の <code>command -v hwclock</code> は <code>/usr/sbin/hwclock</code>、<code>ls /dev/rtc*</code> は存在しない）。オプションは <code>hwclock(8)</code> による。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>-w</code> と <code>-s</code> の向きを取り違えない</strong>。NTP でシステム時計を直した後に RTC へ反映するのは <code>hwclock -w</code>（<code>--systohc</code>）。</p>
+</blockquote>
+<hr />
+<h2>4. タイムゾーン</h2>
+<p><strong>タイムゾーン</strong>は <strong>UTC からの差と夏時間</strong>の規則。データは <code>/usr/share/zoneinfo/</code>（tzdata パッケージ）にあり、<strong><code>/etc/localtime</code> がその1つを指す</strong>。</p>
+<pre><code class="language-console">$ ls /usr/share/zoneinfo | head -12
+Africa  America  Antarctica  Arctic  Asia  Atlantic  Australia  Etc  Europe  Factory  GMT  Indian
+$ ls -l /etc/localtime
+lrwxrwxrwx 1 root root 27 Nov 23 00:00 /etc/localtime -&gt; /usr/share/zoneinfo/Etc/UTC
+$ ls -l /usr/share/zoneinfo/Asia/Tokyo
+-rw-r--r-- 1 root root 309 Oct 28 20:57 /usr/share/zoneinfo/Asia/Tokyo
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>/usr/share/zoneinfo/</code></strong></td>
+<td>タイムゾーンのデータ（<code>地域/都市</code>の形：<code>Asia/Tokyo</code> <code>America/New_York</code> <code>Europe/London</code>）</td>
+</tr>
+<tr>
+<td><strong><code>/etc/localtime</code></strong></td>
+<td><strong>現在のタイムゾーン</strong>。zoneinfo のファイルへの <strong>シンボリックリンク</strong>（またはコピー）</td>
+</tr>
+<tr>
+<td><strong><code>/etc/timezone</code></strong></td>
+<td><strong>Debian 系の古い慣習</strong>：タイムゾーン名を書いたテキスト（<code>Asia/Tokyo</code>）。RPM 系には無い</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># timedatectl set-timezone Asia/Tokyo
+# date '+%F %T %Z'
+2026-12-11 02:43:36 JST
+# ls -l /etc/localtime
+lrwxrwxrwx 1 root root 32 Dec 11 02:43 /etc/localtime -&gt; ../usr/share/zoneinfo/Asia/Tokyo
+# timedatectl show -p Timezone
+Timezone=Asia/Tokyo
+</code></pre>
+<p><code>timedatectl set-timezone</code> が <strong><code>/etc/localtime</code> のリンクを張り替えている</strong>のが読み取れる。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>Debian 13 のこのコンテナには <code>/etc/timezone</code> が無く</strong>（<code>ls</code> で <code>No such file or directory</code>）、<code>timedatectl set-timezone</code> を実行しても <strong>作られなかった</strong>。<code>/etc/timezone</code> は <strong>Debian の <code>dpkg-reconfigure tzdata</code> などが書く</strong>古い慣習で、<strong>systemd の <code>timedatectl</code> は <code>/etc/localtime</code> のリンクだけで決める</strong>。教材によっては <code>/etc/timezone</code> が必須のように書いてあるが、<strong>実体は <code>/etc/localtime</code></strong>。
+<strong>引っかけ</strong>：RPM 系は <strong><code>/etc/localtime</code></strong>（<code>/etc/timezone</code> は無い。AlmaLinux 10 の実機：<code>ls -l /etc/localtime</code> は <code>../usr/share/zoneinfo/UTC</code>、<code>/etc/timezone</code> は存在しない）。</p>
+</blockquote>
+<hr />
+<h2>5. <code>TZ</code> 変数と <code>tzselect</code></h2>
+<p><strong><code>TZ</code> 環境変数</strong>で、<strong>そのプロセスだけ</strong>タイムゾーンを変えられる（システムの設定は変わらない）。</p>
+<pre><code class="language-console">$ for z in UTC Asia/Tokyo America/New_York Europe/London JST-9 EST5EDT; do printf '%s: ' $z; TZ=$z date '+%F %T %Z %z'; done
+UTC: 2026-12-10 17:43:36 UTC +0000
+Asia/Tokyo: 2026-12-11 02:43:36 JST +0900
+America/New_York: 2026-12-10 12:43:36 EST -0500
+Europe/London: 2026-12-10 17:43:36 GMT +0000
+JST-9: 2026-12-11 02:43:36 JST +0900
+EST5EDT: 2026-12-10 12:43:36 EST -0500
+$ TZ=Nonexistent/Zone date '+%F %T %Z'
+2026-12-10 17:43:36 Nonexistent
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TZ=Asia/Tokyo</code></td>
+<td><strong>zoneinfo の名前</strong></td>
+</tr>
+<tr>
+<td><strong><code>TZ=JST-9</code></strong></td>
+<td><strong>POSIX 形式</strong>（名前 + UTC からの差）。<strong>符号が直感と逆</strong>：<strong><code>JST-9</code> は UTC より9時間進んでいる</strong>（東経）。<code>EST5EDT</code> は UTC より5時間遅れ</td>
+</tr>
+<tr>
+<td>存在しない名前</td>
+<td><strong>エラーにならず UTC で動く</strong>（略称だけがその文字列になる。実機：<code>Nonexistent</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>TZ</code> に存在しない名前を書いても <code>date</code> はエラーにならない</strong>。<strong>UTC のまま</strong>で、略称だけが名前の先頭部分になる（実機：<code>TZ=Asia/Tokio date -d '2026-12-10 15:00 UTC' '+%F %T %Z'</code> は <code>2026-12-10 15:00:00 Asia</code>）。綴りを間違えても気づきにくいので、<code>TZ=Asia/Tokyo</code> のように <code>ls /usr/share/zoneinfo/Asia/</code> で確かめる。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：POSIX 形式の <strong>符号は「UTC に足して現地時間にする値」ではなく、現地時間に足して UTC にする値</strong>。<code>JST-9</code> が <strong>+9時間</strong>、<code>EST5</code> が <strong>−5時間</strong>。
+<strong>引っかけ</strong>：<code>TZ</code> の綴りを間違えても <strong>エラーにならない</strong>（UTC のまま動く）。スクリプトで気付きにくい。</p>
+</blockquote>
+<p><strong><code>tzselect</code></strong> は <strong>対話式にタイムゾーンを選び、<code>TZ=...</code> の形を出力する</strong>コマンド（地域 → 国 → 都市と質問される）。<strong>設定そのものは変えない</strong>。結果を使うには <code>~/.profile</code> に書くか <code>timedatectl set-timezone</code> を使う。</p>
+<hr />
+<h2>6. 時刻の同期：NTP と chrony</h2>
+<p><strong>NTP</strong>（Network Time Protocol）は <strong>ネットワーク経由で時刻を合わせる</strong>プロトコル（<strong>ポート 123/UDP</strong>、1.09）。サーバーは階層構造で、<strong>ストラタム</strong>（stratum、層）の数字が小さいほど原子時計などの正確な時刻源に近い（<code>stratum 1</code> が最上位に近い）。公開サーバー群として <strong><code>pool.ntp.org</code></strong>（各ディストリビューションに専用名もある）。</p>
+<p>Linux の NTP クライアントは主に2つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>chrony</th>
+<th>systemd-timesyncd</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>実体</td>
+<td><code>chronyd</code>（デーモン）と <strong><code>chronyc</code></strong>（操作）</td>
+<td><code>systemd-timesyncd.service</code></td>
+</tr>
+<tr>
+<td>機能</td>
+<td><strong>フル機能</strong>（サーバーにもなれる、間欠接続に強い、細かい調整）</td>
+<td><strong>簡易な SNTP クライアントだけ</strong></td>
+</tr>
+<tr>
+<td>設定</td>
+<td><strong><code>chrony.conf</code></strong></td>
+<td><strong><code>/etc/systemd/timesyncd.conf</code></strong></td>
+</tr>
+<tr>
+<td>状態</td>
+<td><code>chronyc sources</code> <code>tracking</code></td>
+<td><code>timedatectl timesync-status</code></td>
+</tr>
+<tr>
+<td>RHEL 系</td>
+<td><strong>chrony が使われる</strong>（AlmaLinux 10 の <code>chrony-4.8</code> と <code>/etc/chrony.conf</code> を確認。最小のコンテナには入っていなかった）</td>
+<td>－</td>
+</tr>
+<tr>
+<td>Debian 系</td>
+<td><code>chrony</code> パッケージを入れる</td>
+<td><code>systemd-timesyncd</code> パッケージ（Debian 13 では独立したパッケージ）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>chrony の設定ファイル</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Debian 13</th>
+<th>AlmaLinux 10</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主設定</td>
+<td><strong><code>/etc/chrony/chrony.conf</code></strong></td>
+<td><strong><code>/etc/chrony.conf</code></strong></td>
+</tr>
+<tr>
+<td>追加の断片</td>
+<td><code>/etc/chrony/conf.d/</code>、<code>/etc/chrony/sources.d/</code></td>
+<td>（<code>confdir</code> で指定）</td>
+</tr>
+<tr>
+<td>既定の時刻源</td>
+<td><code>pool 2.debian.pool.ntp.org iburst</code></td>
+<td><code>pool 2.almalinux.pool.ntp.org iburst</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-text"># AlmaLinux 10 の /etc/chrony.conf（コメントを除いたもの）
+pool 2.almalinux.pool.ntp.org iburst
+sourcedir /run/chrony-dhcp
+driftfile /var/lib/chrony/drift
+makestep 1.0 3
+rtcsync
+ntsdumpdir /var/lib/chrony
+logdir /var/log/chrony
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指示</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>server ホスト [iburst]</code></strong></td>
+<td><strong>1台の時刻源</strong>を指定</td>
+</tr>
+<tr>
+<td><strong><code>pool 名前 [iburst]</code></strong></td>
+<td><strong>複数のサーバーを持つ名前</strong>（DNS が複数のアドレスを返す）。時刻源が複数同時に選ばれる</td>
+</tr>
+<tr>
+<td><code>iburst</code></td>
+<td>起動直後に <strong>短い間隔で4回問い合わせて素早く同期</strong>する</td>
+</tr>
+<tr>
+<td><strong><code>makestep 1.0 3</code></strong></td>
+<td><strong>ずれが 1.0 秒を超えたら、最初の 3 回の更新に限り時刻を一気に進める（step）</strong>。それ以外は <strong>少しずつ（slew）</strong> 近づける</td>
+</tr>
+<tr>
+<td><strong><code>rtcsync</code></strong></td>
+<td>カーネルが <strong>11分ごとに RTC へ書き戻す</strong>（<code>hwclock -w</code> の自動化）</td>
+</tr>
+<tr>
+<td><code>driftfile</code></td>
+<td><strong>時計の進み・遅れ（ドリフト）の記録</strong>の保存先</td>
+</tr>
+<tr>
+<td><code>allow</code> <code>bindaddress</code></td>
+<td><strong>自分が NTP サーバーになる</strong>ときの許可・待ち受け</td>
+</tr>
+<tr>
+<td><code>local stratum 10</code></td>
+<td>外部の時刻源が無くても <strong>自分を時刻源にする</strong>（孤立した LAN 向け）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>step と slew の違い</strong>：時刻を <strong>一気に変える（step）</strong> と、実行中のプログラムが <strong>時間が飛んで混乱する</strong>。通常は <strong>周波数を少し変えて徐々に合わせる（slew）</strong>。大きくずれた起動直後だけ step を許す、というのが <code>makestep</code>。</p>
+<h3><code>chronyc</code></h3>
+<p>実機で、<strong>chronyd を2つ起動して（片方が時刻源、もう片方がクライアント。どちらも <code>127.0.0.1</code> で、<code>-x</code>＝システム時計を触らない）</strong> 出力を取った。</p>
+<pre><code class="language-console">$ chronyc sources -v
+  .-- Source mode  '^' = server, '=' = peer, '#' = local clock.
+ / .- Source state '*' = current best, '+' = combined, '-' = not combined,
+| /             'x' = may be in error, '~' = too variable, '?' = unusable.
+||                                                 .- xxxx [ yyyy ] +/- zzzz
+||      Reachability register (octal) -.           |  xxxx = adjusted offset,
+||      Log2(Polling interval) --.      |          |  yyyy = measured offset,
+||                                \     |          |  zzzz = estimated error.
+||                                 |    |           \
+MS Name/IP address         Stratum Poll Reach LastRx Last sample
+===============================================================================
+^* localhost                     8   0   377     1   +730ns[+1098ns] +/- 5854ns
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>列</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>M</code></strong></td>
+<td>時刻源の種類。<strong><code>^</code> サーバー</strong>、<code>=</code> ピア、<code>#</code> ローカルの時計</td>
+</tr>
+<tr>
+<td><strong><code>S</code></strong></td>
+<td>状態。<strong><code>*</code> 現在の同期先</strong>（最良）、<code>+</code> 併用中の候補、<code>-</code> 併用していない候補、<code>x</code> 誤りの可能性、<code>~</code> ばらつきが大きい、<strong><code>?</code> 使えない</strong></td>
+</tr>
+<tr>
+<td><code>Stratum</code></td>
+<td>その時刻源のストラタム</td>
+</tr>
+<tr>
+<td><code>Poll</code></td>
+<td>問い合わせ間隔（2のべき乗の秒数）</td>
+</tr>
+<tr>
+<td><strong><code>Reach</code></strong></td>
+<td><strong>到達性（8進数）</strong>：直近8回の応答の成否。<strong><code>377</code> が全部成功</strong>、<code>0</code> は1度も応答なし</td>
+</tr>
+<tr>
+<td><code>LastRx</code></td>
+<td>最後に応答を受けてからの秒数</td>
+</tr>
+<tr>
+<td><code>Last sample</code></td>
+<td><strong>オフセット</strong>（自分の時計と時刻源のずれ）と推定誤差</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ chronyc tracking
+Reference ID    : 7F000001 (localhost)
+Stratum         : 9
+Ref time (UTC)  : Thu Dec 10 17:44:00 2026
+System time     : 0.000003940 seconds fast of NTP time
+Last offset     : +0.000000368 seconds
+RMS offset      : 0.000001174 seconds
+Frequency       : 0.006 ppm slow
+Leap status     : Normal
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>chronyc sources</code>（<code>-v</code>）</td>
+<td><strong>時刻源の一覧と状態</strong></td>
+</tr>
+<tr>
+<td><code>chronyc sourcestats</code></td>
+<td>時刻源ごとの統計（標本数・周波数の誤差・オフセット）</td>
+</tr>
+<tr>
+<td><strong><code>chronyc tracking</code></strong></td>
+<td><strong>自分の同期の状態</strong>（参照元・ストラタム・システム時計のずれ）</td>
+</tr>
+<tr>
+<td><code>chronyc makestep</code></td>
+<td><strong>今すぐ時刻を step で合わせる</strong></td>
+</tr>
+<tr>
+<td><code>chronyc activity</code></td>
+<td>時刻源の上がり下がりの数</td>
+</tr>
+<tr>
+<td><code>chronyc -n</code></td>
+<td><strong>名前を引かない</strong>（IP アドレスのまま）</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>Stratum : 9</code> は <strong>時刻源（stratum 8）より1大きい</strong>。<strong>自分は時刻源の下の階層に入る</strong>。<code>System time ... seconds fast of NTP time</code> が自分の時計のずれ。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>chronyc sources</code> の <code>Reach</code> が <code>0</code> のまま</strong>なら、時刻源に届いていない（ファイアウォールで UDP 123 が塞がっている、名前が引けない）。<strong><code>S</code> 列が <code>?</code></strong> なら使えない。<strong>同期していれば <code>*</code> が1つ付く</strong>。
+<strong>引っかけ</strong>：<code>chronyc</code> は <strong>別の chronyd に接続できる</strong>（<code>-h ホスト -p ポート</code>）。実機では接続の取り違えを避けるため、2つのデーモンに別々のコマンドポートを使った。<strong>サーバー側の <code>chronyc clients</code> は <code>501 Not authorised</code></strong>（ローカルソケット以外からは操作が制限される）。</p>
+</blockquote>
+<h3>古い <code>ntpd</code> と <code>ntpdate</code></h3>
+<p><strong>〔補足〕</strong> <code>ntpd</code> <code>ntpdate</code> <code>ntpq</code> と <code>/etc/ntp.conf</code> は <strong>旧来の NTP 実装</strong>で、LPIC-1 に載る。LinuC 11.0 の項目は chrony と systemd-timesyncd。</p>
+<hr />
+<h2>7. systemd-timesyncd</h2>
+<p><strong>軽量な NTP クライアント</strong>。<strong><code>timedatectl set-ntp true</code></strong> で有効になる。設定は <strong><code>/etc/systemd/timesyncd.conf</code></strong>（または <code>timesyncd.conf.d/</code>）の <code>[Time]</code>。</p>
+<pre><code class="language-ini">[Time]
+NTP=0.pool.ntp.org 1.pool.ntp.org
+FallbackNTP=ntp.example.com
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NTP=</code></td>
+<td>使う時刻源（空白区切り）</td>
+</tr>
+<tr>
+<td><code>FallbackNTP=</code></td>
+<td><code>NTP=</code> が空で、DHCP から得られないときの予備</td>
+</tr>
+<tr>
+<td><code>RootDistanceMaxSec=</code></td>
+<td>受け入れる時刻源の最大の距離</td>
+</tr>
+<tr>
+<td><code>PollIntervalMinSec=</code> <code>PollIntervalMaxSec=</code></td>
+<td>問い合わせ間隔</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ timedatectl timesync-status       # 状態（NTP サーバー、ストラタム、オフセットなど）
+</code></pre>
+<p>Debian 13 のコンテナに <code>systemd-timesyncd</code> を入れると、<code>/etc/systemd/timesyncd.conf</code> は <strong><code>[Time]</code> の見出しだけ</strong>の設定（すべて既定値）だった。<strong>サービスは <code>ConditionVirtualization=!container</code> と <code>ConditionCapability=CAP_SYS_TIME</code> のため、コンテナでは起動しない</strong>（実機：<code>systemctl cat systemd-timesyncd</code>）。<strong>起動した状態の出力は取れていない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>chrony</th>
+<th>systemd-timesyncd</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>他の機器に時刻を配れるか</td>
+<td><strong>配れる</strong></td>
+<td><strong>配れない</strong>（クライアントのみ）</td>
+</tr>
+<tr>
+<td>精度・柔軟さ</td>
+<td><strong>高い</strong></td>
+<td>簡易（SNTP）</td>
+</tr>
+<tr>
+<td>同時に動かせるか</td>
+<td><strong>どちらか一方</strong>（競合を避けるため、<code>chrony</code> を入れると timesyncd は止まる）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. 判断の型（時刻）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>今の時刻とタイムゾーンを見る</td>
+<td><code>timedatectl</code>、<code>date</code></td>
+</tr>
+<tr>
+<td>タイムゾーンを変える</td>
+<td><code>timedatectl set-timezone</code>（<code>/etc/localtime</code> のリンクを張り替える）</td>
+</tr>
+<tr>
+<td>1つのコマンドだけ別のタイムゾーンで</td>
+<td><code>TZ=Asia/Tokyo date</code></td>
+</tr>
+<tr>
+<td><code>TZ=JST-9</code> は</td>
+<td><strong>UTC+9</strong>（符号が逆に見える）</td>
+</tr>
+<tr>
+<td>システム時計 → RTC</td>
+<td><code>hwclock -w</code>（<code>--systohc</code>）</td>
+</tr>
+<tr>
+<td>RTC → システム時計</td>
+<td><code>hwclock -s</code>（<code>--hctosys</code>）</td>
+</tr>
+<tr>
+<td>同期できているか</td>
+<td><code>timedatectl</code>（<code>System clock synchronized</code>）、<code>chronyc tracking</code></td>
+</tr>
+<tr>
+<td>時刻源の一覧と状態</td>
+<td><code>chronyc sources</code>（<code>*</code> が同期先、<code>Reach 377</code>）</td>
+</tr>
+<tr>
+<td>大きなずれを今すぐ直す</td>
+<td><code>chronyc makestep</code></td>
+</tr>
+<tr>
+<td>起動直後だけ step を許す</td>
+<td><code>makestep 1.0 3</code>（chrony.conf）</td>
+</tr>
+<tr>
+<td>chrony の設定のパス</td>
+<td>Debian は <code>/etc/chrony/chrony.conf</code>、RPM は <code>/etc/chrony.conf</code></td>
+</tr>
+<tr>
+<td>NTP のポート</td>
+<td>123/UDP</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. ログの全体像：rsyslog と systemd-journald</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>rsyslog</th>
+<th>systemd-journald</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>形式</td>
+<td><strong>テキストファイル</strong>（<code>/var/log/syslog</code> など）</td>
+<td><strong>バイナリ</strong>（<code>journalctl</code> で読む）</td>
+</tr>
+<tr>
+<td>設定</td>
+<td><strong><code>/etc/rsyslog.conf</code></strong>、<code>/etc/rsyslog.d/*.conf</code></td>
+<td><strong><code>/etc/systemd/journald.conf</code></strong></td>
+</tr>
+<tr>
+<td>保存先</td>
+<td><strong><code>/var/log/</code></strong></td>
+<td><strong><code>/var/log/journal/</code></strong>（永続）か <strong><code>/run/log/journal/</code></strong>（メモリ上）</td>
+</tr>
+<tr>
+<td>強み</td>
+<td><strong>ファイルへの振り分け・遠隔の転送・受信</strong></td>
+<td><strong>サービス単位・優先度・起動単位・時刻での絞り込み</strong>、構造化されたフィールド</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>両方が同時に動き、互いにつながる</strong>。Debian 13 では <code>/usr/lib/systemd/journald.conf.d/syslog.conf</code> に <strong><code>ForwardToSyslog=yes</code></strong> があり、<strong>journald が受けたメッセージを rsyslog へ渡す</strong>（実機）。<code>logger</code> で書いたメッセージが <strong>ジャーナルにも <code>/var/log/syslog</code> にも</strong>入る。</p>
+<pre><code class="language-console">$ logger -p user.notice -t demo 'hello from logger'
+$ journalctl -t demo --no-pager | tail -1
+Dec 10 17:50:04 host demo[7375]: hello from logger
+$ grep -l 'hello from logger' /var/log/*
+/var/log/syslog
+/var/log/user.log
+</code></pre>
+<p><code>user.notice</code> は Debian の <code>rsyslog.conf</code> の <strong><code>*.*;auth,authpriv.none -/var/log/syslog</code></strong> と <strong><code>user.* -/var/log/user.log</code></strong> の両方に合うので、2つのファイルに入った。</p>
+<p>RPM 系（AlmaLinux 10）の <code>rsyslog.conf</code> は <strong><code>imjournal</code></strong>（<strong>ジャーナルから rsyslog が読む</strong>）を使い、<strong><code>imuxsock</code> は無効</strong>（<code>SysSock.Use=&quot;off&quot;</code>）。<strong>つながり方が逆</strong>（Debian は journald が rsyslog へ渡す、RPM 系は rsyslog がジャーナルを読む）。</p>
+<hr />
+<h2>10. rsyslog の設定：ファシリティ、優先度、アクション</h2>
+<h3>書式：<code>セレクタ  アクション</code></h3>
+<pre><code class="language-text"># /etc/rsyslog.conf（Debian 13 の抜粋）
+auth,authpriv.*			/var/log/auth.log
+*.*;auth,authpriv.none		-/var/log/syslog
+kern.*				-/var/log/kern.log
+mail.*				-/var/log/mail.log
+*.emerg				:omusrmsg:*
+</code></pre>
+<p><strong>セレクタ = <code>ファシリティ.優先度</code></strong>。<strong>アクション = 書き込み先</strong>。</p>
+<h3>ファシリティ（メッセージの発生源の種類）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名前</th>
+<th style="text-align:right">番号</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kern</code></td>
+<td style="text-align:right">0</td>
+<td>カーネル</td>
+</tr>
+<tr>
+<td><strong><code>user</code></strong></td>
+<td style="text-align:right">1</td>
+<td>一般のユーザープロセス（<code>logger</code> の既定）</td>
+</tr>
+<tr>
+<td><code>mail</code></td>
+<td style="text-align:right">2</td>
+<td>メール</td>
+</tr>
+<tr>
+<td><code>daemon</code></td>
+<td style="text-align:right">3</td>
+<td>システムデーモン</td>
+</tr>
+<tr>
+<td><strong><code>auth</code></strong>（<code>security</code>）</td>
+<td style="text-align:right">4</td>
+<td>認証（login・su）</td>
+</tr>
+<tr>
+<td><code>syslog</code></td>
+<td style="text-align:right">5</td>
+<td>syslog 自身</td>
+</tr>
+<tr>
+<td><code>lpr</code></td>
+<td style="text-align:right">6</td>
+<td>印刷</td>
+</tr>
+<tr>
+<td><code>news</code></td>
+<td style="text-align:right">7</td>
+<td>ニュース</td>
+</tr>
+<tr>
+<td><code>uucp</code></td>
+<td style="text-align:right">8</td>
+<td>UUCP</td>
+</tr>
+<tr>
+<td><strong><code>cron</code></strong></td>
+<td style="text-align:right">9</td>
+<td>定期実行（cron）</td>
+</tr>
+<tr>
+<td><strong><code>authpriv</code></strong></td>
+<td style="text-align:right">10</td>
+<td><strong>機微な認証情報</strong>（<code>/var/log/auth.log</code> <code>/var/log/secure</code>）</td>
+</tr>
+<tr>
+<td><code>ftp</code></td>
+<td style="text-align:right">11</td>
+<td>FTP</td>
+</tr>
+<tr>
+<td><strong><code>local0</code>〜<code>local7</code></strong></td>
+<td style="text-align:right">16〜23</td>
+<td><strong>自由に使える</strong>（独自のアプリケーション用）</td>
+</tr>
+</tbody>
+</table></div>
+<p>（番号は RFC 5424 の Table 1。<strong><code>auth</code> は 4 と 10 の2種類がある</strong>が、<code>rsyslog.conf</code> の <code>auth</code> は <strong><code>authpriv</code> とは別のファシリティ</strong>として書き分ける。）</p>
+<h3>優先度（重大度。数が小さいほど重大）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">番号</th>
+<th>名前</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td><strong><code>emerg</code></strong></td>
+<td>システムが使えない</td>
+</tr>
+<tr>
+<td style="text-align:right">1</td>
+<td><code>alert</code></td>
+<td>直ちに対処が必要</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td><code>crit</code></td>
+<td>重大な状態</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td><strong><code>err</code></strong></td>
+<td>エラー</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td><strong><code>warning</code></strong></td>
+<td>警告</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td><strong><code>notice</code></strong></td>
+<td>通常だが注意が必要</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td><strong><code>info</code></strong></td>
+<td>情報</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td><strong><code>debug</code></strong></td>
+<td>デバッグ</td>
+</tr>
+</tbody>
+</table></div>
+<p>（RFC 5424 の Table 2。<code>error</code> <code>warn</code> <code>panic</code> は古い別名で <code>err</code> <code>warning</code> <code>emerg</code>。）</p>
+<p><strong>優先度の指定は「その優先度 <strong>以上</strong>（より重大なもの）」</strong>。<code>mail.err</code> は <code>err</code> <code>crit</code> <code>alert</code> <code>emerg</code> が対象。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>セレクタ</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mail.*</code></td>
+<td><code>mail</code> のすべて</td>
+</tr>
+<tr>
+<td><code>*.err</code></td>
+<td><strong>すべてのファシリティの <code>err</code> 以上</strong></td>
+</tr>
+<tr>
+<td><code>*.*;auth,authpriv.none</code></td>
+<td>すべて <strong>ただし <code>auth</code> と <code>authpriv</code> を除く</strong>（<code>none</code> は「その優先度に該当なし」＝除外）</td>
+</tr>
+<tr>
+<td><code>kern.=crit</code></td>
+<td><code>kern</code> の <strong>ちょうど <code>crit</code> だけ</strong>（<code>=</code>）</td>
+</tr>
+<tr>
+<td><code>local2.*;local2.!err</code></td>
+<td><code>local2</code> のすべて <strong>ただし <code>err</code> 以上を除く</strong>（<code>!</code>）</td>
+</tr>
+<tr>
+<td><code>auth,authpriv.*</code></td>
+<td><strong>カンマで複数のファシリティ</strong>をまとめる</td>
+</tr>
+<tr>
+<td><code>mail.info;mail.!err</code></td>
+<td><strong><code>;</code> で条件を区切る</strong>（後ろの条件が除外）</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機（<code>/etc/rsyslog.d/50-demo.conf</code> を作り、<code>logger -p local0.debug</code> から <code>crit</code> までを送った）。</p>
+<pre><code class="language-text">local0.*              /var/log/demo-all.log
+local0.err            /var/log/demo-err.log
+local1.=warning       /var/log/demo-eq-warning.log
+local2.*;local2.!err  /var/log/demo-l2-noerr.log
+</code></pre>
+<pre><code class="language-console"># for p in debug info notice warning err crit; do logger -p local0.$p -t t0 &quot;local0 $p&quot;; done
+# cat /var/log/demo-all.log      # local0 の6件すべて
+t0: local0 debug / info / notice / warning / err / crit
+# cat /var/log/demo-err.log      # err 以上だけ（err と crit）
+t0: local0 err
+t0: local0 crit
+# for p in info warning err; do logger -p local1.$p -t t1 &quot;local1 $p&quot;; logger -p local2.$p -t t2 &quot;local2 $p&quot;; done
+# cat /var/log/demo-eq-warning.log          # = は「ちょうど」
+t1: local1 warning
+# cat /var/log/demo-l2-noerr.log            # !err は err 以上を除く
+t2: local2 info
+t2: local2 warning
+</code></pre>
+<p>設定の文法の検査は <strong><code>rsyslogd -N1</code></strong>。反映は <strong><code>systemctl restart rsyslog</code></strong>。</p>
+<h3>アクション</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>アクション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/var/log/syslog</code></td>
+<td><strong>ファイルへ追記</strong></td>
+</tr>
+<tr>
+<td><strong><code>-/var/log/syslog</code></strong>（先頭の <code>-</code>）</td>
+<td><strong>同期書き込みをしない</strong>（性能のため。古い書式で、今の rsyslog では実質無視される）</td>
+</tr>
+<tr>
+<td><code>:omusrmsg:*</code></td>
+<td><strong>ログイン中の全ユーザーの端末</strong>に出す（<code>*.emerg</code>）</td>
+</tr>
+<tr>
+<td><strong><code>@ホスト:ポート</code></strong></td>
+<td><strong>UDP で遠隔へ送る</strong></td>
+</tr>
+<tr>
+<td><strong><code>@@ホスト:ポート</code></strong></td>
+<td><strong>TCP で遠隔へ送る</strong></td>
+</tr>
+<tr>
+<td><code>~</code></td>
+<td><strong>捨てる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>@</code> が UDP、<code>@@</code> が TCP</strong>（<code>@</code> が1つ多いと信頼性が高い、と覚える）。
+<strong>引っかけ</strong>：<code>mail.err</code> は <strong><code>err</code> だけではなく <code>err</code> より重大なもの全部</strong>。ちょうど1つだけにするのは <code>=</code>。
+<strong>引っかけ</strong>：<strong><code>*.*;auth,authpriv.none</code></strong> の <code>none</code> は **「優先度が無し」ではなく「そのファシリティを除く」**という書き方。
+<strong>引っかけ</strong>：<code>rsyslog.conf</code> の <code>auth,authpriv.*</code> は <strong><code>/var/log/auth.log</code>（Debian）</strong>、RPM 系は <strong><code>/var/log/secure</code></strong>。ファイル名が違う（AlmaLinux 10 の実機：<code>authpriv.* → /var/log/secure</code>、メインは <code>/var/log/messages</code>）。</p>
+</blockquote>
+<h3>Debian 系と RPM 系のログファイル</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>内容</th>
+<th>Debian 13</th>
+<th>AlmaLinux 10</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全般</td>
+<td><code>/var/log/syslog</code></td>
+<td><strong><code>/var/log/messages</code></strong></td>
+</tr>
+<tr>
+<td>認証</td>
+<td><code>/var/log/auth.log</code></td>
+<td><strong><code>/var/log/secure</code></strong></td>
+</tr>
+<tr>
+<td>cron</td>
+<td><code>/var/log/cron.log</code></td>
+<td><code>/var/log/cron</code></td>
+</tr>
+<tr>
+<td>メール</td>
+<td><code>/var/log/mail.log</code></td>
+<td><code>/var/log/maillog</code></td>
+</tr>
+<tr>
+<td>カーネル</td>
+<td><code>/var/log/kern.log</code></td>
+<td>（<code>messages</code> に入る）</td>
+</tr>
+</tbody>
+</table></div>
+<h3><code>logger</code> でテストする</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>logger メッセージ</code></td>
+<td><code>user.notice</code> で送る</td>
+</tr>
+<tr>
+<td><strong><code>-p ファシリティ.優先度</code></strong></td>
+<td>指定（<code>local0.err</code>）</td>
+</tr>
+<tr>
+<td><strong><code>-t タグ</code></strong></td>
+<td><strong>タグ</strong>（プログラム名の欄に出る）</td>
+</tr>
+<tr>
+<td><code>-i</code></td>
+<td>PID を付ける</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>11. ログを遠隔のサーバーへ送る・受ける</h2>
+<p><strong>クライアント（送る側）</strong>：<code>rsyslog.conf</code> にアクションを書く。</p>
+<pre><code class="language-text">*.*   @@loghost.example.com:514          # TCP で全部を送る
+local3.*   @loghost.example.com:514      # UDP で local3 だけ
+</code></pre>
+<p><strong>サーバー（受ける側）</strong>：<strong>受信のモジュールを読み込み、ポートを開く</strong>。</p>
+<pre><code class="language-text">module(load=&quot;imtcp&quot;)
+input(type=&quot;imtcp&quot; port=&quot;514&quot;)
+# 受けたものをホスト別のファイルに分けたい場合の例
+template(name=&quot;PerHost&quot; type=&quot;string&quot; string=&quot;/var/log/remote/%HOSTNAME%.log&quot;)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>受信モジュール</td>
+<td><strong><code>imudp</code></strong>（UDP）、<strong><code>imtcp</code></strong>（TCP）</td>
+</tr>
+<tr>
+<td>ポート</td>
+<td><strong>514</strong>（UDP の標準。TCP も慣習で 514 が多い）</td>
+</tr>
+<tr>
+<td>ファイアウォール</td>
+<td>受け側で <strong>514/tcp または udp を許す</strong>（1.12.2）</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機では <strong>同じホストの中で</strong>、<code>local3.* @@127.0.0.1:10514</code>（送る）と <code>module(load=&quot;imtcp&quot;)</code> + <code>input(type=&quot;imtcp&quot; port=&quot;10514&quot; address=&quot;127.0.0.1&quot; ruleset=&quot;remote&quot;)</code>（受ける）を設定し、ループバックだけで往復させた。<code>logger -p local3.info -t t3 &quot;to-remote&quot;</code> が受信側のファイルに入った。</p>
+<pre><code class="language-console"># ss -tlnp | grep 10514
+LISTEN 0      25         127.0.0.1:10514      0.0.0.0:*    users:((&quot;rsyslogd&quot;,pid=7388,fd=...
+# cat /var/log/remote-in.log
+2026-12-10T17:50:13+00:00 9f624c2ae431 t3: to-remote
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>UDP は届かなくても気付かない</strong>（確認応答が無い）。<strong>確実に送るなら <code>@@</code>（TCP）</strong>。
+<strong>引っかけ</strong>：<strong>受ける側でモジュールとポートを設定し、ファイアウォールも開ける</strong>。3つのどれが欠けても届かない。切り分けは <code>ss -tlnp</code>（待ち受けているか）→ <code>nc -zv</code>（届くか）。
+<strong>注意</strong>：実機の実験は <strong>ループバックの中だけ</strong>で、<strong>別のホストへの送信は試していない</strong>。書式は <code>rsyslog</code> の設定の構文による。</p>
+</blockquote>
+<hr />
+<h2>12. systemd のジャーナル：<code>journalctl</code></h2>
+<p><strong>systemd-journald</strong> は <strong>カーネルのメッセージ・サービスの標準出力と標準エラー・syslog 経由のメッセージ</strong>などを <strong>1か所</strong>に集める。<strong><code>journalctl</code></strong> で読む。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>journalctl</code></td>
+<td><strong>全部</strong>（古いものから）。ページャで開く</td>
+</tr>
+<tr>
+<td><strong><code>-u ユニット</code></strong></td>
+<td>**ユニット（サービス）**で絞る（<code>-u sshd</code>、<code>-u cron</code>）</td>
+</tr>
+<tr>
+<td><strong><code>-p 優先度</code></strong></td>
+<td><strong>その優先度以上</strong>（<code>-p err</code>）。範囲は <code>-p warning..err</code></td>
+</tr>
+<tr>
+<td><strong><code>-b</code></strong></td>
+<td><strong>今回の起動</strong>（<code>-b -1</code> は前回）</td>
+</tr>
+<tr>
+<td><strong><code>-k</code></strong></td>
+<td><strong>カーネルのメッセージ</strong>だけ（<code>dmesg</code> 相当）</td>
+</tr>
+<tr>
+<td><strong><code>--since</code> <code>--until</code></strong></td>
+<td><strong>期間</strong>（<code>--since &quot;5 minutes ago&quot;</code>、<code>--since '2026-12-10 17:50:00'</code>）</td>
+</tr>
+<tr>
+<td><code>-n 件数</code></td>
+<td><strong>最後の n 件</strong>（既定 10）</td>
+</tr>
+<tr>
+<td><strong><code>-f</code></strong></td>
+<td><strong>追いかけて表示</strong>（<code>tail -f</code> 相当）</td>
+</tr>
+<tr>
+<td><code>-r</code></td>
+<td><strong>新しい順</strong></td>
+</tr>
+<tr>
+<td><code>-t タグ</code></td>
+<td><strong><code>SYSLOG_IDENTIFIER</code></strong>（<code>logger -t</code> のタグ）</td>
+</tr>
+<tr>
+<td><code>-o 形式</code></td>
+<td>出力形式（<code>short</code> <code>short-iso</code> <code>verbose</code> <code>json</code>）</td>
+</tr>
+<tr>
+<td><code>--no-pager</code></td>
+<td>ページャを使わない</td>
+</tr>
+<tr>
+<td><code>FIELD=値</code></td>
+<td><strong>フィールドで絞る</strong>（<code>_SYSTEMD_UNIT=cron.service</code>、<code>_UID=1000</code>、<code>_PID=</code>、<code>_COMM=</code>）</td>
+</tr>
+<tr>
+<td><code>-F フィールド</code></td>
+<td>そのフィールドの <strong>値の一覧</strong></td>
+</tr>
+<tr>
+<td><code>--list-boots</code></td>
+<td>記録されている起動の一覧</td>
+</tr>
+<tr>
+<td><code>--disk-usage</code></td>
+<td><strong>ジャーナルのディスク使用量</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ journalctl -t mytag --no-pager
+Dec 10 17:50:41 host mytag[7450]: cat message at warning
+Dec 10 17:50:41 host mytag[7452]: error from systemd-cat
+Dec 10 17:50:41 host mytag[7454]: logger message
+$ journalctl -t mytag -p err --no-pager        # err 以上だけ
+Dec 10 17:50:41 host mytag[7452]: error from systemd-cat
+$ journalctl -t mytag -p warning..err --no-pager | tail -2
+Dec 10 17:50:41 host mytag[7450]: cat message at warning
+Dec 10 17:50:41 host mytag[7452]: error from systemd-cat
+$ journalctl -t mytag -n1 -o short-iso --no-pager
+2026-12-10T17:50:41+00:00 host mytag[7454]: logger message
+$ journalctl --list-boots --no-pager
+IDX BOOT ID                          FIRST ENTRY                 LAST ENTRY
+  0 c676e296a0ce4043a725c11915af4ad5 Thu 2026-12-10 17:03:06 UTC Thu 2026-12-10 17:50:41 UTC
+$ journalctl _SYSTEMD_UNIT=cron.service --no-pager -n1
+Dec 10 17:37:01 host CRON[5818]: pam_unix(cron:session): session closed for user root
+</code></pre>
+<p><code>-o verbose</code> では各メッセージが持つ <strong>構造化フィールド</strong>が見える（実機）。</p>
+<pre><code class="language-console">$ journalctl -t mytag -n1 -o verbose --no-pager | grep -E '^ +(PRIORITY|SYSLOG_FACILITY|SYSLOG_IDENTIFIER|MESSAGE|_COMM|_UID|_TRANSPORT)='
+    PRIORITY=6
+    _UID=0
+    _TRANSPORT=syslog
+    SYSLOG_FACILITY=1
+    _COMM=logger
+    SYSLOG_IDENTIFIER=mytag
+    MESSAGE=logger message
+</code></pre>
+<h3><code>systemd-cat</code> と <code>logger</code></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>logger -p user.err -t tag メッセージ</code></td>
+<td>syslog 経由で送る（ジャーナルと rsyslog の両方に入る）</td>
+</tr>
+<tr>
+<td><strong><code>systemd-cat -t tag -p warning コマンド</code></strong></td>
+<td><strong>コマンドの標準出力をジャーナルへ</strong>（<code>-p</code> は優先度の名前。<strong>ファシリティは指定しない</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ echo 'cat message at warning' | systemd-cat -t mytag -p warning
+$ systemd-cat -t mytag -p err echo 'error from systemd-cat'
+</code></pre>
+<h3>絞り込みの型</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sshd</code> の直近のログ</td>
+<td><code>journalctl -u sshd -n 50</code></td>
+</tr>
+<tr>
+<td>今回の起動後のエラー以上</td>
+<td><code>journalctl -b -p err</code></td>
+</tr>
+<tr>
+<td>昨日から今まで</td>
+<td><code>journalctl --since yesterday</code></td>
+</tr>
+<tr>
+<td>ある時間帯</td>
+<td><code>journalctl --since '2026-12-10 17:50:00' --until '2026-12-10 17:51:00'</code></td>
+</tr>
+<tr>
+<td>追いかける</td>
+<td><code>journalctl -fu nginx</code></td>
+</tr>
+<tr>
+<td>カーネルの警告以上</td>
+<td><code>journalctl -k -p warning</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>journalctl -p err</code> は <code>err</code> だけではなく、<code>err</code> 以上（<code>crit</code> <code>alert</code> <code>emerg</code>）</strong>。rsyslog と同じ考え方。
+<strong>引っかけ</strong>：<code>journalctl</code> は <strong>権限が無いと自分のログしか見えない</strong>。システム全体を見るには root、または <code>systemd-journal</code> か <code>adm</code> グループ。
+<strong>引っかけ</strong>：<code>journalctl -u</code> は <strong>ユニットの名前</strong>で、プロセス名やタグではない。タグ（プロセスの識別名）は <strong><code>-t</code></strong>。</p>
+</blockquote>
+<hr />
+<h2>13. ジャーナルの保存と削除：<code>journald.conf</code>、<code>/var/log/journal/</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定（<code>[Journal]</code>）</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Storage=</code></strong></td>
+<td><strong><code>volatile</code></strong>（メモリ上のみ：<code>/run/log/journal/</code>）、<strong><code>persistent</code></strong>（ディスク：<code>/var/log/journal/</code>）、<strong><code>auto</code></strong>（<strong><code>/var/log/journal/</code> が存在すれば永続、無ければ揮発</strong>）、<code>none</code></td>
+</tr>
+<tr>
+<td><code>SystemMaxUse=</code></td>
+<td>永続ジャーナルが使う <strong>ディスクの上限</strong></td>
+</tr>
+<tr>
+<td><code>RuntimeMaxUse=</code></td>
+<td>揮発ジャーナルが使うメモリ上の上限</td>
+</tr>
+<tr>
+<td><code>MaxRetentionSec=</code></td>
+<td><strong>保存する期間</strong></td>
+</tr>
+<tr>
+<td><code>Compress=</code></td>
+<td>圧縮</td>
+</tr>
+<tr>
+<td><code>ForwardToSyslog=</code></td>
+<td>syslog へ渡す</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>永続化するには</strong>：<code>/var/log/journal/</code> を作る（<code>mkdir -p /var/log/journal</code>、<code>systemd-tmpfiles --create --prefix /var/log/journal</code>）か、<code>journald.conf</code> に <strong><code>Storage=persistent</code></strong> を書いて <code>systemctl restart systemd-journald</code>（<code>journald.conf(5)</code>：<code>auto</code> は <strong>ディレクトリの有無が決める</strong>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Debian 13</th>
+<th>AlmaLinux 10</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/var/log/journal/</code></td>
+<td><strong>ある</strong>（実機：<code>/var/log/journal/&lt;マシンID&gt;/</code>）</td>
+<td><strong>無い</strong>（最小のコンテナで確認。<strong>揮発ジャーナル</strong>になる）</td>
+</tr>
+<tr>
+<td><code>/etc/systemd/journald.conf</code></td>
+<td>あり（<code>[Journal]</code> の見出しだけ）</td>
+<td><strong>無い</strong>。同じ内容の既定ファイルは <code>/usr/lib/systemd/journald.conf</code>（実機、再確認 2026-12-11）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># ls /var/log/journal
+1d42f4c486924bd38c4c9ecd1ff34c2a            # マシンID（/etc/machine-id）のディレクトリ
+# journalctl --disk-usage
+Archived and active journals take up 40M in the file system.
+</code></pre>
+<h3>古いログを消す</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>journalctl --vacuum-time=2weeks</code></strong></td>
+<td><strong>2週間より古い</strong>アーカイブを削除</td>
+</tr>
+<tr>
+<td><strong><code>journalctl --vacuum-size=500M</code></strong></td>
+<td>合計が <strong>500M 以下</strong>になるまで古い方から削除</td>
+</tr>
+<tr>
+<td><code>journalctl --vacuum-files=5</code></td>
+<td>アーカイブのファイル数を5つまでに</td>
+</tr>
+<tr>
+<td><code>journalctl --rotate</code></td>
+<td><strong>今のファイルを閉じてアーカイブにする</strong>（<code>--vacuum</code> の前に必要なことがある）</td>
+</tr>
+<tr>
+<td><code>journalctl --verify</code></td>
+<td>整合性の検査</td>
+</tr>
+<tr>
+<td><strong><code>journalctl --flush</code></strong></td>
+<td>揮発（<code>/run</code>）のデータを <strong>永続（<code>/var</code>）へ移す</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># journalctl --rotate
+# journalctl --vacuum-time=1s
+Deleted archived journal /var/log/journal/1d42f4.../user-1001@...journal (1.4M).
+Vacuuming done, freed 8.4M of archived journals from /var/log/journal/1d42f4c486924bd38c4c9ecd1ff34c2a.
+# journalctl --verify | tail -2
+PASS: /var/log/journal/1d42f4c486924bd38c4c9ecd1ff34c2a/user-1003.journal
+PASS: /var/log/journal/1d42f4c486924bd38c4c9ecd1ff34c2a/system.journal
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>--vacuum-*</code> が消すのは「アーカイブ済み（閉じた）ファイル」だけ</strong>。<strong>今書き込み中のファイルは消えない</strong>ので、<code>--rotate</code> してから使う。実機：<code>--vacuum-time=1s</code> で8.4Mが消えたが、<code>--disk-usage</code> は <code>40M</code> のまま（アクティブなファイルが残っているため）。
+<strong>引っかけ</strong>：<code>Storage=auto</code> で <strong><code>/var/log/journal</code> が無いと再起動でログが消える</strong>。「前回の起動のログ」（<code>journalctl -b -1</code>）が空になる原因の定番。</p>
+</blockquote>
+<h3>救出用のシステムから読む</h3>
+<p>ディスクを別のシステムに接続して調べるときは、<strong>ジャーナルのディレクトリやファイルを指定</strong>する。</p>
+<pre><code class="language-console"># journalctl -D /var/log/journal/&lt;マシンID&gt; -t rescue -n1 --no-pager
+Dec 10 17:51:03 host rescue[7557]: message for -D test
+# journalctl --file /var/log/journal/&lt;マシンID&gt;/system.journal -t rescue -n1 --no-pager
+Dec 10 17:51:03 host rescue[7557]: message for -D test
+# journalctl --root=/mnt/rescue -u sshd          # 別のルートの /var/log/journal を読む
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>-D ディレクトリ</code></strong>（<code>--directory</code>）</td>
+<td><strong>ジャーナルのディレクトリ</strong>を指定</td>
+</tr>
+<tr>
+<td><strong><code>--file ファイル</code></strong></td>
+<td><strong>ジャーナルのファイル</strong>を指定</td>
+</tr>
+<tr>
+<td><code>--root=ディレクトリ</code></td>
+<td><strong>別のルートファイルシステム</strong>の下のジャーナルを探す（<code>--root=/</code> は現在のシステム。実機で確認。別のルートの例は未実行）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. ログのローテーション：<code>logrotate</code></h2>
+<p>ログは増え続けるので、<strong>一定の周期やサイズで古いファイルを退避・圧縮・削除</strong>する。<strong><code>logrotate</code></strong> がそれを行い、<strong>毎日1回</strong> cron またはタイマーから呼ばれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>場所</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>/etc/logrotate.conf</code></strong></td>
+<td><strong>全体の既定</strong>（<code>weekly</code> <code>rotate 4</code> <code>create</code>）と <code>include /etc/logrotate.d</code></td>
+</tr>
+<tr>
+<td><strong><code>/etc/logrotate.d/</code></strong></td>
+<td><strong>サービスごとの設定</strong>（パッケージが置く。<code>rsyslog</code> <code>apt</code> <code>dpkg</code> など）</td>
+</tr>
+<tr>
+<td><code>/var/lib/logrotate/status</code>（Debian）、<code>/var/lib/logrotate/logrotate.status</code>（RPM）</td>
+<td><strong>前回いつ回したか</strong>の記録</td>
+</tr>
+<tr>
+<td><strong><code>/var/log/</code></strong></td>
+<td>対象のログ</td>
+</tr>
+</tbody>
+</table></div>
+<p>実行のきっかけ（実機）：**Debian 13 は <code>logrotate.timer</code>（<code>OnCalendar=daily</code>、<code>systemctl is-enabled</code> が <code>enabled</code>）**で、<code>/etc/cron.daily/logrotate</code> も残っている。<strong>AlmaLinux 10 の <code>logrotate</code> パッケージは <code>logrotate.timer</code> と <code>logrotate.service</code> を持ち</strong>（<code>/etc/cron.daily</code> には何も置かれない）、状態ファイルは Debian・RPM とも <code>/var/lib/logrotate/logrotate.status</code>（実機、再確認 2026-12-11）。</p>
+<pre><code class="language-text"># /etc/logrotate.d/rsyslog（Debian 13）
+/var/log/syslog
+/var/log/mail.log
+/var/log/kern.log
+/var/log/auth.log
+/var/log/user.log
+/var/log/cron.log
+{
+	rotate 4
+	weekly
+	missingok
+	notifempty
+	compress
+	delaycompress
+	sharedscripts
+	postrotate
+		/usr/lib/rsyslog/rsyslog-rotate
+	endscript
+}
+</code></pre>
+<h3>主な指示語（<code>logrotate(8)</code>）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指示語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>daily</code> <code>weekly</code> <code>monthly</code></strong></td>
+<td><strong>周期</strong></td>
+</tr>
+<tr>
+<td><strong><code>size 1k</code></strong></td>
+<td><strong>サイズが超えたら</strong>回す（周期と併用できない）</td>
+</tr>
+<tr>
+<td><strong><code>rotate 4</code></strong></td>
+<td><strong>世代を4つ</strong>残す（古いものから削除）</td>
+</tr>
+<tr>
+<td><strong><code>compress</code></strong></td>
+<td>古いログを <strong>gzip で圧縮</strong></td>
+</tr>
+<tr>
+<td><strong><code>delaycompress</code></strong></td>
+<td><strong>圧縮を次の回まで遅らせる</strong>（直前の世代は未圧縮）</td>
+</tr>
+<tr>
+<td><strong><code>missingok</code></strong></td>
+<td><strong>ファイルが無くてもエラーにしない</strong></td>
+</tr>
+<tr>
+<td><strong><code>notifempty</code></strong></td>
+<td><strong>空なら回さない</strong></td>
+</tr>
+<tr>
+<td><strong><code>create 0640 root root</code></strong></td>
+<td>回した後に <strong>新しいログを作る</strong>（権限と所有者を指定）</td>
+</tr>
+<tr>
+<td><strong><code>copytruncate</code></strong></td>
+<td><strong>元のファイルをコピーして中身を空にする</strong>（作り直さない。<strong>書き込み中のプロセスが再オープンしなくてよい</strong>が、<strong>コピーの間のメッセージが失われうる</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>postrotate</code> … <code>endscript</code></strong></td>
+<td><strong>回した後に実行するコマンド</strong>（サービスにログの再オープンを促す）</td>
+</tr>
+<tr>
+<td><code>sharedscripts</code></td>
+<td>複数のログに対して <strong>スクリプトを1回だけ</strong>実行</td>
+</tr>
+<tr>
+<td><code>dateext</code></td>
+<td>世代の番号でなく <strong>日付</strong>を付ける</td>
+</tr>
+<tr>
+<td><code>maxage 日数</code></td>
+<td>その日数より古い世代を削除</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機（<code>size 1k</code> <code>rotate 3</code> <code>compress</code> <code>delaycompress</code>、1500バイトを足しては <code>logrotate</code> を実行）。</p>
+<pre><code class="language-console">after round 1:
+app.log app.log.1
+after round 2:
+app.log app.log.1 app.log.2.gz
+after round 3:
+app.log app.log.1 app.log.2.gz app.log.3.gz
+after round 4:
+app.log app.log.1 app.log.2.gz app.log.3.gz            # rotate 3 なので増えない
+</code></pre>
+<ul>
+<li>世代は <strong>新しい順に <code>.1</code> <code>.2</code> <code>.3</code></strong>。<code>delaycompress</code> により <strong><code>.1</code> は未圧縮</strong>、<strong><code>.2</code> 以降が <code>.gz</code></strong>。</li>
+<li><strong><code>rotate 3</code></strong> なので <strong>4つ目の世代は削除される</strong>（<code>.4</code> は無い）。</li>
+<li><strong><code>-d</code>（デバッグ）</strong> は <strong>実行せずに何をするかだけ表示</strong>（<code>logrotate: in debug mode does nothing</code>）。<strong><code>-f</code></strong> は <strong>周期やサイズの条件を無視して強制的に回す</strong>。<strong><code>-v</code></strong> は詳細表示。<strong><code>-s ファイル</code></strong> は状態ファイルの指定。</li>
+</ul>
+<pre><code class="language-console"># logrotate -d -s /tmp/lr/state lr.conf | head -3
+warning: logrotate in debug mode does nothing except printing debug messages!  Consider using verbose mode (-v) instead if this is not what you want.
+# logrotate -v -s /tmp/lr/state lr.conf 2&gt;&amp;1 | grep 'size threshold'
+  log does not need rotating (log size is below the 'size' threshold)
+</code></pre>
+<pre><code class="language-console"># rm logs/app.log; logrotate -s state lr.conf; echo $?          # missingok あり
+0
+# sed -i '/missingok/d' lr.conf; logrotate -s state lr.conf; echo $?
+error: stat of /tmp/lr/logs/app.log failed: No such file or directory
+1
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>create</code> は「回した後に空の新しいファイルを作る」</strong>。作らないと、<strong>書き込むプロセスは古い（名前が変わった）ファイルに書き続ける</strong>。<strong><code>copytruncate</code></strong> はその代わりの方法。
+<strong>引っかけ</strong>：<strong><code>dateext</code> と同じ日に複数回 <code>-f</code> で回すと</strong> <code>already exists, skipping rotation</code>（実機）。同名の世代ができるため。
+<strong>引っかけ</strong>：<strong><code>rotate N</code> の N は「残す世代の数」</strong>。<code>rotate 0</code> は <strong>世代を残さずに削除</strong>。
+<strong>引っかけ</strong>：<code>logrotate</code> は <strong>常駐しない</strong>。<strong>cron か timer から呼ばれて回す</strong>。設定を直しても <strong>次の実行まで反映されない</strong>（確認は <code>logrotate -d</code>、すぐ回すなら <code>-f</code>）。</p>
+</blockquote>
+<hr />
+<h2>15. 判断の型（ログ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>認証のログを見たい</td>
+<td>Debian は <code>/var/log/auth.log</code>、RPM は <code>/var/log/secure</code>（<code>authpriv</code>）</td>
+</tr>
+<tr>
+<td>ユニット（サービス）のログ</td>
+<td><code>journalctl -u 名前</code></td>
+</tr>
+<tr>
+<td>エラー以上だけ</td>
+<td><code>journalctl -p err</code>、<code>rsyslog</code> の <code>*.err</code></td>
+</tr>
+<tr>
+<td>ちょうどその優先度だけ</td>
+<td>rsyslog の <code>=</code>（<code>kern.=crit</code>）</td>
+</tr>
+<tr>
+<td>全部のファシリティ ただし認証を除く</td>
+<td><code>*.*;auth,authpriv.none</code></td>
+</tr>
+<tr>
+<td>遠隔へ送る・UDP と TCP</td>
+<td><code>@</code> と <code>@@</code></td>
+</tr>
+<tr>
+<td>遠隔のログを受ける</td>
+<td><code>imudp</code> <code>imtcp</code> とポート 514、ファイアウォール</td>
+</tr>
+<tr>
+<td>ジャーナルが再起動で消える</td>
+<td><code>/var/log/journal</code> が無い（<code>Storage=auto</code>）。作るか <code>Storage=persistent</code></td>
+</tr>
+<tr>
+<td>ジャーナルが大きい</td>
+<td><code>journalctl --disk-usage</code>、<code>--vacuum-time</code> <code>--vacuum-size</code>、<code>SystemMaxUse=</code></td>
+</tr>
+<tr>
+<td>別のディスクのジャーナルを読む</td>
+<td><code>journalctl -D ディレクトリ</code> / <code>--file</code> / <code>--root</code></td>
+</tr>
+<tr>
+<td>自分のスクリプトからログへ</td>
+<td><code>logger -t タグ -p 優先度</code>、<code>systemd-cat</code></td>
+</tr>
+<tr>
+<td>ログが増え続ける</td>
+<td><code>logrotate</code>（<code>/etc/logrotate.d/</code>）。<code>rotate</code> <code>compress</code> <code>size</code></td>
+</tr>
+<tr>
+<td>回した後に新しいファイルが無い</td>
+<td><code>create</code> を付ける。書き込み元の再オープンは <code>postrotate</code></td>
+</tr>
+<tr>
+<td>設定を試したい</td>
+<td><code>logrotate -d</code>（何もしない）、<code>-f</code>（強制）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（102-500）のみで問われる点、旧版にしかない点（カードにしない）</h2>
+<ul>
+<li><strong>LPIC-1 108.1</strong>：<strong><code>ntpd</code> <code>ntpdate</code> <code>ntpq</code>、<code>/etc/ntp.conf</code></strong>、<code>pool.ntp.org</code> の知識（LinuC 11.0 の項目は chrony と systemd-timesyncd）。</li>
+<li><strong>LPIC-1 108.2</strong>：<strong>syslog と syslog-ng の存在</strong>、ジャーナルの救出（<code>-D</code> など。LinuC 11.0 の項目に明示は無いが本文で扱った）。</li>
+<li><strong>LPIC-1 108.3（MTA）と 108.4（印刷）</strong>：<code>~/.forward</code> <code>newaliases</code> <code>mail</code> <code>mailq</code> <code>postfix</code> <code>sendmail</code> <code>exim</code>、CUPS（<code>/etc/cups/</code> <code>lpr</code> <code>lprm</code> <code>lpq</code>）。<strong>LinuC 11.0 の範囲には無い</strong>。</li>
+<li><strong>LPIC-1 107.3</strong>（LinuC では 1.10.3）：<code>tzselect</code>、<code>TZ</code>、<code>timedatectl</code> はここでも挙がる。</li>
+<li>出典：https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>。項目名と用語だけを参照）。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>date</code> の書式・<code>-d</code> <code>-u</code> <code>+%s</code>、<code>date -s</code> が権限不足で失敗しメッセージの後に時刻が表示される</td>
+<td>実出力（Debian 13）。<code>date(1)</code>（<code>-s</code> <code>-d</code> <code>-u</code> の説明）</td>
+</tr>
+<tr>
+<td><code>timedatectl status</code> の各行、<code>set-timezone</code> が <code>/etc/localtime</code> のリンクを張り替える、<code>list-timezones</code> が485行</td>
+<td>実出力。<code>timedatectl(1)</code></td>
+</tr>
+<tr>
+<td><code>timedatectl set-time</code> は権限不足で <code>Access denied</code></td>
+<td>実出力。NTP 有効時に拒否されること、RTC も更新することは <code>timedatectl(1)</code> による（NTP 有効時の拒否は未確認）</td>
+</tr>
+<tr>
+<td><code>hwclock</code> の <code>-r</code> <code>-w</code> <code>-s</code> <code>-u</code> <code>-l</code> <code>-a</code> の意味</td>
+<td><code>hwclock(8)</code>（util-linux-extra）。<strong>実行はできていない</strong>（<code>/dev/rtc*</code> が無い）</td>
+</tr>
+<tr>
+<td><code>/etc/timezone</code> が Debian 13 のコンテナに無く、<code>timedatectl set-timezone</code> でも作られない</td>
+<td>実出力（<code>ls</code>、<code>cat</code>）。AlmaLinux 10 にも無い（実出力）</td>
+</tr>
+<tr>
+<td><code>/etc/localtime</code> は zoneinfo へのシンボリックリンク</td>
+<td>実出力（Debian 13 は <code>Etc/UTC</code>、AlmaLinux 10 は <code>UTC</code>）</td>
+</tr>
+<tr>
+<td><code>TZ</code> の POSIX 形式 <code>JST-9</code> が UTC+9、存在しない名前は UTC のまま</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>tzselect</code> は質問に答えると <code>TZ='...'</code> を出力する</td>
+<td>実出力（Debian 13。回答を自動入力して実行。設定は変えない）。対話の流れ（地域→国→都市）は <code>tzselect(8)</code> による</td>
+</tr>
+<tr>
+<td>chrony の出力（<code>sources -v</code> <code>tracking</code> <code>sourcestats</code> <code>activity</code>）、<code>Reach 377</code>、<code>Stratum</code> が時刻源より1大きい</td>
+<td>実出力（chrony 4.6.1。同じコンテナ内で <code>chronyd -x</code> を2つ起動し、片方が <code>local stratum 8</code> のサーバー、片方がクライアント）。<code>chronyc clients</code> が <code>501 Not authorised</code> は実出力</td>
+</tr>
+<tr>
+<td>Debian と AlmaLinux の chrony 設定のパスと既定の <code>pool</code></td>
+<td>実出力（Debian 13 の <code>/etc/chrony/chrony.conf</code>、AlmaLinux 10.3 の <code>/etc/chrony.conf</code>。chrony 4.8）</td>
+</tr>
+<tr>
+<td><code>makestep 1.0 3</code>、<code>rtcsync</code>、<code>iburst</code>、<code>driftfile</code> の意味</td>
+<td><code>chrony.conf(5)</code>。<strong><code>makestep</code> と <code>rtcsync</code> が実際に時計を動かすことは確認していない</strong>（コンテナに権限が無い）</td>
+</tr>
+<tr>
+<td>systemd-timesyncd の設定ファイルと <code>[Time]</code>、<code>NTP=</code> <code>FallbackNTP=</code></td>
+<td>実出力（Debian 13 に <code>systemd-timesyncd</code> を入れた）。<code>timesyncd.conf(5)</code>。<strong>コンテナでは起動条件を満たさず動かせなかった</strong>（<code>systemctl cat</code> の <code>ConditionVirtualization=!container</code>）</td>
+</tr>
+<tr>
+<td>chrony と systemd-timesyncd は同時に動かさない</td>
+<td>一般的な説明。確認していない（カードに使わない）</td>
+</tr>
+<tr>
+<td>ファシリティの番号 0〜23、優先度の番号 0〜7</td>
+<td>RFC 5424 の Table 1・2（https://www.rfc-editor.org/rfc/rfc5424.txt、2026-12-11 取得）</td>
+</tr>
+<tr>
+<td>ファシリティ名の一覧と別名（<code>security</code> <code>error</code> <code>warn</code> <code>panic</code>）</td>
+<td><code>logger(1)</code>（FACILITIES AND LEVELS）</td>
+</tr>
+<tr>
+<td>rsyslog のセレクタ（<code>.*</code> <code>.err</code> <code>.=</code> <code>.!</code> <code>.none</code> <code>;</code> <code>,</code>）の動作</td>
+<td>実出力（rsyslog 8.2504 をコンテナで動かし、<code>local0</code>〜<code>local2</code> に <code>logger</code> で送って確認）。<strong><code>local1.!=warning</code> という書き方は期待したファイルを作らなかった</strong>ため本文に載せていない</td>
+</tr>
+<tr>
+<td><code>@</code> が UDP、<code>@@</code> が TCP、<code>imtcp</code> で受信</td>
+<td>実出力（ループバックで <code>@@127.0.0.1:10514</code> と <code>imtcp</code> の往復）。UDP（<code>@</code>、<code>imudp</code>）は実行していない（<code>rsyslog</code> の書式による）</td>
+</tr>
+<tr>
+<td><code>-</code> を付けると同期書き込みをしない</td>
+<td><code>rsyslog.conf</code> の man（Debian 13）：「既定ではファイルは書くたびには同期されない。同期を有効にした場合に、特定のファイルだけ無効にするにはパスの前に <code>-</code> を付ける」。本文の「今は実質無視」は、既定で同期しないという意味</td>
+</tr>
+<tr>
+<td><code>:omusrmsg:*</code></td>
+<td>Debian 13 の <code>rsyslog.conf</code> の実出力。動作は未確認</td>
+</tr>
+<tr>
+<td>Debian 13 の <code>ForwardToSyslog=yes</code> と、<code>logger</code> が journald と <code>/var/log/syslog</code> 両方に入る</td>
+<td>実出力（<code>/usr/lib/systemd/journald.conf.d/syslog.conf</code>、<code>grep -l</code>）</td>
+</tr>
+<tr>
+<td>AlmaLinux 10 の rsyslog が <code>imjournal</code> を使い <code>imuxsock</code> は無効</td>
+<td>実出力（<code>/etc/rsyslog.conf</code>、rsyslog 8.2604）</td>
+</tr>
+<tr>
+<td>ログファイル名の違い（<code>syslog</code> / <code>messages</code>、<code>auth.log</code> / <code>secure</code>、<code>cron.log</code> / <code>cron</code>、<code>mail.log</code> / <code>maillog</code>）</td>
+<td>実出力（両方の <code>rsyslog.conf</code>）</td>
+</tr>
+<tr>
+<td><code>journalctl</code> の <code>-u</code> <code>-p</code> <code>-t</code> <code>-b</code> <code>-n</code> <code>-o</code> <code>--since</code> <code>--until</code> <code>--list-boots</code> <code>--disk-usage</code> <code>FIELD=値</code> <code>-F</code></td>
+<td>実出力（systemd 257）。<code>-k</code> は実行したがコンテナでは出力が空（<code>-- No entries --</code>）。<code>-f</code> は実行していない</td>
+</tr>
+<tr>
+<td><code>--vacuum-time</code> <code>--rotate</code> <code>--verify</code> の出力、アクティブなファイルは消えない</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>-D</code> <code>--file</code> <code>--root=/</code> でジャーナルを読む</td>
+<td>実出力（同一システム内のディレクトリ・ファイルを指定）。別のルートを <code>--root</code> で読む使い方は未実行（<code>journalctl(1)</code>）</td>
+</tr>
+<tr>
+<td><code>Storage=</code> の <code>auto</code> は <code>/var/log/journal</code> の有無で決まる</td>
+<td><code>journald.conf(5)</code>（Storage=）。Debian 13 は実際に <code>/var/log/journal</code> が存在し永続になっていた（実出力）</td>
+</tr>
+<tr>
+<td>AlmaLinux 10 のコンテナに <code>/var/log/journal</code> も <code>journald.conf</code> も無い</td>
+<td>実出力（最小のコンテナ。実際の AlmaLinux 10 の機器で永続かどうかは<strong>未確認</strong>）</td>
+</tr>
+<tr>
+<td><code>logrotate</code> の <code>rotate</code> <code>compress</code> <code>delaycompress</code> <code>missingok</code> <code>notifempty</code> <code>create</code> <code>postrotate</code> <code>size</code> と、世代の番号付け・<code>-d</code> <code>-f</code> <code>-v</code></td>
+<td>実出力（logrotate 3.22.0）</td>
+</tr>
+<tr>
+<td><code>copytruncate</code> の長所短所</td>
+<td><code>logrotate(8)</code> の記述。実行は未確認</td>
+</tr>
+<tr>
+<td><code>dateext</code> で同日に2回回すと <code>already exists, skipping rotation</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td>Debian 13 で <code>logrotate.timer</code> が <code>enabled</code>（<code>OnCalendar=daily</code>）、<code>/etc/cron.daily/logrotate</code> もある</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td>RPM 系で <code>logrotate</code> が cron.daily から動く</td>
+<td>一般的な説明。<strong>確認していない</strong>（AlmaLinux 10 のコンテナで <code>/etc/cron.daily/logrotate</code> の有無は見ていない）</td>
+</tr>
+<tr>
+<td>AlmaLinux 10 の <code>/etc/logrotate.conf</code>（<code>weekly</code> <code>rotate 4</code> <code>create</code> <code>dateext</code> <code>include /etc/logrotate.d</code>）と <code>/etc/logrotate.d/</code> の内容</td>
+<td>実出力（logrotate 3.22.0）</td>
+</tr>
+<tr>
+<td>logrotate の状態ファイルの場所（Debian <code>/var/lib/logrotate/status</code>、RPM <code>/var/lib/logrotate/logrotate.status</code>）</td>
+<td>Debian は <code>logrotate(8)</code> の man ページ（再確認 2026-12-11、<code>/var/lib/logrotate/status</code>）。RPM 側は下の AlmaLinux の確認行</td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：<code>chrony.conf(5)</code>（chrony 4.6.1 の deb）：<code>makestep threshold limit</code> は「更新が <code>limit</code> 回までの間だけ、ずれが <code>threshold</code> を超えたら step」、<code>rtcsync</code> は「Linux ではカーネルが 11 分ごとにシステム時計を RTC へ書く」。<code>journalctl(1)</code>：<code>-n</code> の既定は 10、<code>-k</code> は <code>-b</code> を含意して <code>_TRANSPORT=kernel</code>、<code>-t</code> は <code>SYSLOG_IDENTIFIER</code>。<code>systemd-cat(1)</code>：<code>-p</code> に <code>emerg</code>〜<code>debug</code> か 0〜7。<code>logger(1)</code>：<code>-p</code> は <code>facility.level</code>、<code>-t</code> はタグ。<code>hwclock(8)</code>：<code>--hctosys</code> は RTC から時計、<code>--systohc</code> は時計から RTC。<code>logrotate(8)</code>：<code>-d</code> は何も変更せず状態ファイルも更新しない、<code>-f</code> は強制</td>
+<td>man ページ（Debian 13、chrony は deb を展開して読んだ）</td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：rsyslog の <code>local1.=warning</code> は warning ちょうどだけ、<code>local2.err</code> は err 以上（err と crit）が書かれ、info は書かれない。Debian の <code>/etc/rsyslog.conf</code> は <code>*.*;auth,authpriv.none -/var/log/syslog</code> と <code>auth,authpriv.* /var/log/auth.log</code>。<code>journalctl -p err</code> は err 以上（err と crit）、<code>-p warning..err</code> は範囲指定。<code>journalctl -u</code> はユニット名、<code>-t</code> は識別子で別物。<code>journalctl --vacuum-size=1M</code> は現在使用中のものを消さず、アーカイブ済みだけが対象（<code>freed 0B</code>）。<code>logrotate</code>（<code>size 1k</code> <code>rotate 3</code> <code>compress</code> <code>delaycompress</code>）を 4 回回すと <code>app.log.1</code>・<code>.2.gz</code>・<code>.3.gz</code> までで、4 回目に古いものが消える。<code>create</code> を付けないと元のログファイルは作り直されない（付けると空のファイルが残る）。cron の <code>%</code> は改行の意味になり、<code>date +%T</code> は <code>date +</code> に切れる（<code>\%</code> で防ぐ）。<code>chronyd -x -U</code> と自前の設定で <code>chronyc sources</code> が <code>^? 192.0.2.1</code>（到達不可、Reach 0）</td>
+<td>実出力（Debian 13）</td>
+</tr>
+<tr>
+<td>LPIC-1 102-500 の 108.1〜108.4 の用語</td>
+<td>https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="10-admin.html">1.10 システム管理（アカウント管理・ジョブスケジューリング・ローカライゼーション）</a></div><div><a href="12-security.html">1.12 セキュリティ（ローカル・ネットワークサービス・暗号化と公開鍵認証）</a> →</div></div>
+</div></body></html>
