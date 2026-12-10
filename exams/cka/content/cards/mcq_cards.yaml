@@ -143,18 +143,18 @@ cards:
   explanation: 過半数は ⌊5/2⌋+1 = 3 台なので、失ってよいのは 2 台まで。3 台を失うと過半数を割り、書き込みを受け付けられない。
 - id: S-CLU-011
   field: クラスターのアーキテクチャ・インストール・構成
-  importance: A
+  importance: B
   topics:
-  - HA
-  - 外部etcd
-  question: 外部 etcd トポロジーで、コントロールプレーン 3 台と etcd 3 台を別々のホストに置くとき、必要なホストの合計は[[]]台である。
+  - Kustomize
+  - configMapGenerator
+  question: kustomization.yaml の configMapGenerator で作った ConfigMap の内容を書き換えて再適用すると、それを参照する Deployment の Pod が新しく作り直される。これは、[[]]ためである。
   choices:
-  - '3'
-  - '4'
-  - '6'
-  - '9'
-  answer: 3
-  explanation: 外部 etcd はコントロールプレーンと etcd を別ホストにするので 3 + 3 = 6 台。スタック型なら etcd が同居するので最低 3 台で済む。
+  - kubectl apply -k が、変更を検知して rollout restart を自動で実行する
+  - 生成された ConfigMap の名前に内容のハッシュが付き、参照する側の名前も自動で書き換わる
+  - ConfigMap の内容が変わると、kubelet が参照する Pod を自動で再起動する
+  - 生成された ConfigMap が immutable になり、同じ名前の新しいものに置き換わる
+  answer: 2
+  explanation: generator が作る ConfigMap と Secret には、内容のハッシュが名前の末尾に付く。内容を変えると別名の ConfigMap が生成され、Deployment の参照も自動で新しい名前に書き換わるので、Pod テンプレートが変わってローリングアップデートになる。kubectl apply -k は rollout restart を呼ばない。kubelet は環境変数の値を入れ替えない。ハッシュ付きの名前を止めたいときは generatorOptions の disableNameSuffixHash を使う。
 - id: S-CLU-012
   field: クラスターのアーキテクチャ・インストール・構成
   importance: B
@@ -501,9 +501,9 @@ cards:
   - toleration
   question: DaemonSet の Pod がコントロールプレーンノードだけに配置されない。足すべきは[[]]である。
   choices:
-  - spec.replicas を増やす設定
+  - DaemonSet の spec.replicas をノードの数まで増やす設定
   - nodeSelector に node-role.kubernetes.io/control-plane を書く設定
-  - 'hostNetwork: true の指定'
+  - 'hostNetwork: true でノードのネットワークを使う指定'
   - node-role.kubernetes.io/control-plane の NoSchedule に対する toleration
   answer: 4
   explanation: コントロールプレーンノードには node-role.kubernetes.io/control-plane:NoSchedule の taint があり、toleration が無いと置かれない。DaemonSet は replicas を持たない。nodeSelector は対象を絞るだけで taint を越えられない。hostNetwork は配置とは別の設定。
@@ -600,8 +600,8 @@ cards:
   question: Pod の spec.nodeName に直接ノード名を書いた。この Pod は[[]]。
   choices:
   - スケジューラーがそのノードを必ず最高点にして選ぶ
-  - スケジューラーを経由せず、ノードの kubelet が直接受け取る
-  - taint があればスケジューラーの検査で拒否される
+  - スケジューラーを通らず、kubelet が直接受け取る
+  - スケジューラーの検査を受け、taint があれば拒否される
   - Pending のままスケジューラーの割り当てを待つ
   answer: 2
   explanation: nodeName が埋まった Pod はスケジューラーの対象外で、taint や requests の検査も通らない。ノードが存在しない・動いていなければ Pod は動かない。
@@ -626,9 +626,9 @@ cards:
   question: ノード 3 台のクラスターで、replicas 5 の Deployment に、自分自身のラベルを選ぶ必須（required）の podAntiAffinity を、ノード単位（ホスト名）の分散で書いた。結果は、[[]]。
   choices:
   - 3 つの Pod が動き、2 つが Pending になる
-  - 5 つの Pod がすべて動く
-  - 1 台に 2 つ置かれ、すべて動く
-  - Deployment の作成が拒否される
+  - 5 つの Pod がすべて動き、ノード単位で分散される
+  - 1 台に 2 つ置かれ、5 つの Pod がすべて動く
+  - Deployment の作成が、検証で拒否される
   answer: 1
   explanation: 必須のアンチアフィニティは同じノードに 2 つ置けないので、ノード数を超えた分は Pending になる。preferred なら置かれる。作成自体は拒否されない。
 - id: S-WLD-016
@@ -655,10 +655,10 @@ cards:
   choices:
   - kubectl label node worker-1 dedicated-
   - kubectl taint nodes worker-1 dedicated=gpu:NoExecute-
-  - kubectl taint nodes worker-1 dedicated:NoSchedule-
+  - kubectl taint nodes worker-1 dedicated=gpu:NoSchedule-
   - kubectl cordon worker-1
   answer: 3
-  explanation: taint の削除は key:effect の後ろに - を付ける。label の - はラベルを外す操作で taint ではない。effect が違う指定では taint が見つからない。cordon は unschedulable の taint を付ける操作で、別物。
+  explanation: taint の削除は key=value:effect（または key:effect）の後ろに - を付ける。effect は付けたものと同じでなければ見つからない（NoExecute- では NoSchedule の taint は外れない）。label の - はラベルを外す操作で taint ではない。cordon は unschedulable の taint を付ける操作で、別物。
 - id: S-WLD-018
   field: ワークロードとスケジューリング
   importance: B
@@ -699,6 +699,34 @@ cards:
   - どちらの Pod も、作り直すまで見えない
   answer: 3
   explanation: 環境変数は Pod を作り直すまで古いまま。subPath を使わないボリュームは、kubelet の同期のあとで最終的に反映される。
+- id: S-WLD-021
+  field: ワークロードとスケジューリング
+  importance: B
+  topics:
+  - ConfigMap
+  - immutable
+  question: 'immutable: true を付けた ConfigMap の data の値を変えたい。できるのは、[[]]ことである。'
+  choices:
+  - kubectl edit で data の値を書き換える
+  - ConfigMap を削除して作り直し、参照する Pod も作り直す
+  - kubectl patch で immutable を false に戻してから書き換える
+  - kubectl replace で data だけを差し替える
+  answer: 2
+  explanation: immutable にした ConfigMap は、data・binaryData を変えることも、immutable を元に戻すこともできない。削除して作り直すしかなく、削除した ConfigMap をマウントしたままの Pod も作り直す。
+- id: S-WLD-022
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - Secret
+  - 保存時暗号化
+  question: kube-apiserver に保存時暗号化（Encryption at Rest）を設定していない既定のクラスターで、Secret は etcd に[[]]。
+  choices:
+  - 暗号化されずに保存され、etcd にアクセスできる人は読める
+  - AES で自動的に暗号化されて保存され、鍵が無いと読めない
+  - base64 で符号化されて保存されるので、etcd を見ても読めない
+  - ハッシュ化されて保存され、元の値は取り出せなくなる
+  answer: 1
+  explanation: Secret は既定では etcd に暗号化されずに保存される。YAML の base64 は符号化で、誰でも戻せる。保護するには保存時暗号化を有効にし、RBAC で読み取りを絞る。
 - id: S-NET-001
   field: サービスとネットワーク
   importance: A
@@ -725,26 +753,13 @@ cards:
   - <pending>
   answer: 4
   explanation: LB を作る実装（クラウドのコントローラーや MetalLB など）が無いと、EXTERNAL-IP は <pending> のまま。<none> は ExternalIP を持たないタイプの表示。
-- id: S-NET-003
-  field: サービスとネットワーク
-  importance: B
-  topics:
-  - NodePort
-  question: 'NodePort を指定せずに type: NodePort の Service を作ると、既定でポートが割り当てられる範囲は[[]]である。'
-  choices:
-  - 30000〜32767
-  - 1024〜30000
-  - 32768〜65535
-  - 10250〜10259
-  answer: 1
-  explanation: NodePort の範囲は kube-apiserver の --service-node-port-range で変えられ、既定は 30000〜32767。範囲外の指定は拒否される。10250〜10259 は kubelet やコントロールプレーンのポートである。
 - id: S-NET-004
   field: サービスとネットワーク
   importance: A
   topics:
   - ヘッドレス
   - DNS
-  question: ヘッドレス Service の DNS 名を引くと、返ってくるのは[[]]である。
+  question: セレクターを持つヘッドレス Service の DNS 名を引くと、返ってくるのは[[]]である。
   choices:
   - Service の ClusterIP
   - 外部名への CNAME
@@ -800,10 +815,10 @@ cards:
   - 切り分け
   question: kube-proxy が落ちているノードの Pod から、Service の ClusterIP には届かないのに、同じ Service の Pod の IP には直接届く。理由は、kube-proxy が[[]]を作るのをやめたためである。
   choices:
-  - Pod 同士の通信のための CNI のルート
+  - Pod 同士の通信のための CNI のルートとブリッジ
   - ClusterIP・NodePort 宛てのパケットの転送ルール
-  - CoreDNS への問い合わせの転送経路
-  - Pod への IP アドレスの割り当て
+  - CoreDNS への問い合わせを転送するための経路
+  - Pod への IP アドレスの割り当てと管理
   answer: 2
   explanation: kube-proxy は Service の仮想 IP や NodePort 宛てのパケットを Pod に転送するルールをノードに書く。Pod の IP への通信は CNI が担当で、DNS は CoreDNS、IP の割り当ては CNI の役目。
 - id: S-NET-009
@@ -923,14 +938,14 @@ cards:
   topics:
   - Ingress
   - IngressClass
-  question: ingressClassName を書かない Ingress を引き受ける IngressClass に付ける注釈は[[]]である。
+  question: 'ingressclass.kubernetes.io/is-default-class: "true" が付いた IngressClass が 2 つある。ingressClassName を書かない Ingress を新しく作ると、[[]]。'
   choices:
-  - 'kubernetes.io/is-default-class: "true"'
-  - 'ingressclass.kubernetes.io/is-default-class: "true"'
-  - 'kubernetes.io/ingress.class: default'
-  - 'ingress.kubernetes.io/is-default-class: "true"'
-  answer: 2
-  explanation: 'IngressClass に ingressclass.kubernetes.io/is-default-class: "true" を付けると既定になる。storageclass の注釈は StorageClass 用。kubernetes.io/ingress.class は古い非推奨の注釈で、Ingress 側に書く。'
+  - 先に作った方のクラスが使われて、問題なく作成できる
+  - 名前の辞書順で先のクラスが使われて、問題なく作成できる
+  - 作成が拒否され、ingressClassName を書かないと作れない
+  - 両方のクラスのコントローラーが処理して、問題なく作成できる
+  answer: 3
+  explanation: 既定の IngressClass が複数あると、admission controller が ingressClassName の無い Ingress の作成を拒否する。既定にするのは 1 つだけにする。
 - id: S-NET-018
   field: サービスとネットワーク
   importance: A
@@ -1063,14 +1078,14 @@ cards:
   topics:
   - NetworkPolicy
   - policyTypes
-  question: egress ルールだけを書き、policyTypes を省略した NetworkPolicy が隔離するのは、[[]]である。
+  question: egress ルールだけを書き、ingress ルールと policyTypes は書かない NetworkPolicy が、選んだ Pod について隔離するのは、[[]]である。
   choices:
   - Ingress と Egress の両方
-  - Egress だけ
-  - Ingress だけ
-  - どちらも隔離しない
+  - Egress だけで、Ingress は制限されない
+  - Ingress だけで、Egress は制限されない
+  - どちらも隔離せず、すべての通信が許可される
   answer: 1
-  explanation: 'policyTypes を省略すると Ingress は常に含まれ、egress ルールがあれば Egress も含まれる。egress だけを隔離したいなら policyTypes: [Egress] と明示する。'
+  explanation: 'policyTypes を省略すると Ingress は常に含まれ、egress ルールがあれば Egress も含まれる。ingress ルールが無いので Ingress は全拒否になる。egress だけを隔離したいなら policyTypes: [Egress] と明示する。'
 - id: S-STO-001
   field: ストレージ
   importance: A
@@ -1122,9 +1137,9 @@ cards:
   question: PVC が Pending のままで、describe の Events に `no persistent volumes available for this claim and no storage class is set` と出ている。原因は[[]]ためである。
   choices:
   - storageClassName の無い PVC に合う PV が無く、既定のクラスも無い
-  - 動的プロビジョナーのコントローラーの Pod が落ちている
+  - 動的プロビジョナーのコントローラーの Pod が落ちていて、PV を作れない
   - PVC の名前が PV の名前と一致しておらず、結びつけられない
-  - ResourceQuota が名前空間の PVC の個数を制限している
+  - ResourceQuota が名前空間の PVC の個数を制限していて、作れない
   answer: 1
   explanation: クラスが無く、容量・アクセスモード・クラスが合う PV も無いと、PVC は Pending になる。バインドは名前ではなく条件で決まる。プロビジョナーの不調はそのメッセージが出る。クォータ超過は作成が拒否される。
 - id: S-STO-005
@@ -1134,10 +1149,10 @@ cards:
   - WaitForFirstConsumer
   question: ボリュームのバインドを、PVC を使う Pod のスケジュールまで待たせる StorageClass を使う。その PVC が Pod を作る前は Pending のままである。これは[[]]。
   choices:
-  - プロビジョナーの障害で、再起動が必要
+  - プロビジョナーの障害で、再起動が必要な状態
   - 正常で、その PVC を使う Pod を作ると進む
-  - アクセスモードの不一致で、修正が必要
-  - 容量が足りず、PVC の拡張が必要
+  - アクセスモードの不一致で、修正が必要な状態
+  - 容量が足りず、PVC の拡張が必要な状態
   answer: 2
   explanation: WaitForFirstConsumer は、PVC を使う Pod がスケジュールされるまで作成とバインドを待つ。Pending は Pod を作るまで正常。
 - id: S-STO-006
@@ -1158,7 +1173,7 @@ cards:
   importance: A
   topics:
   - storageClassName
-  question: 'PVC に `storageClassName: ""`（空文字）を書いた。この PVC は、[[]]。'
+  question: '既定の StorageClass があるクラスターで、PVC に `storageClassName: ""`（空文字）を書いた。この PVC は、[[]]。'
   choices:
   - 既定の StorageClass で動的に作られる
   - どの PV にもバインドできない
@@ -1198,16 +1213,17 @@ cards:
   field: ストレージ
   importance: A
   topics:
-  - StorageClass
-  - provisioner
-  question: PVC が storageClassName でクラスを指定したとき、PV と外部の実体を自動で作るのは、そのクラスの[[]]である。
+  - PVC
+  - バインド
+  - アクセスモード
+  question: 既定の StorageClass が無いクラスターで、PV は 10Gi・ReadWriteOnce、PVC は 5Gi・ReadWriteMany を要求し、どちらも storageClassName は書いていない。PVC が Pending のままなのは、[[]]ためである。
   choices:
-  - parameters
-  - provisioner
-  - mountOptions
-  - reclaimPolicy
-  answer: 2
-  explanation: provisioner（CSI ドライバー名）が PV を作る。parameters はプロビジョナー固有の設定、mountOptions は PV に引き継ぐマウントオプション、reclaimPolicy は作った PV の回収ポリシー。
+  - PVC の要求する容量が、PV の容量よりも小さい
+  - PV の回収ポリシーが Retain になっている、という設定
+  - PV が ReadWriteMany のアクセスモードを持っていない
+  - PV は名前空間に属していて、PVC と同じ名前空間に無い
+  answer: 3
+  explanation: PVC と PV は、容量（PV が要求以上）・アクセスモード（PV が要求のモードを持つ）・クラスで結び付く。PV に ReadWriteMany が無いので合わない。要求より大きい PV にバインドされるのは問題ない（容量が小さいのは理由にならない）。回収ポリシーはバインドに関係せず、PV は名前空間を持たない。
 - id: S-STO-011
   field: ストレージ
   importance: A
@@ -1216,9 +1232,9 @@ cards:
   - 使用中保護
   question: Pod が使っている PVC を `kubectl delete pvc` で削除した。その PVC は[[]]。
   choices:
-  - すぐに削除され、Pod が強制終了される
-  - 削除が拒否され、PVC は残る
-  - すぐに削除され、Pod は読み取り専用になる
+  - すぐに削除され、使っていた Pod が強制的に終了される
+  - 削除が拒否され、PVC はそのままの状態で残る
+  - すぐに削除され、Pod はそのまま読み取り専用で動き続ける
   - Pod が使い終わるまで Terminating のまま残る
   answer: 4
   explanation: 使用中ストレージ保護により、PVC は使用中の Pod がある間 Terminating のまま消えない。Pod を先に消せば PVC が消える。
@@ -1255,20 +1271,20 @@ cards:
   topics:
   - コントロールプレーン
   - kubectl
-  question: kubectl が `The connection to the server ... was refused` で応答しない。kubeadm のクラスターで最初にすることは、[[]]である。
+  question: kubectl が `The connection to the server ... was refused` で応答しない。kubeconfig の接続先は正しいものとして、kubeadm のクラスターで最初にすることは、[[]]である。
   choices:
-  - ほかのノードから kubectl get pods -n kube-system を実行して状態を確かめる
-  - コントロールプレーンのノードで、ランタイムのクライアントから kube-apiserver のコンテナーの状態とログを調べる
-  - kubectl describe node でコントロールプレーンのノードの状態を調べる
-  - kubectl logs -n kube-system で kube-apiserver の Pod のログを読む
+  - ほかのノードから kubectl get pods -n kube-system を実行して、状態を確かめる
+  - コントロールプレーンのノードで crictl を使い、kube-apiserver のコンテナーの状態とログを調べる
+  - kubectl describe node で、コントロールプレーンのノードの状態を調べる
+  - kubectl logs -n kube-system で、kube-apiserver の Pod のログを読む
   answer: 2
-  explanation: API サーバーが落ちているので kubectl 自体が使えない。ノード上の crictl で kube-apiserver のコンテナーとログを調べる。kubectl を使う他の選択肢は、いずれも API サーバーへの接続が要る。
+  explanation: 接続先の kubeconfig が正しいのに拒否されるのは、API サーバーが落ちているため。kubectl は使えないので、ノード上の crictl で kube-apiserver のコンテナーとログを調べる。kubectl を使う他の選択肢は、いずれも API サーバーへの接続が要る。
 - id: S-TRB-002
   field: トラブルシューティング
   importance: A
   topics:
   - スケジューラー
-  question: Pod を作ったが、Pending のまま、describe の Events にも何も出ない。疑うのは[[]]である。
+  question: 既定のスケジューラーを使う Pod（schedulerName を書いていない）を作ったが、Pending のまま、describe の Events にも何も出ない。疑うのは[[]]である。
   choices:
   - kube-controller-manager が止まっている
   - ノードの taint
@@ -1284,9 +1300,9 @@ cards:
   question: Deployment の replicas を増やしたが、ReplicaSet の Pod が増えない。疑うのは[[]]である。
   choices:
   - kube-controller-manager が止まっている
-  - kube-scheduler が止まっている
-  - kube-proxy が止まっている
-  - CoreDNS が止まっている
+  - kube-scheduler が止まっていて、割り当てが進まない
+  - kube-proxy が止まっていて、Service が使えない
+  - CoreDNS が止まっていて、名前が引けない
   answer: 1
   explanation: Deployment・ReplicaSet のコントローラーは kube-controller-manager の中にある。scheduler が止まっても Pod は作られ、Pending になるだけ。kube-proxy と CoreDNS は Service や DNS の部品である。
 - id: S-TRB-004
@@ -1395,9 +1411,9 @@ cards:
   question: 'kubectl が `x509: certificate signed by unknown authority` を返す。kubeadm のクラスターで疑うのは、[[]]ことである。'
   choices:
   - kubeconfig や KUBECONFIG が、別の CA のクラスターを指している
-  - API サーバーの証明書の期限が切れている
-  - etcd の証明書の SAN が足りない
-  - kubelet のクライアント証明書の自動更新が止まっている
+  - API サーバーの証明書の有効期限が切れていて、検証に失敗している
+  - etcd の証明書の SAN に、アクセス先のアドレスが入っていない
+  - kubelet のクライアント証明書の自動更新が、止まってしまっている
   answer: 1
   explanation: unknown authority は、kubeconfig の CA が API サーバーの証明書を発行した CA と違うときに出る。期限切れは expired、SAN の不足は valid for ..., not <アドレス> のメッセージになる。
 - id: S-TRB-012
@@ -1435,10 +1451,10 @@ cards:
   - metrics-server
   question: '`kubectl top nodes` が `error: Metrics API not available` を返す。確認するのは[[]]である。'
   choices:
-  - kube-proxy の DaemonSet の Pod が全ノードで動いているか
-  - CoreDNS の Corefile の forward の行と、上流の DNS のアドレス
+  - kube-proxy の DaemonSet の Pod が、すべてのノードで動いているか
+  - CoreDNS の Corefile の forward の行と、上流の DNS のアドレスが正しいか
   - metrics-server の Deployment と、その APIService が Available か
-  - 対象の Pod に書いた requests の値と、ノードの空き容量
+  - 対象の Pod に書いた requests の値と、ノードの空き容量が足りているか
   answer: 3
   explanation: kubectl top は Metrics API（metrics.k8s.io）に問い合わせる。metrics-server が無いか、APIService が Available でないとこのエラーになる。
 - id: S-TRB-015
@@ -1463,9 +1479,9 @@ cards:
   - describe
   question: '`kubectl top node` の CPU の値と、`kubectl describe node` の Allocated resources の値の違いは、[[]]である。'
   choices:
-  - 前者が requests の合計で、後者が直近の実際の使用量の平均
+  - 前者が配置済みの Pod の requests の合計で、後者が直近の実際の使用量の平均
   - 前者が実際の使用量で、後者が配置済みの Pod の requests と limits の合計
-  - 前者が limits の合計で、後者が requests だけの合計の値
+  - 前者が配置済みの Pod の limits の合計で、後者が requests だけの合計
   - どちらも同じ値だが、単位の表示だけが違っているにすぎない
   answer: 2
   explanation: top は metrics-server が集める実使用量、Allocated resources は配置済みの Pod の requests と limits の合計（予約量）である。スケジューラーが見るのは後者の requests。
@@ -1504,9 +1520,9 @@ cards:
   question: Pod の STATUS が CreateContainerConfigError で、Events に `secret "db-secret" not found` と出ている。直すのは[[]]ことである。
   choices:
   - Secret db-secret を作る、または secretKeyRef の名前を直す
-  - イメージのタグを、実在するものに書き直す
-  - liveness プローブのパスを、正しいものに書き直す
-  - ノードの taint を外して、Pod を配置し直す
+  - イメージのタグを、レジストリに実在するものへ書き直す
+  - liveness プローブのパスを、アプリが応答するものへ書き直す
+  - ノードの taint を外して、Pod が配置されるようにし直す
   answer: 1
   explanation: env の secretKeyRef が参照する Secret（や ConfigMap・キー）が無いと、コンテナーの設定を作れず CreateContainerConfigError になる。イメージやプローブ、taint の話ではない。
 - id: S-TRB-020
@@ -1572,9 +1588,9 @@ cards:
   - Endpoints
   question: Service web の describe で Endpoints が <none> になっている。最も疑うのは[[]]ことである。
   choices:
-  - CoreDNS の Pod が動いておらず、名前が引けなくなっている
-  - kube-proxy のモードが ipvs になっていて、ルールの形が違う
-  - NodePort の範囲が既定と違っていて、割り当てられない
+  - CoreDNS の Pod が動いておらず、Service の名前が引けなくなっている
+  - kube-proxy のモードが ipvs になっていて、ルールの形が iptables と違う
+  - NodePort の範囲が既定と違っていて、ポートを割り当てられない
   - Service の selector が Pod のラベルと合っていない、または Pod が Ready でない
   answer: 4
   explanation: 宛先は、selector に合い、かつ Ready の Pod だけ。ラベルの綴り（app と run など）や名前空間、readiness を確かめる。
@@ -1586,10 +1602,10 @@ cards:
   - 接続拒否
   question: Service の ClusterIP に接続すると connection refused になる。Endpoints には Pod の IP がある。疑うのは[[]]である。
   choices:
-  - NetworkPolicy による遮断が入っている
+  - NetworkPolicy による遮断が入っていて、通信が止められている
   - targetPort が、コンテナーが実際に待ち受けるポートと違う
-  - CoreDNS の Pod の障害が起きている
-  - kube-proxy の Pod が止まっている
+  - CoreDNS の Pod の障害が起きていて、名前が引けなくなっている
+  - kube-proxy の Pod が止まっていて、転送ルールが作られていない
   answer: 2
   explanation: 接続拒否は届いたが宛先が受けていないことを示す。targetPort の誤りやアプリが 127.0.0.1 だけで待っている場合などが典型。NetworkPolicy による遮断は拒否ではなくタイムアウトになることが多い。DNS の障害は名前が引けない。kube-proxy が止まると届かず、タイムアウトになる。
 - id: S-TRB-026
@@ -1683,10 +1699,10 @@ cards:
   - kubectl debug
   question: 起動直後に落ち続ける Pod のコンテナーの中を調べたい。使うのは[[]]である。
   choices:
-  - kubectl exec -it web-1 -- sh -c 'ls /app && cat /etc/hosts'
-  - kubectl logs web-1 --follow --timestamps --tail=100
+  - kubectl exec -it web-1 -c app -- sh -c 'ls /app && cat /etc/hosts && env'
+  - kubectl logs web-1 --follow --timestamps --tail=100 --all-containers
   - kubectl debug web-1 -it --image=busybox --copy-to=web-debug -- sleep 3600
-  - kubectl port-forward pod/web-1 8080:80 --address 0.0.0.0
+  - kubectl port-forward pod/web-1 8080:80 --address 0.0.0.0 -n default
   answer: 3
   explanation: 起動直後に落ちる Pod には exec が使えない。--copy-to でコマンドを sleep などに変えた複製を作ると中を調べられる。port-forward も落ち続ける Pod には繋がらず、logs は出力を見るだけである。
 - id: S-TRB-033
@@ -1711,9 +1727,9 @@ cards:
   - トラブルシューティング
   question: Deployment の READY が増えない。Pod は 1 つも作られていない。次に見るのは、[[]]である。
   choices:
-  - kubectl logs deploy/web で最新のログを読む
-  - kubectl top pod で使用量を調べる
-  - kubectl describe node で taint を調べる
+  - kubectl logs deploy/web --tail=50 で最新のログを読む
+  - kubectl top pod -A で全 Pod の使用量を調べる
+  - kubectl describe node で各ノードの taint を調べる
   - kubectl describe rs の Events（FailedCreate の理由）
   answer: 4
   explanation: Pod が 1 つも無いのは、ReplicaSet が Pod を作れていないということ。ReplicaSet の Events の FailedCreate に、ResourceQuota の超過やアドミッションの拒否が出る。

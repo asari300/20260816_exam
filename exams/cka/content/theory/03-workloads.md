@@ -389,7 +389,7 @@ kubectl describe hpa web          # Conditions と Events を見る
 kubectl top pod                   # 使用量（metrics-server が必要）
 ```
 
-`--cpu=60%` は「**要求（requests）の 60%**」を目標に平均使用率を追う。`--cpu=500m` のように割合でない値は平均値を目標にする。メモリは `--memory=70%`。
+`--cpu=60%` は「**要求（requests）の 60%**」を目標に平均使用率を追う。`--cpu=500m` のように割合でない値は平均値を目標にする。メモリは `--memory=70%`。旧名の `--cpu-percent` は非推奨（kubectl v1.37.4 のバイナリが `Flag --cpu-percent has been deprecated, Use --cpu with percentage or resource quantity format` と表示する）。
 
 ```yaml
 apiVersion: autoscaling/v2

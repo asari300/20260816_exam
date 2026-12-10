@@ -70,7 +70,7 @@ spec:
 - `host` を省略すると**すべてのホスト**に適用。`host` には先頭のワイルドカード（`*.example.com`）も使える。
 - `rules` を書かないなら `defaultBackend` が必須。`defaultBackend` が無い場合、どのルールにも合わない要求の扱いはコントローラー次第。
 - `tls` の Secret は**Ingress と同じ名前空間**にある `kubernetes.io/tls` 型。
-- `ingressClassName` で、複数のコントローラーのうちどれが担当するかを決める。クラスに `ingressclass.kubernetes.io/is-default-class: "true"` の注釈（IngressClass 側）があれば、**クラスを指定しない Ingress**の既定の担当になる。古い注釈 `kubernetes.io/ingress.class` は非推奨。
+- `ingressClassName` で、複数のコントローラーのうちどれが担当するかを決める。クラスに `ingressclass.kubernetes.io/is-default-class: "true"` の注釈（IngressClass 側）があれば、**クラスを指定しない Ingress**の既定の担当になる。古い注釈 `kubernetes.io/ingress.class` は非推奨。**既定にした IngressClass が複数あると、`ingressClassName` の無い Ingress の作成は admission controller に拒否される**（既定は 1 つだけにする）。
 
 ```yaml
 apiVersion: networking.k8s.io/v1

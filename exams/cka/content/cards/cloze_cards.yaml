@@ -18,7 +18,7 @@ cards:
   topics:
   - kubelet
   - 設定ファイル
-  text: kubeadm のノードで、kubelet の設定ファイル（KubeletConfiguration）は [[/var/lib/kubelet/config.yaml]]、kubelet に渡す追加の起動フラグは /var/lib/kubelet/[[kubeadm-flags.env]] に書かれている。
+  text: kubeadm のノードで、kubelet の設定ファイル（KubeletConfiguration）は /var/lib/kubelet/[[config.yaml]]、kubelet に渡す追加の起動フラグは /var/lib/kubelet/[[kubeadm-flags.env]] に書かれている。
 - id: Z-CLU-003
   field: クラスターのアーキテクチャ・インストール・構成
   importance: A
@@ -180,7 +180,7 @@ cards:
   topics:
   - CSR
   - ユーザー
-  text: クライアント証明書を求める CertificateSigningRequest では、signerName に kubernetes.io/[[kube-apiserver-client]]、usages に [[client auth]] を指定する。
+  text: クライアント証明書を求める CertificateSigningRequest で、一般のユーザー向けの signerName は kubernetes.io/[[kube-apiserver-client]]（kubelet 用の末尾に -kubelet が付くものではない）、クライアント認証を表す usages の値は [[client auth]] である。
 - id: Z-CLU-027
   field: クラスターのアーキテクチャ・インストール・構成
   importance: A
@@ -214,11 +214,11 @@ cards:
   text: kustomization.yaml のあるディレクトリをそのまま適用するには `kubectl apply -[[k]]`、適用前に生成結果だけを見るには `kubectl [[kustomize]]` を使う。
 - id: Z-CLU-032
   field: クラスターのアーキテクチャ・インストール・構成
-  importance: A
+  importance: B
   topics:
   - CRD
-  - 命名
-  text: CRD の metadata.name は、names.plural とグループを使った `[[widgets]].example.com` のように、`<plural>.<group>` の形でなければならない（plural が widgets、group が example.com のとき）。
+  - versions
+  text: CRD の spec.versions の各版で、その版を API で提供するかどうかを決める項目は [[served]]、etcd に保存する版かどうかを決める項目は [[storage]] である（storage が true の版はちょうど 1 つ）。
 - id: Z-WLD-001
   field: ワークロードとスケジューリング
   importance: A
@@ -289,7 +289,7 @@ cards:
   importance: A
   topics:
   - HPA
-  text: Deployment web を 2〜10 個の範囲で、CPU 使用率 60% を目標に増減させる kubectl コマンドは `kubectl autoscale deployment web --min=2 --max=10 --[[cpu]]=60%` である。
+  text: Deployment web を 2〜10 個の範囲で、CPU 使用率 60% を目標に増減させる kubectl コマンドは `kubectl autoscale deployment web --min=2 --max=10 --[[cpu]]=60%` である（旧名の `--cpu-percent` は非推奨）。
 - id: Z-WLD-012
   field: ワークロードとスケジューリング
   importance: A
@@ -332,7 +332,7 @@ cards:
   importance: A
   topics:
   - ノードアフィニティ
-  text: ノードアフィニティで、満たさないノードには置かない必須の条件を書く項目は [[requiredDuringSchedulingIgnoredDuringExecution]] である。
+  text: ノードアフィニティの必須条件は requiredDuringScheduling[[IgnoredDuringExecution]] で、この語は「すでに動いている Pod には、あとでノードのラベルが変わっても適用されない」ことを表す。優先条件の各項目に書く、重み（1〜100）の項目名は [[weight]] である。
 - id: Z-WLD-019
   field: ワークロードとスケジューリング
   importance: A
@@ -407,16 +407,16 @@ cards:
   field: サービスとネットワーク
   importance: A
   topics:
-  - DNS
-  - Pod
-  text: IP が 10.244.1.5 の Pod は、名前空間 dev で DNS 名 [[10-244-1-5]].dev.pod.cluster.local を持つ。
+  - Gateway API
+  - TLS
+  text: Gateway の HTTPS の listener で TLS を終端するとき、tls の mode には [[Terminate]] を指定し、証明書を入れた Secret は同じ tls の [[certificateRefs]] で指す。
 - id: Z-NET-010
   field: サービスとネットワーク
   importance: A
   topics:
-  - DNS
-  - StatefulSet
-  text: StatefulSet db の Pod db-0 は、ヘッドレス Service が db-svc、名前空間が dev のとき、db-0.[[db-svc]].dev.svc.cluster.local という名前で引ける。
+  - Gateway API
+  - GatewayClass
+  text: Gateway が、どの GatewayClass を使うかを指す spec の項目は [[gatewayClassName]] である。
 - id: Z-NET-011
   field: サービスとネットワーク
   importance: A
@@ -589,7 +589,7 @@ cards:
   topics:
   - kubelet
   - systemd
-  text: kubelet のユニットファイルを変えたあとは、systemd に読み直させる `systemctl [[daemon-reload]]` を実行し、続けて `systemctl [[restart]] kubelet` を実行する。
+  text: kubelet のユニットファイルを変えたあとは、systemd に読み直させる `systemctl [[daemon-reload]]` を実行し、続けて動いている kubelet を止めて起動し直す `systemctl [[restart]] kubelet` を実行する。
 - id: Z-TRB-003
   field: トラブルシューティング
   importance: A
@@ -602,8 +602,9 @@ cards:
   importance: A
   topics:
   - ノード
-  - エビクション
-  text: ノードが到達不能で Ready が Unknown になってから、既定ではおよそ [[5]]分待って、Pod のエビクションが始まる。
+  - taint
+  - tolerationSeconds
+  text: ノードが到達不能になると NoExecute の taint が付く。その taint を許容したまま Pod がノードに残る秒数を指定する、toleration の項目は [[tolerationSeconds]] である。
 - id: Z-TRB-005
   field: トラブルシューティング
   importance: B
@@ -642,8 +643,9 @@ cards:
   field: トラブルシューティング
   importance: A
   topics:
-  - API サーバー
-  text: kube-apiserver が 6443 番で待ち受けているかを、ノード上で `ss -tlnp | grep [[6443]]` で確かめる。
+  - ConfigMap
+  - CreateContainerConfigError
+  text: '参照先の ConfigMap が無くても Pod を起動させたいときは、configMapKeyRef に [[optional]]: true を付ける。付けないと Pod は起動しない。'
 - id: Z-TRB-011
   field: トラブルシューティング
   importance: A
@@ -711,7 +713,7 @@ cards:
   importance: A
   topics:
   - metrics-server
-  text: Pod をメモリ使用量の多い順に並べて見るには `kubectl top pods -A --sort-by=[[memory]]` を使う。
+  text: Pod をメモリ使用量の多い順に並べて見るには `kubectl top pods -A --[[sort-by]]=memory` を使う。
 - id: Z-TRB-022
   field: トラブルシューティング
   importance: A
@@ -760,7 +762,7 @@ cards:
   importance: A
   topics:
   - イベント
-  text: Pod web-1 の Warning のイベントだけを見るには、`kubectl events --for pod/web-1 --types=[[Warning]]` を実行する。
+  text: Pod web-1 に関するイベントを Warning だけに絞って見るには、`kubectl events --for pod/web-1 --[[types]]=Warning` を実行する。
 - id: Z-TRB-030
   field: トラブルシューティング
   importance: A
