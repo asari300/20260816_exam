@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSS-DBとPostgreSQLの一般知識（機能・ライセンス・バージョン・コミュニティ） | OSS-DB Exam Silver</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ OSS-DBとPostgreSQLの一般知識（機能・ライセンス・バージョン・コミュニティ）</nav>
+<h1>OSS-DBとPostgreSQLの一般知識（機能・ライセンス・バージョン・コミュニティ）</h1>
+<p>試験範囲 <strong>S1.1「OSS-DBの一般的特徴」</strong>（重要度 4・主題 S1 の半分＝全体の <strong>8%</strong>）にあたる。この章だけは «知っているか» を問う暗記中心の分野で、実機で確かめられるのは機能の一覧とバージョンの読み方くらいである。
+この教材は、<strong>PostgreSQL 12〜14 を基準にした試験範囲</strong>（Ver.3.0）を、<strong>取得日 2026-12-10 の現行版 PostgreSQL 19</strong>で動かして確かめたものを土台にしている。版で変わる点は 〔版〕 と書いた。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験範囲の項目（番号と名称・用語）</th>
+<th>この章の節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1.1 PostgreSQL の機能全般</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>S1.1 OSS-DB および OSS 一般のライセンス</td>
+<td>3</td>
+</tr>
+<tr>
+<td>S1.1 メジャーバージョン / マイナーバージョン</td>
+<td>4</td>
+</tr>
+<tr>
+<td>S1.1 リリースサイクル / サポートポリシー</td>
+<td>5</td>
+</tr>
+<tr>
+<td>S1.1 バグ報告</td>
+<td>6</td>
+</tr>
+<tr>
+<td>S1.1 OSS-DB のコミュニティ、活動内容、参加方法</td>
+<td>7</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. PostgreSQL とは</h2>
+<p>PostgreSQL は <strong>オブジェクト関係データベース管理システム（ORDBMS）</strong>。米国カリフォルニア大学バークレー校の <strong>POSTGRES（バージョン 4.2）</strong> を源流とするオープンソースの子孫で、SQL 標準の大部分に対応する。公式ドキュメントが特徴として挙げるのは、複雑な問い合わせ・外部キー・トリガー・更新可能ビュー・トランザクションの整合性・<strong>多版型同時実行制御（MVCC）</strong> である。ユーザーが<strong>データ型・関数・演算子・集約関数・インデックス方式・手続き言語</strong>を足して拡張できる点も大きな特徴になる。</p>
+<p>名前は PostgreSQL（略して Postgres）。コマンド名やプロセス名は小文字の <code>postgres</code> である。</p>
+<h3>実機で見る</h3>
+<pre><code class="language-sql">SELECT version();
+</code></pre>
+<pre><code>                                                      version
+--------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 19.0 (Debian 19.0-2.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+(1 row)
+</code></pre>
+<pre><code class="language-sql">SHOW server_version_num;
+</code></pre>
+<pre><code> server_version_num
+--------------------
+ 190000
+(1 row)
+</code></pre>
+<p><code>server_version_num</code> は <strong>メジャー×10000 ＋ マイナー</strong>の整数（ここでは 19 と 0）。プログラムからバージョンを判定するときに使う（10 以降）。</p>
+<hr />
+<h2>2. 主な機能の全体像</h2>
+<p>試験の «PostgreSQL の機能全般» は、次の表の<strong>キーワードが何をするものか</strong>を取り違えないことが中心になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>要点</th>
+<th>この教材での章</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MVCC</strong></td>
+<td>更新で<strong>行の新しい版</strong>を作り、読み取りは古い版を見る。読み取りと書き込みが互いをブロックしにくい</td>
+<td>11（トランザクション）・07（VACUUM）</td>
+</tr>
+<tr>
+<td><strong>WAL（先行書き込みログ）</strong></td>
+<td>データを変更する前に変更内容をログへ書く。クラッシュ回復・PITR・レプリケーションの土台</td>
+<td>05・10</td>
+</tr>
+<tr>
+<td><strong>レプリケーション</strong></td>
+<td><strong>ストリーミングレプリケーション</strong>（物理）と<strong>ロジカルレプリケーション</strong>（論理）。スタンバイへ WAL を送る</td>
+<td>10</td>
+</tr>
+<tr>
+<td><strong>パーティション</strong></td>
+<td>1つの表を範囲・リスト・ハッシュで分割する</td>
+<td>09</td>
+</tr>
+<tr>
+<td><strong>JSON / JSONB</strong></td>
+<td>半構造化データ。JSONB は分解済みのバイナリ形式で索引も張れる</td>
+<td>09</td>
+</tr>
+<tr>
+<td><strong>インデックス</strong></td>
+<td>B-tree・Hash・GiST・SP-GiST・GIN・BRIN の6種類が標準</td>
+<td>09</td>
+</tr>
+<tr>
+<td><strong>手続き言語</strong></td>
+<td>標準で <strong>PL/pgSQL</strong>・SQL 関数・C 関数。PL/Perl・PL/Python・PL/Tcl は追加で入れる</td>
+<td>10</td>
+</tr>
+<tr>
+<td><strong>拡張（EXTENSION）</strong></td>
+<td><code>CREATE EXTENSION</code> で追加する機能。付属の contrib（<code>pg_stat_statements</code>・<code>pgcrypto</code>・<code>postgres_fdw</code> など）と外部のもの</td>
+<td>本章</td>
+</tr>
+<tr>
+<td><strong>外部データラッパ（FDW）</strong></td>
+<td>外部のデータソースを表のように参照する（<code>postgres_fdw</code>・<code>file_fdw</code>）</td>
+<td>本章（Gold 範囲寄り）</td>
+</tr>
+<tr>
+<td><strong>全文検索</strong></td>
+<td><code>tsvector</code> / <code>tsquery</code> 型と GIN／GiST インデックス</td>
+<td>〔範囲外だが頻出の話題〕</td>
+</tr>
+<tr>
+<td><strong>表領域・スキーマ</strong></td>
+<td>物理の置き場所（表領域）と名前の仕切り（スキーマ）</td>
+<td>09</td>
+</tr>
+<tr>
+<td><strong>ロール／権限</strong></td>
+<td>ユーザーとグループを <strong>ロール</strong> に一本化。GRANT／REVOKE で権限を制御</td>
+<td>06</td>
+</tr>
+</tbody>
+</table></div>
+<p>標準で入っている機能を実機で確かめる。<strong>インデックス方式</strong>は <code>pg_am</code> の <code>amtype</code>（<code>i</code> が索引、<code>t</code> が表）、<strong>手続き言語</strong>は <code>pg_language</code> で見える。</p>
+<pre><code class="language-sql">SELECT amname, amtype FROM pg_am ORDER BY amtype, amname;
+</code></pre>
+<pre><code> amname | amtype
+--------+--------
+ brin   | i
+ btree  | i
+ gin    | i
+ gist   | i
+ hash   | i
+ spgist | i
+ heap   | t
+(7 rows)
+</code></pre>
+<pre><code class="language-sql">SELECT lanname, lanpltrusted FROM pg_language ORDER BY 1;
+</code></pre>
+<pre><code> lanname  | lanpltrusted
+----------+--------------
+ c        | f
+ internal | f
+ plpgsql  | t
+ sql      | t
+(4 rows)
+</code></pre>
+<ul>
+<li>初期状態で入っている手続き言語は <code>plpgsql</code>（と <code>sql</code>・<code>c</code>・<code>internal</code>）。<strong>PL/Python など他の言語は別にインストールして <code>CREATE EXTENSION</code> する</strong>。</li>
+<li><code>heap</code> が標準の<strong>テーブルアクセスメソッド</strong>（表の格納方式）。</li>
+</ul>
+<p><strong>拡張機能</strong>は <code>pg_available_extensions</code> に出る。インストール済みの一覧は <code>\dx</code>（psql）または <code>pg_extension</code>。</p>
+<pre><code class="language-sql">SELECT name, default_version FROM pg_available_extensions
+ WHERE name IN ('pg_stat_statements','pgcrypto','postgres_fdw','file_fdw','pg_trgm','hstore') ORDER BY 1;
+</code></pre>
+<pre><code>        name        | default_version
+--------------------+-----------------
+ file_fdw           | 1.0
+ hstore             | 1.8
+ pg_stat_statements | 1.13
+ pg_trgm            | 1.6
+ pgcrypto           | 1.4
+ postgres_fdw       | 1.3
+(6 rows)
+</code></pre>
+<p>〔版〕 この公式 Docker イメージの 19.0 では、利用できる拡張が全部で 47 個あった（<code>SELECT count(*) FROM pg_available_extensions</code>）。拡張はパッケージによって入っているものが違う。</p>
+<h3>MVCC を目で見る</h3>
+<p>行を更新すると、<strong>同じ行を上書きせず、新しい版（タプル）を作る</strong>。システム列 <code>xmin</code>（その版を作ったトランザクション ID）と <code>ctid</code>（物理的な位置：ページ番号と行番号）が変わる。</p>
+<pre><code class="language-sql">CREATE TABLE t(id int);
+INSERT INTO t VALUES (1);
+SELECT xmin, xmax, ctid, id FROM t;
+</code></pre>
+<pre><code> xmin | xmax | ctid  | id
+------+------+-------+----
+  675 |    0 | (0,1) |  1
+(1 row)
+</code></pre>
+<pre><code class="language-sql">UPDATE t SET id = 2;
+SELECT xmin, xmax, ctid, id FROM t;
+</code></pre>
+<pre><code> xmin | xmax | ctid  | id
+------+------+-------+----
+  676 |    0 | (0,2) |  2
+(1 row)
+</code></pre>
+<p><code>ctid</code> が <code>(0,1)</code> から <code>(0,2)</code> になった。古い版 <code>(0,1)</code> は<strong>まだページに残っている</strong>（読んでいる別のトランザクションが必要とするかもしれないため）。この<strong>不要になった古い版を片づけるのが VACUUM</strong>（07 章）である。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：PostgreSQL は «更新＝上書き» ではない。UPDATE も DELETE も<strong>古い版を残す</strong>から、表が膨らむ（ブロート）。膨らみを抑えるのが VACUUM／autovacuum。</p>
+</blockquote>
+<hr />
+<h2>3. ライセンス</h2>
+<h3>3.1 OSS のライセンスの大まかな分類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>代表</th>
+<th>派生物を配るときの条件（要点）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>許容的（パーミッシブ）</strong></td>
+<td><strong>PostgreSQL License</strong>・BSD（2条項・3条項）・MIT・Apache License 2.0</td>
+<td><strong>著作権表示と許諾文（と無保証の文）を残せば</strong>、改変・再配布・商用利用が自由。<strong>改変部分のソース公開は義務ではない</strong>（派生物を閉じたライセンスにしてもよい）</td>
+</tr>
+<tr>
+<td><strong>強いコピーレフト</strong></td>
+<td><strong>GPL</strong>（GPLv2・GPLv3）</td>
+<td>改変物や<strong>派生物を配布するときは、全体を GPL の条件で</strong>（ソースも含め）渡す義務がある</td>
+</tr>
+<tr>
+<td><strong>弱いコピーレフト</strong></td>
+<td><strong>LGPL</strong>・MPL</td>
+<td>対象のライブラリ（ファイル）自体の改変は公開するが、<strong>それを呼び出す側のプログラムまでは同じ条件を要求しない</strong>（LGPL は主にライブラリとして使う場合）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>コピーレフト</strong>：ソースを受け取った人にも<strong>同じ自由</strong>を引き継がせる仕組み。GPLv2 は、配布する派生物の全体を同じ GPL の条件で第三者に使わせることを求める。</li>
+<li><strong>Apache License 2.0</strong> は、利用許諾に加えて**特許のライセンス（Grant of Patent License）**を明示するのが特徴。</li>
+<li>OSI（Open Source Initiative）の «オープンソースの定義（OSD）» は、<strong>自由な再配布・ソースコードの入手・派生物の許可</strong>などを満たす条件を定める。<strong>「ソースが読める」だけではオープンソースにならない</strong>。</li>
+</ul>
+<h3>3.2 PostgreSQL License</h3>
+<p>PostgreSQL は <strong>PostgreSQL License</strong>（BSD や MIT に似た寛容なライセンス）で配布される。要点：</p>
+<ul>
+<li>無償で、<strong>どんな目的でも</strong>、ソフトウェアとドキュメントを<strong>使用・複製・改変・再配布</strong>できる。</li>
+<li>ただし<strong>著作権表示と許諾文・免責の文を、すべての複製に残す</strong>。</li>
+<li><strong>無保証</strong>（カリフォルニア大学は一切の保証をせず、損害の責任も負わない）。</li>
+<li>商用製品に組み込んでも、<strong>ソース公開の義務はない</strong>。実際に多くの商用 DB 製品・クラウドサービスが PostgreSQL をベースにしている。</li>
+<li>PostgreSQL Global Development Group（PGDG）は、このライセンスを変える予定はなく、フリーでオープンなソフトウェアで<strong>あり続ける</strong>と公言している。</li>
+<li><strong>ドキュメントも同じライセンス</strong>で、この教材が公式ドキュメントを根拠にできる理由でもある。</li>
+</ul>
+<h3>3.3 他のオープンソースデータベースとの比較（S1.1 は PostgreSQL 以外の特徴も問う）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>DB</th>
+<th>ライセンス</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>PostgreSQL License（許容的）</td>
+<td>特定の企業が所有しない。コミュニティ運営</td>
+</tr>
+<tr>
+<td>SQLite</td>
+<td><strong>パブリックドメイン</strong>（公式サイトが «All of the code and documentation … public domain» と明記）</td>
+<td>組み込み用。サーバープロセスを持たない</td>
+</tr>
+<tr>
+<td>MariaDB</td>
+<td><strong>GPL</strong>（クライアントライブラリは LGPL の場合がある）</td>
+<td>公式 FAQ が GPL の扱いを説明する</td>
+</tr>
+<tr>
+<td>MySQL</td>
+<td>GPL と商用ライセンスの<strong>デュアルライセンス</strong></td>
+<td>〔補足：公式のライセンスページは取得できなかった（403）。一般に知られた整理〕</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「GPL のソフトを社内で使うだけなら、ソースを公開する義務が生じるか？」→ <strong>配布（頒布）しない限り、公開義務は生じない</strong>のが GPL の通常の理解（義務が生じるのは派生物を第三者へ渡すとき）。〔補足：この点は GPL の条文（配布時の条件）から導いた整理で、公式ページでの個別の確認はしていない〕</p>
+</blockquote>
+<hr />
+<h2>4. バージョン：メジャーとマイナー</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>番号の付け方</td>
+<td><strong>PostgreSQL 10 以降</strong>は、最初の数字を上げたものが<strong>メジャーバージョン</strong>（10→11→…→19）。マイナーは2番目の数字（19.0→19.1）。例：<code>18.7</code> はメジャー 18 の 7 番目のマイナー</td>
+</tr>
+<tr>
+<td>10 より前</td>
+<td>メジャーは最初の2つの数字（<code>9.5</code>→<code>9.6</code>）、マイナーは3番目（<code>9.5.3</code>→<code>9.5.4</code>）。<strong>10 から2桁に変わった</strong></td>
+</tr>
+<tr>
+<td>メジャーバージョンアップ</td>
+<td>内部の保存形式が変わるので、<strong>データディレクトリはそのまま使えない</strong>。<strong>ダンプ・リストア</strong>（<code>pg_dumpall</code>）か <strong><code>pg_upgrade</code></strong>（またはロジカルレプリケーション）が必要</td>
+</tr>
+<tr>
+<td>マイナーバージョンアップ</td>
+<td><strong>ダンプ不要</strong>。サーバーを止め、バイナリを入れ替えて、起動するだけ（念のためリリースノートを読む）</td>
+</tr>
+<tr>
+<td>マイナーに入るもの</td>
+<td>よく起きるバグの修正・低リスクの修正・<strong>セキュリティ修正</strong>・データ破損の修正だけ。<strong>新機能は入らない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>公式は <strong>「常に、そのメジャーバージョンの最新のマイナーを使う」</strong> ことを勧める（古いマイナーのまま使い続けるより、マイナーを上げるほうがリスクが小さい）。</li>
+<li>同じメジャーの中では<strong>データディレクトリの互換性が保たれる</strong>ので、マイナー更新でデータの移行はない。</li>
+</ul>
+<p>実機で版を読む：</p>
+<pre><code class="language-sql">SELECT current_setting('server_version_num')::int / 10000 AS major,
+       current_setting('server_version_num')::int % 10000 AS minor;
+</code></pre>
+<pre><code> major | minor
+-------+-------
+    19 |     0
+(1 row)
+</code></pre>
+<p><code>psql --version</code>・<code>postgres --version</code> でもバージョンが分かる（バグ報告に書くべき情報でもある）。</p>
+<hr />
+<h2>5. リリースサイクルとサポートポリシー</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>メジャーリリース</td>
+<td><strong>およそ年1回</strong>（近年は秋）。新機能が入る</td>
+</tr>
+<tr>
+<td>マイナーリリース</td>
+<td><strong>少なくとも3か月ごと</strong>（定期の予定がある）。重大なバグやセキュリティ問題は、予定外に出ることもある</td>
+</tr>
+<tr>
+<td>サポート期間</td>
+<td><strong>メジャーバージョンの最初のリリースから5年間</strong>。その後は最終マイナーが出て、<strong>EOL（サポート終了）</strong> になる</td>
+</tr>
+<tr>
+<td>EOL 後</td>
+<td>修正は出ない。使い続けず、メジャーを上げる</td>
+</tr>
+</tbody>
+</table></div>
+<p>取得日時点（2026-12-10）の公式の一覧からの抜粋。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>メジャー</th>
+<th>現在のマイナー</th>
+<th>サポート</th>
+<th>初回リリース</th>
+<th>最終リリース（予定）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>19</td>
+<td>19.0</td>
+<td>中</td>
+<td>2026-11-19</td>
+<td>2031-11-19</td>
+</tr>
+<tr>
+<td>18</td>
+<td>18.7</td>
+<td>中</td>
+<td>2025-09-25</td>
+<td>2030-11-14</td>
+</tr>
+<tr>
+<td>17</td>
+<td>17.12</td>
+<td>中</td>
+<td>2024-09-26</td>
+<td>2029-11-08</td>
+</tr>
+<tr>
+<td>16</td>
+<td>16.16</td>
+<td>中</td>
+<td>2023-09-14</td>
+<td>2028-11-09</td>
+</tr>
+<tr>
+<td>15</td>
+<td>15.20</td>
+<td>中</td>
+<td>2022-10-13</td>
+<td>2027-11-11</td>
+</tr>
+<tr>
+<td><strong>14</strong></td>
+<td>14.25</td>
+<td><strong>終了</strong></td>
+<td>2021-09-30</td>
+<td><strong>2026-11-12</strong></td>
+</tr>
+<tr>
+<td>13</td>
+<td>13.23</td>
+<td>終了</td>
+<td>2020-09-24</td>
+<td>2025-11-13</td>
+</tr>
+<tr>
+<td>12</td>
+<td>12.22</td>
+<td>終了</td>
+<td>2019-10-03</td>
+<td>2024-11-21</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>試験範囲が基準とする PostgreSQL 12〜14 は、すべてサポートが切れている</strong>（14 の最終リリースは 2026-11-12）。試験は 12〜14 で動く機能・名前を前提にするが、<strong>実務では 15 以降を使う</strong>。この教材の各章が、版で変わった点に 〔版〕 を付けるのはそのため。</li>
+<li>最終リリースの日付は、最初のリリース日の5年後の<strong>直後のマイナーリリース月</strong>（11月）にそろえてある。</li>
+<li>「LTS 版」という区別は PostgreSQL に無い。どのメジャーも5年サポートされる。</li>
+</ul>
+<hr />
+<h2>6. バグ報告</h2>
+<p>公式ドキュメントの «Bug Reporting Guidelines» による。</p>
+<p><strong>バグかどうか</strong>：</p>
+<ul>
+<li>プログラムが<strong>致命的シグナルや OS のエラー</strong>で落ちる（ディスクフルのような利用者側の問題は除く）</li>
+<li><strong>入力に対して間違った出力</strong>を返す</li>
+<li>ドキュメント上は<strong>正しい入力を受け付けない</strong></li>
+<li><strong>不正な入力を、通知やエラー無しで受け付ける</strong></li>
+<li>サポート対象のプラットフォームで、<strong>ビルドやインストールに失敗</strong>する</li>
+<li>ドキュメントに書かれた動作と<strong>実際の動作が違う</strong>（ドキュメントの誤りもバグ）</li>
+</ul>
+<p><strong>バグではない</strong>：<strong>遅い・リソースを食う</strong>だけ（チューニングの相談はメーリングリストへ）。SQL 標準に準拠していないこと（その機能が準拠を明記しているときを除く）。</p>
+<p><strong>報告に必ず含める情報</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>再現手順</td>
+<td>起動からの<strong>完全な手順</strong>。<code>SELECT</code> 1行だけでなく、前提の <code>CREATE TABLE</code>・<code>INSERT</code> も。psql で流せるファイルが最良（<code>pg_dump</code> で表定義とデータを取ってもよい）</td>
+</tr>
+<tr>
+<td>実際の出力</td>
+<td>「動かない」「落ちた」ではなく、<strong>エラーメッセージをそのまま</strong>（サーバーのログも見る）</td>
+</tr>
+<tr>
+<td>期待した出力</td>
+<td>何を期待したかを明記</td>
+</tr>
+<tr>
+<td>バージョン</td>
+<td><code>SELECT version();</code>。<code>postgres --version</code>・<code>psql --version</code> でも</td>
+</tr>
+<tr>
+<td>OS・環境</td>
+<td>OS 名と版、パッケージを使ったならその版、インストール手順と違うことがあればその点</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>事実だけを書く</strong>。原因の推測を書かない。</li>
+<li><strong>送り先</strong>：バグ報告用メーリングリスト <strong>pgsql-bugs</strong>、または公式サイトの<strong>バグ報告フォーム</strong>（フォームに書いた内容も pgsql-bugs に流れる）。</li>
+<li><strong>セキュリティ上の問題は、公開アーカイブに出る pgsql-bugs に送らず</strong>、非公開の窓口 <strong><code>security@postgresql.org</code></strong> に報告する（<a href="https://www.postgresql.org/docs/19/bug-reporting.html">https://www.postgresql.org/docs/19/bug-reporting.html</a>）。</li>
+</ul>
+<hr />
+<h2>7. コミュニティ・活動・参加方法</h2>
+<p>PostgreSQL は特定の企業のものではなく、**PostgreSQL Global Development Group（PGDG）**というコミュニティが開発する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>活動</th>
+<th>説明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>メーリングリスト</strong></td>
+<td><code>pgsql-general</code>（利用者の質問・議論）、<code>pgsql-bugs</code>（バグ）、<code>pgsql-hackers</code>（開発者の議論・新機能の提案）、<code>pgsql-announce</code>（お知らせ）など。<strong>公開アーカイブ</strong>に1997年からの履歴が残る</td>
+</tr>
+<tr>
+<td><strong>パッチの提案</strong></td>
+<td>開発は <code>pgsql-hackers</code> を中心に行い、パッチを送って議論・レビューを受ける。レビューだけでも貢献になる</td>
+</tr>
+<tr>
+<td><strong>ドキュメント</strong></td>
+<td>ドキュメントの誤りは、各ページの «Submit correction» から報告できる</td>
+</tr>
+<tr>
+<td><strong>翻訳</strong></td>
+<td>メッセージやマニュアルの翻訳（日本語版は日本のコミュニティが翻訳している）〔補足：翻訳窓口の詳細は未確認〕</td>
+</tr>
+<tr>
+<td><strong>ユーザーグループ・イベント</strong></td>
+<td>各地のローカルユーザーグループ、カンファレンス、勉強会</td>
+</tr>
+<tr>
+<td><strong>Wiki・Planet PostgreSQL</strong></td>
+<td>利用者が書く Wiki と、ブログの集約サイト</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>日本では <strong>日本 PostgreSQL ユーザ会（JPUG）</strong> が代表的なユーザーグループ〔補足：JPUG のサイトは今回確認していない。一般に知られた情報〕。</li>
+<li>試験では «どの窓口に何を送るか» を取り違えさせる出題がある。<strong>利用上の質問は general、バグは bugs、開発の議論は hackers</strong> と覚える。</li>
+<li>利用者として参加するには、メーリングリストへの参加・バグ報告・ドキュメントの訂正・ブログや勉強会での情報共有・翻訳・パッチレビューがある。コードを書かなくてもよい。</li>
+</ul>
+<hr />
+<h2>8. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問われ方</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL のライセンスの特徴</td>
+<td><strong>許容的</strong>（BSD／MIT に近い）。商用利用・改変・再配布は自由で、ソース公開の義務なし。著作権表示は残す</td>
+</tr>
+<tr>
+<td>GPL との違い</td>
+<td>GPL は<strong>派生物の配布時に全体を GPL</strong>にする義務（コピーレフト）</td>
+</tr>
+<tr>
+<td>メジャーとマイナー</td>
+<td>10 以降は <strong>19 がメジャー、19.1 のマイナー</strong>。メジャー更新は <code>pg_upgrade</code>・ダンプ、マイナーは差し替えるだけ</td>
+</tr>
+<tr>
+<td>マイナーに入るもの</td>
+<td>バグ修正・セキュリティ修正のみ。新機能は無い</td>
+</tr>
+<tr>
+<td>サポート期間</td>
+<td>メジャーごとに<strong>5年</strong></td>
+</tr>
+<tr>
+<td>リリース頻度</td>
+<td>メジャー年1回、マイナーは少なくとも3か月ごと</td>
+</tr>
+<tr>
+<td>バグ報告に必要な情報</td>
+<td>再現手順・実際の出力・期待した出力・バージョン・OS。<strong>事実のみ</strong></td>
+</tr>
+<tr>
+<td>バグの送り先</td>
+<td><code>pgsql-bugs</code>（またはバグ報告フォーム）。質問は <code>pgsql-general</code></td>
+</tr>
+<tr>
+<td><code>UPDATE</code> で何が起きるか</td>
+<td><strong>古い版を残して新しい版を作る</strong>（MVCC）。古い版は VACUUM で片づける</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL は ORDBMS で Berkeley の POSTGRES 4.2 が源流。MVCC・拡張性などの特徴。PostgreSQL License で誰でも無償で使える</td>
+<td><a href="https://www.postgresql.org/docs/19/intro-whatis.html">https://www.postgresql.org/docs/19/intro-whatis.html</a></td>
+</tr>
+<tr>
+<td>PostgreSQL License の文面・BSD／MIT に近いこと・ライセンスを変える予定がないこと</td>
+<td><a href="https://www.postgresql.org/about/licence/">https://www.postgresql.org/about/licence/</a></td>
+</tr>
+<tr>
+<td>10 以降の番号の付け方・年1回のメジャー・少なくとも3か月ごとのマイナー・5年サポート・マイナー更新はダンプ不要・メジャー更新は pg_upgrade かダンプ・各版のサポート期限の表（PostgreSQL 14 の最終リリース 2026-11-12 ほか）</td>
+<td><a href="https://www.postgresql.org/support/versioning/">https://www.postgresql.org/support/versioning/</a></td>
+</tr>
+<tr>
+<td>バグの定義・報告に含める項目・pgsql-bugs とフォーム・セキュリティ問題は公開しない窓口へ</td>
+<td><a href="https://www.postgresql.org/docs/19/bug-reporting.html">https://www.postgresql.org/docs/19/bug-reporting.html</a></td>
+</tr>
+<tr>
+<td>メーリングリストの種類・公開アーカイブが 1997 年からあること</td>
+<td><a href="https://www.postgresql.org/list/">https://www.postgresql.org/list/</a></td>
+</tr>
+<tr>
+<td>コミュニティ（ユーザーグループ・Planet PostgreSQL・Wiki）</td>
+<td><a href="https://www.postgresql.org/community/">https://www.postgresql.org/community/</a></td>
+</tr>
+<tr>
+<td>PostgreSQL 19 のリリース日（2026-11-19）</td>
+<td><a href="https://www.postgresql.org/docs/19/release-19.html">https://www.postgresql.org/docs/19/release-19.html</a></td>
+</tr>
+<tr>
+<td>GPLv2 の «派生物を配布するときは全体を同じ条件で» の条項</td>
+<td><a href="https://opensource.org/license/gpl-2-0">https://opensource.org/license/gpl-2-0</a></td>
+</tr>
+<tr>
+<td>BSD 3条項・MIT の条文（著作権表示と許諾文を残す）</td>
+<td><a href="https://opensource.org/license/bsd-3-clause">https://opensource.org/license/bsd-3-clause</a> ・ <a href="https://opensource.org/license/mit">https://opensource.org/license/mit</a></td>
+</tr>
+<tr>
+<td>Apache License 2.0 の特許許諾（Grant of Patent License）</td>
+<td><a href="https://www.apache.org/licenses/LICENSE-2.0">https://www.apache.org/licenses/LICENSE-2.0</a></td>
+</tr>
+<tr>
+<td>オープンソースの定義（自由な再配布・ソースコード・派生物）</td>
+<td><a href="https://opensource.org/osd">https://opensource.org/osd</a></td>
+</tr>
+<tr>
+<td>SQLite はパブリックドメイン</td>
+<td><a href="https://www.sqlite.org/copyright.html">https://www.sqlite.org/copyright.html</a></td>
+</tr>
+<tr>
+<td>MariaDB（と MySQL）は GPL の話題を FAQ で扱う</td>
+<td><a href="https://mariadb.com/docs/general-resources/community/community/faq/licensing-questions/licensing-faq">https://mariadb.com/docs/general-resources/community/community/faq/licensing-questions/licensing-faq</a></td>
+</tr>
+<tr>
+<td>実機の出力（<code>version()</code>・<code>pg_am</code>・<code>pg_language</code>・<code>pg_available_extensions</code>・<code>xmin</code>/<code>ctid</code>）</td>
+<td>PostgreSQL 19.0（Debian 19.0-2.pgdg13+1。公式 Docker イメージ docker.io/library/postgres、イメージ ID d4bc84774cae、digest sha256:3fb624f672a1cb628d0bdc0f533cffad31345421eedf16ab1f85ed1ea0d07d2e）で実行。旧版との比較は 14.25（<code>postgres:14</code>）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-rdb.html">リレーショナルデータベースとSQLの一般知識（関係モデル・DBMSの役割・DDL/DML/DCL・正規化）</a> →</div></div>
+</div></body></html>

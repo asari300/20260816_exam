@@ -1,0 +1,1049 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>クラスタの作成と標準付属ツール（initdb・PGDATA・テンプレート・pg_ctl・psql・createdb ほか） | OSS-DB Exam Silver</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ クラスタの作成と標準付属ツール（initdb・PGDATA・テンプレート・pg_ctl・psql・createdb ほか）</nav>
+<h1>クラスタの作成と標準付属ツール（initdb・PGDATA・テンプレート・pg_ctl・psql・createdb ほか）</h1>
+<p>試験範囲 <strong>S2.1「インストール方法」</strong>（重要度 2＝4%）と <strong>S2.2「標準付属ツールの使い方」</strong>（重要度 5＝10%）をあわせた章で、全体の <strong>14%</strong>。公式の FAQ によれば、Silver で問われるのは «コマンドの機能・使い方・オプション» であり、<strong>コマンドの出力から何が読み取れるか</strong>は Gold の範囲。コマンドは Linux 前提の表記（<code>$</code> プロンプトなど）で、OS 固有の動作は出ない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験範囲の用語・項目</th>
+<th>この章の節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>initdb コマンドの使い方</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>データベースクラスタの概念と構造・PGDATA</td>
+<td>1</td>
+</tr>
+<tr>
+<td>template0・template1（テンプレートデータベース）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>pg_ctl</td>
+<td>5</td>
+</tr>
+<tr>
+<td>createuser・dropuser・createdb・dropdb</td>
+<td>6</td>
+</tr>
+<tr>
+<td>psql・メタコマンド</td>
+<td>7</td>
+</tr>
+<tr>
+<td>pg_config・pg_controldata・pg_isready・pg_resetwal</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<p>動作確認は PostgreSQL 19.0（公式 Docker イメージ・Debian）で行った。<strong>この環境の都合で結果が実際の既定値と違うところ</strong>（<code>listen_addresses</code>、既定のロケール）には注記した。</p>
+<hr />
+<h2>1. データベースクラスタとデータディレクトリ</h2>
+<ul>
+<li><strong>データベースクラスタ</strong>：<strong>1つのサーバープロセス（postmaster）が管理するデータベースの集まり</strong>。ファイルシステム上では<strong>1つのディレクトリ</strong>（データディレクトリ、環境変数名から <strong>PGDATA</strong> と呼ぶ）にすべてが入る。«クラスタ» は «サーバーを何台も束ねた構成» ではない。</li>
+<li>初期化直後のクラスタには <strong><code>postgres</code>・<code>template0</code>・<code>template1</code></strong> の3つのデータベースがある。</li>
+<li>データディレクトリの場所に既定は無い（<code>/var/lib/postgresql/…</code>・<code>/var/lib/pgsql/…</code>・<code>/usr/local/pgsql/data</code> などが慣例）。パッケージ版は、そのパッケージが決めた場所と初期化用スクリプトを使う。</li>
+</ul>
+<h3>PGDATA の中身（19.0 で実際に見たもの）</h3>
+<pre><code>$ ls /tmp/pgdemo
+base  global  pg_commit_ts  pg_dynshmem  pg_hba.conf  pg_hosts.conf  pg_ident.conf  pg_logical
+pg_multixact  pg_notify  pg_replslot  pg_serial  pg_snapshots  pg_stat  pg_stat_tmp  pg_subtrans
+pg_tblspc  pg_twophase  PG_VERSION  pg_wal  pg_xact  postgresql.auto.conf  postgresql.conf
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名前</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PG_VERSION</code></td>
+<td>メジャーバージョン番号だけが入ったテキスト（<code>19</code>）。<strong>データディレクトリの形式の版</strong></td>
+</tr>
+<tr>
+<td><code>base/</code></td>
+<td><strong>各データベースの実体</strong>。下に <strong>データベースの OID</strong> の名前のディレクトリ（<code>1</code>＝template1、<code>4</code>＝template0、<code>5</code>＝postgres）が並び、その中にテーブルなどのファイルがある</td>
+</tr>
+<tr>
+<td><code>global/</code></td>
+<td><strong>クラスタ全体で共有</strong>するカタログ（ロール・<code>pg_database</code>・表領域の定義など）と <code>pg_control</code></td>
+</tr>
+<tr>
+<td><code>pg_wal/</code></td>
+<td>**WAL（先行書き込みログ）**のセグメント（既定 16 MB）。<strong>手で消してはいけない</strong></td>
+</tr>
+<tr>
+<td><code>pg_xact/</code></td>
+<td>トランザクションの確定／中止の状態（commit log）</td>
+</tr>
+<tr>
+<td><code>pg_tblspc/</code></td>
+<td><strong>表領域</strong>へのシンボリックリンク</td>
+</tr>
+<tr>
+<td><code>pg_commit_ts</code> <code>pg_multixact</code> <code>pg_subtrans</code> <code>pg_twophase</code> <code>pg_serial</code> <code>pg_snapshots</code> <code>pg_notify</code> <code>pg_replslot</code> <code>pg_logical</code> <code>pg_stat</code> <code>pg_dynshmem</code></td>
+<td>内部状態のためのディレクトリ（<strong>一つずつ覚える必要は無い</strong>）</td>
+</tr>
+<tr>
+<td><code>postgresql.conf</code></td>
+<td><strong>メインの設定ファイル</strong>（04 章）</td>
+</tr>
+<tr>
+<td><code>postgresql.auto.conf</code></td>
+<td><strong><code>ALTER SYSTEM</code> が書く</strong>設定ファイル。<code>postgresql.conf</code> の<strong>後で</strong>読まれ、優先される</td>
+</tr>
+<tr>
+<td><code>pg_hba.conf</code></td>
+<td><strong>クライアント認証</strong>の設定（04 章）</td>
+</tr>
+<tr>
+<td><code>pg_ident.conf</code></td>
+<td>OS ユーザーとデータベースロールの対応表（ident・peer 認証のマップ）</td>
+</tr>
+<tr>
+<td><code>postmaster.pid</code></td>
+<td><strong>起動中だけ存在</strong>するロックファイル。1行目がプロセス ID、続いてデータディレクトリ・起動時刻・ポート番号</td>
+</tr>
+<tr>
+<td><code>pg_hosts.conf</code></td>
+<td>〔版〕 <strong>19 で追加</strong>。SNI のホスト名と鍵の対応を書く設定ファイル（Silver の範囲外）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ head -1 /tmp/pgdemo/postmaster.pid; sed -n 2,4p /tmp/pgdemo/postmaster.pid
+125
+/tmp/pgdemo
+1796910656
+5433
+</code></pre>
+<ul>
+<li>〔版〕 <strong>PostgreSQL 10 で <code>pg_xlog</code> が <code>pg_wal</code> に、<code>pg_clog</code> が <code>pg_xact</code> に改名された</strong>（«log» と付くので不要なログと誤解して消し、データを失う事故が相次いだため）。コマンドも <code>pg_resetxlog</code> → <code>pg_resetwal</code>、<code>pg_receivexlog</code> → <code>pg_receivewal</code> に改名された。試験範囲の用語は新しい名前（<code>pg_resetwal</code>）。</li>
+<li><strong>ロール（ユーザー）はクラスタ全体で共有</strong>され、データベースごとには持たない（<code>global/</code> にある）。</li>
+<li><code>base/</code> の下の数字は OID。名前との対応は <code>SELECT oid, datname FROM pg_database</code> で分かる（4 節）。</li>
+</ul>
+<hr />
+<h2>2. インストール方法</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パッケージ</strong>（OS の標準または PGDG の公式リポジトリ）</td>
+<td><code>apt</code> や <code>dnf</code> で入れる。<strong>初期化用のスクリプトや systemd のサービスが付く</strong>。データディレクトリ・実行ファイルの場所は配布元の慣例（例：この Debian ベースのイメージでは <code>pg_config --bindir</code> が <code>/usr/lib/postgresql/19/bin</code>）</td>
+</tr>
+<tr>
+<td><strong>ソースからビルド</strong></td>
+<td><code>./configure</code> → <code>make</code> → <code>make install</code>（root）。その後で <strong><code>postgres</code> ユーザーを作り、<code>initdb</code> でクラスタを初期化</strong>する</td>
+</tr>
+<tr>
+<td><strong>コンテナ</strong>（公式 Docker イメージ）</td>
+<td>起動時にクラスタが無ければ <code>initdb</code> を実行する。この教材の確認はこの方法</td>
+</tr>
+<tr>
+<td>インストーラ（Windows など）</td>
+<td>〔補足：Windows 版は今回確認していない〕</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>サーバープロセスは root では動かせない</strong>。専用の <strong>OS ユーザー（慣例で <code>postgres</code>）</strong> を作り、そのユーザーで <code>initdb</code> とサーバー起動を行う。root で実行すると拒否される：</li>
+</ul>
+<pre><code>$ initdb -D /tmp/pgroot          （root で実行）
+initdb: error: cannot be run as root
+initdb: hint: Please log in (using, e.g., &quot;su&quot;) as the (unprivileged) user that will own the server process.
+</code></pre>
+<ul>
+<li>パッケージ版では «パッケージの初期化手順を使うのが基本» で、<code>initdb</code> を直接実行しないこともある（Debian 系は <code>pg_createcluster</code>、RHEL 系は <code>postgresql-setup --initdb</code> など）〔補足：配布元ごとの手順は今回確認していない。公式ドキュメントも «パッケージの流儀を優先せよ» と述べる〕。</li>
+<li>データディレクトリの置き場所は、<strong>専用のファイルシステムを用意し、その直下ではなくサブディレクトリにする</strong>ことが勧められる（マウントポイント直下の <code>lost+found</code> が邪魔になるため）〔補足：公式ドキュメントの «Use of Secondary File Systems»〕。</li>
+</ul>
+<hr />
+<h2>3. initdb</h2>
+<p><code>initdb</code> は <strong>データベースクラスタを初期化する</strong>。PostgreSQL のユーザー（OS）で実行する。<strong>ディレクトリが空でなければ拒否する</strong>（上書き事故の防止）。</p>
+<pre><code>$ initdb -D /tmp/pgdemo -U postgres --auth-local=trust --auth-host=scram-sha-256 --encoding=UTF8 --locale=C.UTF-8 -k
+The files belonging to this database system will be owned by user &quot;postgres&quot;.
+This user must also own the server process.
+
+The database cluster will be initialized with locale &quot;C.UTF-8&quot;.
+The default text search configuration will be set to &quot;english&quot;.
+
+Data page checksums are enabled.
+
+creating directory /tmp/pgdemo ... ok
+creating subdirectories ... ok
+selecting dynamic shared memory implementation ... posix
+selecting default &quot;max_connections&quot; ... 100
+selecting default &quot;shared_buffers&quot; ... 128MB
+selecting default time zone ... Etc/UTC
+creating configuration files ... ok
+running bootstrap script ... ok
+performing post-bootstrap initialization ... ok
+syncing data to disk ... ok
+
+Success. You can now start the database server using:
+
+    pg_ctl -D /tmp/pgdemo -l logfile start
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-D DIR</code>（<code>--pgdata</code>）</td>
+<td><strong>データディレクトリ</strong>。省略すると環境変数 <strong><code>PGDATA</code></strong> を使う（両方無いとエラー）</td>
+</tr>
+<tr>
+<td><code>-U NAME</code>（<code>--username</code>）</td>
+<td>データベースの<strong>スーパーユーザー名</strong>（既定は <strong>OS の実行ユーザー名</strong>。<code>postgres</code> とは限らない）</td>
+</tr>
+<tr>
+<td><code>-E NAME</code>（<code>--encoding</code>）</td>
+<td>新しい DB の<strong>既定の文字コード</strong>（<code>template1</code> の文字コード）。<code>UTF8</code> など</td>
+</tr>
+<tr>
+<td><code>--locale=LOCALE</code></td>
+<td>既定のロケール（<code>--lc-collate</code>・<code>--lc-ctype</code> などで個別にも指定可）。<code>--no-locale</code> は <code>C</code> と同じ</td>
+</tr>
+<tr>
+<td><code>-A METHOD</code>（<code>--auth</code>）、<code>--auth-local</code>、<code>--auth-host</code></td>
+<td><strong><code>pg_hba.conf</code> に書く既定の認証方式</strong>（ローカルソケット用と TCP/IP 用を分けられる）</td>
+</tr>
+<tr>
+<td><code>-W</code>（<code>--pwprompt</code>）、<code>--pwfile=FILE</code></td>
+<td><strong>スーパーユーザーにパスワードを付ける</strong>（プロンプトで入力／ファイルから読む）</td>
+</tr>
+<tr>
+<td><code>-k</code>（<code>--data-checksums</code>）、<code>--no-data-checksums</code></td>
+<td><strong>データページのチェックサム</strong>を有効／無効にする</td>
+</tr>
+<tr>
+<td><code>-X DIR</code>（<code>--waldir</code>）</td>
+<td><strong>WAL を別のディレクトリ</strong>に置く（<code>pg_wal</code> はそこへのシンボリックリンクになる）</td>
+</tr>
+<tr>
+<td><code>--wal-segsize=SIZE</code></td>
+<td>WAL セグメントの大きさ（MB、1〜1024 の2のべき乗）</td>
+</tr>
+<tr>
+<td><code>-g</code>（<code>--allow-group-access</code>）</td>
+<td>データディレクトリを<strong>グループが読める</strong>権限（0750／0640）で作る</td>
+</tr>
+<tr>
+<td><code>-c NAME=VALUE</code>（<code>--set</code>）</td>
+<td><code>postgresql.conf</code> に入れる設定値を指定</td>
+</tr>
+<tr>
+<td><code>-n</code>・<code>-N</code>・<code>-s</code>・<code>-S</code></td>
+<td><code>-n</code> 失敗時に片付けない／<code>-N</code> ディスクへの同期を待たない／<code>-s</code> 内部設定を表示／<code>-S</code> 同期だけ行う</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ロケールと文字コードは、<code>initdb</code> 時に決めると後から変えられない</strong>（<code>template1</code> と <code>template0</code> のもの）。ただし新しい DB は別の文字コードで作れる（4 節）。</li>
+<li><strong><code>pg_ctl initdb</code></strong> でも初期化でき、<code>-o</code> で <code>initdb</code> のオプションを渡せる：<code>pg_ctl -D /tmp/pgx initdb -o &quot;--no-instructions -A trust&quot;</code>。〔版〕 試験範囲の旧版（Ver.2.0）には <code>pg_ctl initdb</code> が載っていたが、Ver.3.0 では削除されている。コマンド自体は 19 にもある。</li>
+<li>パスワードを付けず、<code>-A</code> も指定しないと、**ローカル接続が <code>trust</code>（パスワード不要）**になり、次の警告が出る。公式ドキュメントも «信頼できないローカルユーザーがいるなら <code>-W</code> と <code>-A scram-sha-256</code> を使え» と勧める：</li>
+</ul>
+<pre><code>initdb: warning: enabling &quot;trust&quot; authentication for local connections
+initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.
+</code></pre>
+<ul>
+<li><strong>データディレクトリの権限は 0700（グループ読み取りを許すなら 0750）でなければ、サーバーが起動しない</strong>：</li>
+</ul>
+<pre><code>$ chmod 755 /tmp/pgx
+$ postgres -D /tmp/pgx -p 5444
+FATAL:  data directory &quot;/tmp/pgx&quot; has invalid permissions
+DETAIL:  Permissions should be u=rwx (0700) or u=rwx,g=rx (0750).
+</code></pre>
+<ul>
+<li>〔版〕 <strong>データページのチェックサムは、PostgreSQL 17 までは既定で無効（<code>-k</code> で有効化）、18 以降は既定で有効（<code>--no-data-checksums</code> で無効化）</strong>。実機（19.0）でオプション無しの <code>initdb</code> は «Data page checksums are enabled.» と表示する。チェックサムはディスク上のデータ破損の検出に使う。</li>
+<li>〔実機の注意〕 公式 Docker イメージは <code>postgresql.conf</code> の雛形を書き換えて <code>listen_addresses = '*'</code> にしてあるため、<code>initdb</code> した直後の設定が本来の既定（<code>localhost</code>）と違う。<code>pg_settings</code> の <code>boot_val</code> 列が本来の既定値で、実機では <code>listen_addresses</code> の <code>boot_val</code> は <code>localhost</code>、<code>setting</code> は <code>*</code> だった。</li>
+</ul>
+<hr />
+<h2>4. テンプレートデータベース</h2>
+<p><code>CREATE DATABASE</code> は <strong>既存のデータベースをコピーして</strong>新しい DB を作る。<strong>既定のコピー元が <code>template1</code></strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>DB</th>
+<th>役割</th>
+<th>接続</th>
+<th>変更してよいか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>template1</code></strong></td>
+<td><strong>新しい DB の既定の雛形</strong>。ここに作ったオブジェクト（拡張・表・関数）は、以後作る DB にコピーされる</td>
+<td>できる</td>
+<td>自分のサイトの共通設定を入れる用途で変えてよい</td>
+</tr>
+<tr>
+<td><strong><code>template0</code></strong></td>
+<td><strong>初期状態のまま変えない予備の雛形</strong>。接続不可（<code>datallowconn = false</code>）</td>
+<td><strong>できない</strong></td>
+<td><strong>変えてはならない</strong></td>
+</tr>
+<tr>
+<td><strong><code>postgres</code></strong></td>
+<td>管理ツールやユーザーが最初に接続する既定の DB。<code>template1</code> のコピー</td>
+<td>できる</td>
+<td>削除・再作成してもよい（ただし多くのツールが存在を前提にする）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ psql -Xc &quot;select oid, datname, datistemplate, datallowconn from pg_database order by oid&quot;
+ oid |  datname  | datistemplate | datallowconn
+-----+-----------+---------------+--------------
+   1 | template1 | t             | t
+   4 | template0 | t             | f
+   5 | postgres  | f             | t
+(3 rows)
+
+$ psql -d template0 -c 'select 1'
+psql: error: connection to server on socket &quot;/var/run/postgresql/.s.PGSQL.5433&quot; failed: FATAL:  database &quot;template0&quot; is not currently accepting connections
+</code></pre>
+<p><strong>template1 に作ったものは新しい DB に入る</strong>：</p>
+<pre><code>$ psql -Xc &quot;CREATE TABLE common_tbl(id int)&quot; -d template1
+CREATE TABLE
+$ createdb -e fromt1
+CREATE DATABASE fromt1;
+$ psql -X -d fromt1 -c '\dt'
+             List of tables
+ Schema |    Name    | Type  |  Owner
+--------+------------+-------+----------
+ public | common_tbl | table | postgres
+(1 row)
+</code></pre>
+<p><strong><code>template0</code> を使う場面</strong>（<code>template1</code> のコピーは <code>template1</code> と同じ文字コード・ロケールでなければならないため）：</p>
+<ol>
+<li><strong>文字コードやロケールが違う DB を作る</strong></li>
+<li><strong><code>pg_dump</code> のダンプを復元するための、まっさらな DB を作る</strong>（<code>template1</code> に入れた独自のオブジェクトとダンプが衝突しないように）</li>
+</ol>
+<pre><code>$ createdb -e -E EUC_JP euc
+CREATE DATABASE euc ENCODING 'EUC_JP';
+createdb: error: database creation failed: ERROR:  encoding &quot;EUC_JP&quot; does not match locale &quot;C.UTF-8&quot;
+DETAIL:  The chosen LC_CTYPE setting requires encoding &quot;UTF8&quot;.
+
+$ createdb -e -E EUC_JP -T template0 --locale=C euc
+CREATE DATABASE euc ENCODING 'EUC_JP' TEMPLATE template0 LOCALE 'C';
+</code></pre>
+<pre><code>$ psql -Xl | grep -E &quot;euc|Name&quot;
+   Name    |  Owner   | Encoding | Locale Provider | Collate |  Ctype  | Locale | ICU Rules |   Access privileges
+ euc       | postgres | EUC_JP   | libc            | C       | C       |        |           |
+</code></pre>
+<p><strong>コピー元に他の接続があると失敗する</strong>（<code>template1</code> を誰かが使っている間は作れない）：</p>
+<pre><code>$ createdb -T template1 busy4
+createdb: error: database creation failed: ERROR:  source database &quot;template1&quot; is being accessed by other users
+DETAIL:  There is 1 other session using the database.
+</code></pre>
+<p>〔実機の観察〕 19.0 では、他の接続が数秒で切れる場合、<code>CREATE DATABASE</code> はすぐ失敗せず<strong>しばらく待ってから</strong>成功した（切れなければ上のエラー）。待つ時間の厳密な長さは確認していない。</p>
+<ul>
+<li><code>-T</code>（<code>--template</code>）は <code>CREATE DATABASE ... TEMPLATE ...</code> に対応。<strong>存在しないテンプレートを指定すると <code>template database &quot;nosuch&quot; does not exist</code></strong>。</li>
+<li><strong><code>datistemplate = true</code></strong> のDBは、CREATEDB 権限を持つ<strong>誰でも</strong>コピー元にできる。false なら<strong>スーパーユーザーか所有者だけ</strong>。</li>
+<li><strong><code>CREATE DATABASE</code> は、コピー元のデータベースレベルの <code>GRANT</code> 権限をコピーしない</strong>（新しい DB は既定の権限になる）。</li>
+<li><code>template1</code> を壊したら、<code>template0</code> から作り直せる（<code>datistemplate</code> を一度 false にして DROP する）。</li>
+<li>〔版〕 PostgreSQL 15 以降の <code>CREATE DATABASE</code> は、既定で <strong><code>STRATEGY = WAL_LOG</code></strong>（ブロックごとに WAL に書いてコピー。小さいテンプレートに有利。コピーのためのチェックポイントが要らない）。以前の方式は <code>FILE_COPY</code> として選べる。Silver の範囲外。</li>
+</ul>
+<hr />
+<h2>5. pg_ctl</h2>
+<p><code>pg_ctl</code> は <strong>サーバーの起動・停止・再起動・設定の再読み込み・状態確認・昇格</strong>を行う付属ツール。データディレクトリは <strong><code>-D</code></strong>（または環境変数 <code>PGDATA</code>）で指す。<strong>PostgreSQL のユーザーで実行</strong>する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>副コマンド</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>init</code>（<code>initdb</code>）</td>
+<td>クラスタの初期化（<code>initdb</code> のラッパー。オプションは <code>-o</code>）</td>
+</tr>
+<tr>
+<td><code>start</code></td>
+<td><strong>起動</strong>。<code>-l FILE</code> でサーバーログの出力先、<code>-o &quot;OPTIONS&quot;</code> で <code>postgres</code> に渡すオプション（例：ポート <code>-p 5433</code>）</td>
+</tr>
+<tr>
+<td><code>stop</code></td>
+<td><strong>停止</strong>。<code>-m smart</code>・<code>fast</code>・<code>immediate</code>（06 章で詳しく）</td>
+</tr>
+<tr>
+<td><code>restart</code></td>
+<td>停止→起動。<code>-m</code> で停止の方式を指定</td>
+</tr>
+<tr>
+<td><code>reload</code></td>
+<td><strong>設定ファイルを再読み込み</strong>（<code>SIGHUP</code>）。プロセスは止めない（04 章）</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>起動中か（起動中なら PID とコマンドラインを表示）</td>
+</tr>
+<tr>
+<td><code>promote</code></td>
+<td><strong>スタンバイをプライマリへ昇格</strong>（10 章）</td>
+</tr>
+<tr>
+<td><code>logrotate</code></td>
+<td>ログファイルをローテーション</td>
+</tr>
+<tr>
+<td><code>kill SIGNAME PID</code></td>
+<td>プロセスにシグナルを送る</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ pg_ctl -D /tmp/pgdemo -o &quot;-p 5433&quot; -l /tmp/pgdemo/log.txt start
+waiting for server to start.... done
+server started
+$ pg_ctl -D /tmp/pgdemo status
+pg_ctl: server is running (PID: 416)
+/usr/lib/postgresql/19/bin/postgres &quot;-p&quot; &quot;5433&quot;
+$ pg_ctl -D /tmp/pgdemo reload
+server signaled
+$ pg_ctl -D /tmp/pgdemo stop
+waiting for server to shut down.... done
+server stopped
+$ pg_ctl -D /tmp/pgdemo status; echo &quot;exit=$?&quot;
+pg_ctl: no server running
+exit=3
+</code></pre>
+<ul>
+<li><strong>停止状態の <code>status</code> は終了コード 3</strong>。</li>
+<li>〔版〕 <strong>PostgreSQL 10 から、すべての <code>pg_ctl</code> 操作が既定で完了まで待つ</strong>（以前は <code>start</code> 以外は <code>-w</code> が必要だった）。待たせないときは <code>-W</code>。</li>
+<li><code>pg_ctl</code> を使わず、<code>postgres -D DIR</code> を直接実行しても起動できる（フォアグラウンド）。OS のサービス（systemd など）で起動する構成も多い。</li>
+</ul>
+<hr />
+<h2>6. createuser・dropuser・createdb・dropdb</h2>
+<p>OS のコマンドラインから、<strong>SQL を使わずに</strong>ロールや DB を作る・消すラッパー。内部で対応する SQL を実行する。<strong><code>-e</code>（<code>--echo</code>）を付けると送った SQL が見える</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>実行される SQL</th>
+<th>主なオプション</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>createuser</code></strong></td>
+<td><code>CREATE ROLE ... LOGIN</code>（ロールを作る）</td>
+<td><code>-s</code> スーパーユーザー・<code>-d</code> DB 作成可・<code>-r</code> ロール作成可・<code>-P</code>（<code>--pwprompt</code>）パスワードを聞く・<code>-g</code>（<code>--member-of</code>）所属させるロール・<code>--no-login</code>・<code>-e</code>・<code>--interactive</code></td>
+</tr>
+<tr>
+<td><strong><code>dropuser</code></strong></td>
+<td><code>DROP ROLE</code></td>
+<td><code>-i</code>（<code>--interactive</code>）確認する・<code>--if-exists</code>・<code>-e</code></td>
+</tr>
+<tr>
+<td><strong><code>createdb</code></strong></td>
+<td><code>CREATE DATABASE</code></td>
+<td><code>-O</code> 所有者・<code>-T</code> テンプレート・<code>-E</code> 文字コード・<code>--locale</code>・<code>-e</code></td>
+</tr>
+<tr>
+<td><strong><code>dropdb</code></strong></td>
+<td><code>DROP DATABASE</code></td>
+<td><code>--if-exists</code>・<code>-f</code>（<code>--force</code>）接続を切って削除・<code>-i</code>・<code>-e</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>共通の接続オプションは <strong><code>-h</code>（ホスト）・<code>-p</code>（ポート）・<code>-U</code>（ユーザー）・<code>-w</code>（パスワードを聞かない）・<code>-W</code>（パスワードを聞く）</strong>。</p>
+<pre><code>$ createuser -e alice
+CREATE ROLE alice NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT LOGIN NOREPLICATION NOBYPASSRLS;
+$ createuser -e --createdb --login bob
+CREATE ROLE bob NOSUPERUSER CREATEDB NOCREATEROLE INHERIT LOGIN NOREPLICATION NOBYPASSRLS;
+$ createuser -e --no-login --role=alice carol
+CREATE ROLE carol NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOLOGIN NOREPLICATION NOBYPASSRLS IN ROLE alice;
+（`--role` は 16 で非推奨。今は `-g` / `--member-of`）
+$ createuser -e -s boss
+CREATE ROLE boss SUPERUSER CREATEDB CREATEROLE INHERIT LOGIN NOREPLICATION NOBYPASSRLS;
+$ dropuser -e bob
+DROP ROLE bob;
+$ createdb -e -O alice -T template1 -E UTF8 sales
+CREATE DATABASE sales OWNER alice ENCODING 'UTF8' TEMPLATE template1;
+$ dropdb -e --if-exists nosuchdb
+NOTICE:  database &quot;nosuchdb&quot; does not exist, skipping
+DROP DATABASE IF EXISTS nosuchdb;
+$ dropdb nosuchdb
+dropdb: error: database removal failed: ERROR:  database &quot;nosuchdb&quot; does not exist
+</code></pre>
+<ul>
+<li><strong><code>createuser</code> が作るロールは、SQL の <code>CREATE ROLE</code> と違って最初から <code>LOGIN</code> が付く</strong>（<code>CREATE ROLE</code> 単独はログイン不可。<code>CREATE USER</code> は <code>LOGIN</code> 付き）。06 章で比べる。</li>
+<li><strong><code>createuser -s</code> は <code>SUPERUSER CREATEDB CREATEROLE</code> をまとめて付ける</strong>。</li>
+<li><code>createuser</code> は既定でパスワードを設定しない。<strong><code>-P</code></strong> で対話的に入力させる。</li>
+<li><strong><code>dropdb</code> は他の接続があると失敗する</strong>。<code>-f</code>（<code>--force</code>、PostgreSQL 13 以降の <code>DROP DATABASE ... WITH (FORCE)</code>）は接続を強制終了してから削除する〔版〕。</li>
+<li>接続先・ユーザーを省略すると、**環境変数（<code>PGHOST</code> <code>PGPORT</code> <code>PGUSER</code>）→ 既定（Unix ソケット・5432・OS のユーザー名）**の順で決まる。</li>
+</ul>
+<hr />
+<h2>7. psql</h2>
+<p><code>psql</code> は <strong>対話型のターミナル</strong>で、SQL とメタコマンドを使う。</p>
+<h3>接続</h3>
+<pre><code>psql [オプション] [DB名 [ユーザー名]]
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-h HOST</code> / <code>-p PORT</code> / <code>-U USER</code> / <code>-d DBNAME</code></td>
+<td>接続先（既定はソケット・5432・OS のユーザー名・ユーザー名と同名の DB）</td>
+</tr>
+<tr>
+<td><code>-W</code> / <code>-w</code></td>
+<td>パスワードを必ず聞く／決して聞かない</td>
+</tr>
+<tr>
+<td><code>-c &quot;SQL&quot;</code></td>
+<td><strong>1つのコマンドを実行して終了</strong>（複数回指定できる）</td>
+</tr>
+<tr>
+<td><code>-f FILE</code></td>
+<td><strong>ファイルの SQL を実行</strong>して終了</td>
+</tr>
+<tr>
+<td><code>-l</code></td>
+<td>データベース一覧を表示して終了（<code>\l</code> と同じ）</td>
+</tr>
+<tr>
+<td><code>-X</code></td>
+<td><strong><code>~/.psqlrc</code> を読まない</strong></td>
+</tr>
+<tr>
+<td><code>-A</code>・<code>-t</code>・<code>-F SEP</code>・<code>--csv</code></td>
+<td>整列しない／見出しと行数を出さない／区切り文字／CSV 出力</td>
+</tr>
+<tr>
+<td><code>-v NAME=VALUE</code></td>
+<td><strong>変数</strong>を設定（<code>:name</code> で参照）</td>
+</tr>
+<tr>
+<td><code>-a</code>・<code>-e</code>・<code>-E</code></td>
+<td>入力を表示／送った SQL を表示／メタコマンドが内部で送る SQL を表示</td>
+</tr>
+<tr>
+<td><code>-1</code>（<code>--single-transaction</code>）</td>
+<td><code>-f</code> の全体を<strong>1つのトランザクション</strong>で実行</td>
+</tr>
+<tr>
+<td><code>--version</code></td>
+<td>バージョン</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ psql -X &quot;postgresql://boss@localhost:5433/sales?connect_timeout=3&quot; -c 'select 1 as ok'      （接続文字列の形式）
+$ psql -X &quot;host=localhost port=5433 dbname=sales user=boss&quot; -tAc 'select 2'                    （key=value の形式）
+</code></pre>
+<p>（これらは TCP 接続でパスワード認証を要求したため、実行すると <code>Password for user boss:</code> を聞かれる。環境変数 <strong><code>PGPASSWORD</code></strong>、パスワードファイル <strong><code>~/.pgpass</code></strong>、サービスファイルでも渡せる。）</p>
+<pre><code>$ psql -X -d sales -tA -F ',' -c &quot;select 1 as a, 'x' as b&quot;
+1,x
+$ psql -X -d sales --csv -c &quot;select 1 as a, 'x,y' as b&quot;
+a,b
+1,&quot;x,y&quot;
+$ psql -X -d sales -f /tmp/q.sql
+ src
+-----
+   1
+(1 row)
+$ psql -XAtl | head -3
+demo|postgres|UTF8|libc|C.UTF-8|C.UTF-8|||
+postgres|postgres|UTF8|libc|C.UTF-8|C.UTF-8|||
+sales|alice|UTF8|libc|C.UTF-8|C.UTF-8|||
+</code></pre>
+<ul>
+<li><strong>終了コード</strong>（実機）：SQL エラー（存在しない表）で <strong>1</strong>、存在しない DB に接続できなかったときは <strong>2</strong>。公式の説明は «0＝正常終了、1＝psql 自身の致命的エラー、2＝接続が切れて非対話、3＝スクリプトでエラーが起き <code>ON_ERROR_STOP</code> が設定されていた»。</li>
+<li><strong><code>-c</code> ではメタコマンドと SQL を混ぜられない</strong>（SQL 文字列は1つの文として送られる）。変数の置換（<code>:name</code>）も <strong><code>-c</code> の中では効かない</strong>（標準入力か <code>-f</code> を使う）：</li>
+</ul>
+<pre><code>$ psql -X -d sales -v name=alice -tAc &quot;select :'name'&quot;
+ERROR:  syntax error at or near &quot;:&quot;
+LINE 1: select :'name'
+               ^
+</code></pre>
+<h3>メタコマンド（バックスラッシュコマンド）</h3>
+<p><strong><code>\</code> で始まるコマンドは SQL ではなく psql が解釈する</strong>。サーバーには送られない（<code>\d</code> 系は内部でカタログを問い合わせる）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>メタコマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>\?</code> / <code>\h [コマンド]</code></td>
+<td>メタコマンドの一覧／<strong>SQL コマンドの構文ヘルプ</strong></td>
+</tr>
+<tr>
+<td><code>\q</code></td>
+<td>psql を終了</td>
+</tr>
+<tr>
+<td><code>\l</code>（<code>\l+</code>）</td>
+<td>データベース一覧</td>
+</tr>
+<tr>
+<td><code>\c DB [USER]</code></td>
+<td><strong>別の DB／ユーザーに接続し直す</strong></td>
+</tr>
+<tr>
+<td><code>\conninfo</code></td>
+<td>現在の接続情報</td>
+</tr>
+<tr>
+<td><code>\d [名前]</code> / <code>\d+ 名前</code></td>
+<td><strong>表・ビュー・シーケンス・インデックスなどの構造</strong>（<code>+</code> で詳細）</td>
+</tr>
+<tr>
+<td><code>\dt</code> <code>\di</code> <code>\dv</code> <code>\ds</code> <code>\dm</code></td>
+<td><strong>表／インデックス／ビュー／シーケンス／マテリアライズドビュー</strong>の一覧</td>
+</tr>
+<tr>
+<td><code>\dn</code> <code>\df</code> <code>\dx</code> <code>\dT</code> <code>\dD</code></td>
+<td><strong>スキーマ／関数／拡張／データ型／ドメイン</strong>の一覧</td>
+</tr>
+<tr>
+<td><code>\du</code> <code>\dg</code></td>
+<td><strong>ロール</strong>の一覧（同じもの）</td>
+</tr>
+<tr>
+<td><code>\dp</code> <code>\z</code></td>
+<td><strong>アクセス権限</strong>の一覧（同じもの）</td>
+</tr>
+<tr>
+<td><code>\x</code></td>
+<td><strong>拡張表示</strong>（1列1行）の切り替え</td>
+</tr>
+<tr>
+<td><code>\timing</code></td>
+<td>実行時間の表示の切り替え</td>
+</tr>
+<tr>
+<td><code>\a</code> <code>\t</code> <code>\H</code> <code>\pset</code></td>
+<td>整列なし／見出しなし／HTML／表示オプション</td>
+</tr>
+<tr>
+<td><code>\set NAME VALUE</code></td>
+<td><strong>psql の変数</strong>を設定。<code>:NAME</code> で参照</td>
+</tr>
+<tr>
+<td><code>\echo</code> / <code>\! コマンド</code></td>
+<td>メッセージを表示／<strong>シェルコマンド</strong>を実行</td>
+</tr>
+<tr>
+<td><code>\i FILE</code></td>
+<td><strong>ファイルの SQL を実行</strong></td>
+</tr>
+<tr>
+<td><code>\o FILE</code></td>
+<td><strong>出力をファイルへ</strong>（もう一度 <code>\o</code> だけで戻す）</td>
+</tr>
+<tr>
+<td><code>\g</code>・<code>\gset</code>・<code>\gexec</code></td>
+<td><strong>直前のクエリを実行</strong>／結果を変数へ／<strong>結果の各行を SQL として実行</strong></td>
+</tr>
+<tr>
+<td><code>\watch</code></td>
+<td>クエリを一定間隔で繰り返す</td>
+</tr>
+<tr>
+<td><code>\sf 関数</code> / <code>\sv ビュー</code></td>
+<td><strong>関数／ビューの定義を表示</strong></td>
+</tr>
+<tr>
+<td><code>\copy</code></td>
+<td><strong>クライアント側のファイルへ</strong>入出力（05 章）</td>
+</tr>
+<tr>
+<td><code>\encoding</code></td>
+<td>クライアントの文字コード</td>
+</tr>
+<tr>
+<td><code>\password [ロール]</code></td>
+<td><strong>ロールのパスワードを変更</strong>（入力を表示せず、ハッシュ化して送る）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>\c sales
+You are now connected to database &quot;sales&quot; as user &quot;postgres&quot;.
+</code></pre>
+<pre><code>\d hr.emp
+                  Table &quot;hr.emp&quot;
+ Column |  Type   | Collation | Nullable | Default
+--------+---------+-----------+----------+---------
+ id     | integer |           | not null |
+ name   | text    |           |          |
+ dept   | text    |           |          |
+Indexes:
+    &quot;emp_pkey&quot; PRIMARY KEY, btree (id)
+    &quot;emp_dept_idx&quot; btree (dept)
+</code></pre>
+<pre><code>\dn
+      List of schemas
+  Name  |       Owner
+--------+-------------------
+ hr     | postgres
+ public | pg_database_owner
+(2 rows)
+</code></pre>
+<pre><code>\x
+Expanded display is on.
+SELECT * FROM hr.emp WHERE id = 1;
+-[ RECORD 1 ]
+id   | 1
+name | 佐藤
+dept | 営業
+</code></pre>
+<pre><code>\set myid 2
+SELECT * FROM hr.emp WHERE id = :myid;
+ id | name | dept
+----+------+------
+  2 | 鈴木 | 開発
+(1 row)
+
+\echo :myid :DBNAME :USER
+2 sales postgres
+</code></pre>
+<pre><code>\o /tmp/out.txt
+SELECT 1;
+\o
+\! cat /tmp/out.txt
+ ?column?
+----------
+        1
+(1 row)
+</code></pre>
+<pre><code>\sv hr.emp_v
+CREATE OR REPLACE VIEW hr.emp_v AS
+ SELECT id,
+    name
+   FROM hr.emp
+</code></pre>
+<pre><code>SELECT format('CREATE TABLE hr.t%s(id int)', g) FROM generate_series(1,2) g \gexec
+CREATE TABLE
+CREATE TABLE
+</code></pre>
+<pre><code>\h DROP INDEX
+Command:     DROP INDEX
+Description: remove an index
+Syntax:
+DROP INDEX [ CONCURRENTLY ] [ IF EXISTS ] name [, ...] [ CASCADE | RESTRICT ]
+</code></pre>
+<ul>
+<li>〔版〕 <code>\conninfo</code> の出力は <strong>PostgreSQL 18 以降の psql で表形式</strong>（Parameter／Value）に変わった（それ以前は1行の文章）。</li>
+<li><strong><code>\copy</code> はメタコマンド（クライアント側）、<code>COPY</code> は SQL（サーバー側）</strong>。違いは 05 章。</li>
+<li>〔版〕 <code>\watch</code> の間隔と回数を名前付きで指定する形（<code>\watch i=1 c=2</code>）は PostgreSQL 16 から使える。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：メタコマンドの末尾に <code>;</code> は不要（付けても無視されるものが多い）。SQL は <code>;</code> が要る。<strong><code>\dt</code> は表だけ</strong>で、ビューは <code>\dv</code>、シーケンスは <code>\ds</code>、インデックスは <code>\di</code>。</p>
+</blockquote>
+<hr />
+<h2>8. pg_config・pg_controldata・pg_isready・pg_resetwal</h2>
+<h3>pg_config</h3>
+<p><strong>インストールされた PostgreSQL のビルド情報</strong>（実行ファイル・設定ファイル・ライブラリの場所、バージョン、コンパイラのオプション）を表示する。拡張機能のビルドで使う。</p>
+<pre><code>$ pg_config --version; pg_config --bindir; pg_config --sharedir; pg_config --sysconfdir; pg_config --pkglibdir
+PostgreSQL 19.0 (Debian 19.0-2.pgdg13+1)
+/usr/lib/postgresql/19/bin
+/usr/share/postgresql/19
+/etc/postgresql-common
+/usr/lib/postgresql/19/lib
+</code></pre>
+<h3>pg_controldata</h3>
+<p><strong><code>pg_control</code> ファイル（クラスタの制御情報）の内容を表示</strong>する。データディレクトリを <code>-D</code>（または <code>PGDATA</code>）で指す。<strong>サーバーが止まっていても読める</strong>。</p>
+<pre><code>$ pg_controldata -D /tmp/pgdemo | head -9
+pg_control version number:            1905
+Catalog version number:               202610061
+Database system identifier:           7717673359380865342
+Database cluster state:               in production
+pg_control last modified:             Thu 10 Dec 2026 01:54:17 PM UTC
+Latest checkpoint location:           0/0175F200
+Latest checkpoint's REDO location:    0/0175F200
+Latest checkpoint's REDO WAL file:    000000010000000000000001
+Latest checkpoint's TimeLineID:       1
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Database cluster state</strong></td>
+<td><code>in production</code>（稼働中）・<code>shut down</code>（正常停止）・<code>in crash recovery</code>・<code>in archive recovery</code> など</td>
+</tr>
+<tr>
+<td><strong>Database system identifier</strong></td>
+<td>クラスタ固有の ID（バックアップとスタンバイが同じクラスタ由来かの確認に使う）</td>
+</tr>
+<tr>
+<td><strong>Latest checkpoint location / REDO location</strong></td>
+<td>直近のチェックポイントの WAL 上の位置（クラッシュ回復はここから WAL を再生する）</td>
+</tr>
+<tr>
+<td><strong>TimeLineID</strong></td>
+<td>タイムライン（PITR やフェイルオーバーで増える）</td>
+</tr>
+<tr>
+<td>Catalog version number</td>
+<td>カタログの版。<strong>メジャーバージョンが違うと互換性がない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>停止した後は <code>Database cluster state: shut down</code>。</p>
+<h3>pg_isready</h3>
+<p><strong>サーバーが接続を受け付けるかを調べる</strong>。出力は1行、結果は<strong>終了コード</strong>で判断できる（死活監視・起動待ちのスクリプトに使う）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>終了コード</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>0</strong></td>
+<td><strong>接続を受け付けている</strong></td>
+</tr>
+<tr>
+<td><strong>1</strong></td>
+<td><strong>接続を拒否している</strong>（起動処理中など）</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td><strong>応答がない</strong></td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong>接続の試行をしなかった</strong>（引数が不正など）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ pg_isready -p 5433; echo &quot;exit=$?&quot;
+/var/run/postgresql:5433 - accepting connections
+exit=0
+$ pg_isready -p 5999; echo &quot;exit=$?&quot;
+/var/run/postgresql:5999 - no response
+exit=2
+$ pg_isready -h localhost -p 5433 -d demo -U postgres
+localhost:5433 - accepting connections
+</code></pre>
+<ul>
+<li><strong>接続を実際に確立しない（認証までは進まない）ので、パスワードも不要</strong>。<code>-h</code> <code>-p</code> <code>-d</code> <code>-U</code> <code>-t</code>（タイムアウト秒）を取る。</li>
+</ul>
+<h3>pg_resetwal</h3>
+<p><strong>WAL をクリアし、<code>pg_control</code> の情報をリセットする。最後の手段</strong>。WAL や <code>pg_control</code> が壊れてサーバーが起動できないときだけ使う。</p>
+<pre><code>$ pg_resetwal -n -D /tmp/pgdemo
+Current pg_control values:
+
+pg_control version number:            1905
+Catalog version number:               202610061
+Database system identifier:           7717673359380865342
+Latest checkpoint's TimeLineID:       1
+...
+Values to be changed:
+
+First log segment after reset:        000000010000000000000006
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-n</code>（<code>--dry-run</code>）</td>
+<td><strong>実際には変更せず</strong>、再構築した値と変更予定の値を表示（事前確認用）</td>
+</tr>
+<tr>
+<td><code>-f</code>（<code>--force</code>）</td>
+<td><strong>安全でない状況でも強制</strong>（サーバーが正常に停止していなかった場合など）</td>
+</tr>
+<tr>
+<td><code>-D DIR</code></td>
+<td>データディレクトリ</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>サーバーを止めてから実行</strong>する。<strong>実行後は、未反映の WAL が失われてデータの整合性が崩れる</strong>可能性がある。使った後は <strong><code>pg_dump</code> で取り出して、新しいクラスタに入れ直す</strong>のが定石。</li>
+<li>通常のクラッシュ回復（起動時の自動回復）では使わない。<strong>WAL ファイルを手で消す代わりに使うものでもない</strong>。</li>
+<li>〔版〕 旧名は <strong><code>pg_resetxlog</code></strong>（10 で改名）。</li>
+</ul>
+<hr />
+<h2>9. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問われ方</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラスタを初期化するコマンド</td>
+<td><strong><code>initdb</code></strong>（<code>pg_ctl initdb</code> でも可）</td>
+</tr>
+<tr>
+<td>初期化先を指定する</td>
+<td><code>-D</code> または環境変数 <strong><code>PGDATA</code></strong></td>
+</tr>
+<tr>
+<td>ロケール・文字コードが違う DB を作る／ダンプ復元用のまっさらな DB</td>
+<td><strong><code>template0</code></strong> をコピー元にする</td>
+</tr>
+<tr>
+<td>新しい DB の既定のコピー元・共通オブジェクトを置く場所</td>
+<td><strong><code>template1</code></strong></td>
+</tr>
+<tr>
+<td>接続できないテンプレート</td>
+<td><code>template0</code>（<code>datallowconn = false</code>）</td>
+</tr>
+<tr>
+<td>起動中だけ存在するファイル</td>
+<td><code>postmaster.pid</code></td>
+</tr>
+<tr>
+<td>設定を再読み込み（再起動不要）</td>
+<td><code>pg_ctl reload</code></td>
+</tr>
+<tr>
+<td>サーバーが動いているか（終了コード）</td>
+<td><code>pg_isready</code>：0 受付・1 拒否・2 応答なし・3 試行なし</td>
+</tr>
+<tr>
+<td>クラスタの状態・チェックポイントを見る</td>
+<td><code>pg_controldata</code></td>
+</tr>
+<tr>
+<td>実行ファイルの場所などビルド情報</td>
+<td><code>pg_config</code></td>
+</tr>
+<tr>
+<td>WAL を捨ててでも起動したい（最後の手段）</td>
+<td><code>pg_resetwal</code>（<code>-n</code> で事前確認）</td>
+</tr>
+<tr>
+<td>SQL を使わずロール／DB を作る・消す</td>
+<td><code>createuser</code>／<code>dropuser</code>／<code>createdb</code>／<code>dropdb</code>（<code>-e</code> で SQL を表示）</td>
+</tr>
+<tr>
+<td>psql で SQL を1つ実行／ファイルを実行</td>
+<td><code>-c</code>／<code>-f</code></td>
+</tr>
+<tr>
+<td>psql で表の構造・ヘルプ</td>
+<td><code>\d</code>／<code>\h</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>データベースクラスタ・データディレクトリ・<code>initdb</code>・root で実行しない・権限 0700／0750・<code>pg_ctl initdb</code>・trust 認証の注意</td>
+<td><a href="https://www.postgresql.org/docs/19/creating-cluster.html">https://www.postgresql.org/docs/19/creating-cluster.html</a></td>
+</tr>
+<tr>
+<td><code>initdb</code> のオプション一覧（実機の <code>initdb --help</code> と一致を確認）</td>
+<td><a href="https://www.postgresql.org/docs/19/app-initdb.html">https://www.postgresql.org/docs/19/app-initdb.html</a></td>
+</tr>
+<tr>
+<td>データベースクラスタの内部構造（PGDATA の各ファイル・ディレクトリ）</td>
+<td><a href="https://www.postgresql.org/docs/19/storage-file-layout.html">https://www.postgresql.org/docs/19/storage-file-layout.html</a></td>
+</tr>
+<tr>
+<td>テンプレートデータベース（template0・template1・datistemplate・datallowconn・コピー中は他の接続不可）</td>
+<td><a href="https://www.postgresql.org/docs/19/manage-ag-templatedbs.html">https://www.postgresql.org/docs/19/manage-ag-templatedbs.html</a></td>
+</tr>
+<tr>
+<td><code>CREATE DATABASE</code>（TEMPLATE・ENCODING・STRATEGY）</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-createdatabase.html">https://www.postgresql.org/docs/19/sql-createdatabase.html</a></td>
+</tr>
+<tr>
+<td>ソースからのビルド手順（configure・make・make install）</td>
+<td><a href="https://www.postgresql.org/docs/19/install-make.html">https://www.postgresql.org/docs/19/install-make.html</a></td>
+</tr>
+<tr>
+<td><code>pg_ctl</code> の副コマンドとオプション</td>
+<td><a href="https://www.postgresql.org/docs/19/app-pg-ctl.html">https://www.postgresql.org/docs/19/app-pg-ctl.html</a></td>
+</tr>
+<tr>
+<td><code>createuser</code>・<code>dropuser</code>・<code>createdb</code>・<code>dropdb</code></td>
+<td><a href="https://www.postgresql.org/docs/19/app-createuser.html">https://www.postgresql.org/docs/19/app-createuser.html</a> ・ <a href="https://www.postgresql.org/docs/19/app-dropuser.html">https://www.postgresql.org/docs/19/app-dropuser.html</a> ・ <a href="https://www.postgresql.org/docs/19/app-createdb.html">https://www.postgresql.org/docs/19/app-createdb.html</a> ・ <a href="https://www.postgresql.org/docs/19/app-dropdb.html">https://www.postgresql.org/docs/19/app-dropdb.html</a></td>
+</tr>
+<tr>
+<td><code>psql</code> のオプション・終了コード・メタコマンド</td>
+<td><a href="https://www.postgresql.org/docs/19/app-psql.html">https://www.postgresql.org/docs/19/app-psql.html</a></td>
+</tr>
+<tr>
+<td><code>pg_config</code>・<code>pg_controldata</code></td>
+<td><a href="https://www.postgresql.org/docs/19/app-pgconfig.html">https://www.postgresql.org/docs/19/app-pgconfig.html</a> ・ <a href="https://www.postgresql.org/docs/19/app-pgcontroldata.html">https://www.postgresql.org/docs/19/app-pgcontroldata.html</a></td>
+</tr>
+<tr>
+<td><code>pg_isready</code> の終了コード 0／1／2／3</td>
+<td><a href="https://www.postgresql.org/docs/19/app-pg-isready.html">https://www.postgresql.org/docs/19/app-pg-isready.html</a></td>
+</tr>
+<tr>
+<td><code>pg_resetwal</code>（最後の手段・<code>-n</code>・<code>-f</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/app-pgresetwal.html">https://www.postgresql.org/docs/19/app-pgresetwal.html</a></td>
+</tr>
+<tr>
+<td>10 で <code>pg_xlog</code>→<code>pg_wal</code>・<code>pg_clog</code>→<code>pg_xact</code>・<code>pg_resetxlog</code>→<code>pg_resetwal</code>・<code>pg_ctl</code> が既定で完了を待つ</td>
+<td><a href="https://www.postgresql.org/docs/19/release-10.html">https://www.postgresql.org/docs/19/release-10.html</a></td>
+</tr>
+<tr>
+<td>18 で <code>initdb</code> の既定がデータチェックサム有効に</td>
+<td><a href="https://www.postgresql.org/docs/18/release-18.html">https://www.postgresql.org/docs/18/release-18.html</a></td>
+</tr>
+<tr>
+<td>19 で <code>pg_hosts.conf</code> が追加</td>
+<td><a href="https://www.postgresql.org/docs/19/release-19.html">https://www.postgresql.org/docs/19/release-19.html</a></td>
+</tr>
+<tr>
+<td>実機の出力（<code>initdb</code>・<code>pg_ctl</code>・<code>pg_controldata</code>・<code>pg_isready</code>・<code>pg_resetwal -n</code>・<code>createdb -e</code> ほか）</td>
+<td>PostgreSQL 19.0（公式 Docker イメージ）で実行</td>
+</tr>
+<tr>
+<td><code>\conninfo</code> が表形式になったのは 18、<code>\watch</code> の <code>i=</code> <code>c=</code> が 16、<code>dropdb -f</code>（<code>DROP DATABASE ... FORCE</code>）が 13、<code>CREATE DATABASE</code> の既定が <code>WAL_LOG</code> になったのが 15、<code>createuser --role</code> の非推奨が 16</td>
+<td>各版のリリースノート <a href="https://www.postgresql.org/docs/18/release-18.html">https://www.postgresql.org/docs/18/release-18.html</a> ・ <a href="https://www.postgresql.org/docs/16/release-16.html">https://www.postgresql.org/docs/16/release-16.html</a> ・ <a href="https://www.postgresql.org/docs/13/release-13.html">https://www.postgresql.org/docs/13/release-13.html</a> ・ <a href="https://www.postgresql.org/docs/15/release-15.html">https://www.postgresql.org/docs/15/release-15.html</a></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-rdb.html">リレーショナルデータベースとSQLの一般知識（関係モデル・DBMSの役割・DDL/DML/DCL・正規化）</a></div><div><a href="04-config.html">設定ファイルと接続認証（postgresql.conf・pg_hba.conf・SET/SHOW・pg_settings・ログ）</a> →</div></div>
+</div></body></html>

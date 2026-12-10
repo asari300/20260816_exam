@@ -1,0 +1,1428 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>バックアップとリストア（pg_dump・pg_restore・pg_dumpall・COPY・pg_basebackup・WALアーカイブ・PITR） | OSS-DB Exam Silver</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ バックアップとリストア（pg_dump・pg_restore・pg_dumpall・COPY・pg_basebackup・WALアーカイブ・PITR）</nav>
+<h1>バックアップとリストア（pg_dump・pg_restore・pg_dumpall・COPY・pg_basebackup・WALアーカイブ・PITR）</h1>
+<p>試験範囲 <strong>S2.4「バックアップ方法」</strong>（重要度 7・全体で最大の <strong>14%</strong>）にあたる。<strong>コマンドの違い</strong>（<code>pg_dump</code>／<code>pg_dumpall</code>／<code>pg_basebackup</code>、形式と復元ツール）と、<strong>PITR の手順とパラメータ</strong>がよく問われる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験範囲の用語・項目</th>
+<th>この章の節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>各種バックアップコマンドの使い方（pg_dump・pg_dumpall・pg_restore・psql）</td>
+<td>1〜4</td>
+</tr>
+<tr>
+<td>COPY 文（SQL）・¥copy コマンド（psql）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>ファイルシステムレベルのバックアップとリストア</td>
+<td>6</td>
+</tr>
+<tr>
+<td>トランザクションログ（WAL）と WAL アーカイブ・postgresql.conf の Archive Recovery</td>
+<td>7・9</td>
+</tr>
+<tr>
+<td>pg_basebackup</td>
+<td>8</td>
+</tr>
+<tr>
+<td>ポイントインタイムリカバリ（PITR）の概念と手順・recovery.signal</td>
+<td>9</td>
+</tr>
+<tr>
+<td>非排他的低レベルバックアップ・pg_start_backup() / pg_stop_backup()・backup_label・tablespace_map</td>
+<td>10・11</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機は PostgreSQL 19.0。<strong>範囲に載る <code>pg_start_backup()</code>／<code>pg_stop_backup()</code> は 15 で <code>pg_backup_start()</code>／<code>pg_backup_stop()</code> に改名された</strong>ので、10 節で新旧を並べる（旧名は PostgreSQL 14 で実行して確かめた）。</p>
+<hr />
+<h2>1. バックアップの種類</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>論理バックアップ</th>
+<th>物理バックアップ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>中身</strong></td>
+<td><strong>SQL（またはその圧縮アーカイブ）</strong>。テーブルの定義とデータ</td>
+<td><strong>データファイルそのもの</strong>（PGDATA のコピー）</td>
+</tr>
+<tr>
+<td><strong>ツール</strong></td>
+<td><code>pg_dump</code>・<code>pg_dumpall</code>・<code>COPY</code></td>
+<td>ファイルコピー・<code>pg_basebackup</code>・低レベル API ＋ WAL アーカイブ</td>
+</tr>
+<tr>
+<td><strong>復元の単位</strong></td>
+<td><strong>DB 単位・スキーマ・テーブル単位</strong>で選べる</td>
+<td><strong>クラスタ全体</strong>（一部だけ戻すことはできない）</td>
+</tr>
+<tr>
+<td><strong>異なるメジャーバージョン・OS・アーキテクチャへ</strong></td>
+<td><strong>戻せる</strong>（アップグレードにも使う）</td>
+<td><strong>戻せない</strong>（同じメジャーバージョン・同じ構成のみ）</td>
+</tr>
+<tr>
+<td><strong>サーバーの停止</strong></td>
+<td><strong>不要</strong>（一貫したスナップショットを取る）</td>
+<td>ファイルコピーは<strong>停止</strong>。<code>pg_basebackup</code> と低レベル API は<strong>稼働中</strong>に取れる</td>
+</tr>
+<tr>
+<td><strong>PITR（時点復旧）</strong></td>
+<td><strong>できない</strong>（取った時点にしか戻せない）</td>
+<td><strong>WAL アーカイブと組み合わせるとできる</strong></td>
+</tr>
+<tr>
+<td><strong>速度</strong></td>
+<td>大きな DB では遅い（復元は再構築）</td>
+<td>速い</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3つのコマンドの違い</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>対象</th>
+<th>出力</th>
+<th>主な用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>pg_dump</code></strong></td>
+<td><strong>1つのデータベース</strong>（またはその一部）</td>
+<td>テキスト／カスタム／ディレクトリ／tar</td>
+<td>論理バックアップの基本。<strong>ロール・表領域は含まない</strong></td>
+</tr>
+<tr>
+<td><strong><code>pg_dumpall</code></strong></td>
+<td><strong>クラスタ内のすべての DB ＋ グローバルオブジェクト</strong>（ロール・表領域の定義）</td>
+<td><strong>テキストの SQL スクリプトのみ</strong></td>
+<td>クラスタ全体の論理バックアップ。<code>-g</code>（グローバルだけ）でロールだけ取るのによく使う</td>
+</tr>
+<tr>
+<td><strong><code>pg_basebackup</code></strong></td>
+<td><strong>クラスタ全体の物理コピー</strong>（稼働中に取得）</td>
+<td>プレーン（そのまま PGDATA）／tar</td>
+<td>物理バックアップ・スタンバイの作成・PITR のベース</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>pg_dump</code> はロールを出力しない</strong>。DB をほかのクラスタへ移すときは、先に <code>pg_dumpall -g</code>（または <code>-r</code>）で<strong>ロールを移す</strong>。ロールが無いと、<code>OWNER</code> や <code>GRANT</code> の復元でエラーになる。</p>
+</blockquote>
+<hr />
+<h2>2. pg_dump</h2>
+<pre><code>pg_dump [接続オプション] [オプション] DB名
+</code></pre>
+<p>接続は <code>-h</code> <code>-p</code> <code>-U</code> <code>-W</code>（psql と同じ）。<strong>サーバーに接続して SQL とデータを読む</strong>ので、読み取り中に他の更新があっても、<strong>1つのスナップショット</strong>から一貫した内容が取れる（バックアップ中も更新を止めない）。</p>
+<h3>出力形式（<code>-F</code>）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>-F</code></th>
+<th>形式</th>
+<th>拡張子の例</th>
+<th>復元ツール</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>p</code></strong>（既定）</td>
+<td><strong>プレーンテキストの SQL スクリプト</strong></td>
+<td><code>.sql</code></td>
+<td><strong><code>psql</code></strong></td>
+<td>人が読める。そのまま編集できる。選択的な復元はできない</td>
+</tr>
+<tr>
+<td><strong><code>c</code></strong></td>
+<td><strong>カスタム形式</strong>（独自のアーカイブ。<strong>既定で圧縮</strong>）</td>
+<td><code>.dump</code></td>
+<td><strong><code>pg_restore</code></strong></td>
+<td><strong>選択的に復元できる</strong>・並列復元できる・圧縮される</td>
+</tr>
+<tr>
+<td><strong><code>d</code></strong></td>
+<td><strong>ディレクトリ形式</strong>（テーブルごとのファイル＋目次）</td>
+<td>ディレクトリ</td>
+<td><strong><code>pg_restore</code></strong></td>
+<td><strong><code>pg_dump -j</code>（並列ダンプ）が使える唯一の形式</strong>・圧縮される</td>
+</tr>
+<tr>
+<td><strong><code>t</code></strong></td>
+<td><strong>tar 形式</strong></td>
+<td><code>.tar</code></td>
+<td><strong><code>pg_restore</code></strong></td>
+<td>tar コマンドで中身が読める。<strong>圧縮されない</strong>。並列・選択の自由度は低い</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ pg_dump -p 5433 shop &gt; /tmp/dump/shop.sql
+$ pg_dump -p 5433 -Fc -f /tmp/dump/shop.dump shop
+$ pg_dump -p 5433 -Fd -j 2 -f /tmp/dump/shop.dir shop
+$ pg_dump -p 5433 -Ft -f /tmp/dump/shop.tar shop
+$ pg_dump -p 5433 -Z gzip:6 -f /tmp/dump/shop.sql.gz shop
+$ ls -l /tmp/dump | awk '{print $5, $9}'
+4096 shop.dir
+5026 shop.dump
+3617 shop.sql
+1110 shop.sql.gz
+16384 shop.tar
+$ ls /tmp/dump/shop.dir
+3485.dat.gz
+3486.dat.gz
+3487.dat.gz
+3488.dat.gz
+toc.dat
+$ head -c 5 /tmp/dump/shop.dump; echo
+PGDMP
+</code></pre>
+<p>（小さい DB なので圧縮の効果は見えにくい。<code>.tar</code> は 512 バイト単位の詰め物で大きく見える。）</p>
+<p>プレーン形式の中身（先頭の <code>SET</code> 群を除いたもの）。<strong><code>COPY ... FROM stdin;</code> でデータを入れる</strong>形になっている：</p>
+<pre><code>CREATE SCHEMA hr;
+ALTER SCHEMA hr OWNER TO postgres;
+CREATE TABLE hr.emp (
+    id integer NOT NULL,
+    name text
+);
+ALTER TABLE hr.emp OWNER TO postgres;
+...
+COPY public.customers (customer_id, name, city) FROM stdin;
+1	佐藤	東京
+2	鈴木	大阪
+3	高橋	名古屋
+\.
+...
+ALTER TABLE ONLY public.customers
+    ADD CONSTRAINT customers_pkey PRIMARY KEY (customer_id);
+</code></pre>
+<ul>
+<li><strong>テーブル定義 → データ → 主キー・インデックス・外部キー</strong>の順。<strong>データを入れた後に制約とインデックスを作る</strong>ので、大量のデータの復元が速い。</li>
+<li><code>--inserts</code>（<code>INSERT</code> 文で出力。他の DBMS への移行向け。遅い）・<code>--column-inserts</code>（列名つき <code>INSERT</code>）を付けると、<code>COPY</code> ではなく <code>INSERT INTO public.customers VALUES (1, '佐藤', '東京');</code> の形になる。</li>
+</ul>
+<h3>主なオプション</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-f FILE</code></td>
+<td>出力ファイル（省略すると標準出力）</td>
+</tr>
+<tr>
+<td>`-F p</td>
+<td>c</td>
+</tr>
+<tr>
+<td><strong><code>-s</code></strong>（<code>--schema-only</code>）</td>
+<td><strong>定義だけ</strong>（データなし）</td>
+</tr>
+<tr>
+<td><strong><code>-a</code></strong>（<code>--data-only</code>）</td>
+<td><strong>データだけ</strong>（定義なし）</td>
+</tr>
+<tr>
+<td><strong><code>-t</code> 表</strong>（<code>--table</code>）／<code>-T</code> 表</td>
+<td><strong>指定した表だけ</strong>／<strong>除外</strong></td>
+</tr>
+<tr>
+<td><strong><code>-n</code> スキーマ</strong>（<code>--schema</code>）／<code>-N</code> スキーマ</td>
+<td>指定スキーマだけ／除外</td>
+</tr>
+<tr>
+<td><code>--exclude-table-data=表</code></td>
+<td>その表の<strong>定義だけ</strong>出してデータは出さない</td>
+</tr>
+<tr>
+<td><strong><code>-C</code></strong>（<code>--create</code>）</td>
+<td><strong><code>CREATE DATABASE</code> を出力に含める</strong>（復元先にまだ DB が無いとき）</td>
+</tr>
+<tr>
+<td><strong><code>-c</code></strong>（<code>--clean</code>）・<code>--if-exists</code></td>
+<td>復元の前に**オブジェクトを <code>DROP</code>**する（<code>IF EXISTS</code> つき）</td>
+</tr>
+<tr>
+<td><code>-O</code>（<code>--no-owner</code>）・<code>-x</code>（<code>--no-privileges</code>）</td>
+<td>所有者の設定／<code>GRANT</code> を出力しない</td>
+</tr>
+<tr>
+<td><code>-j N</code></td>
+<td><strong>並列ダンプ（ディレクトリ形式のみ）</strong></td>
+</tr>
+<tr>
+<td><code>-Z 方式:レベル</code></td>
+<td>圧縮（<code>gzip</code>・<code>lz4</code>・<code>zstd</code>・<code>none</code>）</td>
+</tr>
+<tr>
+<td><code>-b</code>（<code>--large-objects</code>）</td>
+<td>ラージオブジェクトを含める</td>
+</tr>
+<tr>
+<td><code>-v</code></td>
+<td>詳細表示</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ pg_dump -p 5433 -s -t customers shop
+...
+CREATE TABLE public.customers (
+    customer_id integer NOT NULL,
+    name text NOT NULL,
+    city text NOT NULL
+);
+...
+ALTER TABLE ONLY public.customers
+    ADD CONSTRAINT customers_pkey PRIMARY KEY (customer_id);
+$ pg_dump -p 5433 -a --inserts -t customers shop
+INSERT INTO public.customers VALUES (1, '佐藤', '東京');
+INSERT INTO public.customers VALUES (2, '鈴木', '大阪');
+INSERT INTO public.customers VALUES (3, '高橋', '名古屋');
+$ pg_dump -p 5433 -C shop | grep -E &quot;^(CREATE DATABASE|\\connect|ALTER DATABASE)&quot;
+CREATE DATABASE shop WITH TEMPLATE = template0 ENCODING = 'UTF8' LOCALE_PROVIDER = libc LOCALE = 'C.UTF-8';
+ALTER DATABASE shop OWNER TO postgres;
+\connect shop
+$ pg_dump -p 5433 -c --if-exists -t customers -s shop | grep -E &quot;^(DROP|CREATE)&quot;
+DROP TABLE IF EXISTS public.customers;
+CREATE TABLE public.customers (
+</code></pre>
+<ul>
+<li><strong><code>-C</code> の <code>CREATE DATABASE</code> は <code>template0</code> をコピー元にする</strong>（<code>template1</code> の独自オブジェクトとダンプが衝突しないため。03 章）。</li>
+<li><strong>カスタム形式とディレクトリ形式は既定で圧縮</strong>される（<code>pg_restore -l</code> のヘッダに <code>Compression: gzip</code>）。<code>-Z 0</code> で <code>none</code>、<code>-Z zstd:3</code> で <code>zstd</code>。</li>
+<li>〔版〕 プレーン形式の出力に <code>\restrict ...</code> と <code>\unrestrict ...</code> という <strong>psql のメタコマンドの行</strong>が付く（実機 19.0）。ダンプを <code>psql</code> で流すときの安全対策で、<strong>セキュリティ修正の入ったマイナーバージョン</strong>以降の <code>pg_dump</code>／<code>pg_dumpall</code> が出力する。古い <code>psql</code> では解釈できず、エラーになる。<code>--restrict-key=KEY</code> で固定の鍵にできる（テスト用）。〔補足：どのマイナーバージョンから入ったかは確認していない〕</li>
+</ul>
+<hr />
+<h2>3. pg_restore と psql での復元</h2>
+<p><strong>形式と復元ツールの対応</strong>（取り違えが定番の出題）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ダンプの形式</th>
+<th>復元ツール</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プレーン（<code>-Fp</code>）</strong></td>
+<td><strong><code>psql -f ファイル</code></strong></td>
+<td><strong><code>pg_restore</code> では復元できない</strong></td>
+</tr>
+<tr>
+<td><strong>カスタム（<code>-Fc</code>）・ディレクトリ（<code>-Fd</code>）・tar（<code>-Ft</code>）</strong></td>
+<td><strong><code>pg_restore</code></strong></td>
+<td><strong><code>psql</code> では復元できない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ pg_restore -p 5433 -d shop_copy /tmp/dump/shop.sql
+pg_restore: error: input file appears to be a text format dump. Please use psql.
+</code></pre>
+<h3>pg_restore</h3>
+<pre><code>pg_restore [オプション] [ダンプファイル]
+</code></pre>
+<p><strong><code>-d DB</code> を付けるとその DB へ復元</strong>する。<strong><code>-d</code> を付けなければ、SQL スクリプトを標準出力へ出す</strong>（<strong><code>-d</code> と <code>-f</code> は同時に指定できない</strong>：実機で <code>options -d/--dbname and -f/--file cannot be used together</code>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>-d DB</code></strong></td>
+<td>接続して復元する DB。<strong>復元先の DB は先に作っておく</strong>（<code>createdb</code>）。<code>-C</code> を使うときは任意の既存 DB（<code>postgres</code> など）に接続して指定する</td>
+</tr>
+<tr>
+<td><strong><code>-C</code></strong>（<code>--create</code>）</td>
+<td><strong>DB を作ってから</strong>復元する（ダンプに <code>CREATE DATABASE</code> を含む）</td>
+</tr>
+<tr>
+<td><strong><code>-c</code></strong>（<code>--clean</code>）・<code>--if-exists</code></td>
+<td>復元前にオブジェクトを <code>DROP</code> する</td>
+</tr>
+<tr>
+<td><strong><code>-l</code></strong>（<code>--list</code>）／<strong><code>-L ファイル</code></strong></td>
+<td><strong>目次を表示</strong>／<strong>目次ファイルに残した項目だけ復元</strong></td>
+</tr>
+<tr>
+<td><strong><code>-t</code> 表</strong> / <code>-n</code> スキーマ</td>
+<td><strong>指定した表／スキーマだけ</strong>復元</td>
+</tr>
+<tr>
+<td><strong><code>-s</code></strong> / <strong><code>-a</code></strong></td>
+<td><strong>定義だけ</strong>／<strong>データだけ</strong></td>
+</tr>
+<tr>
+<td><strong><code>-j N</code></strong></td>
+<td><strong>並列復元</strong>（カスタム・ディレクトリ形式。データのロードとインデックス・制約の作成を並行）</td>
+</tr>
+<tr>
+<td><strong><code>-1</code></strong>（<code>--single-transaction</code>）</td>
+<td><strong>1つのトランザクション</strong>で復元（失敗したら全体を取り消す）</td>
+</tr>
+<tr>
+<td><strong><code>-e</code></strong>（<code>--exit-on-error</code>）</td>
+<td><strong>エラーで止まる</strong>（既定はエラーを無視して続行し、最後に件数を報告）</td>
+</tr>
+<tr>
+<td><code>-O</code>・<code>-x</code></td>
+<td>所有者の設定／権限の設定をしない</td>
+</tr>
+<tr>
+<td>`-F c</td>
+<td>d</td>
+</tr>
+</tbody>
+</table></div>
+<p>目次の確認（<code>-l</code>）。<strong>セクションの順に TOC が並ぶ</strong>（先頭にバージョン・形式のヘッダ）：</p>
+<pre><code>$ pg_restore -l /tmp/dump/shop.dump
+;     dbname: shop
+;     TOC Entries: 19
+;     Compression: gzip
+;     Dump Version: 1.16-0
+;     Format: CUSTOM
+...
+6; 2615 16465 SCHEMA - hr postgres
+229; 1259 16466 TABLE hr emp postgres
+226; 1259 16430 TABLE public customers postgres
+...
+3488; 0 16466 TABLE DATA hr emp postgres
+3485; 0 16430 TABLE DATA public customers postgres
+...
+3330; 2606 16473 CONSTRAINT hr emp emp_pkey postgres
+3326; 1259 16464 INDEX public orders_cust_idx postgres
+3331; 2606 16459 FK CONSTRAINT public orders orders_customer_id_fkey postgres
+</code></pre>
+<p><strong>実機で確かめた復元の挙動</strong>：</p>
+<pre><code>$ createdb -p 5433 shop_copy
+$ pg_restore -p 5433 -d shop_copy /tmp/dump/shop.dump; echo &quot;exit=$?&quot;
+exit=0
+</code></pre>
+<pre><code>$ pg_restore -p 5433 -d shop_copy /tmp/dump/shop.dump; echo &quot;exit=$?&quot;          （2回目：すでにある）
+pg_restore: error: could not execute query: ERROR:  schema &quot;hr&quot; already exists
+Command was: CREATE SCHEMA hr;
+...
+pg_restore: error: COPY failed for table &quot;customers&quot;: ERROR:  duplicate key value violates unique constraint &quot;customers_pkey&quot;
+DETAIL:  Key (customer_id)=(1) already exists.
+...
+pg_restore: warning: errors ignored on restore: 16
+exit=1
+</code></pre>
+<pre><code>$ pg_restore -p 5433 -d shop_copy --clean --if-exists /tmp/dump/shop.dump; echo &quot;exit=$?&quot;
+exit=0
+</code></pre>
+<ul>
+<li><strong>既存のオブジェクトにぶつかるとエラーになるが、既定では続行</strong>し、最後に <code>errors ignored on restore: 16</code> と報告して終了コード 1 を返す。<strong><code>--clean --if-exists</code> を付けると先に消すので、同じ内容を何度でも戻せる</strong>。</li>
+<li><code>-e</code> を付けると最初のエラーで止まる（<code>pg_restore -d shop_copy -e -1 ...</code> は最初の <code>schema &quot;hr&quot; already exists</code> で終了）。</li>
+</ul>
+<p><strong>部分復元</strong>：</p>
+<pre><code>$ pg_restore -p 5433 -d shop_copy -t customers /tmp/dump/shop.dump
+$ psql -p 5433 -d shop_copy -XAtc &quot;\dt&quot;
+public|customers|table|postgres
+</code></pre>
+<pre><code>$ pg_restore -p 5433 -d shop_copy -s /tmp/dump/shop.dir      （定義だけ）
+$ psql -p 5433 -d shop_copy -XAtc &quot;select count(*) from customers&quot;
+0
+$ pg_restore -p 5433 -d shop_copy -a /tmp/dump/shop.dir      （続けてデータだけ）
+$ psql -p 5433 -d shop_copy -XAtc &quot;select count(*) from customers&quot;
+3
+</code></pre>
+<ul>
+<li><strong><code>-t customers</code> は表 <code>customers</code> だけ</strong>を戻す（他の表や外部キーは戻らない）。〔観察〕19.0 で <code>-n hr</code>（スキーマ <code>hr</code>）を指定したとき、<strong>スキーマ <code>hr</code> が復元先に無いと</strong> <code>schema &quot;hr&quot; does not exist</code> で失敗した（<code>-n</code> は «スキーマの中のオブジェクト» を選ぶもので、スキーマ自体の作成は含まれなかった）。</li>
+<li><strong><code>-l</code> の出力を編集して <code>-L</code> に渡す</strong>と、目次から消した項目（例：<code>FK CONSTRAINT</code> の行）を除いて復元できる（実機で、外部キーを除いて復元できたことを確認）。</li>
+</ul>
+<p><strong><code>-C</code> で DB ごと復元</strong>（接続先は既存の <code>postgres</code> DB。ダンプ元の <code>shop</code> を先に削除してから）：</p>
+<pre><code>$ dropdb -p 5433 shop
+$ pg_restore -p 5433 -d postgres -C /tmp/dump/shop.dump; echo &quot;exit=$?&quot;
+exit=0
+$ psql -p 5433 -d shop -XAtc &quot;select count(*) from orders&quot;
+3
+</code></pre>
+<h3>psql でプレーンダンプを復元する</h3>
+<pre><code>$ psql -p 5433 -d shop_copy -X -q -f /tmp/dump/shop.sql
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-f ファイル</code></td>
+<td>ファイルの SQL を実行</td>
+</tr>
+<tr>
+<td><strong><code>-v ON_ERROR_STOP=1</code></strong></td>
+<td><strong>最初のエラーで止める</strong>（既定は<strong>エラーを無視して最後まで流す</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>-1</code></strong>（<code>--single-transaction</code>）</td>
+<td><strong>全体を1トランザクション</strong>にする（失敗したら全部取り消し）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>psql は既定ではエラーが出ても止まらない</strong>。上のダンプを既存の DB に重ねて流すと、エラーが 15 件出ても最後まで走った（<code>-v ON_ERROR_STOP=1</code> を付けると最初の <code>schema &quot;hr&quot; already exists</code> で終了）。<strong>確実に復元するなら <code>ON_ERROR_STOP=1</code> と <code>-1</code> を併用する</strong>のが定石。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>pg_dump -C</code> で作ったダンプは、<strong>復元先に DB が無くてもよい</strong>（スクリプトが <code>CREATE DATABASE</code> して <code>\connect</code> する）。<code>-C</code> が無いダンプは、<strong>復元先の DB を先に作っておく</strong>。</p>
+</blockquote>
+<hr />
+<h2>4. pg_dumpall</h2>
+<p><strong>クラスタ全体</strong>（すべての DB とグローバルオブジェクト）をプレーンテキストの SQL にする。<strong>出力形式は常にテキストで、<code>-F</code>（形式指定）は無い</strong>（実機で <code>pg_dumpall -Fc</code> は <code>invalid option -- 'F'</code>）。したがって<strong>復元は <code>psql</code></strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>-g</code></strong>（<code>--globals-only</code>）</td>
+<td><strong>ロールと表領域の定義だけ</strong>（DB の中身は出さない）</td>
+</tr>
+<tr>
+<td><strong><code>-r</code></strong>（<code>--roles-only</code>）</td>
+<td><strong>ロールだけ</strong></td>
+</tr>
+<tr>
+<td><code>-t</code>（<code>--tablespaces-only</code>）</td>
+<td>表領域だけ</td>
+</tr>
+<tr>
+<td><code>-f ファイル</code></td>
+<td>出力先</td>
+</tr>
+<tr>
+<td><code>--no-role-passwords</code></td>
+<td>ロールのパスワードを出力しない</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ pg_dumpall -p 5433 -g
+CREATE ROLE alice;
+ALTER ROLE alice WITH NOSUPERUSER INHERIT NOCREATEROLE NOCREATEDB LOGIN NOREPLICATION NOBYPASSRLS PASSWORD 'SCRAM-SHA-256$4096:gjqkb/...';
+CREATE ROLE olduser;
+ALTER ROLE olduser WITH NOSUPERUSER INHERIT NOCREATEROLE NOCREATEDB LOGIN NOREPLICATION NOBYPASSRLS PASSWORD 'md5e9cc12c94afa47e96ecc3561f3191ba0';
+CREATE ROLE postgres;
+ALTER ROLE postgres WITH SUPERUSER INHERIT CREATEROLE CREATEDB LOGIN REPLICATION BYPASSRLS;
+...
+$ pg_dumpall -p 5433 | grep -E &quot;^(CREATE DATABASE|\\connect)&quot;
+\connect template1
+CREATE DATABASE sales WITH TEMPLATE = template0 ENCODING = 'UTF8' LOCALE_PROVIDER = libc LOCALE = 'C.UTF-8';
+\connect sales
+CREATE DATABASE shop WITH TEMPLATE = template0 ENCODING = 'UTF8' LOCALE_PROVIDER = libc LOCALE = 'C.UTF-8';
+\connect shop
+</code></pre>
+<ul>
+<li><strong>ロールのパスワードは（ハッシュ化された形で）ダンプに入る</strong>（<code>pg_authid</code> を読むので、スーパーユーザーの権限が要る）。</li>
+<li><strong>DB ごとに <code>pg_dump</code> 相当を順に実行</strong>する。<strong>DB が多いと全体のスナップショットは一貫しない</strong>（DB ごとのスナップショット）。</li>
+<li><strong>大きな DB・形式を選びたいとき</strong>は、<code>pg_dumpall -g</code> でロールを、<strong>DB ごとに <code>pg_dump -Fc</code></strong> で本体を取る使い分けが定番。</li>
+</ul>
+<hr />
+<h2>5. COPY と \copy</h2>
+<p><strong>テーブルとファイル（または標準入出力）の間でデータをやりとりする</strong>。バルクのロードや CSV 出力に使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong><code>COPY</code></strong>（SQL）</th>
+<th><strong><code>\copy</code></strong>（psql のメタコマンド）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>実行する場所</td>
+<td><strong>サーバー</strong>（ファイルはサーバーのファイルシステム）</td>
+<td><strong>クライアント</strong>（ファイルは psql を動かしている側）</td>
+</tr>
+<tr>
+<td>必要な権限</td>
+<td><strong>スーパーユーザー</strong>、または <strong><code>pg_read_server_files</code>／<code>pg_write_server_files</code>／<code>pg_execute_server_program</code></strong> ロールのメンバー</td>
+<td><strong>ふつうのユーザー</strong>（表への権限だけ）</td>
+</tr>
+<tr>
+<td>実体</td>
+<td>サーバーがファイルを読み書きする</td>
+<td>psql がファイルを読み、<strong><code>COPY ... FROM/TO STDIN/STDOUT</code></strong> でサーバーとやりとりする</td>
+</tr>
+<tr>
+<td>終わりの印</td>
+<td></td>
+<td><code>COPY 3</code>（件数）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>COPY items TO '/tmp/items.csv' WITH (FORMAT csv, HEADER);
+COPY 3
+</code></pre>
+<pre><code>$ cat /tmp/items.csv
+id,name,price,note
+1,ペン,100.50,
+2,&quot;カンマ,入り&quot;,200.00,&quot;引用&quot;&quot;符&quot;
+3,ノート,,&quot;&quot;
+</code></pre>
+<ul>
+<li><strong>CSV では NULL は «引用符なしの空»、空文字列は <code>&quot;&quot;</code></strong>。上の1行目の <code>note</code> は NULL、3行目は空文字列。</li>
+<li><strong>テキスト形式（既定）では、区切りは タブ、NULL は <code>\N</code></strong>。</li>
+</ul>
+<pre><code>COPY items TO STDOUT;
+1	ペン	100.50	\N
+2	カンマ,入り	200.00	引用&quot;符
+3	ノート	\N	
+</code></pre>
+<pre><code>COPY items (id, name) TO STDOUT WITH (FORMAT csv, DELIMITER '|', NULL '-');
+1|ペン
+2|カンマ,入り
+3|ノート
+COPY (SELECT id, name FROM items WHERE price &gt; 150) TO STDOUT WITH (FORMAT csv);
+2,&quot;カンマ,入り&quot;
+</code></pre>
+<ul>
+<li><strong><code>COPY (SELECT ...) TO</code></strong> で<strong>問い合わせの結果</strong>をそのまま出力できる（<code>COPY 表 TO</code> は表全体）。<strong><code>COPY FROM</code> は表にしか入れられない</strong>（問い合わせは不可）。</li>
+<li>列を指定できる：<code>COPY items (id, name) ...</code>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション（<code>WITH (...)</code>）</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FORMAT</code></td>
+<td><code>text</code>（既定）・<code>csv</code>・<code>binary</code></td>
+</tr>
+<tr>
+<td><code>DELIMITER</code></td>
+<td>区切り文字（text は <strong>タブ</strong>、csv は <strong>カンマ</strong>）</td>
+</tr>
+<tr>
+<td><code>NULL</code></td>
+<td>NULL を表す文字列（text は <strong><code>\N</code></strong>、csv は <strong>空文字列</strong>）</td>
+</tr>
+<tr>
+<td><code>HEADER</code></td>
+<td>先頭に見出し行（読み込みでは<strong>飛ばす</strong>）</td>
+</tr>
+<tr>
+<td><code>QUOTE</code>・<code>ESCAPE</code></td>
+<td>csv の引用符とエスケープ文字（既定はともに <code>&quot;</code>）</td>
+</tr>
+<tr>
+<td><code>ENCODING</code></td>
+<td>ファイルの文字コード</td>
+</tr>
+<tr>
+<td><code>FREEZE</code>・<code>DEFAULT</code>・<code>ON_ERROR</code> など</td>
+<td>〔版〕<code>ON_ERROR ignore</code> は <strong>17 で追加</strong>（型エラーの行を飛ばす）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>読み込み</strong>：</p>
+<pre><code>CREATE TABLE items2 (LIKE items);
+COPY items2 FROM '/tmp/items.csv' WITH (FORMAT csv, HEADER);
+COPY 3
+SELECT id, note IS NULL AS note_is_null, note = '' AS note_empty FROM items2 ORDER BY id;
+ id | note_is_null | note_empty
+----+--------------+------------
+  1 | t            |
+  2 | f            | f
+  3 | f            | t
+(3 rows)
+</code></pre>
+<p><strong>psql の <code>\copy</code>（クライアント側）</strong>：</p>
+<pre><code>\copy items2 FROM '/tmp/items.csv' WITH (FORMAT csv, HEADER)
+COPY 3
+\copy items2 TO '/tmp/items_client.tsv'
+COPY 3
+</code></pre>
+<p><strong>標準入力から</strong>（<code>COPY ... FROM STDIN</code> の後にデータの行を書き、<strong><code>\.</code></strong> で終わる）：</p>
+<pre><code>COPY items2 FROM STDIN;
+9	stdin行	1	n
+\.
+COPY 1
+</code></pre>
+<p><strong>権限とエラー</strong>：</p>
+<pre><code>COPY items2 FROM '/tmp/nosuch.csv';
+ERROR:  could not open file &quot;/tmp/nosuch.csv&quot; for reading: No such file or directory
+HINT:  COPY FROM instructs the PostgreSQL server process to read a file. You may want a client-side facility such as psql's \copy.
+</code></pre>
+<pre><code>\c shop plain
+COPY items TO '/tmp/plain_out.csv';
+ERROR:  permission denied to COPY to a file
+DETAIL:  Only roles with privileges of the &quot;pg_write_server_files&quot; role may COPY to a file.
+HINT:  Anyone can COPY to stdout or from stdin. psql's \copy command also works for anyone.
+\copy items TO '/tmp/plain_out.csv'
+COPY 3
+</code></pre>
+<ul>
+<li>一般ユーザーは<strong>サーバー側ファイルへの <code>COPY</code> が拒否される</strong>が、<strong><code>\copy</code> は使える</strong>。<strong>標準入出力（<code>STDIN</code>／<code>STDOUT</code>）なら一般ユーザーも <code>COPY</code> できる</strong>。</li>
+<li><strong>サーバー側ファイルの読み書きはサーバーの OS ユーザー（<code>postgres</code>）の権限</strong>で行われる。パスは<strong>サーバーから見たパス</strong>。</li>
+<li>型エラーがあると、<strong>既定ではその <code>COPY</code> 全体が失敗</strong>（1行目が数値でなければ全部取り消し）：</li>
+</ul>
+<pre><code>COPY items2 FROM STDIN WITH (FORMAT csv);
+1,a,b,c
+oops
+\.
+ERROR:  invalid input syntax for type numeric: &quot;b&quot;
+CONTEXT:  COPY items2, line 1, column price: &quot;b&quot;
+</code></pre>
+<ul>
+<li>〔版〕17 以降は <strong><code>ON_ERROR ignore</code></strong> で型が合わない行を飛ばせる：</li>
+</ul>
+<pre><code>COPY items2 FROM STDIN WITH (FORMAT csv, ON_ERROR ignore);
+1,a,xx,c
+5,ok,1.5,z
+\.
+NOTICE:  1 row was skipped due to data type incompatibility
+COPY 1
+</code></pre>
+<ul>
+<li><strong><code>COPY ... TO PROGRAM 'コマンド'</code></strong> で出力を外部コマンドへ渡せる（<code>pg_execute_server_program</code> が要る）：</li>
+</ul>
+<pre><code>COPY items TO PROGRAM 'gzip &gt; /tmp/items.gz';
+COPY 3
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>COPY</code> はテーブルの内容だけ</strong>を扱い、<strong>表の定義（DDL）は含まない</strong>。バックアップとしては <code>pg_dump</code> が代わりにならない。<strong><code>pg_dump</code> のプレーン出力の中身が <code>COPY ... FROM stdin</code></strong>（2 節）。</p>
+</blockquote>
+<hr />
+<h2>6. ファイルシステムレベルのバックアップ</h2>
+<p><strong>PGDATA のファイルをそのままコピー</strong>する（<code>tar</code>・<code>cp</code>・<code>rsync</code>・ストレージのスナップショット）。<strong>一貫した内容にするには、サーバーを止めておく</strong>のが基本。</p>
+<pre><code>$ pg_ctl -D /tmp/pgdemo stop
+waiting for server to shut down.... done
+server stopped
+$ tar -C /tmp -czf /tmp/offline_backup.tar.gz pgdemo
+$ pg_ctl -D /tmp/pgdemo -o &quot;-p 5433&quot; -l /tmp/pgdemo/log.txt start
+waiting for server to start.... done
+server started
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>注意</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>クラスタ全体をコピーする</strong></td>
+<td>一部のデータベースやテーブルのファイルだけをコピーして戻すことはできない（コミット状態の <code>pg_xact</code> などが全体で一組のため）</td>
+</tr>
+<tr>
+<td><strong>停止して取る</strong></td>
+<td>稼働中のコピーは<strong>不整合</strong>になる。止められないなら、ファイルシステムの<strong>一貫したスナップショット</strong>（全ファイルを同時点で）か、<code>pg_basebackup</code>／低レベル API を使う</td>
+</tr>
+<tr>
+<td><strong>同じメジャーバージョン・同じ OS・アーキテクチャ</strong> にしか戻せない</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>表領域がある場合</strong>は、そのディレクトリも一緒に</td>
+<td><code>pg_tblspc</code> のリンク先</td>
+</tr>
+<tr>
+<td><strong>WAL も一緒に</strong>（スナップショットなら PGDATA と WAL が同じスナップショットに入っていること）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>サーバーが動いている間のファイルコピーは、そのままでは使えない</strong>（コピーの途中でファイルが変わる）。ただし、<strong>後で WAL を再生して整合を取る</strong>前提の方法が、次に説明する <strong>WAL アーカイブ＋ベースバックアップ</strong>。</li>
+</ul>
+<hr />
+<h2>7. WAL とアーカイブ</h2>
+<p><strong>WAL（Write-Ahead Log、先行書き込みログ）</strong>：データファイルを変更する<strong>前に</strong>、変更の内容を先にログに書く仕組み。クラッシュ時は、最後のチェックポイント以降の WAL を**再生（redo）**して整合を取る。WAL は <strong><code>pg_wal</code></strong> にあり、**1ファイルが既定 16MB（WAL セグメント）**で、ファイル名は 24 桁の16進（タイムライン・ログ番号・セグメント番号）。</p>
+<pre><code>$ ls /tmp/pgdemo/pg_wal
+000000010000000000000001  archive_status  summaries
+</code></pre>
+<p><strong>WAL アーカイブ</strong>：<strong>満杯になった WAL セグメントを別の場所に保管する</strong>。ベースバックアップと組み合わせて、**任意の時点まで戻す（PITR）**ために使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パラメータ</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>wal_level</code></strong></td>
+<td>WAL に出す情報の量：<code>minimal</code>・<strong><code>replica</code>（既定）</strong>・<code>logical</code>。<strong>アーカイブとレプリケーションは <code>replica</code> 以上が必要</strong></td>
+</tr>
+<tr>
+<td><strong><code>archive_mode</code></strong></td>
+<td><strong><code>off</code>（既定）・<code>on</code>・<code>always</code></strong>。<strong>変更には再起動が要る</strong>（postmaster）</td>
+</tr>
+<tr>
+<td><strong><code>archive_command</code></strong></td>
+<td><strong>WAL セグメントを保管する外部コマンド</strong>。<strong><code>%p</code>＝ファイルのパス、<code>%f</code>＝ファイル名</strong>。<strong>成功は終了コード 0</strong>（0 以外は失敗として<strong>再試行</strong>される）。<code>sighup</code></td>
+</tr>
+<tr>
+<td><code>archive_timeout</code></td>
+<td><strong>この秒数が経つと、まだ満杯でなくても WAL を切り替えて</strong>アーカイブする（既定 0＝無効）</td>
+</tr>
+<tr>
+<td><code>max_wal_senders</code></td>
+<td><code>pg_basebackup</code> やスタンバイの接続の上限（既定 10）</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>archive_command</code> の例：<strong>上書きを防ぐ</strong>書き方（同名のファイルがあれば失敗させる）。</p>
+<pre><code>archive_command = 'test ! -f /tmp/arch/%f &amp;&amp; cp %p /tmp/arch/%f'
+</code></pre>
+<pre><code>$ psql -X -p 5433 -c &quot;ALTER SYSTEM SET archive_mode = on&quot; -c &quot;ALTER SYSTEM SET archive_command = 'test ! -f /tmp/arch/%f &amp;&amp; cp %p /tmp/arch/%f'&quot;
+$ pg_ctl -D /tmp/pgdemo restart -l /tmp/pgdemo/log.txt -o &quot;-p 5433&quot;
+$ psql -X -p 5433 -Atc &quot;show archive_mode; show archive_command&quot;
+on
+test ! -f /tmp/arch/%f &amp;&amp; cp %p /tmp/arch/%f
+</code></pre>
+<ul>
+<li><strong><code>archive_mode</code> を変えると再起動が要る</strong>が、<strong><code>archive_command</code> だけなら reload でよい</strong>。</li>
+<li><strong><code>pg_switch_wal()</code></strong> で現在の WAL セグメントを強制的に切り替えて、アーカイブさせられる。<strong><code>pg_stat_archiver</code></strong> でアーカイブの状況（成功・失敗の回数）を見る。</li>
+</ul>
+<pre><code>SELECT pg_switch_wal();
+ pg_switch_wal
+---------------
+ 0/0D00F3F8
+$ ls /tmp/arch
+00000001000000000000000B
+00000001000000000000000C
+00000001000000000000000C.00000028.backup
+00000001000000000000000D
+SELECT archived_count, last_archived_wal, failed_count FROM pg_stat_archiver;
+ archived_count |    last_archived_wal     | failed_count
+----------------+--------------------------+--------------
+              4 | 00000001000000000000000D |            0
+</code></pre>
+<ul>
+<li>アーカイブ先に <strong><code>.backup</code> という履歴ファイル</strong>（ベースバックアップの開始・終了位置）も入る（10 節）。</li>
+<li><strong>アーカイブが失敗し続けると、WAL が <code>pg_wal</code> に溜まってディスクが埋まる</strong>。<code>archive_command</code> の失敗は <code>failed_count</code> とサーバーログで気づける。</li>
+</ul>
+<hr />
+<h2>8. pg_basebackup</h2>
+<p><strong>稼働中のサーバーから、クラスタ全体の物理バックアップ（ベースバックアップ）を取る</strong>付属ツール。<strong>レプリケーション接続</strong>（<code>pg_hba.conf</code> の <code>replication</code> 行と、<code>REPLICATION</code> 属性か <code>pg_basebackup</code> 用のロール）で、サーバーからデータをストリームで受け取る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>-D DIR</code></strong>（<code>--pgdata</code>）</td>
+<td><strong>出力先</strong>。<strong>空のディレクトリ</strong>（空でないと拒否：<code>directory &quot;/tmp/bk_plain&quot; exists but is not empty</code>）</td>
+</tr>
+<tr>
+<td>**`-F p</td>
+<td>t<code>**（</code>--format`）</td>
+</tr>
+<tr>
+<td><strong><code>-X 方式</code></strong>（<code>--wal-method</code>）</td>
+<td><strong>バックアップ中の WAL の扱い</strong>：<strong><code>stream</code></strong>（並行して WAL を受け取る。<strong>既定</strong>）・<strong><code>fetch</code></strong>（最後にまとめて取る。<code>wal_keep_size</code> が足りないと失敗）・<strong><code>none</code></strong>（含めない。<strong>アーカイブから WAL を取る前提</strong>）</td>
+</tr>
+<tr>
+<td>**`-c fast</td>
+<td>spread`**</td>
+</tr>
+<tr>
+<td><code>-P</code> / <code>-v</code></td>
+<td>進捗／詳細表示</td>
+</tr>
+<tr>
+<td><strong><code>-z</code></strong>・<strong><code>-Z 方式</code></strong></td>
+<td>圧縮（tar 形式）</td>
+</tr>
+<tr>
+<td><strong><code>-R</code></strong>（<code>--write-recovery-conf</code>）</td>
+<td><strong>スタンバイ用の設定を書く</strong>：<code>standby.signal</code> と、<code>postgresql.auto.conf</code> の <strong><code>primary_conninfo</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>-T 旧=新</code></strong>（<code>--tablespace-mapping</code>）</td>
+<td><strong>表領域の配置先を変える</strong>（プレーン形式。<strong>同じ場所に書くと元の表領域と衝突する</strong>）</td>
+</tr>
+<tr>
+<td><code>-l ラベル</code> / <code>-r 速度</code> / <code>-S スロット</code> / <code>-C</code></td>
+<td>バックアップのラベル／転送速度の上限／レプリケーションスロット／スロットの作成</td>
+</tr>
+<tr>
+<td><code>--no-manifest</code>・<code>--manifest-checksums</code></td>
+<td>バックアップマニフェスト（<code>backup_manifest</code>）を省く／チェックサム方式</td>
+</tr>
+<tr>
+<td>〔版〕<code>-i</code>（<code>--incremental</code>）</td>
+<td><strong>17 で追加</strong>：増分バックアップ</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ pg_basebackup -p 5433 -D /tmp/bk_plain -Fp -X stream -c fast -P -v -T /tmp/ts1=/tmp/bk_ts1
+pg_basebackup: initiating base backup, waiting for checkpoint to complete
+pg_basebackup: checkpoint completed
+pg_basebackup: write-ahead log start point: 0/07000028 on timeline 1
+pg_basebackup: starting background WAL receiver
+pg_basebackup: created temporary replication slot &quot;pg_basebackup_1209&quot;
+...
+pg_basebackup: write-ahead log end point: 0/07000128
+pg_basebackup: waiting for background process to finish streaming ...
+pg_basebackup: syncing data to disk ...
+pg_basebackup: renaming backup_manifest.tmp to backup_manifest
+pg_basebackup: base backup completed
+</code></pre>
+<pre><code>$ ls /tmp/bk_plain
+backup_label  backup_manifest  base  global  pg_commit_ts  ...  pg_wal  pg_xact  postgresql.auto.conf  postgresql.conf
+$ cat /tmp/bk_plain/backup_label
+START WAL LOCATION: 0/07000028 (file 000000010000000000000007)
+CHECKPOINT LOCATION: 0/07000080
+BACKUP METHOD: streamed
+BACKUP FROM: primary
+START TIME: 2026-12-10 14:07:31 UTC
+LABEL: pg_basebackup base backup
+START TIMELINE: 1
+$ ls -l /tmp/bk_plain/pg_tblspc/        （権限・所有者・日付の列は省略して名前と向き先だけ示す）
+16860 -&gt; /tmp/bk_ts1
+$ ls /tmp/bk_plain/pg_wal
+000000010000000000000007  archive_status  summaries
+$ pg_verifybackup /tmp/bk_plain
+backup successfully verified
+</code></pre>
+<ul>
+<li>表領域があるプレーン形式で <code>-T</code> を付けないと、<strong>元の表領域と同じパスに書こうとして失敗</strong>し、出力先のディレクトリも消える（<code>directory &quot;/tmp/ts1&quot; exists but is not empty</code> → <code>removing data directory</code>）。</li>
+<li><strong>tar 形式（<code>-Ft</code>）では、<code>base.tar</code>（<code>-z</code> なら <code>base.tar.gz</code>）・表領域ごとの <code>OID.tar</code>・（<code>-X stream</code> なら）<code>pg_wal.tar</code>・<code>backup_manifest</code></strong> ができる。<strong>表領域があると <code>base.tar</code> の中に <code>backup_label</code> と <code>tablespace_map</code> が入る</strong>（実機：<code>tablespace_map</code> の中身は <code>16870 /tmp/ts9</code>、つまり «表領域の OID と元のディレクトリ»）。</li>
+<li><strong><code>-X stream</code> なら、そのバックアップだけで起動できる</strong>（必要な WAL が <code>pg_wal</code> に入っている）。<code>-X none</code> なら、起動するには<strong>アーカイブされた WAL が必要</strong>。</li>
+<li><strong><code>pg_verifybackup</code></strong> で、バックアップマニフェストを使い<strong>バックアップが壊れていないか</strong>を検査できる。</li>
+</ul>
+<p><strong><code>-R</code>（スタンバイ用）</strong>：</p>
+<pre><code>$ pg_basebackup -p 5433 -D /tmp/bk_r -R -X stream -c fast -T /tmp/ts1=/tmp/bk_ts1r
+$ ls /tmp/bk_r | grep -E &quot;signal|auto&quot;
+postgresql.auto.conf
+standby.signal
+$ cat /tmp/bk_r/postgresql.auto.conf
+# Do not edit this file manually!
+# It will be overwritten by the ALTER SYSTEM command.
+primary_conninfo = 'user=postgres passfile=''/var/lib/postgresql/.pgpass'' channel_binding=prefer port=5433 sslmode=prefer ...'
+</code></pre>
+<ul>
+<li><strong><code>standby.signal</code></strong> があるとスタンバイとして起動する（10 章）。</li>
+</ul>
+<hr />
+<h2>9. ポイントインタイムリカバリ（PITR）</h2>
+<p><strong>ベースバックアップ ＋ WAL アーカイブを使い、過去の任意の時点へデータベースを戻す</strong>。<strong>誤って表を削除した</strong>ときに、削除の直前まで戻す、といった用途。</p>
+<h3>手順</h3>
+<ol>
+<li><strong>事前</strong>：<code>wal_level = replica</code> 以上、<code>archive_mode = on</code>、<code>archive_command</code> を設定（7 節）。<strong>ベースバックアップを定期的に取る</strong>（8 節）。</li>
+<li><strong>障害が起きたら</strong>サーバーを停止する。</li>
+<li><strong>壊れた PGDATA を退避または削除</strong>し、<strong>ベースバックアップを戻す</strong>（<code>pg_wal</code> の古いファイルは使わない。必要な WAL はアーカイブから取る）。</li>
+<li><strong>復旧の設定</strong>を書く（<code>postgresql.conf</code> または <code>postgresql.auto.conf</code>）：<strong><code>restore_command</code></strong>（アーカイブから WAL を取り出すコマンド）と<strong>復旧目標</strong>。</li>
+<li>PGDATA に <strong><code>recovery.signal</code></strong> ファイルを置く。</li>
+<li>サーバーを<strong>起動</strong>する。WAL を再生し、目標に達すると終了する。</li>
+<li><strong>データを確認</strong>して問題なければ、<strong><code>ALTER SYSTEM RESET</code> や設定の削除</strong>をして通常の運用へ（<code>recovery.signal</code> は昇格のときに自動で消える）。</li>
+</ol>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パラメータ</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>restore_command</code></strong></td>
+<td><strong>アーカイブから WAL を取り出す</strong>コマンド。<strong><code>%f</code>＝ファイル名、<code>%p</code>＝コピー先のパス</strong>。例：<code>cp /tmp/arch/%f %p</code></td>
+</tr>
+<tr>
+<td><strong><code>recovery_target_time</code></strong></td>
+<td><strong>この時刻まで</strong>戻す（タイムスタンプ）</td>
+</tr>
+<tr>
+<td><code>recovery_target_xid</code></td>
+<td><strong>このトランザクション ID まで</strong></td>
+</tr>
+<tr>
+<td><code>recovery_target_lsn</code></td>
+<td><strong>この LSN まで</strong></td>
+</tr>
+<tr>
+<td><strong><code>recovery_target_name</code></strong></td>
+<td><strong><code>pg_create_restore_point('名前')</code> で打った名前の位置まで</strong></td>
+</tr>
+<tr>
+<td><strong><code>recovery_target = 'immediate'</code></strong></td>
+<td><strong>整合性が取れた時点で止める</strong>（ベースバックアップの終了直後。<strong>これだけが指定できる値</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>recovery_target_inclusive</code></strong></td>
+<td>目標を<strong>含めるか</strong>（既定 <code>on</code>＝目標の直後まで、<code>off</code>＝目標の直前まで）</td>
+</tr>
+<tr>
+<td><strong><code>recovery_target_action</code></strong></td>
+<td><strong>目標に達したら何をするか</strong>：<strong><code>pause</code>（既定）</strong>・<code>promote</code>・<code>shutdown</code></td>
+</tr>
+<tr>
+<td><code>recovery_target_timeline</code></td>
+<td>どのタイムラインに沿って復旧するか（既定 <code>latest</code>）</td>
+</tr>
+<tr>
+<td><code>archive_cleanup_command</code>・<code>recovery_end_command</code></td>
+<td>再起動ポイントごと／復旧の終わりに実行するコマンド</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>復旧目標（<code>recovery_target_*</code>）は同時に1つだけ</strong>指定できる。複数あるとエラーになる（12 以降）。</li>
+<li><strong><code>recovery.signal</code></strong>（アーカイブリカバリ／PITR）と <strong><code>standby.signal</code></strong>（スタンバイ）の違い：<code>recovery.signal</code> は<strong>目標まで進めたら通常の（書き込み可能な）サーバーになる</strong>。<code>standby.signal</code> は<strong>スタンバイとして動き続ける</strong>。<strong>両方あると <code>standby.signal</code> が優先</strong>される〔補足：優先の仕様は公式の説明による。今回は実行していない〕。</li>
+</ul>
+<h3>実機で PITR を再現する</h3>
+<ol>
+<li>ベースバックアップを取る（<code>pg_basebackup -D /tmp/base1 -Fp -X stream -c fast</code>）。</li>
+<li>表 <code>pitr_t</code> に <strong>1 行（基準点より前）</strong> を入れ、<strong>基準時刻 T1 を取得</strong>する。</li>
+<li><strong>T1 の後で</strong>行を足し、その後 <strong><code>DROP TABLE orders CASCADE</code>（誤操作）</strong>。<code>pg_switch_wal()</code> でアーカイブ。</li>
+<li>ベースバックアップを新しいディレクトリへコピーし、復旧の設定を書いて起動する。</li>
+</ol>
+<pre><code>$ psql -X -p 5433 -d shop -Atc &quot;select to_char(now(), 'YYYY-MM-DD HH24:MI:SS.US TZH') as t1&quot; | tee /tmp/t1.txt
+2026-12-10 16:42:11.390756 +00
+$ psql -X -p 5433 -d shop -c &quot;INSERT INTO pitr_t(id, note) VALUES (3,'基準点より後（誤操作の前）')&quot; -c &quot;DROP TABLE orders CASCADE&quot; -c &quot;SELECT pg_switch_wal()&quot;
+</code></pre>
+<pre><code>$ cp -a /tmp/base1 /tmp/pitr1
+$ tail -5 /tmp/pitr1/postgresql.auto.conf
+port = 5434
+archive_mode = off
+restore_command = 'cp /tmp/arch/%f %p'
+recovery_target_time = '2026-12-10 16:42:11.390756 +00'
+recovery_target_action = 'promote'
+$ touch /tmp/pitr1/recovery.signal
+$ pg_ctl -D /tmp/pitr1 -l /tmp/pitr1/log.txt start
+</code></pre>
+<p>（<code>port</code>・<code>archive_mode = off</code> は、元のサーバーと同じ場所で動かさないための実験用の設定。）復旧のログ：</p>
+<pre><code>LOG:  restored log file &quot;00000001000000000000000C&quot; from archive
+LOG:  starting point-in-time recovery to 2026-12-10 16:42:11.390756+00
+LOG:  restored log file &quot;00000001000000000000000D&quot; from archive
+LOG:  database system is ready to accept read-only connections
+LOG:  recovery stopping before commit of transaction 945, time 2026-12-10 16:42:15.061026+00
+LOG:  redo done at 0/0D000F70 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.01 s
+LOG:  selected new timeline ID: 2
+LOG:  archive recovery complete
+LOG:  database system is ready to accept connections
+</code></pre>
+<pre><code>$ psql -X -p 5434 -d shop -c &quot;select id, note from pitr_t order by id&quot; -c &quot;select to_regclass('orders')&quot; -c &quot;select pg_is_in_recovery()&quot;
+ id |     note
+----+--------------
+  1 | base前
+  2 | 基準点より前
+(2 rows)
+
+ to_regclass
+-------------
+ orders
+(1 row)
+
+ pg_is_in_recovery
+-------------------
+ f
+(1 row)
+</code></pre>
+<ul>
+<li><strong>T1 より後のコミット（行 3 と <code>DROP TABLE</code>）は再生されず</strong>、<code>orders</code> 表が残っている。<code>recovery stopping before commit of transaction 945</code> は <strong>T1 の後の最初のコミット</strong>の直前で止まったという意味。</li>
+<li><strong>復旧が終わると新しいタイムライン（ID 2）が作られ</strong>、<code>00000002.history</code> が生まれる。<strong>以前のタイムライン（1）の WAL と混ざらないように</strong>するための仕組み。</li>
+</ul>
+<pre><code>$ ls /tmp/pitr1/pg_wal
+00000001000000000000000D  00000002000000000000000D  00000002000000000000000E  00000002.history  archive_status  summaries
+$ cat /tmp/pitr1/pg_wal/00000002.history
+1	0/0D000F70	before 2026-12-10 16:42:15.061026+00
+</code></pre>
+<p><strong>復旧目標の別の指定</strong>：<strong>名前つき復元ポイント</strong>と <strong><code>recovery_target_action = 'pause'</code></strong>。</p>
+<pre><code>SELECT pg_create_restore_point('before_cleanup');
+ pg_create_restore_point
+-------------------------
+ 0/10001150
+</code></pre>
+<pre><code>recovery_target_name = 'before_cleanup'
+recovery_target_action = 'pause'
+</code></pre>
+<pre><code>LOG:  recovery stopping at restore point &quot;before_cleanup&quot;, time 2026-12-10 16:43:22.25718+00
+LOG:  pausing at the end of recovery
+$ psql -X -p 5436 -d shop -Atc &quot;select pg_is_in_recovery(), pg_get_wal_replay_pause_state()&quot;
+t|paused
+$ psql -X -p 5436 -d shop -c &quot;insert into pitr_t(id) values (99)&quot;
+ERROR:  cannot execute INSERT in a read-only transaction
+$ psql -X -p 5436 -d shop -Atc &quot;select pg_wal_replay_resume()&quot;
+$ psql -X -p 5436 -d shop -Atc &quot;select pg_is_in_recovery()&quot;
+f
+$ psql -X -p 5436 -d shop -c &quot;insert into pitr_t(id) values (99)&quot;
+INSERT 0 1
+</code></pre>
+<ul>
+<li><strong><code>pause</code>（既定）では、目標に達したところで読み取り専用で止まる</strong>。<strong>データを確認し、よければ <code>pg_wal_replay_resume()</code>（昇格）</strong>。まだ戻しすぎ・足りないなら、<strong>目標を変えて再度やり直す</strong>（<code>pause</code> のうちは書き込めない）。</li>
+<li>〔版〕<strong>recovery.conf は PostgreSQL 12 で廃止</strong>：設定は <code>postgresql.conf</code> に移り、<strong><code>recovery.signal</code>／<code>standby.signal</code></strong> で復旧／スタンバイを切り替える。<strong><code>recovery.conf</code> というファイルが残っていると、12 以降のサーバーは起動しない</strong>（リリースノート）。<strong><code>trigger_file</code> は <code>promote_trigger_file</code> に改名され、16 で削除された</strong>（昇格は <code>pg_ctl promote</code> か <code>pg_promote()</code>）。<strong><code>standby_mode</code> も削除</strong>された。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>PITR に必要なのは «ベースバックアップ＋ WAL アーカイブ»</strong>。<code>pg_dump</code> のダンプでは PITR できない。<strong>ベースバックアップを取った時点より前へは戻せない</strong>。</p>
+</blockquote>
+<hr />
+<h2>10. 低レベル API による非排他的バックアップ（pg_backup_start/stop・旧 pg_start_backup/stop）</h2>
+<p><code>pg_basebackup</code> を使わず、<strong>自分でファイルをコピーする</strong>物理バックアップ。<strong>スナップショットやストレージ機能を使いたいとき</strong>に使う。</p>
+<p><strong>手順</strong>：</p>
+<ol>
+<li><strong><code>pg_backup_start('ラベル')</code></strong>（旧 <code>pg_start_backup</code>）を実行 → チェックポイントが行われ、**バックアップの開始位置（LSN）**が返る。</li>
+<li><strong>PGDATA をコピー</strong>する（<code>tar</code> など。<code>postmaster.pid</code>・<code>pg_wal</code> の中身は不要）。<strong>この間、<code>pg_backup_start</code> を実行した接続を閉じない</strong>。</li>
+<li><strong><code>pg_backup_stop()</code></strong>（旧 <code>pg_stop_backup</code>）を実行 → <strong>終了位置（LSN）・<code>backup_label</code> の内容・<code>tablespace_map</code> の内容</strong>を返す。</li>
+<li><strong>返された <code>backup_label</code>（と <code>tablespace_map</code>）の内容を、コピー先のバックアップに <code>backup_label</code>（<code>tablespace_map</code>）という名前のファイルとして書く</strong>。<strong>PGDATA の中のファイルをコピーするのではなく、関数が返した内容を使う</strong>。</li>
+<li>バックアップ時に必要な WAL を<strong>アーカイブで確保</strong>する（<code>pg_backup_stop</code> は、アーカイブ有効なら <strong>«必要な WAL がすべてアーカイブされるまで待つ»</strong>）。</li>
+</ol>
+<p><strong>非排他的</strong>＝ <code>backup_label</code> を PGDATA に書かず、<strong>関数の戻り値として返す</strong>方式。古い<strong>排他的（exclusive）バックアップ</strong>は <code>backup_label</code> を PGDATA に書き込み、途中でサーバーが落ちると<strong>起動しなくなる</strong>危険があった。</p>
+<p>実機（PostgreSQL 19.0）：<strong>1つの psql セッションの中で</strong>開始 → コピー → 終了する。</p>
+<pre><code>SELECT pg_backup_start('lowlevel', true);
+ pg_backup_start
+-----------------
+ 0/0F000028
+(1 row)
+
+\! tar -C /tmp/pgdemo --exclude=postmaster.pid --exclude='pg_wal/*' --exclude=log.txt -cf /tmp/lowlevel.tar .
+
+SELECT * FROM pg_backup_stop(true) \gset
+NOTICE:  all required WAL segments have been archived
+\echo lsn = :lsn
+lsn = 0/0F000160
+</code></pre>
+<p>（<code>\gset</code> が列 <code>lsn</code>・<code>labelfile</code>・<code>spcmapfile</code> を psql の変数にする。<code>labelfile</code> の内容を <code>backup_label</code> というファイルに書いた。）</p>
+<pre><code>$ cat /tmp/backup_label.out
+START WAL LOCATION: 0/0F000028 (file 00000001000000000000000F)
+CHECKPOINT LOCATION: 0/0F000080
+BACKUP METHOD: streamed
+BACKUP FROM: primary
+START TIME: 2026-12-10 16:42:53 UTC
+LABEL: lowlevel
+START TIMELINE: 1
+</code></pre>
+<ul>
+<li><code>pg_backup_start(label, fast)</code> の第2引数 <strong><code>fast = true</code></strong> は、<strong>チェックポイントを即座に行う</strong>（<code>false</code> は負荷を抑えてゆっくり）。</li>
+<li><strong>表領域が無いとき <code>spcmapfile</code> は空</strong>（実機で長さ 0）。表領域があれば <code>tablespace_map</code> の内容が返る。</li>
+</ul>
+<p><strong>復元</strong>：コピーを展開し、<strong><code>backup_label</code> を置き、<code>recovery.signal</code> と <code>restore_command</code> を設定</strong>して起動する。</p>
+<pre><code>$ tar -C /tmp/pitr2 -xf /tmp/lowlevel.tar
+$ cp /tmp/backup_label.out /tmp/pitr2/backup_label
+$ printf &quot;port = 5435\narchive_mode = off\nrestore_command = 'cp /tmp/arch/%%f %%p'\nrecovery_target = 'immediate'\nrecovery_target_action = 'promote'\n&quot; &gt;&gt; /tmp/pitr2/postgresql.auto.conf
+$ touch /tmp/pitr2/recovery.signal
+$ pg_ctl -D /tmp/pitr2 -l /tmp/pitr2/log2.txt start
+</code></pre>
+<pre><code>LOG:  starting backup recovery with redo LSN 0/0F000028, checkpoint LSN 0/0F000080, on timeline ID 1
+LOG:  restored log file &quot;00000001000000000000000F&quot; from archive
+LOG:  consistent recovery state reached at 0/0F000160
+LOG:  recovery stopping after reaching consistency
+LOG:  archive recovery complete
+LOG:  database system is ready to accept connections
+$ ls /tmp/pitr2 | grep -E &quot;backup_label|signal&quot;
+backup_label.old
+$ psql -X -p 5435 -d shop -Atc &quot;select count(*) from pitr_t&quot;
+3
+</code></pre>
+<ul>
+<li>復旧が終わると <strong><code>backup_label</code> は <code>backup_label.old</code> に改名</strong>され、<code>recovery.signal</code> は消える。</li>
+<li><strong><code>recovery_target = 'immediate'</code></strong> で、<strong>バックアップが整合した時点（<code>consistent recovery state</code>）で復旧を止めた</strong>。</li>
+</ul>
+<h3>旧名（PostgreSQL 14 以前）と 15 以降</h3>
+<p>実機 PostgreSQL 14.25（公式 Docker イメージ <code>postgres:14</code>）。新しい名前の関数は 14 には無く、<strong>旧名の関数が動く</strong>。</p>
+<pre><code>SELECT pg_backup_start('x');
+ERROR:  function pg_backup_start(unknown) does not exist
+SELECT pg_start_backup('x');                       -- 排他的バックアップ（引数1つ）
+ 0/2000028
+$ cat $PGDATA/backup_label
+START WAL LOCATION: 0/2000028 (file 000000010000000000000002)
+CHECKPOINT LOCATION: 0/2000060
+BACKUP METHOD: pg_start_backup                      ← 排他的。データディレクトリに backup_label が残る
+BACKUP FROM: primary
+START TIME: 2026-12-10 17:13:43 UTC
+LABEL: x
+START TIMELINE: 1
+SELECT pg_start_backup('y');
+ERROR:  a backup is already in progress
+HINT:  Run pg_stop_backup() and try again.
+SELECT * FROM pg_stop_backup();
+NOTICE:  WAL archiving is not enabled; you must ensure that all required WAL segments are copied through other means to complete the backup
+ 0/2000100                                          ← backup_label は消える
+SELECT pg_stop_backup();
+ERROR:  exclusive backup not in progress
+</code></pre>
+<pre><code>SELECT pg_start_backup('nonexcl', true, false);     -- 第3引数 false ＝ 非排他的
+ 0/3000028                                          ← backup_label は作られない
+SELECT pg_start_backup('second', true, false);
+ERROR:  a backup is already in progress in this session
+SELECT pg_is_in_backup();                           → f   （排他的バックアップだけを数える）
+SELECT * FROM pg_stop_backup(false, true) \gset     -- 同じセッションで呼ぶ
+ lsn = 0/3000100
+ labelfile = START WAL LOCATION: 0/3000028 (file 000000010000000000000003) …
+             BACKUP METHOD: streamed                ← 非排他的
+ spcmapfile = （空）
+SELECT pg_stop_backup(false, true);
+ERROR:  non-exclusive backup is not in progress
+HINT:  Did you mean to use pg_stop_backup('t')?
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>14 以前</th>
+<th>15 以降</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pg_start_backup(label [, fast [, exclusive]])</code></td>
+<td><code>pg_backup_start(label [, fast])</code></td>
+</tr>
+<tr>
+<td><code>pg_stop_backup()</code>（排他的）／<code>pg_stop_backup(false [, wait_for_archive])</code>（非排他的）</td>
+<td><code>pg_backup_stop([wait_for_archive])</code></td>
+</tr>
+<tr>
+<td><strong>排他的バックアップが既定</strong>（データディレクトリに <code>backup_label</code>。クラッシュすると起動時に混乱する）</td>
+<td><strong>排他的バックアップは廃止</strong>（非排他的だけ）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>〔版〕<strong>排他的バックアップの廃止と関数名の変更は 15</strong>（15 のリリースノート）。<strong>試験範囲には旧名が載っているので、旧名と新名を対応づけて覚える</strong>。</li>
+<li>非排他的は <strong>開始したセッションを維持したまま</strong> <code>pg_stop_backup(false)</code>（新名では <code>pg_backup_stop()</code>）を呼び、<strong>戻り値の <code>labelfile</code> と <code>spcmapfile</code> を自分で <code>backup_label</code>・<code>tablespace_map</code> として保存</strong>する。</li>
+</ul>
+<h3>14 での復旧設定</h3>
+<pre><code>$ pg_basebackup -h /tmp -p 5441 -D /tmp/b14 -X stream -c fast       -- backup_manifest も作られる
+$ printf &quot;restore_command = 'cp /tmp/arch14/%f %p'\n&quot; &gt; /tmp/r14/recovery.conf
+$ pg_ctl -D /tmp/r14 start
+FATAL:  using recovery command file &quot;recovery.conf&quot; is not supported         ← 12 以降は起動しない
+$ rm /tmp/r14/recovery.conf; touch /tmp/r14/recovery.signal
+（postgresql.conf に restore_command、recovery_target = 'immediate'、recovery_target_action = 'promote'）
+LOG:  starting point-in-time recovery to earliest consistent point
+LOG:  consistent recovery state reached at 0/2000100
+LOG:  recovery stopping after reaching consistency
+LOG:  archive recovery complete
+SELECT pg_is_in_recovery(), count(*) FROM t;   → f | 1
+$ pg_basebackup -h /tmp -p 5441 -D /tmp/s14 -R -X stream -c fast;  ls /tmp/s14 | grep signal
+standby.signal                                       ← -R で作られる
+SHOW wal_level;   → replica        SHOW archive_mode;   → off
+SHOW recovery_target_action;   → pause
+SHOW data_checksums;   → off       SHOW log_checkpoints;   → off
+</code></pre>
+<ul>
+<li>〔版〕<strong>14 でも <code>recovery.conf</code> は使えない</strong>（12 で廃止。リリースノート）。<strong>スタンバイは <code>standby.signal</code>、アーカイブ復旧は <code>recovery.signal</code></strong>、設定は <code>postgresql.conf</code> へ。</li>
+<li>14 でも <strong><code>recovery_target_action</code> の既定は <code>pause</code></strong>、<code>wal_level</code> の既定は <code>replica</code>、チェックサムは既定で無効（<code>initdb</code> の出力 <code>Data page checksums are disabled.</code>）。</li>
+</ul>
+<hr />
+<h2>11. backup_label と tablespace_map</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>内容</th>
+<th>いつできるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>backup_label</code></strong></td>
+<td><strong>バックアップの開始位置（START WAL LOCATION）・チェックポイントの位置・ラベル・開始時刻・方式（<code>streamed</code> など）</strong></td>
+<td><code>pg_basebackup</code> がバックアップに入れる（プレーン形式では PGDATA に、tar 形式では <code>base.tar</code> の中に）／<strong><code>pg_backup_stop</code> が返す内容を自分で書く</strong></td>
+</tr>
+<tr>
+<td><strong><code>tablespace_map</code></strong></td>
+<td><strong>表領域の OID と、元のディレクトリの対応</strong>（<code>pg_tblspc</code> のシンボリックリンクを復元するため）</td>
+<td><code>pg_basebackup</code> が <strong>tar 形式で</strong>入れる／<strong><code>pg_backup_stop</code> が返す内容を自分で書く</strong>。<strong>表領域が無ければ作られない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>backup_label</code> があると、サーバーは «バックアップからの復旧» と判断して、そこに書かれた開始位置から WAL を再生</strong>する。無いと、クラッシュ回復と同じ扱いで、バックアップが<strong>壊れた状態で起動</strong>する恐れがある。</li>
+<li><strong><code>pg_basebackup</code> のプレーン形式のバックアップは、<code>backup_label</code> を含む</strong>（8 節）。表領域は <code>pg_tblspc</code> のシンボリックリンクで復元され、<code>tablespace_map</code> が要らない（実機で <code>tablespace_map</code> は作られず、<code>pg_tblspc/16860 -&gt; /tmp/bk_ts1</code> のリンクができた）。</li>
+<li><strong>誤って <code>backup_label</code> を消した・残したまま通常起動する</strong>と、復旧位置を誤って<strong>データを失う</strong>ことがある（公式ドキュメントが注意している）〔補足：今回は再現していない〕。</li>
+</ul>
+<hr />
+<h2>12. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問われ方</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1つの DB の論理バックアップ</td>
+<td><strong><code>pg_dump</code></strong></td>
+</tr>
+<tr>
+<td>クラスタ全体・ロール・表領域の論理バックアップ</td>
+<td><strong><code>pg_dumpall</code></strong>（ロールだけなら <code>-g</code>／<code>-r</code>）</td>
+</tr>
+<tr>
+<td>プレーン形式のダンプを復元</td>
+<td><strong><code>psql</code></strong>（<code>pg_restore</code> は不可）</td>
+</tr>
+<tr>
+<td>カスタム／ディレクトリ／tar を復元</td>
+<td><strong><code>pg_restore</code></strong></td>
+</tr>
+<tr>
+<td>並列でダンプ</td>
+<td><strong><code>pg_dump -Fd -j N</code></strong>（ディレクトリ形式のみ）</td>
+</tr>
+<tr>
+<td>並列で復元</td>
+<td><strong><code>pg_restore -j N</code></strong></td>
+</tr>
+<tr>
+<td>一部の表だけ復元</td>
+<td><code>pg_restore -t</code>（アーカイブ形式）。<strong><code>-l</code>／<code>-L</code> で目次を編集</strong></td>
+</tr>
+<tr>
+<td>復元先の DB を作りながら戻す</td>
+<td><code>pg_restore -C</code>（<code>pg_dump -C</code> のダンプ）</td>
+</tr>
+<tr>
+<td>復元中のエラーで止める</td>
+<td><code>pg_restore -e</code>／<code>psql -v ON_ERROR_STOP=1</code>。全部取り消すなら <strong><code>-1</code></strong></td>
+</tr>
+<tr>
+<td>サーバー側ファイル／クライアント側ファイルへの出し入れ</td>
+<td><strong><code>COPY</code></strong>（スーパーユーザーまたは専用ロール）／<strong><code>\copy</code></strong></td>
+</tr>
+<tr>
+<td>稼働中の物理バックアップ（ツール）</td>
+<td><strong><code>pg_basebackup</code></strong></td>
+</tr>
+<tr>
+<td>稼働中の物理バックアップ（自分でコピー）</td>
+<td><strong><code>pg_backup_start()</code>／<code>pg_backup_stop()</code></strong>（≤14 は <code>pg_start_backup()</code>／<code>pg_stop_backup()</code>）</td>
+</tr>
+<tr>
+<td>時点復旧（PITR）に必要なもの</td>
+<td><strong>ベースバックアップ ＋ WAL アーカイブ</strong>（<code>archive_mode</code>・<code>archive_command</code>・<code>restore_command</code>）</td>
+</tr>
+<tr>
+<td>PITR を始めるための印</td>
+<td>PGDATA に <strong><code>recovery.signal</code></strong></td>
+</tr>
+<tr>
+<td>PITR の目標</td>
+<td><code>recovery_target_time</code>／<code>_xid</code>／<code>_lsn</code>／<code>_name</code>／<code>'immediate'</code>（<strong>1つだけ</strong>）</td>
+</tr>
+<tr>
+<td>目標に達したときの動作の既定</td>
+<td><strong><code>pause</code></strong></td>
+</tr>
+<tr>
+<td>バックアップの開始位置を記録するファイル</td>
+<td><strong><code>backup_label</code></strong></td>
+</tr>
+<tr>
+<td>12 以降で廃止されたファイル</td>
+<td><strong><code>recovery.conf</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>バックアップの種類（SQL ダンプ・ファイルシステムレベル・連続アーカイブと PITR）</td>
+<td><a href="https://www.postgresql.org/docs/19/backup.html">https://www.postgresql.org/docs/19/backup.html</a></td>
+</tr>
+<tr>
+<td><code>pg_dump</code> の形式・オプション・<code>-j</code> はディレクトリ形式のみ・<code>-C</code>・<code>--restrict-key</code></td>
+<td><a href="https://www.postgresql.org/docs/19/app-pgdump.html">https://www.postgresql.org/docs/19/app-pgdump.html</a></td>
+</tr>
+<tr>
+<td><code>pg_restore</code> のオプション（<code>-l</code>・<code>-L</code>・<code>-j</code>・<code>-C</code>・<code>-c</code>・<code>-1</code>・<code>-e</code>・<code>-d</code> と <code>-f</code> の併用不可）</td>
+<td><a href="https://www.postgresql.org/docs/19/app-pgrestore.html">https://www.postgresql.org/docs/19/app-pgrestore.html</a></td>
+</tr>
+<tr>
+<td><code>pg_dumpall</code>（テキスト形式のみ・<code>-g</code>・<code>-r</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/app-pg-dumpall.html">https://www.postgresql.org/docs/19/app-pg-dumpall.html</a></td>
+</tr>
+<tr>
+<td>SQL ダンプ（psql でのリストア・<code>ON_ERROR_STOP</code>・<code>-1</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/backup-dump.html">https://www.postgresql.org/docs/19/backup-dump.html</a></td>
+</tr>
+<tr>
+<td><code>COPY</code> の構文とオプション・権限</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-copy.html">https://www.postgresql.org/docs/19/sql-copy.html</a></td>
+</tr>
+<tr>
+<td>psql の <code>\copy</code></td>
+<td><a href="https://www.postgresql.org/docs/19/app-psql.html">https://www.postgresql.org/docs/19/app-psql.html</a></td>
+</tr>
+<tr>
+<td>ファイルシステムレベルのバックアップ（停止・クラスタ全体）</td>
+<td><a href="https://www.postgresql.org/docs/19/backup-file.html">https://www.postgresql.org/docs/19/backup-file.html</a></td>
+</tr>
+<tr>
+<td>連続アーカイブ（WAL アーカイブ・<code>archive_command</code>・低レベル API・<code>backup_label</code>・<code>tablespace_map</code>・PITR）</td>
+<td><a href="https://www.postgresql.org/docs/19/continuous-archiving.html">https://www.postgresql.org/docs/19/continuous-archiving.html</a></td>
+</tr>
+<tr>
+<td>WAL のパラメータ（<code>wal_level</code>・<code>archive_mode</code>・<code>archive_command</code>・<code>restore_command</code>・<code>recovery_target_*</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/runtime-config-wal.html">https://www.postgresql.org/docs/19/runtime-config-wal.html</a></td>
+</tr>
+<tr>
+<td><code>pg_basebackup</code>・<code>pg_verifybackup</code></td>
+<td><a href="https://www.postgresql.org/docs/19/app-pgbasebackup.html">https://www.postgresql.org/docs/19/app-pgbasebackup.html</a> ・ <a href="https://www.postgresql.org/docs/19/app-pgverifybackup.html">https://www.postgresql.org/docs/19/app-pgverifybackup.html</a></td>
+</tr>
+<tr>
+<td>バックアップ制御関数（<code>pg_backup_start</code>・<code>pg_backup_stop</code>・<code>pg_switch_wal</code>・<code>pg_create_restore_point</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/functions-admin.html">https://www.postgresql.org/docs/19/functions-admin.html</a></td>
+</tr>
+<tr>
+<td>12 で <code>recovery.conf</code> を廃止し <code>recovery.signal</code>／<code>standby.signal</code> に</td>
+<td><a href="https://www.postgresql.org/docs/12/release-12.html">https://www.postgresql.org/docs/12/release-12.html</a></td>
+</tr>
+<tr>
+<td>15 で排他的バックアップの廃止と <code>pg_start_backup</code>→<code>pg_backup_start</code> の改名</td>
+<td><a href="https://www.postgresql.org/docs/15/release-15.html">https://www.postgresql.org/docs/15/release-15.html</a></td>
+</tr>
+<tr>
+<td>17 で <code>pg_basebackup</code> の増分バックアップ・<code>COPY ON_ERROR</code></td>
+<td><a href="https://www.postgresql.org/docs/17/release-17.html">https://www.postgresql.org/docs/17/release-17.html</a></td>
+</tr>
+<tr>
+<td>実機の出力（本章のコマンドと結果すべて）</td>
+<td>PostgreSQL 19.0（公式 Docker イメージ）で実行。旧名は PostgreSQL 14 で実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-config.html">設定ファイルと接続認証（postgresql.conf・pg_hba.conf・SET/SHOW・pg_settings・ログ）</a></div><div><a href="06-roles.html">起動・停止・ロール・権限（pg_ctl・シグナル・CREATE ROLE・GRANT/REVOKE・スキーマ）</a> →</div></div>
+</div></body></html>

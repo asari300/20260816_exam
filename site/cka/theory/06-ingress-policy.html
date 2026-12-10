@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>外部公開とアクセス制御（Ingress・Gateway API・NetworkPolicy） | Certified Kubernetes Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 外部公開とアクセス制御（Ingress・Gateway API・NetworkPolicy）</nav>
+<h1>外部公開とアクセス制御（Ingress・Gateway API・NetworkPolicy）</h1>
+<p>「サービスとネットワーク（20%）」の後半。HTTP の外部公開（Ingress と Gateway API）と、Pod 間の通信制御（NetworkPolicy）。対象は Kubernetes v1.37、Gateway API は v1.7.0（手元で確認した最新）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ingress コントローラーと Ingress リソースの使い方を知る</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>Gateway API で Ingress のトラフィックを管理する</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>ネットワークポリシーを定義して適用する</td>
+<td>6・7</td>
+</tr>
+<tr>
+<td>Pod 間の接続／Service のタイプ／CoreDNS</td>
+<td>前章（05-services）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. Ingress と Ingress コントローラー</h2>
+<p><strong>Ingress は、クラスターの外から内への HTTP/HTTPS の経路を、ホスト名とパスで Service に振り分ける</strong>ルールの宣言。<strong>Ingress リソースだけでは何も起きない。ルールを実際に処理する Ingress コントローラー（nginx・Traefik・クラウドの LB コントローラーなど）が別に必要</strong>で、Kubernetes 本体には含まれない。</p>
+<ul>
+<li><strong>Ingress API は凍結されている</strong>（v1.37 のドキュメントの記載）。一般提供（GA）の API として安定性は保証され、削除の予定は無いが、<strong>新しい機能追加は無い</strong>。プロジェクトは新しく使うなら <strong>Gateway API を推奨</strong>している。</li>
+<li>扱えるのは <strong>HTTP/HTTPS（L7）</strong> と TLS の終端。TCP/UDP の汎用公開は対象外（Service の NodePort／LoadBalancer か、Gateway API の TCPRoute など）。</li>
+</ul>
+<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /     # コントローラー固有の機能は注釈で書く（実装ごとに違う）
+spec:
+  ingressClassName: nginx            # どのコントローラーが扱うか（IngressClass の名前）
+  tls:
+  - hosts:
+    - shop.example.com
+    secretName: shop-tls             # type: kubernetes.io/tls の Secret
+  rules:
+  - host: shop.example.com
+    http:
+      paths:
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: api
+            port:
+              number: 8080
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: web
+            port:
+              name: http
+  defaultBackend:                    # どのルールにも合わなかったとき
+    service:
+      name: fallback
+      port:
+        number: 80
+</code></pre>
+<ul>
+<li><strong><code>pathType</code> は必須</strong>：
+<ul>
+<li><code>Exact</code>：パスが完全一致（大文字小文字を区別。<code>/foo</code> は <code>/foo/</code> に合わない）。</li>
+<li><code>Prefix</code>：<code>/</code> で区切った前方一致（<code>/foo</code> は <code>/foo</code>・<code>/foo/</code>・<code>/foo/bar</code> に合う。<code>/foobar</code> には合わない）。</li>
+<li><code>ImplementationSpecific</code>：一致の判断はコントローラー任せ。</li>
+</ul>
+</li>
+<li><code>host</code> を省略すると<strong>すべてのホスト</strong>に適用。<code>host</code> には先頭のワイルドカード（<code>*.example.com</code>）も使える。</li>
+<li><code>rules</code> を書かないなら <code>defaultBackend</code> が必須。<code>defaultBackend</code> が無い場合、どのルールにも合わない要求の扱いはコントローラー次第。</li>
+<li><code>tls</code> の Secret は<strong>Ingress と同じ名前空間</strong>にある <code>kubernetes.io/tls</code> 型。</li>
+<li><code>ingressClassName</code> で、複数のコントローラーのうちどれが担当するかを決める。クラスに <code>ingressclass.kubernetes.io/is-default-class: &quot;true&quot;</code> の注釈（IngressClass 側）があれば、<strong>クラスを指定しない Ingress</strong>の既定の担当になる。古い注釈 <code>kubernetes.io/ingress.class</code> は非推奨。<strong>既定にした IngressClass が複数あると、<code>ingressClassName</code> の無い Ingress の作成は admission controller に拒否される</strong>（既定は 1 つだけにする）。</li>
+</ul>
+<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: nginx
+spec:
+  controller: k8s.io/ingress-nginx      # コントローラーの識別名（実装が決める）
+</code></pre>
+<h3>1.1 コマンドで作る</h3>
+<pre><code class="language-bash">kubectl create ingress web --class=nginx \
+  --rule=&quot;shop.example.com/api*=api:8080&quot; \
+  --rule=&quot;shop.example.com/*=web:80,tls=shop-tls&quot;         # 末尾の * は Prefix、無ければ Exact
+kubectl create ingress simple --rule=&quot;foo.com/bar=svc1:8080,tls=my-cert&quot; --dry-run=client -o yaml
+kubectl get ingress,ingressclass
+kubectl describe ingress web                                # Rules と Backends（Endpoints が見える）、Events
+</code></pre>
+<ul>
+<li><code>--rule=&quot;host/path=サービス名:ポート&quot;</code>。パスの末尾に <code>*</code> を付けると <code>pathType: Prefix</code>、付けないと <code>Exact</code>。<code>,tls=&lt;Secret&gt;</code> で TLS。</li>
+<li><strong>確認の定石</strong>：<code>kubectl describe ingress</code> の <code>Backends</code> が <code>&lt;error: services &quot;xxx&quot; not found&gt;</code> になっていないか／宛先が <code>&lt;none&gt;</code> でないか。Service のポート名・番号が合っているか。</li>
+<li>Ingress コントローラーを入れるのは Helm か公開マニフェスト（前の章の Helm の節）。<strong>どの実装を入れるかは問題文で指定される</strong>。</li>
+</ul>
+<hr />
+<h2>2. Ingress がつながらないときの見方</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因の候補</th>
+<th>確認</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ADDRESS</code> が空のまま</td>
+<td>コントローラーが無い・<code>ingressClassName</code> が合わない・LB が作れない</td>
+<td><code>kubectl get pods -A | grep -i ingress</code>、<code>kubectl get ingressclass</code></td>
+</tr>
+<tr>
+<td>404（コントローラーの既定ページ）</td>
+<td><code>host</code>・<code>path</code> が合わない、<code>pathType: Exact</code> の厳しさ</td>
+<td><code>describe ingress</code> のルール、リクエストの <code>Host</code> ヘッダー</td>
+</tr>
+<tr>
+<td>502／503</td>
+<td>バックエンドの Service に Ready な Pod が無い、ポート違い</td>
+<td><code>kubectl get endpointslices -l kubernetes.io/service-name=&lt;svc&gt;</code></td>
+</tr>
+<tr>
+<td><code>&lt;error: services &quot;...&quot; not found&gt;</code></td>
+<td>バックエンドの Service 名の誤り、<strong>別の名前空間を参照している</strong>（Ingress は同じ名前空間の Service しか参照できない）</td>
+<td><code>kubectl get svc -n &lt;ns&gt;</code></td>
+</tr>
+<tr>
+<td>TLS の証明書が違う</td>
+<td>Secret の名前・名前空間・型・ホスト名</td>
+<td><code>kubectl get secret shop-tls -o yaml</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. Gateway API</h2>
+<p>Gateway API は、Ingress の後継として設計された<strong>ロール指向・移植性・表現力のある</strong>ネットワーク API。<strong>Kubernetes 本体には組み込まれておらず、アドオン（CRD の集まり）として入れる</strong>。実装（コントローラー）も別途必要。</p>
+<h3>3.1 リソースモデル</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>リソース</th>
+<th>担当する人</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GatewayClass</strong></td>
+<td>インフラ提供者</td>
+<td>Gateway のひな形。<strong>どのコントローラーが管理するか</strong>（<code>controllerName</code>）を指す。クラスター全体のリソース</td>
+</tr>
+<tr>
+<td><strong>Gateway</strong></td>
+<td>クラスター運用者</td>
+<td>トラフィックの入口の実体（クラウド LB など）。<strong><code>listeners</code></strong>（ポート・プロトコル・ホスト名・TLS）を持つ。1つの GatewayClass に属する</td>
+</tr>
+<tr>
+<td><strong>HTTPRoute</strong></td>
+<td>アプリ開発者</td>
+<td>HTTP のルーティング規則。<strong><code>parentRefs</code> で Gateway に紐づく</strong>。ホスト名・パス・ヘッダーなどの一致条件、フィルター、<code>backendRefs</code>（宛先の Service とウェイト）</td>
+</tr>
+<tr>
+<td><strong>GRPCRoute</strong></td>
+<td>アプリ開発者</td>
+<td>gRPC 用のルート</td>
+</tr>
+<tr>
+<td><strong>ReferenceGrant</strong></td>
+<td>参照される側の名前空間の持ち主</td>
+<td>名前空間をまたいだ参照を許可する</td>
+</tr>
+</tbody>
+</table></div>
+<p>v1.7.0 の標準チャンネルの <code>standard-install.yaml</code> には、GatewayClass・Gateway・HTTPRoute・GRPCRoute・ReferenceGrant のほか、BackendTLSPolicy・ListenerSet・TCPRoute・TLSRoute・UDPRoute の CRD も入っている（手元でファイルを開いて確認した）。<strong>Kubernetes のドキュメントが「安定」と書くのは GatewayClass・Gateway・HTTPRoute・GRPCRoute</strong>。</p>
+<pre><code class="language-text">GatewayClass ←(gatewayClassName)── Gateway ←(parentRefs)── HTTPRoute ──(backendRefs)→ Service → Pod
+</code></pre>
+<ul>
+<li>関係は<strong>双方向の信頼</strong>：Route は <code>parentRefs</code> で Gateway に紐づこうとし、Gateway は <code>listeners[].allowedRoutes</code> で、受け入れる Route（名前空間・種類）を絞る。<strong>どちらかが拒めば紐づかない</strong>。<code>allowedRoutes.namespaces.from</code> の既定は <code>Same</code>（同じ名前空間のみ）。<code>All</code>・<code>Selector</code> もある。</li>
+</ul>
+<h3>3.2 CRD の導入</h3>
+<p>Gateway API の CRD は<strong>ほぼ全員が使う標準のものを、管理者が入れる</strong>。公式の導入例（バージョン番号は使う版に置き換える）：</p>
+<pre><code class="language-bash">kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
+kubectl get crd | grep gateway.networking.k8s.io
+kubectl get gatewayclass          # 実装のコントローラーが入ると ACCEPTED が True になる
+</code></pre>
+<ul>
+<li><strong>標準（standard）チャンネル</strong>と<strong>実験的（experimental）チャンネル</strong>がある。標準は安定した機能だけで、CRD のアップグレードが簡単で安全。実装を入れるときは、その実装の指示に従う。</li>
+<li>実装のコントローラーを入れる前は、GatewayClass や Gateway を作っても動かない（<code>Programmed</code> にならない）。</li>
+<li>参照できる資料は gateway-api.sigs.k8s.io（CKA で参照可能）。</li>
+</ul>
+<h3>3.3 最小の構成</h3>
+<pre><code class="language-yaml">apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: example
+spec:
+  controllerName: example.com/gateway-controller     # 実装が決める識別名（ここは例）
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: web-gateway
+  namespace: infra
+spec:
+  gatewayClassName: example
+  listeners:
+  - name: http
+    protocol: HTTP
+    port: 80
+    allowedRoutes:
+      namespaces:
+        from: All
+  - name: https
+    protocol: HTTPS
+    port: 443
+    hostname: shop.example.com
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - name: shop-tls
+    allowedRoutes:
+      namespaces:
+        from: Selector
+        selector:
+          matchLabels:
+            gateway-access: &quot;true&quot;
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: shop
+  namespace: shop
+spec:
+  parentRefs:
+  - name: web-gateway
+    namespace: infra
+    sectionName: http              # listener の名前（省略すると全 listener）
+  hostnames:
+  - shop.example.com
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api
+      headers:
+      - name: X-Env
+        value: canary
+    backendRefs:
+    - name: api-canary
+      port: 8080
+      weight: 10
+    - name: api
+      port: 8080
+      weight: 90
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /
+    filters:
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        add:
+        - name: X-Forwarded-Proto
+          value: https
+    backendRefs:
+    - name: web
+      port: 80
+</code></pre>
+<ul>
+<li><strong><code>GatewayClass</code> はクラスター全体</strong>、Gateway と HTTPRoute は名前空間のリソース。</li>
+<li>HTTPRoute の<strong>一致条件</strong>（<code>matches</code>）：<code>path</code>（<code>Exact</code>・<code>PathPrefix</code>・<code>RegularExpression</code>）、<code>headers</code>、<code>queryParams</code>、<code>method</code>。1つの <code>matches</code> の中の条件は <strong>AND</strong>、<code>matches</code> の要素どうしは <strong>OR</strong>。</li>
+<li><strong><code>backendRefs</code> の <code>weight</code> で、トラフィックを比率で分割</strong>できる（カナリアなど。Ingress では実装依存の注釈が必要だった）。</li>
+<li><code>filters</code>：<code>RequestHeaderModifier</code>・<code>ResponseHeaderModifier</code>・<code>RequestRedirect</code>・<code>URLRewrite</code>・<code>RequestMirror</code> など。リダイレクトの例：</li>
+</ul>
+<pre><code class="language-yaml">rules:
+- filters:
+  - type: RequestRedirect
+    requestRedirect:
+      scheme: https
+      statusCode: 301
+</code></pre>
+<ul>
+<li><strong><code>parentRefs</code> と <code>hostnames</code></strong>：Gateway の listener の <code>hostname</code> と Route の <code>hostnames</code> の<strong>交わり</strong>が実際に受け付けるホスト名になる。</li>
+<li>確認：<code>kubectl get gateway,httproute -A</code>、<code>kubectl describe gateway web-gateway -n infra</code>（<code>Conditions</code>：<code>Accepted</code>・<code>Programmed</code>、listener ごとの <code>AttachedRoutes</code>）、<code>kubectl describe httproute shop -n shop</code>（<code>Parents</code> の <code>Accepted</code>・<code>ResolvedRefs</code>）。</li>
+</ul>
+<h3>3.4 名前空間をまたぐ参照と ReferenceGrant</h3>
+<p>Route が<strong>別の名前空間の Service</strong>を <code>backendRefs</code> に書く、Gateway が<strong>別の名前空間の Secret</strong>（TLS 証明書）を <code>certificateRefs</code> に書く、といった参照は、<strong>参照される側の名前空間に ReferenceGrant が無いと拒否</strong>される（<code>ResolvedRefs: False</code>、理由 <code>RefNotPermitted</code>）。</p>
+<pre><code class="language-yaml">apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata:
+  name: allow-shop-routes
+  namespace: backend                 # 参照される側の名前空間に作る
+spec:
+  from:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    namespace: shop                  # この名前空間の HTTPRoute から
+  to:
+  - group: &quot;&quot;
+    kind: Service                    # backend 名前空間の Service への参照を許す
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：ReferenceGrant は<strong>参照される側</strong>（<code>to</code> の持ち主）の名前空間に作る。参照する側に作っても効かない。</p>
+</blockquote>
+<hr />
+<h2>4. Ingress と Gateway API の比較</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>Ingress</th>
+<th>Gateway API</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>状態</td>
+<td>GA だが<strong>凍結</strong>（新機能なし）</td>
+<td>現行の推奨。標準チャンネルの主要な種類は v1</td>
+</tr>
+<tr>
+<td>組み込みか</td>
+<td>本体の API（<code>networking.k8s.io/v1</code>）</td>
+<td><strong>CRD を別に入れる</strong>（<code>gateway.networking.k8s.io</code>）</td>
+</tr>
+<tr>
+<td>コントローラー</td>
+<td>必要（別途）</td>
+<td>必要（別途。GatewayClass が結び付ける）</td>
+</tr>
+<tr>
+<td>リソースの分担</td>
+<td>1つの Ingress に入口とルールが同居</td>
+<td><strong>Gateway（入口）と Route（ルール）に分離</strong>。ロール別に権限を分けられる</td>
+</tr>
+<tr>
+<td>プロトコル</td>
+<td>HTTP/HTTPS</td>
+<td>HTTP・HTTPS・gRPC・TLS・TCP・UDP（Route の種類ごと）</td>
+</tr>
+<tr>
+<td>高度な機能</td>
+<td><strong>実装固有の注釈</strong>に依存</td>
+<td>ヘッダー一致・重み付き分割・リダイレクト・書き換えなどが<strong>仕様に含まれる</strong></td>
+</tr>
+<tr>
+<td>名前空間をまたぐ</td>
+<td>不可（同じ名前空間の Service のみ）</td>
+<td><code>allowedRoutes</code>＋<code>ReferenceGrant</code> で明示的に許可</td>
+</tr>
+<tr>
+<td>試験の注意</td>
+<td>古いマニフェストの読み書き</td>
+<td>新しい項目。CRD の存在確認から</td>
+</tr>
+</tbody>
+</table></div>
+<p>移行：Ingress の定義から Gateway API へ変換するツール <strong>ingress2gateway</strong> がある（Gateway API プロジェクトが案内）。</p>
+<hr />
+<h2>5. 外部公開の選び方</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>手段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラスター内だけ</td>
+<td>ClusterIP</td>
+</tr>
+<tr>
+<td>簡易に外から（開発・検証）</td>
+<td>NodePort（<code>ノード IP:30000〜32767</code>）</td>
+</tr>
+<tr>
+<td>L4 で外から（TCP/UDP）</td>
+<td>LoadBalancer（Service）</td>
+</tr>
+<tr>
+<td>ホスト名・パスで HTTP を振り分け</td>
+<td>Ingress または Gateway API</td>
+</tr>
+<tr>
+<td>カナリア・ヘッダー一致・チーム別の権限</td>
+<td>Gateway API</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. NetworkPolicy</h2>
+<p><strong>Pod の通信を許可するルールを、ラベルで宣言する</strong>（L3/L4）。<strong>既定では全 Pod 間のすべての通信が許可</strong>されており、NetworkPolicy を適用すると、<strong>その Pod に関して許可されたものだけが通る</strong>（許可リスト方式）。</p>
+<blockquote>
+<p><strong>前提</strong>：<strong>NetworkPolicy を強制するのは CNI プラグイン</strong>。対応していない CNI では、作成はできても<strong>何も起きない</strong>。対応する CNI の例は Calico・Cilium・Antrea・kube-router など（Flannel 単体は対応しない〔補足〕）。</p>
+</blockquote>
+<h3>6.1 動き方の規則</h3>
+<ul>
+<li><strong>ポリシーが1つも選んでいない Pod は、全通信が許可</strong>（非隔離）。</li>
+<li><strong>Ingress 用のポリシーが選んだ Pod は、ingress が隔離</strong>され、「いずれかのポリシーの <code>ingress</code> が許す通信」だけ受け付ける。Egress も同様（<code>policyTypes</code> に <code>Egress</code> があるとき）。</li>
+<li><strong>ポリシーは足し算</strong>：複数が同じ Pod を選べば、許可は<strong>和集合</strong>。拒否のルールも順序も無い。</li>
+<li>通信が成立するには、<strong>送信側の egress と受信側の ingress の両方</strong>が許可している必要がある。</li>
+<li>許可された通信の<strong>戻りのパケットは自動で許可</strong>（接続追跡）。</li>
+<li><strong>Pod が動いているノード自身との通信は常に許可</strong>される（ノードからの kubelet のプローブなど）。</li>
+<li><code>policyTypes</code> を省略すると、<strong><code>Ingress</code> は常に含まれ、<code>egress</code> ルールがあれば <code>Egress</code> も含まれる</strong>。「egress だけ隔離」したいなら <code>policyTypes: [Egress]</code> と明示する。</li>
+</ul>
+<h3>6.2 全拒否（default deny）</h3>
+<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: prod
+spec:
+  podSelector: {}            # 空 = その名前空間の全 Pod
+  policyTypes:
+  - Ingress
+  - Egress
+</code></pre>
+<p><code>ingress</code>／<code>egress</code> を書かなければ「何も許可しない」。ここから<strong>必要な通信だけを別のポリシーで足す</strong>のが定石。</p>
+<h3>6.3 許可の書き方</h3>
+<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-policy
+  namespace: prod
+spec:
+  podSelector:
+    matchLabels:
+      role: db                    # このポリシーが守る Pod
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:                # ①同じ名前空間の role=api の Pod
+        matchLabels:
+          role: api
+    - namespaceSelector:          # ② OR：env=staging ラベルの名前空間の全 Pod
+        matchLabels:
+          env: staging
+    - ipBlock:                    # ③ OR：この CIDR（除外つき）
+        cidr: 172.17.0.0/16
+        except:
+        - 172.17.1.0/24
+    ports:
+    - protocol: TCP
+      port: 5432
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:                # ここは AND：kube-system 名前空間かつ k8s-app=kube-dns の Pod
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>from</code> に <strong><code>- podSelector</code> と <code>- namespaceSelector</code> を別々の要素</strong>で並べる</td>
+<td><strong>OR</strong>（どちらかに合えばよい）</td>
+</tr>
+<tr>
+<td><strong>同じ要素の中に</strong> <code>namespaceSelector</code> と <code>podSelector</code> を書く</td>
+<td><strong>AND</strong>（その名前空間の、そのラベルの Pod）</td>
+</tr>
+<tr>
+<td><code>podSelector</code> だけ</td>
+<td><strong>ポリシーと同じ名前空間</strong>の Pod</td>
+</tr>
+<tr>
+<td><code>namespaceSelector: {}</code></td>
+<td>全名前空間の全 Pod</td>
+</tr>
+<tr>
+<td><code>ipBlock</code></td>
+<td>CIDR で指定（クラスター外の通信。Pod の IP には通常使わない）。<code>except</code> で除外</td>
+</tr>
+<tr>
+<td><code>ports</code> を省略</td>
+<td>全ポート</td>
+</tr>
+<tr>
+<td><code>from</code>／<code>to</code> を省略して <code>ports</code> だけ</td>
+<td><strong>どこからでも</strong>そのポートを許可</td>
+</tr>
+<tr>
+<td><code>ingress: [{}]</code></td>
+<td><strong>すべて許可</strong>（空のルール）。<code>ingress: []</code> や未記載（隔離）は<strong>すべて拒否</strong></td>
+</tr>
+<tr>
+<td><code>endPort</code></td>
+<td>ポートの範囲（<code>port: 32000</code>・<code>endPort: 32768</code>。CNI が対応していること）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>名前空間をラベルで選ぶには、名前空間にラベルが要る。<strong>コントロールプレーンが全名前空間に不変のラベル <code>kubernetes.io/metadata.name: &lt;名前&gt;</code> を付けている</strong>ので、名前で指定したいときはこれを使える。</li>
+<li><strong>Egress を隔離すると DNS（kube-dns への 53 番、UDP と TCP）も止まる</strong>。名前解決が必要なら、必ず許可を足す（上の例）。</li>
+<li>他の名前空間のサービスに到達するには、<strong>相手側の ingress と、自分の egress の両方</strong>の許可が要る（どちらかが隔離されているとき）。</li>
+<li><strong><code>hostNetwork</code> の Pod への動作は未定義</strong>（CNI 次第）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>from</code> の <code>- namespaceSelector</code> と <code>- podSelector</code> を<strong>ハイフンで2つに分ける</strong>のと<strong>1つにまとめる</strong>のとで、OR と AND が変わる。インデントとハイフンの位置を必ず確認。</p>
+</blockquote>
+<h3>6.4 検証の手順</h3>
+<pre><code class="language-bash">kubectl get networkpolicy -n prod
+kubectl describe networkpolicy db-policy -n prod            # Allowing ingress traffic の内容が読める
+kubectl label pod client role=api -n prod --overwrite        # ラベルを付け替えて許可・拒否を試す
+kubectl exec -n prod client -- wget -qO- -T 3 http://db:5432   # 疎通（-T 3 は 3 秒でタイムアウト）
+kubectl run probe --rm -it --restart=Never --image=busybox:1.37 -n other -- wget -qO- -T 3 http://db.prod:5432
+kubectl get pods -n prod --show-labels                       # セレクターに合うか確認
+</code></pre>
+<ul>
+<li><strong>拒否は「接続拒否」ではなくタイムアウト</strong>として見えることが多い（パケットが捨てられるため）。<code>-T</code> で短い待ち時間を付ける。</li>
+<li>通らないときは、①ポリシーの <code>podSelector</code> が対象の Pod に当たっているか ②相手側の ingress と自分側の egress ③DNS の egress、を順に確認する。</li>
+</ul>
+<hr />
+<h2>7. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ingress リソースと Ingress コントローラー</td>
+<td>ルールの宣言／それを実行するソフト。コントローラーが無ければ何も起きない</td>
+</tr>
+<tr>
+<td><code>Exact</code> と <code>Prefix</code></td>
+<td>完全一致／<code>/</code> 区切りの前方一致</td>
+</tr>
+<tr>
+<td>Gateway と HTTPRoute</td>
+<td>入口（listener）／ルーティング規則。HTTPRoute が <code>parentRefs</code> で Gateway に紐づく</td>
+</tr>
+<tr>
+<td>GatewayClass と Gateway</td>
+<td>コントローラーの指定（ひな形）／入口の実体</td>
+</tr>
+<tr>
+<td>ReferenceGrant の置き場所</td>
+<td><strong>参照される側</strong>の名前空間</td>
+</tr>
+<tr>
+<td>NetworkPolicy の既定</td>
+<td>何も選ばれなければ全許可。選ばれたら許可リストだけ</td>
+</tr>
+<tr>
+<td><code>from</code> の OR と AND</td>
+<td>要素を分ける＝OR、同じ要素に入れる＝AND</td>
+</tr>
+<tr>
+<td>ingress の隔離と egress の隔離</td>
+<td>受信だけ制限／送信も制限（DNS を忘れずに）</td>
+</tr>
+<tr>
+<td>NetworkPolicy と Service</td>
+<td>NetworkPolicy は <strong>Pod の IP とラベル</strong>で効く（Service の仮想 IP は転送後の Pod に対して判定される〔補足〕）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. 事実 → URL（v1.37 / Gateway API v1.7.0）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ingress（API の凍結・<code>pathType</code>・<code>ingressClassName</code>・<code>defaultBackend</code>・TLS）</td>
+<td>https://kubernetes.io/docs/concepts/services-networking/ingress/</td>
+</tr>
+<tr>
+<td>Ingress コントローラーが別途必要・実装の例</td>
+<td>https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/</td>
+</tr>
+<tr>
+<td>Gateway API の概要（4つの安定した種類・ロール指向・CRD はアドオン）</td>
+<td>https://kubernetes.io/docs/concepts/services-networking/gateway/</td>
+</tr>
+<tr>
+<td>Gateway API の導入コマンド（<code>kubectl apply --server-side -f .../standard-install.yaml</code>）、標準と実験的のチャンネル</td>
+<td>https://gateway-api.sigs.k8s.io/guides/ ・ https://github.com/kubernetes-sigs/gateway-api （v1.7.0 のタグの README に <code>kubectl apply --server-side -f .../standard-install.yaml</code> の例がある）</td>
+</tr>
+<tr>
+<td>Gateway・HTTPRoute の書き方（<code>parentRefs</code>・<code>backendRefs</code> の <code>weight</code>・<code>allowedRoutes</code>）と ReferenceGrant</td>
+<td>https://gateway-api.sigs.k8s.io/reference/api-types/gateway/ ・ https://gateway-api.sigs.k8s.io/reference/api-types/httproute/ ・ https://gateway-api.sigs.k8s.io/reference/api-types/referencegrant/（ページはリポジトリの <code>site/content/en/reference/api-types/</code> に対応）</td>
+</tr>
+<tr>
+<td>Ingress から Gateway API への移行・ingress2gateway</td>
+<td>https://gateway-api.sigs.k8s.io/guides/getting-started/migrating-from-ingress/</td>
+</tr>
+<tr>
+<td>NetworkPolicy（足し算・隔離・<code>policyTypes</code> の既定・<code>endPort</code>・<code>kubernetes.io/metadata.name</code>・ノードとの通信は常に許可・<code>hostNetwork</code> は未定義）</td>
+<td>https://kubernetes.io/docs/concepts/services-networking/network-policies/</td>
+</tr>
+<tr>
+<td>NetworkPolicy を強制する CNI の例</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/network-policy-provider/</td>
+</tr>
+<tr>
+<td>マニフェストのスキーマ検査（Gateway・HTTPRoute・ReferenceGrant）</td>
+<td>Gateway API v1.7.0 の <code>standard-swagger.json</code>（リリースの添付ファイル）で検査</td>
+</tr>
+<tr>
+<td><code>kubectl create ingress</code> の書式</td>
+<td>手元で kubectl v1.37.4 の <code>--help</code> と <code>--dry-run=client</code> を実行して確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（Flannel 単体が NetworkPolicy に非対応であること、Service の仮想 IP と NetworkPolicy の関係）はカードにしない。Gateway API の各リソースの細部は gateway-api.sigs.k8s.io を確認すること（本章は v1.7.0 のスキーマと README で確認した範囲）。</p>
+
+<div class="pager"><div>← <a href="05-services.html">サービスとネットワーク（Pod 間の通信・Service・EndpointSlice・kube-proxy・CoreDNS）</a></div><div><a href="07-storage.html">ストレージ（ボリューム・PV と PVC・StorageClass と動的プロビジョニング）</a> →</div></div>
+</div></body></html>

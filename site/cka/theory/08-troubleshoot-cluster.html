@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>トラブルシューティング（クラスター・ノード・コントロールプレーン・ログと監視） | Certified Kubernetes Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ トラブルシューティング（クラスター・ノード・コントロールプレーン・ログと監視）</nav>
+<h1>トラブルシューティング（クラスター・ノード・コントロールプレーン・ログと監視）</h1>
+<p>「トラブルシューティング」は公式カリキュラムで最大の <strong>30%</strong>。この章は<strong>クラスター側</strong>（ノード・コントロールプレーン・ログと監視）、次の章は<strong>アプリケーション側</strong>（Pod・Service・ネットワーク）。対象は Kubernetes v1.37（kubeadm で作ったクラスターを前提）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラスターとノードをトラブルシュートする</td>
+<td>1・2・6</td>
+</tr>
+<tr>
+<td>クラスターコンポーネントをトラブルシュートする</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>クラスターとアプリケーションのリソース使用量を監視する</td>
+<td>7</td>
+</tr>
+<tr>
+<td>コンテナーの出力ストリームを管理・評価する</td>
+<td>5（次章 1 も）</td>
+</tr>
+<tr>
+<td>サービスとネットワークをトラブルシュートする</td>
+<td>次章（09-troubleshoot-app）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 切り分けの基本の順序</h2>
+<p><strong>外側から内側へ、症状が出ている層を特定する</strong>。毎回この順で見る。</p>
+<pre><code class="language-bash">kubectl get nodes -o wide                        # ノードは Ready か、バージョン・IP・ランタイム
+kubectl get pods -A -o wide | grep -v Running     # Running でない Pod（Completed も出る）
+kubectl get events -A --sort-by=.lastTimestamp     # 直近のイベント（Warning に注目）
+kubectl get --raw='/readyz?verbose'                # API サーバーの準備状況（個々のチェック）
+kubectl cluster-info                               # API サーバーと CoreDNS のアドレス
+kubectl cluster-info dump                          # 詳細（量が非常に多い）
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>まず見るもの</th>
+<th>異常のときの方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kubectl</code> がつながらない</td>
+<td>API サーバー・kubeconfig・証明書・ネットワーク（3）</td>
+</tr>
+<tr>
+<td>ノードが <code>NotReady</code></td>
+<td>kubelet・container runtime・ネットワーク・ノードの資源（2）</td>
+</tr>
+<tr>
+<td>コントロールプレーンの Pod が <code>kube-system</code> で異常</td>
+<td>静的 Pod のマニフェスト・証明書・etcd（3・4）</td>
+</tr>
+<tr>
+<td>Pod が作られない／スケジュールされない</td>
+<td>controller-manager・scheduler（3）</td>
+</tr>
+<tr>
+<td>特定の Pod だけ</td>
+<td>次章（アプリ側）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong><code>kubectl describe</code> と <code>kubectl events</code></strong>：<code>describe</code> の末尾の Events と、<code>kubectl events --for pod/&lt;名前&gt;</code>（v1.37 の kubectl で使える。<code>--types=Warning</code>・<code>--watch</code> も可）で、<strong>なぜそうなったか</strong>の第一手がかりが得られる。イベントは<strong>既定で約1時間で消える</strong>〔補足〕。</p>
+</blockquote>
+<hr />
+<h2>2. ノードの障害（<code>NotReady</code>）</h2>
+<p>ノードの状態は <code>kubectl describe node &lt;名前&gt;</code> の <strong>Conditions</strong> で見る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Condition</th>
+<th><code>True</code> のとき</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Ready</code></td>
+<td>正常（<code>False</code>＝kubelet が異常と報告、<code>Unknown</code>＝<strong>ノードコントローラーが一定時間ハートビートを受け取れない</strong>）</td>
+<td></td>
+</tr>
+<tr>
+<td><code>MemoryPressure</code></td>
+<td>メモリ不足</td>
+<td>taint <code>node.kubernetes.io/memory-pressure</code></td>
+</tr>
+<tr>
+<td><code>DiskPressure</code></td>
+<td>ディスク（nodefs／imagefs）不足</td>
+<td>taint <code>node.kubernetes.io/disk-pressure</code></td>
+</tr>
+<tr>
+<td><code>PIDPressure</code></td>
+<td>プロセス数の枯渇</td>
+<td>taint <code>node.kubernetes.io/pid-pressure</code></td>
+</tr>
+<tr>
+<td><code>NetworkUnavailable</code></td>
+<td>ノードのネットワークが未設定（CNI）</td>
+<td>taint <code>node.kubernetes.io/network-unavailable</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ノードが到達不能になると、<code>Ready</code> が <code>Unknown</code> になり、taint <strong><code>node.kubernetes.io/unreachable</code></strong>（NoExecute と NoSchedule）が付く。<code>Ready=False</code> なら <code>node.kubernetes.io/not-ready</code>。</li>
+<li><strong>既定では、<code>Unknown</code> にしてから5分待って、Pod の API 経由のエビクションを始める</strong>（Pod に既定で付く tolerationSeconds=300 の考え方と同じ）。ノードの状態を確認する周期は既定で5秒（<code>--node-monitor-period</code>）。</li>
+<li>通常のドレインや停止の状態を示す「ノードのライフサイクルコンディション」（<code>DrainInProgress</code>・<code>Drained</code>・<code>MaintenancePlanned</code> など）が、v1.37 のドキュメントにある〔補足：機能の成熟度は公式で確認〕。</li>
+</ul>
+<h3>2.1 <code>NotReady</code> の見方（kubelet から）</h3>
+<pre><code class="language-bash">kubectl describe node worker-1                    # Conditions・Taints・Events・容量と割り当て
+ssh worker-1                                      # ここから先は対象のノード上で
+systemctl status kubelet                          # active (running) か
+journalctl -u kubelet --no-pager -n 100           # 直近のログ（-f で追跡、--since &quot;10 min ago&quot;）
+systemctl status containerd                       # コンテナーランタイム
+crictl ps -a                                      # コンテナーの一覧（停止中も）
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状（journalctl -u kubelet）</th>
+<th>原因の候補</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kubelet が起動していない（<code>inactive</code>／<code>failed</code>）</td>
+<td>停止・設定の誤り</td>
+<td><code>systemctl enable --now kubelet</code>、<code>systemctl restart kubelet</code>。ログで原因を確認</td>
+</tr>
+<tr>
+<td>起動直後に終了を繰り返す</td>
+<td><code>/var/lib/kubelet/config.yaml</code> の書式エラー、<code>cgroupDriver</code> の不一致、<code>--config</code> や kubeconfig のパスの誤り</td>
+<td>ログのエラー行。ユニットのドロップイン（<code>/usr/lib/systemd/system/kubelet.service.d/10-kubeadm.conf</code> など）を確認</td>
+</tr>
+<tr>
+<td>container runtime に接続できない</td>
+<td>containerd が停止、ソケットのパス違い</td>
+<td><code>systemctl status containerd</code>、<code>/run/containerd/containerd.sock</code> の存在、kubelet の <code>containerRuntimeEndpoint</code></td>
+</tr>
+<tr>
+<td>API サーバーに接続できない</td>
+<td><code>/etc/kubernetes/kubelet.conf</code> の <code>server:</code> の誤り、ネットワーク、証明書</td>
+<td>kubeconfig を確認、<code>curl -k https://&lt;apiserver&gt;:6443/healthz</code></td>
+</tr>
+<tr>
+<td>証明書エラー（<code>x509: certificate has expired</code>）</td>
+<td>kubelet のクライアント証明書の自動ローテーションの失敗</td>
+<td>公式の手順（下）で kubelet.conf を作り直す</td>
+</tr>
+<tr>
+<td><code>swap</code> が有効でエラー</td>
+<td>kubelet は既定でスワップがあると起動しない</td>
+<td><code>swapoff -a</code> と <code>/etc/fstab</code> の修正（<code>failSwapOn</code> の設定でも変わる）</td>
+</tr>
+<tr>
+<td>CNI が未設定（<code>NetworkPluginNotReady</code>／<code>cni plugin not initialized</code>）</td>
+<td>ネットワークアドオンが無い・壊れている</td>
+<td><code>/etc/cni/net.d/</code>、<code>/opt/cni/bin/</code>、CNI の Pod</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>kubelet の設定の場所（kubeadm）</strong>：<code>/var/lib/kubelet/config.yaml</code>（KubeletConfiguration）・<code>/var/lib/kubelet/kubeadm-flags.env</code>（起動フラグ）・<code>/etc/kubernetes/kubelet.conf</code>（API サーバーへの接続用 kubeconfig）。設定を直したら <strong><code>systemctl daemon-reload</code>（ユニットを変えたとき）と <code>systemctl restart kubelet</code></strong>。</li>
+<li>kubelet のクライアント証明書のローテーションに失敗したときの公式の復旧：①<code>/etc/kubernetes/kubelet.conf</code> と <code>/var/lib/kubelet/pki/kubelet-client*</code> を退避・削除 ②コントロールプレーンのノードで <code>kubeadm kubeconfig user --org system:nodes --client-name system:node:$NODE &gt; kubelet.conf</code> ③それを失敗したノードの <code>/etc/kubernetes/kubelet.conf</code> に置く ④<code>systemctl restart kubelet</code>。</li>
+<li>ノードの <code>Ready</code> が戻らず調査が長引くとき：<code>kubectl drain</code> で退避、<code>kubectl delete node</code> ののち <code>kubeadm reset</code> と再 join。</li>
+</ul>
+<h3>2.2 ノードへ入れないとき</h3>
+<pre><code class="language-bash">kubectl debug node/worker-1 -it --image=busybox   # ホストの名前空間で動く Pod を作る。ホストのファイルシステムは /host
+# 中で：ls /host/var/log、 cat /host/var/log/kubelet.log（systemd のノードでは journal が主）
+kubectl delete pod node-debugger-worker-1-xxxxx    # 終わったら片付ける（自動では消えない）〔補足〕
+</code></pre>
+<hr />
+<h2>3. コントロールプレーンの障害</h2>
+<p>kubeadm のクラスターでは、<strong>kube-apiserver・kube-controller-manager・kube-scheduler・etcd は静的 Pod</strong>（kubelet が <code>/etc/kubernetes/manifests/</code> のマニフェストから直接起動）。<code>kubectl</code> が使えなくても、<strong>ノード上の <code>crictl</code> とログで調べる</strong>。</p>
+<pre><code class="language-bash">ls /etc/kubernetes/manifests/                      # etcd.yaml kube-apiserver.yaml kube-controller-manager.yaml kube-scheduler.yaml
+crictl ps -a | grep -E &quot;kube-apiserver|etcd|scheduler|controller&quot;   # 状態（Running/Exited）
+crictl logs &lt;コンテナー ID&gt;                         # 直前の失敗の原因がここに出る（--tail 50）
+journalctl -u kubelet --no-pager | grep -i &quot;manifests\|static&quot; | tail   # マニフェストの読み込みエラー
+ls /var/log/pods/ /var/log/containers/             # kubectl が使えなくてもログのファイルが読める
+</code></pre>
+<h3>3.1 症状から見る</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因として疑う箇所</th>
+<th>確認</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>kubectl</code> が <code>connection refused</code>／タイムアウト</strong></td>
+<td>kube-apiserver が止まっている、kubeconfig の <code>server:</code> の誤り、ポート 6443</td>
+<td><code>crictl ps -a</code>、<code>crictl logs</code>、<code>ss -tlnp | grep 6443</code>、<code>kubectl config view</code> の server</td>
+</tr>
+<tr>
+<td><code>The connection to the server ... was refused</code></td>
+<td>上と同じ。<strong>マニフェストの誤字で kube-apiserver が起動できない</strong>ことが多い</td>
+<td><code>/etc/kubernetes/manifests/kube-apiserver.yaml</code> の引数・パス・イメージ</td>
+</tr>
+<tr>
+<td><code>Unable to connect ... x509: certificate ...</code></td>
+<td>証明書の期限切れ・CA の不一致、<code>KUBECONFIG</code> が古い</td>
+<td><code>kubeadm certs check-expiration</code>、<code>unset KUBECONFIG</code>、<code>/etc/kubernetes/admin.conf</code> を使う</td>
+</tr>
+<tr>
+<td><code>Pod</code> を作っても <strong><code>Pending</code> のまま・Events に何も出ない</strong></td>
+<td><strong>kube-scheduler が止まっている</strong>（スケジューラーが <code>FailedScheduling</code> すら出さない）</td>
+<td><code>kubectl -n kube-system get pods</code>、scheduler のログ</td>
+</tr>
+<tr>
+<td>Deployment を作っても <strong>ReplicaSet や Pod が増えない</strong>、<code>kubectl scale</code> が反映されない</td>
+<td><strong>kube-controller-manager が止まっている</strong></td>
+<td><code>kubectl -n kube-system get pods</code>、controller-manager のログ</td>
+</tr>
+<tr>
+<td>API サーバーが起動しない、<code>etcd</code> に接続できない</td>
+<td><strong>etcd が止まっている</strong>・証明書・<code>--etcd-servers</code> の誤り</td>
+<td><code>crictl logs</code>（etcd）、<code>etcdctl endpoint health</code></td>
+</tr>
+<tr>
+<td>ノードが全部 <code>NotReady</code>／Pod が消える</td>
+<td>controller-manager のノード管理、ネットワーク、API 側</td>
+<td></td>
+</tr>
+<tr>
+<td>既存のワークロードは動くが、変更ができない</td>
+<td>API サーバーや etcd 等の障害（Pod 自体は kubelet が動かしている）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>コントロールプレーンが止まっても、既存の Pod とサービスは動き続ける</strong>（API に依存しないもの）。止まるのは<strong>変更・スケジューリング・自己修復</strong>。</li>
+</ul>
+<h3>3.2 静的 Pod のマニフェストの誤りを直す</h3>
+<p>kubelet は <code>staticPodPath</code>（既定 <code>/etc/kubernetes/manifests</code>）を監視し、<strong>ファイルを直せば自動で Pod が作り直される</strong>。<code>kubectl</code> から削除や編集はできない（ミラー Pod が見えるだけ）。</p>
+<p>よくある誤り：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの例</th>
+<th>症状</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kube-apiserver.yaml</code> の <code>--etcd-servers</code>・<code>--etcd-cafile</code> などのパスや、<code>--client-ca-file</code>・<code>--tls-cert-file</code> のパスの誤り</td>
+<td>apiserver が <code>Exited</code>。<code>crictl logs</code> に <code>no such file or directory</code></td>
+</tr>
+<tr>
+<td><code>volumes</code> の <code>hostPath</code> と <code>volumeMounts</code> の不一致（証明書のディレクトリ）</td>
+<td>同上</td>
+</tr>
+<tr>
+<td><code>image:</code> のタグの誤り（存在しないイメージ）</td>
+<td><code>crictl ps -a</code> に出ない。<code>journalctl -u kubelet</code> に pull の失敗</td>
+</tr>
+<tr>
+<td>引数の綴り間違い（<code>--service-cluster-ip-range</code> など）、YAML のインデント</td>
+<td>起動しない、kubelet が <code>can't decode</code> を出す</td>
+</tr>
+<tr>
+<td><code>kube-scheduler.yaml</code> の <code>--kubeconfig</code> のパスの誤り</td>
+<td>scheduler が起動しない（Pod が Pending のまま）</td>
+</tr>
+<tr>
+<td><code>command</code> のコンポーネント名の誤り（<code>kube-schedulr</code> など）</td>
+<td>コンテナーが <code>CreateContainerError</code></td>
+</tr>
+<tr>
+<td><code>etcd.yaml</code> の <code>--data-dir</code> と、<code>hostPath</code> のデータディレクトリの不一致</td>
+<td>etcd の状態が消えたように見える／起動しない</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">vi /etc/kubernetes/manifests/kube-apiserver.yaml     # 直したら保存。kubelet が自動で再起動する（数十秒かかる）
+watch crictl ps -a                                    # Running になるまで見る
+</code></pre>
+<ul>
+<li><strong>修正前にバックアップ</strong>：<code>cp /etc/kubernetes/manifests/kube-apiserver.yaml /tmp/</code> のように、<strong>マニフェストのディレクトリの外</strong>に置く（ディレクトリ内に置くと、別の静的 Pod として読み込まれる）。</li>
+<li>静的 Pod は <code>kubectl delete pod</code> しても kubelet がすぐ再作成する。</li>
+</ul>
+<h3>3.3 etcd のトラブル</h3>
+<pre><code class="language-bash"># etcd の Pod の中、または証明書を指定して手元から
+ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key \
+  endpoint health
+etcdctl ... endpoint status -w table                  # 前章どおり、リーダー・DB サイズ・RAFT index
+etcdctl ... member list -w table
+</code></pre>
+<ul>
+<li><code>etcd</code> が起動しない：<code>crictl logs</code> で <code>permission denied</code>・<code>no space left</code>・証明書のパス・<code>--data-dir</code> を見る。データが壊れたら <strong>スナップショットから復元</strong>（01 章の etcd バックアップ／復元）。</li>
+<li>復元後は <code>etcd.yaml</code> の <code>--data-dir</code> と <code>hostPath</code> を新しいディレクトリに合わせる。</li>
+</ul>
+<h3>3.4 証明書の期限と kubeconfig</h3>
+<pre><code class="language-bash">kubeadm certs check-expiration                          # 各証明書の期限（RESIDUAL TIME）。CA は 10 年、その他は 1 年
+kubeadm certs renew all                                 # すべて更新（その後、静的 Pod の再起動が必要）
+openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -dates -subject -ext subjectAltName
+kubectl config view --minify                            # 現在の context の cluster・user・server
+kubectl config get-contexts
+export KUBECONFIG=/etc/kubernetes/admin.conf
+</code></pre>
+<ul>
+<li><code>kubeadm certs renew</code> の後は、<strong>コントロールプレーンの静的 Pod を再起動</strong>（マニフェストを一度外に移して戻す、または kubelet を再起動）して新しい証明書を読ませる。</li>
+<li>証明書の SAN にアクセス先の IP・ホスト名が無いと <code>x509: certificate is valid for ..., not &lt;アドレス&gt;</code>。</li>
+<li><code>x509: certificate signed by unknown authority</code>：kubeconfig の CA が違う（古い kubeconfig、<code>KUBECONFIG</code> の環境変数）。</li>
+</ul>
+<hr />
+<h2>4. アドオンの障害（CoreDNS・kube-proxy・CNI）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コンポーネント</th>
+<th>異常の症状</th>
+<th>確認</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CNI</strong></td>
+<td>ノードが <code>NotReady</code>、Pod が <code>ContainerCreating</code> のまま（<code>failed to set up sandbox container ... network</code>）、Pod 間通信ができない</td>
+<td>CNI の DaemonSet（<code>kube-system</code> など）、<code>/etc/cni/net.d/</code>、kubelet ログ</td>
+</tr>
+<tr>
+<td><strong>CoreDNS</strong></td>
+<td>名前解決の失敗（<code>could not resolve host</code>）。<strong>CNI を入れる前は <code>Pending</code> が正常</strong></td>
+<td><code>kubectl -n kube-system get pods -l k8s-app=kube-dns</code>、ログ、<code>dnsutils</code> での <code>nslookup</code>（05 章）</td>
+</tr>
+<tr>
+<td><strong>kube-proxy</strong></td>
+<td>Service の ClusterIP／NodePort に届かない（Pod の IP には届く）</td>
+<td><code>kubectl -n kube-system get ds kube-proxy</code>、ログ、<code>iptables-save | grep &lt;サービス名&gt;</code>（05 章）</td>
+</tr>
+<tr>
+<td><strong>metrics-server</strong></td>
+<td><code>kubectl top</code> が <code>Metrics API not available</code></td>
+<td>7</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>kubeadm で <code>kubeadm init</code> 直後に CoreDNS が <code>Pending</code> なのは<strong>正常</strong>。ネットワークアドオン（CNI）を入れてから動き出す。</li>
+<li>CNI のあとも Pod が <code>RunContainerError</code>／<code>CrashLoopBackOff</code> のときは、ネットワークアドオン自体が壊れている可能性（RBAC の不足やバージョン）。</li>
+<li><code>kube-proxy</code> が無い／別の実装で置き換えられている（Cilium など）クラスターもある〔補足〕。</li>
+</ul>
+<hr />
+<h2>5. ログ</h2>
+<h3>5.1 どこに何があるか</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対象</th>
+<th>見る場所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コンテナー（アプリ）</td>
+<td><code>kubectl logs</code>。ノード上では <code>/var/log/pods/&lt;名前空間&gt;_&lt;Pod 名&gt;_&lt;UID&gt;/&lt;コンテナー名&gt;/</code> と <code>/var/log/containers/</code> のリンク</td>
+</tr>
+<tr>
+<td>静的 Pod（コントロールプレーン）</td>
+<td><code>kubectl logs -n kube-system &lt;Pod 名&gt;</code>、API が使えなければ <code>crictl logs</code>、<code>/var/log/pods/</code></td>
+</tr>
+<tr>
+<td>kubelet・containerd</td>
+<td><strong>systemd のノードでは <code>journalctl -u kubelet</code>／<code>-u containerd</code></strong>（ログファイルではない）</td>
+</tr>
+<tr>
+<td>イベント</td>
+<td><code>kubectl get events</code>、<code>kubectl events</code></td>
+</tr>
+<tr>
+<td>監査ログ</td>
+<td>API サーバーの <code>--audit-log-path</code> と <code>--audit-policy-file</code> で有効化</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>systemd を使わないノードでは、kubelet や kube-proxy のログは <code>/var/log</code> の <code>.log</code> ファイルに出る（ドキュメントにある場所：<code>/var/log/kubelet.log</code>・<code>/var/log/kube-proxy.log</code>・<code>/var/log/kube-apiserver.log</code> など。<strong>kubeadm の systemd 環境では journal が主</strong>）。</li>
+<li><strong>コンテナーのログの回転は kubelet が行う</strong>：<code>containerLogMaxSize</code>（既定 <strong>10Mi</strong>）と <code>containerLogMaxFiles</code>（既定 <strong>5</strong>）。<code>kubectl logs</code> で読めるのは<strong>最新のファイルだけ</strong>。</li>
+<li>コンテナーのログは、<strong>標準出力と標準エラーに書かれたもの</strong>のみが対象。ファイルに書くアプリは、サイドカーで標準出力に流す。</li>
+</ul>
+<h3>5.2 <code>kubectl logs</code> のオプション</h3>
+<pre><code class="language-bash">kubectl logs web-1                            # 単一コンテナーの Pod
+kubectl logs web-1 -c sidecar                 # コンテナーを指定
+kubectl logs web-1 --all-containers --prefix  # 全コンテナー（init を含む）、行頭にコンテナー名
+kubectl logs web-1 --previous                 # 1つ前のインスタンス（再起動して消えたクラッシュ直前のログ）。-p
+kubectl logs web-1 -f --tail=50 --since=10m --timestamps
+kubectl logs -l app=web --max-log-requests=10 --tail=20   # ラベルで複数 Pod（既定の同時取得は 5）
+kubectl logs deploy/web                       # Deployment の（いずれかの）Pod
+kubectl logs web-1 --limit-bytes=1024         # 先頭 1KiB だけ
+</code></pre>
+<blockquote>
+<p><strong>クラッシュを繰り返す Pod は <code>--previous</code></strong>。現在のコンテナーは起動直後でログが空のことが多い。</p>
+</blockquote>
+<ul>
+<li>終了理由は <code>kubectl get pod web-1 -o jsonpath='{.status.containerStatuses[0].lastState.terminated}'</code>（<code>reason</code>・<code>exitCode</code>）。<code>terminationMessagePath</code>（既定 <code>/dev/termination-log</code>）に書いた内容も <code>describe</code> に出る。<code>terminationMessagePolicy: FallbackToLogsOnError</code> で、ログの最後を終了メッセージに使える。</li>
+</ul>
+<h3>5.3 crictl</h3>
+<p>kubectl が使えないとき・ノード側の確認で使う CRI のクライアント。<code>/etc/crictl.yaml</code> に <code>runtime-endpoint: unix:///var/run/containerd/containerd.sock</code> を書くと毎回指定しなくてよい（未設定だと既知のソケットを順に試す）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>crictl pods</code>（<code>--name</code>・<code>--label</code>）</td>
+<td>Pod サンドボックスの一覧</td>
+</tr>
+<tr>
+<td><code>crictl ps -a</code></td>
+<td>コンテナーの一覧（停止中を含む）</td>
+</tr>
+<tr>
+<td><code>crictl logs &lt;ID&gt;</code></td>
+<td>コンテナーのログ（<code>--tail</code>）</td>
+</tr>
+<tr>
+<td><code>crictl images</code></td>
+<td>イメージの一覧</td>
+</tr>
+<tr>
+<td><code>crictl inspect &lt;ID&gt;</code> / <code>crictl inspectp &lt;Pod ID&gt;</code></td>
+<td>詳細</td>
+</tr>
+<tr>
+<td><code>crictl exec -it &lt;ID&gt; sh</code></td>
+<td>コンテナーの中でコマンド</td>
+</tr>
+<tr>
+<td><code>crictl stats</code></td>
+<td>資源の使用量</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>crictl</code> は<strong>ノード上</strong>で、通常 root で使う。Docker の <code>docker ps</code> の代わり（dockershim は削除済みで、containerd や CRI-O を使う）。</li>
+</ul>
+<hr />
+<h2>6. ノードの資源不足とエビクション</h2>
+<p>kubelet は、ノードの資源が閾値を下回ると、<strong>Pod を終了させて資源を回復</strong>する（ノード圧迫によるエビクション）。API 経由のエビクション（drain・PDB の対象）とは別物。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>既定のハード閾値（Linux）</th>
+<th>対応する Condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>memory.available &lt; 100Mi</code></td>
+<td><code>MemoryPressure</code></td>
+</tr>
+<tr>
+<td><code>nodefs.available &lt; 10%</code></td>
+<td><code>DiskPressure</code></td>
+</tr>
+<tr>
+<td><code>imagefs.available &lt; 15%</code></td>
+<td><code>DiskPressure</code></td>
+</tr>
+<tr>
+<td><code>nodefs.inodesFree &lt; 5%</code></td>
+<td><code>DiskPressure</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ハード閾値を下回ると、猶予なしで Pod を終了する。<strong>ソフト閾値</strong>（<code>evictionSoft</code> と <code>evictionSoftGracePeriod</code>）は猶予期間つき。</li>
+<li>圧迫中のノードには taint が付き、新しい Pod が配置されにくくなる。エビクションされた Pod は <code>Failed</code>（理由 <code>Evicted</code>）で残る（<code>kubectl delete pod</code> で整理）。</li>
+<li><strong>どの Pod から追い出すか</strong>は、requests を超えて使っている度合い・Pod の優先度・QoS を考慮する（BestEffort や requests 超過の Burstable から）。</li>
+<li>メモリの限界を超えたコンテナーは <strong>OOMKilled</strong>（<code>exitCode: 137</code>）：ノードの圧迫とは別に、コンテナーの <code>limits.memory</code> による。次章の表を参照。</li>
+<li>ディスクが埋まる主因：ログ（<code>/var/log/pods</code>）、イメージ（<code>crictl images</code>／<code>crictl rmi --prune</code>）、<code>emptyDir</code>、コンテナーの書き込み層。</li>
+</ul>
+<pre><code class="language-bash">kubectl describe node worker-1 | grep -A8 &quot;Conditions\|Allocated resources&quot;
+kubectl get pods -A --field-selector=status.phase=Failed      # Evicted の Pod
+df -h /var/lib/kubelet /var/lib/containerd                    # ノード上で
+</code></pre>
+<hr />
+<h2>7. リソース使用量の監視</h2>
+<ul>
+<li><strong>Metrics Server</strong> が、kubelet から CPU とメモリの使用量を集めて <strong>Metrics API</strong>（<code>metrics.k8s.io</code>）に出す。<strong><code>kubectl top</code> と HPA の元データ</strong>。<strong>kubeadm は既定では入れない</strong>ので、導入が必要（公式のマニフェストか Helm）。</li>
+<li>Metrics Server は<strong>短期の現在値だけ</strong>を持つ監視用ではなく、履歴・アラートは Prometheus などの別のものを使う。</li>
+</ul>
+<pre><code class="language-bash">kubectl top nodes                                   # ノードの CPU（コア数 m）・メモリ
+kubectl top pods -A --sort-by=memory                # Pod の使用量（--sort-by=cpu|memory）
+kubectl top pod web-1 --containers                  # コンテナーごと
+kubectl get apiservice v1beta1.metrics.k8s.io       # AVAILABLE が True か
+kubectl get --raw &quot;/apis/metrics.k8s.io/v1/nodes&quot;   # Metrics API を直接
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>error: Metrics API not available</code></td>
+<td>metrics-server が無い・動いていない・APIService が Available でない</td>
+<td><code>kubectl -n kube-system get deploy metrics-server</code>、<code>describe apiservice v1beta1.metrics.k8s.io</code></td>
+</tr>
+<tr>
+<td>metrics-server のログに <code>x509: certificate signed by unknown authority</code>（<code>x509: cannot validate certificate for &lt;IP&gt;</code>）</td>
+<td><strong>kubeadm の kubelet は自己署名の提供用証明書</strong>を使う</td>
+<td>検証用は <code>--kubelet-insecure-tls</code>（<strong>本番は非推奨</strong>）。正規にはkubelet の提供用証明書を CSR で署名（<code>serverTLSBootstrap: true</code>）</td>
+</tr>
+<tr>
+<td>値が <code>&lt;unknown&gt;</code></td>
+<td>起動直後でまだ収集されていない、HPA の対象に requests が無い</td>
+<td>少し待つ。requests を設定</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong><code>kubectl top</code> の値は、<code>kubectl describe node</code> の <code>Allocated resources</code>（requests の合計）とは別物</strong>：前者は<strong>実際の使用量</strong>、後者は<strong>予約量</strong>。</p>
+</blockquote>
+<hr />
+<h2>8. 症状 → 見る場所 → 原因 → 対処（クラスター側の早見表）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>見る場所</th>
+<th>原因</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kubectl</code> が応答しない</td>
+<td><code>crictl ps -a</code>、<code>crictl logs</code>、<code>ss -tlnp</code></td>
+<td>kube-apiserver 停止（マニフェストの誤り・etcd 接続・証明書）</td>
+<td><code>/etc/kubernetes/manifests/kube-apiserver.yaml</code> を直す</td>
+</tr>
+<tr>
+<td>ノードが <code>NotReady</code></td>
+<td><code>describe node</code>、<code>journalctl -u kubelet</code>、<code>systemctl status containerd</code></td>
+<td>kubelet 停止・設定の誤り・runtime 停止・CNI・証明書</td>
+<td>起動・設定修正・再起動</td>
+</tr>
+<tr>
+<td>Pod が <code>Pending</code> でイベントなし</td>
+<td><code>kubectl -n kube-system get pods</code>、scheduler のログ</td>
+<td>kube-scheduler 停止</td>
+<td><code>kube-scheduler.yaml</code> を直す</td>
+</tr>
+<tr>
+<td>ReplicaSet が Pod を作らない</td>
+<td>controller-manager のログ</td>
+<td>kube-controller-manager 停止</td>
+<td><code>kube-controller-manager.yaml</code> を直す</td>
+</tr>
+<tr>
+<td>証明書エラー</td>
+<td><code>kubeadm certs check-expiration</code>、<code>kubectl config view</code></td>
+<td>期限切れ・CA 不一致・SAN 不足</td>
+<td><code>kubeadm certs renew</code>、kubeconfig の入れ替え</td>
+</tr>
+<tr>
+<td>etcd 異常</td>
+<td><code>etcdctl endpoint health</code>、<code>crictl logs</code>（etcd）</td>
+<td>証明書パス・ディスク・データ破損</td>
+<td>修正または snapshot から復元</td>
+</tr>
+<tr>
+<td><code>kubectl top</code> が失敗</td>
+<td><code>get apiservice</code>、metrics-server のログ</td>
+<td>metrics-server 無し／x509</td>
+<td>導入、<code>--kubelet-insecure-tls</code>（検証）</td>
+</tr>
+<tr>
+<td>ノードのディスクが満杯</td>
+<td><code>df -h</code>、<code>crictl images</code></td>
+<td>ログ・イメージ・<code>emptyDir</code></td>
+<td>不要物の整理、ログの回転設定</td>
+</tr>
+<tr>
+<td><code>Evicted</code> の Pod</td>
+<td><code>describe pod</code> の理由</td>
+<td>ノード圧迫</td>
+<td>原因の資源を回復。Pod の requests を見直す</td>
+</tr>
+<tr>
+<td>Pod が <code>ContainerCreating</code>（network）</td>
+<td>kubelet ログ、<code>/etc/cni/net.d</code></td>
+<td>CNI の障害</td>
+<td>CNI の Pod を直す</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラスターのデバッグ（ノードの一覧・<code>describe node</code>・ログの場所・障害のシナリオ・<code>kubectl cluster-info dump</code>）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-cluster/</td>
+</tr>
+<tr>
+<td>kubeadm のトラブルシューティング（<code>kubeadm init</code> が止まる・<code>crictl</code> の使用・CoreDNS が <code>Pending</code>・TLS 証明書エラー・kubelet の証明書ローテーション失敗の復旧手順・metrics-server と自己署名証明書）</td>
+<td>https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/troubleshooting-kubeadm/</td>
+</tr>
+<tr>
+<td><code>crictl</code> の設定（<code>/etc/crictl.yaml</code>・<code>runtime-endpoint</code>）とコマンド</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/</td>
+</tr>
+<tr>
+<td><code>kubectl debug node/&lt;名前&gt;</code>（ホストが <code>/host</code>）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-cluster/kubectl-node-debug/</td>
+</tr>
+<tr>
+<td>ノードの状態と Conditions・ノードコントローラーの待ち時間（5分）・監視周期（5秒）</td>
+<td>https://kubernetes.io/docs/concepts/architecture/nodes/</td>
+</tr>
+<tr>
+<td>taint <code>node.kubernetes.io/not-ready</code>・<code>unreachable</code>・<code>memory-pressure</code> など</td>
+<td>https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/</td>
+</tr>
+<tr>
+<td>ノード圧迫によるエビクション（既定の閾値）</td>
+<td>https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/</td>
+</tr>
+<tr>
+<td>ノードのライフサイクルコンディション</td>
+<td>https://kubernetes.io/docs/reference/node/node-lifecycle-conditions/</td>
+</tr>
+<tr>
+<td>ログの回転（<code>containerLogMaxSize</code> 既定 10Mi・<code>containerLogMaxFiles</code> 既定 5）・<code>/var/log/pods</code>・<code>kubectl logs --previous</code></td>
+<td>https://kubernetes.io/docs/concepts/cluster-administration/logging/</td>
+</tr>
+<tr>
+<td>システムコンポーネントのログ（systemd では journald）</td>
+<td>https://kubernetes.io/docs/concepts/cluster-administration/system-logs/</td>
+</tr>
+<tr>
+<td>リソースメトリクスパイプライン（Metrics API・metrics-server・<code>kubectl top</code>）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/</td>
+</tr>
+<tr>
+<td><code>kubectl logs</code>・<code>events</code>・<code>debug</code>・<code>top</code> のオプション</td>
+<td>手元の kubectl v1.37.4 の <code>--help</code> で確認</td>
+</tr>
+<tr>
+<td><code>kubeadm certs check-expiration</code>・<code>renew</code></td>
+<td>01 章で kubeadm v1.37 の <code>--help</code> と公式を確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（イベントの保持期間、<code>kubectl debug node</code> の Pod の後始末、ノードのライフサイクルコンディションの成熟度、kube-proxy の置き換え）は、カードにしない。<strong>コンポーネントが止まったときの「何が起きるか」の整理</strong>（scheduler 停止で Pending、controller-manager 停止でレプリカが増えない）は、各コンポーネントの役割（01 章）からの帰結で、公式のドキュメントの「障害のシナリオ」と整合する。</p>
+
+<div class="pager"><div>← <a href="07-storage.html">ストレージ（ボリューム・PV と PVC・StorageClass と動的プロビジョニング）</a></div><div><a href="09-troubleshoot-app.html">トラブルシューティング（アプリケーション・Pod・Service・ネットワーク）</a> →</div></div>
+</div></body></html>

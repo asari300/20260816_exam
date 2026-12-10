@@ -134,7 +134,8 @@ def build_apkg(exam, groups: dict[str, list[dict]], path):
     namespace = exam.anki["guid_namespace"]
     models = {kind: genanki.Model(mid, exam.notetype(kind), fields=FIELDS,
                                   templates=TEMPLATES, css=CARD_CSS)
-              for kind, mid in exam.anki["model_ids"].items()}
+              for kind, mid in exam.anki["model_ids"].items()
+              if kind in exam.anki["decks"]}          # decks に挙げた種類だけ作る
 
     class Note(genanki.Note):
         @property
