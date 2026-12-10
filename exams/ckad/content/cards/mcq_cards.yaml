@@ -41,11 +41,11 @@ cards:
   question: '`podman build .` で作ったイメージの中に、ビルドしたディレクトリにあった `secret.txt` が入っていた。Containerfile は `COPY . /src` と書いている。再発を防ぐのは、[[]]。'
   choices:
   - '`secret.txt` を `.dockerignore` に書いて、ビルドの文脈から外す'
-  - '`COPY` の命令を `ADD` に書き換えて、イメージに入るファイルを絞り込めるようにする'
-  - ビルドが終わってから `podman tag` で別の名前を付け直す
-  - '`ENV` を使って `secret.txt` のパスを環境変数の中に隠してビルドする'
+  - '`secret.txt` を `.gitignore` に書いて、ビルドの文脈から外す'
+  - Containerfile の末尾に `RUN rm /src/secret.txt` を足して、イメージから消す
+  - Containerfile に `USER nobody` を足して、`secret.txt` を読めなくする
   answer: 1
-  explanation: ビルドの文脈（「.」）の中身は `COPY .` ですべて入る。除外するファイル名を `.dockerignore` に書けば、文脈に渡されない。ADD は COPY より入るものが増えるだけである。タグは名前を付けるだけでレイヤーの中身を変えない。ENV は環境変数を定義する命令で、ファイルの有無には影響しない。
+  explanation: ビルドの文脈（「.」）の中身は `COPY .` ですべて入る。除外するファイル名を `.dockerignore` に書けば、文脈に渡されない（podman 5.7 で確認。podman は `.containerignore` も読む）。`.gitignore` はビルドの文脈では読まれず、`secret.txt` は入ったままになる。あとで `rm` しても、`COPY` の層に `secret.txt` が残る（podman save の tar で確認）。`USER` は実行するユーザーを変えるだけで、ファイルはイメージに入ったままである。
 - id: S-DES-004
   field: アプリケーションの設計とビルド
   importance: A
@@ -53,14 +53,14 @@ cards:
   - save
   - load
   - タグ
-  question: '`podman save -o app.tar app:1.0` で保存した tar を、`app:1.0` と `app:latest` の両方を消したあとに `podman load -i app.tar` で読み戻した。戻るイメージの名前は、[[]]。'
+  question: '`podman save -o app.tar app:1.0`（既定の形式）で保存した tar を、`app:1.0` と `app:latest` の両方を消したあとに `podman load -i app.tar` で読み戻した。戻るイメージの名前（`localhost/` は省く）は、[[]]。'
   choices:
   - '`app:1.0` だけ'
   - 名前の無いイメージ（`<none>`）
   - '`app:latest` だけ'
   - '`app:1.0` と `app:latest` の両方'
   answer: 1
-  explanation: save は指定した名前（タグ）だけを保存するので、別名だった `latest` は tar に入らず戻らない。名前ごと失われて `<none>` になることもなく、保存したときの名前で戻る。
+  explanation: save は指定した名前（タグ）だけを保存するので、別名だった `latest` は tar に入らず戻らない（podman 5.7 で `localhost/app:1.0` だけが戻ることを確認）。名前ごと失われて `<none>` になることもなく、保存したときの名前で戻る。
 - id: S-DES-005
   field: アプリケーションの設計とビルド
   importance: A
@@ -108,14 +108,14 @@ cards:
   topics:
   - imagePullPolicy
   - 既定値
-  question: 'Deployment を `image: web:1.0` で作り、`imagePullPolicy` は書かなかった。あとで `kubectl edit` で `image: web:latest` に書き換えて保存した。この Deployment の Pod の `imagePullPolicy` は、[[]]。'
+  question: '既定の設定のクラスター（`AlwaysPullImages` アドミッションは無効）で、Deployment を `image: web:1.0` で作り、`imagePullPolicy` は書かなかった。あとで `kubectl edit` で `image: web:latest` に書き換えて保存した。この Deployment の Pod の `imagePullPolicy` は、[[]]。'
   choices:
   - 書き換えに合わせて `Never` に変わり、レジストリには取りに行かない
   - 未設定に戻り、実行のたびにタグから決め直される
   - 書き換えに合わせて `Always` に変わり、毎回レジストリへ取りに行く
   - 作成時に決まった `IfNotPresent` のままで、自動では変わらない
   answer: 4
-  explanation: 既定値は、オブジェクトを作ったときにタグから決まって書き込まれる。あとでタグを latest に変えても自動では更新されない。毎回取りに行かせたいなら `Always` を自分で書く。Never は一度も取りに行かない設定で、タグの変更では選ばれない。
+  explanation: 既定値は、オブジェクトを作ったときにタグから決まって書き込まれ、あとでタグを latest に変えても更新されない（公式の Images の文書に明記）。毎回取りに行かせたいなら `Always` を自分で書く。Never は一度も取りに行かない設定で、タグの変更では選ばれない。
 - id: S-DES-009
   field: アプリケーションの設計とビルド
   importance: A
@@ -124,12 +124,12 @@ cards:
   - 名前空間
   question: 名前空間 `default` に docker-registry の Secret `regcred` がある。名前空間 `dev` の Pod が `imagePullSecrets` で `regcred` を指したところ、プライベートなレジストリからイメージを取れず `ImagePullBackOff` になった。直し方は、[[]]。
   choices:
+  - Pod の `imagePullPolicy` を `Always` にして、毎回取りに行かせる
+  - '`imagePullSecrets` の指定を `- name: default/regcred` に書き換えて、`default` の Secret を指す'
   - Secret の type を `Opaque` に変える
-  - Secret を ConfigMap に作り替える
-  - Pod の `imagePullPolicy` を `Never` にする
   - 名前空間 `dev` に `regcred` を作り直す
   answer: 4
-  explanation: imagePullSecrets の Secret は Pod と同じ名前空間にある必要がある。type は docker-registry で作ると自動で `kubernetes.io/dockerconfigjson` になっており、Opaque に変えると認証情報として読まれない。Never は取りに行かない設定なので、イメージがノードに無ければ別の理由で失敗する。ConfigMap は認証情報の入れ物として使えない。
+  explanation: imagePullSecrets の Secret は Pod と同じ名前空間にある必要がある（Pod の API の説明）。要素は `name` だけで、名前空間は指定できないので、`default/regcred` という書き方は無い。imagePullPolicy は取りに行く頻度を決めるだけで、認証の情報ではない。type は docker-registry で作ると自動で `kubernetes.io/dockerconfigjson` になっており、Opaque に変えると認証情報として読まれない。
 - id: S-DES-010
   field: アプリケーションの設計とビルド
   importance: A
@@ -138,12 +138,12 @@ cards:
   - ServiceAccount
   question: 名前空間 `dev` の多数の Deployment が、同じプライベートレジストリからイメージを取る。Deployment ごとに `imagePullSecrets` を書かずに済ませる方法は、[[]]。
   choices:
-  - Secret を `ConfigMap` にして、各 Deployment の `envFrom` で渡す
+  - 'Secret に `kubernetes.io/service-account.name: default` の注釈を付けて、自動で参照させる'
   - '`imagePullSecrets` を、その Pod が使う ServiceAccount に付ける'
-  - Secret の名前を `default` に変えて、自動で参照させる
-  - 各 Deployment の `imagePullPolicy` を `IfNotPresent` にする
+  - Secret を名前空間 `kube-system` に作って、全体で共有する
+  - ServiceAccount の `automountServiceAccountToken` を `true` にする
   answer: 2
-  explanation: ServiceAccount に付けた imagePullSecrets は、その ServiceAccount を使うすべての Pod に効く。envFrom は環境変数を渡すだけで、イメージの取得には使われない。imagePullPolicy は取りに行くかどうかを決めるだけで、認証の情報ではない。Secret の名前を `default` にしても、自動では参照されない。
+  explanation: ServiceAccount に付けた imagePullSecrets は、その ServiceAccount を使うすべての Pod に効く（公式の ServiceAccount の文書）。`service-account.name` の注釈は ServiceAccount のトークンの Secret に使うもので、イメージの取得には効かない。imagePullSecrets は Pod と同じ名前空間の Secret しか指せず、`kube-system` に置いても共有されない。automountServiceAccountToken は API のトークンを Pod に渡すかどうかの設定である。
 - id: S-DES-011
   field: アプリケーションの設計とビルド
   importance: A
@@ -350,14 +350,14 @@ cards:
   - rollout
   - pause
   - undo
-  question: '`kubectl rollout pause deployment/web` で一時停止している Deployment に、`kubectl rollout undo deployment/web` を実行した。結果は、[[]]。'
+  question: kubectl v1.37 で、`kubectl rollout pause deployment/web` により一時停止している Deployment に、`kubectl rollout undo deployment/web` を実行した。結果は、[[]]。
   choices:
   - 一時停止のまま、1 つ前のリビジョンに戻る
   - 一時停止が自動で解除されたうえで、1 つ前のリビジョンに戻る
   - 一時停止中はロールバックできず、`resume` してからになる
   - 一時停止のまま、最初のリビジョンに戻る
   answer: 3
-  explanation: 一時停止中の Deployment は、再開するまでロールバックできない。undo が pause を解除することはない。戻る先は指定しなければ 1 つ前で、最初のリビジョンではない。
+  explanation: 一時停止中の Deployment は、再開するまでロールバックできない（公式の Deployment の文書。kubectl v1.37.4 も `you cannot rollback a paused deployment; resume it first with 'kubectl rollout resume' and try again` と返す）。undo が pause を解除することはない。戻る先は指定しなければ 1 つ前で、最初のリビジョンではない。
 - id: S-DEP-004
   field: アプリケーションのデプロイ
   importance: A
@@ -436,14 +436,14 @@ cards:
   topics:
   - Helm
   - template
-  question: クラスターに何も作らずに、インストール前のチャート `./mychart` が生成するマニフェストを確かめたい。使うコマンドは、[[]]。
+  question: クラスターに接続せず、インストール前のチャート `./mychart` が生成するマニフェストを出力して確かめたい。使うコマンドは、[[]]。
   choices:
-  - '`helm get manifest web`（インストール済みの内容を読む）'
+  - '`helm lint ./mychart`（チャートの誤りを調べる）'
   - '`helm template web ./mychart`'
-  - '`helm status web`（リリースの状態を出す）'
-  - '`helm history web`（リビジョンの一覧を出す）'
+  - '`helm show values ./mychart`（`values.yaml` を出す）'
+  - '`helm package ./mychart`（`.tgz` に固める）'
   answer: 2
-  explanation: template はクラスターに触れずにレンダリングした YAML を出力する。get manifest は、すでに入れたリリースのマニフェストを読む。status はリリースの状態、history はリビジョンの一覧で、どちらもインストール前には使えない。
+  explanation: template はクラスターに触れずにレンダリングした YAML を出力する。lint は誤りの検査だけで、マニフェストは出さない。show values は `values.yaml` の内容、package はチャートを `.tgz` に固めるもので、どちらもマニフェストは出ない（helm v4.3.3 で確認）。
 - id: S-DEP-010
   field: アプリケーションのデプロイ
   importance: A
@@ -542,12 +542,12 @@ cards:
   - kubectl apply -k
   question: '`kubectl apply -k` に渡す引数は、[[]]。'
   choices:
-  - Helm のチャートのディレクトリ
-  - '`kustomization.yaml` を含む tar ファイル'
+  - '`kustomization.yaml` ファイルそのもののパス'
+  - '`base` のディレクトリだけ（overlay のディレクトリは渡せない）'
   - '`kustomization.yaml` を含むディレクトリ'
-  - リソースが書かれた単一の YAML ファイル
+  - '`kustomization.yaml` が参照するすべての YAML をつないだ 1 つのファイル'
   answer: 3
-  explanation: -k はディレクトリを受け取り、その中の kustomization.yaml を読む。Helm のチャートは `helm` で扱う。単一の YAML は `-f` で渡す。tar ファイルを渡す書き方は無い。
+  explanation: '-k はディレクトリを受け取り、その中の kustomization.yaml を読む。ファイルのパスを渡すと `error: must build at directory: ''kustomization.yaml'': file is not directory` になる（kubectl v1.37.4 で確認）。overlay のディレクトリも渡せる。参照先の YAML をつないだファイルは要らず、`-f` で渡す単一の YAML とは別である。'
 - id: S-DEP-017
   field: アプリケーションのデプロイ
   importance: A
@@ -584,14 +584,14 @@ cards:
   - Kustomize
   - labels
   - includeSelectors
-  question: 'overlay に `labels:` の `pairs: {env: prod}` だけを書いた。出力で `env: prod` が付く場所は、[[]]。'
+  question: 'overlay に `labels:` の `pairs: {env: prod}` だけを書いた（`includeSelectors` と `includeTemplates` は書かない）。出力で `env: prod` が付く場所は、[[]]。'
   choices:
   - '`metadata.labels` と Deployment の `spec.selector.matchLabels` と Pod テンプレートのラベル'
   - Pod テンプレートのラベルだけ
   - どこにも付かない（`commonLabels` を使わないと付かない）
   - 各オブジェクトの `metadata.labels` だけ
   answer: 4
-  explanation: '`labels` は既定ではオブジェクトの metadata.labels にだけ付く。セレクターやテンプレートにも付けるなら `includeSelectors: true` を書く。付かないのではなく、`commonLabels` はむしろ古い非推奨の書き方である。'
+  explanation: '`labels` は既定ではオブジェクトの metadata.labels にだけ付く（kustomize v5.8 で確認）。Pod テンプレートにも付けるなら `includeTemplates: true`、セレクターとテンプレートの両方に付けるなら `includeSelectors: true` を書く。付かないのではなく、`commonLabels` はむしろ古い非推奨の書き方である。'
 - id: S-DEP-020
   field: アプリケーションのデプロイ
   importance: B
@@ -599,14 +599,14 @@ cards:
   - Kustomize
   - patches
   - 戦略的マージ
-  question: overlay で Deployment `web` の memory limit だけを足したい。`patches` の `path` に書くファイルの内容は、[[]]。
+  question: overlay で Deployment `web` の memory limit だけを足したい。`target` を別に書かない戦略的マージのパッチで、`patches` の `path` に書くファイルの内容は、[[]]。
   choices:
-  - '`apiVersion`・`kind`・`name` で対象を示し、変える項目だけを書いた Deployment'
-  - '`helm template` の出力を、そのまま貼り付けたもの'
-  - '`kustomization.yaml` と同じ内容を、overlay にもう 1 つ書いたもの'
-  - base の Deployment の YAML を丸ごとコピーして書き換えたもの
+  - '`apiVersion`・`kind`・`metadata.name` で対象の Deployment `web` を示し、足す項目だけを書いたもの'
+  - '`kind: Pod`・`metadata.name: web` を書いて、memory limit だけを足したもの'
+  - '`metadata.name` を書かず、`spec.template.spec.containers` の limit だけを書いたもの'
+  - '`op: add`・`path`・`value` を並べた JSON パッチ'
   answer: 1
-  explanation: 戦略的マージのパッチは、対象を示す apiVersion・kind・name と、変えたい項目だけを書く。丸ごとのコピーでも動くが、base との二重管理になる。helm template の出力はパッチではない。kustomization.yaml は構成を書くファイルである。
+  explanation: 戦略的マージのパッチは、対象を示す apiVersion・kind・name と、変えたい項目だけを書く。kind が Pod だと Deployment `web` に当たらず `no resource matches strategic merge patch` になる。name が無いと対象が決まらず、エラーになる。`op`・`path`・`value` の形は JSON パッチで、`target` の指定が要る（`must specify a target for JSON patch`）。いずれも kustomize v5.8 で確認した。
 - id: S-DEP-021
   field: アプリケーションのデプロイ
   importance: A
@@ -670,14 +670,14 @@ cards:
   topics:
   - API の非推奨
   - kubectl convert
-  question: 古い Ingress の YAML を新しい apiVersion に直すため、`kubectl convert -f old.yaml --output-version networking.k8s.io/v1` を実行したら `unknown command "convert"` になった。原因は、[[]]。
+  question: 'v1.37 の kubectl で、古い Ingress の YAML を新しい apiVersion に直そうと `kubectl convert -f old.yaml --output-version networking.k8s.io/v1` を実行したら、`error: unknown command "convert" for "kubectl"` と出た。原因は、[[]]。'
   choices:
   - '`kubectl convert` は kubectl 本体に入っておらず、別にプラグインとして入れる必要があるため'
   - kubeconfig の接続先が、`convert` を知らない古い API サーバーのため
   - '`--output-version` ではなく `--to-version` と書く必要があるため'
-  - '`convert` は v1.25 で廃止され、代わりに `kubectl migrate` になったため'
+  - Ingress がすでに v1 のため、変換は不要として拒否されたため
   answer: 1
-  explanation: convert は別のプラグインで、標準では入っていない。`kubectl migrate` というコマンドは無い。オプション名の違いなら unknown flag になり、unknown command にはならない。接続先の問題なら、コマンドは見つかる。
+  explanation: 公式の非推奨ガイドのとおり、`kubectl convert` は既定では入っていない別のプラグインで、無いと `unknown command` になる（手元の v1.37.4 でも同じ表示）。オプション名の違いなら unknown flag になる。接続先の API サーバーは、kubectl 側のコマンドの有無に関係しない。変換が不要なことを理由にした拒否は、コマンドが見つかってからの話である。
 - id: S-OBS-004
   field: アプリケーションの観測と保守
   importance: A
@@ -698,14 +698,14 @@ cards:
   topics:
   - livenessProbe
   - readinessProbe
-  question: livenessProbe が外部のデータベースへの接続を確かめている。データベースが落ちると、すべての Pod が再起動を繰り返した。依存先の確認の置き場所として正しいのは、[[]]。
+  question: livenessProbe が外部のデータベースへの接続を確かめている。データベースが落ちると、すべての Pod が再起動を繰り返した。Pod を再起動させずに、データベースが落ちている間は Service の宛先から外すだけにしたい。データベースの確認の置き場所は、[[]]。
   choices:
-  - '`initialDelaySeconds` を 0 にして、最初の確認を起動の直後に行う'
-  - '`failureThreshold` を 1 にして、1 回の失敗で再起動に進める'
-  - readinessProbe に移す（落ちても再起動せず、Service の宛先から外れるだけ）
-  - startupProbe に移す（起動が完了するまでの間だけ、確認の対象にする）
+  - livenessProbe の `periodSeconds` を長くして、確認の間隔を空ける
+  - startupProbe に移す
+  - readinessProbe に移す
+  - livenessProbe の `timeoutSeconds` を長くして、応答の待ちを延ばす
   answer: 3
-  explanation: liveness の失敗はコンテナーの再起動を起こすので、依存先の障害が全 Pod の再起動に広がる。readiness なら宛先から外れるだけで済む。startupProbe は起動の確認用で、依存先の確認に向かない。failureThreshold を 1 にすると、より早く再起動する。initialDelaySeconds は最初の確認までの待ちで、再起動の連鎖は変わらない。
+  explanation: liveness の失敗はコンテナーの再起動を起こし、readiness の失敗は Service の宛先から外すだけである。依存先の確認を readiness に移せば、再起動の連鎖は起きない。liveness の間隔や待ちを延ばしても、失敗が続けば再起動する。startupProbe は起動が完了するまでの確認で、完了後は動かず、宛先の制御もしない。
 - id: S-OBS-006
   field: アプリケーションの観測と保守
   importance: A
@@ -758,10 +758,10 @@ cards:
   choices:
   - Pod に `resources.requests` が書かれていない
   - Metrics API を提供する metrics-server が、クラスターに入っていない
-  - kubectl の版が、API サーバーの版より古く、top の表示に対応していない
+  - Prometheus が、クラスターに入っていない
   - 調べたい Pod が、現在の名前空間とは別の名前空間にある
   answer: 2
-  explanation: kubectl top は Metrics API の値を表示するので、それを提供する metrics-server が必要である。requests が無くても使用量は表示される。版の違いでは、このメッセージにならない。名前空間が違っても、`-A` や `-n` で見られる。
+  explanation: kubectl top は Metrics API（`metrics.k8s.io`）の値を表示するので、それを提供する metrics-server が要る（kubectl v1.37.4 のこのメッセージも、その API が使えないときに出る）。requests が無くても使用量は表示される。Prometheus は kubectl top の仕組みとは別で、入っていなくても top は動く。名前空間が違っても、`-n` や `-A` で見られる。
 - id: S-OBS-010
   field: アプリケーションの観測と保守
   importance: A
@@ -811,14 +811,14 @@ cards:
   topics:
   - CrashLoopBackOff
   - status.phase
-  question: '`kubectl get pods` で STATUS が `CrashLoopBackOff` の Pod の `status.phase` は、[[]]。'
+  question: '`restartPolicy` が既定の `Always` の Pod で、`kubectl get pods` の STATUS が `CrashLoopBackOff` になっている。この Pod の `status.phase` は、[[]]。'
   choices:
   - '`Pending`'
-  - '`Unknown`'
   - '`Failed`'
+  - '`Error`'
   - '`Running`'
   answer: 4
-  explanation: CrashLoopBackOff は STATUS 列に出る要約で、コンテナーが再起動の待ち状態にある。restartPolicy が Always の Pod の phase は Running のままである。Failed は全コンテナーが終了して少なくとも 1 つが失敗したとき、Pending はまだ起動前、Unknown はノードと通信できないときである。
+  explanation: CrashLoopBackOff は STATUS 列に出る要約で、コンテナーが再起動の待ち状態にある。restartPolicy が Always の Pod の phase は Running のままである。Failed は全コンテナーが終了して少なくとも 1 つが失敗したとき、Pending はまだ起動前である。Error は STATUS 列に出ることはあるが、phase の値には無い。
 - id: S-OBS-014
   field: アプリケーションの観測と保守
   importance: A
@@ -987,14 +987,14 @@ cards:
   - Secret
   - stringData
   - data
-  question: 'Secret の `data` に `password: czNjcjN0`（base64）、`stringData` に `password: s3cr3t` を両方書いて作成した。保存される `password` の値は、[[]]。'
+  question: 'Secret の `data` に `password: b2xkLXBhc3M=`（base64 で `old-pass`）、`stringData` に `password: new-pass` を両方書いて作成した。作成後に `data.password` を base64 でデコードして読むと、[[]]。'
   choices:
   - 同じキーなので、作成が拒否される
-  - '`data` の値'
-  - '`stringData` の値'
-  - 2 つを連結した値
+  - '`old-pass`（`data` に書いた値）'
+  - '`new-pass`（`stringData` に書いた値）'
+  - '`old-passnew-pass`（2 つを連結した値）'
   answer: 3
-  explanation: stringData と data に同じキーがあると、stringData が優先される。連結はされず、重複を理由に拒否されることもない。
+  explanation: '`stringData` は書き込み専用の入力欄で、書き込み時に `data` へ統合され、同じキーの既存の値を上書きする（Secret の API の説明）。だからデコードすると `new-pass` になる。連結はされず、キーが重複していることを理由に拒否もされない。`old-pass` が残るのは `stringData` を書かなかったときである。'
 - id: S-ENV-009
   field: アプリケーションの環境・構成・セキュリティ
   importance: A
@@ -1021,10 +1021,10 @@ cards:
   choices:
   - '`Opaque`'
   - '`kubernetes.io/dockerconfigjson`'
-  - '`kubernetes.io/tls`'
-  - '`kubernetes.io/basic-auth`'
+  - '`kubernetes.io/dockercfg`'
+  - '`kubernetes.io/service-account-token`'
   answer: 2
-  explanation: docker-registry は、イメージの取得用の認証情報として `kubernetes.io/dockerconfigjson` の Secret（キー `.dockerconfigjson`）を作る。Opaque は generic の既定、tls は証明書と鍵、basic-auth はユーザー名とパスワードの型である。
+  explanation: docker-registry は、イメージの取得用の認証情報として `kubernetes.io/dockerconfigjson` の Secret（キー `.dockerconfigjson`）を作る（kubectl v1.37.4 の `--dry-run=client -o yaml` で確認）。Opaque は generic の既定である。dockercfg は古い形式の型で、kubectl は作らない。service-account-token は ServiceAccount のトークン用である。
 - id: S-ENV-011
   field: アプリケーションの環境・構成・セキュリティ
   importance: A
@@ -1234,26 +1234,26 @@ cards:
   - NET_BIND_SERVICE
   question: '`capabilities.drop: ["ALL"]` を付けたら、ポート 80 で待ち受ける非 root の nginx が、ポートにバインドできず起動しなくなった。足し戻す capability は、[[]]。'
   choices:
-  - '`SYS_TIME`'
-  - '`SYS_ADMIN`'
+  - '`NET_RAW`'
+  - '`CHOWN`'
   - '`NET_BIND_SERVICE`'
   - '`NET_ADMIN`'
   answer: 3
-  explanation: 1024 未満のポートに待ち受ける権限が NET_BIND_SERVICE である。NET_ADMIN はネットワーク設定の変更、SYS_ADMIN は広範な管理操作、SYS_TIME はシステム時刻の変更で、ポートのバインドとは別である。
+  explanation: 1024 未満のポートに待ち受ける権限が NET_BIND_SERVICE である（Linux の capabilities の man ページ）。restricted でも、足し戻してよい capability はこれだけである。NET_RAW は生のソケット、NET_ADMIN はネットワーク設定の変更、CHOWN は所有者の変更で、ポートのバインドとは別である。
 - id: S-ENV-026
   field: アプリケーションの環境・構成・セキュリティ
   importance: A
   topics:
   - Pod Security Admission
   - restricted
-  question: 名前空間に `pod-security.kubernetes.io/enforce=restricted` が付いている。Pod が `violates PodSecurity "restricted:latest"` で拒否された。通すために Pod に足す設定の組は、[[]]。
+  question: 名前空間に `pod-security.kubernetes.io/enforce=restricted` が付いている。Pod が `violates PodSecurity "restricted:latest"` で拒否された。コンテナーの securityContext にこの組だけを書けば restricted を満たすのは、[[]]。
   choices:
-  - '`privileged: false`、`hostNetwork: false`、`readOnlyRootFilesystem: true`、`runAsUser: 0`'
-  - '`privileged: true`、`allowPrivilegeEscalation: true`、`capabilities.add: ["ALL"]`、`runAsUser: 0`'
-  - '`fsGroup: 2000`、`supplementalGroups: [4000]`、`sysctls: []`、`runAsGroup: 3000`'
-  - '`runAsNonRoot: true`、`allowPrivilegeEscalation: false`、`capabilities.drop: ["ALL"]`、`seccompProfile`'
+  - '`runAsNonRoot: true`、`readOnlyRootFilesystem: true`、`privileged: false`、`hostNetwork: false`'
+  - '`runAsNonRoot: true`、`allowPrivilegeEscalation: false`、`readOnlyRootFilesystem: true`、`runAsUser: 1000`'
+  - '`allowPrivilegeEscalation: false`、`capabilities.drop: ["ALL"]`、`seccompProfile.type: RuntimeDefault`、`runAsUser: 0`'
+  - '`runAsNonRoot: true`、`allowPrivilegeEscalation: false`、`capabilities.drop: ["ALL"]`、`seccompProfile.type: RuntimeDefault`'
   answer: 4
-  explanation: 'restricted を通すには、root で動かさない、権限の昇格を許さない、capabilities を全部落とす、seccomp を明示する、の 4 点が要る。readOnlyRootFilesystem は restricted の必須項目ではなく、runAsUser: 0 は root の指定で restricted では禁止される。privileged: true や ALL の追加は逆方向である。fsGroup と supplementalGroups はグループの設定で、restricted の条件にはならない。'
+  explanation: restricted は、root で動かさない（runAsNonRoot が true）、権限の昇格を許さない、capabilities を ALL ですべて落とす、seccomp を RuntimeDefault か Localhost にする、の 4 点を求める（公式の Pod Security Standards）。1 つ目は privileged や hostNetwork が false でも、後ろの 3 点が足りない。2 つ目は drop と seccomp が足りない。3 つ目は runAsUser が 0 で、root は禁止される。readOnlyRootFilesystem は restricted の必須項目ではない。
 - id: S-ENV-027
   field: アプリケーションの環境・構成・セキュリティ
   importance: A
@@ -1263,12 +1263,12 @@ cards:
   - emptyDir
   question: 'nginx に `readOnlyRootFilesystem: true` を付けたら、起動時に `/var/cache/nginx` へ書けず落ちた。ルートの読み取り専用を保ったまま動かす方法は、[[]]。'
   choices:
-  - '`allowPrivilegeEscalation` を `true` にする'
-  - '`runAsNonRoot` を `false` にする'
-  - '`readOnlyRootFilesystem` を `false` に戻す'
+  - '`fsGroup: 2000` を設定して、ファイルの所有グループを変える'
+  - '`runAsUser: 0` に変えて、root で動かす'
+  - '`capabilities.add: ["DAC_OVERRIDE"]` を足して、権限の検査を外す'
   - 書き込みが要るディレクトリに `emptyDir` をマウントする
   answer: 4
-  explanation: 書き込む場所だけに emptyDir を重ねれば、ルートは読み取り専用のままにできる。false に戻すと保護を捨てることになる。runAsNonRoot と allowPrivilegeEscalation は書き込みの可否とは別の設定で、原因に効かない。
+  explanation: 書き込む場所だけに emptyDir を重ねれば、ルートは読み取り専用のままにできる。読み取り専用で mount されたファイルシステムは、root でも書けない（podman で `--read-only --user 0` として確かめると `Read-only file system` になる）。capability は権限の検査を外すもので、読み取り専用の mount には効かない。fsGroup はボリュームの所有グループの設定で、ルートファイルシステムの書き込みの可否は変わらない。
 - id: S-NET-001
   field: サービスとネットワーク
   importance: A
@@ -1333,16 +1333,15 @@ cards:
   importance: A
   topics:
   - Service
-  - ping
-  - ClusterIP
-  question: Service の ClusterIP に `ping` を打っても応答が無い。同じ ClusterIP のポート 80 への HTTP は成功する。この状態は、[[]]。
+  - protocol
+  question: Service の `ports[].protocol` に書ける値は、[[]]。
   choices:
-  - 正常。Service が転送するのは、Service のポート宛ての TCP・UDP だけ
-  - 異常。NetworkPolicy が、ICMP を拒否している
-  - 異常。ClusterIP が、Pod の IP と重複している
-  - 異常。kube-proxy が止まっているため転送されない
+  - '`TCP`・`UDP`・`SCTP`'
+  - '`TCP`・`UDP` の 2 つだけ'
+  - '`TCP`・`UDP`・`ICMP`'
+  - '`HTTP`・`HTTPS`・`TCP`'
   answer: 1
-  explanation: ClusterIP は仮想 IP で、ping（ICMP）は転送されない。HTTP が通っているので kube-proxy は動いている。NetworkPolicy が ICMP を拒否したのでもなく、仮想 IP は Pod の IP と重複しない。
+  explanation: Service のポートのプロトコルは `TCP`・`UDP`・`SCTP` で、省略すると `TCP` になる（Service の API の説明）。`ICMP` は書けない。`HTTP`・`HTTPS` は Service ではなく、Ingress や Gateway が扱う層の話で、`protocol` には書けない。2 つだけと考えるのも誤りで、SCTP がある。
 - id: S-NET-006
   field: サービスとネットワーク
   importance: A
@@ -1368,11 +1367,11 @@ cards:
   question: クラスター外のクライアントから、TCP の 5432 番で PostgreSQL の Pod にだけ届かせたい。HTTP ではない。使うのは、[[]]。
   choices:
   - Ingress の `rules` に、TCP の 5432 番を書く
-  - ClusterIP の Service だけを作っておく
-  - 'type: NodePort または LoadBalancer の Service'
-  - NetworkPolicy の `ingress` で、外部からの受信を許可しておく
+  - '`type: ExternalName` の Service'
+  - '`type: NodePort` または `LoadBalancer` の Service'
+  - '`clusterIP: None` のヘッドレス Service'
   answer: 3
-  explanation: Ingress が扱うのは HTTP と HTTPS だけで、TCP の 5432 は通せない。クラスター外に出すには、NodePort か LoadBalancer の Service が要る。ClusterIP はクラスター内だけである。NetworkPolicy は通信を許可・遮断するだけで、外部に公開する仕組みではない。
+  explanation: Ingress が扱うのは HTTP と HTTPS だけで、TCP の 5432 は通せない。クラスター外に出すには、NodePort か LoadBalancer の Service が要る。ExternalName は外部の DNS 名を指す別名で、Pod を公開するものではない。ヘッドレス Service は ClusterIP を持たず、DNS で Pod の IP を返すだけで、外部には公開されない。
 - id: S-NET-008
   field: サービスとネットワーク
   importance: A
@@ -1590,9 +1589,9 @@ cards:
   - 名前付きポート
   question: 'Service の `targetPort` に、番号ではなく Pod の `ports[].name`（例: `http`）を書く利点は、[[]]。'
   choices:
-  - Service の `port` を省略しても、既定の番号で動く
+  - Service の `port` と `targetPort` を、別々の番号にできるようになる
   - Pod ごとに実際のポート番号が違っても、同じ Service で扱える
   - NodePort の番号が、毎回同じ値に自動で固定される
-  - readiness プローブが不要になる
+  - Service のポートが複数あっても、`name` を省略できるようになる
   answer: 2
-  explanation: 名前で指すと、Pod のコンテナーのポート番号が Pod ごとに違っていても、同じ名前に対応する番号へ転送される。port の省略とは無関係である。NodePort の番号は nodePort の項目で決まる。プローブの要否とも無関係である。
+  explanation: 名前で指すと、同じ名前に Pod ごとに別の番号が対応していても、同じ Service で扱える（公式の Service の文書）。`port` と `targetPort` が別の番号でもよいのは、番号で書く場合も同じである。NodePort の番号は nodePort の項目で決まる。ポートが複数のときは、`targetPort` の書き方にかかわらず、すべてに `name` が要る。

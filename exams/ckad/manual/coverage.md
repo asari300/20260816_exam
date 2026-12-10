@@ -9,15 +9,15 @@
 | アプリケーションの設計とビルド（20%） | Define, build and modify container images | 01 章 1〜8・10 | Z-DES-001, Z-DES-002, Z-DES-003, Z-DES-004, Z-DES-005, Z-DES-006, Z-DES-007, Z-DES-008, Z-DES-009, Z-DES-022, S-DES-001, S-DES-002, S-DES-003, S-DES-004, S-DES-005, S-DES-006, S-DES-007, S-DES-008, S-DES-009, S-DES-010 |
 | アプリケーションの設計とビルド（20%） | Choose and use the right workload resource (Deployment, DaemonSet, CronJob, etc.) | 02 章 1〜3 | Z-DES-010, Z-DES-011, Z-DES-012, Z-DES-013, Z-DES-014, Z-DES-015, Z-DES-016, S-DES-011, S-DES-012, S-DES-013, S-DES-014, S-DES-015 |
 | アプリケーションの設計とビルド（20%） | Understand multi-container Pod design patterns (e.g. sidecar, init and others) | 02 章 4 | Z-DES-017, Z-DES-018, S-DES-016, S-DES-017, S-DES-018 |
-| アプリケーションの設計とビルド（20%） | Utilize persistent and ephemeral volumes | 02 章 5〜7 | Z-DES-019, Z-DES-020, Z-DES-021, S-DES-019, S-DES-020, S-DES-021, S-DES-022 |
+| アプリケーションの設計とビルド（20%） | Utilize persistent and ephemeral volumes | 02 章 5〜7 | Z-DES-020, Z-DES-021, S-DES-019, S-DES-020, S-DES-021, S-DES-022 |
 | アプリケーションのデプロイ（20%） | Use Kubernetes primitives to implement common deployment strategies (e.g. blue/green or canary) | 03 章 1・5〜7 | Z-DEP-007, S-DEP-006, S-DEP-007, S-DEP-008, S-DEP-021 |
 | アプリケーションのデプロイ（20%） | Understand Deployments and how to perform rolling updates | 03 章 2〜4 | Z-DEP-001, Z-DEP-002, Z-DEP-003, Z-DEP-004, Z-DEP-005, Z-DEP-006, Z-DEP-008, S-DEP-001, S-DEP-002, S-DEP-003, S-DEP-004, S-DEP-005 |
 | アプリケーションのデプロイ（20%） | Use the Helm package manager to deploy existing packages | 04 章 1〜3 | Z-DEP-009, Z-DEP-010, Z-DEP-011, Z-DEP-012, Z-DEP-013, Z-DEP-014, Z-DEP-015, Z-DEP-016, S-DEP-009, S-DEP-010, S-DEP-011, S-DEP-012, S-DEP-013, S-DEP-014, S-DEP-015, S-DEP-022 |
 | アプリケーションのデプロイ（20%） | Kustomize | 04 章 4〜5 | Z-DEP-017, Z-DEP-018, Z-DEP-019, Z-DEP-020, Z-DEP-021, Z-DEP-022, S-DEP-016, S-DEP-017, S-DEP-018, S-DEP-019, S-DEP-020 |
-| アプリケーションの観測と保守（15%） | Understand API deprecations（原文の綴りは depreciations） | 05 章 1 | Z-OBS-001, Z-OBS-002, Z-OBS-003, Z-OBS-004, S-OBS-001, S-OBS-002, S-OBS-003, S-OBS-004 |
+| アプリケーションの観測と保守（15%） | Understand API deprecations（原文の綴りは depreciations） | 05 章 1 | Z-OBS-001, Z-OBS-003, Z-OBS-004, S-OBS-001, S-OBS-002, S-OBS-003, S-OBS-004 |
 | アプリケーションの観測と保守（15%） | Implement probes and health checks | 05 章 2 | Z-OBS-005, Z-OBS-006, Z-OBS-007, Z-OBS-008, Z-OBS-009, S-OBS-005, S-OBS-006, S-OBS-007, S-OBS-008 |
 | アプリケーションの観測と保守（15%） | Use built-in CLI tools to monitor Kubernetes applications | 05 章 3 | Z-OBS-010, Z-OBS-011, Z-OBS-012, S-OBS-009, S-OBS-010 |
-| アプリケーションの観測と保守（15%） | Utilize container logs | 05 章 4 | Z-OBS-013, Z-OBS-014, Z-OBS-015, Z-OBS-016, S-OBS-011, S-OBS-012, S-OBS-014 |
+| アプリケーションの観測と保守（15%） | Utilize container logs | 05 章 4 | Z-OBS-013, Z-OBS-014, Z-OBS-016, S-OBS-011, S-OBS-012, S-OBS-014 |
 | アプリケーションの観測と保守（15%） | Debugging in Kubernetes | 06 章 全体 | Z-OBS-017, S-OBS-013, S-OBS-015, S-OBS-016, S-OBS-017 |
 | アプリケーションの環境・構成・セキュリティ（25%） | Discover and use resources that extend Kubernetes (CRD, Operators) | 09 章 5・6 | Z-ENV-015, Z-ENV-016, Z-ENV-017, S-ENV-014, S-ENV-015, S-ENV-016 |
 | アプリケーションの環境・構成・セキュリティ（25%） | Understand authentication, authorization and admission control | 09 章 1〜3 | Z-ENV-018, Z-ENV-021, S-ENV-017, S-ENV-021 |

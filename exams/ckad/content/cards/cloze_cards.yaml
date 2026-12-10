@@ -28,7 +28,8 @@ cards:
   topics:
   - .dockerignore
   - ビルドの文脈
-  text: '`COPY . /src` で `.git` やビルド成果物までイメージに入れないために、除外するファイル名を書いておくビルドの文脈のファイルは [[.dockerignore|.containerignore]] である。'
+  text: '`COPY . /src` で `.git` やビルド成果物までイメージに入れないために、除外するファイル名を書いておく、docker build と podman build のどちらも読むビルドの文脈のファイルは [[.dockerignore]] である。'
+  note: podman build は `.containerignore` も読み、両方あるときは `.containerignore` だけを使う（podman 5.7 で確認）。docker build が読むのは `.dockerignore` だけ。
 - id: Z-DES-004
   field: アプリケーションの設計とビルド
   importance: A
@@ -138,13 +139,6 @@ cards:
   - init コンテナー
   - STATUS
   text: init コンテナーが 2 つある Pod で、1 つ目が完了して 2 つ目を実行している間、`kubectl get pod` の STATUS 列は [[Init:1/2]] と表示される。
-- id: Z-DES-019
-  field: アプリケーションの設計とビルド
-  importance: A
-  topics:
-  - ephemeral
-  - PVC
-  text: Pod `scratch-pod` のボリューム `scratch` を `ephemeral.volumeClaimTemplate` で定義すると、Pod と同じ寿命の PVC が自動で作られ、その名前は [[scratch-pod-scratch]] になる。
 - id: Z-DES-020
   field: アプリケーションの設計とビルド
   importance: A
@@ -217,7 +211,7 @@ cards:
   topics:
   - ブルー／グリーン
   - kubectl set selector
-  text: ブルー／グリーンで、Service `myapp` の selector をまとめて `app=myapp,color=green` に書き換えるコマンドは `kubectl [[set selector]] service myapp 'app=myapp,color=green'` である。
+  text: ブルー／グリーンで、`kubectl patch` を使わず、Service `myapp` の selector 専用のサブコマンドで `app=myapp,color=green` に書き換えるコマンドは `kubectl [[set selector]] service myapp 'app=myapp,color=green'` である。
 - id: Z-DEP-008
   field: アプリケーションのデプロイ
   importance: A
@@ -248,7 +242,7 @@ cards:
   - Helm
   - values
   - --set
-  text: Helm の values は、チャートの `values.yaml`、`-f` で渡したファイル、そしてコマンドラインの [[--set]] の順に優先度が強くなる。
+  text: Helm の values は、チャートの `values.yaml`、`-f` で渡したファイル、そしてコマンドラインで値を 1 つずつ渡す `--[[set]]` の順に優先度が強くなる。
 - id: Z-DEP-012
   field: アプリケーションのデプロイ
   importance: A
@@ -287,7 +281,7 @@ cards:
   - Helm
   - v4
   - rollback-on-failure
-  text: Helm v4 で、upgrade が失敗したときに直前に成功したリリースへ自動で戻すフラグは `--[[rollback-on-failure]]` である（Helm v3 での名前は `--atomic`）。
+  text: Helm v4 で、upgrade が失敗したときに直前に成功したリリースへ自動で戻す現行のフラグは `--[[rollback-on-failure]]` である（Helm v3 での名前 `--atomic` は、v4 では非推奨の別名）。
 - id: Z-DEP-017
   field: アプリケーションのデプロイ
   importance: A
@@ -302,7 +296,7 @@ cards:
   - Kustomize
   - overlay
   - resources
-  text: overlay の `kustomization.yaml` で、`../../base` のディレクトリを土台として取り込むには、[[resources]] の下に `- ../../base` と書く。
+  text: overlay の `kustomization.yaml` で、`../../base` のディレクトリを土台として取り込むには、非推奨の `bases` ではなく [[resources]] の下に `- ../../base` と書く。
 - id: Z-DEP-019
   field: アプリケーションのデプロイ
   importance: A
@@ -324,7 +318,7 @@ cards:
   topics:
   - Kustomize
   - patches
-  text: overlay で base の Deployment の一部の項目だけを上書きするとき、パッチのファイルを kustomization.yaml に指定する項目は [[patches]] である。
+  text: overlay で base の Deployment の一部の項目だけを上書きするとき、パッチのファイルを kustomization.yaml に指定する項目は、非推奨の `patchesStrategicMerge` に代わる現行の [[patches]] である。
 - id: Z-DEP-022
   field: アプリケーションのデプロイ
   importance: B
@@ -342,13 +336,6 @@ cards:
   - CronJob
   - HPA
   text: 古いマニフェストを直すとき、CronJob の `batch/v1beta1`（v1.25 で配信停止）は [[batch/v1]] に、HorizontalPodAutoscaler の `autoscaling/v2beta2`（v1.26 で配信停止）は [[autoscaling/v2]] に書き換える。
-- id: Z-OBS-002
-  field: アプリケーションの観測と保守
-  importance: A
-  topics:
-  - API の非推奨
-  - Ingress
-  text: Ingress の `extensions/v1beta1` と `networking.k8s.io/v1beta1` は v1.22 で配信停止になった。現在の Ingress の apiVersion は [[networking.k8s.io/v1]] である。
 - id: Z-OBS-003
   field: アプリケーションの観測と保守
   importance: A
@@ -411,9 +398,9 @@ cards:
   field: アプリケーションの観測と保守
   importance: A
   topics:
-  - kubectl get events
-  - 時系列
-  text: 名前空間のイベントを時系列に並べて読むには `kubectl get events --sort-by=[[.lastTimestamp]]` を実行する。
+  - kubectl events
+  - --for
+  text: 指定したリソース（例 `pod/web-1`）に関するイベントだけを表示するには `kubectl events --[[for]] pod/web-1` を実行する。
 - id: Z-OBS-012
   field: アプリケーションの観測と保守
   importance: A
@@ -434,14 +421,7 @@ cards:
   topics:
   - コンテナーのログ
   - 標準出力
-  text: '`kubectl logs` で読めるコンテナーのログは、プロセスが [[標準出力|stdout]] と [[標準エラー|stderr|標準エラー出力]] に書き出したものである。'
-- id: Z-OBS-015
-  field: アプリケーションの観測と保守
-  importance: B
-  topics:
-  - terminationMessagePath
-  - 終了メッセージ
-  text: コンテナーが終了の理由を書き残すファイルの既定のパスは [[/dev/termination-log]] で、その内容は `kubectl describe pod` の Message に表示される。
+  text: '`kubectl logs` で読めるコンテナーのログは、プロセスが標準エラー出力（stderr）と [[標準出力|stdout]] に書き出したものである。ファイルにだけ書いたログは読めない。'
 - id: Z-OBS-016
   field: アプリケーションの観測と保守
   importance: A
@@ -463,7 +443,7 @@ cards:
   topics:
   - メモリの単位
   - requests
-  text: メモリの requests に `400m` と書くと、意図した 400 メビバイトではなく、わずか [[0.4]] バイトの要求になる。400 メビバイトは [[400Mi]] と書く。
+  text: メモリの requests に `400m` と書くと、`m` は 1000 分の 1 を表す接頭辞なので、意図した 400 メビバイトではなく、1 バイトにも満たない量の要求になる。400 メビバイトは [[400Mi]] と書く。
 - id: Z-ENV-002
   field: アプリケーションの環境・構成・セキュリティ
   importance: A
@@ -695,7 +675,7 @@ cards:
   - Service
   - 宛先
   - readiness
-  text: Service の宛先になる Pod は、selector に合い、かつ [[Ready|準備完了]] な Pod だけである。readiness プローブに失敗した Pod は宛先から外れる。
+  text: Service の宛先になる Pod は、selector に合い、かつ Pod の状態（condition）の [[Ready]] が True の Pod だけである。readiness プローブに失敗した Pod は宛先から外れる。
 - id: Z-NET-007
   field: サービスとネットワーク
   importance: B
@@ -775,7 +755,7 @@ cards:
   topics:
   - Ingress
   - Ingress コントローラー
-  text: Ingress のリソースを作っても、それだけでは通信は流れない。ルールを実際に処理する [[Ingress コントローラー|コントローラー]]が別に動いている必要がある。
+  text: Ingress のリソースを作っても、それだけでは通信は流れない。ルールを実際に処理する [[Ingress コントローラー|Ingress controller|Ingress Controller]]が別に動いている必要がある。
 - id: Z-NET-018
   field: サービスとネットワーク
   importance: A

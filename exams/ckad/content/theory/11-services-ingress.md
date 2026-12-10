@@ -104,7 +104,7 @@ spec:
   externalName: db.example.com
 ```
 
-- **ClusterIP の IP に `ping` が通らないのは正常**（Service のポート宛ての TCP/UDP だけが転送される）。
+- **Service のポートの `protocol` に書けるのは `TCP`・`UDP`・`SCTP`**（省略すると `TCP`。Service の API の説明）。ClusterIP に `ping`（ICMP）が通るかどうかは、kube-proxy の動作に依存し、公式の文書に定めが無い〔補足〕。
 - **NodePort は ClusterIP を含み、LoadBalancer は NodePort を含む**（入れ子）。
 - `externalTrafficPolicy: Local` は、そのノード上の Pod にだけ流して送信元 IP を保つ（Pod が無いノードでは失敗する）。
 - `sessionAffinity: ClientIP` で、同じクライアントを同じ Pod に固定できる。
@@ -292,6 +292,7 @@ kubectl describe ingress web                           # Rules・Backends（Endp
 | 事実 | URL |
 | --- | --- |
 | Service（`selector`・`port`／`targetPort`・名前付きポート・タイプ・NodePort の範囲・ExternalName・ヘッドレス・`externalTrafficPolicy`・`sessionAffinity`・`externalIPs` の非推奨） | https://kubernetes.io/docs/concepts/services-networking/service/ |
+| Service のポートの `protocol`（`TCP`・`UDP`・`SCTP`・既定は `TCP`） | https://kubernetes.io/docs/reference/kubernetes-api/service-resources/service-v1/ （手元の v1.37.4 の OpenAPI の説明で確認） |
 | EndpointSlice（Endpoints は v1.33 で非推奨・`kubernetes.io/service-name` ラベル） | https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/ |
 | DNS の名前（`<svc>.<ns>.svc.cluster.local`・ヘッドレス・`search`・`ndots`） | https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/ |
 | Service の調査手順 | https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/ |

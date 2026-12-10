@@ -122,7 +122,7 @@ podman run --rm app:1.0              # hello world
 
 ### ビルドの文脈と除外
 
-`podman build .` は **「.」の中身をすべてビルドの文脈として渡す**。`COPY . /src` はそれを全部入れる。入れたくないファイル（`.git`・秘密・ビルド成果物）は **`.dockerignore`（または `.containerignore`）** に書いて除外する。実機で、`secret.txt` を `.dockerignore` に書いて `COPY . /src` すると `/src` に入らないことを確認した。
+`podman build .` は **「.」の中身をすべてビルドの文脈として渡す**。`COPY . /src` はそれを全部入れる。入れたくないファイル（`.git`・秘密・ビルド成果物）は **`.dockerignore`（または `.containerignore`）** に書いて除外する。実機で、`secret.txt` を `.dockerignore` に書いて `COPY . /src` すると `/src` に入らないことを確認した。podman は `.containerignore` も読み、**両方あるときは `.containerignore` だけを使う**（podman 5.7 で、`.dockerignore` と `.containerignore` に別のファイルを書いて確認した）。docker は `.dockerignore` だけを読む（https://docs.docker.com/build/concepts/context/）。`.gitignore` はビルドの文脈では読まれない。
 
 ### キャッシュを効かせる順序
 

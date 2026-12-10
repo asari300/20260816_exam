@@ -218,7 +218,7 @@ kubectl debug node/worker-1 -it --image=busybox:1.37                        # �
 | 事実 | URL |
 | --- | --- |
 | Pod のデバッグの順序（`describe`・Pending・Waiting・クラッシュ） | https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/ |
-| `kubectl describe`・ログ・`exec`・エフェメラルコンテナー（`pods/ephemeralcontainers` サブリソースへの `update`／`patch` 権限。Pod 本体の `patch` だけでは足りない・既定の `admin`／`edit` には含まれない）・Pod の複製（`--copy-to`・`--set-image`）・ノードの調査・`--profile`（`legacy` が既定） | https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/ |
+| `kubectl describe`・ログ・`exec`・エフェメラルコンテナー（`pods/ephemeralcontainers` サブリソースへの `update`／`patch` 権限。Pod 本体の `patch` だけでは足りない・既定の `admin`／`edit` には含まれない）・Pod の複製（`--copy-to`・`--set-image`）・ノードの調査・`--profile`（`legacy` が既定） | https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/ ・既定の `admin`／`edit` に `pods/ephemeralcontainers` が無いことは、ブートストラップの RBAC の定義（v1.37.4）https://github.com/kubernetes/kubernetes/blob/v1.37.4/plugin/pkg/auth/authorizer/rbac/bootstrappolicy/policy.go で確認（`edit` の Pod の書き込みは `pods`・`pods/attach`・`pods/proxy`・`pods/exec`・`pods/portforward` だけ。`ephemeralcontainers` の語は定義に出てこない） |
 | init コンテナーの STATUS（`Init:N/M`・`Init:Error`・`Init:CrashLoopBackOff`） | https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/ |
 | 終了メッセージ | https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/ |
 | コンテナーへのシェル（`kubectl exec`） | https://kubernetes.io/docs/tasks/debug/debug-application/get-shell-running-container/ |
