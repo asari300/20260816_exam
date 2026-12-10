@@ -409,6 +409,12 @@ exfat.img: LABEL="DATA" UUID="7F1A-BEB3" BLOCK_SIZE="512" TYPE="exfat"
 
 **ext4 / XFS / Btrfs の UUID は長い形式（8-4-4-4-12）、VFAT / exFAT は短い形式（`EB38-696F`）**。
 
+```console
+$ mkfs.ext4 -q ext4.img; mkfs.xfs ext4.img
+mkfs.xfs: ext4.img appears to contain an existing filesystem (ext4).
+mkfs.xfs: Use the -f option to force overwrite.
+```
+
 > **引っかけ**：`mkfs` **だけ**（`-t` を付けない）の既定は **ext2**（`mkfs(8)` に「デフォルトのファイルシステムの種類（現在は ext2）」とある）。ext4 にしたいなら `mkfs.ext4` か `mkfs -t ext4`。
 >
 > **引っかけ**：`mkfs` は **デバイスの中身を消す**。対象を間違えるとデータを失う。事前に `lsblk` `blkid` で確認する。
@@ -581,7 +587,7 @@ UUID=c8086af0-6e12-4c79-b5cc-bdeba6c7308a  none               swap   sw         
 | コマンド | 調べるもの | 主なオプション |
 | --- | --- | --- |
 | **`df`** | **ファイルシステムごとの容量**（全体・使用中・空き・使用率・マウント先） | `-h` 人が読む単位、`-T` 種類も、`-i` **iノードの使用状況** |
-| **`du`** | **ディレクトリ（ファイル）が使っている量** | `-h` 人が読む単位、`-s` 合計だけ、`--max-depth=N` 深さ、`--apparent-size` 見かけのサイズ |
+| **`du`** | **ディレクトリ（ファイル）が使っている量** | `-h` 人が読む単位、`-s` 合計だけ、`--max-depth=N` 深さ、`--apparent-size` 見かけのサイズ、`-c`/`--total` 合計の行を足す、`-x` 別のファイルシステムを数えない |
 | `lsblk` | ブロックデバイスの構成（ツリー） | `-f` ファイルシステム情報、`-o NAME,SIZE,UUID...` |
 | `blkid` | デバイスの **UUID・ラベル・種類** | |
 

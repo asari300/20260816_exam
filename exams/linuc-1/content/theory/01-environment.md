@@ -61,7 +61,7 @@ user
 
 最初の `Warning: Permanently added ...` は、**初めて接続するサーバーのホスト鍵を `~/.ssh/known_hosts` に記録した**という通知。この記録があると、次回以降にサーバーの鍵が変わった（なりすましの疑い）ときに警告が出る。通常は `-o StrictHostKeyChecking=accept-new` を付けずに、指紋の確認を求める問い合わせに `yes` と答える。
 
-> **引っかけ**：`-p`（小文字）は `ssh` ではポート指定。ファイル転送の `scp` では **`-P`（大文字）がポート**で、`-p` は「更新時刻などを保つ」という別の意味になる（`scp` は 1.09.4）。`ssh` と `scp` でポートの大文字小文字が逆になっている点は定番の出題。
+> **引っかけ**：`-p`（小文字）は `ssh` ではポート指定。ファイル転送の `scp` では **`-P`（大文字）がポート**で、`-p` は「更新時刻などを保つ」という別の意味になる（`scp` は 1.09.4）。`ssh` と `scp` でポートの大文字小文字が逆になっている点は定番の出題。`scp` の `-l` は転送帯域の上限（Kbit/s）、`-i` は `ssh` と同じ秘密鍵のファイル指定（`scp(1)`）。
 
 SSH で入ったあとの終了は次の節。詳しい設定（`~/.ssh/config`、鍵の生成）は 1.12.3 の範囲で、102試験で学ぶ。
 
@@ -133,7 +133,7 @@ lrwxrwxrwx 1 root root 16 Apr 13  2026 /usr/sbin/shutdown -> ../bin/systemctl
 | `systemctl halt`（`halt`） | 停止処理のあと **OS を止める（電源は入ったまま）** |
 | `shutdown [オプション] 時刻 [メッセージ]` | 時刻を指定して停止。既定は電源断（`-P`）。`-r` 再起動、`-H` ホルト、`-c` 予約の取り消し |
 
-`systemctl halt` の説明に「ハードウェアの電源は入ったまま」と明記されている。**電源を切りたいなら `poweroff`**。
+`systemctl halt` の説明に「ハードウェアの電源は入ったまま」と明記されている。**電源を切りたいなら `poweroff`**。なお `systemctl suspend` は電源を切らずに中断（スリープ）する別の操作（`systemctl(1)`）。
 
 `shutdown` の時刻指定は `now`、`+分`、`hh:mm`。**時刻を省くと `+1`（1分後）とみなされる**。時刻を指定した場合は、停止の **5分前** に新規ログインを拒む `/run/nologin` が作られる（`shutdown(8)`）。実際の動作。
 
@@ -271,7 +271,7 @@ static と transient は、ドメイン名で使える文字に限られ、**最
 | ホスト名を設定する | `hostnamectl set-hostname host01`（`/etc/hostname` が書き換わる） |
 | 古いやり方 | `hostname`（表示のみ、または再起動で消える設定）、`/etc/hostname` を直接編集して再起動 |
 
-Debian 系も RHEL 系も、**ホスト名は `/etc/hostname`** に書く（古い RHEL 6 系の `/etc/sysconfig/network` は使わない）。
+Debian 系も RHEL 系も、**ホスト名は `/etc/hostname`** に書く（古い RHEL 6 系の `/etc/sysconfig/network` は使わない）。`/etc/hosts` は名前と IP アドレスの対応表、`/etc/machine-id` はマシン固有の ID で、どちらもホスト名の保存先ではない（`hostname(5)`）。
 
 ---
 
@@ -390,5 +390,7 @@ WAYLAND_DISPLAY=wayland-0 DISPLAY=:0
 | Wayland の通信は UNIX ドメインのストリームソケットで、名前は通常 `wayland-0`、`WAYLAND_DISPLAY` で変更 | https://wayland.freedesktop.org/docs/html/ch04.html（Wire Format） |
 | XWayland は X サーバーかつ Wayland クライアントで、旧来の X クライアントとの中継役 | `Xwayland(1)`（Debian 13 の xwayland パッケージ） |
 | GDM は GNOME、SDDM は KDE Plasma のディスプレイマネージャ | Debian の `gdm3` `sddm` パッケージの説明（`apt-cache show`）。デスクトップ環境との組み合わせは各プロジェクトの公式ドキュメントによる一般的な構成 |
+| `/etc/hostname` がホスト名の設定ファイル | `hostname(5)`（Debian 13、systemd 257）。再確認で追記 |
+| `scp` の `-P` はポート、`-l` は帯域（Kbit/s）、`-i` は秘密鍵、`-p` は時刻・モードの保存 | `scp(1)`（Debian 13）。再確認で追記 |
 | 手元の Wayland セッションの `WAYLAND_DISPLAY=wayland-0` と `DISPLAY=:0` | 手元の端末での実出力（読み取りのみ） |
 | 〔再確認 2026-12-11〕`ssh -i -p -l`、`scp -P`（`-p` は時刻保存）、`~.`、`shutdown` の既定が `-P`・`-h`・`-k`・`-c`、`hostnamectl` の 64 文字、`IGNOREEOF`、AlmaLinux 10 でも `reboot` `halt` `poweroff` `shutdown` が `systemctl` へのリンク、`dnf group list` の環境グループ | Debian 13 の man ページ（ssh scp shutdown systemctl hostnamectl bash）の本文と、AlmaLinux 10.3（イメージ digest `sha256:ccf2…7375`）の `ls -l`・`dnf group list` の実出力。Debian 13 は `docker.io/library/debian` の digest `sha256:a64d…cab`。誤りは「`/run/nologin` は予約中」（正しくは停止の5分前）の1件 |

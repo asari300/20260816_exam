@@ -118,6 +118,7 @@ Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
 | 削除（設定は残す） | `apt remove` | `apt-get remove` |
 | 削除（設定も消す） | `apt purge` | `apt-get purge` |
 | 不要な依存の削除 | `apt autoremove` | `apt-get autoremove` |
+| ダウンロード済みの .deb（キャッシュ）の削除 | `apt clean` | `apt-get clean` |
 | 検索 | `apt search キーワード` | `apt-cache search キーワード` |
 | 情報 | `apt show パッケージ` | `apt-cache show パッケージ` |
 | 依存関係 | － | `apt-cache depends パッケージ`、`apt-cache rdepends パッケージ`（逆依存） |
@@ -484,6 +485,7 @@ Release     : 8.el10
 | `rpm -ivh ファイル.rpm` | **インストール**（`-i` install、`-v` 詳細、`-h` 進捗の `#`）。**依存は解決しない** |
 | `rpm -Uvh ファイル.rpm` | **更新（入っていなければインストール）** |
 | `rpm -Fvh ファイル.rpm` | **入っているものだけ更新**（freshen） |
+| `rpm --reinstall ファイル.rpm` | 同じバージョンを入れ直す（`dnf reinstall` に当たる） |
 | `rpm -e パッケージ` | **削除**（erase） |
 
 ```console
