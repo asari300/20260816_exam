@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NetworkPolicy（通信の許可ルールの書き方と確認） | Certified Kubernetes Application Developer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ NetworkPolicy（通信の許可ルールの書き方と確認）</nav>
+<h1>NetworkPolicy</h1>
+<p>「サービスとネットワーク」（20%）の最後の項目。<strong>Pod の通信を許可するルールをラベルで書く</strong>。対象は Kubernetes v1.37。ここは YAML を<strong>手で書く</strong>場面が多く、<strong>ハイフンとインデントで意味が変わる</strong>ので、型を覚える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NetworkPolicy の基本を理解する</td>
+<td>1〜6</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 動き方の規則</h2>
+<ul>
+<li><strong>既定では、名前空間のすべての Pod 間の通信が許可</strong>されている（NetworkPolicy が無い間）。</li>
+<li><strong>ポリシーが選んだ Pod は「隔離」され、許可されたものだけが通る</strong>（許可リスト方式）。<strong>拒否のルールや順序は無い</strong>。</li>
+<li>隔離は <strong>ingress（受信）と egress（送信）が別々</strong>。ポリシーの <code>policyTypes</code> に <code>Ingress</code> があれば ingress が、<code>Egress</code> があれば egress が隔離される。</li>
+<li><strong>複数のポリシーが同じ Pod を選べば、許可は和集合</strong>（足し算）。</li>
+<li>通信が成立するには、<strong>送信側の egress と受信側の ingress の両方</strong>が許している必要がある（隔離されているほうだけ）。</li>
+<li>許可された接続の<strong>戻りの通信は自動で許可</strong>される。</li>
+<li><strong>Pod が動いているノードとの通信は常に許可</strong>される。<strong>Pod 自身への通信も止められない</strong>。</li>
+<li><strong><code>policyTypes</code> を省略</strong>すると、<code>Ingress</code> は常に含まれ、<code>egress</code> のルールがあれば <code>Egress</code> も含まれる。<strong>egress だけ隔離したいなら <code>policyTypes: [Egress]</code> と明示</strong>する。</li>
+<li><strong>NetworkPolicy を実際に強制するのは CNI プラグイン</strong>。対応しない CNI では、作成できても<strong>何も起きない</strong>。</li>
+<li>対象のプロトコルは TCP・UDP・SCTP。<strong><code>ports[].protocol</code> を省略すると TCP</strong>（UDP の 53 番を許可したいなら <code>protocol: UDP</code> を明示する）。出典：OpenAPI の NetworkPolicyPort と https://kubernetes.io/docs/concepts/services-networking/network-policies/ 。</li>
+</ul>
+<hr />
+<h2>2. 全拒否と全許可</h2>
+<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: dev
+spec:
+  podSelector: {}            # 空 = その名前空間の全 Pod
+  policyTypes:
+  - Ingress
+  - Egress
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>書き方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>受信を全拒否</td>
+<td><code>podSelector: {}</code> ＋ <code>policyTypes: [Ingress]</code>（<code>ingress</code> は書かない）</td>
+</tr>
+<tr>
+<td>送信を全拒否</td>
+<td><code>podSelector: {}</code> ＋ <code>policyTypes: [Egress]</code></td>
+</tr>
+<tr>
+<td>受信を全許可</td>
+<td><code>podSelector: {}</code> ＋ <code>ingress: [{}]</code>（空のルール）</td>
+</tr>
+<tr>
+<td>送信を全許可</td>
+<td><code>podSelector: {}</code> ＋ <code>egress: [{}]</code> ＋ <code>policyTypes: [Egress]</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>ingress: [{}]</code>（空のルール 1 つ）は全許可、<code>ingress</code> を書かないか <code>[]</code> は全拒否</strong>。取り違えない。</li>
+<li>定石：<strong>全拒否のポリシーを入れ、必要な通信だけを別のポリシーで足す</strong>。</li>
+</ul>
+<hr />
+<h2>3. 許可の書き方</h2>
+<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-policy
+  namespace: dev
+spec:
+  podSelector:
+    matchLabels:
+      role: db                    # このポリシーが守る Pod（隔離される対象）
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:                # ① 同じ名前空間の role=api の Pod
+        matchLabels:
+          role: api
+    - namespaceSelector:          # ② OR：env=staging ラベルの名前空間の全 Pod
+        matchLabels:
+          env: staging
+    - ipBlock:                    # ③ OR：この CIDR（except は除外）
+        cidr: 172.17.0.0/16
+        except:
+        - 172.17.1.0/24
+    ports:
+    - protocol: TCP
+      port: 5432
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>from</code>／<code>to</code> に <strong><code>- podSelector</code> と <code>- namespaceSelector</code> を別々の要素</strong>で並べる</td>
+<td><strong>OR</strong>（どちらかに合えばよい）</td>
+</tr>
+<tr>
+<td><strong>同じ要素の中に</strong> <code>namespaceSelector</code> と <code>podSelector</code> を書く（ハイフンは1つ）</td>
+<td><strong>AND</strong>（その名前空間の、そのラベルの Pod）</td>
+</tr>
+<tr>
+<td><code>podSelector</code> だけ</td>
+<td><strong>ポリシーと同じ名前空間</strong>の Pod</td>
+</tr>
+<tr>
+<td><code>namespaceSelector: {}</code></td>
+<td>全名前空間の全 Pod</td>
+</tr>
+<tr>
+<td><code>namespaceSelector</code> だけ</td>
+<td>その名前空間の<strong>全 Pod</strong></td>
+</tr>
+<tr>
+<td><code>ipBlock</code></td>
+<td>CIDR で指定。<code>except</code> で除外。<strong>クラスター外の宛先・送信元向け</strong>（Pod の IP には通常使わない）</td>
+</tr>
+<tr>
+<td><code>ports</code> を省略</td>
+<td>全ポート</td>
+</tr>
+<tr>
+<td><code>from</code>／<code>to</code> を省略して <code>ports</code> だけ</td>
+<td><strong>どこからでも</strong>（どこへでも）そのポート</td>
+</tr>
+<tr>
+<td><code>ingress</code> 内の <code>from</code> と <code>ports</code></td>
+<td><strong>AND</strong>（送信元に合い、かつポートに合う）。<code>ingress</code> の要素が複数あれば OR</td>
+</tr>
+<tr>
+<td><code>ports</code> の <code>endPort</code></td>
+<td>ポートの範囲（<code>port: 32000</code>・<code>endPort: 32768</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml"># AND：dev 名前空間（ラベル付き）の role=api の Pod だけ
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: dev
+      podSelector:                # ← ハイフンが無い = 同じ要素 = AND
+        matchLabels:
+          role: api
+</code></pre>
+<ul>
+<li><strong>名前空間を選ぶには、名前空間のラベルを使う</strong>。全名前空間には、不変のラベル <strong><code>kubernetes.io/metadata.name: &lt;名前空間の名前&gt;</code></strong> が自動で付いているので、名前で指定できる。</li>
+<li><strong><code>from</code> の中のハイフンの有無で OR／AND が変わる</strong>。インデントとハイフンの位置を必ず確認する。</li>
+<li>ポートは<strong>受信側の Pod が待ち受けるポート</strong>（Service の <code>port</code> ではなく <code>targetPort</code> 側）と考える〔補足：Service の IP の書き換えと NetworkPolicy の適用順序は、公式が「実装によって異なる」と書いている。ポートが Pod 側になるという点は公式に明記が無く、一般的な実装の動作〕。</li>
+</ul>
+<hr />
+<h2>4. egress と DNS</h2>
+<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-egress
+  namespace: dev
+spec:
+  podSelector:
+    matchLabels:
+      role: api
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          role: db
+    ports:
+    - protocol: TCP
+      port: 5432
+  - to:                           # DNS（名前解決）を許可
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+</code></pre>
+<ul>
+<li><strong>egress を隔離すると、DNS（クラスターの DNS への 53 番、UDP と TCP）も止まる</strong>。名前で他の Service に接続するなら、DNS の許可を足す。</li>
+<li>他の名前空間の Pod に届くには、<strong>自分の egress と相手の ingress の両方</strong>が要る（それぞれが隔離されているとき）。</li>
+<li>DNS の Pod のラベルは、クラスターの実装で違うことがある（上の <code>k8s-app: kube-dns</code> は一般的な例）。<code>kubectl get pods -n kube-system --show-labels</code> で確かめる。</li>
+</ul>
+<hr />
+<h2>5. 課題の型（フロント → API → DB）</h2>
+<p>「frontend は api にだけ、api は db にだけ届き、それ以外は拒否する」というときの組み立て。</p>
+<ol>
+<li><strong>全拒否</strong>を入れる（<code>podSelector: {}</code>・<code>policyTypes: [Ingress, Egress]</code>）。</li>
+<li><strong>db</strong>：<code>podSelector: role=db</code>、ingress の <code>from</code> に <code>role=api</code>、<code>ports</code> に 5432。</li>
+<li><strong>api</strong>：ingress の <code>from</code> に <code>role=frontend</code>、<code>ports</code> に 8080。egress は db（5432）と DNS。</li>
+<li><strong>frontend</strong>：egress は api（8080）と DNS。外から受けるなら ingress を足す。</li>
+<li>Pod の<strong>ラベルが一致しているか</strong>を <code>kubectl get pods --show-labels</code> で確かめる。</li>
+</ol>
+<pre><code class="language-bash">kubectl get networkpolicy -n dev
+kubectl describe networkpolicy db-policy -n dev                  # PodSelector・Allowing ingress traffic が読める
+kubectl get pods -n dev --show-labels                            # セレクターに合うか
+kubectl exec -n dev frontend -- wget -qO- -T 3 http://api:8080   # 疎通（-T 3 は3秒でタイムアウト）
+kubectl exec -n dev frontend -- wget -qO- -T 3 http://db:5432    # 拒否されるはず（タイムアウト）
+kubectl run probe --rm -it --restart=Never --image=busybox:1.37 -n other -- wget -qO- -T 3 http://api.dev:8080
+kubectl label pod client role=api -n dev --overwrite             # ラベルを付け替えて許可・拒否を試す
+</code></pre>
+<ul>
+<li><strong>拒否は「接続拒否」ではなくタイムアウト</strong>として見えることが多い（パケットが捨てられる）。<code>-T</code> で短い待ち時間を付ける。</li>
+<li>通らないときは、<strong>① ポリシーの <code>podSelector</code> が対象の Pod に当たっているか ② 相手の ingress と自分の egress ③ DNS の egress ④ ラベルの綴りと名前空間のラベル ⑤ ポート番号</strong>の順に確認。</li>
+<li>反映に少し時間がかかることがある（CNI の処理待ち）。</li>
+</ul>
+<hr />
+<h2>6. できないこと</h2>
+<ul>
+<li>明示的な<strong>拒否</strong>のルール（許可の足し算のみ）</li>
+<li>Service の<strong>名前</strong>での指定（Pod か名前空間のラベル、または IP で指定する）</li>
+<li>TLS 関連・L7（HTTP のパスなど）の制御・ログ記録・全名前空間への既定のポリシー</li>
+<li>Pod 自身（localhost）やその Pod の動くノードからの通信の遮断</li>
+</ul>
+<hr />
+<h2>7. よくある間違い</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>間違い</th>
+<th>結果</th>
+<th>直し方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>from</code> の <code>- namespaceSelector</code> と <code>- podSelector</code> を別々のハイフンにした</td>
+<td>OR になり、意図より広く許可される</td>
+<td>同じ要素にまとめて AND にする</td>
+</tr>
+<tr>
+<td><code>ingress: [{}]</code> と <code>ingress: []</code> の取り違え</td>
+<td>全許可と全拒否が逆になる</td>
+<td>空のルール＝全許可、書かない＝全拒否</td>
+</tr>
+<tr>
+<td><code>policyTypes</code> に <code>Egress</code> を書かない</td>
+<td>egress が隔離されない（ルールを書いても効かない）</td>
+<td><code>policyTypes</code> に <code>Egress</code> を足す</td>
+</tr>
+<tr>
+<td>egress を隔離して DNS を許可していない</td>
+<td>名前が引けず、IP でしか届かない</td>
+<td>DNS の 53（UDP/TCP）を許可</td>
+</tr>
+<tr>
+<td>受信側だけ許可して、隔離された送信側の egress を許可していない</td>
+<td>タイムアウト</td>
+<td>双方のポリシーを確認</td>
+</tr>
+<tr>
+<td>対象の Pod のラベルと <code>podSelector</code> が合っていない</td>
+<td>ポリシーが何も選ばず、効かない</td>
+<td><code>kubectl get pods --show-labels</code></td>
+</tr>
+<tr>
+<td>名前空間にラベルが無いのに <code>namespaceSelector</code> で指定</td>
+<td>何にも合わない</td>
+<td><code>kubernetes.io/metadata.name</code> を使う、または名前空間にラベルを付ける</td>
+</tr>
+<tr>
+<td>CNI が NetworkPolicy に対応していない</td>
+<td>作成できるのに効かない</td>
+<td>対応する CNI を使う（実技では問題文の環境に従う）</td>
+</tr>
+<tr>
+<td>ポリシーの <code>namespace</code> を忘れた</td>
+<td><code>default</code> 名前空間に作られる</td>
+<td><code>-n</code> か <code>metadata.namespace</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ポリシーの <code>podSelector</code> と <code>from</code> の <code>podSelector</code></td>
+<td>守る対象の Pod／許可する相手の Pod</td>
+</tr>
+<tr>
+<td>ingress と egress</td>
+<td>受信／送信（別々に隔離される）</td>
+</tr>
+<tr>
+<td>別々のハイフンと同じ要素</td>
+<td>OR／AND</td>
+</tr>
+<tr>
+<td><code>ingress: [{}]</code> と <code>ingress</code> なし</td>
+<td>全許可／全拒否</td>
+</tr>
+<tr>
+<td>ポリシーの数</td>
+<td>足し算（和集合）。拒否の優先順位は無い</td>
+</tr>
+<tr>
+<td><code>ipBlock</code> と <code>podSelector</code></td>
+<td>CIDR（主にクラスター外）／ラベル（Pod）</td>
+</tr>
+<tr>
+<td>ポートの範囲</td>
+<td><code>port</code> ＋ <code>endPort</code></td>
+</tr>
+<tr>
+<td>NetworkPolicy と RBAC</td>
+<td>Pod 間の通信の許可／API への操作の許可</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>隔離（ingress と egress は別）・許可の足し算・戻りの通信・ノードとの通信・<code>policyTypes</code> の既定・CNI が強制する・できないこと</td>
+<td>https://kubernetes.io/docs/concepts/services-networking/network-policies/</td>
+</tr>
+<tr>
+<td><code>from</code>／<code>to</code> の OR と AND・<code>ipBlock</code>・<code>ports</code>・<code>endPort</code>・全拒否と全許可の例・egress の全拒否は DNS も止める</td>
+<td>https://kubernetes.io/docs/concepts/services-networking/network-policies/</td>
+</tr>
+<tr>
+<td>名前空間の不変のラベル <code>kubernetes.io/metadata.name</code></td>
+<td>https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/</td>
+</tr>
+<tr>
+<td>NetworkPolicy の宣言の手順</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/declare-network-policy/</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（Service の IP の書き換えと NetworkPolicy の適用順序）はカードにしない。クラスターが無いため、ポリシーの実際の遮断は確認していない（YAML は OpenAPI で検証）。</p>
+
+<div class="pager"><div>← <a href="11-services-ingress.html">Service と Ingress（アプリへのアクセスの提供と、つながらないときの切り分け）</a></div><div></div></div>
+</div></body></html>
