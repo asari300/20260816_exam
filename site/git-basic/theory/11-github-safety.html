@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitHub Actions と安全な運用（ワークフローの基本・秘密情報・権限・Dependabot） | Git と GitHub の基礎</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ GitHub Actions と安全な運用（ワークフローの基本・秘密情報・権限・Dependabot）</nav>
+<h1>GitHub Actions と安全な運用（ワークフローの基本・秘密情報・権限・Dependabot）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>ワークフローの YAML を読み、<strong>どのイベントで・どこで・何が実行されるか</strong>を説明できる。</li>
+<li><code>GITHUB_TOKEN</code> の権限を <code>permissions</code> で絞る理由と、<code>secrets</code> が <strong>fork 由来の PR に渡らない</strong>ことを説明できる。</li>
+<li>スクリプトインジェクションやアクションの固定（SHA）といった <strong>Actions 側の典型的な危険</strong>を避けられる。</li>
+<li><strong>コミットしてしまった秘密は履歴に残る</strong>ことを前提に、取るべき対応を言える。</li>
+<li>Dependabot の <strong>アラート・セキュリティ更新・バージョン更新</strong>の違いを説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。</p>
+<p><strong>根拠について</strong>：10 章と同じく、GitHub の機能は <strong>docs.github.com</strong>（CC BY 4.0）を読んで自分の言葉でまとめたもので、<strong>GitHub 上で実行していない</strong>。YAML の例は <strong>文書のキー名に基づいて自分で書いたもの</strong>で、動作は確かめていない（YAML としての構文は PyYAML で読めることだけ確認した）。ページに書かれていなかった点は〔補足〕。<strong>権限・既定値・上限・画面は、プランや時期で変わる</strong>ので、この章は概念を中心にし、数値の上限や価格は扱わない。</p>
+<hr />
+<h2>1. Actions の構造</h2>
+<p>docs.github.com「Understanding GitHub Actions」が挙げる用語：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>workflow</strong></td>
+<td>1つ以上の <strong>job</strong> からなる自動化の手順。YAML で定義し、イベント・手動・スケジュールで動く</td>
+</tr>
+<tr>
+<td><strong>event</strong></td>
+<td>リポジトリでの出来事（PR を開く、Issue を作る、push する）。workflow を起動する</td>
+</tr>
+<tr>
+<td><strong>job</strong></td>
+<td><strong>同じ runner で実行される step のまとまり</strong></td>
+</tr>
+<tr>
+<td><strong>step</strong></td>
+<td>job の中の1つの単位。<strong>スクリプトを実行するか、アクションを使う</strong></td>
+</tr>
+<tr>
+<td><strong>action</strong></td>
+<td>再利用できる、決まった処理のまとまり</td>
+</tr>
+<tr>
+<td><strong>runner</strong></td>
+<td>workflow を実行するサーバー。<strong>1回に1つの job</strong> を処理する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>定義の場所は <strong>リポジトリの <code>.github/workflows/</code> の YAML ファイル</strong>。複数置ける。</li>
+<li><strong>job は既定で並列</strong>に動き、依存は無い。順番をつけるには job の <strong><code>needs</code></strong> を使う（依存先が終わるまで待つ）。</li>
+<li><strong>runner</strong>：<strong>GitHub がホストする runner</strong>（Ubuntu・Windows・macOS。<strong>実行ごとに新しい仮想マシン</strong>）と、<strong>self-hosted runner</strong>（自前のサーバー）。</li>
+</ul>
+<h3>1-1. 例：最小の CI</h3>
+<pre><code>name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: テストを実行
+        run: |
+          echo &quot;テストを実行する&quot;
+</code></pre>
+<p>（動作は未実行。キーは docs.github.com の「Workflow syntax」に基づく。）</p>
+<ul>
+<li><code>name</code>：画面に出る名前（省略するとファイルのパス）。</li>
+<li><strong><code>on</code></strong>：起動するイベント。ここでは <strong><code>pull_request</code>（既定の型 opened・synchronize・reopened）</strong> と <strong><code>main</code> ブランチへの <code>push</code></strong>。</li>
+<li><strong><code>permissions</code></strong>：このワークフロー全体の <strong><code>GITHUB_TOKEN</code> の権限</strong>（2 節）。ここでは contents の読み取りだけ。</li>
+<li><code>jobs.test.runs-on</code>：実行する runner。<code>steps</code> は上から順に実行される。</li>
+<li><strong><code>uses: アクション@版</code></strong>：アクションを使う（ここでは <code>actions/checkout</code>：リポジトリを取り出す）。<strong><code>run:</code></strong> はシェルのコマンド。<strong>step は <code>uses</code> か <code>run</code> のどちらか</strong>〔補足：排他であることはこの根拠のページの抜粋では確認できていない。慣習として理解する〕。</li>
+<li><code>env</code>：環境変数。<strong>step → job → workflow の順に、近い方が優先</strong>される。</li>
+</ul>
+<h3>1-2. 主なイベント</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>イベント</th>
+<th>起動のしかた・注意（docs.github.com「Events that trigger workflows」）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>push</code></strong></td>
+<td>ブランチやタグへの push（テンプレートからの作成でも）。<code>branches</code>・<code>tags</code>・<code>paths</code> などで絞れる。<strong>既定ブランチ以外のファイルでも動く</strong></td>
+</tr>
+<tr>
+<td><strong><code>pull_request</code></strong></td>
+<td>既定の型は <strong>opened・synchronize・reopened</strong>。<strong><code>GITHUB_REF</code> は <code>refs/pull/番号/merge</code>、<code>GITHUB_SHA</code> は «マージブランチ» の最新コミット</strong>（＝取り込んだ後を模擬した状態でテストする）。<strong>PR の head の最新コミットは <code>github.event.pull_request.head.sha</code></strong>。<strong>衝突があると動かない</strong></td>
+</tr>
+<tr>
+<td><strong><code>pull_request_target</code></strong></td>
+<td><strong>base リポジトリの既定ブランチの文脈</strong>で動く（マージ後の状態ではない）。<strong>衝突があっても動く</strong>。ラベル付けやコメントのような <strong>fork からの PR への処置</strong>向け。<strong>PR のコードを実行する用途には使わない</strong>（下の 3 節）</td>
+</tr>
+<tr>
+<td><strong><code>schedule</code></strong></td>
+<td>POSIX の cron（5つのフィールド。<strong>既定は UTC</strong>）。<strong>既定ブランチの最新コミットだけ</strong>で動く。混雑で遅れることがある</td>
+</tr>
+<tr>
+<td><strong><code>workflow_dispatch</code></strong></td>
+<td><strong>手動</strong>で起動（入力を持てる）。<strong>ファイルが既定ブランチにあること</strong>が要る</td>
+</tr>
+<tr>
+<td><strong><code>workflow_call</code></strong></td>
+<td>別のワークフローから <strong>呼ばれる</strong>（再利用可能なワークフロー）</td>
+</tr>
+<tr>
+<td><strong><code>workflow_run</code></strong></td>
+<td>別のワークフローの終了などで起動。<strong>既定ブランチの文脈</strong>で動き、<strong>起動元が使えなかった secrets や書き込みトークンも使える</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>pull_request</code> と <code>pull_request_target</code> の違い</strong>が最重要。前者は <strong>マージ後を模した状態</strong>で、fork 由来だと権限が絞られる。後者は <strong>既定ブランチの文脈</strong>で、<strong>権限が強い</strong>ぶん、<strong>信頼できない PR のコードを取り込むと危険</strong>。</li>
+<li>GITHUB_TOKEN が起こした操作は <strong>原則として新しいワークフローを起動しない</strong>（無限ループの防止。<code>workflow_dispatch</code> と <code>repository_dispatch</code> は例外）。</li>
+</ul>
+<hr />
+<h2>2. GITHUB_TOKEN と permissions</h2>
+<p><strong><code>GITHUB_TOKEN</code></strong> は、<strong>job ごとに GitHub が自動で作る認証トークン</strong>（docs.github.com「GITHUB_TOKEN」）。</p>
+<ul>
+<li><strong>ワークフローのあるリポジトリに限定</strong>され、<strong>job が終わると使えなくなる</strong>（GitHub ホストの runner では最大6時間）。</li>
+<li>workflow 内では <strong><code>github.token</code></strong> などで参照する。</li>
+<li>権限は <strong><code>permissions</code> キー</strong>で絞る。docs.github.com「Workflow syntax」の仕様：
+<ul>
+<li>各項目（<code>contents</code>・<code>pull-requests</code> など）に <strong><code>read</code>／<code>write</code>／<code>none</code></strong>。<code>write</code> は <code>read</code> を含む。</li>
+<li><strong>一部の項目を指定すると、指定しなかった項目はすべて <code>none</code> になる</strong>。</li>
+<li><code>permissions: read-all</code>／<code>write-all</code>、<strong><code>permissions: {}</code>（すべて無効）</strong>。</li>
+<li><strong>既定（リポジトリ・組織の設定）→ workflow → job の順に上書き</strong>される。job 単位で必要なものだけを足すのが <strong>最小権限</strong>。</li>
+<li><strong>fork 由来の PR では、書き込み権限は読み取りに下げられる</strong>（管理者が書き込みトークンを許可した場合を除く）。</li>
+</ul>
+</li>
+<li><strong>リポジトリの設定</strong>で、既定の権限を **制限（<code>contents</code> と <code>packages</code> の読み取りのみ）**か **許可（全項目の読み書き）**から選べる。<strong>個人アカウントのリポジトリは制限が既定</strong>。<strong>組織のリポジトリは組織の設定を引き継ぐ</strong>。→ <strong>«既定は広い» と思い込まず、<code>permissions</code> を明示する</strong>のが安全。</li>
+<li><strong>Actions が PR を作成・承認できるか</strong>も設定で決まる（個人アカウントは既定で禁止）。</li>
+</ul>
+<hr />
+<h2>3. 秘密情報（secrets）と Actions の危険</h2>
+<h3>3-1. secrets</h3>
+<p><strong>secrets は暗号化された値を、ワークフローから <code>secrets</code> コンテキストで使う</strong>仕組み（docs.github.com「Using secrets in GitHub Actions」）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>範囲</td>
+<td><strong>リポジトリ</strong>・<strong>環境（environment）</strong>・<strong>組織</strong>。組織の secrets はリポジトリのアクセス方針で制限できる</td>
+</tr>
+<tr>
+<td>参照</td>
+<td><code>${{ secrets.名前 }}</code> を step の <code>with</code>／<code>env</code> に書く。<strong><code>if:</code> では直接参照できない</strong>（job の環境変数に入れて判定する）。未設定は空文字列</td>
+</tr>
+<tr>
+<td><strong>fork 由来のワークフロー（<code>pull_request</code>）</strong></td>
+<td><strong><code>GITHUB_TOKEN</code> 以外の secrets は runner に渡されない</strong>（<code>pull_request_target</code> は base 側の文脈で動き、<code>GITHUB_TOKEN</code> には fork 由来でも読み書きの権限が付く。workflow-syntax の <code>permissions</code> の記述）。<strong>Dependabot が起こしたイベントのワークフローにも渡されない</strong>（Dependabot の PR は fork の PR と同様に扱われる）</td>
+</tr>
+<tr>
+<td>再利用ワークフロー</td>
+<td><strong>自動では渡らない</strong>。<strong>明示的に渡す</strong></td>
+</tr>
+<tr>
+<td>ログ</td>
+<td><strong>secrets はログで伏せられる</strong>が、<strong>加工した値（Base64 化・URL エンコードなど）は伏せられない</strong>ことがあるので、<strong>加工後の値も secret として登録する</strong>。<code>::add-mask::値</code> で、secret ではない値も伏せ字にできる</td>
+</tr>
+<tr>
+<td>コマンドライン</td>
+<td><strong>secret をコマンドの引数に渡さない</strong>（<code>ps</code> で他のユーザーに見える）。<strong>環境変数か標準入力</strong>を使う</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>書き込み権限のある人は、リポジトリの secrets を読める</strong>（ワークフローに書けるため）。環境（environment）に <strong>必須レビュアー</strong>を付けて、アクセスを絞れる（docs.github.com「Security hardening」）。</li>
+<li><strong>ログに secret が出たら、ログを削除して secret を更新（ローテーション）する</strong>。</li>
+<li><strong>長期の資格情報の代わりに OIDC</strong> で、クラウドの一時的な資格情報を使う（保存しない）。</li>
+</ul>
+<h3>3-2. 安全な書き方</h3>
+<p>docs.github.com「Security hardening for GitHub Actions」の要点。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>危険</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スクリプトインジェクション</strong>：<code>github.event.pull_request.title</code> のように <strong>攻撃者が書ける文字列を <code>run:</code> の中に直接展開</strong>すると、<strong>シェルのコードとして解釈される</strong></td>
+<td>値を <strong>中間の環境変数に入れて、シェル変数として参照</strong>する（<strong>ダブルクォートで囲む</strong>）。または JavaScript のアクションに引数として渡す</td>
+</tr>
+<tr>
+<td><strong>第三者のアクションのタグの移動・削除</strong></td>
+<td><strong>フルレングスのコミット SHA で固定</strong>（そのアクション自身のリポジトリのものか確認）。タグ固定は、信頼できる作者のときだけ</td>
+</tr>
+<tr>
+<td><strong><code>GITHUB_TOKEN</code> が強すぎる</strong></td>
+<td><strong>既定を読み取りにし、必要な job にだけ権限を足す</strong></td>
+</tr>
+<tr>
+<td><strong><code>pull_request_target</code>／<code>workflow_run</code> で信頼できない PR のコードをチェックアウト</strong></td>
+<td><strong>しない</strong>。リポジトリが乗っ取られる恐れ。必要な場合だけ使い、特権の分離には <code>workflow_run</code> を検討</td>
+</tr>
+<tr>
+<td><strong>self-hosted runner</strong></td>
+<td><strong>公開リポジトリでは使わない</strong>（誰でも PR を出して runner に触れる）。<strong>使い回しの runner は侵害が残りうる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>対策した形の例</strong>（動作は未実行）：</p>
+<pre><code>name: safe-title
+on: pull_request
+permissions: {}
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    steps:
+      - name: タイトルを環境変数経由で扱う
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: 'echo &quot;タイトル: $TITLE&quot;'
+</code></pre>
+<ul>
+<li>
+<p><code>permissions: {}</code> で <strong>トークンの権限を全部落とし</strong>、タイトルは <strong><code>env</code> に入れてから <code>$TITLE</code> として参照</strong>している（<code>run</code> の中に <code>${{ … }}</code> を直接書かない）。</p>
+</li>
+<li>
+<p>YAML の注意：<strong><code>run:</code> の値の中に «<code>: </code>»（コロンとスペース）があると、引用符で囲まない限り YAML として壊れる</strong>（上は全体を引用符で囲んだ。囲まない書き方は構文エラーになった）。</p>
+</li>
+<li>
+<p>組織・リポジトリの設定で、<strong>使えるアクションを制限</strong>し（自組織・GitHub 製・Marketplace の認証済み作者・許可リスト）、<strong>フルレングスの SHA での固定を必須にする</strong>こともできる（docs.github.com「Managing GitHub Actions settings for a repository」）。</p>
+</li>
+</ul>
+<hr />
+<h2>4. コミットした秘密は履歴に残る</h2>
+<p><strong>一度コミットした秘密（API キー・パスワード・トークン）は、後のコミットで消しても履歴に残る</strong>。<strong>clone した人も持つ</strong>。手元で再現した。</p>
+<pre><code>$ git init -q -b main sec &amp;&amp; cd sec
+$ printf 'API_KEY=abc123-not-a-real-key\n' &gt; .env; echo 'print(1)' &gt; app.py; git add .; git commit -qm 'うっかり .env を入れた'
+$ git rm -q --cached .env; echo .env &gt; .gitignore; git add .gitignore; git commit -qm '.env を追跡から外す'
+$ git status --short; ls -a | grep env
+.env
+$ git log --oneline -S'API_KEY'
+a8a84bd .env を追跡から外す
+4c442ae うっかり .env を入れた
+$ git show HEAD~1:.env
+API_KEY=abc123-not-a-real-key
+$ git grep -n API_KEY $(git rev-list --all)
+4c442aebb81ce51508ad9eb5913043ae74a5a950:.env:1:API_KEY=abc123-not-a-real-key
+# 最新のコミットからは消えている（作業ツリーの .env は追跡外で残る）が、履歴には残っている。clone した人もこの履歴を持つ
+$ cd .. &amp;&amp; git clone -q sec sec-clone &amp;&amp; git -C sec-clone log --oneline -S'API_KEY'
+a8a84bd .env を追跡から外す
+4c442ae うっかり .env を入れた
+</code></pre>
+<ul>
+<li>最新のコミットでは <code>.env</code> を追跡から外し <code>.gitignore</code> に入れた（2 章）が、<strong><code>git log -S</code> と <code>git show 古いコミット:.env</code> で、キーがそのまま読める</strong>。<strong><code>git clone</code> した先にも、履歴ごと入っている</strong>。</li>
+<li><strong><code>.gitignore</code>・<code>git rm --cached</code>・通常の <code>revert</code> は、過去のコミットの中身を変えない</strong>。</li>
+<li><strong>対応の順序</strong>：
+<ol>
+<li><strong>その秘密を直ちに失効させ、新しいものに差し替える（ローテーション）</strong>。<strong>履歴を書き換えても、すでに取得された・公開された秘密は取り戻せない</strong>ので、これが最優先。</li>
+<li>必要なら履歴から消す（<code>git filter-repo</code> などでの書き換え＝6 章の履歴の整理の延長。<strong>全員が書き換え後の履歴に切り替える必要</strong>があり、force push が要る）〔補足：<code>filter-repo</code> は実行していない〕。</li>
+<li>再発防止：<strong>push protection</strong>（5 節）、コミット前のフック（9 章）。</li>
+</ol>
+</li>
+<li>秘密は <strong>コードに書かず、secrets・環境変数・シークレット管理に置く</strong>。</li>
+</ul>
+<hr />
+<h2>5. Dependabot と push protection</h2>
+<p><strong>依存するライブラリの脆弱性や古さを、自動で通知・更新する</strong>機能。3つは別物（docs.github.com「Dependabot」の各ページ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>何をする</th>
+<th>有効にする</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dependabot alerts</strong></td>
+<td>依存関係グラフにある <strong>依存に既知の脆弱性</strong>があると <strong>通知</strong>する</td>
+<td>リポジトリの設定（アラートが最初）</td>
+</tr>
+<tr>
+<td><strong>Dependabot security updates</strong></td>
+<td>アラートに対して、<strong>修正済みの最小のバージョンへ上げる PR を自動で作る</strong>（任意の機能。<strong>アラートとは別に有効にする</strong>）。<strong>マージするとアラートが閉じる</strong>。マニフェストやロックファイルに書かれた依存だけが対象</td>
+<td>リポジトリの設定（アラートと依存関係グラフが前提）</td>
+</tr>
+<tr>
+<td><strong>Dependabot version updates</strong></td>
+<td><strong>脆弱性の有無にかかわらず</strong>、依存を <strong>最新に保つ PR を作る</strong></td>
+<td><strong>既定ではオフ</strong>。<strong><code>dependabot.yml</code> をリポジトリに置くと有効</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+</code></pre>
+<p>（未実行。書き方は文書の例とキー名に基づく。<code>package-ecosystem</code>・<code>directory</code>・<code>schedule</code> は更新の対象・場所・頻度を表す。）</p>
+<ul>
+<li><strong>security updates は «脆弱性だけ»、version updates は «常に最新に»</strong>。混同しやすい。</li>
+<li><strong>GitHub Actions のアクション自体も、Dependabot の更新対象にできる</strong>（上の例の <code>github-actions</code>）。固定した SHA を安全に更新する助けになる〔補足：バージョン更新でアクションを SHA 固定のまま更新できることは、この教材の根拠ページで確認していない。security updates が脆弱なアクションを更新できることはページに記載〕。</li>
+<li><strong>Dependabot が起こしたワークフローには secrets が渡らない</strong>（3-1）。<strong>Dependabot の PR のワークフローで secrets が必要なら、設定で別に用意する</strong>〔補足：具体的な設定名は確認していない〕。</li>
+</ul>
+<h3>5-1. シークレットスキャンの push protection</h3>
+<ul>
+<li><strong>push protection</strong> は <strong>«サポートされる種類の秘密を含む push を、リポジトリに届く前に止める»</strong>（予防）。理由を表示し、<strong>秘密を取り除いてからもう一度 push する</strong>。<strong>権限のある人は理由を付けて回避でき</strong>、その場合はアラートが作られる。</li>
+<li>秘密がすでにコミットされたあとに <strong>検出して知らせる</strong>（シークレットスキャンのアラート）のとは別の役割。</li>
+<li><strong>止められても、その秘密がすでに有効なら（過去に漏れていれば）失効が要る</strong>（上の 4 節）〔補足：「失効が要る」はこの根拠ページの記述ではなく、4 節の考え方の延長〕。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>どうする</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PR のたびにテストを回したい</td>
+<td><code>on: pull_request</code>、<code>permissions: contents: read</code></td>
+</tr>
+<tr>
+<td>手動で実行したい</td>
+<td><code>on: workflow_dispatch</code>（既定ブランチにファイルが要る）</td>
+</tr>
+<tr>
+<td>定期実行したい</td>
+<td><code>on: schedule</code>（UTC・既定ブランチ）</td>
+</tr>
+<tr>
+<td>job の実行順を決めたい</td>
+<td><code>needs</code></td>
+</tr>
+<tr>
+<td>fork からの PR で secrets が使えない</td>
+<td><strong>仕様</strong>（<code>GITHUB_TOKEN</code> 以外は渡らない）。<code>pull_request_target</code> で回避しない</td>
+</tr>
+<tr>
+<td>PR のタイトルやブランチ名を <code>run</code> で使う</td>
+<td><strong>env に入れてから</strong> <code>&quot;$VAR&quot;</code> で参照</td>
+</tr>
+<tr>
+<td>第三者のアクションを使う</td>
+<td><strong>フルレングスの SHA で固定</strong>し、Dependabot で更新</td>
+</tr>
+<tr>
+<td>トークンの権限を絞りたい</td>
+<td><code>permissions:</code> を明示（<code>{}</code> から必要なものを足す）</td>
+</tr>
+<tr>
+<td>秘密をコミットした</td>
+<td><strong>まず失効・差し替え</strong>、必要なら履歴の書き換え</td>
+</tr>
+<tr>
+<td>依存の脆弱性を知りたい</td>
+<td><strong>Dependabot alerts</strong>（修正 PR まで自動なら security updates）</td>
+</tr>
+<tr>
+<td>依存を定期的に更新したい</td>
+<td><strong>version updates</strong>（<code>dependabot.yml</code>）</td>
+</tr>
+<tr>
+<td>秘密を push させたくない</td>
+<td><strong>push protection</strong>、コミット前フック</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ol>
+<li><strong>job は既定で並列</strong>。順序は <code>needs</code>。</li>
+<li><strong><code>pull_request</code> と <code>pull_request_target</code> は別物</strong>。後者は権限が強く、信頼できない PR のコードを動かすと危険。</li>
+<li><strong><code>permissions</code> で一部だけ書くと、書かなかった項目は <code>none</code> になる</strong>。</li>
+<li><strong>既定の <code>GITHUB_TOKEN</code> の権限は、個人／組織の設定で変わる</strong>（個人のリポジトリは制限が既定、組織は継承）。明示するのが安全。</li>
+<li><strong>fork 由来のワークフローに secrets は渡らない</strong>（<code>GITHUB_TOKEN</code> 以外）。</li>
+<li><strong><code>${{ }}</code> を <code>run:</code> の中に直接展開しない</strong>（スクリプトインジェクション）。</li>
+<li><strong>タグで固定したアクションは動かされうる</strong>。SHA で固定。</li>
+<li><strong>コミットした秘密は消えない</strong>。<strong>失効が先</strong>。</li>
+<li><strong>version updates は既定オフ</strong>。<code>dependabot.yml</code> を置いて有効にする。</li>
+<li><strong>ログの伏せ字は完全ではない</strong>。加工した値は別に secret として登録する。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（URL か実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>workflow・event・job・step・action・runner の定義、<code>.github/workflows</code> の YAML、job は既定で並列</td>
+<td><a href="https://docs.github.com/en/actions/get-started/understand-github-actions">https://docs.github.com/en/actions/get-started/understand-github-actions</a></td>
+</tr>
+<tr>
+<td><code>name</code>・<code>on</code>・<code>permissions</code>・<code>env</code>・<code>jobs</code>、<code>runs-on</code>・<code>needs</code>・<code>uses</code>・<code>run</code>・<code>with</code>、<code>env</code> の優先順位</td>
+<td><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax</a></td>
+</tr>
+<tr>
+<td><code>permissions</code> の値（read／write／none）、指定外は none、<code>read-all</code>／<code>write-all</code>／<code>{}</code>、fork の PR での読み取り化、既定→workflow→job の上書き</td>
+<td><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax</a></td>
+</tr>
+<tr>
+<td>各イベント（push・pull_request・pull_request_target・schedule・workflow_dispatch・workflow_call・workflow_run）の仕様</td>
+<td><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows">https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows</a></td>
+</tr>
+<tr>
+<td><code>GITHUB_TOKEN</code> は job ごとに作られ、job 終了で失効。生成した操作は原則として新しいワークフローを起動しない</td>
+<td><a href="https://docs.github.com/en/actions/concepts/security/github_token">https://docs.github.com/en/actions/concepts/security/github_token</a></td>
+</tr>
+<tr>
+<td>既定の <code>GITHUB_TOKEN</code> 権限の設定（制限／許可）、個人は制限が既定、組織は継承。使えるアクションの制限と SHA 固定の必須化</td>
+<td><a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository">https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository</a></td>
+</tr>
+<tr>
+<td>secrets の範囲・参照・fork と Dependabot で渡らない・再利用ワークフローには明示・<code>::add-mask::</code>・コマンドライン引数に渡さない</td>
+<td><a href="https://docs.github.com/en/actions/how-tos/security-for-github-actions/security-guides/using-secrets-in-github-actions">https://docs.github.com/en/actions/how-tos/security-for-github-actions/security-guides/using-secrets-in-github-actions</a></td>
+</tr>
+<tr>
+<td>スクリプトインジェクションの対策（環境変数経由）、SHA 固定、<code>pull_request_target</code>／<code>workflow_run</code> の危険、self-hosted runner、secrets の扱い</td>
+<td><a href="https://docs.github.com/en/actions/reference/security/secure-use">https://docs.github.com/en/actions/reference/security/secure-use</a></td>
+</tr>
+<tr>
+<td>履歴に入った秘密は後のコミットで消しても残り、clone にも入る</td>
+<td>実行：<code>secret</code> ブロック（ローカル）。2 章（<code>.gitignore</code> は追跡済みに効かない）</td>
+</tr>
+<tr>
+<td>YAML の <code>run:</code> に «<code>: </code>» があると構文エラー／PyYAML で3つのファイルが読める</td>
+<td>実行：<code>yaml</code> ブロック（初回は構文エラーになり、全体を引用符で囲んで解消）</td>
+</tr>
+<tr>
+<td>Dependabot alerts／security updates／version updates の違い、version updates は <code>dependabot.yml</code> で有効</td>
+<td><a href="https://docs.github.com/en/code-security/dependabot/dependabot-security-updates/about-dependabot-security-updates">https://docs.github.com/en/code-security/dependabot/dependabot-security-updates/about-dependabot-security-updates</a> ・ <a href="https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/about-dependabot-version-updates">https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/about-dependabot-version-updates</a></td>
+</tr>
+<tr>
+<td>push protection は予防（サポートされる秘密を含む push を止め、理由を付けて回避できる）</td>
+<td><a href="https://docs.github.com/en/code-security/secret-scanning/introduction/about-push-protection">https://docs.github.com/en/code-security/secret-scanning/introduction/about-push-protection</a></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="10-github-collab.html">GitHub での共同作業（Issue・Pull Request・レビュー・fork・保護・マージ方法）</a></div><div></div></div>
+</div></body></html>

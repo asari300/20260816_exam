@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コンテナーイメージの定義・ビルド・変更（Containerfile・マルチステージ・タグ・save と load） | Certified Kubernetes Application Developer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ コンテナーイメージの定義・ビルド・変更（Containerfile・マルチステージ・タグ・save と load）</nav>
+<h1>コンテナーイメージの定義・ビルド・変更</h1>
+<p>「アプリケーションの設計とビルド」は公式カリキュラムで <strong>20%</strong>。本章は最初の項目に対応する。対象は Kubernetes v1.37。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コンテナーイメージを定義し、ビルドし、変更する</td>
+<td>1〜9</td>
+</tr>
+<tr>
+<td>適切なワークロードリソースを選んで使う</td>
+<td>次章（02-workload-design）</td>
+</tr>
+<tr>
+<td>マルチコンテナー Pod の設計パターンを理解する</td>
+<td>次章（02-workload-design）</td>
+</tr>
+<tr>
+<td>永続ボリュームと一時ボリュームを使う</td>
+<td>次章（02-workload-design）</td>
+</tr>
+</tbody>
+</table></div>
+<p>この章の実技は <strong>端末でイメージを作って、タグを付け、tar に保存し、必要ならもう一度読み込む</strong>ところまで。ビルドのコマンドは <strong>podman でも docker でも同じ綴り</strong>（<code>build</code> <code>tag</code> <code>save</code> <code>load</code> <code>run</code> <code>images</code> <code>rmi</code>）なので、以下は podman で書く。docker に読み替えるときは <code>podman</code> を <code>docker</code> にするだけ。
+〔補足：試験環境にどちらのツールが入っているかは公開資料で確認できていない。入っている方を使う〕</p>
+<hr />
+<h2>1. 用語の整理</h2>
+<ul>
+<li><strong>イメージ</strong>：アプリと依存物をまとめた、読み取り専用の部品。<strong>レイヤー</strong>（ファイルシステムの差分）を積み重ね、設定（起動コマンド・環境変数・ユーザーなど）を持つ。</li>
+<li><strong>コンテナー</strong>：イメージから起動した実行中のプロセス。</li>
+<li><strong>レジストリ</strong>：イメージの置き場所（Docker Hub・<code>registry.k8s.io</code>・社内のものなど）。</li>
+<li><strong>名前の形</strong>：<code>[レジストリ[:ポート]/][名前空間/]名前[:タグ][@ダイジェスト]</code>。例：<code>docker.io/library/nginx:1.27</code>、<code>registry.example.com:5000/team/app:1.2</code>。</li>
+<li><strong>Dockerfile と Containerfile は同じ形式</strong>。podman は <code>Containerfile</code> の名前も使う。</li>
+</ul>
+<hr />
+<h2>2. 命令の早見表</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>命令</th>
+<th>意味</th>
+<th>覚えること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FROM</code></td>
+<td>元にするイメージ。ステージの始まり</td>
+<td><code>FROM x AS name</code> でステージに名前を付ける。ファイルの最初の命令（<code>ARG</code> だけは前に置ける）</td>
+</tr>
+<tr>
+<td><code>RUN</code></td>
+<td>ビルド中にコマンドを実行し、結果をレイヤーにする</td>
+<td>関連するコマンドは <code>&amp;&amp;</code> で1つにまとめるとレイヤーが減る</td>
+</tr>
+<tr>
+<td><code>COPY</code></td>
+<td>ビルドの文脈（ディレクトリ）からファイルを入れる</td>
+<td><code>COPY --from=&lt;ステージ&gt;</code> で別のステージから入れる</td>
+</tr>
+<tr>
+<td><code>ADD</code></td>
+<td><code>COPY</code> に加えて、URL と tar の展開ができる</td>
+<td>通常は <code>COPY</code> を使う</td>
+</tr>
+<tr>
+<td><code>WORKDIR</code></td>
+<td>以降の命令の作業ディレクトリ</td>
+<td>無ければ作られる</td>
+</tr>
+<tr>
+<td><code>ENV</code></td>
+<td>環境変数。<strong>実行時にも残る</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><code>ARG</code></td>
+<td>ビルド時だけの変数（<code>--build-arg</code> で渡す）</td>
+<td>実行時の環境には残らない</td>
+</tr>
+<tr>
+<td><code>EXPOSE</code></td>
+<td>待ち受けるポートの<strong>記録</strong>（公開はしない）</td>
+<td>ドキュメントの役割。ポートは開かれない</td>
+</tr>
+<tr>
+<td><code>USER</code></td>
+<td>以降（と実行時）のユーザー</td>
+<td>Kubernetes の <code>runAsNonRoot</code> と組み合わせるなら <strong>UID を数字で</strong>書く</td>
+</tr>
+<tr>
+<td><code>ENTRYPOINT</code></td>
+<td>起動するプログラム</td>
+<td><code>docker run</code> の引数では置き換わらない（<code>--entrypoint</code> で上書き）</td>
+</tr>
+<tr>
+<td><code>CMD</code></td>
+<td>既定の引数（または既定のコマンド）</td>
+<td>起動時の引数で置き換わる</td>
+</tr>
+<tr>
+<td><code>LABEL</code></td>
+<td>メタデータ</td>
+<td></td>
+</tr>
+<tr>
+<td><code>HEALTHCHECK</code></td>
+<td>コンテナー単体のヘルスチェック</td>
+<td>podman の既定のイメージ形式（oci）では<strong>無視される</strong>（下記）。Kubernetes では使われない（プローブを使う）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ENTRYPOINT と CMD</h3>
+<p>起動時の命令は <strong>ENTRYPOINT ＋ CMD</strong> をつなげたもの。ENTRYPOINT は「何を動かすか」、CMD は「既定の引数」。</p>
+<pre><code class="language-dockerfile">ENTRYPOINT [&quot;/app/run.sh&quot;]
+CMD [&quot;world&quot;]
+</code></pre>
+<pre><code class="language-bash">podman run --rm app:1.0              # /app/run.sh world
+podman run --rm app:1.0 there        # /app/run.sh there      （CMD が置き換わる）
+podman run --rm --entrypoint echo app:1.0 hi    # echo hi     （ENTRYPOINT を上書き）
+</code></pre>
+<ul>
+<li><strong>exec 形式</strong>（<code>[&quot;実行ファイル&quot;, &quot;引数&quot;]</code>、JSON なのでダブルクォート）と、<strong>shell 形式</strong>（<code>CMD echo hi</code>）がある。shell 形式は <code>/bin/sh -c</code> を経由して起動する。<strong>ENTRYPOINT は exec 形式にする</strong>のが定石（shell 形式の ENTRYPOINT は CMD と起動時の引数を無視する）。</li>
+<li>exec 形式は<strong>シェルを通さない</strong>ので、<code>$HOME</code> のような変数は展開されない。変数を使うなら <code>[&quot;sh&quot;, &quot;-c&quot;, &quot;echo $HOME&quot;]</code> と書く。</li>
+<li>派生イメージで <code>ENTRYPOINT</code> を書くと、元のイメージの <code>CMD</code> は<strong>空に戻る</strong>。</li>
+</ul>
+<p><strong>Kubernetes との対応</strong>：Pod の <code>command</code> が <strong>ENTRYPOINT</strong> を、<code>args</code> が <strong>CMD</strong> を置き換える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Pod に書いたもの</th>
+<th>実行されるもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何も書かない</td>
+<td>イメージの ENTRYPOINT ＋ CMD</td>
+</tr>
+<tr>
+<td><code>args</code> だけ</td>
+<td>イメージの ENTRYPOINT ＋ <code>args</code></td>
+</tr>
+<tr>
+<td><code>command</code> だけ</td>
+<td><code>command</code> だけ（イメージの CMD は使われない）〔補足：公式の説明は command と args の個別の説明のみ。この組み合わせは containerd などのランタイムの動作〕</td>
+</tr>
+<tr>
+<td><code>command</code> ＋ <code>args</code></td>
+<td><code>command</code> ＋ <code>args</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. 最小の Containerfile を作ってビルドする</h2>
+<pre><code class="language-bash">mkdir app &amp;&amp; cd app
+cat &gt; run.sh &lt;&lt;'EOF'
+#!/bin/sh
+echo &quot;$GREETING $1&quot;
+EOF
+cat &gt; Containerfile &lt;&lt;'EOF'
+FROM docker.io/library/busybox:1.37
+WORKDIR /app
+ENV GREETING=hello
+COPY run.sh /app/run.sh
+RUN chmod +x /app/run.sh
+USER 1000
+ENTRYPOINT [&quot;/app/run.sh&quot;]
+CMD [&quot;world&quot;]
+EOF
+
+podman build -t app:1.0 .           # 最後の「.」がビルドの文脈（COPY の元）
+podman images                        # localhost/app  1.0
+podman run --rm app:1.0              # hello world
+</code></pre>
+<p>実機（podman 5.7）で確認した動作：</p>
+<ul>
+<li><strong><code>-f</code> を省略すると、カレントに <code>Containerfile</code> があればそれを、無ければ <code>Dockerfile</code> を使う</strong>（両方あれば <code>Containerfile</code>）。別の名前は <code>-f Dockerfile.prod</code> で指定する。docker の既定は <code>PATH/Dockerfile</code>（docker は <code>Containerfile</code> を探さない〔補足：docker 側の挙動は公式リファレンスの記述で確認。手元には docker が無い〕）。</li>
+<li>ローカルでビルドしたイメージの名前には <strong><code>localhost/</code> が付く</strong>（<code>app:1.0</code> → <code>localhost/app:1.0</code>）。Kubernetes から参照するときの名前は、この完全な形になる場合がある（8 節）。</li>
+<li><strong><code>HEALTHCHECK</code> を書いても、podman の既定の <code>--format oci</code> では無視される</strong>（<code>HEALTHCHECK is not supported for OCI image format and will be ignored</code> の警告）。<code>--format docker</code> を付けると保存される。</li>
+</ul>
+<p>ビルドの主なオプション：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-t 名前:タグ</code></td>
+<td>名前を付ける（複数回書ける）</td>
+</tr>
+<tr>
+<td><code>-f ファイル</code></td>
+<td>Containerfile／Dockerfile のパス</td>
+</tr>
+<tr>
+<td><code>--build-arg KEY=値</code></td>
+<td><code>ARG</code> に値を渡す</td>
+</tr>
+<tr>
+<td><code>--target ステージ</code></td>
+<td>そのステージまででビルドを止める（5 節）</td>
+</tr>
+<tr>
+<td><code>--no-cache</code></td>
+<td>レイヤーのキャッシュを使わない</td>
+</tr>
+<tr>
+<td><code>--format docker</code></td>
+<td>docker 形式で作る（<code>HEALTHCHECK</code> を残したいとき）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ビルドの文脈と除外</h3>
+<p><code>podman build .</code> は <strong>「.」の中身をすべてビルドの文脈として渡す</strong>。<code>COPY . /src</code> はそれを全部入れる。入れたくないファイル（<code>.git</code>・秘密・ビルド成果物）は <strong><code>.dockerignore</code>（または <code>.containerignore</code>）</strong> に書いて除外する。実機で、<code>secret.txt</code> を <code>.dockerignore</code> に書いて <code>COPY . /src</code> すると <code>/src</code> に入らないことを確認した。podman は <code>.containerignore</code> も読み、<strong>両方あるときは <code>.containerignore</code> だけを使う</strong>（podman 5.7 で、<code>.dockerignore</code> と <code>.containerignore</code> に別のファイルを書いて確認した）。docker は <code>.dockerignore</code> だけを読む（https://docs.docker.com/build/concepts/context/）。<code>.gitignore</code> はビルドの文脈では読まれない。</p>
+<h3>キャッシュを効かせる順序</h3>
+<p>命令は上から順にレイヤーになり、<strong>ある命令が変わると、それ以降のキャッシュは使えない</strong>。変わりにくいものを上に、変わりやすいものを下に置く。</p>
+<pre><code class="language-dockerfile">COPY requirements.txt .          # 依存の定義だけを先にコピー
+RUN pip install -r requirements.txt
+COPY . .                         # ソースは最後。ソースを直しても上のレイヤーは再利用される
+</code></pre>
+<hr />
+<h2>4. 動かして確かめる・中を見る</h2>
+<pre><code class="language-bash">podman run --rm app:1.0 there                       # 引数を変えて起動
+podman run --rm -it --entrypoint sh app:1.0         # 中に入る（ENTRYPOINT を sh に）
+podman inspect app:1.0 --format '{{.Config.Entrypoint}} {{.Config.Cmd}} {{.Config.User}}'
+podman history app:1.0                              # レイヤーと、それを作った命令・サイズ
+podman images                                       # 一覧とサイズ
+podman rmi app:1.0                                  # イメージを消す
+</code></pre>
+<ul>
+<li><code>podman inspect</code> の <code>.Config</code> が、ENTRYPOINT・CMD・User・Env・Labels・ExposedPorts を持つ。</li>
+<li><code>podman ps -a</code> で止まったコンテナーも見る。<code>podman rm</code> で消す。</li>
+</ul>
+<hr />
+<h2>5. マルチステージビルド</h2>
+<p>ビルド用の道具（コンパイラーなど）を最終イメージに残さないための書き方。<code>FROM</code> を複数書き、<strong>最後のステージだけが最終イメージ</strong>になる。前のステージから必要なものだけ <code>COPY --from=</code> で持ってくる。</p>
+<pre><code class="language-dockerfile">FROM docker.io/library/golang:1.26 AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -o /out/app .
+
+FROM docker.io/library/busybox:1.37
+COPY --from=build /out/app /usr/local/bin/app
+USER 1000
+ENTRYPOINT [&quot;app&quot;]
+</code></pre>
+<p>（実機では、Go の代わりに busybox でファイルを作る形で確認した：ビルド用ステージ込みのイメージ 25.6 MB に対し、最終イメージは 4.67 MB。<code>--target build</code> はその最初のステージで止まる。）</p>
+<pre><code class="language-bash">podman build -t app:multi .                   # 最後のステージ（最終イメージ）
+podman build --target build -t app:build .    # 名前を付けたステージで止める（デバッグ用）
+</code></pre>
+<ul>
+<li>ステージには <code>AS 名前</code> を付ける。付けなければ <code>--from=0</code>（0 始まりの番号）でも参照できる。</li>
+<li>最終イメージには<strong>最後のステージの内容だけ</strong>が入る。途中のステージは最終イメージに残らない。</li>
+<li>最終ステージの元は用途で選ぶ：<code>scratch</code>（空。静的なバイナリ向け）・<code>busybox</code>・<code>alpine</code>・<code>*-slim</code>。小さいほど配布が速く、攻撃面も小さい。</li>
+</ul>
+<hr />
+<h2>6. 既存のイメージを変更する</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>コマンド</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Containerfile で派生</strong>（推奨）</td>
+<td><code>FROM 元イメージ</code> ＋ 追加の命令 → <code>build</code></td>
+<td>手順が残り、再現できる</td>
+</tr>
+<tr>
+<td>コンテナーから commit</td>
+<td><code>podman commit コンテナー 新しい名前:タグ</code></td>
+<td>手作業の変更をそのままイメージにする。手順が残らない</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash"># 派生：元の busybox に設定ファイルを足す
+cat &gt; Containerfile &lt;&lt;'EOF'
+FROM app:1.0
+COPY extra.conf /app/extra.conf
+ENV GREETING=hi
+EOF
+podman build -t app:1.1 .
+
+# commit：動いているコンテナーを変更して、そのままイメージにする
+podman run -d --name tmp app:1.0 sleep 600
+podman exec tmp sh -c 'echo extra &gt; /extra.txt'
+podman commit tmp app:1.2
+podman rm -f tmp
+podman run --rm app:1.2 cat /extra.txt      # extra
+</code></pre>
+<ul>
+<li><strong>イメージ自体は変更できない</strong>（読み取り専用）。変更とは「新しいイメージを作る」こと。</li>
+<li>設定（ENV・CMD など）だけを変えるなら、派生で <code>ENV</code>・<code>CMD</code> を書き直すか、Kubernetes の <code>env</code>・<code>command</code>・<code>args</code> で上書きする。イメージを作り直さなくて済む。</li>
+</ul>
+<hr />
+<h2>7. タグとダイジェスト</h2>
+<pre><code class="language-bash">podman tag app:1.0 app:latest                      # 同じイメージに別名（IMAGE ID は同じ）
+podman tag app:1.0 registry.example.com/team/app:1.0    # 登録先を含む名前を付ける
+podman push registry.example.com/team/app:1.0      # レジストリへ送る
+podman pull docker.io/library/busybox:1.37
+</code></pre>
+<ul>
+<li><strong>タグは付け替えられる</strong>（<code>latest</code> や <code>1.0</code> が別のイメージを指すことがある）。<strong>ダイジェスト</strong>（<code>@sha256:…</code>）はイメージの内容のハッシュで、<strong>変わらない</strong>。</li>
+<li>タグを省くと <strong><code>latest</code></strong> になる。実運用では <code>latest</code> を避け、意味のあるタグ（<code>v1.42.0</code> など）か、ダイジェストで固定する。</li>
+<li>Kubernetes の <code>imagePullPolicy</code> の<strong>既定値は、タグで決まる</strong>：</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>イメージの指定</th>
+<th>省略したときの <code>imagePullPolicy</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>タグなし</td>
+<td><code>Always</code></td>
+</tr>
+<tr>
+<td><code>:latest</code></td>
+<td><code>Always</code></td>
+</tr>
+<tr>
+<td><code>:1.27</code> など <code>latest</code> 以外のタグ</td>
+<td><code>IfNotPresent</code></td>
+</tr>
+<tr>
+<td>ダイジェスト指定</td>
+<td><code>IfNotPresent</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>この既定は<strong>オブジェクトを作ったときに決まり、あとでタグを変えても自動では変わらない</strong>。</p>
+<hr />
+<h2>8. イメージをファイルにする：save と load</h2>
+<p>レジストリを使わずにイメージを運ぶとき（ノードへ持ち込む・提出用に保存する）の手順。</p>
+<pre><code class="language-bash">podman save -o app.tar app:1.0              # イメージをアーカイブにする（-o で出力先）
+podman save --format oci-archive -o app-oci.tar app:1.0     # OCI 形式にしたいとき
+podman load -i app.tar                      # アーカイブからイメージを戻す
+# docker では:  docker save -o app.tar app:1.0  /  docker load -i app.tar
+</code></pre>
+<p>実機で確認した動作：</p>
+<ul>
+<li><code>podman save</code> の既定の形式は <strong><code>docker-archive</code></strong>。<code>--format oci-archive</code> で OCI 形式にもなる。</li>
+<li><code>-o</code> を付けないと<strong>標準出力へ出る</strong>（リダイレクトが要る）。</li>
+<li><strong>save は指定した名前（タグ）だけを保存する</strong>。<code>app:1.0</code> を保存してから <code>app:1.0</code> と <code>app:latest</code> を消し、<code>load</code> すると、戻るのは <strong><code>app:1.0</code> だけ</strong>（<code>latest</code> は戻らない）。</li>
+<li><code>load</code> した名前を表示する（<code>Loaded image: localhost/app:1.0</code>）。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>対象</th>
+<th>保持するもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>save</code> ／ <code>load</code></td>
+<td><strong>イメージ</strong></td>
+<td>レイヤー・タグ・設定（ENTRYPOINT など）が残る</td>
+</tr>
+<tr>
+<td><code>export</code> ／ <code>import</code></td>
+<td><strong>コンテナーのファイルシステム</strong></td>
+<td>1つのレイヤーにまとめる。ENTRYPOINT や ENV などの設定は残らない</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Kubernetes のノードにイメージを持ち込む</strong>（レジストリが無いとき）には、ノードのコンテナーランタイムに取り込む必要がある。tar を作っただけでは Pod は使えない。取り込みはランタイムによって違う（containerd なら <code>ctr -n k8s.io images import</code>、など）〔補足：ノードへの取り込みの具体的な手順は環境次第で、公式ドキュメントには一般的な手順の記載が無い〕。そのときの注意：</p>
+<ul>
+<li>Pod の <code>image</code> は、取り込まれた<strong>名前と完全に一致</strong>させる（<code>localhost/app:1.0</code> として入ったなら、<code>image: localhost/app:1.0</code>）。</li>
+<li><code>imagePullPolicy: Never</code>（または <code>IfNotPresent</code>）にして、レジストリへ取りに行かせない（<code>:latest</code> や タグ無しは既定で <code>Always</code> になり、取りに行って失敗する）。</li>
+</ul>
+<hr />
+<h2>9. Kubernetes でイメージを使う</h2>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: app
+spec:
+  containers:
+  - name: app
+    image: registry.example.com/team/app:1.0      # 名前:タグ（またはダイジェスト）
+    imagePullPolicy: IfNotPresent                  # Always / IfNotPresent / Never
+    command: [&quot;/app/run.sh&quot;]                       # ENTRYPOINT を置き換える（任意）
+    args: [&quot;there&quot;]                                # CMD を置き換える（任意）
+    ports:
+    - containerPort: 8080                          # 情報の記載（EXPOSE と同じ性質）
+  imagePullSecrets:
+  - name: regcred                                  # プライベートなレジストリの認証
+</code></pre>
+<pre><code class="language-bash"># プライベートなレジストリの認証情報（Secret）を作る
+kubectl create secret docker-registry regcred \
+  --docker-server=registry.example.com --docker-username=u --docker-password=p
+# Pod ではなく ServiceAccount に付けると、その ServiceAccount を使う全 Pod に効く
+kubectl patch serviceaccount default -p '{&quot;imagePullSecrets&quot;:[{&quot;name&quot;:&quot;regcred&quot;}]}'
+
+kubectl run app --image=busybox:1.37 --image-pull-policy=IfNotPresent -- sleep 3600   # コマンドで作る
+kubectl set image deployment/web web=nginx:1.27.3        # 実行中の Deployment のイメージを変える
+</code></pre>
+<ul>
+<li><strong><code>kubectl run</code> の <code>--</code> 以降は、既定では <code>args</code></strong>（イメージの ENTRYPOINT に渡る引数）になる。<strong><code>command</code> にしたいときは <code>--command</code> を付ける</strong>（<code>kubectl run app --image=busybox:1.37 --command -- sleep 3600</code>）。busybox のように ENTRYPOINT を持たないイメージでは、<code>args</code> が CMD を置き換えるので <code>sleep 3600</code> がそのまま動く。ENTRYPOINT を持つイメージ（例：専用のアプリ）では <code>args</code> はその引数になり、意図とずれやすい。<code>kubectl create job</code>・<code>cronjob</code> の <code>--</code> 以降は <code>command</code> になる。</li>
+<li><code>imagePullSecrets</code> の Secret は、<strong>Pod と同じ名前空間</strong>にあること。型は <code>kubernetes.io/dockerconfigjson</code>（<code>docker-registry</code> で作ると自動でこの型）。</li>
+<li>取得に失敗すると <code>ErrImagePull</code> → <code>ImagePullBackOff</code>（再試行の間隔は延びて、上限 5 分）。<code>kubectl describe pod</code> の Events に理由（名前の誤り・タグが無い・認証が無い）が出る。</li>
+<li>コンテナー内のユーザー：イメージの <code>USER</code> が root（0）で、Pod の <code>securityContext</code> に <code>runAsNonRoot: true</code> があると、起動が拒否される。<strong><code>USER</code> が数字でない（<code>USER app</code> のような名前）と、kubelet は root かどうか判定できず、起動を拒否する</strong>〔補足：この挙動は kubelet のソースで知られているが、公式ドキュメントの本文には記載を確認できなかった〕。イメージには <code>USER 1000</code> のように数字で書くのが安全。</li>
+</ul>
+<hr />
+<h2>10. 典型的なミスと対処</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状・ミス</th>
+<th>原因と対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>COPY failed: file not found</code></td>
+<td>文脈の外のファイル（<code>../x</code>）は入れられない。<code>.dockerignore</code> で除外していないかも確認</td>
+</tr>
+<tr>
+<td>ビルドのたびに依存を取り直して遅い</td>
+<td><code>COPY . .</code> を <code>RUN</code> で依存を入れる前に置いている。依存の定義だけを先にコピーする</td>
+</tr>
+<tr>
+<td><code>CMD echo $HOME</code> で変数が展開されない（exec 形式）</td>
+<td>シェルを通さない。<code>CMD [&quot;sh&quot;, &quot;-c&quot;, &quot;echo $HOME&quot;]</code> にする</td>
+</tr>
+<tr>
+<td>引数を渡しても無視される</td>
+<td>ENTRYPOINT が shell 形式（引数を無視する）。exec 形式にする</td>
+</tr>
+<tr>
+<td>ビルドした <code>app:1.0</code> を Pod が見つけられない</td>
+<td>ノードに取り込まれていない、または名前が違う（<code>localhost/app:1.0</code>）。<code>imagePullPolicy</code> が <code>Always</code> になっていないかも確認</td>
+</tr>
+<tr>
+<td><code>latest</code> を指定したのに更新されない／別の版が動く</td>
+<td><code>latest</code> はタグの付け替えで中身が変わる。タグを固定する。<code>imagePullPolicy</code> は作成時に決まっていて、後からタグを変えても変わらない</td>
+</tr>
+<tr>
+<td><code>HEALTHCHECK</code> が効かない</td>
+<td>podman の oci 形式では無視される。Kubernetes ではそもそも使われないので、プローブ（5 章）を書く</td>
+</tr>
+<tr>
+<td>秘密（パスワード・鍵）を <code>ENV</code> や <code>COPY</code> で入れた</td>
+<td>レイヤーに残り、<code>history</code> や tar から読める。実行時に Secret で渡す</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>11. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dockerfile と Containerfile</td>
+<td>同じ形式。podman は両方の名前を読む（<code>Containerfile</code> が優先）。docker の既定は <code>Dockerfile</code></td>
+</tr>
+<tr>
+<td>ENTRYPOINT と CMD</td>
+<td>何を動かすか／既定の引数。起動時の引数は CMD を置き換える</td>
+</tr>
+<tr>
+<td>Pod の <code>command</code> と <code>args</code></td>
+<td>それぞれ ENTRYPOINT と CMD を置き換える</td>
+</tr>
+<tr>
+<td><code>ENV</code> と <code>ARG</code></td>
+<td>実行時にも残る／ビルド時だけ</td>
+</tr>
+<tr>
+<td><code>EXPOSE</code> と <code>-p</code>（<code>ports</code>）</td>
+<td>記録だけ／実際に公開する（Kubernetes では <code>containerPort</code> も記録で、公開は Service）</td>
+</tr>
+<tr>
+<td><code>COPY</code> と <code>ADD</code></td>
+<td><code>ADD</code> は URL と tar の展開もできる。通常は <code>COPY</code></td>
+</tr>
+<tr>
+<td><code>save</code>／<code>load</code> と <code>export</code>／<code>import</code></td>
+<td>イメージ（レイヤー・設定が残る）／コンテナーのファイルシステム（設定は残らない）</td>
+</tr>
+<tr>
+<td>タグとダイジェスト</td>
+<td>付け替えられる名前／内容のハッシュ（不変）</td>
+</tr>
+<tr>
+<td>派生ビルドと <code>commit</code></td>
+<td>手順が残る／手作業の結果をそのまま保存</td>
+</tr>
+<tr>
+<td>マルチステージの途中のステージと最終ステージ</td>
+<td>最終イメージに入るのは最後のステージだけ</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>12. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dockerfile の命令（<code>FROM</code>・<code>RUN</code>・<code>COPY</code>・<code>ENV</code>・<code>ARG</code>・<code>EXPOSE</code>・<code>USER</code>・<code>ENTRYPOINT</code>・<code>CMD</code>・<code>HEALTHCHECK</code>）・exec 形式と shell 形式・<code>ENTRYPOINT</code> と <code>CMD</code> の組み合わせ表・<code>ENTRYPOINT</code> を書くと元の <code>CMD</code> が空になる・<code>EXPOSE</code> はポートを公開しない</td>
+<td>https://docs.docker.com/reference/dockerfile/</td>
+</tr>
+<tr>
+<td>マルチステージ（<code>AS</code>・<code>COPY --from</code>・<code>--target</code>）</td>
+<td>https://docs.docker.com/build/building/multi-stage/</td>
+</tr>
+<tr>
+<td>docker の <code>-f</code> の既定は <code>PATH/Dockerfile</code></td>
+<td>https://docs.docker.com/reference/cli/docker/image/build/</td>
+</tr>
+<tr>
+<td><code>docker save -o</code>・<code>docker load -i</code></td>
+<td>https://docs.docker.com/reference/cli/docker/image/save/ ・ https://docs.docker.com/reference/cli/docker/image/load/</td>
+</tr>
+<tr>
+<td>podman の <code>build</code>（<code>Containerfile</code> 優先・<code>.containerignore</code>／<code>.dockerignore</code>・<code>--format</code>・<code>--target</code>）・<code>save</code>（既定は docker-archive）・<code>load</code>・<code>export</code>／<code>import</code></td>
+<td>https://docs.podman.io/en/latest/markdown/podman-build.1.html ・ https://docs.podman.io/en/latest/markdown/podman-save.1.html ・ https://docs.podman.io/en/latest/markdown/podman-load.1.html ・ 手元の podman 5.7（rootless）で実行して確認</td>
+</tr>
+<tr>
+<td>イメージ名・タグ・ダイジェスト・<code>imagePullPolicy</code> の既定値・<code>ImagePullBackOff</code>（上限 5 分）・<code>imagePullSecrets</code></td>
+<td>https://kubernetes.io/docs/concepts/containers/images/</td>
+</tr>
+<tr>
+<td><code>command</code> が ENTRYPOINT、<code>args</code> が CMD に対応・<code>args</code> だけなら既定のコマンドに新しい引数</td>
+<td>https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/</td>
+</tr>
+<tr>
+<td><code>imagePullPolicy</code> の既定（<code>:latest</code> なら <code>Always</code>、それ以外は <code>IfNotPresent</code>）・<code>command</code>／<code>args</code> のフィールド説明</td>
+<td>v1.37.4 の OpenAPI 定義（<code>core.v1.Container</code>）</td>
+</tr>
+<tr>
+<td><code>imagePullSecrets</code> を ServiceAccount に付ける（<code>kubectl patch serviceaccount</code>）</td>
+<td>https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/</td>
+</tr>
+<tr>
+<td><code>kubectl create secret docker-registry</code>・<code>kubectl run --image-pull-policy</code>・<code>kubectl set image</code> の書式</td>
+<td>手元の kubectl v1.37.4 の <code>--help</code> と <code>--dry-run=client</code> で確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（<code>command</code> だけのときの CMD の扱い・試験環境のツール・ノードへの取り込みの手順・非数値の <code>USER</code> と <code>runAsNonRoot</code>・docker 側の挙動）はカードにしない。</p>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-workload-design.html">ワークロードの選び方・マルチコンテナー Pod・ボリューム（Deployment／DaemonSet／Job／CronJob・init／サイドカー／アンバサダー／アダプター・emptyDir と PVC）</a> →</div></div>
+</div></body></html>

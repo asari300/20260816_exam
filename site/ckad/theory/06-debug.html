@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kubernetes でのデバッグ（Pod の状態の読み方・exec／port-forward／debug・よくある障害の直し方） | Certified Kubernetes Application Developer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ Kubernetes でのデバッグ（Pod の状態の読み方・exec／port-forward／debug・よくある障害の直し方）</nav>
+<h1>Kubernetes でのデバッグ</h1>
+<p>「アプリケーションの観測と保守」（15%）の最後の項目。前章（05-observe）の道具（<code>get</code>・<code>describe</code>・<code>logs</code>・<code>top</code>・プローブ）を使って、<strong>壊れた状態を直す</strong>。対象は Kubernetes v1.37。Service や NetworkPolicy の障害は 11・12 章に詳しい。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kubernetes でのデバッグ</td>
+<td>1〜8</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 切り分けの順序</h2>
+<p>状態が変わったら、まず<strong>3手</strong>。毎回同じ。</p>
+<pre><code class="language-bash">kubectl get pod web-1 -o wide                    # STATUS・RESTARTS・どのノード・IP
+kubectl describe pod web-1                       # State／Last State／Reason／Exit Code、Events（最後まで読む）
+kubectl logs web-1 [-c コンテナー] [--previous]   # アプリの出力（落ちるなら --previous）
+</code></pre>
+<p>その先は <strong>STATUS</strong> で分かれる（次節）。それでも分からなければ、中に入る（<code>exec</code>）・外から確かめる（<code>port-forward</code>）・別のコンテナーで調べる（<code>debug</code>）。</p>
+<h3>手順の型</h3>
+<ol>
+<li><strong>どの階層か</strong>を決める：Pod 自体（起動しない・落ちる）／ワークロード（Deployment が増えない・更新が止まる）／通信（Service・Ingress・NetworkPolicy）／設定・権限。</li>
+<li><strong>Events</strong>（<code>describe</code> の末尾、<code>kubectl get events --sort-by=.lastTimestamp</code>）を読む。ほとんどの原因はここに書いてある。</li>
+<li><strong>1つだけ直して、もう一度確かめる</strong>。複数を同時に変えない。</li>
+<li>名前空間とコンテキストを疑う：<code>kubectl config current-context</code>・<code>-n</code>。</li>
+</ol>
+<hr />
+<h2>2. <code>kubectl apply</code> が失敗するとき</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>エラーの形</th>
+<th>原因</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>error: error parsing x.yaml: error converting YAML to JSON</code></td>
+<td>YAML の書式（インデント・タブ・コロンの後の空白・クォート）</td>
+<td>行番号の周辺を見る。インデントは空白で</td>
+</tr>
+<tr>
+<td><code>unknown field &quot;spec.template.spec.container&quot;</code>（strict 検証）</td>
+<td>項目名の綴りの誤り（<code>containers</code>・<code>volumeMounts</code> など複数形・大文字小文字）</td>
+<td><code>kubectl explain &lt;パス&gt;</code> で正しい名前を確かめる</td>
+</tr>
+<tr>
+<td><code>missing required field &quot;containers&quot;</code> など</td>
+<td>必須項目の不足</td>
+<td><code>kubectl explain</code> で必須を確認</td>
+</tr>
+<tr>
+<td><code>no matches for kind &quot;Deployment&quot; in version &quot;apps/v1beta1&quot;</code></td>
+<td>古い（配信停止の）apiVersion</td>
+<td>5 章 1 節</td>
+</tr>
+<tr>
+<td><code>spec.selector: Invalid value ... selector does not match template labels</code></td>
+<td>Deployment の <code>selector</code> とテンプレートのラベルが不一致</td>
+<td>ラベルをそろえる</td>
+</tr>
+<tr>
+<td><code>field is immutable</code></td>
+<td>作成後に変更できない項目（<code>selector</code>・Job の <code>template</code>・Pod の多くの項目など）</td>
+<td>削除して作り直す（<code>kubectl replace --force</code>）。Pod の項目は <code>kubectl get pod -o yaml</code> を直して作り直す</td>
+</tr>
+<tr>
+<td><code>Error from server (Forbidden): ... exceeded quota</code></td>
+<td>ResourceQuota の超過</td>
+<td><code>kubectl describe quota -n 名前空間</code>（7 章）</td>
+</tr>
+<tr>
+<td><code>Error from server (NotFound): namespaces &quot;x&quot; not found</code></td>
+<td>名前空間が無い</td>
+<td><code>kubectl create namespace x</code></td>
+</tr>
+<tr>
+<td><code>Invalid value: &quot;Web&quot;: a lowercase RFC 1123 ...</code></td>
+<td>名前に大文字や <code>_</code> が使えない</td>
+<td>小文字・数字・<code>-</code>・<code>.</code> のみ</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>kubectl apply</code> は既定で**スキーマ検証（<code>--validate=strict</code>）**をする。未知の項目はエラーになる（<code>--validate=false</code> や <code>ignore</code> は項目を黙って捨てる。<strong>使わない</strong>）。</li>
+<li>実行前の確認：<code>kubectl apply -f x.yaml --dry-run=server</code>（サーバーの検証まで通す）・<code>kubectl diff -f x.yaml</code>（変更の差分）。</li>
+<li>速く書く：雛形は <code>kubectl create/run ... --dry-run=client -o yaml</code>、項目は <code>kubectl explain</code>、公式のサンプルのコピー。</li>
+</ul>
+<hr />
+<h2>3. Pod の STATUS と原因</h2>
+<p><code>describe</code> の <strong>Events</strong> が最も多くを語る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>STATUS</th>
+<th>意味</th>
+<th>主な原因</th>
+<th>確認と対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Pending</strong></td>
+<td><strong>スケジュールされていない</strong>（ノードが決まっていない）</td>
+<td>資源不足（<code>Insufficient cpu/memory</code>）・<code>nodeSelector</code> に合うノードが無い・taint・<strong>PVC が未バインド</strong>・クォータ</td>
+<td>Events の <code>FailedScheduling</code>（<code>0/3 nodes are available: ...</code> の内訳）。requests を下げる・PVC を直す</td>
+</tr>
+<tr>
+<td><strong>ContainerCreating</strong></td>
+<td>ノードに割り当て済みで、コンテナーを作成中</td>
+<td>イメージの取得中・<strong>ボリュームのマウントの失敗</strong>（PVC・Secret・ConfigMap が無い）・CNI の障害</td>
+<td>Events の <code>FailedMount</code>・<code>FailedCreatePodSandBox</code>。名前と名前空間</td>
+</tr>
+<tr>
+<td><strong>ErrImagePull / ImagePullBackOff</strong></td>
+<td>イメージを取得できない（<code>BackOff</code> は再試行の待ち）</td>
+<td><strong>イメージ名・タグの誤り</strong>・存在しない・プライベートレジストリの認証（<code>imagePullSecrets</code>）が無い・誤り</td>
+<td>Events の <code>Failed to pull image</code>。<code>kubectl set image</code>（または YAML を直す）／<code>kubectl create secret docker-registry</code></td>
+</tr>
+<tr>
+<td><strong>CrashLoopBackOff</strong></td>
+<td>起動と終了を繰り返し、再起動の待ちが<strong>指数的に伸びている</strong>（上限 5 分）</td>
+<td>アプリのエラー・設定（環境変数・ファイル）の誤り・<strong>liveness の失敗</strong>・OOM・<code>command</code> の誤り</td>
+<td><code>kubectl logs --previous</code>・<code>describe</code> の <code>Last State</code>／<code>Exit Code</code></td>
+</tr>
+<tr>
+<td><strong>Error / RunContainerError</strong></td>
+<td>コンテナーの起動に失敗</td>
+<td>実行ファイルが無い（<code>command</code> の誤り）・マウントの誤り・権限</td>
+<td>Events・<code>describe</code> の <code>Reason</code>／<code>Message</code></td>
+</tr>
+<tr>
+<td><strong>CreateContainerConfigError</strong></td>
+<td>コンテナーの設定を作れない</td>
+<td><strong>参照する ConfigMap・Secret・キーが無い</strong>（<code>configMapKeyRef</code>・<code>secretKeyRef</code>）・<code>runAsNonRoot</code> と root のイメージの不整合</td>
+<td>Events に <code>configmap &quot;x&quot; not found</code>・<code>couldn't find key</code>。作る、名前やキーを直す</td>
+</tr>
+<tr>
+<td><strong>OOMKilled</strong>（Reason）</td>
+<td><strong>メモリの limit を超えて</strong>強制終了された</td>
+<td><code>limits.memory</code> が小さい・メモリのリーク</td>
+<td><code>describe</code> の <code>Last State: Terminated  Reason: OOMKilled</code>。limit を上げる（7 章）</td>
+</tr>
+<tr>
+<td><strong>Init:0/1・Init:Error・Init:CrashLoopBackOff</strong></td>
+<td>init コンテナーが終わっていない／失敗</td>
+<td>待っている依存先が無い・設定の誤り</td>
+<td><code>kubectl logs web-1 -c &lt;init コンテナー&gt;</code></td>
+</tr>
+<tr>
+<td><strong>Running で READY が 0/1</strong></td>
+<td><strong>readiness プローブが失敗</strong>（Service の宛先から外れている）</td>
+<td>アプリが準備できていない・プローブの <code>path</code>／<code>port</code> の誤り</td>
+<td>Events の <code>Readiness probe failed</code>。<code>port-forward</code> で直接確認</td>
+</tr>
+<tr>
+<td><strong>Terminating のまま</strong></td>
+<td>削除が終わらない</td>
+<td>ファイナライザー・ノードの障害・終了処理の待ち（<code>terminationGracePeriodSeconds</code>）</td>
+<td><code>kubectl get pod -o yaml</code> の <code>metadata.finalizers</code>。最終手段 <code>kubectl delete pod --force --grace-period=0</code></td>
+</tr>
+<tr>
+<td><strong>Completed</strong></td>
+<td>正常終了（Job の Pod など）</td>
+<td></td>
+<td>正常</td>
+</tr>
+<tr>
+<td><strong>Evicted</strong></td>
+<td>ノードの圧迫で追い出された</td>
+<td>ノードの資源不足</td>
+<td>管理者へ。<code>requests</code> の設定を見直す</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>CrashLoopBackOff</code> は原因ではなく「繰り返し落ちている」という状態</strong>。原因は <code>logs --previous</code>・<code>Exit Code</code>・<code>describe</code>。</li>
+<li><strong><code>Exit Code</code></strong>〔補足：一般的な慣習〕：<code>0</code> 正常、<code>1</code> などはアプリのエラー、<code>137</code> は SIGKILL（OOMKilled やプローブによる強制終了）、<code>143</code> は SIGTERM。</li>
+<li><strong>liveness が原因の再起動</strong>は、Events に <code>Liveness probe failed</code> と <code>Container ... failed liveness probe, will be restarted</code> が出る。</li>
+<li><code>Pending</code> と <code>ContainerCreating</code> の違い：前者は<strong>まだノードが決まっていない</strong>（スケジューラーの問題）、後者は<strong>ノードでの準備中</strong>（kubelet・ボリューム・イメージ）。</li>
+</ul>
+<h3>壊れた Pod と直し方の例</h3>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: broken
+spec:
+  containers:
+  - name: app
+    image: nginx:1.27
+    env:
+    - name: DB_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: db-secret            # この Secret が無い／キーが違うと CreateContainerConfigError
+          key: password
+    resources:
+      limits:
+        memory: 16Mi                 # 小さすぎると OOMKilled
+    livenessProbe:
+      httpGet:
+        path: /healthz               # 存在しないパスだと失敗し続け、再起動を繰り返す
+        port: 80
+</code></pre>
+<pre><code class="language-bash">kubectl describe pod broken | tail -15         # Events: secret &quot;db-secret&quot; not found
+kubectl create secret generic db-secret --from-literal=password=pw    # 無い Secret を作る
+kubectl get pod broken -w                      # 直ると自動で進む（Pod を作り直さなくてよいことが多い）
+</code></pre>
+<ul>
+<li>多くの Pod の仕様は<strong>作成後に変更できない</strong>。Pod の更新で変えられるのは、<code>spec.containers[*].image</code>・<code>spec.initContainers[*].image</code>・<code>spec.activeDeadlineSeconds</code>・<code>spec.terminationGracePeriodSeconds</code>・<code>spec.tolerations</code>（追加のみ）・<code>spec.schedulingGates</code> だけ（リソースのリサイズは <code>resize</code> サブリソース）。変えられなければ、削除して直した YAML で作り直す（<code>kubectl replace --force -f pod.yaml</code>）。Deployment 配下ならテンプレートを直せばよい。</li>
+</ul>
+<hr />
+<h2>4. 中に入る・外から確かめる</h2>
+<pre><code class="language-bash">kubectl exec -it web-1 -- sh                        # 中に入る（複数コンテナーなら -c）
+kubectl exec web-1 -- cat /etc/config/app.conf      # 設定ファイルの中身
+kubectl exec web-1 -- env | sort                    # 環境変数
+kubectl exec web-1 -- ls -l /data                   # ボリュームの中身
+kubectl port-forward pod/web-1 8080:80              # ローカルの 8080 から Pod の 80 へ（別の端末で curl localhost:8080）
+kubectl port-forward svc/web 8080:80                # Service 経由（Service の宛先の Pod のうち1つ）
+kubectl port-forward deploy/web 8080:80
+kubectl cp web-1:/var/log/app.log ./app.log         # ファイルを取り出す（コンテナー内に tar が必要）
+kubectl cp ./local.txt web-1:/tmp/local.txt
+kubectl run tmp --image=busybox:1.37 --rm -it --restart=Never -- sh      # 一時の調査用 Pod（終了で自動削除）
+kubectl run tmp --image=curlimages/curl --rm -it --restart=Never -- curl -s http://web.dev.svc.cluster.local
+</code></pre>
+<ul>
+<li><strong><code>port-forward</code> はフォアグラウンドで動き続ける</strong>。別の端末で確かめるか、<code>&amp;</code> でバックグラウンドにする。Service への <code>port-forward</code> は、特定の Pod に固定される（負荷分散はしない）。</li>
+<li><strong>一時の調査用 Pod</strong> は、クラスター内の DNS と Service への到達を確かめる定番。<code>--rm -it --restart=Never</code> を付ければ、終了で消える。名前空間に注意（別の名前空間の Service は <code>名前.名前空間</code> で呼ぶ）。</li>
+<li>入れるシェルが無いコンテナー（distroless など）には、次の <code>debug</code> を使う。</li>
+</ul>
+<h3><code>kubectl debug</code></h3>
+<pre><code class="language-bash"># エフェメラルコンテナーを追加（既存の Pod を作り直さない）
+kubectl debug -it web-1 --image=busybox:1.37 --target=app
+# Pod を複製して調べる（元の Pod は触らない）
+kubectl debug web-1 -it --copy-to=web-debug --image=busybox:1.37            # 調査用のコンテナーを追加した複製
+kubectl debug web-1 -it --copy-to=web-debug --container=app -- sh           # 複製して、コマンドを sh に変える（起動直後に落ちる Pod の調査）
+kubectl debug web-1 --copy-to=web-debug --set-image='*=busybox:1.37'        # 複製して、イメージを差し替える
+kubectl debug node/worker-1 -it --image=busybox:1.37                        # ノードの調査（ノードの / は /host）
+</code></pre>
+<ul>
+<li><strong>エフェメラルコンテナー</strong>は、動いている Pod に<strong>後から</strong>足す調査用のコンテナー（再起動されず、後から消せない）。<code>--target=&lt;コンテナー名&gt;</code> を付けると、そのコンテナーのプロセスが見える（ランタイムが対応している場合）。</li>
+<li>追加には、<strong><code>pods/ephemeralcontainers</code> サブリソースへの権限</strong>（<code>update</code> か <code>patch</code>）が必要。<strong>Pod 本体への <code>patch</code> 権限だけでは追加できない</strong>。このサブリソースは既定の <code>admin</code>・<code>edit</code> ClusterRole に含まれない。</li>
+<li><code>--profile</code>（<code>general</code>・<code>baseline</code>・<code>restricted</code>・<code>netadmin</code>・<code>sysadmin</code>・<code>legacy</code>）で、調査用コンテナーの <code>securityContext</code> を選ぶ。既定は <code>legacy</code>（今後非推奨の予定）。</li>
+<li><strong>起動直後に落ちるコンテナー</strong>：<code>--copy-to</code> で <code>command</code> を <code>sleep</code> などに変えた複製を作って、中に入って手で起動してみる。</li>
+</ul>
+<hr />
+<h2>5. ワークロードの障害（Deployment・Job・CronJob）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>確認と対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Deployment の <code>READY</code> が増えない</td>
+<td>Pod の障害（上の表）／<strong>ReplicaSet が Pod を作れない</strong>（ResourceQuota の超過・LimitRange・ServiceAccount が無い・アドミッションの拒否）</td>
+<td><code>kubectl describe rs &lt;名前&gt;</code> の Events（<code>FailedCreate</code>）</td>
+</tr>
+<tr>
+<td>更新が止まる</td>
+<td>新しい Pod が Ready にならない</td>
+<td><code>kubectl rollout status</code>・<code>kubectl get rs</code>・新しい Pod の <code>describe</code>／<code>logs</code></td>
+</tr>
+<tr>
+<td>更新後に動かない</td>
+<td>新しい版に不具合</td>
+<td><code>kubectl rollout undo deploy/web</code>（3 章）</td>
+</tr>
+<tr>
+<td>ConfigMap を変えたが反映されない</td>
+<td><strong>環境変数</strong>は Pod の再起動まで反映されない。<strong>ボリューム</strong>は遅れて反映（<code>subPath</code> は反映されない）</td>
+<td><code>kubectl rollout restart deploy/web</code></td>
+</tr>
+<tr>
+<td>Job が終わらない・失敗</td>
+<td><code>backoffLimit</code>（既定 6）・<code>activeDeadlineSeconds</code>・Pod の失敗</td>
+<td><code>kubectl describe job</code>・<code>kubectl logs job/名前</code>・<code>kubectl get pods -l job-name=名前</code></td>
+</tr>
+<tr>
+<td>CronJob が動かない</td>
+<td><code>schedule</code> の書式・<code>suspend: true</code>・<code>startingDeadlineSeconds</code>・時刻はコントローラーの時刻（既定は UTC。<code>timeZone</code> で指定）</td>
+<td><code>kubectl describe cronjob</code>・<code>kubectl get jobs</code></td>
+</tr>
+<tr>
+<td>DaemonSet が一部のノードにいない</td>
+<td>taint に toleration が無い・<code>nodeSelector</code></td>
+<td><code>kubectl describe ds</code></td>
+</tr>
+<tr>
+<td>StatefulSet が進まない</td>
+<td>前の Pod が Ready でない（順序）・PVC が未バインド</td>
+<td><code>kubectl describe sts</code>・<code>kubectl get pvc</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. 設定とアクセス権の障害</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>確認と対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Error from server (Forbidden): ... cannot list resource &quot;pods&quot;</code></td>
+<td><strong>RBAC の権限不足</strong></td>
+<td><code>kubectl auth can-i list pods -n dev --as=system:serviceaccount:dev:app</code>（9 章）</td>
+</tr>
+<tr>
+<td>Pod 内のアプリが API で 403</td>
+<td>ServiceAccount に権限が無い／<code>serviceAccountName</code> の誤り</td>
+<td><code>kubectl get pod -o jsonpath='{.spec.serviceAccountName}'</code>・RoleBinding の <code>subjects</code></td>
+</tr>
+<tr>
+<td>Secret／ConfigMap が見つからない</td>
+<td><strong>名前空間の違い</strong>（Pod と同じ名前空間のものしか使えない）・綴り</td>
+<td><code>kubectl get cm,secret -n 名前空間</code></td>
+</tr>
+<tr>
+<td>環境変数が空・値が違う</td>
+<td>キー名の誤り・<code>envFrom</code> の重複・Secret の値の base64 の誤り</td>
+<td><code>kubectl exec pod -- env</code>・<code>kubectl get secret x -o jsonpath='{.data.key}' | base64 -d</code></td>
+</tr>
+<tr>
+<td>想定の名前空間・クラスターで操作していない</td>
+<td>コンテキストと <code>-n</code></td>
+<td><code>kubectl config current-context</code>・<code>kubectl config view --minify</code>・<code>kubectl config set-context --current --namespace=名前空間</code></td>
+</tr>
+<tr>
+<td>root で動かない／書き込めない</td>
+<td><code>securityContext</code>（<code>runAsNonRoot</code>・<code>readOnlyRootFilesystem</code>・<code>runAsUser</code>）とイメージの不整合</td>
+<td><code>kubectl exec pod -- id</code>・10 章</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. 通信の障害（概要）</h2>
+<p>通信は<strong>外側から順に</strong>確かめる（詳しくは 11・12 章）。</p>
+<ol>
+<li>Pod は Ready か：<code>kubectl get pods -o wide</code>（READY 1/1）</li>
+<li>Service が Pod を選んでいるか：<code>kubectl get endpointslices -l kubernetes.io/service-name=名前</code>（宛先が空なら selector のラベルが合っていない、または Pod が Ready でない）</li>
+<li>ポートは合っているか：Service の <code>targetPort</code> と、コンテナーが実際に待ち受けているポート</li>
+<li>クラスター内から届くか：<code>kubectl run tmp --image=busybox:1.37 --rm -it --restart=Never -- wget -qO- http://名前:ポート</code></li>
+<li>DNS：<code>nslookup 名前</code>（同じ名前空間は短い名前、別は <code>名前.名前空間</code>）</li>
+<li>NetworkPolicy が遮断していないか：<code>kubectl get networkpolicy</code>（12 章）</li>
+<li>外から：Ingress・Ingress コントローラー（11 章）</li>
+</ol>
+<hr />
+<h2>8. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pending と ContainerCreating</td>
+<td>ノードが決まっていない（スケジューラー・資源・PVC）／ノードで準備中（イメージ・ボリューム）</td>
+</tr>
+<tr>
+<td>ImagePullBackOff と CrashLoopBackOff</td>
+<td>イメージを取得できない／起動した後に落ちる</td>
+</tr>
+<tr>
+<td>CreateContainerConfigError と CrashLoopBackOff</td>
+<td>参照先の ConfigMap・Secret が無くて<strong>起動できない</strong>／起動したが<strong>アプリが落ちる</strong></td>
+</tr>
+<tr>
+<td><code>READY 0/1</code> と <code>RESTARTS</code> の増加</td>
+<td>readiness の失敗／liveness の失敗かアプリの異常終了</td>
+</tr>
+<tr>
+<td><code>logs</code> と <code>logs --previous</code></td>
+<td>現在のコンテナー／直前に終わったコンテナー</td>
+</tr>
+<tr>
+<td><code>exec</code> と <code>debug</code></td>
+<td>既存のコンテナーに入る（シェルが要る）／別のコンテナーを足す・Pod を複製する</td>
+</tr>
+<tr>
+<td>エフェメラルコンテナーと <code>--copy-to</code></td>
+<td>動いている Pod に足す（消せない）／元を触らない複製</td>
+</tr>
+<tr>
+<td><code>port-forward</code> と <code>kubectl run tmp</code></td>
+<td>手元から Pod・Service へ／クラスターの中から確かめる</td>
+</tr>
+<tr>
+<td><code>--dry-run=client</code> と <code>=server</code></td>
+<td>手元で整形／サーバーの検証まで</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod のデバッグの順序（<code>describe</code>・Pending・Waiting・クラッシュ）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/</td>
+</tr>
+<tr>
+<td><code>kubectl describe</code>・ログ・<code>exec</code>・エフェメラルコンテナー（<code>pods/ephemeralcontainers</code> サブリソースへの <code>update</code>／<code>patch</code> 権限。Pod 本体の <code>patch</code> だけでは足りない・既定の <code>admin</code>／<code>edit</code> には含まれない）・Pod の複製（<code>--copy-to</code>・<code>--set-image</code>）・ノードの調査・<code>--profile</code>（<code>legacy</code> が既定）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/ ・既定の <code>admin</code>／<code>edit</code> に <code>pods/ephemeralcontainers</code> が無いことは、ブートストラップの RBAC の定義（v1.37.4）https://github.com/kubernetes/kubernetes/blob/v1.37.4/plugin/pkg/auth/authorizer/rbac/bootstrappolicy/policy.go で確認（<code>edit</code> の Pod の書き込みは <code>pods</code>・<code>pods/attach</code>・<code>pods/proxy</code>・<code>pods/exec</code>・<code>pods/portforward</code> だけ。<code>ephemeralcontainers</code> の語は定義に出てこない）</td>
+</tr>
+<tr>
+<td>init コンテナーの STATUS（<code>Init:N/M</code>・<code>Init:Error</code>・<code>Init:CrashLoopBackOff</code>）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/</td>
+</tr>
+<tr>
+<td>終了メッセージ</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/</td>
+</tr>
+<tr>
+<td>コンテナーへのシェル（<code>kubectl exec</code>）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/get-shell-running-container/</td>
+</tr>
+<tr>
+<td>Service のデバッグ</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/</td>
+</tr>
+<tr>
+<td><code>kubectl apply --validate</code> の既定（strict）・<code>kubectl run --rm -it --restart=Never</code>・<code>port-forward</code>・<code>cp</code>・<code>debug</code></td>
+<td>手元の kubectl v1.37.4 の <code>--help</code> で確認</td>
+</tr>
+<tr>
+<td>一部の項目が作成後に変更できない（Deployment の <code>selector</code> など）</td>
+<td>https://kubernetes.io/docs/concepts/workloads/controllers/deployment/</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（終了コードの意味は一般的な慣習）はカードにしない。Pod の更新できる項目は公式の Pod のページ（https://kubernetes.io/docs/concepts/workloads/pods/）の記述による。</p>
+
+<div class="pager"><div>← <a href="05-observe.html">API の廃止・プローブ・kubectl による監視・コンテナーのログ</a></div><div><a href="07-resources.html">リソース要求と制限（requests・limits・QoS・LimitRange・ResourceQuota）</a> →</div></div>
+</div></body></html>

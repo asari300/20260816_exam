@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>設定とリポジトリの開始（git config・init・clone・.gitignore・.gitattributes） | Git と GitHub の基礎</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 設定とリポジトリの開始（git config・init・clone・.gitignore・.gitattributes）</nav>
+<h1>設定とリポジトリの開始（git config・init・clone・.gitignore・.gitattributes）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>設定が <strong>どのファイルのどの階層から効いているか</strong> を <code>--show-origin</code> で確かめ、優先順位を説明できる。</li>
+<li>名前とメールアドレスの設定、エイリアス、ディレクトリごとに設定を切り替える <code>includeIf</code> を使える。</li>
+<li>リポジトリを <code>init</code>／<code>clone</code> で始め、<strong>無視したいファイル</strong> と <strong>改行コードやバイナリの扱い</strong> を <code>.gitignore</code>・<code>.gitattributes</code> で指定できる。</li>
+<li>«<code>.gitignore</code> に書いたのに無視されない» 理由を説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>7%</strong>（教材独自の配分）。実機は git 2.53.0、例は使い捨ての環境（<code>HOME</code> を専用ディレクトリにして、実際の設定には触れていない）。</p>
+<hr />
+<h2>1. 設定の階層と優先順位</h2>
+<p>設定は <code>キー = 値</code> のファイルで、<strong>範囲（スコープ）が4つ</strong>ある。<strong>後から読む方が前を上書きする</strong>（<code>man git-config</code> の FILES）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>スコープ</th>
+<th>ファイル</th>
+<th><code>git config</code> のオプション</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>system</td>
+<td>インストール先の <code>etc/gitconfig</code></td>
+<td><code>--system</code></td>
+<td>マシン全体</td>
+</tr>
+<tr>
+<td>global</td>
+<td><code>~/.gitconfig</code>（と、あれば <code>XDG_CONFIG_HOME/git/config</code>）</td>
+<td><code>--global</code></td>
+<td>そのユーザー全体</td>
+</tr>
+<tr>
+<td>local</td>
+<td><code>.git/config</code></td>
+<td><code>--local</code>（<strong>書き込みの既定</strong>）</td>
+<td>そのリポジトリだけ</td>
+</tr>
+<tr>
+<td>worktree</td>
+<td><code>.git/config.worktree</code></td>
+<td><code>--worktree</code></td>
+<td><code>extensions.worktreeConfig</code> を有効にしたときだけ</td>
+</tr>
+<tr>
+<td>command</td>
+<td><code>git -c キー=値</code>、環境変数</td>
+<td></td>
+<td>その1回のコマンドだけ</td>
+</tr>
+</tbody>
+</table></div>
+<p>優先は <strong>system → global → local → worktree → command の順に強くなる</strong>。<code>git config キー 値</code> は <strong>何も付けなければ local に書く</strong>。</p>
+<pre><code>$ git config --global user.name 'global-user'
+$ git config --global user.email 'global@example.com'
+$ git init -q repo &amp;&amp; cd repo
+$ git config user.name
+global-user
+$ git config --local user.name 'repo-user'
+$ git config user.name
+repo-user
+$ git config --show-scope --show-origin --get-all user.name
+global	file:/home/user/.gitconfig	global-user
+local	file:.git/config	repo-user
+$ git config --list --show-origin | grep 'user\.'
+file:/home/user/.gitconfig	user.name=global-user
+file:/home/user/.gitconfig	user.email=global@example.com
+file:.git/config	user.name=repo-user
+$ git config --global --unset user.email; git config user.email; echo &quot;(終了コード $?)&quot;
+(終了コード 1)
+</code></pre>
+<ul>
+<li><code>git config user.name</code> は <strong>値を1つ返す</strong>（最後に読んだ local の値）。</li>
+<li><code>--show-scope --show-origin --get-all</code> で、<strong>どのスコープのどのファイルが何を持っているか</strong> が分かる。«設定したのに効かない» ときの調べ方の第一歩。</li>
+<li><code>--unset</code> のあと <code>git config user.email</code> は何も出さず <strong>終了コード 1</strong>（値が無い）。スクリプトで «設定があるか» を調べるときに使える。</li>
+<li>キーの大文字小文字：セクション名と変数名は区別されない（<code>--list</code> は小文字で出す。<code>init.defaultbranch</code>）。</li>
+</ul>
+<p>設定ファイルの実体は <strong>ただのテキスト</strong>。直接編集してもよい。</p>
+<pre><code>$ cat ~/.gitconfig
+[init]
+	defaultBranch = main
+[user]
+	name = global-user
+$ cat .git/config
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = false
+	logallrefupdates = true
+[user]
+	name = repo-user
+</code></pre>
+<ul>
+<li>global の書式は <code>[セクション]</code> の下に <code>キー = 値</code>。ローカルの <code>.git/config</code> には、<code>init</code> が書いた <code>[core]</code> の項目（<code>repositoryformatversion</code> など）も入っている。<strong><code>.git/config</code> はコミットされず、clone でも運ばれない</strong>（リポジトリごとに手元だけの設定）。</li>
+</ul>
+<h3>1-1. 名前とメールアドレス</h3>
+<p>コミットには作者の名前とメールアドレスが入る（1 章）。<strong>未設定だと <code>commit</code> が失敗する</strong>。</p>
+<pre><code>$ git init -q r2 &amp;&amp; cd r2
+$ echo a &gt; a.txt; git add a.txt
+$ env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL git commit -m first
+Author identity unknown
+
+*** Please tell me who you are.
+
+Run
+
+  git config --global user.email &quot;you@example.com&quot;
+  git config --global user.name &quot;Your Name&quot;
+
+to set your account's default identity.
+Omit --global to set the identity only in this repository.
+
+fatal: no email was given and auto-detection is disabled
+(終了コード 128)
+</code></pre>
+<ul>
+<li>上は <code>user.useConfigOnly=true</code>（名前とメールアドレスを <strong>推測させず、設定からだけ取る</strong> 設定）にして、環境変数での指定も外した例。この実行環境では、設定が無い状態でこの設定を付けなくても同じエラーになった。ただし Git は未設定のときにユーザー名やホスト名からの推測を試みるので、推測できる環境ではその名前でコミットされうる〔補足：推測が成功する環境の挙動はここでは確かめていない〕。<strong>推測に頼らず明示するのが安全</strong>。</li>
+<li>この教材では <code>GIT_AUTHOR_*</code> などの環境変数で固定しているが、<strong>環境変数で与えた名前は設定ファイルより優先される</strong>。</li>
+</ul>
+<h3>1-2. 設定コマンドの書き方（版で変わった点）</h3>
+<pre><code>$ git config set --global alias.st 'status --short'
+$ git config get alias.st
+status --short
+$ git config get --all alias.st
+status --short
+$ git init -q r3 &amp;&amp; cd r3
+$ echo a &gt; a.txt; git st
+?? a.txt
+$ git config --global alias.lg 'log --oneline'; cat ~/.gitconfig
+[init]
+	defaultBranch = main
+[alias]
+	st = status --short
+	lg = log --oneline
+</code></pre>
+<ul>
+<li><strong>〔版〕2.46 で <code>git config</code> にサブコマンド（<code>set</code>・<code>get</code>・<code>unset</code>・<code>list</code>・<code>edit</code> など）が入り</strong>、<code>git config キー 値</code> や <code>--get</code> の旧来の形は «非推奨» とされた（リリースノート 2.46.0 の記述）。旧い形は <strong>今も動き、古い版ではこちらしか使えない</strong>。資料や記事では旧い形が多い。</li>
+<li><strong>エイリアス</strong>（<code>alias.名前</code>）は <code>git 名前</code> で呼べる。先頭に <code>!</code> を付けるとシェルコマンドになる（実行で確かめた：<code>git config --global alias.hi '!echo hi'</code> のあと <code>git hi</code> が <code>hi</code> と出力した）。</li>
+</ul>
+<h3>1-3. ディレクトリごとに設定を切り替える（includeIf）</h3>
+<p>仕事用と個人用でメールアドレスを分けたいときは、<strong><code>includeIf &quot;gitdir:…&quot;</code></strong> で、指定したディレクトリ配下のリポジトリにだけ別のファイルを読み込ませる。</p>
+<pre><code>$ cat ~/.gitconfig
+[init]
+	defaultBranch = main
+[user]
+	email = personal@example.com
+[includeIf &quot;gitdir:/tmp/demo/c02d/work/&quot;]
+	path = /home/user/work.gitconfig
+$ git config user.email
+work@example.com
+$ git config user.email
+personal@example.com
+</code></pre>
+<ul>
+<li><code>gitdir:</code> の後ろの <strong>末尾が <code>/</code> なら、そのディレクトリ配下すべてに一致</strong>（<code>/work/</code> 以下の <code>proj</code> が一致した）。一致しない <code>other</code> は元の値のまま。</li>
+<li>読み込みの位置が «<code>includeIf</code> の行の場所» で、<strong>後ろに書いた設定が勝つ</strong>ので、<code>includeIf</code> は元の設定より後に書く。〔補足：読み込み位置の詳細は <code>man git-config</code> の Includes の節による。実行では確かめていない〕</li>
+<li><strong>末尾の <code>/</code> が無い <code>gitdir:/…/proj</code> は、<code>proj</code> 配下のリポジトリに一致しなかった</strong>（<code>git config user.email</code> が終了コード 1）。<strong><code>gitdir:</code> は大文字小文字を区別し</strong>（<code>PROJ/</code> では一致しない）、<strong>区別しない <code>gitdir/i:</code> なら一致した</strong>（実行で確かめた）。</li>
+</ul>
+<hr />
+<h2>2. リポジトリを始める</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>コマンド</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新しく作る</td>
+<td><code>git init [ディレクトリ]</code></td>
+<td><code>.git</code> を作る。<strong>初期ブランチ名は <code>init.defaultBranch</code></strong>（未設定なら 2.53 でも <code>master</code>。1 章）</td>
+</tr>
+<tr>
+<td>名前を指定</td>
+<td><code>git init -b 名前</code></td>
+<td>その名前のブランチで始める</td>
+</tr>
+<tr>
+<td>サーバー用（作業ツリー無し）</td>
+<td><code>git init --bare</code></td>
+<td><code>.git</code> の中身が直接ディレクトリに置かれる。<strong>プッシュの受け口</strong></td>
+</tr>
+<tr>
+<td>他から複製</td>
+<td><code>git clone URL [ディレクトリ]</code></td>
+<td>履歴を丸ごと取得し、<code>origin</code> を登録し、既定ブランチをチェックアウト</td>
+</tr>
+<tr>
+<td>履歴だけ複製</td>
+<td><code>git clone --bare</code></td>
+<td>作業ツリー無しで複製（バックアップや受け口に使う）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ git init --bare -q -b trunk origin.git
+$ git init -q -b trunk work1 &amp;&amp; cd work1
+$ echo a &gt; a.txt; git add a.txt; git commit -qm 初回; git remote add origin ../origin.git; git push -q -u origin trunk
+$ git clone origin.git copy1
+Cloning into 'copy1'...
+done.
+$ git -C copy1 branch -a; git -C copy1 remote -v; ls -a copy1 | head -5
+* trunk
+  remotes/origin/HEAD -&gt; origin/trunk
+  remotes/origin/trunk
+origin	/tmp/demo/c02g/origin.git (fetch)
+origin	/tmp/demo/c02g/origin.git (push)
+.
+..
+.git
+a.txt
+$ git clone --bare origin.git mirror.git; ls mirror.git | head -4; git -C mirror.git rev-parse --is-bare-repository
+Cloning into bare repository 'mirror.git'...
+done.
+HEAD
+config
+description
+hooks
+true
+</code></pre>
+<ul>
+<li><code>clone</code> は <strong><code>origin</code> という名前のリモートを登録し、リモートの既定ブランチを手元のブランチとして作る</strong>。<code>remotes/origin/HEAD -&gt; origin/trunk</code> は «相手の既定ブランチはこれ» の印。</li>
+<li>ここでは受け口を <code>-b trunk</code> で作った。<strong>ベアリポジトリの HEAD が指すブランチ（既定ブランチ）と、実際に push したブランチが違う</strong>と、clone しても何もチェックアウトされず警告が出る（実行して確かめたが、この例では揃えた）。clone の詳細とリモートの扱いは 8 章。</li>
+<li><code>--bare</code> の複製は <code>.git</code> の中身（<code>HEAD</code> <code>config</code> <code>objects</code> <code>refs</code> …）が <strong>そのまま並ぶ</strong>。<code>rev-parse --is-bare-repository</code> が <code>true</code>。</li>
+</ul>
+<hr />
+<h2>3. .gitignore：追跡しないファイルを決める</h2>
+<p><strong>ビルド成果物・ログ・秘密情報のファイルなど、Git に入れたくないもの</strong> のパターンを書く。<strong>まだ追跡されていないファイルにだけ効く</strong>（これが最大の落とし穴）。</p>
+<p>主な書き方。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>*.log</code></td>
+<td>パターン。ディレクトリを問わず、どの階層の <code>.log</code> にも一致</td>
+</tr>
+<tr>
+<td><code>build/</code></td>
+<td><strong>末尾の <code>/</code> はディレクトリだけ</strong> に一致</td>
+</tr>
+<tr>
+<td><code>/todo.txt</code></td>
+<td><strong>先頭の <code>/</code> で、その <code>.gitignore</code> のあるディレクトリ直下だけ</strong></td>
+</tr>
+<tr>
+<td><code>docs/*.md</code></td>
+<td>途中に <code>/</code> があると、そのファイルの場所を基準にした相対パス</td>
+</tr>
+<tr>
+<td><code>**/tmp</code></td>
+<td><strong>任意の深さにある <code>tmp</code> という名前のもの</strong>（ファイルでもディレクトリでも一致。<code>**</code> は階層をまたぐ）</td>
+</tr>
+<tr>
+<td><code>!keep.log</code></td>
+<td><strong>否定</strong>（無視しない）。直前までのパターンで無視された名前を戻す</td>
+</tr>
+<tr>
+<td><code># …</code></td>
+<td>コメント。<strong>行末のコメントは書けない</strong>（その行全体がパターンになる）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足：<code>/todo.txt</code>・<code>docs/*.md</code> の例は、<code>man gitignore</code> の PATTERN FORMAT の記述による。実行では確かめていない。<code>**/tmp</code> は実行で確かめた：<code>a/b/tmp</code> というファイルも、<code>c/tmp/</code> というディレクトリも、直下の <code>tmp</code> も <code>!!</code>（無視中）になった。行末に <code>foo # comment</code> と書くと、<code>foo</code> は無視されず、<code>foo # comment</code> という名前のファイルが無視された〕</p>
+<p>置き場所は <strong>優先の強い順</strong> に（同じパターンが食い違うと、上のものが勝つ）、</p>
+<ol>
+<li>リポジトリ内の <code>.gitignore</code>（<strong>コミットして仲間と共有する</strong>）</li>
+<li><code>.git/info/exclude</code>（<strong>自分だけ。コミットされない</strong>）</li>
+<li><code>core.excludesFile</code> で指すファイル（自分の全リポジトリ共通。エディタの一時ファイルなど）</li>
+</ol>
+<pre><code>$ git init -q ig &amp;&amp; cd ig
+$ mkdir src build; echo 'int x;' &gt; src/main.c; echo log &gt; app.log; echo log &gt; keep.log; echo o &gt; build/a.o; echo k &gt; build/keep.txt
+$ printf '*.log\nbuild/\n!keep.log\n!build/keep.txt\n' &gt; .gitignore; cat .gitignore
+*.log
+build/
+!keep.log
+!build/keep.txt
+$ git status --short
+?? .gitignore
+?? keep.log
+?? src/
+$ git check-ignore -v app.log keep.log build/a.o build/keep.txt
+.gitignore:1:*.log	app.log
+.gitignore:3:!keep.log	keep.log
+.gitignore:2:build/	build/a.o
+.gitignore:2:build/	build/keep.txt
+$ git check-ignore -v keep.log
+.gitignore:3:!keep.log	keep.log
+(終了コード 0)
+$ git status --short --ignored
+?? .gitignore
+?? keep.log
+?? src/
+!! app.log
+!! build/
+$ git add .gitignore src keep.log; git commit -qm 初回; git ls-files
+.gitignore
+keep.log
+src/main.c
+# 追跡済みのファイルは .gitignore に書いても効かない
+$ git add -f app.log; git commit -qm 'ログを間違えて追加'; echo more &gt;&gt; app.log; git status --short
+ M app.log
+$ git rm --cached -q app.log; git status --short; git commit -qm 'app.log を追跡から外す'; git status --short; ls app.log
+D  app.log
+app.log
+# リポジトリ内に共有しない除外は .git/info/exclude
+$ echo 'memo.txt' &gt;&gt; .git/info/exclude; echo m &gt; memo.txt; git status --short
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li><code>*.log</code> で <code>app.log</code> は無視され、<code>!keep.log</code> で <code>keep.log</code> は戻った。<strong><code>check-ignore -v</code> は «どのファイルの何行目のどのパターンか» を出す</strong>。<code>!</code> で始まるパターンが出たときは «無視されない» という意味（終了コード 0 でも、無視されているとは限らない。<code>man git-check-ignore</code> の <code>-v</code> の項）。</li>
+<li><strong><code>build/</code> を無視したあとに <code>!build/keep.txt</code> と書いても戻らない</strong>（<code>build/a.o</code> と同じ行 <code>build/</code> が当たっている）。<strong>親のディレクトリごと除外されると、中のファイルを個別に戻すことはできない</strong>。戻したいなら <code>build/*</code> のようにディレクトリの中身を対象にして、そのあとで <code>!build/keep.txt</code> と書く（実行で確かめた：<code>printf 'build/*\n!build/keep.txt\n' &gt; .gitignore</code> のとき、<code>git status --short -uall</code> に <code>?? build/keep.txt</code> が出て、<code>build/a.o</code> は出なかった）。</li>
+<li><code>git status --short --ignored</code> の <code>!!</code> が «無視中»。</li>
+<li><strong>追跡済みのファイルには <code>.gitignore</code> が効かない</strong>。<code>git add -f</code> で入れた <code>app.log</code> は、<code>*.log</code> がある状態でも変更が <code>M</code> と出た。<strong>追跡をやめるには <code>git rm --cached ファイル</code></strong>（作業ツリーのファイルは残り、次のコミットでリポジトリから消える）。</li>
+<li><code>.git/info/exclude</code> に書いた <code>memo.txt</code> は <code>status</code> に出ない。</li>
+<li><strong>置き場所が違うパターンが食い違うと、<code>.gitignore</code> が <code>.git/info/exclude</code> と <code>core.excludesFile</code> に勝つ</strong>（実行で確かめた：<code>core.excludesFile</code> に <code>x</code>、<code>.gitignore</code> に <code>!x</code> → <code>x</code> は <code>??</code> で見える。<code>.gitignore</code> に <code>x</code>、<code>core.excludesFile</code> に <code>!x</code> → <code>x</code> は無視された。<code>.git/info/exclude</code> に <code>!x</code>、<code>.gitignore</code> に <code>x</code> でも無視された）。</li>
+</ul>
+<blockquote>
+<p><strong>落としやすい点</strong>：履歴に <strong>一度入った秘密情報は <code>.gitignore</code> に書いても消えない</strong>。過去のコミットに残っている（<code>rm --cached</code> は次のコミット以降の話）。消すには履歴の書き換え（6 章）と、<strong>そもそもその秘密を無効にする</strong>（11 章）。</p>
+</blockquote>
+<hr />
+<h2>4. .gitattributes：パスごとの扱いを決める</h2>
+<p><strong>パスのパターンごとに «Git の扱い» を指定する</strong>。コミットして共有する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>属性</th>
+<th>効果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>text</code> / <code>-text</code> / <code>text=auto</code></td>
+<td>テキストとして扱う（改行変換の対象）／しない／<strong>自動判定</strong></td>
+</tr>
+<tr>
+<td><code>eol=lf</code> / <code>eol=crlf</code></td>
+<td><strong>作業ツリー側の改行コード</strong> を指定（リポジトリ内部は LF で保存される）</td>
+</tr>
+<tr>
+<td><code>binary</code></td>
+<td><code>-diff -merge -text</code> の略（差分もマージも改行変換もしない）</td>
+</tr>
+<tr>
+<td><code>export-ignore</code></td>
+<td><code>git archive</code> で作るアーカイブに <strong>含めない</strong></td>
+</tr>
+<tr>
+<td><code>diff=…</code> <code>merge=…</code></td>
+<td>差分・マージの方法を切り替える（ドライバ名を指定）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ git init -q at &amp;&amp; cd at
+$ printf 'a\r\nb\r\n' &gt; win.bat; printf 'a\nb\n' &gt; unix.sh; printf '\211PNG\r\n' &gt; pic.png; mkdir docs; echo d &gt; docs/x.md; echo c &gt; main.c
+$ printf '*.sh text eol=lf\n*.bat text eol=crlf\n*.png binary\ndocs/ export-ignore\n' &gt; .gitattributes; cat .gitattributes
+*.sh text eol=lf
+*.bat text eol=crlf
+*.png binary
+docs/ export-ignore
+$ git add . ; git ls-files --eol
+i/lf    w/lf    attr/                 	.gitattributes
+i/lf    w/lf    attr/                 	docs/x.md
+i/lf    w/lf    attr/                 	main.c
+i/crlf  w/crlf  attr/-text            	pic.png
+i/lf    w/lf    attr/text eol=lf      	unix.sh
+i/lf    w/crlf  attr/text eol=crlf    	win.bat
+$ git check-attr -a win.bat pic.png
+win.bat: text: set
+win.bat: eol: crlf
+pic.png: binary: set
+pic.png: diff: unset
+pic.png: merge: unset
+pic.png: text: unset
+$ git commit -qm 初回; git archive HEAD | tar t
+.gitattributes
+main.c
+pic.png
+unix.sh
+win.bat
+</code></pre>
+<ul>
+<li><code>git ls-files --eol</code> の <code>i/</code> は index（リポジトリに入る形）、<code>w/</code> は作業ツリーの改行コード、<code>attr/</code> は適用された属性。<strong><code>win.bat</code> はリポジトリ内部が <code>lf</code> で、作業ツリーが <code>crlf</code></strong>（<code>eol=crlf</code> のため）。<code>unix.sh</code> は <code>eol=lf</code>。</li>
+<li><code>pic.png</code> は <code>binary</code> で <code>-text</code>（改行変換なし。<code>i/crlf</code> のまま保存された）。<code>binary</code> 属性は <code>diff</code>・<code>merge</code>・<code>text</code> を unset にする。</li>
+<li><code>git archive</code> の結果から <code>docs/x.md</code> が消えている（<code>export-ignore</code>）。</li>
+</ul>
+<h3>4-1. 改行コードの設定（core.autocrlf）</h3>
+<p>属性が無いファイルには、設定 <strong><code>core.autocrlf</code></strong> が効く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>値</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>true</code></td>
+<td>コミット時に CRLF → LF、チェックアウト時に LF → CRLF（Windows 向け）</td>
+</tr>
+<tr>
+<td><code>input</code></td>
+<td>コミット時に CRLF → LF のみ（チェックアウト時は変換しない）</td>
+</tr>
+<tr>
+<td><code>false</code></td>
+<td>何もしない（<strong>既定</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>上の実行の続きで確かめる（<code>-c</code> でその1回だけ設定した）。</p>
+<pre><code>$ printf 'x\r\ny\r\n' &gt; plain.txt; git -c core.autocrlf=input add plain.txt; git ls-files --eol plain.txt
+warning: in the working copy of 'plain.txt', CRLF will be replaced by LF the next time Git touches it
+i/lf    w/crlf  attr/                 	plain.txt
+$ printf 'x\ny\n' &gt; plain2.txt; git -c core.autocrlf=true add plain2.txt; git ls-files --eol plain2.txt
+warning: in the working copy of 'plain2.txt', LF will be replaced by CRLF the next time Git touches it
+i/lf    w/lf    attr/                 	plain2.txt
+</code></pre>
+<ul>
+<li><code>autocrlf=input</code> で CRLF のファイルを add すると、<strong>index に入る形は <code>lf</code></strong>（<code>i/lf</code>）。警告 <code>CRLF will be replaced by LF</code> が出る。</li>
+<li><code>autocrlf=true</code> で LF のファイルを add すると、警告 <code>LF will be replaced by CRLF the next time Git touches it</code>（<strong>次に Git が触るときに CRLF に変わる</strong>）が出る。</li>
+<li><strong>混在するチームでは、<code>.gitattributes</code> に <code>* text=auto</code> と、必要なファイルへの <code>eol</code> を書いてリポジトリ側で決める</strong>のが安定する（個人の <code>core.autocrlf</code> に依存しない）。（実行で確かめた：<code>.gitattributes</code> に <code>* text=auto</code> を書いて CRLF の <code>w.txt</code> を add すると、<code>git ls-files --eol</code> が <code>i/lf w/crlf attr/text=auto</code> と出し、<code>CRLF will be replaced by LF</code> の警告が出た）</li>
+</ul>
+<hr />
+<h2>5. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>何をするか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>「この設定はどこから来た？」</td>
+<td><code>git config --show-scope --show-origin --get-all キー</code></td>
+</tr>
+<tr>
+<td>このリポジトリだけ別のメールアドレス</td>
+<td><code>git config user.email …</code>（local）。ディレクトリ単位なら <code>includeIf</code></td>
+</tr>
+<tr>
+<td>全リポジトリで効かせたい</td>
+<td><code>git config --global …</code></td>
+</tr>
+<tr>
+<td>コミットがエラー <code>Author identity unknown</code></td>
+<td><code>user.name</code>／<code>user.email</code> を設定</td>
+</tr>
+<tr>
+<td>ログやビルド成果物を入れたくない</td>
+<td><code>.gitignore</code>（共有）。自分だけなら <code>.git/info/exclude</code></td>
+</tr>
+<tr>
+<td>追跡済みのファイルを無視したい</td>
+<td><code>git rm --cached ファイル</code> してから <code>.gitignore</code> に書く</td>
+</tr>
+<tr>
+<td>なぜ無視される／されないか分からない</td>
+<td><code>git check-ignore -v パス</code></td>
+</tr>
+<tr>
+<td>改行コードの差でファイルが丸ごと変更に見える</td>
+<td><code>.gitattributes</code> の <code>text</code> <code>eol</code>、<code>git ls-files --eol</code> で確認</td>
+</tr>
+<tr>
+<td>バイナリを差分・マージ対象にしたくない</td>
+<td><code>binary</code> 属性</td>
+</tr>
+<tr>
+<td>受け口になるサーバー側のリポジトリ</td>
+<td><code>git init --bare</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 落としやすい点</h2>
+<ol>
+<li><strong><code>.gitignore</code> は追跡済みのファイルに効かない。</strong> 一度 <code>add</code> したものは <code>git rm --cached</code> するまで追跡が続く。</li>
+<li><strong>無視された親ディレクトリの中は、<code>!</code> で戻せない。</strong></li>
+<li><strong>コミットされた秘密は、<code>.gitignore</code> では消えない。</strong> 履歴の書き換えと、秘密の失効が要る。</li>
+<li><strong><code>.git/config</code> は clone で運ばれない。</strong> エイリアスや <code>user.email</code> は clone した先では新たに設定する。</li>
+<li><strong><code>git config</code> は何も付けないと local に書く。</strong> <code>--global</code> を付け忘れて «他のリポジトリで効かない»。</li>
+<li><strong><code>core.autocrlf</code> は個人の設定。</strong> チームの規則は <code>.gitattributes</code> に入れて共有する。</li>
+<li><strong><code>git init</code> の初期ブランチ名は設定で決まる。</strong> 未設定なら master。サーバーの既定ブランチと手元の名前が違うと、clone や push で戸惑う。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（URL か実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>設定は system・global・local・worktree・command のスコープで、後から読むものが勝つ</td>
+<td><code>man git-config</code>（FILES・SCOPES）。<a href="https://git-scm.com/docs/git-config">https://git-scm.com/docs/git-config</a></td>
+</tr>
+<tr>
+<td><code>git config</code> は何も付けないと local（<code>.git/config</code>）に書く</td>
+<td><code>man git-config</code>（FILES の «By default, options are only written to the repository specific configuration file»）・実行：<code>levels</code> ブロック</td>
+</tr>
+<tr>
+<td><code>--show-scope --show-origin --get-all</code> でスコープとファイルが分かる</td>
+<td>実行：<code>levels</code> ブロック</td>
+</tr>
+<tr>
+<td><code>--unset</code> 後の <code>git config キー</code> は終了コード 1</td>
+<td>実行：<code>levels</code> ブロック</td>
+</tr>
+<tr>
+<td>名前・メール未設定の commit は <code>Author identity unknown</code> で失敗（終了コード 128）</td>
+<td>実行：<code>ident</code> ブロック</td>
+</tr>
+<tr>
+<td><code>git config set</code>／<code>get</code> は 2.46 で導入、旧形式は非推奨</td>
+<td><code>/usr/share/doc/git/RelNotes/2.46.0.adoc</code>・実行：<code>setget</code> ブロック</td>
+</tr>
+<tr>
+<td><code>includeIf &quot;gitdir:…/&quot;</code> で配下のリポジトリにだけ別の設定を読み込む</td>
+<td>実行：<code>includeif</code> ブロック。<a href="https://git-scm.com/docs/git-config">https://git-scm.com/docs/git-config</a>（Conditional includes）</td>
+</tr>
+<tr>
+<td><code>git clone</code> は origin を登録し、リモートの既定ブランチを手元に作る</td>
+<td>実行：<code>clone</code> ブロック。<a href="https://git-scm.com/docs/git-clone">https://git-scm.com/docs/git-clone</a></td>
+</tr>
+<tr>
+<td><code>init --bare</code>／<code>clone --bare</code> は作業ツリーが無く <code>.git</code> の中身が並ぶ</td>
+<td>実行：<code>clone</code> ブロック。<a href="https://git-scm.com/docs/git-init">https://git-scm.com/docs/git-init</a></td>
+</tr>
+<tr>
+<td><code>.gitignore</code> の置き場所と優先（<code>.git/info/exclude</code>・<code>core.excludesFile</code>）</td>
+<td><a href="https://git-scm.com/docs/gitignore">https://git-scm.com/docs/gitignore</a></td>
+</tr>
+<tr>
+<td><code>check-ignore -v</code> は «ファイル:行:パターン» を出し、<code>!</code> のパターンは無視されないことを表す</td>
+<td><code>man git-check-ignore</code>・実行：<code>ignore</code> ブロック</td>
+</tr>
+<tr>
+<td>ディレクトリごと除外されると中のファイルは <code>!</code> で戻せない</td>
+<td>実行：<code>ignore</code> ブロック（<code>build/keep.txt</code>）。<a href="https://git-scm.com/docs/gitignore">https://git-scm.com/docs/gitignore</a></td>
+</tr>
+<tr>
+<td>追跡済みのファイルに <code>.gitignore</code> は効かず、<code>git rm --cached</code> で追跡を外す</td>
+<td>実行：<code>ignore</code> ブロック。<a href="https://git-scm.com/docs/git-rm">https://git-scm.com/docs/git-rm</a></td>
+</tr>
+<tr>
+<td><code>.gitattributes</code> の <code>text</code> <code>eol</code> <code>binary</code> <code>export-ignore</code></td>
+<td><a href="https://git-scm.com/docs/gitattributes">https://git-scm.com/docs/gitattributes</a>・実行：<code>attr</code> ブロック</td>
+</tr>
+<tr>
+<td><code>git ls-files --eol</code> の <code>i/</code> <code>w/</code> <code>attr/</code> の見方</td>
+<td><a href="https://git-scm.com/docs/git-ls-files">https://git-scm.com/docs/git-ls-files</a>・実行：<code>attr</code> ブロック</td>
+</tr>
+<tr>
+<td><code>core.autocrlf</code> の <code>true</code>／<code>input</code>／<code>false</code> と警告</td>
+<td><a href="https://git-scm.com/docs/git-config">https://git-scm.com/docs/git-config</a>・実行：<code>attr2</code> ブロック</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-objects.html">オブジェクトと参照（blob・tree・commit・tag・ref・HEAD・index）</a></div><div><a href="03-record.html">変更の記録（status・add・commit・diff・rm・mv・restore）</a> →</div></div>
+</div></body></html>

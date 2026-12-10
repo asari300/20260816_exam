@@ -110,7 +110,7 @@ scratchpad の `python/tools/chk.py` と `driver.py`（`fill` と `check`）。�
 
 ## 残したこと
 
-- `verify/` の再解答（別の解き手による突合）は未。`examkit build` は実行していない（依頼のため）。README への行追加は未。
+- `examkit build` は実行していない（依頼のため）。
 - 各系列の実行は表の1パッチ版だけで、同じ系列のパッチ版ごとの差は見ていない。
 - 3.15 の既定の文字コード（UTF-8）の差は、ロケールが UTF-8 の環境でしか実行しておらず、動作の差そのものは未確認（〔補足〕）。
 - 実行していないもの: ネットワークを使うモジュール（`urllib`・PyPI からの `pip install`）、サードパーティの道具（`pytest`・`mypy`・`ruff`）、`async`。
@@ -167,3 +167,18 @@ scratchpad の `python/tools/chk.py` と `driver.py`（`fill` と `check`）。�
 - `check.py`: プログラム付きカード 123 本＋変種 57 本を、3.10〜3.15 の6版で実行して不一致 0（書き直し後に全部やり直した）。
 - `validate`: ERROR 0 / WARN 0。`resolve`: 一致 130/130、穴埋め 116/116 か所、裁定 0、不一致 0、未解答 11＋8 問。
 - 検査器 `check.py` のスクラッチ版は、穴埋めの ```ctx（実行しない定義）を飛ばすようにした（リポジトリには入れていない）。
+
+## 書き直したカードの再解答と取り込み（第4回の作業）
+
+- 別の解き手（コードを実行せず、答えを伏せたパックだけで解いた）が、書き直した19枚と、答えが古いまま残っていた11枚（Z-MDL-001, Z-COL-003, Z-EXC-006, Z-CLS-005, Z-LIB-005, S-MDL-013, S-CTL-007, S-MOD-004, S-EXC-011, S-IO-005, S-PRC-002）の計30問
+  （穴埋め13・択一17）を解き直した。`verify/cloze_answers.yaml` `verify/mcq_answers.yaml` に書き写し、各行に «2回目: 書き換え後に別の解き手が解き直した» と注記した。
+  答えを外してあった分は追加し、古い答えが残っていた11行は解き手の答えで置き換えた。
+- **突合（`resolve`）**: 択一 141/141 一致、穴埋め 124/124 か所一致、裁定 0、不一致 0、未解決 0、未解答 0。したがって裁定（adjudicated）は書いていない。カードも変えていない。
+- 実行した版は、理論書・カードのコードとも Python 3.10.22・3.11.18・3.12.16・3.13.18・3.14.11・3.15.3（上の digest）。第4回では新たにコードを実行していない（不一致が無かったため）。
+- **main の取り込み**: `git merge main`。衝突は `tests/test_text.py` だけ（`test_scope_own` を両側が追加していた）。`test_scope_own` は1つにし、このブランチの `test_code_block` も残した。
+  `src/examkit/config.py` `steps/theory.py` は自動で1つにまとまり、`main` との差はコード付きカードの変更（anki.py・cloze.py・validate.py の `pre`）だけ。
+  README は `main` の構造のまま python-basic の行を足し、試験数を 29 → 30 にした。
+- **確認**: `uv run python tests/test_text.py` 全件 ok。Anki のモデル ID（119個）と `guid_namespace`（30個）は全試験で重複なし。
+  `examkit theory --exam git-basic` と `--exam oss-db-silver` を実行して、生成物（README を含む）に差が出ないことを `git status` で確かめた。
+  `theory` 13ページ、`cards` 択一141・穴埋め112の計253枚、`validate` は ERROR 0 / WARN 0。生成物（`site` `dist` `reports`）は戻した（`build` を使わない依頼のため）。
+- 再解答の突合の数字: 択一 141/141、穴埋め 124/124 か所、未解決0。状態は完成。
