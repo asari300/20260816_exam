@@ -19,6 +19,7 @@ HTML版は `../../../../site/linuc-1/index.html`、Ankiデッキは `../../../..
 - [1.10 システム管理（アカウント管理・ジョブスケジューリング・ローカライゼーション）](10-admin.md) — useradd usermod userdel groupadd groupmod groupdel passwd chage id・/etc/passwd /etc/shadow /etc/group・/etc/default/useradd /etc/login.defs /etc/skel・crontab cron anacron at atq atrm・systemd timer・LANG LC_ALL LC_* locale localectl・ASCII ISO-8859 Unicode UTF-8 UTF-16 ISO-2022・iconv
 - [1.11 重要なシステムサービス（システム時刻・タイムゾーン・chrony・rsyslog・journald・logrotate）](11-services.md) — date と timedatectl と hwclock・タイムゾーン（/usr/share/zoneinfo /etc/localtime /etc/timezone TZ tzselect）・chronyd と chronyc と chrony.conf・systemd-timesyncd・rsyslog（ファシリティ・優先度・アクション・リモート）・journalctl と journald.conf・logger と systemd-cat・logrotate
 - [1.12 セキュリティ（ローカル・ネットワークサービス・暗号化と公開鍵認証）](12-security.md) — shadow パスワードと passwd/chage/usermod・login.defs と /etc/nologin・TMOUT・who/w/last・ulimit・su/sudo/visudo・ss/nmap/lsof/fuser・firewalld と ufw・公開鍵暗号・ssh-keygen/ssh-agent/ssh-add・ssh_config・authorized_keys/known_hosts・ポート転送・GnuPG
+- [1.13 仮想化とクラウド環境の基礎](13-virt-cloud.md) — 物理マシン・仮想マシン・コンテナの違い・ホスト型とハイパーバイザー型・KVM VirtualBox Xen・systemd-detect-virt と lscpu・docker container run と docker container ls・パブリッククラウドの制約（揮発性ストレージ・メンテナンス・再起動・リージョン）・管理コンソールの認証と MFA・ワンタイムパスワード
 
 ## 出典
 
