@@ -255,7 +255,7 @@ cards:
   choices:
   - // が負の無限大の方向へ丸めること
   - 小さな整数のオブジェクトを使い回して、同じ値なら同一になること
-  - 辞書がキーを入れた順に取り出されること
+  - 辞書がキーを入れた順に取り出されること（3.7 以降）
   - and と or が右のオペランドを必要なときだけ評価すること
   answer: 2
   explanation: 小さな整数のキャッシュは CPython の実装の都合で、言語は整数の同一性を保証していない（そのため値の比較に is を使ってはいけない）。 辞書の挿入順は 3.7 から言語の仕様。// の丸め方向と and/or の短絡評価も言語リファレンスに書かれた約束で、どの処理系でも同じ。
@@ -419,7 +419,7 @@ cards:
   - match
   - 名前の束縛
   question: |-
-    次のプログラムを実行すると、表示されるのは [[]] である。
+    次のプログラムは、v が RED と等しいときだけ "matched" を返すつもりで書かれている。実行すると、表示されるのは [[]] である。
     ```
     RED = 1
 
@@ -508,14 +508,33 @@ cards:
   - for
   - else
   - break
-  question: for 文の else ブロックが実行されるのは、[[]] ときである。
+  question: |-
+    次のプログラムを実行すると、表示されるのは [[]] である。
+    ```
+    for n in range(3):
+        if n == 5:
+            break
+    else:
+        print("A")
+
+    for n in []:
+        pass
+    else:
+        print("B")
+
+    for n in range(3):
+        if n == 1:
+            break
+    else:
+        print("C")
+    ```
   choices:
-  - ループが1回以上回った
-  - ループが1回も回らなかった
-  - ループの中で例外が起きた
-  - ループが break で中断されずに終わった
+  - A
+  - B
+  - A B C
+  - A B
   answer: 4
-  explanation: else は break されずにループが終わったときに実行される。空の反復可能オブジェクトで1回も回らなかった場合も、break されていないので実行される。 1回以上回ったときだけとする形は、空のループでも else が走るので誤り。例外が起きたときは、ループも else も途中で終わって例外が外へ伝わる。1回も回らなかったときだけとする形は、最後まで回った場合にも実行されるので誤り。
+  explanation: for の else は、break で中断されずにループが終わったときに実行される。1つ目は break されずに最後まで回るので A、2つ目は1回も回らない空のループだが break もされていないので B、3つ目は break で抜けるので C は出ない。 A だけの形は、1回も回らないループでは else が実行されないと考えた場合。B だけの形は、else が1回も回らなかったときのためのものだと考えた場合。A B C の形は、break されても else が実行されると考えた場合。
 - id: S-CTL-012
   field: 制御構造
   importance: B
@@ -727,24 +746,6 @@ cards:
   - False False True ['A', 'a', 'b']
   answer: 2
   explanation: 文字列は先頭から1文字ずつコードポイントで比べる。ASCII では大文字（A は 65）が小文字（a は 97）より小さいので "apple" < "Apple" は偽、"Z" < "a" は真。"10" と "9" は先頭の "1" と "9" で決まり "10" が小さい。sorted は同じ順序で A, a, b になる。 1つ目や3つ目が逆になる形は、大文字と小文字を同じ順序と見るか、小文字が先と考えた場合。"10" < "9" を偽とする形は数値の大小で比べた場合で、文字列の比較は数値順にならない。a が A より前に並ぶ形は、sorted が大文字小文字を区別せずに入力の順を保つと考えた場合。
-- id: S-STR-011
-  field: 文字列と書式化
-  importance: B
-  topics:
-  - title
-  - capitalize
-  question: |-
-    次のプログラムを実行すると、表示されるのは [[]] である。
-    ```
-    print("hello world".title(), "hELLO".capitalize(), "they're".title())
-    ```
-  choices:
-  - Hello world Hello They're
-  - Hello World Hello They're
-  - Hello World hELLO They're
-  - Hello World Hello They'Re
-  answer: 4
-  explanation: title() は各単語の先頭を大文字にし、アポストロフィの後も別の単語と見なすので They'Re になる。capitalize() は先頭だけを大文字にし、残りを小文字にするので Hello。 hELLO のままの形は、capitalize が先頭以外を変えないと考えた場合。Hello world になる形は title() が最初の単語だけを大文字にすると考えた場合。They're のままの形は、アポストロフィの後は大文字にならないと考えた場合。
 - id: S-STR-012
   field: 文字列と書式化
   importance: B
@@ -753,10 +754,10 @@ cards:
   - 正規化
   - len
   question: |-
-    次のプログラムを実行すると、表示されるのは [[]] である。
+    次のプログラムを実行すると、表示されるのは [[]] である。"\u00e9" は é を1つのコードポイントで、"e\u0301" は e と、直前の文字に重ねて表示される結合アクセント記号（U+0301）の2つで書いたもので、画面では同じ見た目になる。
     ```
-    a = "é"
-    b = "é"
+    a = "\u00e9"
+    b = "e\u0301"
     print(a == b, len(a), len(b))
     ```
   choices:
@@ -765,7 +766,7 @@ cards:
   - True 1 2
   - False 1 2
   answer: 4
-  explanation: a は é を1つのコードポイントで、b は e と結合文字の2つで書いたもので、見た目は同じでも len は 1 と 2、== は文字列として比べるので False。同じと見なしたいときは unicodedata.normalize で正規化してから比べる。 True になる形は見た目が同じなら等しいと考えた場合。len が両方 1 になる形は、結合文字が別の文字として数えられないと考えた場合で、len はコードポイントの数を返す。
+  explanation: a は é を1つのコードポイントで、b は e と結合文字の2つで書いたもので、見た目は同じでも len は 1 と 2、== は文字列をコードポイントの並びとして比べるので False。同じと見なしたいときは unicodedata.normalize で正規化してから比べる。 True になる形は見た目が同じなら等しいと考えた場合。len が両方 1 になる形は、結合文字が別の文字として数えられないと考えた場合で、len はコードポイントの数を返す。
 - id: S-STR-013
   field: 文字列と書式化
   importance: A
@@ -776,15 +777,15 @@ cards:
   question: |-
     次のプログラムを実行すると、表示されるのは [[]] である。
     ```
-    print("".isdigit(), "²".isdigit(), "²".isdecimal(), "-5".isdigit())
+    print("".isalpha(), "ab".isalpha(), "ab1".isalpha(), "ab1".isalnum())
     ```
   choices:
-  - False True False True
-  - False True True False
-  - True True False False
   - False True False False
+  - True True False True
+  - False True True True
+  - False True False True
   answer: 4
-  explanation: is 系のメソッドは、空文字列に対して常に False を返す。isdigit は上付きの ² も数字と見なすが、isdecimal は10進の数字だけを真にするので ² は偽。マイナス記号は数字ではないので "-5" は偽。 先頭が True の形は、空文字列ならすべて条件を満たす（何も違反しない）と考えた場合。3つ目が True の形は isdigit と isdecimal が同じ範囲だと考えた場合。最後が True の形は、符号付きの整数も数字と見なすと考えた場合。
+  explanation: is 系のメソッドは、空文字列に対して常に False を返す。isalpha は文字だけの文字列で真なので ab は True、数字が混じる ab1 は False。isalnum は文字か数字だけなら真なので ab1 は True。 先頭が True の形は、空文字列なら条件に違反する文字が無いので真になると考えた場合。3つ目が True の形は、isalpha が数字を許すと考えた場合。最後が False の形は、isalnum が数字の混じった文字列を認めないと考えた場合。
 - id: S-COL-001
   field: コレクションと内包表記
   importance: A
@@ -1258,7 +1259,7 @@ cards:
   topics:
   - 組み込み名のシャドーイング
   question: |-
-    次のプログラムは、最後の行で未処理の [[]] が起きて止まる。
+    次のプログラムを実行した結果（表示される内容、または未処理の例外）は [[]] である。
     ```
     sum = 0
     for n in [1, 2]:
@@ -1266,12 +1267,12 @@ cards:
     print(sum([3, 4]))
     ```
   choices:
-  - AttributeError
-  - ValueError
   - NameError
+  - '3'
+  - '7'
   - TypeError
   answer: 4
-  explanation: sum = 0 で組み込みの sum を整数に付け替えてしまったので、sum([3, 4]) は整数を呼び出そうとして TypeError（'int' object is not callable）になる。組み込みの名前は変数名にしない。 NameError は名前が見つからないときだが、sum は変数として定義されている。ValueError は値が不適切なとき、AttributeError は属性が無いときで、整数を呼び出す操作はどちらでもない。
+  explanation: sum = 0 で組み込みの sum を整数に付け替えてしまったので、sum([3, 4]) は整数を呼び出そうとして TypeError（'int' object is not callable）になる。組み込みの名前は変数名にしない。 7 は組み込みの sum がそのまま使えると考えた場合で、付け替えた後は使えない。3 は変数 sum の値で、ここで呼ばれているのは関数のほう。NameError は名前が見つからないときだが、sum は変数として定義されている。
 - id: S-FUN-010
   field: 関数（引数・スコープ・クロージャ・lambda）
   importance: A
@@ -1643,21 +1644,27 @@ cards:
   topics:
   - __name__
   - __main__
-  question: ファイル greet.py を python greet.py と実行したとき、そのファイルの中で __name__ の値は [[]] である。
+  question: |-
+    greet.py には print(__name__) の1行だけが書かれている。次の main.py を python main.py で実行したとき、表示は [[]] の順になる。
+    ```ctx
+    # main.py
+    import greet
+    print(__name__)
+    ```
   choices:
-  - greet
-  - __init__
-  - greet.py
-  - __main__
+  - greet greet
+  - __main__ greet
+  - __main__ __main__
+  - greet __main__
   answer: 4
-  explanation: スクリプトとして直接実行されたファイルの __name__ は "__main__" になる。別のファイルから import されたときは、モジュール名の "greet" になる。この違いを使って、ライブラリとしてもスクリプトとしても使えるファイルを作る。 greet.py と拡張子付きになることはない。__init__ はパッケージのコードを書くファイルの名前で、__name__ の値ではない。
+  explanation: import greet で greet.py が読み込まれるとき、その中の __name__ はモジュール名の greet になる。その後 main.py 自身の print では、スクリプトとして直接実行されているので __main__ になる。この違いを使って、ライブラリとしてもスクリプトとしても使えるファイルを作る。 __main__ が先になる形は、main.py の print が先に動くと考えた場合で、import は上の行から実行される。両方 greet や両方 __main__ になる形は、__name__ がファイルごとに変わらないと考えた場合。
 - id: S-MOD-004
   field: モジュール・パッケージ・仮想環境
   importance: A
   topics:
   - 名前の衝突
   - sys.path
-  question: スクリプトと同じディレクトリに自作の random.py を置き、そのスクリプトで import random を実行した。標準ライブラリの random とは違い、[[]]。
+  question: main.py と同じディレクトリに自作の random.py を置き、そのディレクトリで python main.py と実行した。main.py の中の import random は、標準ライブラリの random とは違い、[[]]。
   choices:
   - 同じ名前なので ImportError になる
   - 標準の random が読み込まれ、自作のファイルは無視される
@@ -1700,12 +1707,12 @@ cards:
   - python -m pip
   question: pip install と書かずに python -m pip install と書くと、[[]] ことが確実になる。
   choices:
-  - インストールが速くなる
-  - 今使っている Python に対応した pip でインストールされる
-  - 管理者権限なしでもシステム全体に入る
-  - PyPI 以外の場所からも取得できる
-  answer: 2
-  explanation: pip だけだと、PATH の都合で別の Python に付属する pip が呼ばれることがある。python -m pip なら、その python が使うパッケージの置き場所にインストールされる。 速度、権限、取得元は、-m を付けても変わらない。
+  - 仮想環境が自動で作られて、その中にインストールされる
+  - pip 自体が最新版に更新されてから実行される
+  - 依存するパッケージのインストールが省かれる
+  - 今使っている python に対応した pip でインストールされる
+  answer: 4
+  explanation: pip だけだと、PATH の都合で別の Python に付属する pip が呼ばれることがある。python -m pip なら、その python が使うパッケージの置き場所にインストールされる。 仮想環境を作る働きは python -m venv のもので、-m pip にはない。pip の更新や依存関係の扱いも、-m を付けても変わらない。
 - id: S-MOD-008
   field: モジュール・パッケージ・仮想環境
   importance: B
@@ -1972,14 +1979,14 @@ cards:
   topics:
   - assert
   - タプル
-  question: assert (x > 0, "x は正") のように、条件とメッセージを1組の括弧で囲んで書くと、[[]]。
+  question: assert (x > 0, "x は正") のように、条件とメッセージを1組の括弧で囲んで書くと、既定の設定では [[]]。
   choices:
   - x が何であっても検査は失敗しない
   - 常に AssertionError になる
   - 文法エラーになる
   - x が 0 以下のときだけ AssertionError になる
   answer: 1
-  explanation: 括弧で囲むと、条件とメッセージは1つのタプルになる。空でないタプルは常に真なので、検査は何があっても失敗しない（コンパイル時に SyntaxWarning が出る）。正しくは assert x > 0, "x は正" とカンマを括弧の外に書く。 0 以下のときだけ失敗する形は、括弧の中が条件とメッセージとして別々に扱われると考えた場合で、実際は1つのタプル。常に失敗する形は、タプルが偽と見なされると考えた場合で、空でないタプルは真。文法エラーになる形は、括弧の書き方が文法的に誤りと考えた場合で、式としては正しく、警告が出るだけ。
+  explanation: 括弧で囲むと、条件とメッセージは1つのタプルになる。空でないタプルは常に真なので、検査は何があっても失敗しない。コンパイル時に SyntaxWarning（assertion is always true, perhaps remove parentheses?）が出るが、警告なので実行は続く（警告をエラーにする -W error を付けたときだけ SyntaxError で止まる）。正しくは assert x > 0, "x は正" とカンマを括弧の外に書く。 0 以下のときだけ失敗する形は、括弧の中が条件とメッセージとして別々に扱われると考えた場合で、実際は1つのタプル。常に失敗する形は、タプルが偽と見なされると考えた場合で、空でないタプルは真。文法エラーになる形は、括弧の書き方が文法的に誤りと考えた場合で、式としては正しく、既定では警告が出るだけ。
 - id: S-CLS-001
   field: クラスとオブジェクト
   importance: A
@@ -2275,21 +2282,23 @@ cards:
   - dataclass
   - 可変な既定値
   question: |-
-    次のプログラムは、クラスを定義した時点で未処理の [[]] が起きて止まる。
+    次のプログラムを実行した結果（表示される内容、または未処理の例外）は [[]] である。
     ```
     from dataclasses import dataclass
 
     @dataclass
     class D:
         xs: list = []
+
+    print(D().xs)
     ```
   choices:
-  - AttributeError
+  - '[]'
   - ValueError
   - TypeError
-  - SyntaxError
+  - AttributeError
   answer: 2
-  explanation: dataclass は、リストや辞書のような可変な既定値を直接書くことを ValueError で拒否する。インスタンスごとに別のリストを作るには、field(default_factory=list) を使う。 TypeError は型が不適切なときの例外で、既定値の検査は値の種類に基づく。SyntaxError は文法の誤りだが、この書き方は文法的には正しい。AttributeError は属性が無いときの例外で、ここでは属性は参照していない。
+  explanation: dataclass は、リストや辞書のような可変な既定値を直接書くことを、クラスを定義した時点で ValueError で拒否する。インスタンスごとに別のリストを作るには、field(default_factory=list) を使う。 [] と表示される形は、普通の既定値と同じように書けると考えた場合。TypeError は型が不適切なときの例外で、既定値の検査は値の種類に基づく。AttributeError は属性が無いときの例外で、ここでは属性は参照していない。
 - id: S-CLS-013
   field: クラスとオブジェクト
   importance: B
@@ -2522,8 +2531,11 @@ cards:
   - x モード
   - FileExistsError
   question: |-
-    次のプログラムは、2回目の open で未処理の [[]] が起きて止まる。
+    次のプログラムは、最後の行で未処理の [[]] が起きて止まる（once.txt が無い状態から実行する）。
     ```
+    import os
+    if os.path.exists("once.txt"):
+        os.remove("once.txt")
     open("once.txt", "x").close()
     open("once.txt", "x").close()
     ```
@@ -2900,7 +2912,7 @@ cards:
   - logging
   - 既定のレベル
   question: |-
-    設定をしていないルートロガーについて、次のプログラムを実行すると、表示されるのは [[]] である。
+    ログの設定（basicConfig など）を何も呼んでいない状態のルートロガーについて、次のプログラムを実行すると、表示されるのは [[]] である。
     ```
     import logging
     root = logging.getLogger()
@@ -2934,42 +2946,73 @@ cards:
   topics:
   - トレースバック
   - 読み方
-  question: トレースバックを読むとき、例外の種類と理由が書かれているのは [[]] である。
+  question: |-
+    次の実行結果は、app.py の中で FileNotFoundError が起きて止まったときのトレースバックである。例外が実際に起きた場所（ファイル名・行番号・関数）を示しているのは [[]] である（版によって付く ^ や ~ の印は省いてある）。
+    ```ctx
+    Traceback (most recent call last):
+      File "app.py", line 7, in <module>
+        main()
+      File "app.py", line 5, in main
+        return load("x.txt")
+      File "app.py", line 2, in load
+        return open(path).read()
+    FileNotFoundError: [Errno 2] No such file or directory: 'x.txt'
+    ```
   choices:
-  - 最初の行
-  - ファイル名の行
-  - 真ん中の行
-  - 最後の行
+  - 最初の File 行（line 7, in module）
+  - 真ん中の File 行（line 5, in main）
+  - 最後の FileNotFoundError の行
+  - 最後の File 行（line 2, in load）
   answer: 4
-  explanation: トレースバックは、外側の呼び出しから内側の呼び出しへ順に並び、最後の行に例外の種類と理由が出る。その直前が例外が起きた場所。 最初の行は "Traceback (most recent call last):" の見出し。途中の行は呼び出しの経路で、ファイル名の行は場所の情報。
+  explanation: トレースバックは、外側の呼び出しから内側の呼び出しへ順に並び、最後の File 行が例外の起きた場所（open を呼んだ load の中）。それより上の File 行は、そこへ至る呼び出しの経路。最後の行は場所ではなく、例外の種類と理由を示す。 最初の File 行を原因と読む形は、上から順に実行された場所と考えた場合で、そこは呼び出しの出発点にすぎない。
 - id: S-PRC-005
   field: テスト・デバッグ・型ヒント・開発の進め方
   importance: A
   topics:
   - unittest
   - test メソッド名
-  question: unittest.TestCase のサブクラスで、テストとして自動的に実行されるメソッドの名前は [[]] で始まる。
+  question: |-
+    次のプログラムを python -m unittest で実行すると、実行されるテストは [[]] 個である。
+    ```ctx
+    import unittest
+
+    class T(unittest.TestCase):
+        def test_a(self):
+            pass
+
+        def testb(self):
+            pass
+
+        def check_c(self):
+            pass
+
+        def a_test(self):
+            pass
+
+        def Test_d(self):
+            pass
+    ```
   choices:
-  - verify
-  - check
-  - assert
-  - test
-  answer: 4
-  explanation: unittest は、test で始まる名前のメソッドをテストとして見つけて実行する。それ以外の名前のメソッドは、補助として自分で呼ばない限り実行されない。 assert で始まるのは TestCase が持つ検査メソッド（assertEqual など）の名前。check や verify で始まる名前に特別な意味はない。
+  - '1'
+  - '2'
+  - '3'
+  - '4'
+  answer: 2
+  explanation: unittest は、TestCase のサブクラスの中で、名前が小文字の test で始まるメソッドをテストとして見つけて実行する。ここでは test_a と testb の2つだけが対象になる。check_c は先頭が違い、a_test は末尾にあるだけ、Test_d は大文字で始まるので、いずれも実行されない（補助として自分で呼べば動く）。 数が多い形は、名前のどこかに test を含むものや、大文字小文字を区別しないものまで数えた場合。
 - id: S-PRC-006
   field: テスト・デバッグ・型ヒント・開発の進め方
   importance: B
   topics:
   - 型ヒント
   - Optional
-  question: 型ヒント int | None と同じ意味になるのは [[]] である。
+  question: '型ヒント x: Optional[int] が表しているのは [[]] ということである。'
   choices:
-  - list[int]
-  - Optional[int]
-  - int or None
-  - Union[None]
-  answer: 2
-  explanation: X | None は「X か None」を表し、typing の Optional[X] と同じ意味。縦棒でユニオンを書く記法は 3.10 から使える。 Union[None] は None だけ。list[int] は int のリスト。int or None は注釈としては式として評価される別物で、型ヒントの書き方ではない。
+  - x に None が渡されると、自動で 0 に置き換えられる
+  - 引数 x は省略してよい（呼び出しで渡さなくてよい）
+  - x が int でないと、実行時に TypeError になる
+  - x は int か None のどちらかである
+  answer: 4
+  explanation: Optional[X] は「X か None」を表し、X | None（3.10 から）と同じ意味。型ヒントは書き手と型チェッカーへの情報で、実行時に値を検査したり、置き換えたりはしない。引数を省略できるかどうかは、既定値があるかどうかで決まり、Optional とは別。 省略してよいとする形は、名前から引数が任意になると考えた場合。自動で置き換えられる形と TypeError になる形は、型ヒントが実行時に働くと考えた場合。
 - id: S-PRC-007
   field: テスト・デバッグ・型ヒント・開発の進め方
   importance: A
@@ -2990,11 +3033,11 @@ cards:
   topics:
   - pdb
   - breakpoint
-  question: プログラムの途中にデバッガを呼び出すために書く組み込み関数は [[]] である。
+  question: 環境変数 PYTHONBREAKPOINT を 0 に設定して実行すると、プログラム中の breakpoint() の呼び出しは [[]]。
   choices:
-  - breakpoint()
-  - trace()
-  - debug()
-  - stop()
-  answer: 1
-  explanation: 組み込み関数 breakpoint() は、呼び出した場所でデバッガ（既定では pdb）を起動する。 debug・trace・stop という組み込み関数はない。
+  - pdb が起動して、プログラムの先頭の行で止まる
+  - 呼ばれた時点でプログラムが終了する
+  - 警告を出したうえで、pdb を起動する
+  - 何もせず、次の行から実行が続く
+  answer: 4
+  explanation: PYTHONBREAKPOINT=0 は、breakpoint() の呼び出しを何もしないものにする。コードから breakpoint() を消さなくても、停止せずに実行できる。 先頭の行で止まる形は、0 を行番号と考えた場合。終了する形は、デバッガを呼べないので止まると考えた場合。警告つきで起動する形は、無効化が警告を伴うと考えた場合で、そのような動作はない。

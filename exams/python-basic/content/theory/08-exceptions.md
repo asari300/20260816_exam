@@ -666,7 +666,7 @@ except AssertionError as e:
 AssertionError: 空のリストは不可
 ```
 
-`assert` の条件とメッセージを**まとめて括弧で囲んで**タプルにすると、空でないタプルは真なので、**条件が何であっても通ってしまう**（コンパイル時に `SyntaxWarning` が出る）。`assert 条件, "メッセージ"` と、カンマを括弧の外に書く。
+`assert` の条件とメッセージを**まとめて括弧で囲んで**タプルにすると、空でないタプルは真なので、**条件が何であっても通ってしまう**（コンパイル時に `SyntaxWarning` が出るが、警告なので実行は続く。警告をエラーにする `python -W error` で実行すると `SyntaxError` で止まる）。`assert 条件, "メッセージ"` と、カンマを括弧の外に書く。
 
 ```python
 import warnings
@@ -712,6 +712,7 @@ print("通った", len(w), w[0].category.__name__)
 | `try` 文（`except` の順序・`else` `finally`・`finally` 内の `return`） | <https://docs.python.org/3/reference/compound_stmts.html#the-try-statement> |
 | `raise` 文（再送出・`from`・連鎖） | <https://docs.python.org/3/reference/simple_stmts.html#the-raise-statement> |
 | `assert` 文と `-O` | <https://docs.python.org/3/reference/simple_stmts.html#the-assert-statement> |
+| 警告をエラーにする `-W error`（SyntaxWarning が SyntaxError になる） | <https://docs.python.org/3/using/cmdline.html#cmdoption-W> |
 | `finally` の中の `return` への警告（3.14） | <https://peps.python.org/pep-0765/> |
 | 例外グループ・`except*`・`add_note`（3.11） | <https://peps.python.org/pep-0654/> ・ <https://peps.python.org/pep-0678/> |
 | `except` の括弧を省ける（3.14） | <https://peps.python.org/pep-0758/> |

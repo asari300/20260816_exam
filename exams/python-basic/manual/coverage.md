@@ -37,7 +37,7 @@
 | 3.3.1 | 集合（性質・追加・削除・in） | 04-collections | 4 | Z-COL-003 Z-COL-004 |
 | 3.4.1 | 辞書（作成・アクセス・追加・更新・削除・keys/values/items） | 04-collections | 5 | S-COL-006 S-COL-007 S-COL-009 S-COL-014 Z-COL-008 Z-COL-009 |
 | 3.5.1 | 文字列の構築とアクセス（エスケープ・引用符・複数行・添字・スライス・不変性・len・in） | 03-strings | 1（引用符とエスケープは 01-model の 3） | S-STR-001 S-STR-007 |
-| 3.5.2 | 文字列の加工（大小文字・find・split・join・strip・replace） | 03-strings | 3 | S-STR-002 S-STR-003 S-STR-004 S-STR-005 S-STR-011 Z-STR-001 Z-STR-002 Z-STR-003 Z-STR-007 Z-STR-008 |
+| 3.5.2 | 文字列の加工（大小文字・find・split・join・strip・replace） | 03-strings | 3 | S-STR-002 S-STR-003 S-STR-004 S-STR-005 Z-STR-001 Z-STR-002 Z-STR-003 Z-STR-007 Z-STR-008 |
 | 3.5.3 | 文字列の書式化（f 文字列・format()・% 演算子） | 03-strings | 5 | S-STR-008 S-STR-009 Z-STR-004 Z-STR-005 |
 | 4.1.1 | 関数の定義と呼び出し | 05-functions | 1 | Z-FUN-002 Z-FUN-012 |
 | 4.1.2 | 戻り値（return・複数の値・暗黙の None） | 05-functions | 1 | S-FUN-008 |
