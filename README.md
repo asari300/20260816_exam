@@ -38,6 +38,7 @@ Python は **uv** で管理する。
 | [Git と GitHub の基礎](exams/git-basic/) | `exams/git-basic/` | 完成（過去問なし・`kind: syllabus`・認定試験の対策教材ではない・理論書11章〔Git 9章・GitHub 2章、約80%：20%〕・212枚・検証通過）。択一は109/111（裁定2）、穴埋めは121/121か所一致、未解決0。Git の例は git 2.53.0 で実行して確かめた。GitHub の記述は docs.github.com によるもので、GitHub 上では実行していない |
 | [LinuC レベル1 Version 11.0（101・102試験）](exams/linuc-1/) | `exams/linuc-1/` | 完成（過去問なし・`kind: syllabus`・公式の出題範囲〔主題1.01〜1.13〕・理論書13章・288枚・検証通過）。択一は149/150（裁定1）、穴埋めは170/170か所一致、未解決0。実機は Debian 13 と AlmaLinux 10.3 の使い捨てコンテナで確かめた。firewalld の実行時の動作・docker・時計の書き換えは、コンテナで実行できず man ページと公式文書による |
 | [Python プログラミング（基礎〜中級）](exams/python-basic/) | `exams/python-basic/` | 完成（過去問なし・`kind: syllabus`・認定試験の対策教材ではない・理論書12章・253枚・検証通過）。択一は141/141、穴埋めは124/124か所一致、未解決0。理論のコードと出力、およびコード付きカードは Python 3.10〜3.15 の6版の公式イメージで実行して確かめた |
+| [統計検定2級](exams/toukei-2kyu/) | `exams/toukei-2kyu/` | 完成（過去問なし・過去問と問題例は使っていない・`kind: syllabus`・公式の出題範囲表の10項目・理論書10章・447枚・検証通過）。択一は153/153、穴埋めは122/122か所一致、未解決0。例の数値と表の値は scipy で計算し、乱数によるシミュレーションで確かめた |
 
 枚数は `dist/<slug>/COUNTS.md` の合計（公式＋理論＋択一〔穴埋め選択を含む〕＋穴埋め）。
 突合は `reports/<slug>/resolve_report.md` の件数で、「x/y（裁定n）」は y 件中 x 件が一致し、
@@ -238,7 +239,7 @@ cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable inst
 
 ## 現状と残課題
 
-- 2026-12-11 時点で `exams/` の31試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
+- 2026-12-11 時点で `exams/` の32試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
   2026-11-15 の時点では5試験だった。
 - 2026-11-15 に全体を監査し、指摘を issue #1〜#13 にして直した（作業記録
   `logs/work/2026-11-15-audit-fixes.md`）。主なもの:
