@@ -1097,3 +1097,218 @@ formulas:
       - {sym: 'e_{q}', desc: '量子化誤差の範囲', unit: 'V'}
     conditions: '標本化定理: 標本化周波数は信号の最高周波数の2倍より大きく（エイリアシングを避ける）。'
     note: '12 bit で ΔV=V_FS/4096。'
+
+  # ================================================================== 電力：発電・蓄電（F-D2-100〜119）
+
+  - id: F-D2-100
+    field: 発電・蓄電
+    topic: '水力'
+    name: '水車出力と発電機出力'
+    latex: 'P_{t} = 9.8\,Q\,H\,\eta_{t} \qquad P_{g} = 9.8\,Q\,H\,\eta_{t}\eta_{g}'
+    vars:
+      - {sym: 'P_{t}', desc: '水車出力', unit: 'kW'}
+      - {sym: 'P_{g}', desc: '発電機出力', unit: 'kW'}
+      - {sym: 'Q', desc: '使用水量', unit: 'm³/s'}
+      - {sym: 'H', desc: '有効落差（総落差から水路などの損失水頭を引いた値）', unit: 'm'}
+      - {sym: '\eta_{t}', desc: '水車効率', unit: '-'}
+      - {sym: '\eta_{g}', desc: '発電機効率', unit: '-'}
+    conditions: '9.8 は ρg/1000（ρ=1000 kg/m³、g≒9.8 m/s²）。水の持つ位置エネルギーの毎秒の値 ρgQH [W] を kW に直したもの。損失水頭は落差から引く。'
+    note: '三種の F-D-100 と同じ式。二種では水車の効率が流量で変わる（R06-DENRYOKU-03）ことと、負荷遮断時の水圧・速度の議論（F-D2-102、103）が足される。'
+
+  - id: F-D2-101
+    field: 発電・蓄電
+    topic: '水力'
+    name: '水車の比速度'
+    latex: 'n_{s} = \frac{n\sqrt{P}}{H^{5/4}}'
+    vars:
+      - {sym: 'n_{s}', desc: '比速度（単位は m·kW の組合せ。数値は単位系に依存する）', unit: 'm·kW'}
+      - {sym: 'n', desc: '回転速度', unit: 'min⁻¹'}
+      - {sym: 'P', desc: '水車出力（1台）', unit: 'kW'}
+      - {sym: 'H', desc: '有効落差', unit: 'm'}
+    conditions: '幾何学的に相似な水車（同じ効率）では n_s が同じになる。n_s が小さいほど高落差向きで、ランナは外径が大きく幅の狭い扁平な形になる。n_s が大きいほど低落差・大流量向きで、軸流形（カプラン）になる。'
+    note: '相似則: 回転速度 n∝√H/D、出力 P∝H^{3/2}D² から n√P/H^{5/4} は寸法 D と落差 H に依らない（R06-DENRYOKU-03）。'
+
+  - id: F-D2-102
+    field: 発電・蓄電
+    topic: '水力'
+    name: '水撃作用（水圧管内の圧力上昇）'
+    latex: '\Delta h = \frac{a\,v}{g}\ \ (T_{c}\le \tfrac{2L}{a}) \qquad \Delta h \fallingdotseq \frac{2L\,v}{g\,T_{c}}\ \ (T_{c}\ge \tfrac{2L}{a}) \qquad a = \frac{1}{\sqrt{\rho\left(\frac{1}{K}+\frac{D}{eE}\right)}}'
+    vars:
+      - {sym: '\Delta h', desc: '弁（ガイドベーン）の直前の水頭の上昇', unit: 'm'}
+      - {sym: 'a', desc: '管内を圧力波が伝わる速さ', unit: 'm/s'}
+      - {sym: 'v', desc: '閉鎖前の管内流速', unit: 'm/s'}
+      - {sym: 'g', desc: '重力加速度', unit: 'm/s²'}
+      - {sym: 'L', desc: '水圧管の長さ（水槽から弁まで）', unit: 'm'}
+      - {sym: 'T_{c}', desc: '弁の閉鎖時間', unit: 's'}
+      - {sym: 'K', desc: '水の体積弾性率', unit: 'Pa'}
+      - {sym: 'D', desc: '管の内径', unit: 'm'}
+      - {sym: 'e', desc: '管の肉厚', unit: 'm'}
+      - {sym: 'E', desc: '管材のヤング率', unit: 'Pa'}
+      - {sym: '\rho', desc: '水の密度', unit: 'kg/m³'}
+    conditions: '摩擦損失を無視し、上流側が貯水槽（水頭一定）、閉鎖は流量が直線的に減る場合。波が往復する時間 2L/a より速く閉めれば（急閉鎖）上昇は閉鎖時間によらず最大の a·v/g。ゆっくり閉めれば（緩閉鎖）閉鎖時間に反比例して小さくなる。左の2式は特性曲線法の数値計算で確かめた（T=2L/a で一致、5倍・10倍の閉鎖時間でも 2Lv/(gT) に一致）。'
+    note: '負荷遮断では、ガイドベーンを急に閉じると水圧が上がり、ゆっくり閉じると水圧上昇は小さいが水車が加速する（F-D2-103）。この両立で水圧鉄管の肉厚（コスト）と速度上昇の許容が決まる（R08-DENRYOKU-05）。'
+
+  - id: F-D2-103
+    field: 発電・蓄電
+    topic: '水力'
+    name: '負荷遮断時の速度上昇とはずみ車効果'
+    latex: 'J\frac{\mathrm{d}\omega}{\mathrm{d}t} = T_{m}-T_{e} \qquad GD^{2} = 4J \qquad \omega_{max}^{2} = \omega_{0}^{2} + \frac{P_{0}\,T_{c}}{J}'
+    vars:
+      - {sym: 'J', desc: '水車と発電機の回転部の慣性モーメント', unit: 'kg·m²'}
+      - {sym: '\omega', desc: '回転の角速度', unit: 'rad/s'}
+      - {sym: 'T_{m}', desc: '水車の駆動トルク', unit: 'N·m'}
+      - {sym: 'T_{e}', desc: '発電機の負荷トルク（遮断後は 0）', unit: 'N·m'}
+      - {sym: 'GD^{2}', desc: 'はずみ車効果（G は回転部の質量、D は回転半径の2倍に相当する直径）', unit: 'kg·m²'}
+      - {sym: '\omega_{0}', desc: '遮断前の角速度', unit: 'rad/s'}
+      - {sym: 'P_{0}', desc: '遮断前の水車出力', unit: 'W'}
+      - {sym: 'T_{c}', desc: 'ガイドベーンの閉鎖時間（出力が直線的に 0 になる）', unit: 's'}
+    conditions: '右の式は、負荷を失った瞬間から水車出力が P_0 から直線的に 0 へ減るとし、水車効率一定・損失無視。回転部の運動エネルギーの増加 (J/2)(ω_max²−ω_0²) が、水車が出した仕事 P_0 T_c/2 に等しいとおいたもの（運動方程式の数値積分でも一致）。'
+    note: 'GD² を大きくすれば速度上昇は抑えられるが、回転部が重くなって費用が上がる。無拘束速度（調速機が働かなくても水車が達する最大の速度）まで耐える設計にする（R08-DENRYOKU-05）。'
+
+  - id: F-D2-104
+    field: 発電・蓄電
+    topic: '水力'
+    name: '速度調定率'
+    latex: '\delta = \frac{\Delta f/f_{n}}{\Delta P/P_{n}}\times100 \qquad \Delta P = \frac{\Delta f/f_{n}}{\delta/100}P_{n}'
+    vars:
+      - {sym: '\delta', desc: '速度調定率', unit: '%'}
+      - {sym: '\Delta f', desc: '負荷の変化に伴う周波数（回転速度）の変化', unit: 'Hz'}
+      - {sym: 'f_{n}', desc: '定格周波数', unit: 'Hz'}
+      - {sym: '\Delta P', desc: '出力の変化', unit: 'kW'}
+      - {sym: 'P_{n}', desc: '定格出力', unit: 'kW'}
+    conditions: '調速機が出力を周波数に対して比例的に変える（垂下特性）とみなす。定義は「出力を 0 から定格まで変えたときの定常状態の速度の変化の割合」。'
+    note: '調定率が小さいほど周波数の変化に対して出力を大きく動かす（系統の周波数調整に寄与する）。電気式調速機は、周波数偏差・出力偏差から PID 演算で指令を作る（R05-DENRYOKU-01）。'
+
+  - id: F-D2-105
+    field: 発電・蓄電
+    topic: '風力'
+    name: '風車の出力とベッツの限界'
+    latex: 'P_{w} = \frac{1}{2}C_{p}\,\rho\,A\,V^{3} \qquad C_{p}\le\frac{16}{27}\fallingdotseq0.593 \qquad \lambda = \frac{\omega R}{V}'
+    vars:
+      - {sym: 'P_{w}', desc: '風車が取り出す出力', unit: 'W'}
+      - {sym: 'C_{p}', desc: '出力係数（風の持つ動力のうち取り出す割合）', unit: '-'}
+      - {sym: '\rho', desc: '空気の密度', unit: 'kg/m³'}
+      - {sym: 'A', desc: '受風面積 πR²', unit: 'm²'}
+      - {sym: 'V', desc: '風速', unit: 'm/s'}
+      - {sym: '\lambda', desc: '周速比（翼端の速さ／風速）', unit: '-'}
+      - {sym: '\omega', desc: '風車の角速度', unit: 'rad/s'}
+      - {sym: 'R', desc: '風車の半径', unit: 'm'}
+    conditions: '毎秒通過する空気の運動エネルギー (1/2)(ρAV)V² が風の動力。ベッツの限界は、風車を通る風速を上流 V₁ と下流 V₃ の平均とする運動量理論から C_p=(1−x²)(1+x)/2（x=V₃/V₁）となり、x=1/3 で最大 16/27（数値でも確認）。'
+    note: 'C_p は周速比とピッチ角で決まる。定格風速までは出力が風速の3乗で増え、それ以上はピッチ角制御などで出力を一定にする（R06-DENRYOKU-06）。'
+
+  - id: F-D2-106
+    field: 発電・蓄電
+    topic: '太陽光'
+    name: '昇圧チョッパの出力電圧と最大電力点追従'
+    latex: 'V_{o} = \frac{V_{i}}{1-D} \qquad P = V\,I \ (\text{最大点で}\ \tfrac{\mathrm{d}P}{\mathrm{d}V}=0)'
+    vars:
+      - {sym: 'V_{o}', desc: '昇圧チョッパの出力（直流リンク）電圧', unit: 'V'}
+      - {sym: 'V_{i}', desc: '太陽電池アレイの電圧', unit: 'V'}
+      - {sym: 'D', desc: 'スイッチのオン時間の割合（デューティ比）', unit: '-'}
+      - {sym: 'P', desc: '太陽電池アレイの出力', unit: 'W'}
+      - {sym: 'V', desc: 'アレイの動作電圧', unit: 'V'}
+      - {sym: 'I', desc: 'アレイの動作電流', unit: 'A'}
+    conditions: '連続導通モードの昇圧チョッパ（インダクタ電流が 0 にならない）、損失なし、出力側のコンデンサで電圧が平らな定常状態。スイッチがオンの間にインダクタへ磁気エネルギーを蓄え、オフの間に電源電圧に重ねて出力へ送る（回路の数値シミュレーションで V_o=V_i/(1−D) を確認）。'
+    note: '日射や温度が変わると最大電力を与える電圧が動く。D を調整してアレイの動作電圧を動かし、P=VI が最大になる点を追う制御が MPPT（R05-DENRYOKU-02）。'
+
+  - id: F-D2-107
+    field: 発電・蓄電
+    topic: '汽力'
+    name: 'ランキンサイクルの熱効率（再熱・再生）'
+    latex: '\eta = \frac{(h_{1}-h_{2})-(h_{4}-h_{3})}{h_{1}-h_{4}} \qquad \eta_{rh} = \frac{(h_{1}-h_{1a})+(h_{1b}-h_{2}) - w_{p}}{(h_{1}-h_{4})+(h_{1b}-h_{1a})} \qquad y = \frac{h_{f}-h_{pc}}{h_{x}-h_{pc}}'
+    vars:
+      - {sym: 'h_{1}', desc: 'タービン入口（主蒸気）の比エンタルピー', unit: 'kJ/kg'}
+      - {sym: 'h_{2}', desc: 'タービン出口（復水器入口）の比エンタルピー', unit: 'kJ/kg'}
+      - {sym: 'h_{3}', desc: '復水器出口（飽和水）の比エンタルピー', unit: 'kJ/kg'}
+      - {sym: 'h_{4}', desc: '給水ポンプ出口の比エンタルピー（h_4−h_3 がポンプ仕事）', unit: 'kJ/kg'}
+      - {sym: 'h_{1a}', desc: '高圧タービン出口（再熱前）の比エンタルピー', unit: 'kJ/kg'}
+      - {sym: 'h_{1b}', desc: '再熱後の比エンタルピー', unit: 'kJ/kg'}
+      - {sym: 'w_{p}', desc: 'ポンプ仕事 h_4−h_3', unit: 'kJ/kg'}
+      - {sym: 'y', desc: '開放形給水加熱器へ向かう抽気量の割合（主蒸気 1 kg 当たり）', unit: '-'}
+      - {sym: 'h_{x}', desc: '抽気蒸気の比エンタルピー', unit: 'kJ/kg'}
+      - {sym: 'h_{f}', desc: '加熱器出口（飽和水）の比エンタルピー', unit: 'kJ/kg'}
+      - {sym: 'h_{pc}', desc: '加熱器入口の給水（復水ポンプ出口）の比エンタルピー', unit: 'kJ/kg'}
+    conditions: 'タービン・ポンプ内の損失、配管の圧力損失は無視した理想サイクル。比エンタルピーは蒸気表から与えられる。再生の式は加熱器での熱収支 y·h_x+(1−y)·h_pc=h_f から出す。'
+    note: '再熱は、(1)平均の加熱温度を上げて効率を上げ、(2)低圧段で蒸気が湿るのを防いで翼のエロージョンを抑える（R05-DENRYOKU-05）。再生は、抽気で給水を加熱し、復水器へ捨てる熱を減らす。'
+
+  - id: F-D2-108
+    field: 発電・蓄電
+    topic: '汽力'
+    name: '火力発電所の熱効率（発電端・送電端）'
+    latex: '\eta_{p} = \frac{3600\,P_{g}}{B\,H_{l}} = \eta_{B}\,\eta_{T}\,\eta_{G} \qquad \eta_{s} = \eta_{p}\,(1-\varepsilon)'
+    vars:
+      - {sym: '\eta_{p}', desc: '発電端熱効率', unit: '-'}
+      - {sym: 'P_{g}', desc: '発電機端の出力', unit: 'kW'}
+      - {sym: 'B', desc: '1時間の燃料消費量', unit: 'kg/h'}
+      - {sym: 'H_{l}', desc: '燃料の発熱量', unit: 'kJ/kg'}
+      - {sym: '\eta_{B}', desc: 'ボイラ効率（燃料の熱のうち蒸気に移る割合）', unit: '-'}
+      - {sym: '\eta_{T}', desc: 'タービン室効率（蒸気の熱のうち軸出力になる割合）', unit: '-'}
+      - {sym: '\eta_{G}', desc: '発電機効率', unit: '-'}
+      - {sym: '\eta_{s}', desc: '送電端熱効率', unit: '-'}
+      - {sym: '\varepsilon', desc: '所内率（発電電力のうち所内で使う割合）', unit: '-'}
+    conditions: '1 kW·h=3600 kJ。発熱量が高位（HHV）か低位（LHV）かで効率の値が変わる。燃料の熱量収支は、投入熱量=出力+排ガス損失+復水器損失+その他損失。'
+    note: '復水器の真空度が下がる（圧力が上がる）とタービン出口のエンタルピー h_2 が増えて熱落差 h_1−h_2 が減り、効率が落ちる。ボイラの排ガス損失は過剰空気が多いほど増える（R08-DENRYOKU-01）。'
+
+  - id: F-D2-109
+    field: 発電・蓄電
+    topic: '汽力'
+    name: '空気比（過剰空気）と排ガス中の酸素'
+    latex: 'm = \frac{21}{21-[\mathrm{O_{2}}]}'
+    vars:
+      - {sym: 'm', desc: '空気比（実際の空気量／理論空気量）', unit: '-'}
+      - {sym: '[\mathrm{O_{2}}]', desc: '乾き排ガス中の酸素の体積割合', unit: '%'}
+    conditions: '完全燃焼で、乾き排ガスの体積が供給した空気の体積にほぼ等しい炭素の燃焼を基準にした近似（炭素では厳密に成り立つ。水素分の多い燃料では近似）。空気中の酸素は 21 %。'
+    note: '空気比が大きいほど排ガス量が増えて排ガス損失が増える。小さすぎると不完全燃焼になるので、適正値に保つ。微粉炭は空気と混ざりやすく、ストーカ燃焼より小さい空気比で完全燃焼できる（R06-DENRYOKU-01、R08-DENRYOKU-01）。'
+
+  - id: F-D2-110
+    field: 発電・蓄電
+    topic: '汽力'
+    name: 'コンバインドサイクルの熱効率'
+    latex: '\eta_{cc} = \eta_{GT} + (1-\eta_{GT})\,\eta_{HR}\,\eta_{ST}'
+    vars:
+      - {sym: '\eta_{cc}', desc: 'コンバインドサイクル全体の熱効率', unit: '-'}
+      - {sym: '\eta_{GT}', desc: 'ガスタービンの熱効率', unit: '-'}
+      - {sym: '\eta_{HR}', desc: '排熱回収ボイラの熱回収率（ガスタービン排熱のうち蒸気に移る割合）', unit: '-'}
+      - {sym: '\eta_{ST}', desc: '蒸気サイクルの熱効率', unit: '-'}
+    conditions: '追い焚きのない排熱回収形。燃料の熱 1 のうち η_GT がガスタービンの仕事、残り (1−η_GT) が排熱で、その一部が蒸気タービンの仕事になる。'
+    note: '高温のガスタービンと低温の蒸気タービンを組み合わせて、高温側から低温側までの温度範囲を使う。単独の汽力より効率が高く、同じ出力の CO₂ が少ない。'
+
+  - id: F-D2-111
+    field: 発電・蓄電
+    topic: '原子力'
+    name: '質量欠損のエネルギーと実効増倍率・反応度'
+    latex: 'E = \Delta m\,c^{2} \quad (1\,\mathrm{u}\to931.5\,\mathrm{MeV}) \qquad k_{eff} = \frac{\text{ある世代の中性子数}}{\text{前の世代の中性子数}} \qquad \rho = \frac{k_{eff}-1}{k_{eff}}'
+    vars:
+      - {sym: 'E', desc: '放出されるエネルギー', unit: 'J'}
+      - {sym: '\Delta m', desc: '質量欠損（反応前後の質量の差）', unit: 'kg'}
+      - {sym: 'c', desc: '真空中の光速', unit: 'm/s'}
+      - {sym: 'k_{eff}', desc: '実効増倍率（1 で臨界、1 より大きいと出力上昇、小さいと出力低下）', unit: '-'}
+      - {sym: '\rho', desc: '反応度（この式では密度ではない）', unit: '-'}
+    conditions: '1 u=931.494 MeV は、c² を掛けて原子質量単位をエネルギーに直した値。k_eff は炉心全体の増倍率で、制御棒・ホウ素・減速材の温度などで変わる。'
+    note: '軽水炉の出力は k_eff を 1 近くに保ち、制御棒（BWR は B₄C、再循環流量も使う）と、PWR では冷却水中のほう素の濃度などで調整する。'
+
+  - id: F-D2-112
+    field: 発電・蓄電
+    topic: '電力貯蔵'
+    name: '蓄電設備の往復効率'
+    latex: '\eta_{rt} = \frac{E_{out}}{E_{in}} = \prod_{i}\eta_{i}'
+    vars:
+      - {sym: '\eta_{rt}', desc: '往復効率（充電に使った電力量のうち放電で取り出せる割合）', unit: '-'}
+      - {sym: 'E_{out}', desc: '放電で取り出した電力量', unit: 'kW·h'}
+      - {sym: 'E_{in}', desc: '充電に使った電力量', unit: 'kW·h'}
+      - {sym: '\eta_{i}', desc: '変換の各段（充電・貯蔵・放電）の効率', unit: '-'}
+    conditions: '変換が直列に並ぶとき、各段の効率の積になる。補機（ポンプ・圧縮機・冷却）の電力は含めて評価する。'
+    note: '水の電気分解（水素製造）と燃料電池発電の2段では、各段が 100 % を下回るので積はさらに低くなり、30〜40 % 程度とされる（R08-DENRYOKU-06）。例: 0.7×0.5=0.35。'
+
+  - id: F-D2-113
+    field: 発電・蓄電
+    topic: '地熱'
+    name: '熱水の減圧沸騰（フラッシュ）で得られる蒸気の割合'
+    latex: 'x = \frac{h_{f,H}-h_{f,L}}{h_{fg,L}}'
+    vars:
+      - {sym: 'x', desc: '熱水 1 kg から得られる低圧蒸気の質量割合', unit: '-'}
+      - {sym: 'h_{f,H}', desc: '高圧側の飽和水の比エンタルピー（分離した熱水）', unit: 'kJ/kg'}
+      - {sym: 'h_{f,L}', desc: '低圧側の飽和水の比エンタルピー', unit: 'kJ/kg'}
+      - {sym: 'h_{fg,L}', desc: '低圧側の蒸発潜熱', unit: 'kJ/kg'}
+    conditions: '絞り（等エンタルピー）変化。外部と熱のやり取りがないので、減圧前後で比エンタルピーが等しい h_f,H = h_f,L + x·h_fg,L から出す。'
+    note: 'ダブルフラッシュ方式は、気水分離器で分けた熱水をさらに減圧器へ導いて低圧の蒸気（2次蒸気）を取り出し、高圧・低圧の2種類の蒸気でタービンを回す（R07-DENRYOKU-02）。'
