@@ -1037,3 +1037,1065 @@ cards:
   - 満たす。ただし再配布は禁止できる
   answer: 3
   explanation: OSD は、ソースが見られるだけでは足りず、再配布の自由や利用分野の無制限などを求める。商用利用の禁止は、利用分野を制限しない基準に反する。再配布を禁じたり対価を求めたりすることも認められない。
+- id: S-SHELL-001
+  field: 1.08 シェルとスクリプト
+  importance: A
+  topics:
+  - コマンドリスト
+  - 終了ステータス
+  question: '`[ -d /etc ] && echo A && false || echo B` を bash で実行すると、表示は [[]]。'
+  choices:
+  - A だけが表示され、B は表示されない
+  - B だけが表示され、A は表示されない
+  - 何も表示されず、終了ステータスだけが 1 になる
+  - A と B がこの順に表示される
+  answer: 4
+  explanation: '`&&` は直前のコマンドが成功したときだけ、`||` は失敗したときだけ次を実行する。`[ -d /etc ]` は成功するので `echo A` が走り、これも成功して `false` が走る。`false` は失敗するので、末尾の `|| echo B` が実行される。「A だけ」は `false` の失敗を受ける `||` が残っているのを見落とした答え。「B だけ」は `[ -d /etc ]` が成功することを見落としている。「何も表示されない」は、`||` が失敗を受けて B を実行することと合わない。`A && B || C` を if-else の代わりにすると、B が失敗したときに C も走るので、分岐には `if` を使う。'
+- id: S-SHELL-002
+  field: 1.08 シェルとスクリプト
+  importance: A
+  topics:
+  - パイプ
+  - サブシェル
+  question: 次のコマンドを bash で実行すると、最後に表示される値は [[]] である。`c=0; printf 'a\nb\n' | while read l; do let c++; done; echo "$c"`
+  choices:
+  - '0'
+  - '1'
+  - '2'
+  - '3'
+  answer: 1
+  explanation: パイプの右側の `while` ループは子のシェル（サブシェル）で動くので、ループの中で増やした `c` は親のシェルに戻らず、`echo` が表示するのは 0 のまま。ループの中の `c` は 2 まで増えるが、それは子の中だけの値。2 が出るのは、`while ...; done < <(printf ...)` のようにプロセス置換で入力して、ループを親のシェルで動かした場合。1 と 3 は、読み込んだ行数の 2 とも合わない。
+- id: S-SHELL-003
+  field: 1.08 シェルとスクリプト
+  importance: A
+  topics:
+  - shift
+  - 引数
+  question: '`set -- a b c d; shift 2; echo "$@"` を bash で実行すると、表示は [[]]。'
+  choices:
+  - a b
+  - b c d
+  - d
+  - c d
+  answer: 4
+  explanation: '`set --` は位置パラメータを a b c d に設定し、`shift 2` は先頭から2個を捨てて左へ詰める。残るのは c と d。「a b」は捨てる側と残る側を取り違えている。「b c d」は `shift` が1回分（`shift 1`）のとき。「d」は3個捨てたとき。'
+- id: S-SHELL-004
+  field: 1.08 シェルとスクリプト
+  importance: B
+  topics:
+  - IFS
+  - 特殊パラメータ
+  question: スクリプト ifs.sh に `IFS=,` と `echo "$*"` の2行を書いた。`bash ifs.sh a b c` の出力は [[]]。
+  choices:
+  - a と b と c が空白区切りの1行で出る
+  - a と b と c が区切り無しの1行で出る
+  - a、b、c が別々の3行で出る
+  - a と b と c がカンマ区切りの1行で出る
+  answer: 4
+  explanation: ダブルクォートで囲んだ引数全体の展開は、すべての引数を `IFS` の先頭の1文字でつないだ1つの語になる。`IFS=,` なのでカンマでつながり a,b,c になる。空白区切りは `IFS` が既定のときの結果。区切り無しは `IFS` が空文字のときの結果。別々の3行になるのは、`echo` を引数ごとに実行したときで、この展開は1つの語になるので1行で出る。
+- id: S-SHELL-005
+  field: 1.08 シェルとスクリプト
+  importance: A
+  topics:
+  - trap
+  - 終了ステータス
+  question: '`trap ''echo cleanup'' EXIT; echo work; exit 5` を書いたスクリプト tr.sh を `bash tr.sh` で実行し、直後に終了ステータスを調べた。結果は [[]]。'
+  choices:
+  - work、cleanup の順に表示され、終了ステータスは 5
+  - work だけが表示され、終了ステータスは 5
+  - work、cleanup の順に表示され、終了ステータスは 0
+  - cleanup、work の順に表示され、終了ステータスは 5
+  answer: 1
+  explanation: '`EXIT` に設定した `trap` は、スクリプトが終わる瞬間（`exit` で抜けるときも）に実行される。そのため work のあとに cleanup が出る。終了ステータスは `exit 5` で決まった 5 のままで、`trap` の中の `echo` が成功しても 0 にはならない。「work だけ」は `trap` が `exit` では動かないという誤解。「cleanup、work の順」は、`trap` を設定した時点で実行されると思い違いをしている。'
+- id: S-SHELL-006
+  field: 1.08 シェルとスクリプト
+  importance: B
+  topics:
+  - case
+  - パターン
+  question: スクリプト cs.sh に `case "$1" in start|begin) echo S ;; [0-9]*) echo N ;; *) echo U ;; esac` と書いてある。`bash cs.sh 7up` の出力は [[]]。
+  choices:
+  - S
+  - N
+  - U
+  - （何も表示されない）
+  answer: 2
+  explanation: '`case` はパターンを上から順に調べ、最初に合った枝だけを実行する。`7up` は `start` にも `begin` にも合わないが、`[0-9]*`（先頭が数字）に合うので N が出る。S は `start` か `begin` を渡したとき。U は最後の `*` の枝だが、その前の枝が合ったので実行されない。`*` があるので、何も表示されないことはない。'
+- id: S-SHELL-007
+  field: 1.08 シェルとスクリプト
+  importance: A
+  topics:
+  - dash
+  - 互換性
+  - シバン
+  question: 'Debian 13 で、先頭行が `#!/bin/sh` のスクリプト ar.sh に `a=(1 2 3)` と書いて `./ar.sh` を実行すると、`Syntax error: "(" unexpected` と出て終了ステータス 2 になった。原因は [[]]。'
+  choices:
+  - ar.sh に実行権が付いていないこと
+  - '`/bin/sh` が dash で、bash の配列に対応していないこと'
+  - bash の配列は `a=(1 2 3)` ではなく `a=[1 2 3]` と書くこと
+  - '`=` の前後に空白を入れていないこと'
+  answer: 2
+  explanation: Debian では `/bin/sh` は dash で、配列や `source` などの bash の拡張構文を解釈できないため、構文エラーになる。`#!/bin/bash` に直すか、配列を使わない書き方にする。実行権が無ければ構文エラーではなく `Permission denied`（終了ステータス 126）になる。bash の配列の書き方は `a=(1 2 3)` で合っている。`=` の前後に空白を入れると、別の構文エラーや `command not found` になる。AlmaLinux 10 では `/bin/sh` が bash なので、同じスクリプトが動く。
+- id: S-SHELL-008
+  field: 1.08 シェルとスクリプト
+  importance: B
+  topics:
+  - alias
+  - 非対話シェル
+  question: al.sh の1行目が `alias hi='echo hello'`、2行目が `hi` のとき、`bash al.sh` を実行すると、[[]]。
+  choices:
+  - hello と表示される
+  - '`alias: not found` と出る'
+  - 何も表示されず、終了ステータス 0 で終わる
+  - '`al.sh: line 2: hi: command not found` と出る'
+  answer: 4
+  explanation: 'スクリプトを実行するシェルは非対話シェルで、既定ではエイリアスを展開しない。2行目の `hi` はコマンドとして探され、見つからず `command not found` になる。スクリプトの中でエイリアスを使うには、先に `shopt -s expand_aliases` を書く必要がある（そうすれば hello が出る）。`alias` は bash の組み込みコマンドなので `alias: not found` にはならない（それは `alias` を持たないシェルでの出方）。終了ステータス 0 で終わるのは、`hi` が見つかった場合だけ。'
+- id: S-SHELL-009
+  field: 1.08 シェルとスクリプト
+  importance: A
+  topics:
+  - alias
+  - command
+  question: 対話式の bash で `alias ls='echo ALIAS'` を設定した。エイリアスを使わずに外部コマンドの `ls /etc/hostname` を実行できる書き方は [[]]。
+  choices:
+  - '`command ls /etc/hostname`'
+  - '`builtin ls /etc/hostname`'
+  - '`type ls /etc/hostname`'
+  - '`hash ls /etc/hostname`'
+  answer: 1
+  explanation: '`command` はエイリアスと関数を飛ばしてコマンドを実行する（`\ls` や `env ls` でも同じ）。`builtin` は組み込みコマンドしか実行できず、`ls` は組み込みではないので `not a shell builtin` と出て失敗する。`type` は「`ls` はエイリアス」と表示するだけで、実行はしない。`hash` は検索したパスを記憶するだけで、実行はしない。'
+- id: S-SHELL-010
+  field: 1.08 シェルとスクリプト
+  importance: A
+  topics:
+  - chmod
+  - 実行権
+  question: '`./backup.sh` が `Permission denied` になる。他の利用者には実行権を与えずに、自分（所有者）だけが実行できるように直すコマンドは [[]]。'
+  choices:
+  - '`chmod u+x backup.sh`'
+  - '`chmod a+x backup.sh`'
+  - '`chmod u+s backup.sh`'
+  - '`chmod u+r backup.sh`'
+  answer: 1
+  explanation: '`u+x` は所有者（u）に実行権（x）を足す。`a+x` は全員に実行権を与えてしまうので、「他の利用者には与えない」に反する。`u+s` は SUID ビットで、実行権の代わりにはならない。`u+r` は読み取り権で、`Permission denied` の原因である実行権は付かない。'
+- id: S-SHELL-011
+  field: 1.08 シェルとスクリプト
+  importance: B
+  topics:
+  - デバッグ
+  - bash -x
+  question: スクリプト dbg.sh を `bash [[]] dbg.sh a` で実行したら、`+ name=a` や `+ '[' a = a ']'` のように、実行される各コマンドが変数展開後の形で、先頭に `+` を付けて表示された。
+  choices:
+  - -v
+  - -x
+  - -n
+  - -e
+  answer: 2
+  explanation: '`-x` は、実行するコマンドを展開した後の形で `+` を付けて標準エラー出力に出す（トレース）。`-v` は読み込んだ行を展開前のまま表示する（`+` は付かない）。`-n` は実行せず構文だけを検査する。`-e` はコマンドが失敗した時点でスクリプトを終了させるオプションで、表示は変わらない。'
+- id: S-SHELL-012
+  field: 1.08 シェルとスクリプト
+  importance: B
+  topics:
+  - 関数
+  - local
+  question: '`x=1; f() { local x=2; }; f; echo "$x"` を bash で実行すると、表示は [[]]。'
+  choices:
+  - '1'
+  - '2'
+  - （空行）
+  - エラーになる
+  answer: 1
+  explanation: '`local` を付けた変数は、その関数の中だけで有効な別の変数になる。関数の中の `x=2` は、関数の外の `x` を書き換えない。そのため、関数を呼んだあとの `echo` は 1 を表示する。`local` が無ければ関数の中の代入が外にも及び、2 が出る。関数は呼ぶだけで実行され、エラーにはならない。'
+- id: S-SHELL-013
+  field: 1.08 シェルとスクリプト
+  importance: B
+  topics:
+  - for
+  - continue
+  question: '`for i in 1 2 3 4 5; do (( i == 3 )) && continue; echo -n "$i "; done; echo` を bash で実行すると、表示は [[]]。'
+  choices:
+  - 1 2
+  - 1 2 3 4 5
+  - 1 2 4 5
+  - '3'
+  answer: 3
+  explanation: '`continue` は、その回の残りを飛ばして次の回へ進む。i が 3 のときだけ `echo` が飛ばされるので、3 以外が表示される。「1 2」は、`continue` ではなく `break`（ループを抜ける）のときの結果。「1 2 3 4 5」は、条件が成り立っても何も起きないとした誤り。「3」は、条件に合う回だけを表示するという取り違え。'
+- id: S-SHELL-014
+  field: 1.08 シェルとスクリプト
+  importance: B
+  topics:
+  - if
+  - test
+  question: 空のファイル e に対して `[ -s e ] && echo big || echo empty` を実行すると、表示は [[]]。
+  choices:
+  - big
+  - 何も表示されない
+  - '`[: -s: unary operator expected` と出る'
+  - empty
+  answer: 4
+  explanation: '`-s` は「ファイルが存在して、サイズが 0 より大きい」ときに真になる。e は存在するがサイズが 0 なので偽になり、`||` の側の `echo empty` が実行される。存在の確認だけなら `-e` や `-f`。`||` があるので、何も表示されないことはない。`-s` は正しい単項の演算子で、構文エラーにはならない。'
+- id: S-NET-001
+  field: 1.09 ネットワークの構成と利用
+  importance: A
+  topics:
+  - サブネット
+  - ネットワークアドレス
+  question: 192.168.10.77/26 のホストが属するネットワークのネットワークアドレスは [[]] である。
+  choices:
+  - 192.168.10.0
+  - 192.168.10.64
+  - 192.168.10.72
+  - 192.168.10.128
+  answer: 2
+  explanation: /26 は 64 個ずつのブロック（0〜63、64〜127、…）に分かれる。77 は 64〜127 のブロックに入るので、ネットワークアドレスは 192.168.10.64（ブロードキャストは .127）。.0 は 0〜63 のブロック、.128 は次のブロックの先頭で、どちらも 77 を含まない。.72 は /29 のブロック（8 個ずつ）の先頭で、/26 の境界ではない。
+  calc:
+  - expr: 2**6*1
+    value: 64
+- id: S-NET-002
+  field: 1.09 ネットワークの構成と利用
+  importance: A
+  topics:
+  - サブネット
+  - ホスト数
+  - CIDR
+  question: ホスト用に 10 個のアドレスが要るサブネットを、無駄を最小にして作るときのプレフィックス長は /[[]] である。
+  choices:
+  - '27'
+  - '28'
+  - '29'
+  - '30'
+  answer: 2
+  explanation: /28 はホスト部が 4 ビットで、ホストに使えるのは 2^4−2 = 14 個。10 個を満たす中で最小。/29 は 6 個しか取れず足りない。/27 は 30 個取れるが無駄が大きい。/30 は 2 個しか取れない。
+  calc:
+  - expr: 2**4-2
+    value: 14
+- id: S-NET-003
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - ネットマスク
+  - CIDR
+  question: ネットマスク 255.255.255.224 を、プレフィックス長で書くと /[[]] である。
+  choices:
+  - '25'
+  - '26'
+  - '27'
+  - '28'
+  answer: 3
+  explanation: 224 は 2進数で 11100000 で、先頭の 1 が 3 個。最初の 3 つの 255 が 24 ビット、あわせて 27 ビット。26 は 192（11000000）、28 は 240（11110000）、25 は 128 のマスク。
+  calc:
+  - expr: 32-log10(256-224)/log10(2)
+    value: 27
+- id: S-NET-004
+  field: 1.09 ネットワークの構成と利用
+  importance: A
+  topics:
+  - ip route
+  - デフォルトゲートウェイ
+  question: デフォルトゲートウェイを 192.0.2.254 にする Linux のコマンドは [[]] である。
+  choices:
+  - '`ip route add default via 192.0.2.254`'
+  - '`ip route add 192.0.2.254 via default`'
+  - '`ip addr add default 192.0.2.254`'
+  - '`ip link set default via 192.0.2.254`'
+  answer: 1
+  explanation: 経路の操作は `ip route`、デフォルトの宛先は `default`、次のルーターは `via` で指定する。宛先と `via` の位置を入れ替えた形は、192.0.2.254 を宛先とみなしてしまう。`ip addr` はインターフェースのアドレスを扱い、経路は扱わない。`ip link` はインターフェースの状態を扱い、経路は扱わない。
+- id: S-NET-005
+  field: 1.09 ネットワークの構成と利用
+  importance: A
+  topics:
+  - ip route
+  - トラブルシュート
+  question: 'eth0 のアドレスが 192.0.2.10/24 のとき、`ip route add default via 198.51.100.1` が `Error: Nexthop has invalid gateway.` で失敗した。原因は [[]]。'
+  choices:
+  - root 権限で実行していないこと
+  - ゲートウェイが eth0 のネットワーク（192.0.2.0/24）に属していないこと
+  - すでにデフォルトの経路が登録されていること
+  - DNS サーバーが設定されていないこと
+  answer: 2
+  explanation: 'ゲートウェイは、自分のインターフェースが直接つながっているネットワークの中のアドレスでなければならない。198.51.100.1 は 192.0.2.0/24 の外なので、`invalid gateway` になる。権限が無い場合は `Operation not permitted` が出る。すでにデフォルトの経路がある場合は `RTNETLINK answers: File exists` になる。DNS は経路の追加に使われないので、設定されていなくても、このエラーの原因にはならない。'
+- id: S-NET-006
+  field: 1.09 ネットワークの構成と利用
+  importance: A
+  topics:
+  - ping
+  - トラブルシュート
+  question: '`ping -c1 203.0.113.5` を実行すると `ping: connect: Network is unreachable` と出た。原因は [[]] と考えられる。'
+  choices:
+  - 宛先のホストの電源が切れていること
+  - DNS サーバーが応答しないこと
+  - 宛先へ向かう経路（デフォルトルートなど）が無いこと
+  - 宛先が ICMP を拒否していること
+  answer: 3
+  explanation: '`Network is unreachable` は、自分の経路表に宛先へ向かう経路が無いときにその場で出る。デフォルトルートを足せば直る。宛先の電源が切れていたり ICMP が拒否されていたりすると、パケットは送られるが応答が無く、`100% packet loss` になる。DNS が応答しないと、`Name or service not known` のように、名前が引けないエラーになる。'
+- id: S-NET-007
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - ifupdown
+  - ifup
+  question: 'Debian 13 で `ifup eth9` を実行すると `ifup: unknown interface eth9` と出た。原因は [[]]。'
+  choices:
+  - eth9 の物理デバイスが存在しないこと
+  - '`ifup` は root 以外では実行できないこと'
+  - Netplan の設定に eth9 が無いこと
+  - '`/etc/network/interfaces` に eth9 の定義が無いこと'
+  answer: 4
+  explanation: '`ifup` は `/etc/network/interfaces` に書かれたインターフェースだけを扱い、書かれていないと `unknown interface` になる。デバイスが無いだけなら、定義があるので `Cannot find device "eth9"` という別のメッセージになる（実機）。権限が足りない場合は、root が必要という内容のエラーになる。Netplan は別の仕組みで、`ifup` は参照しない。'
+- id: S-NET-008
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - resolv.conf
+  - search
+  question: '`/etc/resolv.conf` に `search a.example` の行と `search b.example` の行を続けて書いた。使われるのは [[]]。'
+  choices:
+  - 最後に書いた `search b.example` の行だけ
+  - 先頭の `search a.example` の行だけ
+  - 両方の行が連結されて、順に試される
+  - どちらも無視されて、ドメインは補われない
+  answer: 1
+  explanation: '`resolv.conf(5)` によると、`search` の行が複数あるときは最後のものだけが使われる。複数のドメインを試したいときは、1つの `search` 行にスペース区切りで並べる。先頭の行が使われたり、連結されたりはしない。'
+- id: S-NET-009
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - nc
+  - ポート確認
+  question: サーバー db.example.com の TCP 5432 番に、データを送らずに接続できるかどうかだけを確かめるコマンドは [[]] である。
+  choices:
+  - '`nc -l db.example.com 5432`'
+  - '`nc -zv db.example.com 5432`'
+  - '`nc -u db.example.com 5432`'
+  - '`nc -k db.example.com 5432`'
+  answer: 2
+  explanation: '`-z` はデータを送らず、接続できるかどうかだけを調べる（スキャン）。`-v` で結果を表示する。`-l` は待ち受ける側になる。`-u` は UDP で接続する。`-k` は待ち受けで、接続が終わっても待ち続けるオプションで、接続の確認にはならない。'
+- id: S-NET-010
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - ss
+  - 待ち受けポート
+  question: このホストで待ち受け中の TCP ポートを、名前解決せず数字で一覧するコマンドは [[]] である。
+  choices:
+  - '`ss -lun`'
+  - '`ss -tn`'
+  - '`ss -ltn`'
+  - '`ss -s`'
+  answer: 3
+  explanation: '`-l` は待ち受け（LISTEN）のソケット、`-t` は TCP、`-n` は数字のまま表示する。`-lun` は UDP の待ち受け。`-tn` は待ち受けではなく、確立済みの TCP 接続を表示する。`-s` は種類ごとの件数の要約を出すだけで、ポートの一覧は出ない。'
+- id: S-NET-011
+  field: 1.09 ネットワークの構成と利用
+  importance: A
+  topics:
+  - 名前解決
+  - トラブルシュート
+  question: '`ping -c1 192.0.2.10` は成功するが、`ping -c1 server1` は `ping: server1: Name or service not known` と出る。最も疑うべきは [[]] である。'
+  choices:
+  - デフォルトゲートウェイの設定
+  - ネットマスクの誤り
+  - 宛先ホストのファイアウォール
+  - 名前解決の設定（`/etc/resolv.conf` の `nameserver` や `/etc/hosts`）
+  answer: 4
+  explanation: IP アドレスでは届くので、経路とネットワークの設定は正しい。名前から IP アドレスが引けていないので、`/etc/resolv.conf` の `nameserver` や `/etc/hosts` を調べる。デフォルトゲートウェイやネットマスクが誤っていれば IP アドレスでの `ping` も失敗する。宛先のファイアウォールが原因なら、名前は引けて、応答が来ないだけになる。
+- id: S-NET-012
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - wget
+  - 終了ステータス
+  question: 存在しないパスの URL を `wget` で取得したところ、サーバーが HTTP 404 を返した。`wget` の終了ステータスは [[]] である。
+  choices:
+  - '1'
+  - '4'
+  - '8'
+  - '22'
+  answer: 3
+  explanation: '`wget` は、HTTP のエラー応答（404 など）を受けたときに終了ステータス 8 を返す。接続を拒否されたときは 4（ネットワークの障害）。22 は `curl -f` が HTTP エラーを受けたときの値で、`wget` の値ではない。1 は一般的なエラーの値で、`wget` は HTTP エラーをもっと細かく区別する。'
+- id: S-NET-013
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - curl
+  - HTTPヘッダ
+  question: URL のレスポンスヘッダだけを表示したい（本文は要らない）。`curl [[]] http://example.com/` と書く。
+  choices:
+  - -I
+  - -i
+  - -H
+  - -L
+  answer: 1
+  explanation: '`-I` は HEAD リクエストを送り、ヘッダだけを表示する。`-i` は本文の前にヘッダを付けて、本文もあわせて表示する。`-H` はリクエストに付けるヘッダを指定するオプション。`-L` はリダイレクトを追いかけるオプション。'
+- id: S-NET-014
+  field: 1.09 ネットワークの構成と利用
+  importance: A
+  topics:
+  - sha256sum
+  - 改ざん検知
+  question: '`sha256sum f.iso > SUMS` でハッシュを保存したあと、f.iso に1行追記した。`sha256sum -c SUMS` の結果は [[]] である。'
+  choices:
+  - '`f.iso: OK` と出て、終了ステータスは 0'
+  - '`f.iso: FAILED` と、1 個が一致しなかったという警告が出て、終了ステータスは 1'
+  - '`f.iso: FAILED` と出るが、終了ステータスは 0'
+  - '`sha256sum: SUMS: no properly formatted checksum lines found` と出る'
+  answer: 2
+  explanation: 'ファイルが変わるとハッシュも変わるので、`-c` は `f.iso: FAILED` を出し、`WARNING: 1 computed checksum did NOT match` の警告とともに終了ステータス 1 で終わる。変更前なら `OK` と 0。ハッシュの保存形式は `sha256sum` の通常の出力そのままなので、「形式が正しくない」にはならない。'
+- id: S-NET-015
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - ping
+  - オプション
+  question: 応答の無い宛先に対して、送る個数にかかわらず、合計 5 秒で `ping` を終わらせたい。`ping [[]] 5 203.0.113.9` と書く。
+  choices:
+  - -c
+  - -W
+  - -w
+  - -i
+  answer: 3
+  explanation: '`-w` は全体の期限（秒）で、その時間が過ぎると送った個数にかかわらず終了する。`-c` は送る個数。`-W` は1個ごとの応答を待つ時間。`-i` は送る間隔。'
+- id: S-NET-016
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - ip link
+  - インターフェース
+  question: インターフェース eth1 を有効にして、使える状態にするコマンドは [[]] である。
+  choices:
+  - '`ip link set eth1 down`'
+  - '`ip link show eth1 up`'
+  - '`ip addr flush dev eth1`'
+  - '`ip link set eth1 up`'
+  answer: 4
+  explanation: '`ip link set eth1 up` でインターフェースを有効にする。`down` は無効にする逆の操作。`ip link show eth1 up` は up の状態のインターフェースを表示するだけで、状態は変えない。`ip addr flush dev eth1` はアドレスを消すコマンドで、状態は変えない。'
+- id: S-NET-017
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - ip route
+  - replace
+  question: '`default via 192.0.2.1` の経路が登録済みのとき、既存の経路があっても失敗せずに、192.0.2.254 へ差し替えるコマンドは [[]] である。'
+  choices:
+  - '`ip route replace default via 192.0.2.254`'
+  - '`ip route add default via 192.0.2.254`'
+  - '`ip route show default via 192.0.2.254`'
+  - '`ip route get default via 192.0.2.254`'
+  answer: 1
+  explanation: '`replace` は経路があれば置き換え、無ければ追加する。`add` は同じ経路がすでにあると `RTNETLINK answers: File exists` で失敗する。`show` は一覧の表示だけで、`get` は宛先に使う経路を調べるだけなので、どちらも経路は変わらない。'
+- id: S-ADM-001
+  field: 1.10 システム管理
+  importance: A
+  topics:
+  - usermod
+  - 補助グループ
+  question: ユーザー alice は補助グループ `sudo` に所属している。この所属を残したまま、`docker` グループにも追加するコマンドは [[]] である。
+  choices:
+  - '`usermod -G docker alice`'
+  - '`usermod -aG docker alice`'
+  - '`usermod -g docker alice`'
+  - '`gpasswd -d alice docker`'
+  answer: 2
+  explanation: '`-a` は `-G` と組み合わせて、補助グループを置き換えずに追加する。`-G` だけだと補助グループが docker だけに置き換わり、sudo への所属が消える（実機で確認）。`-g` は主グループを変える。`gpasswd -d` はグループからユーザーを外す逆の操作。'
+- id: S-ADM-002
+  field: 1.10 システム管理
+  importance: A
+  topics:
+  - useradd
+  - ホームディレクトリ
+  question: Debian 13 で `useradd bobx` を実行した後、`ls -d /home/bobx` が `No such file or directory` になった。原因は [[]]。
+  choices:
+  - '`passwd` でパスワードを設定していないこと'
+  - '`/etc/skel` が空であること'
+  - '`-m` を付けなかったので、ホームディレクトリが作られなかったこと'
+  - UID が他のユーザーと重複していること
+  answer: 3
+  explanation: Debian 13 の `useradd` は、`-m` を付けないとホームディレクトリを作らない（`/etc/login.defs` に `CREATE_HOME` が無い）。`/etc/passwd` にはホームのパスだけが書かれる。AlmaLinux 10 では `CREATE_HOME yes` なので、`-m` が無くても作られる。パスワードの有無やスケルトンの中身は、ディレクトリを作るかどうかとは関係が無い。UID が重複していれば `useradd` 自体が失敗し、ユーザーが作られない。
+- id: S-ADM-003
+  field: 1.10 システム管理
+  importance: B
+  topics:
+  - groupdel
+  - 主グループ
+  question: '`groupdel stf` が `groupdel: cannot remove the primary group of user ''er2''` で失敗した。原因は [[]]。'
+  choices:
+  - stf に補助グループとして所属しているユーザーがいること
+  - stf が `/etc/gshadow` に残っていること
+  - '`groupdel` を root 以外で実行したこと'
+  - stf が、ユーザー er2 の主グループであること
+  answer: 4
+  explanation: あるユーザーの主グループになっているグループは、先にそのユーザーを削除するか、主グループを変えないと削除できない。補助グループとして所属しているだけなら、削除できる。`/etc/gshadow` の記載は、`groupdel` が一緒に消す。root 以外で実行した場合は、権限のエラーになる。
+- id: S-ADM-004
+  field: 1.10 システム管理
+  importance: A
+  topics:
+  - chage
+  - パスワード期限
+  question: alice のパスワードを 2026-12-10 に変更し、`chage -M 90 -I 5 alice` を設定した。パスワードの期限が切れ、5 日の猶予も過ぎてアカウントが使えなくなる日は [[]] である。
+  choices:
+  - '2027-03-05'
+  - '2027-03-10'
+  - '2027-03-15'
+  - '2027-03-20'
+  answer: 3
+  explanation: '`-M 90` で、変更日から 90 日後の 2027-03-10 にパスワードが期限切れになる。`-I 5` は、期限切れから 5 日の猶予（inactive）を与えるので、使えなくなるのは 2027-03-15。2027-03-10 はパスワードの期限日で、猶予の終わりではない。'
+  calc:
+  - expr: 21+31+28+10+5
+    value: 95
+- id: S-ADM-005
+  field: 1.10 システム管理
+  importance: A
+  topics:
+  - crontab
+  - 書式
+  question: 毎週金曜日の 23 時 30 分にジョブを実行する crontab の時刻指定は [[]] である。
+  choices:
+  - '`30 23 * * 5`'
+  - '`23 30 * * 5`'
+  - '`30 23 5 * *`'
+  - '`30 23 * 5 *`'
+  answer: 1
+  explanation: 時刻の5つのフィールドは、分、時、日、月、曜日の順。23 時 30 分は「30 23」、金曜日は曜日のフィールドの 5。「23 30」は分と時が逆。`5` を日のフィールドに入れると毎月 5 日、月のフィールドに入れると 5 月になる。
+- id: S-ADM-006
+  field: 1.10 システム管理
+  importance: A
+  topics:
+  - crontab
+  - '%'
+  question: crontab に `* * * * * date +%T >> /tmp/t.log` と書いたが、/tmp/t.log が作られない。cron のログには `CMD (date +)` と出ていた。原因は [[]]。
+  choices:
+  - cron は `>>` によるリダイレクトを使えないこと
+  - コマンドの中の `%` が改行として扱われ、そこでコマンドが切れたこと
+  - cron の PATH に `date` が入っていないこと
+  - cron は5つのフィールドを秒単位として扱うこと
+  answer: 2
+  explanation: crontab のコマンド欄では、`%` は改行の意味になり、以降は標準入力として渡される。そのため実行されたコマンドは `date +` で切れる。`date +\%T` のようにバックスラッシュで打ち消すと直る。リダイレクトはシェルが処理するので使える。`date` は `/usr/bin` にあり、cron の PATH にも含まれる。フィールドは分・時・日・月・曜日で、秒は無い。
+- id: S-ADM-007
+  field: 1.10 システム管理
+  importance: B
+  topics:
+  - cron.allow
+  - cron.deny
+  question: '`/etc/cron.allow` に alice だけ、`/etc/cron.deny` に bob だけが書かれている。carol が `crontab -e` を実行すると、[[]]。'
+  choices:
+  - 使える。cron.deny に載っていないため
+  - 使えるが、警告が表示される
+  - 拒否される。cron.allow があり、carol は載っていないため
+  - root が許可するまで保留される
+  answer: 3
+  explanation: '`cron.allow` が存在すると、そこに載っているユーザーだけが使え、`cron.deny` は参照されない。carol は `cron.allow` に載っていないので拒否される。`cron.deny` に載っていないことは、`cron.allow` がある場合は関係が無い。警告つきで使える仕組みや、root の許可待ちの仕組みは無い。'
+- id: S-ADM-008
+  field: 1.10 システム管理
+  importance: B
+  topics:
+  - anacron
+  - /etc/anacrontab
+  question: '`/etc/anacrontab` に `7 25 cron.weekly run-parts /etc/cron.weekly` という行がある。この行の意味は [[]] である。'
+  choices:
+  - 毎週日曜日の 0 時 25 分に実行する
+  - 25 日おきに、anacron の起動から 7 分待って実行する
+  - 7 分おきに 25 回まで実行する
+  - 前回の実行から 7 日以上たっていれば、anacron の起動から 25 分待って実行する
+  answer: 4
+  explanation: '`/etc/anacrontab` の書式は「周期（日）、遅延（分）、識別名、コマンド」。周期 7 は日数で、遅延 25 は起動してから待つ分数。cron のような時刻の指定ではないので、曜日や時刻は指定できない。周期と遅延を入れ替えた読み方や、分単位の間隔として読む解釈は、書式と合わない。'
+- id: S-ADM-009
+  field: 1.10 システム管理
+  importance: B
+  topics:
+  - systemd timer
+  - OnCalendar
+  question: '`[Timer]` セクションに、毎日 03:00 に実行する指定として `[[]]*-*-* 03:00:00` と書く。'
+  choices:
+  - OnCalendar=
+  - OnBootSec=
+  - OnActiveSec=
+  - OnUnitActiveSec=
+  answer: 1
+  explanation: '`OnCalendar=` は日付と時刻の式で実行時刻を決める（cron に近い）。`*-*-* 03:00:00` は「毎日 03:00:00」。`OnBootSec=` は起動からの時間、`OnActiveSec=` はタイマー自身が有効になってからの時間、`OnUnitActiveSec=` はタイマーが起動するユニットが最後に有効になってからの時間で、いずれも時刻の指定ではなく相対的な時間。'
+- id: S-ADM-010
+  field: 1.10 システム管理
+  importance: A
+  topics:
+  - LC_ALL
+  - ロケール
+  question: '`LANG=ja_JP.UTF-8 LC_TIME=C LC_ALL=en_US.UTF-8 bash -c locale` を実行したとき、表示される `LC_TIME` の値は [[]] である。'
+  choices:
+  - ja_JP.UTF-8
+  - en_US.UTF-8
+  - C
+  - POSIX
+  answer: 2
+  explanation: '`LC_ALL` が設定されていると、`LC_TIME` や `LANG` より優先されて、すべてのカテゴリがその値になる。`ja_JP.UTF-8` は `LANG` の値で、`LC_ALL` に負ける。`C` は `LC_TIME` の値だが、同じく `LC_ALL` に負ける。`POSIX` は設定していない値。'
+- id: S-ADM-011
+  field: 1.10 システム管理
+  importance: B
+  topics:
+  - iconv
+  - TRANSLIT
+  question: UTF-8 のファイル c.txt に `café` が入っている。ASCII に変換して、é を近い文字の e にして `cafe` と出力するコマンドは `iconv -f UTF-8 -t [[]] c.txt` である。
+  choices:
+  - ASCII//IGNORE
+  - ISO-8859-1
+  - ASCII//TRANSLIT
+  - ASCII
+  answer: 3
+  explanation: '`//TRANSLIT` は、変換先に無い文字を近い文字に置き換える（é は e）。`//IGNORE` は変換できない文字を捨てるので `caf` になる。`ISO-8859-1` には é があるので置き換えは起きず、バイト値が変わるだけで、ASCII でもない。`ASCII` だけだと変換できない文字で `illegal input sequence at position 3` と出て失敗する。'
+- id: S-ADM-012
+  field: 1.10 システム管理
+  importance: B
+  topics:
+  - UTF-16
+  - iconv
+  question: UTF-8 で 8 バイト（`A`、`あ`、`漢` と改行）のファイルを、`iconv -f UTF-8 -t UTF-16` で変換すると、サイズは [[]] バイトになる。
+  choices:
+  - '6'
+  - '8'
+  - '10'
+  - '12'
+  answer: 3
+  explanation: '`UTF-16` を指定すると、先頭にバイト順マーク（BOM）の 2 バイトが付く。4 文字（A、あ、漢、改行）は、それぞれ 2 バイトなので 8 バイト。あわせて 10 バイト。8 は BOM を数えない値で、`UTF-16` が付ける BOM を見落とした答え。6 は EUC-JP に変換したときのサイズ。12 は、この変換のサイズとは一致しない。'
+  calc:
+  - expr: 2+2*4
+    value: 10
+- id: S-ADM-013
+  field: 1.10 システム管理
+  importance: B
+  topics:
+  - userdel
+  - UID
+  question: '`userdel cu1`（`-r` なし）のあと、`ls -ld /home/cu1` が所有者を `3011 3011` と数字で表示した。この理由は [[]]。'
+  choices:
+  - '`userdel` が所有者を数字に書き換えたため'
+  - '`ls` が root 以外では名前を表示しないため'
+  - ホームが別のディレクトリに移動されたため
+  - ホームが残り、その UID に対応するユーザーが `/etc/passwd` に無くなったため
+  answer: 4
+  explanation: '`userdel` は、`-r` を付けないとホームディレクトリを消さない。ファイルには UID と GID の数字が記録されていて、`ls` は `/etc/passwd` と `/etc/group` から名前を引く。ユーザーが消えたので名前が引けず、数字が出る。この UID を後から別のユーザーに割り当てると、その人が古いホームの所有者になるので注意する。`userdel` は所有者を書き換えない。表示を数字にするのは `ls -n` のとき。'
+- id: S-ADM-014
+  field: 1.10 システム管理
+  importance: B
+  topics:
+  - cron
+  - run-parts
+  question: Debian 13 の `/etc/cron.daily/` に、実行権つきのファイル `backup`、`backup.sh`、`backup-db` を置いた。`run-parts` が実行するのは [[]] である。
+  choices:
+  - '`backup` と `backup-db` の2つだけ'
+  - 3つすべて
+  - '`backup.sh` だけ'
+  - '`backup` だけ'
+  answer: 1
+  explanation: Debian の `run-parts` は、英数字・`_`・`-` だけの名前のファイルを実行する。`.` を含む `backup.sh` は対象外で、実行されない（`run-parts --test` で確認した）。このため、`backup` と `backup-db` が実行される。拡張子を付けたスクリプトを置いても動かない点が、よくある落とし穴。
+- id: S-SVC-001
+  field: 1.11 重要なシステムサービス
+  importance: A
+  topics:
+  - TZ
+  - date
+  question: '`TZ=Asia/Tokyo date -d ''2026-12-10 15:00 UTC'' ''+%F %T %Z''` の出力は [[]] である。'
+  choices:
+  - 2026-12-10 15:00:00 UTC
+  - 2026-12-11 00:00:00 JST
+  - 2026-12-10 06:00:00 JST
+  - 2026-12-11 00:00:00 UTC
+  answer: 2
+  explanation: UTC の 15:00 は、UTC+9 の日本では翌日の 00:00。`%Z` は略称で JST と出る。「15:00:00 UTC」は `TZ` が効いていない表示。「06:00:00 JST」は 9 時間を足さずに引いた値。「00:00:00 UTC」は時刻だけを変えて略称が UTC のまま、という実際には起きない組み合わせ。
+- id: S-SVC-002
+  field: 1.11 重要なシステムサービス
+  importance: A
+  topics:
+  - TZ
+  - タイムゾーン
+  question: 綴りを間違えて `TZ=Asia/Tokio date -d '2026-12-10 15:00 UTC' '+%F %T %Z'` を実行した。出力は [[]] である。
+  choices:
+  - エラーになり、何も出力されない
+  - 2026-12-11 00:00:00 JST
+  - 2026-12-10 15:00:00 Asia
+  - 2026-12-10 15:00:00 Tokio
+  answer: 3
+  explanation: 存在しない名前を `TZ` に書いても `date` はエラーにならず、UTC のまま動く。略称には名前の先頭部分（Asia）が使われる。そのため、時刻は変わらない。エラーにならないので、綴りの間違いに気づきにくい。JST にはならない。略称が Tokio になることもない。
+- id: S-SVC-003
+  field: 1.11 重要なシステムサービス
+  importance: B
+  topics:
+  - TZ
+  - POSIX形式
+  question: '`TZ=JST-9 date -d ''2026-12-10 15:00 UTC'' ''+%F %T %z''` の出力は [[]] である。'
+  choices:
+  - 2026-12-10 06:00:00 -0900
+  - 2026-12-10 15:00:00 +0000
+  - 2026-12-11 00:00:00 -0900
+  - 2026-12-11 00:00:00 +0900
+  answer: 4
+  explanation: POSIX 形式の `TZ` は符号が直感と逆で、`JST-9` は UTC より 9 時間進んでいる（+0900）。UTC の 15:00 に 9 時間を足して、翌日の 00:00 になる。「-0900」は符号を `-9` のとおりに読んだ誤り。「+0000」は `TZ` が効いていない表示。
+- id: S-SVC-004
+  field: 1.11 重要なシステムサービス
+  importance: A
+  topics:
+  - rsyslog
+  - 優先度
+  question: '`/etc/rsyslog.d/` に `local2.err /var/log/app.log` と書いた。`logger -p local2.warning`、`local2.err`、`local2.crit` でメッセージを1つずつ送ると、`/var/log/app.log` に書かれるのは [[]]。'
+  choices:
+  - err と crit の2つ
+  - warning・err・crit の3つ
+  - err の1つだけ
+  - crit の1つだけ
+  answer: 1
+  explanation: 優先度の指定は、そのレベル以上（より重大なもの）すべてを含む。`err` は err、crit、alert、emerg が対象。warning は err より軽いので書かれない。「err だけ」にしたいときは `local2.=err` と `=` を付ける。
+- id: S-SVC-005
+  field: 1.11 重要なシステムサービス
+  importance: B
+  topics:
+  - rsyslog
+  - 優先度
+  question: '`/etc/rsyslog.d/` に `local1.=warning /var/log/b.log` と書いた。`logger -p local1.info`、`local1.warning`、`local1.err` でメッセージを1つずつ送ると、`/var/log/b.log` に書かれるのは [[]]。'
+  choices:
+  - warning と err の2つ
+  - warning の1つだけ
+  - info と warning の2つ
+  - 3つすべて
+  answer: 2
+  explanation: 優先度に `=` を付けると、そのレベルちょうどだけを対象にする。warning だけが書かれる。`=` が無ければ「warning 以上」になり、err も書かれる。info は warning より軽いので、どちらの書き方でも書かれない。
+- id: S-SVC-006
+  field: 1.11 重要なシステムサービス
+  importance: B
+  topics:
+  - journalctl
+  - -u
+  - -t
+  question: '`logger -t jp hello` で送ったメッセージを `journalctl -u jp` で調べると、[[]]。'
+  choices:
+  - '`hello` が表示される'
+  - '`journalctl: invalid option` と出て失敗する'
+  - '`-- No entries --` と表示される'
+  - jp という名前のユーザーのログだけが表示される
+  answer: 3
+  explanation: '`-u` は systemd のユニット名で絞るオプションで、jp という名前のユニットは無いので `-- No entries --` になる。`logger -t` が付けるのはタグ（`SYSLOG_IDENTIFIER`）で、タグで絞るのは `journalctl -t jp`。`-u` はオプションとして有効なので、`invalid option` にはならない。ユーザーで絞るのは `_UID=` などのフィールド指定で、`-u` ではない。'
+- id: S-SVC-007
+  field: 1.11 重要なシステムサービス
+  importance: A
+  topics:
+  - logrotate
+  - delaycompress
+  question: ログ app.log に対し、`size 1k`、`rotate 3`、`compress`、`delaycompress`、`create` を設定した。1500 バイトずつ追記しては logrotate を実行する操作を 4 回繰り返した直後の、ファイルの一覧は [[]] である。
+  choices:
+  - app.log、app.log.1.gz、app.log.2.gz、app.log.3.gz
+  - app.log、app.log.1、app.log.2、app.log.3、app.log.4
+  - app.log.1、app.log.2.gz、app.log.3.gz、app.log.4.gz
+  - app.log、app.log.1、app.log.2.gz、app.log.3.gz
+  answer: 4
+  explanation: '`rotate 3` なので古い世代は 3 つまでで、4 回目に最も古いものが消える。`delaycompress` により、直前の世代（.1）は圧縮されずに残り、その前の世代から `.gz` になる。`create` があるので、元の app.log が空で作り直される。すべて圧縮しないのは `compress` と矛盾する。「.4」は、`rotate 3` を超えているので残らない。`create` が無いと app.log が無い状態になるが、ここでは設定してある。'
+- id: S-SVC-008
+  field: 1.11 重要なシステムサービス
+  importance: B
+  topics:
+  - rsyslog
+  - リモート転送
+  question: ログサーバー loghost の TCP 514 番へ、すべてのログを転送する rsyslog の設定行は `*.* [[]]loghost:514` である。
+  choices:
+  - '@@'
+  - '@'
+  - '|'
+  - '-'
+  answer: 1
+  explanation: 転送のアクションは、`@@` が TCP、`@` が UDP。`|` はパイプへの出力、`-` はファイルへ書くときに同期をとらないことを示す接頭辞で、どちらも転送ではない。
+- id: S-SVC-009
+  field: 1.11 重要なシステムサービス
+  importance: B
+  topics:
+  - journald
+  - Storage
+  question: '`/var/log/journal/` が存在しない環境で、`journald.conf` の `Storage=` が既定（`auto`）のとき、ジャーナルが書かれる場所は [[]] である。'
+  choices:
+  - '`/var/log/journal/`（自動で作られる）'
+  - '`/run/log/journal/`（再起動で消える）'
+  - '`/var/log/messages`'
+  - '`/tmp/journal/`'
+  answer: 2
+  explanation: '`Storage=auto` は、`/var/log/journal/` がある場合だけ永続的に保存し、無い場合は `/run/log/journal/` に書く。これは揮発性で、再起動で消える。永続にするには、ディレクトリを作るか `Storage=persistent` にする。`auto` はディレクトリを自動で作らない。`/var/log/messages` は rsyslog が書くファイルで、ジャーナルとは別。`/tmp` は使われない。'
+- id: S-SEC-001
+  field: 1.12 セキュリティ
+  importance: A
+  topics:
+  - visudo
+  - sudoers.d
+  question: '`visudo -c` が `/etc/sudoers.d/90-ops` について `bad permissions` と警告した（現在のモードは 0644）。モードを正しい値にするコマンドは [[]] である。'
+  choices:
+  - '`chmod 0640 /etc/sudoers.d/90-ops`'
+  - '`chmod 0600 /etc/sudoers.d/90-ops`'
+  - '`chmod 0440 /etc/sudoers.d/90-ops`'
+  - '`chmod 0400 /etc/sudoers.d/90-ops`'
+  answer: 3
+  explanation: '`/etc/sudoers.d/` のファイルは、モードが 0440 でないと `visudo -c` が警告する。0400、0600、0640、0644 など、0440 以外はすべて警告になった（実機）。所有者だけ読める 0400 や 0600 でも、sudo の期待する 0440（所有者とグループが読み取りのみ）とは違う。'
+- id: S-SEC-002
+  field: 1.12 セキュリティ
+  importance: A
+  topics:
+  - usermod
+  - アカウントロック
+  - 公開鍵認証
+  question: Debian 13 で `usermod -L alice` を実行したあとも、alice は公開鍵認証で ssh ログインできた。鍵認証でも確実にログインを止める操作は [[]] である。
+  choices:
+  - '`passwd -l alice`'
+  - '`passwd -d alice`'
+  - '`usermod -U alice`'
+  - '`chage -E 0 alice`'
+  answer: 4
+  explanation: '`usermod -L` は、パスワードのハッシュの先頭に `!` を付けてパスワード認証を止めるだけで、公開鍵認証は止まらない。`chage -E 0` はアカウントの有効期限を過去にするので、PAM のアカウント検査で鍵認証も拒否される（`Access denied for user ... by PAM account configuration`）。`passwd -l` は `usermod -L` と同じで、鍵認証を止めない。`passwd -d` はパスワードを空にするので、むしろ危険。`usermod -U` はロックの解除。'
+- id: S-SEC-003
+  field: 1.12 セキュリティ
+  importance: A
+  topics:
+  - /etc/nologin
+  - ssh
+  question: メンテナンス中に一般ユーザーのログインを止めようと、`/etc/nologin` を作った。この状態で ssh の新しいログインに成功できるのは [[]] である。
+  choices:
+  - root だけ
+  - 誰もログインできない
+  - sudo グループのユーザーだけ
+  - すでにログイン中のユーザーだけ
+  answer: 1
+  explanation: '`/etc/nologin` があると、root 以外のユーザーのログインが拒否される（実機で、一般ユーザーは拒否され、root は成功した）。root は例外なので、「誰もできない」にはならない。sudo グループかどうかは関係が無い。すでにログインしているユーザーの接続は切れないが、問われているのは新しいログインで、一般ユーザーは新しくは入れない。'
+- id: S-SEC-004
+  field: 1.12 セキュリティ
+  importance: B
+  topics:
+  - su
+  - 環境
+  question: root が `/root` にいる状態で `su sx2 -c pwd` を実行すると、表示されるのは [[]] である。
+  choices:
+  - /home/sx2
+  - /root
+  - /
+  - /tmp
+  answer: 2
+  explanation: '`-` や `-l` を付けない `su` は、ログインしたときの環境を作らず、カレントディレクトリも変わらない。そのため `/root` と表示される。`su - sx2 -c pwd`（または `su -l`）なら、ログインシェルとして起動するので、sx2 のホームの `/home/sx2` になる。`/` と `/tmp` になる理由は無い。'
+- id: S-SEC-005
+  field: 1.12 セキュリティ
+  importance: A
+  topics:
+  - sshd
+  - PermitRootLogin
+  - AlmaLinux
+  question: AlmaLinux 10.3 に openssh-server を入れただけの状態で `sshd -T` を実行すると、`permitrootlogin` の値は [[]] である。
+  choices:
+  - 'no'
+  - prohibit-password
+  - 'yes'
+  - forced-commands-only
+  answer: 3
+  explanation: AlmaLinux 10 では `/etc/ssh/sshd_config.d/25-permitrootlogin.conf` が `PermitRootLogin yes` を置いていて、既定で root のパスワードでの ssh ログインも許可される（実機）。サーバーを公開するときは、`no`、または鍵だけを許可する `prohibit-password` に直す。`no` や `prohibit-password` は、直した後の値で、既定ではない。`forced-commands-only` は、強制コマンド付きの鍵でだけ許す特殊な設定。
+- id: S-SEC-006
+  field: 1.12 セキュリティ
+  importance: B
+  topics:
+  - sshd
+  - PermitRootLogin
+  - Debian
+  question: Debian 13 の sshd の既定（`sshd -T`）では、root の ssh ログインは [[]]。
+  choices:
+  - パスワードでも鍵でも許可される
+  - すべて拒否される
+  - 接続元がローカルの場合だけ許可される
+  - パスワード認証は拒否され、鍵認証だけが許可される
+  answer: 4
+  explanation: Debian 13 の `sshd -T` は `permitrootlogin without-password`（現在の名前は `prohibit-password`）で、root は鍵認証だけでログインできる。パスワードでの許可は AlmaLinux 10 の既定の動き。`no` にしないと「すべて拒否」にはならない。接続元で条件を分ける設定は、既定には無い。
+- id: S-SEC-007
+  field: 1.12 セキュリティ
+  importance: B
+  topics:
+  - ssh
+  - authorized_keys
+  - パーミッション
+  question: '公開鍵を `~/.ssh/authorized_keys` に正しく置いたのに鍵認証が拒否され、sshd のログに `Authentication refused: bad ownership or modes for directory /home/sx` と出た。原因は [[]]。'
+  choices:
+  - ホームディレクトリが所有者以外に書き込める状態（777）であること
+  - authorized_keys が空であること
+  - 公開鍵が ed25519 ではないこと
+  - sshd が known_hosts を読めないこと
+  answer: 1
+  explanation: sshd は `StrictModes yes` の既定で、ホームディレクトリや `.ssh` が所有者以外に書き込める状態だと、鍵を信用せず拒否する。ホームを 755 などに直すと通る（実機）。authorized_keys が空の場合は、別の理由（鍵が見つからない）で拒否される。鍵の種類は ed25519 以外でも使える。known_hosts は、サーバー側ではなくクライアント側のファイル。
+- id: S-SEC-008
+  field: 1.12 セキュリティ
+  importance: A
+  topics:
+  - firewalld
+  - --permanent
+  - --reload
+  question: '`firewall-cmd --permanent --add-port=8080/tcp` を実行した直後に `firewall-cmd --list-ports` を実行しても、8080/tcp が出ない。実行中の設定に反映するには [[]] を実行する。'
+  choices:
+  - '`firewall-cmd --permanent --list-ports`'
+  - '`firewall-cmd --reload`'
+  - '`firewall-cmd --state`'
+  - '`firewall-cmd --get-default-zone`'
+  answer: 2
+  explanation: '`--permanent` は、保存される設定だけを変え、実行中の設定は変えない。保存した設定を実行中のものに読み込むのが `--reload`。`--permanent --list-ports` は保存側の内容を表示するだけで、実行中の設定は変わらない。`--state` は firewalld が動いているかの確認、`--get-default-zone` は既定のゾーンの表示で、どちらも設定を変えない。'
+- id: S-SEC-009
+  field: 1.12 セキュリティ
+  importance: B
+  topics:
+  - ufw
+  - 規則の削除
+  question: '`ufw status numbered` に `[ 1] 23/tcp DENY IN Anywhere` と `[ 3] 23/tcp (v6) DENY IN Anywhere (v6)` が並んでいる。IPv4 と IPv6 の両方を1つのコマンドで消すのは [[]] である。'
+  choices:
+  - '`ufw delete 1`'
+  - '`ufw delete 3`'
+  - '`ufw delete deny 23/tcp`'
+  - '`ufw reset`'
+  answer: 3
+  explanation: '`ufw delete deny 23/tcp` のように規則の内容で指定すると、IPv4 と IPv6 の両方が消える（`Rule deleted` と `Rule deleted (v6)`）。番号で消す `ufw delete 1` は1行だけで、v6 の `[ 3 ]` が残る。`ufw delete 3` も同じで、v4 が残る。`ufw reset` は他の規則もすべて消してしまう。'
+- id: S-SEC-010
+  field: 1.12 セキュリティ
+  importance: B
+  topics:
+  - nmap
+  - lsof
+  - ポート
+  question: 自分のサーバーで `nmap -sT -Pn -F 127.0.0.1` を実行したところ、想定外の `8000/tcp open http-alt` が見つかった。このポートで待ち受けているプロセスを調べるコマンドは [[]] である。
+  choices:
+  - '`lsof -p 8000`'
+  - '`fuser -k -n tcp 8000`'
+  - '`ss -s`'
+  - '`lsof -i :8000`'
+  answer: 4
+  explanation: '`lsof -i :8000` は、8000 番ポートを開いているプロセスと LISTEN 状態を表示する。`lsof -p 8000` は PID が 8000 のプロセスを調べるオプションで、ポートの意味ではない。`fuser -k` はそのポートを使っているプロセスを強制終了するので、調べる前に実行すると証拠が消える。`ss -s` は件数の要約だけを出す。'
+- id: S-SEC-011
+  field: 1.12 セキュリティ
+  importance: C
+  topics:
+  - ulimit
+  - 資源制限
+  question: bash で `ulimit -Sn 800` を実行したあと、`ulimit -Hn 600` を実行すると、[[]]。
+  choices:
+  - '`ulimit: open files: cannot modify limit: Invalid argument` と出て、制限は変わらない'
+  - 成功して、ソフト制限も 600 に下がる
+  - 成功して、ソフト制限は 800 のまま残る
+  - 権限が無いと出て失敗する
+  answer: 1
+  explanation: ソフト制限はハード制限を超えられない。ソフト制限が 800 のままハード制限を 600 に下げると矛盾するので、`Invalid argument` で拒否される（終了ステータス 1）。ソフト制限が自動で下がることはない。800 のまま残る成功もしない。権限の問題ではなく、値の大小の問題。
+- id: S-SEC-012
+  field: 1.12 セキュリティ
+  importance: B
+  topics:
+  - gpg
+  - 署名検証
+  question: ファイル a.txt の分離署名 a.txt.sig があるとき、a.txt が改ざんされていないかを検証するコマンドは `gpg [[]] a.txt.sig a.txt` である。
+  choices:
+  - --decrypt
+  - --verify
+  - --import
+  - --sign
+  answer: 2
+  explanation: '`--verify` は署名と元のファイルを照合し、一致すれば `Good signature`、改ざんされていれば `BAD signature` を出して、終了ステータス 1 で終わる（実機）。`--decrypt` は暗号文の復号。`--import` は鍵を鍵束に取り込む。`--sign` は署名を作る側の操作。'
+- id: S-SEC-013
+  field: 1.12 セキュリティ
+  importance: A
+  topics:
+  - ssh
+  - ポート転送
+  - -L
+  question: 手元で `ssh -L 18080:127.0.0.1:8000 user@bastion` を実行したまま、手元から `curl http://127.0.0.1:18080/` を実行すると、リクエストが届く先は [[]] である。
+  choices:
+  - 手元自身の 8000 番ポート
+  - bastion の 18080 番ポート
+  - bastion 自身の 8000 番ポート
+  - ssh を経由しない、手元の 18080 番の別のサービス
+  answer: 3
+  explanation: '`-L 手元ポート:宛先:宛先ポート` の宛先は、ssh サーバー（bastion）から見たアドレス。そのため `127.0.0.1:8000` は bastion 自身の 8000 番を指す。手元の 18080 番で待ち受けるのは ssh プロセスで、接続はトンネル経由で bastion に渡される。手元の 8000 番には届かない。bastion の 18080 番は手元側の待ち受けポートで、bastion 側ではない。'
+- id: S-SEC-014
+  field: 1.12 セキュリティ
+  importance: B
+  topics:
+  - ssh
+  - known_hosts
+  - ssh-keygen
+  question: '`ssh bastion` が `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!` で拒否された。サーバー側の鍵の更新が正当だと確認した後、`known_hosts` の古い記録を消すコマンドは [[]] である。'
+  choices:
+  - '`ssh-keygen -r bastion`'
+  - '`ssh-keygen -p -f ~/.ssh/known_hosts`'
+  - '`ssh-keygen -l -f ~/.ssh/known_hosts`'
+  - '`ssh-keygen -R bastion`'
+  answer: 4
+  explanation: '`ssh-keygen -R` は、`known_hosts` から指定したホストの記録を消す（元のファイルは `.old` に残る）。小文字の `-r` は、ホスト鍵の SSHFP レコード（DNS 用）を出力するだけで、記録は消えない。`-p` は秘密鍵のパスフレーズを変えるオプション。`-l` は鍵のフィンガープリントを表示するだけ。警告が出た理由を確かめないまま消すと、中間者攻撃を見逃すので、先に確認する。'
+- id: S-VIRT-001
+  field: 1.13 仮想化とクラウドの基礎
+  importance: A
+  topics:
+  - lscpu
+  - 仮想化の判別
+  question: 'あるサーバーで `lscpu` を実行すると、`Hypervisor vendor: Microsoft` と `Virtualization type: full` が表示された。このサーバーについて言えるのは [[]]。'
+  choices:
+  - ハイパーバイザーの上で動いていること
+  - 物理マシンで、ハイパーバイザーを動かす側であること
+  - ホストのカーネルを共有するコンテナであること
+  - CPU に仮想化支援機能が無いこと
+  answer: 1
+  explanation: '`Hypervisor vendor` の行は、ハイパーバイザーの上（仮想マシンの中）で動いているときに出る。物理マシンでは出ない。コンテナかどうかは `lscpu` では分からず、`systemd-detect-virt` で調べる。CPU の仮想化支援機能は別の行（`Virtualization: AMD-V` など）に出る。'
+- id: S-VIRT-002
+  field: 1.13 仮想化とクラウドの基礎
+  importance: B
+  topics:
+  - systemd-detect-virt
+  question: '`systemd-detect-virt [[]]` は、仮想マシンかどうかだけを調べ、コンテナは対象にしない。'
+  choices:
+  - --container
+  - --vm
+  - --chroot
+  - --list
+  answer: 2
+  explanation: '`--vm` は仮想マシンの検出だけを行う。`--container` はコンテナの検出だけで、逆の対象。`--chroot` は chroot 環境かどうかを調べる。`--list` は、検出できる種類の一覧を表示する。'
+- id: S-VIRT-003
+  field: 1.13 仮想化とクラウドの基礎
+  importance: A
+  topics:
+  - docker
+  - ポート公開
+  question: '`docker container run -d -p 8080:80 nginx` の `-p 8080:80` の意味は [[]]。'
+  choices:
+  - コンテナの 8080 番ポートを、ホストの 80 番ポートへつなぐ
+  - コンテナの 8080 番から 80 番までの範囲を公開する
+  - ホストの 8080 番ポートを、コンテナの 80 番ポートへつなぐ
+  - ホストの 8080 番と 80 番の両方をコンテナに割り当てる
+  answer: 3
+  explanation: '`-p ホストのポート:コンテナのポート` の順で、ホストの 8080 番へのアクセスが、コンテナの 80 番へ転送される。順序を逆に読むと誤り。範囲の指定は `8080-8090:80-90` のような別の書き方で、`:` は範囲ではない。割り当てはホストとコンテナの1組ずつで、2つのポートを一度に割り当てる意味ではない。'
+- id: S-VIRT-004
+  field: 1.13 仮想化とクラウドの基礎
+  importance: B
+  topics:
+  - docker
+  - container ls
+  question: 終了したコンテナの ID を調べたいが、`docker container ls` には出てこない。停止中のものも含めて表示するのは `docker container ls [[]]` である。
+  choices:
+  - -q
+  - -s
+  - -f
+  - -a
+  answer: 4
+  explanation: '`-a`（`--all`）は、停止中を含むすべてのコンテナを表示する。`-q` は ID だけを表示するが、既定では起動中のものだけが対象。`-s` はサイズを表示するオプション。`-f` は条件で絞り込むオプションで、引数が必要。'
+- id: S-VIRT-005
+  field: 1.13 仮想化とクラウドの基礎
+  importance: B
+  topics:
+  - クラウド
+  - 揮発性ストレージ
+  question: クラウドの仮想マシンで、停止や再作成で中身が消えうる一時ディスクに置いてはいけないものは [[]] である。
+  choices:
+  - データベースの本体データ
+  - ダウンロードしたパッケージのキャッシュ
+  - 処理途中の中間ファイル
+  - 一時的な作業ファイル
+  answer: 1
+  explanation: 揮発性のディスクは、停止や再作成で中身が消えるので、消えて困るデータ（データベースの本体など）は永続的なストレージに置く。キャッシュや中間ファイル、一時的な作業ファイルは、消えても作り直せるので、一時ディスクに置いてよい。
+- id: S-VIRT-006
+  field: 1.13 仮想化とクラウドの基礎
+  importance: B
+  topics:
+  - TOTP
+  - 多要素認証
+  - 時刻同期
+  question: 認証アプリが表示する 6 桁のコード（TOTP）が、サーバーでいつも拒否される。パスワードは正しい。まず疑うのは [[]] である。
+  choices:
+  - 端末のネットワーク接続が切れていること
+  - 端末とサーバーの時刻のずれ
+  - サーバーの ssh のポート番号が違うこと
+  - 秘密鍵のパスフレーズが違うこと
+  answer: 2
+  explanation: TOTP は、共有している秘密の鍵と現在時刻（既定は 30 秒刻み）から、端末とサーバーがそれぞれ計算する。時刻がずれると、計算結果が一致せず拒否される。コードは端末の中で計算するので、ネットワークが切れていても表示され、拒否の原因にはならない。ssh のポート番号やパスフレーズは、TOTP の検証とは関係が無い。

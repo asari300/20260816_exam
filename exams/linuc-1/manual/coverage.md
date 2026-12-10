@@ -69,48 +69,48 @@
 | 1.07.1 | 代表的なライセンス（GPL・LGPL・AGPL・MPL・Apache・BSD・MIT）の特徴 | 07-oss.md | 3〜5 | Z-OSS-002 Z-OSS-004 S-OSS-001 S-OSS-002 |
 | 1.07.1 | ライセンスの違いの判断、ライセンスの確認方法 | 07-oss.md | 6・7 | S-OSS-001 S-OSS-003 |
 | 1.07.1 | ディストリビューションとコミュニティ | 07-oss.md | 8 | Z-OSS-003 |
-| 1.08.1 | ログイン／非ログイン／非対話シェルの起動ファイル（`/etc/profile` `/etc/bashrc` `/etc/bash.bashrc` `~/.bash_profile` `~/.bash_login` `~/.profile` `~/.bashrc` `~/.bash_logout`） | 08-shell.md | 1 |  |
-| 1.08.1 | `.` `source`、コマンドリスト（`;` `&&` `\|\|`） | 08-shell.md | 2・3 |  |
-| 1.08.1 | `alias`、`PATH` | 08-shell.md | 4・5 |  |
-| 1.08.2 | 関数（`function`）、先頭行（`#!`）とシェルによる構文の互換性、スクリプトの位置・所有権・実行権（`chown` `chmod`） | 08-shell.md | 6・12・14 |  |
-| 1.08.2 | `if` `case` `for` `while` `trap` | 08-shell.md | 9〜11・13 |  |
-| 1.08.2 | 戻り値（`$?` `exit`） | 08-shell.md | 8 |  |
-| 1.08.2 | 引数（`$#` `$*` `$@` `$0` `$1..$n` `shift`） | 08-shell.md | 7 |  |
-| 1.08.2 | 利用者に依存しないスクリプト（`PATH`）、デバッグ（`bash -v` `bash -x`） | 08-shell.md | 14・15 |  |
-| 1.09.1 | MAC アドレスと IP アドレス、ネットマスク・CIDR・サブネット化、パブリック／プライベート、ブロードキャスト | 09-network.md | 1〜3 |  |
-| 1.09.1 | デフォルトゲートウェイ、ループバック、TCP・UDP・ICMP、ポート番号（22/SSH 25/SMTP 53/DNS 80/HTTP 123/NTP 443/HTTPS） | 09-network.md | 3・5・6・9 |  |
-| 1.09.2 | インターフェース名と状態、`ip` | 09-network.md | 7・8 |  |
-| 1.09.2 | NetworkManager（`nmcli` `nmtui` `/etc/NetworkManager/`）、Netplan（`netplan apply` `/etc/netplan/`）、ifupdown（`ifup` `ifdown` `/etc/network/interfaces`） | 09-network.md | 10〜12 |  |
-| 1.09.2 | `iw`、`/etc/resolv.conf` `/etc/hosts` | 09-network.md | 13・14 |  |
-| 1.09.3 | `host` `dig` `ping` `nc` `ncat` `ss` `traceroute` `tracepath` | 09-network.md | 15〜18 |  |
-| 1.09.3 | インターフェースの追加・起動・停止・削除、`ip route` でのデフォルトルート訂正 | 09-network.md | 8〜12・9 |  |
-| 1.09.4 | `scp` `curl` `wget` `sha256sum` `md5sum` | 09-network.md | 20 |  |
-| 1.10.1 | `useradd` `userdel` `usermod` `groupadd` `groupdel` `groupmod`、`passwd` `id` | 10-admin.md | 2〜4 |  |
-| 1.10.1 | `/etc/default/useradd` `/etc/login.defs` `/etc/skel/`、`/etc/passwd` `/etc/shadow` `/etc/group` | 10-admin.md | 1・5 |  |
-| 1.10.2 | `crontab` `/var/spool/cron/` `/etc/crontab` `/etc/cron.{d,daily,hourly,monthly,weekly}/`、`/etc/cron.allow` `/etc/cron.deny` | 10-admin.md | 6 |  |
-| 1.10.2 | `at` `atq` `atrm`、`/etc/at.allow` `/etc/at.deny` | 10-admin.md | 7 |  |
-| 1.10.2 | `/etc/anacrontab` | 10-admin.md | 8・9 |  |
-| 1.10.2 | systemd timer（`systemctl list-timers` `/etc/systemd/system/*.timer` `*.service`） | 10-admin.md | 10 |  |
-| 1.10.3 | `LANG` `LC_ALL` `LC_*`、`locale` `localectl` | 10-admin.md | 12・13 |  |
-| 1.10.3 | 文字コード（ASCII・ISO-8859・Unicode・UTF-8・UTF-16・ISO-2022 系）、`iconv` | 10-admin.md | 14・15 |  |
-| 1.11.1 | `date` `timedatectl`、`hwclock` | 11-services.md | 1〜3 |  |
-| 1.11.1 | `/usr/share/zoneinfo/` `/etc/timezone` `/etc/localtime`、`TZ` `tzselect` | 11-services.md | 4・5 |  |
-| 1.11.1 | `chronyd` `chronyc` `chrony.conf`、`systemd-timesyncd` `/etc/systemd/timesyncd.conf` | 11-services.md | 6・7 |  |
-| 1.11.2 | `rsyslog.conf` `rsyslogd`、ファシリティ・優先度・アクション、`logger` | 11-services.md | 9・10 |  |
-| 1.11.2 | ログの送信と受信（中央のログサーバー） | 11-services.md | 11 |  |
-| 1.11.2 | `journalctl` `/etc/systemd/journald.conf` `/var/log/journal/`、`systemd-cat` | 11-services.md | 12・13 |  |
-| 1.11.2 | `logrotate` `/etc/logrotate.conf` `/etc/logrotate.d/` `/var/log/` | 11-services.md | 14 |  |
-| 1.12.1 | シャドウパスワード（`/etc/passwd` `/etc/shadow`） | 12-security.md | 1 |  |
-| 1.12.1 | `passwd` `usermod` `chage`、`/etc/login.defs` `/etc/nologin`、`TMOUT` | 12-security.md | 2〜4 |  |
-| 1.12.1 | `who` `w` `last`、`ulimit` | 12-security.md | 5・6 |  |
-| 1.12.1 | `visudo` `su` `sudo` `/etc/sudoers` `/etc/sudoers.d/` | 12-security.md | 7 |  |
-| 1.12.2 | `ss` `nmap` `lsof` `fuser`、`systemctl` による停止 | 12-security.md | 9・10 |  |
-| 1.12.2 | `firewalld` `firewall-cmd`（`--state` `--get-default-zone` `--list-all` `--add-service` `--remove-service` `--add-port` `--remove-port` `--permanent` `--reload`）、`ufw`（`status` `allow` `deny`） | 12-security.md | 11・12 |  |
-| 1.12.3 | 公開鍵暗号、`ssh-keygen` `ssh-agent` `ssh-add`、`rsa` `ecdsa` `ed25519` | 12-security.md | 14〜16 |  |
-| 1.12.3 | `/etc/ssh/ssh_config` `~/.ssh/config`、`~/.ssh/authorized_keys` `~/.ssh/known_hosts` `ssh-copy-id` | 12-security.md | 15・16 |  |
-| 1.12.3 | SSH ポート転送 | 12-security.md | 17 |  |
-| 1.12.3 | `gpg` `gpg-agent` `~/.gnupg/` | 12-security.md | 18 |  |
-| 1.13.1 | 物理マシン・仮想マシン・コンテナの違い、ホスト型とハイパーバイザー型、KVM・VirtualBox・Xen | 13-virt-cloud.md | 1〜4 |  |
-| 1.13.1 | `systemd-detect-virt` `lscpu`、`docker container run` `docker container ls` | 13-virt-cloud.md | 5・6 |  |
-| 1.13.2 | 揮発性ストレージ・メンテナンス・再起動、リージョン選択 | 13-virt-cloud.md | 7 |  |
-| 1.13.2 | 管理コンソールへのアクセス、多段階・多要素認証（MFA）、ワンタイムパスワード | 13-virt-cloud.md | 9 |  |
+| 1.08.1 | ログイン／非ログイン／非対話シェルの起動ファイル（`/etc/profile` `/etc/bashrc` `/etc/bash.bashrc` `~/.bash_profile` `~/.bash_login` `~/.profile` `~/.bashrc` `~/.bash_logout`） | 08-shell.md | 1 | Z-SHELL-001 Z-SHELL-002 Z-SHELL-003 |
+| 1.08.1 | `.` `source`、コマンドリスト（`;` `&&` `\|\|`） | 08-shell.md | 2・3 | Z-SHELL-004 S-SHELL-001 |
+| 1.08.1 | `alias`、`PATH` | 08-shell.md | 4・5 | Z-SHELL-005 S-SHELL-008 S-SHELL-009 |
+| 1.08.2 | 関数（`function`）、先頭行（`#!`）とシェルによる構文の互換性、スクリプトの位置・所有権・実行権（`chown` `chmod`） | 08-shell.md | 6・12・14 | Z-SHELL-010 S-SHELL-007 S-SHELL-010 S-SHELL-012 |
+| 1.08.2 | `if` `case` `for` `while` `trap` | 08-shell.md | 9〜11・13 | S-SHELL-002 S-SHELL-006 S-SHELL-013 S-SHELL-014 S-SHELL-005 Z-SHELL-009 |
+| 1.08.2 | 戻り値（`$?` `exit`） | 08-shell.md | 8 | S-SHELL-005 S-SHELL-014 |
+| 1.08.2 | 引数（`$#` `$*` `$@` `$0` `$1..$n` `shift`） | 08-shell.md | 7 | Z-SHELL-006 Z-SHELL-007 Z-SHELL-008 S-SHELL-003 S-SHELL-004 |
+| 1.08.2 | 利用者に依存しないスクリプト（`PATH`）、デバッグ（`bash -v` `bash -x`） | 08-shell.md | 14・15 | Z-SHELL-005 S-SHELL-011 |
+| 1.09.1 | MAC アドレスと IP アドレス、ネットマスク・CIDR・サブネット化、パブリック／プライベート、ブロードキャスト | 09-network.md | 1〜3 | Z-NET-001 Z-NET-002 Z-NET-003 Z-NET-004 Z-NET-005 S-NET-001 S-NET-002 S-NET-003 |
+| 1.09.1 | デフォルトゲートウェイ、ループバック、TCP・UDP・ICMP、ポート番号（22/SSH 25/SMTP 53/DNS 80/HTTP 123/NTP 443/HTTPS） | 09-network.md | 3・5・6・9 | Z-NET-006 Z-NET-007 Z-NET-008 Z-NET-009 S-NET-004 |
+| 1.09.2 | インターフェース名と状態、`ip` | 09-network.md | 7・8 | S-NET-016 |
+| 1.09.2 | NetworkManager（`nmcli` `nmtui` `/etc/NetworkManager/`）、Netplan（`netplan apply` `/etc/netplan/`）、ifupdown（`ifup` `ifdown` `/etc/network/interfaces`） | 09-network.md | 10〜12 | Z-NET-010 Z-NET-011 Z-NET-012 S-NET-007 |
+| 1.09.2 | `iw`、`/etc/resolv.conf` `/etc/hosts` | 09-network.md | 13・14 | Z-NET-013 Z-NET-014 Z-NET-018 S-NET-008 S-NET-011 |
+| 1.09.3 | `host` `dig` `ping` `nc` `ncat` `ss` `traceroute` `tracepath` | 09-network.md | 15〜18 | Z-NET-015 S-NET-009 S-NET-010 S-NET-015 |
+| 1.09.3 | インターフェースの追加・起動・停止・削除、`ip route` でのデフォルトルート訂正 | 09-network.md | 8〜12・9 | S-NET-004 S-NET-005 S-NET-006 S-NET-016 S-NET-017 |
+| 1.09.4 | `scp` `curl` `wget` `sha256sum` `md5sum` | 09-network.md | 20 | Z-NET-016 Z-NET-017 S-NET-012 S-NET-013 S-NET-014 |
+| 1.10.1 | `useradd` `userdel` `usermod` `groupadd` `groupdel` `groupmod`、`passwd` `id` | 10-admin.md | 2〜4 | S-ADM-001 S-ADM-002 S-ADM-003 S-ADM-013 |
+| 1.10.1 | `/etc/default/useradd` `/etc/login.defs` `/etc/skel/`、`/etc/passwd` `/etc/shadow` `/etc/group` | 10-admin.md | 1・5 | Z-ADM-001 Z-ADM-002 Z-ADM-003 Z-ADM-004 Z-ADM-014 |
+| 1.10.2 | `crontab` `/var/spool/cron/` `/etc/crontab` `/etc/cron.{d,daily,hourly,monthly,weekly}/`、`/etc/cron.allow` `/etc/cron.deny` | 10-admin.md | 6 | Z-ADM-005 Z-ADM-006 Z-ADM-007 S-ADM-005 S-ADM-006 S-ADM-007 S-ADM-014 |
+| 1.10.2 | `at` `atq` `atrm`、`/etc/at.allow` `/etc/at.deny` | 10-admin.md | 7 | Z-ADM-008 |
+| 1.10.2 | `/etc/anacrontab` | 10-admin.md | 8・9 | Z-ADM-009 S-ADM-008 |
+| 1.10.2 | systemd timer（`systemctl list-timers` `/etc/systemd/system/*.timer` `*.service`） | 10-admin.md | 10 | Z-ADM-010 S-ADM-009 |
+| 1.10.3 | `LANG` `LC_ALL` `LC_*`、`locale` `localectl` | 10-admin.md | 12・13 | Z-ADM-011 Z-ADM-012 S-ADM-010 |
+| 1.10.3 | 文字コード（ASCII・ISO-8859・Unicode・UTF-8・UTF-16・ISO-2022 系）、`iconv` | 10-admin.md | 14・15 | Z-ADM-013 S-ADM-011 S-ADM-012 |
+| 1.11.1 | `date` `timedatectl`、`hwclock` | 11-services.md | 1〜3 | Z-SVC-001 S-SVC-001 |
+| 1.11.1 | `/usr/share/zoneinfo/` `/etc/timezone` `/etc/localtime`、`TZ` `tzselect` | 11-services.md | 4・5 | Z-SVC-002 Z-SVC-003 S-SVC-002 S-SVC-003 |
+| 1.11.1 | `chronyd` `chronyc` `chrony.conf`、`systemd-timesyncd` `/etc/systemd/timesyncd.conf` | 11-services.md | 6・7 | Z-SVC-004 Z-SVC-005 |
+| 1.11.2 | `rsyslog.conf` `rsyslogd`、ファシリティ・優先度・アクション、`logger` | 11-services.md | 9・10 | Z-SVC-006 Z-SVC-007 S-SVC-004 S-SVC-005 |
+| 1.11.2 | ログの送信と受信（中央のログサーバー） | 11-services.md | 11 | S-SVC-008 |
+| 1.11.2 | `journalctl` `/etc/systemd/journald.conf` `/var/log/journal/`、`systemd-cat` | 11-services.md | 12・13 | Z-SVC-008 Z-SVC-010 S-SVC-006 S-SVC-009 |
+| 1.11.2 | `logrotate` `/etc/logrotate.conf` `/etc/logrotate.d/` `/var/log/` | 11-services.md | 14 | Z-SVC-009 S-SVC-007 |
+| 1.12.1 | シャドウパスワード（`/etc/passwd` `/etc/shadow`） | 12-security.md | 1 | Z-ADM-001 S-ADM-013 |
+| 1.12.1 | `passwd` `usermod` `chage`、`/etc/login.defs` `/etc/nologin`、`TMOUT` | 12-security.md | 2〜4 | Z-SEC-001 Z-SEC-002 S-SEC-002 S-SEC-003 S-ADM-004 |
+| 1.12.1 | `who` `w` `last`、`ulimit` | 12-security.md | 5・6 | Z-SEC-003 Z-SEC-004 S-SEC-011 |
+| 1.12.1 | `visudo` `su` `sudo` `/etc/sudoers` `/etc/sudoers.d/` | 12-security.md | 7 | Z-SEC-005 S-SEC-001 S-SEC-004 |
+| 1.12.2 | `ss` `nmap` `lsof` `fuser`、`systemctl` による停止 | 12-security.md | 9・10 | Z-SEC-006 Z-SEC-007 S-SEC-010 S-NET-010 |
+| 1.12.2 | `firewalld` `firewall-cmd`（`--state` `--get-default-zone` `--list-all` `--add-service` `--remove-service` `--add-port` `--remove-port` `--permanent` `--reload`）、`ufw`（`status` `allow` `deny`） | 12-security.md | 11・12 | Z-SEC-008 Z-SEC-009 S-SEC-008 S-SEC-009 |
+| 1.12.3 | 公開鍵暗号、`ssh-keygen` `ssh-agent` `ssh-add`、`rsa` `ecdsa` `ed25519` | 12-security.md | 14〜16 | Z-SEC-011 Z-SEC-013 S-SEC-006 S-SEC-005 |
+| 1.12.3 | `/etc/ssh/ssh_config` `~/.ssh/config`、`~/.ssh/authorized_keys` `~/.ssh/known_hosts` `ssh-copy-id` | 12-security.md | 15・16 | Z-SEC-010 S-SEC-007 S-SEC-014 |
+| 1.12.3 | SSH ポート転送 | 12-security.md | 17 | Z-SEC-012 S-SEC-013 |
+| 1.12.3 | `gpg` `gpg-agent` `~/.gnupg/` | 12-security.md | 18 | Z-SEC-014 S-SEC-012 |
+| 1.13.1 | 物理マシン・仮想マシン・コンテナの違い、ホスト型とハイパーバイザー型、KVM・VirtualBox・Xen | 13-virt-cloud.md | 1〜4 | Z-VIRT-001 Z-VIRT-002 Z-VIRT-003 Z-VIRT-004 |
+| 1.13.1 | `systemd-detect-virt` `lscpu`、`docker container run` `docker container ls` | 13-virt-cloud.md | 5・6 | S-VIRT-001 S-VIRT-002 S-VIRT-003 S-VIRT-004 |
+| 1.13.2 | 揮発性ストレージ・メンテナンス・再起動、リージョン選択 | 13-virt-cloud.md | 7 | Z-VIRT-006 S-VIRT-005 |
+| 1.13.2 | 管理コンソールへのアクセス、多段階・多要素認証（MFA）、ワンタイムパスワード | 13-virt-cloud.md | 9 | Z-VIRT-005 S-VIRT-006 |
