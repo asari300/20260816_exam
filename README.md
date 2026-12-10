@@ -34,6 +34,7 @@ Python は **uv** で管理する。
 | [Claude Certified Architect – Foundations (CCAR-F)](exams/claude-cca-foundations/) | `exams/claude-cca-foundations/` | 完成（過去問なし・`kind: syllabus`・理論書5章・250枚・検証通過）。択一は125/125、穴埋めは150/150か所一致、未解決0。現時点で受験できるのは Claude Partner Network の所属者のみ |
 | [Certified Kubernetes Administrator (CKA)](exams/cka/) | `exams/cka/` | 完成（過去問なし・`kind: syllabus`・理論書9章・253枚・検証通過）。択一は127/127、穴埋めは147/147か所一致、未解決0。実技試験なので、カードは理論書の事実を問う形にしてある |
 | [OSS-DB Silver (PostgreSQL 12〜14)](exams/oss-db-silver/) | `exams/oss-db-silver/` | 完成（過去問なし・`kind: syllabus`・理論書11章・284枚・検証通過）。択一は140/141（裁定1）、穴埋めは189/189か所一致、未解決0 |
+| [Git と GitHub の基礎](exams/git-basic/) | `exams/git-basic/` | 理論書11章（Git 9章・GitHub 2章、約80%：20%）。`kind: syllabus`・認定試験の対策教材ではない。カードは未作成（目標 約220枚） |
 
 枚数は `dist/<slug>/COUNTS.md` の合計（公式＋理論＋択一〔穴埋め選択を含む〕＋穴埋め）。
 突合は `reports/<slug>/resolve_report.md` の件数で、「x/y（裁定n）」は y 件中 x 件が一致し、
