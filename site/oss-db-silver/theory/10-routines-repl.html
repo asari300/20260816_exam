@@ -1,0 +1,1123 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>関数・手続き・レプリケーション（CREATE FUNCTION・PL/pgSQL・CALL・トリガー・ストリーミングレプリケーション・論理レプリケーション） | OSS-DB Exam Silver</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 関数・手続き・レプリケーション（CREATE FUNCTION・PL/pgSQL・CALL・トリガー・ストリーミングレプリケーション・論理レプリケーション）</nav>
+<h1>関数・手続き・レプリケーション（CREATE FUNCTION・PL/pgSQL・CALL・トリガー・ストリーミングレプリケーション・論理レプリケーション）</h1>
+<p>試験範囲 <strong>S3.1「SQL コマンド」の一部（関数・手続き・トリガー）</strong> と <strong>S2.4 付近のレプリケーションの概要</strong>（S3.1 のうち 6% をこの章に割り当て。レプリケーションは範囲内の知識項目の数が少ないので、基本の仕組みと用語に絞る）。<strong>関数とプロシージャの違い（<code>SELECT</code> と <code>CALL</code>）</strong>、<strong>トリガーの種類</strong>、<strong>レプリケーションの方式と用語</strong>がよく問われる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験範囲の項目（番号と用語だけ）</th>
+<th>この章の節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ユーザー定義関数（SQL・PL/pgSQL）</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>ストアドプロシージャ（<code>CALL</code>）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>トリガー</td>
+<td>4</td>
+</tr>
+<tr>
+<td><code>DO</code> ブロック・<code>SECURITY DEFINER</code></td>
+<td>5</td>
+</tr>
+<tr>
+<td>ストリーミングレプリケーション</td>
+<td>6</td>
+</tr>
+<tr>
+<td>論理レプリケーション</td>
+<td>7</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機は PostgreSQL 19.0（<code>/tmp</code> 上にプライマリ・スタンバイ・サブスクライバの3クラスタを順に動かした）。</p>
+<hr />
+<h2>1. SQL 関数</h2>
+<pre><code>CREATE FUNCTION add_tax(price numeric, rate numeric DEFAULT 0.1) RETURNS numeric LANGUAGE sql IMMUTABLE AS $$ SELECT price * (1 + rate) $$;
+SELECT add_tax(100), add_tax(100, 0.08), add_tax(rate =&gt; 0.5, price =&gt; 10);
+ add_tax | add_tax | add_tax
+---------+---------+---------
+   110.0 |  108.00 |    15.0
+</code></pre>
+<ul>
+<li><strong>本体は文字列</strong>（<code>AS '…'</code> または <strong>ドル引用符 <code>$$ … $$</code></strong>）。<strong>ドル引用符を使うと、本体の中の <code>'</code> をエスケープしなくてよい</strong>。本体にもドル引用符を使うなら <strong>タグを変える</strong>（<code>$body$ … $body$</code>）。</li>
+<li><strong>引数に <code>DEFAULT</code></strong>、<strong>名前つきの引数（<code>rate =&gt; 0.5</code>）</strong> が使える。</li>
+<li><strong><code>SQL</code> 関数の本体は SQL 文。最後の <code>SELECT</code> の結果が戻り値</strong>。<strong>引数は名前（<code>price</code>）か <code>$1</code></strong> で参照。</li>
+</ul>
+<p><strong>戻り値の形</strong>：</p>
+<pre><code>CREATE FUNCTION get_bal(p_id int) RETURNS int LANGUAGE sql STABLE AS 'SELECT bal FROM acct WHERE id = p_id';
+SELECT get_bal(1), get_bal(9);
+ 100 | (NULL)                                   ← 行がなければ NULL
+CREATE FUNCTION big_accts(min_bal int) RETURNS SETOF acct LANGUAGE sql AS $body$ SELECT * FROM acct WHERE bal &gt;= min_bal ORDER BY id $body$;
+SELECT * FROM big_accts(60);                    ← 複数行を返す関数は FROM に書ける
+ 1 | 100
+CREATE FUNCTION two_cols(OUT a int, OUT b text) LANGUAGE sql AS $$ SELECT 1, 'x' $$;
+SELECT * FROM two_cols();
+ 1 | x
+CREATE FUNCTION tbl_fn(n int) RETURNS TABLE (i int, sq int) LANGUAGE sql AS $$ SELECT g, g*g FROM generate_series(1, n) g $$;
+SELECT * FROM tbl_fn(3);
+ 1 | 1 / 2 | 4 / 3 | 9
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>戻り値の書き方</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RETURNS 型</code></td>
+<td>1つの値</td>
+</tr>
+<tr>
+<td><strong><code>RETURNS SETOF 型</code></strong></td>
+<td><strong>複数行</strong>（<code>SELECT * FROM f()</code>）</td>
+</tr>
+<tr>
+<td><strong><code>RETURNS TABLE (列 型, …)</code></strong></td>
+<td>複数行・複数列</td>
+</tr>
+<tr>
+<td><code>OUT</code>／<code>INOUT</code> 引数</td>
+<td>引数で戻り値の列を宣言</td>
+</tr>
+<tr>
+<td><code>RETURNS void</code></td>
+<td>戻り値なし</td>
+</tr>
+<tr>
+<td><code>RETURNS trigger</code></td>
+<td>トリガー関数（4 節）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>揮発性（VOLATILITY）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>IMMUTABLE</code></strong></td>
+<td><strong>同じ引数なら常に同じ結果</strong>（DB を参照しない）。<strong>式インデックスに使える</strong></td>
+<td><code>add_tax</code></td>
+</tr>
+<tr>
+<td><strong><code>STABLE</code></strong></td>
+<td><strong>1つの文の中では同じ引数で同じ結果</strong>（DB は読むが変更しない）</td>
+<td><code>get_bal</code></td>
+</tr>
+<tr>
+<td><strong><code>VOLATILE</code></strong>（<strong>既定</strong>）</td>
+<td><strong>呼ぶたびに結果が変わりうる</strong>・副作用がある</td>
+<td><code>random()</code>・更新を行う関数</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>SELECT proname, prokind, provolatile, prosecdef, pronargs FROM pg_proc WHERE proname IN ('add_tax','get_bal','transfer_fn') ORDER BY 1;
+   proname   | prokind | provolatile | prosecdef | pronargs
+-------------+---------+-------------+-----------+----------
+ add_tax     | f       | i           | f         |        2
+ get_bal     | f       | s           | f         |        1
+ transfer_fn | f       | v           | f         |        3
+</code></pre>
+<ul>
+<li><strong><code>provolatile</code></strong>：<code>i</code>＝IMMUTABLE・<code>s</code>＝STABLE・<code>v</code>＝VOLATILE。<strong><code>prokind</code></strong>：<code>f</code>＝関数・<code>p</code>＝プロシージャ・<code>a</code>＝集約・<code>w</code>＝ウィンドウ関数。</li>
+<li><strong>区分を軽く宣言すると最適化できるが、嘘を書くと誤った結果になる</strong>（IMMUTABLE と書いて DB を読むなど）。</li>
+</ul>
+<h3>関数の管理</h3>
+<pre><code>\df add_tax
+ Schema |  Name   | Result data type |           Argument data types           | Type
+--------+---------+------------------+-----------------------------------------+------
+ public | add_tax | numeric          | price numeric, rate numeric DEFAULT 0.1 | func
+SELECT pg_get_functiondef('add_tax'::regproc);              -- 関数の定義全体（CREATE OR REPLACE FUNCTION …）
+CREATE FUNCTION add_tax(price numeric) RETURNS numeric LANGUAGE sql AS 'select price';     -- 引数が違えば «別の関数»（オーバーロード）
+SELECT add_tax(1);
+ERROR:  function add_tax(integer) is not unique
+CREATE OR REPLACE FUNCTION add_tax(price numeric, rate numeric DEFAULT 0.1) RETURNS int LANGUAGE sql AS 'select 1';
+ERROR:  cannot change return type of existing function
+HINT:  Use DROP FUNCTION add_tax(numeric,numeric) first.
+DROP FUNCTION add_tax(numeric);           -- 引数の型で関数を特定する
+DROP FUNCTION add_tax;                    -- 同名の関数が1つだけなら引数を省略できる
+</code></pre>
+<ul>
+<li><strong>関数は «名前＋引数の型» で識別される</strong>（同名で引数が違えば別の関数＝<strong>オーバーロード</strong>。呼び方があいまいだと <code>is not unique</code> エラー）。</li>
+<li><strong><code>CREATE OR REPLACE FUNCTION</code></strong> は中身を差し替える。<strong>戻り値の型や引数は変えられない</strong>（<code>DROP</code> して作り直す）。</li>
+<li>呼び出せる条件：<strong><code>EXECUTE</code> 権限</strong>（<strong>既定で PUBLIC に付与</strong>。06 章）。</li>
+</ul>
+<hr />
+<h2>2. PL/pgSQL</h2>
+<p><strong>SQL に手続き型の制御（変数・条件分岐・ループ・例外処理）を加えた言語</strong>。<strong>既定で使える</strong>（<code>pg_language</code> に <code>plpgsql</code>）。</p>
+<pre><code>SELECT lanname FROM pg_language ORDER BY 1;
+ c / internal / plpgsql / sql
+</code></pre>
+<p><strong>構造</strong>：</p>
+<pre><code>CREATE FUNCTION transfer_fn(p_from int, p_to int, p_amt int) RETURNS text LANGUAGE plpgsql AS $body$
+DECLARE
+  v_bal int;
+BEGIN
+  SELECT bal INTO v_bal FROM acct WHERE id = p_from FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'no such account: %', p_from USING ERRCODE = 'P0002';
+  ELSIF v_bal &lt; p_amt THEN
+    RAISE NOTICE 'insufficient: % &lt; %', v_bal, p_amt;
+    RETURN 'NG';
+  END IF;
+  UPDATE acct SET bal = bal - p_amt WHERE id = p_from;
+  UPDATE acct SET bal = bal + p_amt WHERE id = p_to;
+  RETURN 'OK';
+EXCEPTION
+  WHEN check_violation THEN
+    RETURN 'CHECK';
+END;
+$body$;
+SELECT transfer_fn(1, 2, 30), transfer_fn(1, 2, 500);
+NOTICE:  insufficient: 70 &lt; 500
+ OK | NG
+SELECT transfer_fn(9, 2, 1);
+ERROR:  no such account: 9
+CONTEXT:  PL/pgSQL function transfer_fn(integer,integer,integer) line 7 at RAISE
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>DECLARE</code></strong></td>
+<td>変数の宣言（<code>s int := 0;</code>）。ブロックの先頭</td>
+</tr>
+<tr>
+<td><strong><code>BEGIN … END</code></strong></td>
+<td>本体。<strong>この <code>BEGIN</code> はトランザクションの <code>BEGIN</code> とは別物</strong></td>
+</tr>
+<tr>
+<td><code>SELECT … INTO 変数</code></td>
+<td><strong>問い合わせ結果を変数へ</strong>（<code>FOUND</code> が真偽を示す）</td>
+</tr>
+<tr>
+<td><code>PERFORM 式</code></td>
+<td><strong>結果を捨てて実行</strong>（PL/pgSQL では結果を使わない <code>SELECT</code> は <code>PERFORM</code>）</td>
+</tr>
+<tr>
+<td><code>IF … THEN … ELSIF … ELSE … END IF</code></td>
+<td>条件分岐（<strong><code>ELSIF</code></strong>。<code>ELSEIF</code> でも可）</td>
+</tr>
+<tr>
+<td><code>CASE</code>・<code>LOOP</code>・<code>WHILE</code>・<code>FOR</code></td>
+<td>繰り返し</td>
+</tr>
+<tr>
+<td><code>RETURN 値</code>／<code>RETURN NEXT</code>／<code>RETURN QUERY</code></td>
+<td>戻り値（<code>SETOF</code> では <code>RETURN NEXT</code>／<code>RETURN QUERY</code>）</td>
+</tr>
+<tr>
+<td><strong><code>RAISE 水準 '書式 %', 値</code></strong></td>
+<td>メッセージ：<code>DEBUG</code>・<code>LOG</code>・<code>INFO</code>・<code>NOTICE</code>・<code>WARNING</code>・<strong><code>EXCEPTION</code>（エラー。処理を中断）</strong></td>
+</tr>
+<tr>
+<td><strong><code>EXCEPTION WHEN 条件 THEN …</code></strong></td>
+<td>例外の捕捉（<strong>捕捉するとそのブロックの変更は取り消される</strong>）</td>
+</tr>
+<tr>
+<td><code>SQLSTATE</code>・<code>SQLERRM</code></td>
+<td>例外ハンドラの中で使えるエラーコードとメッセージ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ループ</strong>：</p>
+<pre><code>CREATE FUNCTION loop_demo(n int) RETURNS int LANGUAGE plpgsql AS $body$
+DECLARE s int := 0; i int; r record;
+BEGIN
+  FOR i IN 1..n LOOP s := s + i; END LOOP;                 -- 1〜n（4 なら 10）
+  FOR i IN REVERSE 3..1 LOOP s := s + 1000; END LOOP;      -- 3,2,1 の3回（+3000）
+  WHILE s &lt; 20 LOOP s := s + 1; END LOOP;                  -- 既に 3010 なので回らない
+  FOR r IN SELECT id FROM acct ORDER BY id LOOP s := s + r.id * 100; END LOOP;     -- 問い合わせの各行（id=1,2 → +300）
+  RETURN s;
+END;
+$body$;
+SELECT loop_demo(4);
+ 3310
+</code></pre>
+<ul>
+<li><strong>問い合わせの行を <code>FOR r IN SELECT …</code> で回すには、<code>r</code> を <code>record</code> 型（または行型）で宣言</strong>する。宣言しないと <code>loop variable of loop over rows must be a record variable or list of scalar variables</code> というエラーになる（実機で確認）。</li>
+<li><strong><code>FOR i IN REVERSE 上..下</code></strong> のように、<code>REVERSE</code> では <strong>大きい値を先に書く</strong>。</li>
+</ul>
+<p><strong>例外の捕捉</strong>：</p>
+<pre><code>CREATE FUNCTION div_demo(a int, b int) RETURNS text LANGUAGE plpgsql AS $body$
+BEGIN
+  RETURN (a / b)::text;
+EXCEPTION WHEN division_by_zero THEN
+  RETURN 'div0 ' || SQLSTATE || ' ' || SQLERRM;
+END;
+$body$;
+SELECT div_demo(6,3), div_demo(1,0);
+ 2 | div0 22012 division by zero
+</code></pre>
+<ul>
+<li><strong>例外ハンドラ付きのブロックは、サブトランザクション（SAVEPOINT 相当）を使うので、重いループの中では避ける</strong>。</li>
+</ul>
+<p><strong>変数名と列名の衝突</strong>：</p>
+<pre><code>CREATE FUNCTION f_conflict(x int) RETURNS int LANGUAGE plpgsql AS $body$ DECLARE bal int; BEGIN SELECT bal INTO bal FROM acct WHERE id = x; RETURN bal; END $body$;
+SELECT f_conflict(1);
+ERROR:  column reference &quot;bal&quot; is ambiguous
+DETAIL:  It could refer to either a PL/pgSQL variable or a table column.
+</code></pre>
+<ul>
+<li><strong>変数名と列名が同じだと曖昧（<code>ambiguous</code>）エラー</strong>になる（既定。<code>#variable_conflict</code> で挙動を変えられる）。<strong>変数には <code>v_</code> などの接頭辞を付ける</strong>のが定石。</li>
+</ul>
+<p><strong>PL/pgSQL の注意点</strong>：</p>
+<ul>
+<li><strong>ドル引用符 <code>$$ … $$</code> を使う</strong>（本体の <code>'</code> をエスケープしなくてよい）。</li>
+<li><strong>関数全体が呼び出し元のトランザクションの一部</strong>。<strong>関数の中で <code>COMMIT</code> はできない</strong>（プロシージャでは可：3 節）。</li>
+<li><strong><code>SELECT … INTO</code> は PL/pgSQL では «変数に代入»、SQL の <code>SELECT … INTO 新しい表</code> は表を作る</strong>（意味が違う。08 章）。</li>
+<li><strong>ほかに <code>PL/Perl</code>・<code>PL/Python</code>・<code>PL/Tcl</code> もある</strong>が、別途拡張として入れる（実機の <code>pg_language</code> には <code>c</code>・<code>internal</code>・<code>plpgsql</code>・<code>sql</code> のみ）。</li>
+</ul>
+<hr />
+<h2>3. プロシージャと CALL</h2>
+<p><strong>プロシージャ（<code>CREATE PROCEDURE</code>）は、戻り値を持たず <code>CALL</code> で呼ぶ。トランザクション制御（<code>COMMIT</code>／<code>ROLLBACK</code>）ができる</strong>。（〔版〕プロシージャは <strong>11 で追加</strong>：11 のリリースノート «SQL stored procedures that support embedded transactions»。）</p>
+<pre><code>CREATE PROCEDURE p_add(p_id int, p_amt int) LANGUAGE plpgsql AS $body$
+BEGIN
+  UPDATE acct SET bal = bal + p_amt WHERE id = p_id;
+  COMMIT;                                              -- ここまでを確定
+  UPDATE acct SET bal = bal + 1000 WHERE id = p_id;
+  ROLLBACK;                                            -- ここからを取り消し
+END;
+$body$;
+CALL p_add(1, 5);
+CALL
+SELECT bal FROM acct WHERE id = 1;
+  76                                                   ← +5 だけ反映（+1000 は ROLLBACK で消えた）
+SELECT p_add(1, 5);
+ERROR:  p_add(integer, integer) is a procedure
+HINT:  To call a procedure, use CALL.
+CALL get_bal(1);
+ERROR:  get_bal(integer) is not a procedure
+HINT:  To call a function, use SELECT.
+BEGIN; CALL p_add(1, 5); ROLLBACK;
+ERROR:  invalid transaction termination
+CONTEXT:  PL/pgSQL function p_add(integer,integer) line 4 at COMMIT
+CREATE PROCEDURE p_out(IN a int, INOUT b int) LANGUAGE sql AS $$ SELECT a + b $$;
+CALL p_out(1, 2);
+ b
+---
+ 3                                                     ← INOUT 引数が結果として返る
+SELECT proname, prokind FROM pg_proc WHERE proname IN ('p_add','p_out','get_bal') ORDER BY 1;
+ get_bal | f / p_add | p / p_out | p
+\df p_add
+ public | p_add |                  | IN p_id integer, IN p_amt integer | proc
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>関数（FUNCTION）</strong></th>
+<th><strong>プロシージャ（PROCEDURE）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>呼び方</td>
+<td><strong><code>SELECT f(…)</code></strong>（式の中でも使える）</td>
+<td><strong><code>CALL p(…)</code></strong>（式の中では使えない）</td>
+</tr>
+<tr>
+<td>戻り値</td>
+<td><strong>ある</strong>（<code>RETURNS</code>）</td>
+<td><strong>ない</strong>（<code>INOUT</code> 引数で返せる）</td>
+</tr>
+<tr>
+<td><code>COMMIT</code>／<code>ROLLBACK</code></td>
+<td><strong>できない</strong></td>
+<td><strong>できる</strong>（<strong>トランザクションブロックの外から <code>CALL</code> したとき</strong>。ブロックの中から呼ぶと <code>invalid transaction termination</code>）</td>
+</tr>
+<tr>
+<td>誤った呼び方</td>
+<td></td>
+<td><code>SELECT p()</code> → <code>is a procedure</code> ／ <code>CALL f()</code> → <code>is not a procedure</code></td>
+</tr>
+<tr>
+<td><code>pg_proc.prokind</code></td>
+<td><code>f</code></td>
+<td><code>p</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. トリガー</h2>
+<p><strong>表への <code>INSERT</code>／<code>UPDATE</code>／<code>DELETE</code>／<code>TRUNCATE</code> を契機に、関数を自動で実行する</strong>。<strong>トリガー関数（<code>RETURNS trigger</code>）と、<code>CREATE TRIGGER</code> の2つで作る</strong>。</p>
+<pre><code>CREATE FUNCTION trg_audit() RETURNS trigger LANGUAGE plpgsql AS $body$
+BEGIN
+  IF TG_OP = 'INSERT' THEN INSERT INTO audit (tbl, op, new_row) VALUES (TG_TABLE_NAME, TG_OP, to_jsonb(NEW));
+  ELSIF TG_OP = 'UPDATE' THEN INSERT INTO audit (tbl, op, old_row, new_row) VALUES (TG_TABLE_NAME, TG_OP, to_jsonb(OLD), to_jsonb(NEW));
+  ELSE INSERT INTO audit (tbl, op, old_row) VALUES (TG_TABLE_NAME, TG_OP, to_jsonb(OLD));
+  END IF;
+  RETURN NULL;
+END;
+$body$;
+CREATE TRIGGER acct_audit AFTER INSERT OR UPDATE OR DELETE ON acct FOR EACH ROW EXECUTE FUNCTION trg_audit();
+INSERT INTO acct VALUES (3, 10);
+UPDATE acct SET bal = bal + 5 WHERE id IN (2,3);
+DELETE FROM acct WHERE id = 3;
+SELECT tbl, op, old_row, new_row FROM audit ORDER BY id;
+ tbl  |   op   |       old_row        |       new_row
+------+--------+----------------------+----------------------
+ acct | INSERT |                      | {&quot;id&quot;: 3, &quot;bal&quot;: 10}
+ acct | UPDATE | {&quot;id&quot;: 2, &quot;bal&quot;: 80} | {&quot;id&quot;: 2, &quot;bal&quot;: 85}
+ acct | UPDATE | {&quot;id&quot;: 3, &quot;bal&quot;: 10} | {&quot;id&quot;: 3, &quot;bal&quot;: 15}
+ acct | DELETE | {&quot;id&quot;: 3, &quot;bal&quot;: 15} |
+</code></pre>
+<h3>トリガーの種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>タイミング</strong></td>
+<td><strong><code>BEFORE</code></strong>／<strong><code>AFTER</code></strong>／<strong><code>INSTEAD OF</code></strong></td>
+<td>操作の前／後／ビューの操作の代わり</td>
+</tr>
+<tr>
+<td><strong>イベント</strong></td>
+<td><code>INSERT</code>・<code>UPDATE [OF 列]</code>・<code>DELETE</code>・<code>TRUNCATE</code></td>
+<td><code>OR</code> でつなげられる</td>
+</tr>
+<tr>
+<td><strong>粒度</strong></td>
+<td><strong><code>FOR EACH ROW</code></strong>／<strong><code>FOR EACH STATEMENT</code></strong></td>
+<td>行ごと／文ごと（<strong>既定は <code>FOR EACH STATEMENT</code></strong>）</td>
+</tr>
+<tr>
+<td>条件</td>
+<td><code>WHEN (条件)</code></td>
+<td>条件を満たすときだけ（行トリガーにも文トリガーにも付けられる。実機 19.0 で文トリガーに <code>WHEN (true)</code> を付けて作成できた。14.25 でも作成できた。<a href="https://www.postgresql.org/docs/19/sql-createtrigger.html">https://www.postgresql.org/docs/19/sql-createtrigger.html</a>）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>トリガー関数で使える変数</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>変数</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>NEW</code></strong></td>
+<td><strong>挿入・更新後の行</strong>（<code>INSERT</code>・<code>UPDATE</code> の行トリガー）</td>
+</tr>
+<tr>
+<td><strong><code>OLD</code></strong></td>
+<td><strong>更新・削除前の行</strong>（<code>UPDATE</code>・<code>DELETE</code> の行トリガー）</td>
+</tr>
+<tr>
+<td><strong><code>TG_OP</code></strong></td>
+<td><code>'INSERT'</code>・<code>'UPDATE'</code>・<code>'DELETE'</code>・<code>'TRUNCATE'</code></td>
+</tr>
+<tr>
+<td><code>TG_WHEN</code>・<code>TG_LEVEL</code></td>
+<td><code>BEFORE</code>／<code>AFTER</code>・<code>ROW</code>／<code>STATEMENT</code></td>
+</tr>
+<tr>
+<td><code>TG_TABLE_NAME</code>・<code>TG_NAME</code></td>
+<td>表名・トリガー名</td>
+</tr>
+</tbody>
+</table></div>
+<h3>BEFORE と AFTER の違い（戻り値の意味）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>BEFORE 行トリガー</strong></th>
+<th><strong>AFTER 行トリガー</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>戻り値</td>
+<td><strong><code>NEW</code>（または変更した <code>NEW</code>）で続行、<code>NULL</code> でその行の操作を取りやめる</strong></td>
+<td><strong>無視される</strong>（<code>NULL</code> でよい）</td>
+</tr>
+<tr>
+<td>用途</td>
+<td><strong>値の補正・検証</strong>（<code>NEW</code> を書き換える）</td>
+<td><strong>監査ログ・他表の更新</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>CREATE FUNCTION trg_before() RETURNS trigger LANGUAGE plpgsql AS $body$
+BEGIN
+  IF NEW.bal &gt; 1000 THEN RAISE EXCEPTION 'too much: %', NEW.bal; END IF;
+  IF TG_OP = 'INSERT' AND NEW.bal IS NULL THEN NEW.bal := 0; END IF;
+  RETURN NEW;
+END;
+$body$;
+CREATE TRIGGER acct_before BEFORE INSERT OR UPDATE ON acct FOR EACH ROW EXECUTE FUNCTION trg_before();
+UPDATE acct SET bal = 5000 WHERE id = 1;
+ERROR:  too much: 5000
+CREATE FUNCTION trg_skip() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NULL; END $body$;
+CREATE TRIGGER acct_skip BEFORE DELETE ON acct FOR EACH ROW EXECUTE FUNCTION trg_skip();
+DELETE FROM acct WHERE id = 2;
+DELETE 0                                               ← BEFORE トリガーが NULL を返したので削除されなかった
+</code></pre>
+<h3>行トリガーと文トリガー、WHEN</h3>
+<pre><code>CREATE TRIGGER acct_stmt AFTER UPDATE ON acct FOR EACH STATEMENT EXECUTE FUNCTION trg_stmt();
+UPDATE acct SET bal = bal;                -- 2 行更新
+NOTICE:  stmt-level AFTER UPDATE STATEMENT      ← 文トリガーは1回
+UPDATE acct SET bal = bal WHERE false;    -- 0 行
+NOTICE:  stmt-level AFTER UPDATE STATEMENT      ← 0 行でも1回発火
+CREATE TRIGGER acct_when AFTER UPDATE ON acct FOR EACH ROW WHEN (OLD.bal IS DISTINCT FROM NEW.bal) EXECUTE FUNCTION trg_stmt();
+UPDATE acct SET bal = bal + 1 WHERE id = 1;
+NOTICE:  stmt-level AFTER UPDATE ROW             ← 行トリガー（値が変わった行だけ）
+NOTICE:  stmt-level AFTER UPDATE STATEMENT       ← 文トリガー
+</code></pre>
+<ul>
+<li><strong>文トリガーは対象の行が 0 件でも 1 回発火する</strong>。<strong>行トリガーは行ごと</strong>に発火する。<strong><code>NEW</code>／<code>OLD</code> が使えるのは行トリガーだけ</strong>。</li>
+<li><strong>同じイベントに複数のトリガーがあると、トリガー名のアルファベット順に発火する</strong>（実機：<code>z_t</code>・<code>a_t</code>・<code>m_t</code> の順に作って <code>INSERT</code> すると <code>a_t</code>→<code>m_t</code>→<code>z_t</code>）。</li>
+</ul>
+<h3>INSTEAD OF トリガー（ビュー用）</h3>
+<pre><code>CREATE VIEW v_acct AS SELECT id, bal FROM acct;
+CREATE FUNCTION trg_inst() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN INSERT INTO acct VALUES (NEW.id, NEW.bal * 2); RETURN NEW; END $body$;
+CREATE TRIGGER v_acct_ins INSTEAD OF INSERT ON v_acct FOR EACH ROW EXECUTE FUNCTION trg_inst();
+INSERT INTO v_acct VALUES (7, 21);
+SELECT * FROM acct WHERE id = 7;
+  7 |  42                                                ← 関数の中で2倍にして実表へ挿入
+</code></pre>
+<ul>
+<li><strong><code>INSTEAD OF</code> トリガーは、ビューの操作の代わりに関数を実行</strong>する（更新できないビューにも書き込めるようにする：09 章）。<strong>行トリガーのみ</strong>。</li>
+</ul>
+<h3>トリガーの管理</h3>
+<pre><code>\d acct
+Triggers:
+    acct_audit AFTER INSERT OR DELETE OR UPDATE ON acct FOR EACH ROW EXECUTE FUNCTION trg_audit()
+    acct_before BEFORE INSERT OR UPDATE ON acct FOR EACH ROW EXECUTE FUNCTION trg_before()
+    ...
+SELECT tgname, tgenabled, tgtype FROM pg_trigger WHERE tgrelid = 'acct'::regclass AND NOT tgisinternal ORDER BY 1;
+SELECT trigger_name, event_manipulation, action_timing, action_orientation FROM information_schema.triggers WHERE event_object_table='acct' ORDER BY 1, 2;
+ALTER TABLE acct DISABLE TRIGGER acct_skip;          -- 無効化（DELETE が通るようになる）
+ALTER TABLE acct ENABLE TRIGGER acct_skip;
+DROP TRIGGER acct_skip ON acct;                      -- 表名が必要
+DROP TRIGGER IF EXISTS nosuch ON acct;
+NOTICE:  trigger &quot;nosuch&quot; for relation &quot;acct&quot; does not exist, skipping
+</code></pre>
+<ul>
+<li><strong><code>DROP TRIGGER トリガー名 ON 表名</code></strong>（表名が必要）。<strong>トリガー関数は、トリガーがあると <code>DROP FUNCTION</code> できない</strong>（トリガーを先に消す）。</li>
+<li><strong><code>pg_trigger.tgenabled</code></strong>：<code>O</code>＝有効（origin）・<code>D</code>＝無効。<strong><code>ALTER TABLE … DISABLE TRIGGER ALL</code></strong> で全部。</li>
+<li><strong>主キー・外部キー制約は内部的にトリガー（<code>tgisinternal</code>）で実装される</strong>。上の問い合わせで <code>NOT tgisinternal</code> を付けて除いた。</li>
+<li><strong>トリガー関数の <code>RETURNS trigger</code> は、通常の関数と違い <code>SELECT</code> では呼べない</strong>（<code>CREATE TRIGGER</code> からのみ）。</li>
+</ul>
+<hr />
+<h2>5. DO ブロックと SECURITY DEFINER</h2>
+<p><strong><code>DO</code></strong>：<strong>名前のない一度きりの PL/pgSQL ブロックを実行</strong>する（関数を作らない）。</p>
+<pre><code>DO $do$ BEGIN RAISE NOTICE 'hello from DO'; UPDATE acct SET bal = bal + 1 WHERE id = 1; END $do$;
+NOTICE:  hello from DO
+DO
+DO LANGUAGE plpgsql $x$ BEGIN PERFORM 1; RAISE WARNING 'warn'; RAISE INFO 'info'; RAISE DEBUG 'dbg'; RAISE LOG 'lg'; END $x$;
+WARNING:  warn
+INFO:  info                                           ← DEBUG と LOG は、既定の client_min_messages では表示されない
+</code></pre>
+<ul>
+<li><strong>引数も戻り値もない</strong>。<strong>マイグレーションや一括処理の補助</strong>に使う。</li>
+</ul>
+<p><strong><code>SECURITY DEFINER</code> と <code>SECURITY INVOKER</code></strong>：</p>
+<pre><code>CREATE FUNCTION sd() RETURNS text LANGUAGE sql SECURITY DEFINER AS 'select current_user::text';
+CREATE FUNCTION si() RETURNS text LANGUAGE sql AS 'select current_user::text';
+CREATE ROLE fnuser LOGIN;
+GRANT EXECUTE ON FUNCTION sd(), si() TO fnuser;
+\c fn fnuser
+SELECT sd(), si(), session_user;
+    sd    |   si   | session_user
+----------+--------+--------------
+ postgres | fnuser | fnuser
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>SECURITY INVOKER（既定）</strong></th>
+<th><strong>SECURITY DEFINER</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>権限</td>
+<td><strong>呼び出したロール</strong></td>
+<td><strong>関数の所有者</strong></td>
+</tr>
+<tr>
+<td><code>current_user</code></td>
+<td>呼び出したロール</td>
+<td><strong>所有者</strong></td>
+</tr>
+<tr>
+<td>用途</td>
+<td></td>
+<td><strong>権限のないユーザーに、限られた操作だけを許す</strong>（特権の «窓口»）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>SECURITY DEFINER</code> の関数は、<code>search_path</code> を固定する（<code>SET search_path = …</code>）のが定石</strong>（呼び出し側が偽のオブジェクトを差し込めないように）。〔補足：公式ドキュメントの注意事項。実機では確認していない〕</li>
+<li><strong><code>session_user</code></strong> は変わらない（ログインしたロール）。</li>
+</ul>
+<hr />
+<h2>6. ストリーミングレプリケーション（物理レプリケーション）</h2>
+<p><strong>プライマリの WAL をスタンバイへ送り、スタンバイが再生して «同一内容のコピー» を保つ</strong>。<strong>クラスタ全体を複製</strong>し、<strong>スタンバイは読み取り専用（ホットスタンバイ）</strong>。</p>
+<p><strong>用語</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プライマリ</strong>（マスター）</td>
+<td>書き込みを受け付ける側</td>
+</tr>
+<tr>
+<td><strong>スタンバイ</strong>（レプリカ）</td>
+<td>WAL を受信して再生する側</td>
+</tr>
+<tr>
+<td><strong>WAL sender／WAL receiver</strong></td>
+<td>プライマリ側の送信プロセス／スタンバイ側の受信プロセス</td>
+</tr>
+<tr>
+<td><strong>ホットスタンバイ</strong></td>
+<td>スタンバイが読み取り専用の問い合わせを受け付けられる状態（<code>hot_standby = on</code>）</td>
+</tr>
+<tr>
+<td><strong>同期／非同期</strong></td>
+<td>コミット時にスタンバイの受信確認を待つ／待たない</td>
+</tr>
+<tr>
+<td><strong>レプリケーションスロット</strong></td>
+<td>スタンバイが未受信の WAL をプライマリが <strong>削除せずに保持する</strong>仕組み</td>
+</tr>
+<tr>
+<td><strong>昇格（promote）</strong></td>
+<td>スタンバイをプライマリにする</td>
+</tr>
+</tbody>
+</table></div>
+<h3>構築手順</h3>
+<ol>
+<li>プライマリ：<code>wal_level = replica</code>（既定）、<code>max_wal_senders</code>（既定 10）、<code>pg_hba.conf</code> に <strong><code>replication</code></strong> 用の接続許可、<strong><code>REPLICATION</code> 属性のロール</strong>。</li>
+<li>スタンバイ：<strong><code>pg_basebackup -R -X stream</code></strong> でベースバックアップを取る（05 章）。<strong><code>-R</code></strong> が <strong><code>standby.signal</code></strong> と <strong><code>primary_conninfo</code></strong>（<code>postgresql.auto.conf</code>）を作る。</li>
+<li>スタンバイを起動。</li>
+</ol>
+<pre><code>$ pg_basebackup -p 5433 -D /tmp/stby1 -R -X stream -c fast
+$ ls /tmp/stby1 | grep -E &quot;signal|auto&quot;
+postgresql.auto.conf
+standby.signal
+$ tail -1 /tmp/stby1/postgresql.auto.conf
+primary_conninfo = 'user=postgres passfile=''/var/lib/postgresql/.pgpass'' channel_binding=prefer port=5433 sslmode=prefer ...'
+$ pg_ctl -D /tmp/stby1 -l /tmp/stby1/log.txt start      （同じ機械なので port と archive_mode を変えて起動した）
+</code></pre>
+<h3>動作の確認</h3>
+<pre><code>-- スタンバイ
+SELECT pg_is_in_recovery(), current_setting('hot_standby');
+ t | on
+-- プライマリ
+SELECT pid, usename, application_name, state, sync_state, sent_lsn, write_lsn, flush_lsn, replay_lsn FROM pg_stat_replication;
+ application_name | state     | sync_state | sent_lsn   | write_lsn  | flush_lsn  | replay_lsn
+------------------+-----------+------------+------------+------------+------------+------------
+ walreceiver      | streaming | async      | 0/1D000060 | 0/1D000060 | 0/1D000060 | 0/1D000060
+-- プライマリで INSERT → スタンバイで SELECT すると見える
+INSERT INTO acct VALUES (50, 500);               （プライマリ）
+SELECT * FROM acct WHERE id = 50;                （スタンバイ）→ 50 | 500
+INSERT INTO acct VALUES (51, 1);                 （スタンバイ）
+ERROR:  cannot execute INSERT in a read-only transaction
+-- スタンバイ
+SELECT status, sender_host, sender_port, slot_name FROM pg_stat_wal_receiver;
+ streaming | /var/run/postgresql | 5433 |
+SELECT pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn(), pg_last_xact_replay_timestamp() IS NOT NULL;
+ 0/1D000970 | 0/1D000970 | t
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ビュー・関数</th>
+<th>どちらで</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>pg_stat_replication</code></strong></td>
+<td><strong>プライマリ</strong></td>
+<td><strong>接続しているスタンバイごとの状態と LSN</strong>（<code>sent</code>・<code>write</code>・<code>flush</code>・<code>replay</code>）。<strong>差がレプリケーションの遅れ</strong></td>
+</tr>
+<tr>
+<td><strong><code>pg_stat_wal_receiver</code></strong></td>
+<td><strong>スタンバイ</strong></td>
+<td><strong>WAL の受信状況</strong></td>
+</tr>
+<tr>
+<td><code>pg_is_in_recovery()</code></td>
+<td>スタンバイで <code>t</code></td>
+<td>リカバリ（スタンバイ）中か</td>
+</tr>
+<tr>
+<td><code>pg_last_wal_receive_lsn()</code>・<code>pg_last_wal_replay_lsn()</code></td>
+<td>スタンバイ</td>
+<td>受信済み／再生済みの LSN</td>
+</tr>
+<tr>
+<td><code>pg_current_wal_lsn()</code></td>
+<td>プライマリ</td>
+<td>現在の WAL の位置</td>
+</tr>
+<tr>
+<td><code>pg_replication_slots</code></td>
+<td>プライマリ</td>
+<td>スロット</td>
+</tr>
+</tbody>
+</table></div>
+<h3>関連するパラメータ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パラメータ</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wal_level</code></td>
+<td><strong><code>replica</code> 以上</strong>（既定 <code>replica</code>）</td>
+</tr>
+<tr>
+<td><code>max_wal_senders</code></td>
+<td>同時に接続できるスタンバイ等の数（既定 10）</td>
+</tr>
+<tr>
+<td><code>hot_standby</code></td>
+<td>スタンバイで読み取りを許す（<strong>既定 on</strong>）</td>
+</tr>
+<tr>
+<td><code>primary_conninfo</code></td>
+<td><strong>スタンバイ側</strong>：プライマリへの接続情報</td>
+</tr>
+<tr>
+<td><code>primary_slot_name</code></td>
+<td>スタンバイ側：使うスロット</td>
+</tr>
+<tr>
+<td><code>wal_keep_size</code></td>
+<td>スロットを使わずに、プライマリが残しておく WAL の量（既定 0）</td>
+</tr>
+<tr>
+<td><code>synchronous_standby_names</code></td>
+<td><strong>同期スタンバイの名前</strong>（空＝非同期）</td>
+</tr>
+<tr>
+<td><code>synchronous_commit</code></td>
+<td>コミットが待つ条件（既定 <code>on</code>）</td>
+</tr>
+<tr>
+<td><code>hot_standby_feedback</code></td>
+<td>スタンバイの問い合わせのために、プライマリの VACUUM を遅らせる（既定 off）</td>
+</tr>
+<tr>
+<td><code>max_standby_streaming_delay</code></td>
+<td>再生と衝突する問い合わせを待つ時間（既定 30 秒）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>同期と非同期</h3>
+<pre><code>ALTER SYSTEM SET synchronous_standby_names = '*';      SELECT pg_reload_conf();
+SELECT application_name, sync_state FROM pg_stat_replication;
+ walreceiver | sync                                     ← async → sync に変わった
+INSERT INTO acct VALUES (52, 1);                         → 通る（スタンバイが応答する）
+（スタンバイを停止）
+INSERT INTO acct VALUES (53, 1);                         → 応答が返らず、待ち続ける（5 秒で timeout が打ち切った）
+SELECT count(*) FROM pg_stat_replication;                → 0
+ALTER SYSTEM RESET synchronous_standby_names;  SELECT pg_reload_conf();     → 待ちが解除される
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>非同期（既定）</strong></th>
+<th><strong>同期</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コミットの待ち</td>
+<td>スタンバイを待たない</td>
+<td><strong>スタンバイの受信（既定では flush）を待つ</strong></td>
+</tr>
+<tr>
+<td>速度</td>
+<td>速い</td>
+<td>遅れる</td>
+</tr>
+<tr>
+<td>障害時のデータ損失</td>
+<td><strong>プライマリ障害の直前の数トランザクションを失う可能性</strong></td>
+<td><strong>失わない</strong>（スタンバイが確認済み）</td>
+</tr>
+<tr>
+<td>スタンバイが落ちると</td>
+<td>影響なし</td>
+<td><strong>コミットが止まる</strong>（実機で確認）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>レプリケーションスロット</h3>
+<pre><code>SELECT pg_create_physical_replication_slot('slot_s1');
+SELECT slot_name, slot_type, active, restart_lsn IS NOT NULL AS has_restart FROM pg_replication_slots;
+ slot_s1 | physical | f | f
+（スタンバイに primary_slot_name = 'slot_s1' を設定して再起動）
+SELECT slot_name, active, wal_status FROM pg_replication_slots;
+ slot_s1 | t | reserved
+SELECT pg_drop_replication_slot('slot_s1');
+</code></pre>
+<ul>
+<li><strong>スロットは «スタンバイが読むまで WAL を捨てない»</strong> ので、<strong>スタンバイが長く止まると、プライマリの <code>pg_wal</code> が溜まってディスクが埋まる</strong>。使わなくなったスロットは <strong><code>pg_drop_replication_slot</code></strong> で消す。</li>
+</ul>
+<h3>昇格（フェイルオーバー）</h3>
+<pre><code>$ pg_ctl -D /tmp/stby1 promote
+waiting for server to promote.... done
+server promoted
+SELECT pg_is_in_recovery();  → f
+INSERT INTO acct VALUES (54, 1);   → 通る（書き込めるプライマリになった）
+$ ls /tmp/stby1 | grep -E &quot;signal&quot;       （standby.signal が消えた）
+$ pg_controldata -D /tmp/stby1 | grep &quot;TimeLineID&quot;
+Latest checkpoint's TimeLineID:       2          ← 新しいタイムライン
+</code></pre>
+<ul>
+<li><strong>昇格の方法</strong>：<strong><code>pg_ctl promote</code></strong>、<strong>SQL 関数 <code>pg_promote()</code></strong>。昇格すると <strong><code>standby.signal</code> が消え、新しいタイムラインが始まる</strong>（PITR の <code>recovery.signal</code>、05 章と同じ仕組み）。</li>
+<li>〔版〕<strong><code>promote_trigger_file</code>（ファイルを作って昇格）は 16 で削除</strong>（16 のリリースノート）。<strong>12 で <code>recovery.conf</code> が廃止され、<code>standby_mode</code> も廃止</strong>（05 章）。<strong><code>wal_keep_segments</code> は 13 で <code>wal_keep_size</code> に改名</strong>（13 のリリースノート）。</li>
+</ul>
+<h3>論理レプリケーションとの違い（概要）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>物理（ストリーミング）</strong></th>
+<th><strong>論理</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>単位</td>
+<td><strong>クラスタ全体</strong>（バイト単位の WAL）</td>
+<td><strong>テーブル単位</strong>（行の変更を SQL レベルで）</td>
+</tr>
+<tr>
+<td>複製先</td>
+<td>同じメジャーバージョン・同じ構成</td>
+<td><strong>別のメジャーバージョンでも可</strong>（アップグレードに使える）</td>
+</tr>
+<tr>
+<td>複製先の書き込み</td>
+<td><strong>不可（読み取り専用）</strong></td>
+<td><strong>可</strong>（複製先に別の表を作れる）</td>
+</tr>
+<tr>
+<td>DDL の複製</td>
+<td>される（全部同じ）</td>
+<td><strong>されない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. 論理レプリケーション</h2>
+<p><strong>パブリッシャー（発行側）が <code>PUBLICATION</code> で «どの表の変更を送るか» を定義し、サブスクライバー（購読側）が <code>SUBSCRIPTION</code> で受け取る</strong>。<strong>表単位の行の変更（<code>INSERT</code>・<code>UPDATE</code>・<code>DELETE</code>・<code>TRUNCATE</code>）を複製</strong>する。</p>
+<p><strong>前提</strong>：パブリッシャーで <strong><code>wal_level = logical</code></strong>（<code>postmaster</code> なので <strong>変更には再起動が必要</strong>）。〔版〕<strong>19 では <code>wal_level = replica</code> のままでも、最初の論理スロットを作るとき自動的に実効のレベル（<code>effective_wal_level</code>）が <code>logical</code> に上がり、再起動が要らなくなった</strong>（19 のリリースノートと <code>runtime-config-wal</code>。<strong>18 以前は <code>logical</code> への変更と再起動が必須</strong>）。実機は <code>wal_level = logical</code> に設定して再起動した。</p>
+<pre><code>ALTER SYSTEM SET wal_level = logical;      -- pg_ctl restart
+SHOW wal_level;
+ logical
+CREATE TABLE lr_pk (id int PRIMARY KEY, v text);
+CREATE TABLE lr_nopk (id int, v text);
+CREATE PUBLICATION pub_all FOR ALL TABLES;
+CREATE PUBLICATION pub_one FOR TABLE lr_pk;
+CREATE PUBLICATION pub_ins FOR TABLE lr_nopk WITH (publish = 'insert');
+SELECT pubname, puballtables, pubinsert, pubupdate, pubdelete, pubtruncate FROM pg_publication ORDER BY 1;
+ pub_all | t | t | t | t | t
+ pub_ins | f | t | f | f | f           ← insert だけ発行
+ pub_one | f | t | t | t | t
+SELECT * FROM pg_publication_tables WHERE pubname &lt;&gt; 'pub_all' ORDER BY 1,3;
+ pub_ins | public | lr_nopk | {id,v}
+ pub_one | public | lr_pk   | {id,v}
+</code></pre>
+<p><strong>サブスクライバー側</strong>（別のクラスタ。<strong>表は自分で同じ定義で作っておく</strong>）：</p>
+<pre><code>CREATE TABLE lr_pk (id int PRIMARY KEY, v text);   CREATE TABLE lr_nopk (id int, v text);
+CREATE SUBSCRIPTION sub1 CONNECTION 'port=5433 dbname=fn' PUBLICATION pub_one, pub_ins;
+NOTICE:  created replication slot &quot;sub1&quot; on publisher
+SELECT * FROM lr_pk ORDER BY id;           ← 作成と同時に既存データが初期コピーされる
+ 1 | a / 2 | b
+</code></pre>
+<p><strong>変更の複製</strong>：</p>
+<pre><code>-- パブリッシャー
+INSERT INTO lr_pk VALUES (3,'c');  UPDATE lr_pk SET v='B' WHERE id=2;  DELETE FROM lr_pk WHERE id=1;  INSERT INTO lr_nopk VALUES (2,'z');
+-- サブスクライバー
+SELECT * FROM lr_pk ORDER BY id;          → 2 | B / 3 | c
+SELECT * FROM lr_nopk ORDER BY id;        → 1 | x / 2 | z
+</code></pre>
+<p><strong>制約</strong>：</p>
+<pre><code>UPDATE lr_nopk SET v = 'y';
+ERROR:  cannot update table &quot;lr_nopk&quot; because it does not have a replica identity and publishes updates
+HINT:  To enable updating the table, set REPLICA IDENTITY using ALTER TABLE.
+</code></pre>
+<ul>
+<li><strong><code>UPDATE</code>／<code>DELETE</code> を複製するには、行を特定できる必要がある</strong>＝ <strong>主キー（または <code>REPLICA IDENTITY</code>）</strong> が要る。<strong>主キーのない表は、<code>publish = 'insert'</code> に限るか、<code>REPLICA IDENTITY FULL</code> を設定する</strong>。上の <code>lr_nopk</code> は <code>insert</code> のみの発行なので、挿入だけが複製された。</li>
+<li><strong>DDL は複製されない</strong>：</li>
+</ul>
+<pre><code>-- パブリッシャー
+ALTER TABLE lr_pk ADD COLUMN extra int;   INSERT INTO lr_pk VALUES (4,'d',1);
+-- サブスクライバーのログ
+ERROR:  logical replication target relation &quot;public.lr_pk&quot; is missing replicated column: &quot;extra&quot;
+LOG:  background worker &quot;logical replication apply worker&quot; (PID 4537) exited with exit code 1
+-- サブスクライバー側でも ALTER TABLE lr_pk ADD COLUMN extra int; すると、自動で再開して追いつく
+SELECT * FROM lr_pk ORDER BY id;
+ 2 | B |  / 3 | c |  / 4 | d | 1
+</code></pre>
+<ul>
+<li><strong>サブスクライバー側で列が足りないと、適用ワーカーがエラーで止まり、再試行を続ける</strong>。<strong>DDL は両側で手作業で揃える</strong>。</li>
+</ul>
+<p><strong>監視と後始末</strong>：</p>
+<pre><code>-- パブリッシャー
+SELECT slot_name, slot_type, plugin, active FROM pg_replication_slots;
+ sub1 | logical | pgoutput | t                ← サブスクリプションごとに論理スロットができる
+SELECT application_name, state FROM pg_stat_replication;
+ sub1 | streaming
+-- サブスクライバー
+SELECT subname, subenabled, subpublications FROM pg_subscription;
+ sub1 | t | {pub_one,pub_ins}
+SELECT subname, pid IS NOT NULL AS running, received_lsn FROM pg_stat_subscription;
+ALTER SUBSCRIPTION sub1 DISABLE;
+DROP SUBSCRIPTION sub1;
+NOTICE:  dropped replication slot &quot;sub1&quot; on publisher     ← パブリッシャーのスロットも消える
+DROP PUBLICATION pub_one;   DROP PUBLICATION pub_ins;
+</code></pre>
+<ul>
+<li><strong><code>DROP SUBSCRIPTION</code> は発行側のスロットも削除する</strong>。<strong>サブスクリプションを消さずにサブスクライバーを捨てると、スロットが残って WAL が溜まる</strong>（06 節のスロットと同じ危険）。</li>
+<li><strong><code>\dRp+</code></strong>（publication の詳細）、<strong><code>\dRs</code></strong>（subscription）。〔版〕<strong><code>\dRp+</code> の列（<code>Generated columns</code>・<code>Description</code> など）は版で増えている</strong>（実機 19.0）。</li>
+<li>〔版〕<strong>論理レプリケーションは 10 で追加</strong>（10 のリリースノート：publish/subscribe）。<strong>列リストと行フィルタ（表の一部の列・行だけを発行する）は 15 で追加</strong>（15 のリリースノート）、<strong>シーケンスの値の論理レプリケーションは 19 で追加</strong>（19 のリリースノート。<code>\dRp+</code> の <code>All sequences</code> 列）。</li>
+</ul>
+<hr />
+<h2>旧版との違い（PostgreSQL 14 実機）</h2>
+<pre><code>CREATE PROCEDURE p_add(p_id int, p_amt int) LANGUAGE plpgsql AS …
+  UPDATE acct SET bal = bal + p_amt WHERE id = p_id;  COMMIT;
+  UPDATE acct SET bal = bal + 1000 WHERE id = p_id;   ROLLBACK;
+CALL p_add(1, 5);   SELECT bal FROM acct;   → 105      ← COMMIT 済みの +5 だけが残る
+
+CREATE PUBLICATION p1 FOR ALL TABLES IN SCHEMA public;
+ERROR:  syntax error at or near &quot;IN&quot;                    ← 15 で追加
+CREATE PUBLICATION p2 FOR TABLE acct (id);
+ERROR:  syntax error at or near &quot;(&quot;                     ← 列リストは 15 で追加
+CREATE PUBLICATION p3 FOR TABLE acct WHERE (id &gt; 1);
+ERROR:  syntax error at or near &quot;WHERE&quot;                 ← 行フィルタは 15 で追加
+CREATE PUBLICATION p4 FOR TABLE acct;
+WARNING:  wal_level is insufficient to publish logical changes
+HINT:  Set wal_level to logical before creating subscriptions.
+\dRp+ p4
+ Owner | All tables | Inserts | Updates | Deletes | Truncates | Via root      ← 列は 8 つだけ
+Tables:  &quot;public.acct&quot;
+SHOW wal_level;  → replica      SHOW max_wal_senders;  → 10      SHOW wal_keep_size;  → 0
+SHOW synchronous_standby_names;  → （空）
+</code></pre>
+<pre><code>$ pg_basebackup -h /tmp -p 5441 -D /tmp/s14 -R -X stream -c fast      -- standby.signal が作られる
+$ pg_ctl -D /tmp/s14 start
+SELECT pg_is_in_recovery();                              → t
+SELECT application_name, state, sync_state FROM pg_stat_replication;   -- 主サーバーで
+ walreceiver | streaming | async
+$ pg_ctl -D /tmp/s14 promote   →  server promoted
+SELECT pg_is_in_recovery();                              → f
+</code></pre>
+<ul>
+<li><strong>プロシージャ（<code>CREATE PROCEDURE</code>／<code>CALL</code>）の中の <code>COMMIT</code>・<code>ROLLBACK</code> は 11 から使える</strong>（14 でも動作）。</li>
+<li>〔版〕<strong>14 の <code>CREATE PUBLICATION</code> は <code>FOR TABLE</code>／<code>FOR ALL TABLES</code> のみ</strong>。<strong><code>FOR TABLES IN SCHEMA</code>・列リスト・行フィルタは 15</strong>。</li>
+<li><strong>ストリーミングレプリケーションの流れ（<code>pg_basebackup -R</code> → <code>standby.signal</code> → <code>pg_ctl promote</code>）は 14 でも同じ</strong>。<strong><code>wal_level</code> の既定は <code>replica</code> なので、論理レプリケーションには <code>logical</code> が要る</strong>（<code>WARNING: wal_level is insufficient…</code>）。</li>
+</ul>
+<hr />
+<h2>8. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問われ方</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>関数を呼ぶ／プロシージャを呼ぶ</td>
+<td><strong><code>SELECT f()</code></strong>／<strong><code>CALL p()</code></strong></td>
+</tr>
+<tr>
+<td>トランザクション制御ができる</td>
+<td><strong>プロシージャ</strong>（ブロック外から <code>CALL</code>）</td>
+</tr>
+<tr>
+<td>複数行を返す関数</td>
+<td><strong><code>RETURNS SETOF</code>／<code>RETURNS TABLE</code></strong></td>
+</tr>
+<tr>
+<td>同じ入力で常に同じ結果・式インデックス</td>
+<td><strong><code>IMMUTABLE</code></strong></td>
+</tr>
+<tr>
+<td>呼び出した人でなく所有者の権限で</td>
+<td><strong><code>SECURITY DEFINER</code></strong></td>
+</tr>
+<tr>
+<td>一度きりの手続き</td>
+<td><strong><code>DO</code></strong></td>
+</tr>
+<tr>
+<td>関数の中の本体を囲む記号</td>
+<td><strong><code>$$ … $$</code></strong>（ドル引用符）</td>
+</tr>
+<tr>
+<td>行を変更前に補正・拒否</td>
+<td><strong><code>BEFORE</code> 行トリガー（<code>RETURN NEW</code>）</strong></td>
+</tr>
+<tr>
+<td>変更後に監査ログ</td>
+<td><strong><code>AFTER</code> トリガー</strong></td>
+</tr>
+<tr>
+<td>ビューへの更新を実表へ振る</td>
+<td><strong><code>INSTEAD OF</code> トリガー</strong></td>
+</tr>
+<tr>
+<td>行トリガーで使う変更前後の行</td>
+<td><strong><code>OLD</code>／<code>NEW</code></strong></td>
+</tr>
+<tr>
+<td>トリガーを削除する書式</td>
+<td><strong><code>DROP TRIGGER 名 ON 表</code></strong></td>
+</tr>
+<tr>
+<td>クラスタ全体を複製・読み取り専用</td>
+<td><strong>ストリーミング（物理）レプリケーション</strong></td>
+</tr>
+<tr>
+<td>表単位の複製・別バージョンへも</td>
+<td><strong>論理レプリケーション（<code>PUBLICATION</code>／<code>SUBSCRIPTION</code>）</strong></td>
+</tr>
+<tr>
+<td>スタンバイを作る基本の手順</td>
+<td><strong><code>pg_basebackup -R</code></strong> → <code>standby.signal</code></td>
+</tr>
+<tr>
+<td>スタンバイを昇格</td>
+<td><strong><code>pg_ctl promote</code>／<code>pg_promote()</code></strong></td>
+</tr>
+<tr>
+<td>同期レプリケーションを指定</td>
+<td><strong><code>synchronous_standby_names</code></strong></td>
+</tr>
+<tr>
+<td>論理レプリケーションの <code>wal_level</code></td>
+<td><strong><code>logical</code></strong>（試験範囲の 14 までは設定変更と再起動が必要）</td>
+</tr>
+<tr>
+<td>スタンバイの状態を見る（プライマリで）</td>
+<td><strong><code>pg_stat_replication</code></strong></td>
+</tr>
+<tr>
+<td>WAL をスタンバイが読むまで保持</td>
+<td><strong>レプリケーションスロット</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CREATE FUNCTION</code>（引数・戻り値・<code>LANGUAGE</code>・揮発性・<code>SECURITY DEFINER</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-createfunction.html">https://www.postgresql.org/docs/19/sql-createfunction.html</a></td>
+</tr>
+<tr>
+<td>ユーザー定義関数・関数のオーバーロード・揮発性</td>
+<td><a href="https://www.postgresql.org/docs/19/xfunc.html">https://www.postgresql.org/docs/19/xfunc.html</a> ・ <a href="https://www.postgresql.org/docs/19/xfunc-volatility.html">https://www.postgresql.org/docs/19/xfunc-volatility.html</a></td>
+</tr>
+<tr>
+<td>PL/pgSQL（構造・制御構文・例外・<code>RAISE</code>・変数の衝突）</td>
+<td><a href="https://www.postgresql.org/docs/19/plpgsql.html">https://www.postgresql.org/docs/19/plpgsql.html</a></td>
+</tr>
+<tr>
+<td><code>CREATE PROCEDURE</code>・<code>CALL</code>・プロシージャ内のトランザクション制御</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-createprocedure.html">https://www.postgresql.org/docs/19/sql-createprocedure.html</a> ・ <a href="https://www.postgresql.org/docs/19/sql-call.html">https://www.postgresql.org/docs/19/sql-call.html</a> ・ <a href="https://www.postgresql.org/docs/19/plpgsql-transactions.html">https://www.postgresql.org/docs/19/plpgsql-transactions.html</a></td>
+</tr>
+<tr>
+<td><code>DO</code></td>
+<td><a href="https://www.postgresql.org/docs/19/sql-do.html">https://www.postgresql.org/docs/19/sql-do.html</a></td>
+</tr>
+<tr>
+<td>トリガー（<code>CREATE TRIGGER</code>・トリガー関数・<code>NEW</code>／<code>OLD</code>／<code>TG_*</code>・発火順）</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-createtrigger.html">https://www.postgresql.org/docs/19/sql-createtrigger.html</a> ・ <a href="https://www.postgresql.org/docs/19/plpgsql-trigger.html">https://www.postgresql.org/docs/19/plpgsql-trigger.html</a> ・ <a href="https://www.postgresql.org/docs/19/trigger-definition.html">https://www.postgresql.org/docs/19/trigger-definition.html</a></td>
+</tr>
+<tr>
+<td>ストリーミングレプリケーション・ホットスタンバイ・スロット・同期</td>
+<td><a href="https://www.postgresql.org/docs/19/warm-standby.html">https://www.postgresql.org/docs/19/warm-standby.html</a> ・ <a href="https://www.postgresql.org/docs/19/hot-standby.html">https://www.postgresql.org/docs/19/hot-standby.html</a></td>
+</tr>
+<tr>
+<td>レプリケーション関連パラメータ</td>
+<td><a href="https://www.postgresql.org/docs/19/runtime-config-replication.html">https://www.postgresql.org/docs/19/runtime-config-replication.html</a></td>
+</tr>
+<tr>
+<td>論理レプリケーション（<code>PUBLICATION</code>・<code>SUBSCRIPTION</code>・制約・DDL は複製されない）</td>
+<td><a href="https://www.postgresql.org/docs/19/logical-replication.html">https://www.postgresql.org/docs/19/logical-replication.html</a> ・ <a href="https://www.postgresql.org/docs/19/sql-createpublication.html">https://www.postgresql.org/docs/19/sql-createpublication.html</a> ・ <a href="https://www.postgresql.org/docs/19/sql-createsubscription.html">https://www.postgresql.org/docs/19/sql-createsubscription.html</a></td>
+</tr>
+<tr>
+<td>監視ビュー（<code>pg_stat_replication</code>・<code>pg_stat_wal_receiver</code>・<code>pg_replication_slots</code>）</td>
+<td><a href="https://www.postgresql.org/docs/19/monitoring-stats.html">https://www.postgresql.org/docs/19/monitoring-stats.html</a> ・ <a href="https://www.postgresql.org/docs/19/view-pg-replication-slots.html">https://www.postgresql.org/docs/19/view-pg-replication-slots.html</a></td>
+</tr>
+<tr>
+<td>12 で <code>recovery.conf</code> を廃止、<code>trigger_file</code> は <code>promote_trigger_file</code> に／13 で <code>wal_keep_size</code>／16 で <code>promote_trigger_file</code> 削除／19 で <code>wal_level</code> の自動引き上げ</td>
+<td><a href="https://www.postgresql.org/docs/12/release-12.html">https://www.postgresql.org/docs/12/release-12.html</a> ・ <a href="https://www.postgresql.org/docs/13/release-13.html">https://www.postgresql.org/docs/13/release-13.html</a> ・ <a href="https://www.postgresql.org/docs/16/release-16.html">https://www.postgresql.org/docs/16/release-16.html</a> ・ <a href="https://www.postgresql.org/docs/19/release-19.html">https://www.postgresql.org/docs/19/release-19.html</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td>PostgreSQL 19.0（公式 Docker イメージ）。旧版の差は PostgreSQL 14 で実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="09-objects.html">データ型・表定義・各種オブジェクト（型・制約・ALTER TABLE・インデックス・ビュー・シーケンス・パーティション・表領域）</a></div><div><a href="11-func-tx.html">組み込み関数とトランザクション（文字列・数値・日付時刻・型変換・集約・BEGIN/COMMIT・SAVEPOINT・分離レベル・ロック）</a> →</div></div>
+</div></body></html>
