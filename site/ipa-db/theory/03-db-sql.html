@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SQL | データベーススペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ SQL</nav>
+<h1>SQL</h1>
+<p>データベース分野で<strong>最も問数が多い</strong>（5年で20問）。選択肢に実行結果の表が並び、<strong>頭の中でSQLを実行して結果を出す</strong>問題が中心。例外処理は <strong>NULL（3値論理）・外部結合・集合演算の重複・相関副問合せ</strong> の4点に集中している。</p>
+<hr />
+<h2>1. SQLの実行順序と基本</h2>
+<p>論理的な処理順序は</p>
+<pre><code>FROM（結合）→ WHERE（行の絞込み）→ GROUP BY → HAVING（グループの絞込み）→ SELECT → ORDER BY
+</code></pre>
+<ul>
+<li><strong>WHERE</strong> は集計前の行を絞る（集計関数は書けない）。<strong>HAVING</strong> は集計後のグループを絞る。</li>
+<li>集計関数（<code>COUNT</code> <code>SUM</code> <code>AVG</code> <code>MAX</code> <code>MIN</code>）は <strong>NULL を無視</strong>する（<code>COUNT(*)</code> だけは行数）。<strong>空の集合に対する <code>SUM</code> <code>AVG</code> は NULL</strong>、<code>COUNT</code> は 0。</li>
+<li><code>GROUP BY</code> を使うと、SELECT に書ける列は<strong>グループ化した列か集計関数</strong>だけ。</li>
+</ul>
+<h3>SQLの言語区分</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>命令</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DDL</strong>（定義）</td>
+<td><code>CREATE</code> <code>ALTER</code> <code>DROP</code></td>
+</tr>
+<tr>
+<td><strong>DML</strong>（操作）</td>
+<td><code>SELECT</code> <code>INSERT</code> <code>UPDATE</code> <code>DELETE</code></td>
+</tr>
+<tr>
+<td><strong>DCL</strong>（制御）</td>
+<td><code>GRANT</code> <code>REVOKE</code></td>
+</tr>
+<tr>
+<td><strong>TCL</strong>（トランザクション）</td>
+<td><code>COMMIT</code> <code>ROLLBACK</code> <code>SAVEPOINT</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. NULL と3値論理（R07-AM2-07）</h2>
+<p>NULL は「値がない（不明）」を表す。比較演算に NULL が入ると結果は**不定（UNKNOWN）**になり、真偽の2値ではなく <strong>3値論理</strong>で評価される。<strong>WHERE が選ぶのは真の行だけ</strong>で、偽と不定の行は除かれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>AND</th>
+<th>真</th>
+<th>不定</th>
+<th>偽</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>真</strong></td>
+<td>真</td>
+<td><strong>不定</strong></td>
+<td>偽</td>
+</tr>
+<tr>
+<td><strong>不定</strong></td>
+<td>不定</td>
+<td>不定</td>
+<td><strong>偽</strong></td>
+</tr>
+<tr>
+<td><strong>偽</strong></td>
+<td>偽</td>
+<td><strong>偽</strong></td>
+<td>偽</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>OR</th>
+<th>真</th>
+<th>不定</th>
+<th>偽</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>真</strong></td>
+<td>真</td>
+<td><strong>真</strong></td>
+<td>真</td>
+</tr>
+<tr>
+<td><strong>不定</strong></td>
+<td><strong>真</strong></td>
+<td>不定</td>
+<td>不定</td>
+</tr>
+<tr>
+<td><strong>偽</strong></td>
+<td>真</td>
+<td>不定</td>
+<td>偽</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>NOT 不定 = 不定</strong>。覚え方は「AND は<strong>偽が強い</strong>（偽 AND 何でも = 偽）、OR は<strong>真が強い</strong>」。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>（R07-AM2-07）：「真 AND 不定」＝<strong>不定</strong>、「偽 AND 不定」＝<strong>偽</strong>。AND で偽が出るのは偽が混じっているときだけ。</p>
+</blockquote>
+<p><strong>NULL の落とし穴</strong></p>
+<ul>
+<li><code>列 = NULL</code> は常に不定。<strong><code>IS NULL</code> / <code>IS NOT NULL</code></strong> を使う。</li>
+<li><code>NOT IN (副問合せ)</code> は、副問合せの結果に <strong>NULL が1つでもあると全体が不定</strong>になり1行も返らない。<code>NOT EXISTS</code> なら安全。</li>
+<li><code>COALESCE(a, b, ...)</code> は最初の非NULLを返す。<code>NULLIF(a, b)</code> は a=b なら NULL。</li>
+<li>並べ替えでの NULL の位置は処理系による（<code>NULLS FIRST/LAST</code>）。</li>
+<li><code>UNIQUE</code> 制約はNULLを複数許す製品が多い（標準でもNULLは「等しくない」扱い）。</li>
+</ul>
+<hr />
+<h2>3. 結合（JOIN）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>結合</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>内部結合</strong> <code>INNER JOIN</code></td>
+<td>条件を満たす行の組だけ</td>
+</tr>
+<tr>
+<td><strong>左外部結合</strong> <code>LEFT OUTER JOIN</code></td>
+<td>左表のすべての行を残す。右に相手がなければ右の列は NULL</td>
+</tr>
+<tr>
+<td><strong>右外部結合</strong></td>
+<td>右表のすべての行を残す</td>
+</tr>
+<tr>
+<td><strong>完全外部結合</strong> <code>FULL OUTER JOIN</code></td>
+<td>両方のすべての行を残す</td>
+</tr>
+<tr>
+<td><strong>交差結合</strong> <code>CROSS JOIN</code></td>
+<td>直積（条件なし）</td>
+</tr>
+<tr>
+<td><strong>自己結合</strong></td>
+<td>同じ表に別名をつけて結合</td>
+</tr>
+</tbody>
+</table></div>
+<h3>外部結合と WHERE・ON の関係（R06-AM2-07・R04-AM2-07・R03-AM2-08）</h3>
+<p><strong>ON の条件は結合時に評価し、足りなければ NULL で補う。WHERE の条件は結合後の行を絞る。<strong>外部結合の結果に WHERE で右表の列を条件にすると、NULL 補完された行が落ちて</strong>内部結合と同じ結果</strong>になる。</p>
+<p><strong>R06-AM2-07</strong>：商品を LEFT OUTER JOIN 商品別売上実績 → WHERE 商品ランク='A' の売上平均。ランクAは S001(50)、S002（売上なし→NULL）、S003(250)。</p>
+<pre><code>SELECT AVG(売上合計金額) FROM 商品 LEFT OUTER JOIN 商品別売上実績 ON … WHERE 商品ランク = 'A'
+</code></pre>
+<p><strong>AVG は NULL を無視する</strong>ので (50+250)÷<strong>2</strong> = <strong>150</strong>。NULL を 0 と数えて 100 にしない。R04-AM2-07 は同じ表で <code>GROUP BY 商品ランク</code> が付いただけで、結果は同じ150。</p>
+<p><strong>R03-AM2-08</strong>：社員取得資格を自己左外部結合して、FEを持つ人にAPがあれば資格2に表示する。<strong>FEとAPの条件はON句に入れ</strong>（これでAPが無い社員も残る）、WHEREは <code>C1.資格 = 'FE'</code> だけにする。<code>WHERE C2.資格 = 'AP'</code> を足すと AP の無い社員が消えてしまう。</p>
+<p><strong>R05-AM2-10（どちらか一方にだけある ID）</strong>：</p>
+<pre><code>SELECT COALESCE(A.ID, B.ID) FROM A FULL OUTER JOIN B ON A.ID = B.ID
+WHERE A.ID IS NULL OR B.ID IS NULL
+</code></pre>
+<p><strong>完全外部結合</strong>で両方を残し、どちらかが NULL（相手がなかった）の行を取る。<code>COALESCE</code> で非NULL側を表示。結果は 100, 300, 600, 800。</p>
+<p><strong>R04-AM2-06（作成者と承認者の氏名）</strong>：同じ社員表を役割別に2回別名（A, B）で使い、文書を<strong>左外部結合</strong>する。承認者が空の文書も残すため。</p>
+<pre><code>文書 LEFT OUTER JOIN 社員 A ON 文書.作成者ID = A.社員ID
+     LEFT OUTER JOIN 社員 B ON 文書.承認者ID = B.社員ID
+</code></pre>
+<h3>等結合の列</h3>
+<p><code>SELECT *</code> で等結合（<code>ON</code> 句）すると結合列が<strong>両方</strong>出る。<code>NATURAL JOIN</code> や <code>USING</code> は結合列が1つにまとまる。</p>
+<hr />
+<h2>4. 集合演算</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算</th>
+<th>内容</th>
+<th>重複</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UNION</code></td>
+<td>和集合</td>
+<td><strong>除く</strong></td>
+</tr>
+<tr>
+<td><code>UNION ALL</code></td>
+<td>和（そのまま連結）</td>
+<td><strong>残す</strong></td>
+</tr>
+<tr>
+<td><code>INTERSECT</code></td>
+<td>共通集合</td>
+<td>除く（<code>INTERSECT ALL</code> は残す）</td>
+</tr>
+<tr>
+<td><code>EXCEPT</code>（Oracle は <code>MINUS</code>）</td>
+<td>差集合</td>
+<td>除く（<code>EXCEPT ALL</code> は残す）</td>
+</tr>
+</tbody>
+</table></div>
+<p>SELECT 同士の<strong>列数・列の型が合う</strong>必要がある。UNION・INTERSECT・EXCEPT は<strong>重複を除くのが既定</strong>。</p>
+<p><strong>R04-AM2-09</strong>：<code>SELECT * FROM R UNION SELECT * FROM R</code> は R の重複を除いた結果。<code>SELECT * FROM R</code> と同じになる必要十分条件は「<strong>R に重複する行が存在しない</strong>」。NULL は UNION での重複判定では同じとみなされる（<code>=</code> の比較とは違う）ので、NULLをもつ行があっても重複がなければ一致する（アは必要条件ではない）。</p>
+<p><strong>R03-AM2-06</strong>：商品の仕入先コード EXCEPT 当月仕入合計の仕入先コード。商品の方に K02 が2行あっても、EXCEPT は<strong>重複を除く</strong>ので K02 は1行。</p>
+<p><strong>R06-AM2-08（リーフの取得）</strong>：<code>子ノード EXCEPT 親ノード</code>（親に現れない子＝リーフ）。</p>
+<p><strong>R07-AM2-09（2つの表が全行等しいか）</strong>：</p>
+<pre><code>SELECT CASE WHEN COUNT(*) = 0 THEN '等しい' ELSE '異なる' END
+  FROM ((SELECT * FROM 名簿1 UNION     SELECT * FROM 名簿2)
+        EXCEPT
+        (SELECT * FROM 名簿1 INTERSECT SELECT * FROM 名簿2)) COMPARE
+</code></pre>
+<p><strong>（和集合）−（共通集合）＝対称差</strong>（どちらか一方にしかない行）が0件なら等しい。a=UNION、b=EXCEPT、c=INTERSECT。</p>
+<hr />
+<h2>5. 副問合せ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>形</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スカラ副問合せ</strong></td>
+<td>1行1列を返し、値として使う</td>
+</tr>
+<tr>
+<td><code>IN (副問合せ)</code></td>
+<td>結果の集合に含まれる</td>
+</tr>
+<tr>
+<td><code>EXISTS (副問合せ)</code></td>
+<td>結果が1行でもあれば真</td>
+</tr>
+<tr>
+<td><code>ANY</code> / <code>SOME</code> / <code>ALL</code></td>
+<td>比較演算子と組み合わせる。<code>&gt; ALL</code> は全部より大きい</td>
+</tr>
+<tr>
+<td><strong>相関副問合せ</strong></td>
+<td>内側が外側の列を参照する。<strong>外側の行ごとに評価</strong>される</td>
+</tr>
+</tbody>
+</table></div>
+<h3>R06-AM2-10・R04-AM2-12（男女それぞれの最年長者を除く）</h3>
+<pre><code>SELECT 従業員番号, 従業員名 FROM 従業員 AS S1
+ WHERE 生年月日 &gt; ( SELECT MIN(生年月日) FROM 従業員 AS S2
+                     WHERE S1.性別 = S2.性別 )
+</code></pre>
+<p>外側の1行ごとに、**同じ性別の中での最小の生年月日（＝最年長）**を内側で求め、それより後に生まれた（＝最年長でない）行だけを残す。<code>GROUP BY S2.性別</code> だけだと性別ごとの複数行を返してしまい、<code>&gt;</code> の右辺が1つの値にならない。</p>
+<h3>R04-AM2-08（NOT EXISTS）</h3>
+<pre><code>SELECT 社員コード FROM 社員 X
+ WHERE NOT EXISTS (SELECT * FROM 社員 Y WHERE X.社員コード = Y.上司)
+</code></pre>
+<p>自分を上司とする社員が<strong>いない</strong>社員（＝部下のいない社員、組織図のリーフ）を返す。「その社員コードが誰かの上司列に出ているか」を逆に判定していることを読み取る。</p>
+<hr />
+<h2>6. ウィンドウ関数・CASE・再帰</h2>
+<h3>ウィンドウ関数（R05-AM2-09）</h3>
+<pre><code>RANK() OVER (PARTITION BY クラス ORDER BY 得点 DESC) AS 順位
+</code></pre>
+<p><code>PARTITION BY</code> でグループ分け、<code>ORDER BY</code> で並び順を与える。<strong>グループを集約せずに行ごとに値を付ける</strong>のが <code>GROUP BY</code> との違い。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RANK()</code></td>
+<td>順位。同順位があると次が飛ぶ（1,1,3）</td>
+</tr>
+<tr>
+<td><code>DENSE_RANK()</code></td>
+<td>同順位があっても飛ばない（1,1,2）</td>
+</tr>
+<tr>
+<td><code>ROW_NUMBER()</code></td>
+<td>同点でも連番</td>
+</tr>
+<tr>
+<td><code>PERCENT_RANK()</code></td>
+<td>相対順位 0〜1</td>
+</tr>
+<tr>
+<td><code>CUME_DIST()</code></td>
+<td>累積分布</td>
+</tr>
+<tr>
+<td><code>SUM() OVER</code></td>
+<td>累計・移動平均（<code>ROWS BETWEEN …</code>）</td>
+</tr>
+<tr>
+<td><code>LAG()</code> / <code>LEAD()</code></td>
+<td>前後の行の値</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：順位を付ける問題で <code>MAX</code> は集計関数でウィンドウに使えても順位にならず、<code>PERCENT_RANK</code>・<code>CUME_DIST</code> は 0〜1 の割合。<strong>「順位」＝RANK</strong>。</p>
+</blockquote>
+<h3>CASE式と縦持ち→横持ち（R03-AM2-10）</h3>
+<p>属性を行（項目名・項目値）で持つ表から、会員1人を1行にまとめる。</p>
+<pre><code>SELECT 会員番号,
+       MAX(CASE WHEN 項目名='会員名' THEN 項目値 END) AS 会員名,
+       MAX(CASE WHEN 項目名='最終購入年月日' THEN 項目値 END) AS 最終購入年月日
+  FROM (SELECT 会員番号, 項目名, 項目値 FROM 会員項目
+         WHERE 行番号 IN (SELECT MAX(行番号) FROM 会員項目
+                           GROUP BY 会員番号, 項目名)) T
+ GROUP BY 会員番号
+</code></pre>
+<ul>
+<li>内側：同一会員・同一項目で**行番号が最大（最後に追加された行）**だけを採用 → <code>MAX(行番号)</code>。</li>
+<li>外側：<code>CASE</code> は条件に合わない行を NULL にするので、<code>MAX</code>（NULLを無視）で非NULLの値を1つ取り出す。</li>
+</ul>
+<h3>再帰問合せ</h3>
+<p>階層の探索は <code>WITH RECURSIVE</code>（再帰共通表式）で書く。開始行（アンカー）と再帰部を <code>UNION ALL</code> で結ぶ。</p>
+<hr />
+<h2>7. 制約・参照動作・遅延</h2>
+<h3>CREATE TABLE の制約</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>制約</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PRIMARY KEY</code></td>
+<td>主キー（NOT NULL＋一意）</td>
+</tr>
+<tr>
+<td><code>UNIQUE</code></td>
+<td>一意（候補キー）。名前を付けられる（<code>CONSTRAINT 名前 UNIQUE(…)</code>）</td>
+</tr>
+<tr>
+<td><code>NOT NULL</code></td>
+<td>NULL不可</td>
+</tr>
+<tr>
+<td><code>CHECK (条件)</code></td>
+<td>値の制約</td>
+</tr>
+<tr>
+<td><code>FOREIGN KEY … REFERENCES</code></td>
+<td>参照制約。<code>ON DELETE</code> <code>ON UPDATE</code> で参照動作を指定</td>
+</tr>
+</tbody>
+</table></div>
+<h3>参照動作（R07-AM2-11）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指定</th>
+<th>親行を削除・更新したとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>CASCADE</code></strong></td>
+<td>子の行も<strong>自動的に削除・更新</strong>する</td>
+</tr>
+<tr>
+<td><code>SET NULL</code></td>
+<td>子の外部キーを NULL にする</td>
+</tr>
+<tr>
+<td><code>SET DEFAULT</code></td>
+<td>子の外部キーを既定値にする</td>
+</tr>
+<tr>
+<td><code>RESTRICT</code></td>
+<td>子があれば<strong>即座にエラー</strong>（拒否）</td>
+</tr>
+<tr>
+<td><code>NO ACTION</code></td>
+<td>子があれば（文の終わりに）エラー。既定</td>
+</tr>
+</tbody>
+</table></div>
+<p>「注文行を削除すると明細が自動的に削除」＝ <strong><code>ON DELETE CASCADE</code></strong>。<code>INTERSECT</code>（集合演算）、<code>UNIQUE</code>（制約）は参照動作ではない。</p>
+<h3>制約の遅延（R07-AM2-08）</h3>
+<p>制約は既定で<strong>文ごとに即時検査</strong>する（<code>INITIALLY IMMEDIATE</code>）。<code>DEFERRABLE</code> を付けた制約は、<strong><code>SET CONSTRAINTS 制約名 DEFERRED</code></strong> で<strong>コミット時まで検査を遅らせられる</strong>。</p>
+<pre><code>CONSTRAINT UK_担当者番号 UNIQUE(担当者番号) DEFERRABLE INITIALLY IMMEDIATE
+…
+SET CONSTRAINTS UK_担当者番号 DEFERRED;
+UPDATE … SET 担当者番号 = 222 WHERE システム番号 = 1234;   -- 一時的に 222 が重複
+UPDATE … SET 担当者番号 = 111 WHERE システム番号 = 6789;   -- ここで解消
+COMMIT;                                                    -- コミット時に検査
+</code></pre>
+<p>担当者番号を2行で入れ替えるので、1つ目の UPDATE の時点で一意制約に違反する。<strong>入れ替え中の一時的な重複を許すため、UNIQUE 制約を DEFERRED にする</strong>。主キー制約（PK_システム番号）は DEFERRABLE と宣言されておらず（既定は NOT DEFERRABLE）、また重複を起こすのは UNIQUE の側なので、<strong>対象は UK_担当者番号</strong>。</p>
+<hr />
+<h2>8. シーケンスとビュー</h2>
+<h3>シーケンス（R06-AM2-01）</h3>
+<p>連番を発行するオブジェクト。</p>
+<pre><code>CREATE SEQUENCE 名前 START WITH 1 INCREMENT BY 1 MINVALUE 0 MAXVALUE 2 CYCLE;
+</code></pre>
+<ul>
+<li><strong>増分</strong>（<code>INCREMENT BY</code>）は<strong>負の値にもできる</strong>（降順）。</li>
+<li><strong><code>CYCLE</code></strong> を指定すると、最大値の次に最小値に戻る（0→1→2→0→…という周期を定義できる）。</li>
+<li>現在基底値は <code>ALTER SEQUENCE … RESTART WITH</code> で<strong>最小値と最大値の間の任意の値</strong>に変更できる。</li>
+<li>シーケンスの値の取得（<code>NEXT VALUE FOR</code>）は<strong>トランザクションの外で扱われ、ロールバックしても元に戻らない</strong>。他のトランザクションと待ち合わせないための仕様で、<strong>欠番が生じ得る</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけの型</strong>：4つの記述のうち、「戻らない」が正しい（エ）。ア〜ウはすべて「できない」と言い切っている点が誤り。</p>
+</blockquote>
+<h3>ビュー</h3>
+<p><code>CREATE VIEW</code> で問合せに名前を付けた<strong>仮想表</strong>。外部スキーマに当たり、利用者に見せる列・行を限定して<strong>機密保護</strong>に使う。集約・結合・DISTINCT を含むビューは原則<strong>更新できない</strong>。<code>WITH CHECK OPTION</code> でビューの条件に合わない更新を拒否する。</p>
+<hr />
+<h2>9. プログラムからのデータベース利用</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>仕組み</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>埋込みSQL</strong></td>
+<td>ホスト言語にSQLを埋め込む。<strong>カーソル</strong>で複数行を1行ずつ処理</td>
+</tr>
+<tr>
+<td><strong>動的SQL</strong></td>
+<td>実行時にSQL文字列を組み立てて実行（<code>PREPARE</code> / <code>EXECUTE</code>）</td>
+</tr>
+<tr>
+<td><strong>ODBC / JDBC</strong></td>
+<td>アプリがDBMSに依存せずにアクセスするための標準API（JDBC は Java）</td>
+</tr>
+<tr>
+<td><strong>ストアドプロシージャ</strong></td>
+<td>一連のSQLと制御構文を<strong>DBMS内に格納</strong>して呼び出す</td>
+</tr>
+<tr>
+<td><strong>トリガ</strong></td>
+<td>更新などのイベントで自動実行される手続</td>
+</tr>
+<tr>
+<td><strong>Indexed Database API</strong></td>
+<td><strong>W3C勧告</strong>。<strong>Webブラウザ内のストレージ</strong>にトランザクション付きでデータを保存する API（R03-AM2-17）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R03-AM2-17）：Indexed Database API は「Javaからアクセスする標準API（JDBC）」「SQLをホストプログラムに埋め込むAPI（埋込みSQL）」「手続をDBMSに格納して呼ぶ（ストアドプロシージャ）」のどれでもない。<strong>ブラウザ用ストレージ</strong>。</p>
+</blockquote>
+<h3>ストアドプロシージャの効果（R06-AM2-02）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>効果</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>通信回数の削減</strong></td>
+<td>複数のSQLを<strong>1回の呼出し</strong>で実行できる</td>
+</tr>
+<tr>
+<td><strong>処理の標準化</strong></td>
+<td>共通処理を1か所に置ける</td>
+</tr>
+<tr>
+<td><strong>セキュリティ向上</strong></td>
+<td>表への直接アクセスを禁じ、プロシージャ呼出しだけ許可できる</td>
+</tr>
+<tr>
+<td><strong>実行計画の再利用</strong></td>
+<td>事前に解析・最適化される</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：「<strong>細かい単位でプロシージャ化するとスループットが向上する</strong>」は誤り（適切でない記述）。細かく分けると呼出し回数が増え、通信が増えて遅くなる。<strong>1回の呼出しで多くを済ませる</strong>ほど効果が出る。</p>
+</blockquote>
+<h3>SQLインジェクション対策</h3>
+<p>入力値を文字列連結でSQLに組み込まず、**プレースホルダ（バインド変数）**を使う。DBMS側で文の構造が確定してから値を渡すので、入力値が構文として解釈されない。エスケープ処理・最小権限のDBユーザ・エラーメッセージの非表示も併用する。</p>
+
+<div class="pager"><div>← <a href="02-db-relational.html">関係モデルと正規化</a></div><div><a href="04-db-transaction.html">トランザクションと障害回復</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>トランザクションと障害回復 | データベーススペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ トランザクションと障害回復</nav>
+<h1>トランザクションと障害回復</h1>
+<p>SQLと並ぶ最大の山場（5年で21問＋分散コミット1問）。<strong>用語の定義を正確に対応づける</strong>問題が大半で、計算はほぼない。<strong>隔離性水準と異状の対応表</strong>、<strong>2相ロックの条件</strong>、<strong>ログと回復の手順</strong>の3つを軸に整理する。</p>
+<hr />
+<h2>1. トランザクションとACID特性</h2>
+<p><strong>トランザクション</strong>＝データベースに対する一連の処理で、<strong>整合性を保ったまま完了する単位</strong>。<code>COMMIT</code> で確定、<code>ROLLBACK</code> で取消し。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>特性</th>
+<th>内容</th>
+<th>担保する仕組み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>原子性</strong>（Atomicity）</td>
+<td><strong>全部実行されるか、全く実行されないか</strong>のどちらか</td>
+<td>ログ（UNDO）・ロールバック</td>
+</tr>
+<tr>
+<td><strong>一貫性</strong>（Consistency）</td>
+<td>実行の前後で<strong>データベースの内容が矛盾しない</strong></td>
+<td>制約・アプリの正しさ</td>
+</tr>
+<tr>
+<td><strong>隔離性</strong>（Isolation）</td>
+<td>同時に実行しても、<strong>1つずつ順に実行した結果と同じ</strong>になる</td>
+<td>ロック・MVCC</td>
+</tr>
+<tr>
+<td><strong>耐久性</strong>（Durability）</td>
+<td><strong>コミットされた結果は障害が起きても失われない</strong></td>
+<td>ログ（REDO）・二重化</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R04-AM2-15。選択肢ア〜エがそれぞれ別の特性）：</p>
+<ul>
+<li>「<strong>全て実行されるか、全く実行されない</strong>」＝原子性。</li>
+<li>「内容が矛盾のない状態」＝一貫性。</li>
+<li>「<strong>障害が発生しても更新結果が消失しない</strong>」＝耐久性。</li>
+<li>「複数を同時に実行した場合と順番に実行した場合の結果が一致」＝隔離性（その性質をスケジュールに言うと<strong>直列化可能</strong>）。</li>
+</ul>
+</blockquote>
+<h3>直列化可能（R07-AM2-16・R05-AM2-17）</h3>
+<p>複数のトランザクションを並列に実行した結果が、<strong>ある順序で1つずつ実行した結果（直列スケジュール）と等しい</strong>とき、そのスケジュールは<strong>直列化可能</strong>（直列可能）である。</p>
+<blockquote>
+<p><strong>直列スケジュールの数</strong>　<code>F-DB-021</code></p>
+<div class="math-block">\[ n! \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n\)</td>
+<td>トランザクションの数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: n 個のトランザクションを1つずつ実行する順序は n! 通り。直列化可能とは «そのどれか1つと同じ結果になる» こと。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>：「並列に実行した結果が、T1→T2 または T2→T1 の順に実行した結果と等しい」を「一貫性」「原子性」「耐久性」と取り違えない。答えは<strong>直列化可能（性）</strong>。</p>
+</blockquote>
+<p><strong>競合直列可能性の判定</strong>：スケジュールの読み書きの競合（同じデータに対して、少なくとも一方が書込み）の順序から<strong>先行グラフ</strong>（優先順位グラフ）を描き、<strong>閉路がなければ</strong>直列化可能。</p>
+<hr />
+<h2>2. 同時実行で起こる異状</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>異状</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ダーティリード</strong></td>
+<td><strong>コミット前</strong>の他トランザクションの更新結果を読む（その後ロールバックされると、存在しなかった値を読んだことになる）</td>
+</tr>
+<tr>
+<td><strong>ノンリピータブルリード</strong>（反復不能読込み）</td>
+<td>同じ行を2回読むと、<strong>他トランザクションの更新・コミット</strong>により値が変わる</td>
+</tr>
+<tr>
+<td><strong>ファントムリード</strong></td>
+<td>同じ条件で検索すると、<strong>他トランザクションの挿入・削除・コミット</strong>により行の集合が変わる</td>
+</tr>
+<tr>
+<td><strong>更新の喪失</strong>（ロストアップデート）</td>
+<td>2つのトランザクションが同じデータを更新し、一方の更新が上書きされて消える</td>
+</tr>
+<tr>
+<td><strong>不整合検索異状</strong></td>
+<td>問題文では「T1とT2が同時に x を読み、T1が x を更新する。T2は更新前の x の値に基づいて y を更新するため、y が x の値に基づかなくなる」と定義される（R06-AM2-15）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>R06-AM2-12 の選択肢の見分け</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記述</th>
+<th>異状</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Aが条件で行の集合を参照 → Bが条件に合う行を挿入・コミット → Aが再参照すると<strong>新しい行が出現</strong></td>
+<td><strong>ファントムリード</strong></td>
+</tr>
+<tr>
+<td>Aが列を参照 → Bがその列を更新・コミット → Aが再参照すると<strong>値が違う</strong></td>
+<td><strong>ノンリピータブルリード</strong></td>
+</tr>
+<tr>
+<td>2つのトランザクションがそれぞれ2相ロックでデッドロック</td>
+<td>デッドロック（異状ではない）</td>
+</tr>
+<tr>
+<td><strong>コミットしていない</strong>Aの更新後データをBが参照 → その後Aがロールバック</td>
+<td><strong>ダーティリード</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>R06-AM2-15 の選択肢の見分け</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記述</th>
+<th>異状</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T1がxを更新後コミット前に、T2もxを更新する</td>
+<td>更新の競合（ダーティライト）</td>
+</tr>
+<tr>
+<td><strong>T1・T2が同時にxを読み、T1がxを更新。T2は更新前のxの値でyを更新し、yがxに基づかなくなる</strong></td>
+<td><strong>不整合検索異状</strong>（正解）</td>
+</tr>
+<tr>
+<td>T1が更新したxをT2が読んで処理、T1がロールバックするとT2もロールバックが必要</td>
+<td><strong>カスケードロールバック</strong></td>
+</tr>
+<tr>
+<td>T1が更新したxをT2が読み、T1がロールバックしてT2は誤った処理になる</td>
+<td><strong>ダーティリード</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. 隔離性水準（SQL標準）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>隔離性水準</th>
+<th style="text-align:center">ダーティリード</th>
+<th style="text-align:center">ノンリピータブルリード</th>
+<th style="text-align:center">ファントム</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>READ UNCOMMITTED</strong></td>
+<td style="text-align:center">起こる</td>
+<td style="text-align:center">起こる</td>
+<td style="text-align:center">起こる</td>
+</tr>
+<tr>
+<td><strong>READ COMMITTED</strong></td>
+<td style="text-align:center"><strong>防ぐ</strong></td>
+<td style="text-align:center">起こる</td>
+<td style="text-align:center">起こる</td>
+</tr>
+<tr>
+<td><strong>REPEATABLE READ</strong></td>
+<td style="text-align:center">防ぐ</td>
+<td style="text-align:center"><strong>防ぐ</strong></td>
+<td style="text-align:center">起こる（標準上）</td>
+</tr>
+<tr>
+<td><strong>SERIALIZABLE</strong></td>
+<td style="text-align:center">防ぐ</td>
+<td style="text-align:center">防ぐ</td>
+<td style="text-align:center"><strong>防ぐ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>水準が<strong>高いほど異状は減り、並行性（単位時間あたりの処理数）は下がる</strong>（R05-AM2-16：不整合は減る、処理数は減る）。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>（R07-AM2-15・R04-AM2-14・R03-AM2-07）：「<strong>同じ行を読み直すと値が変わる</strong>（ノンリピータブルリード）を防ぐ<strong>最も低い</strong>水準」＝<strong>REPEATABLE READ</strong>。READ COMMITTED は読むたびにコミット済みの最新値を読むので変わり得る。逆に「ダーティリードは防ぐが、同じ行を読み直すと値が変わり得る」＝<strong>READ COMMITTED</strong>（R03-AM2-07）。</p>
+</blockquote>
+<p><strong>多版同時実行制御（MVCC）では、スナップショット分離</strong>という水準が提供される。ファントムも防ぐが、<strong>書込みスキュー</strong>という異状は残る（SERIALIZABLE ではない）。</p>
+<hr />
+<h2>4. ロック</h2>
+<h3>共有ロックと専有ロック</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ロック</th>
+<th>目的</th>
+<th>互換</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>共有ロック</strong>（S, 読取りロック）</td>
+<td>読むとき。他のSは許す</td>
+<td>S と S は同時に取れる</td>
+</tr>
+<tr>
+<td><strong>専有ロック</strong>（X, 排他ロック）</td>
+<td>書くとき</td>
+<td><strong>XはSとも他のXとも同時に取れない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ロックの粒度</strong>：データベース・表・ページ（ブロック）・行。粒度が<strong>小さい（行）ほど並行性が高く、ロック管理のオーバーヘッドが大きい</strong>。</p>
+<p><strong>意図ロック</strong>（IS, IX）：表全体と行の混在を整合させるため、行にロックを掛ける前に表に意図ロックを掛ける。</p>
+<h3>R03-AM2-14（ロックの組合せ）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記述</th>
+<th>可否</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Xが A表の行aに共有ロック → Yが A表の<strong>別の行b</strong>に専有ロック</td>
+<td><strong>取れる</strong>（行が違う）</td>
+</tr>
+<tr>
+<td>Xが行aに共有ロック → Yが<strong>A表全体</strong>に専有ロック</td>
+<td><strong>取れない</strong>（表全体の専有ロックは行aの共有ロックと衝突）← 正解</td>
+</tr>
+<tr>
+<td>Xが A表に共有ロック → Yが A表に専有ロック</td>
+<td>取れない</td>
+</tr>
+<tr>
+<td>Xが A表に専有ロック → Yが A表内の行に専有ロック</td>
+<td>取れない</td>
+</tr>
+</tbody>
+</table></div>
+<h3>2相ロック（2PL）（R05-AM2-12・R03-AM2-13）</h3>
+<p>トランザクションを<strong>ロックを獲得するだけの拡大（成長）フェーズ</strong>と、<strong>解放するだけの縮小フェーズ</strong>の2つに分け、<strong>一度解放を始めたら以後ロックを獲得しない</strong>規則。<strong>2相ロックを守ればスケジュールは直列化可能</strong>になる。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：</p>
+<ul>
+<li>「全て直列に制御され、<strong>デッドロックが発生しない</strong>」＝誤り。<strong>2相ロックでもデッドロックは起こる</strong>。</li>
+<li>「<strong>コミット順序は開始時刻順</strong>になる」＝誤り。直列化可能な順序はロック取得の順で決まり、開始順とは限らない。</li>
+<li>「<strong>ロックを全て解除した後にだけコミットできる</strong>」＝誤り（コミットが先で、コミット時（またはその後）に解除する）。</li>
+<li>「<strong>必要な全てのロックを獲得した後にだけ、ロックを解除できる</strong>」＝正しい（2PLの定義）。</li>
+</ul>
+</blockquote>
+<p>実用では、すべてのロックを<strong>コミットまで保持</strong>する<strong>厳格な2相ロック</strong>を使い、ダーティリードや連鎖的ロールバックを防ぐ。</p>
+<hr />
+<h2>5. デッドロック</h2>
+<p>複数のトランザクションが、互いに相手の持つロックの解放を待って<strong>永久に待ち続ける</strong>状態。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>検出と解消</strong></td>
+<td><strong>待ちグラフ</strong>（Wait-for graph）に<strong>閉路</strong>ができたらデッドロック。犠牲者を選んでロールバック</td>
+</tr>
+<tr>
+<td><strong>予防</strong></td>
+<td><strong>ロックを掛ける順序を全トランザクションで統一</strong>する（資源に順序を付ける）</td>
+</tr>
+<tr>
+<td><strong>タイムアウト</strong></td>
+<td>一定時間待ったらロールバック</td>
+</tr>
+<tr>
+<td><strong>時刻印方式</strong></td>
+<td>Wait-Die / Wound-Wait で古い方を優先</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07-AM2-17</strong>：デッドロックの検出に使うのは<strong>待ちグラフ</strong>（2相ロック＝同時実行の方式、時刻印アルゴリズム＝別の同時実行制御、チェックポイント＝回復のための仕組み）。</p>
+<h3>待ちグラフを読む（R06-AM2-13）</h3>
+<p>X→Y は「X が、Y のロックの解放を待つ」。辺：B→D、C→B、C→A、D→C、D→E、F→D、F→E、E→G。</p>
+<ol>
+<li><strong>閉路</strong>：B→D→C→B。B・C・D は互いに待ち合っており<strong>永久待ち</strong>。</li>
+<li>F は D を待つ。D は永久に解放されないので、<strong>F も永久待ち</strong>（閉路に入っていなくても、閉路のものを待っていれば永久待ち）。</li>
+<li>A、E、G は他を待っていない、または待ち先が先へ進める（E→G、G は待たない）ので、いずれ進める。</li>
+</ol>
+<p>永久待ちは <strong>B, C, D, F</strong>。</p>
+<h3>バッチ処理のデッドロックを避ける設計（R04-AM2-13）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方針</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>参照するレコードにも専有ロック</td>
+<td>×（かえって競合が増える）</td>
+</tr>
+<tr>
+<td>大量データを1つのトランザクションでまとめる</td>
+<td>×（ロックの保持が長くなる）</td>
+</tr>
+<tr>
+<td>開始直後に全レコードへ専有ロック、失敗したら待って再取得</td>
+<td>×（待ち合いが増える）</td>
+</tr>
+<tr>
+<td><strong>更新するときのロックの順番を決めておき、全バッチがそれに従う</strong></td>
+<td><strong>○</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. 楽観的制御・時刻印・MVCC</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>悲観的制御</strong>（ロック）</td>
+<td>競合を予期して<strong>先にロックを取る</strong></td>
+</tr>
+<tr>
+<td><strong>楽観的制御</strong>（OCC）</td>
+<td>競合は少ないと見て、<strong>読取り→検証→書込み</strong>の3フェーズ。検証で競合がわかったらロールバックして再実行</td>
+</tr>
+<tr>
+<td><strong>時刻印順序</strong>（タイムスタンプ）</td>
+<td>トランザクションの開始時刻順に<strong>直列化</strong>させる。ロックを使わない</td>
+</tr>
+<tr>
+<td><strong>多版同時実行制御</strong>（<strong>MVCC</strong>）</td>
+<td>データの**複数の版（バージョン）**を保持し、<strong>読取りは過去の版を読む</strong>ので、<strong>書込みを待たない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>MVCC の特徴（R03-AM2-16）</h3>
+<ul>
+<li><strong>データ書込みで新しい版を生成し、同時に実行される読取りは古い版を読む</strong>。そのため<strong>読取りと書込みが互いを待たない</strong>。</li>
+<li>アプリが<strong>版を指定する必要はない</strong>（DBMSが自動で選ぶ）。</li>
+<li>明示的なロック（<code>SELECT … FOR UPDATE</code> など）もかけられる。</li>
+<li><strong>書込み同士の競合ではロックを使うので、デッドロックは発生し得る</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけの型</strong>：「MVCC ではデッドロックが発生しない」「明示的にロックできない」「版をアプリが指定する」はいずれも誤り。</p>
+</blockquote>
+<h3>単版2相ロックとMVCCの違い（R06-AM2-14）</h3>
+<p>READ COMMITTED で、Pが資源Xを 4→5 に更新（未コミット）した後、QがXを読もうとする。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>Q の挙動</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>単版2相ロック</strong></td>
+<td>Pが専有ロックを保持しているので、<strong>Pのコミット（ロック解放）まで待機</strong>し、コミット後の値 <strong>5</strong> を得る</td>
+</tr>
+<tr>
+<td><strong>MVCC</strong></td>
+<td><strong>待たずに</strong>、Pがコミット済みの版である <strong>4</strong>（更新前の値）を得る</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. 障害の種類と回復</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>障害</th>
+<th>例</th>
+<th>回復</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>トランザクション障害</strong></td>
+<td>デッドロック・0除算・制約違反</td>
+<td>そのトランザクションを<strong>ロールバック</strong>（UNDO）</td>
+</tr>
+<tr>
+<td><strong>システム障害</strong></td>
+<td>電源断・OSの異常・ハードウェアの誤動作で<strong>メモリ（バッファ）の内容が失われる</strong></td>
+<td>再起動時に<strong>ロールフォワード</strong>（コミット済みの再実行）または<strong>ロールバック</strong>（未コミットの取消し）</td>
+</tr>
+<tr>
+<td><strong>媒体障害</strong></td>
+<td>ディスクの故障（DBの記録媒体が使えなくなる）</td>
+<td><strong>バックアップから復元し、ログでロールフォワード</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>R05-AM2-15 の答え：a（デッドロック）＝ロールバック、b（システム障害）＝ロールフォワード又はロールバック、c（媒体障害）＝ロールフォワード。</p>
+<h3>ログ（ジャーナル）とWAL</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>更新前ログ</strong>（Before Image）</td>
+<td>更新前の値。**UNDO（ロールバック）**に使う</td>
+</tr>
+<tr>
+<td><strong>更新後ログ</strong>（After Image）</td>
+<td>更新後の値。**REDO（ロールフォワード）**に使う</td>
+</tr>
+<tr>
+<td><strong>WAL</strong>（Write-Ahead Logging）</td>
+<td><strong>データを書く前に</strong>ログをディスクへ書く</td>
+</tr>
+<tr>
+<td><strong>コミット時のログ強制書出し</strong></td>
+<td>コミットの完了前にログをディスクに書く（耐久性のため）</td>
+</tr>
+<tr>
+<td><strong>チェックポイント</strong></td>
+<td>ある時点までの更新をDBに書き出し、<strong>回復の起点</strong>をつくる。回復時間を短縮</td>
+</tr>
+<tr>
+<td><strong>ステイブルストレージ</strong></td>
+<td>障害に耐える記憶（二重化したログなど）</td>
+</tr>
+</tbody>
+</table></div>
+<p>DBバッファの書出しは「<strong>コミット前でも書いてよい（steal）／コミット時に強制しなくてよい（no-force）</strong>」が実用の方式。前者のためにUNDOが、後者のためにREDOが必要になる。</p>
+<h3>REDO のべき等（R07-AM2-14・R05-AM2-14）</h3>
+<p><strong>べき等（idempotent）<strong>とは、<strong>何回繰り返して実行しても、1回実行したときと同じ結果になる</strong>性質。REDO を</strong>再起動中にもう一度障害が起きても繰り返し実行できる</strong>ように、ログの内容を**「値をこの値にする」という形**（絶対値）で記録しておく。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：べき等の選択肢の他3つは別の概念。「回復時間短縮のため整合性の取れたデータを書き出す」＝<strong>チェックポイント</strong>。「バックアップを復旧してそのデータにREDO」＝<strong>媒体障害の回復</strong>。「コミット前にREDOに必要な情報を書き出し、更新はその後」＝<strong>WAL（ログ先行書込み）</strong>。</p>
+</blockquote>
+<h3>再起動時の回復の手順（R07-AM2-12）</h3>
+<p>システム障害の再起動時、<strong>ログを調べて各トランザクションを分類</strong>する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>トランザクションの状況</th>
+<th>回復</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>チェックポイント<strong>前</strong>にコミット</td>
+<td>更新はチェックポイントでDBに反映済み。<strong>何もしない</strong></td>
+</tr>
+<tr>
+<td>チェックポイント<strong>後</strong>〜障害前にコミット</td>
+<td><strong>ロールフォワード</strong>（REDO）。DBに反映されていないかもしれないので</td>
+</tr>
+<tr>
+<td>障害の時点で<strong>未コミット</strong></td>
+<td><strong>ロールバック</strong>（UNDO）。ただし<strong>更新を行っていない（読取りのみの）トランザクションは対象外</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>R07-AM2-12：T1 はチェックポイント前コミット（何もしない）、T2・T5 は障害前にコミット済み（ロールフォワード）、T3・T4 は未コミットだが <strong>Read のみ（Write なし）<strong>なので取り消す更新がない、T6 は未コミットで <strong>Write あり</strong>（ロールバック）。答えは</strong>ロールフォワード T2・T5、ロールバック T6</strong>。</p>
+<blockquote>
+<p><strong>解法</strong>：表の「Write 回数」を必ず見る。<strong>Write 0 のトランザクションは回復の対象に入らない</strong>。</p>
+</blockquote>
+<h3>バックアップ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フルバックアップ</strong></td>
+<td>全体</td>
+</tr>
+<tr>
+<td><strong>差分バックアップ</strong></td>
+<td>前回の<strong>フル</strong>以降の変更</td>
+</tr>
+<tr>
+<td><strong>増分バックアップ</strong></td>
+<td>**前回のバックアップ（種別問わず）**以降の変更</td>
+</tr>
+<tr>
+<td><strong>コールド／ホット</strong></td>
+<td>DBを停止して取る／<strong>稼働中に</strong>取る（ログと併用）</td>
+</tr>
+<tr>
+<td><strong>PITR</strong>（ポイントインタイムリカバリ）</td>
+<td>バックアップ＋ログで<strong>指定した時点</strong>まで戻す</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. 分散トランザクションと2相コミット（R03-AM2-12）</h2>
+<p>複数のサイト（DB）にまたがるトランザクションを<strong>サブトランザクション</strong>に分けて実行するとき、<strong>全サイトが全体としてコミットまたはロールバックで揃う</strong>ようにする仕組みが<strong>2相コミット</strong>。<strong>調整者</strong>（主サイト・コーディネータ）と<strong>参加者</strong>で動く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>フェーズ</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>第1相</strong>（投票／準備）</td>
+<td>調整者が「コミットできるか」を各サイトに尋ねる。各サイトは<strong>コミット可能ならログを書いて了承</strong>、不可なら拒否</td>
+</tr>
+<tr>
+<td><strong>第2相</strong>（決定／完了）</td>
+<td><strong>全員了承ならコミット指示</strong>、1つでも拒否（または無応答）なら<strong>ロールバック指示</strong>。各サイトは指示に従う</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>全員が了承した場合、調整者は<strong>全サイトにコミットを指示</strong>する（サイトごとに異なる指示は出さない）。</li>
+<li>1つのサブトランザクションがロールバックされるなら、全体もロールバックされる。</li>
+<li><strong>ブロッキング問題</strong>：参加者が了承を返した後、調整者の指示が届かない（調整者の障害・通信の途絶）と、<strong>コミットすべきかロールバックすべきか分からず待ち続ける</strong>ことがある。→ 2相コミットでも<strong>指示が届かない場合がある</strong>（R03-AM2-12 の正解）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけの型</strong>：「1相コミットで各サイトが独自にコミットしても一貫性は保証できる」は誤り。サイトごとにコミットの可否が分かれて<strong>全体の原子性が崩れる</strong>から2相コミットが必要になる。</p>
+</blockquote>
+<p><strong>3相コミット</strong>は第1相と第2相の間に準備完了の段階を加えて、ブロッキングを減らす。</p>
+
+<div class="pager"><div>← <a href="03-db-sql.html">SQL</a></div><div><a href="05-db-physical.html">物理設計・分散データベース・分析基盤</a> →</div></div>
+</div></body></html>

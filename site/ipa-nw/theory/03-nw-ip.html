@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IPアドレス・ICMP・IPv6・マルチキャスト | ネットワークスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ IPアドレス・ICMP・IPv6・マルチキャスト</nav>
+<h1>IPアドレス・ICMP・IPv6・マルチキャスト</h1>
+<p>5年で<strong>17問</strong>（IPアドレス計算9問＋ICMP・IPv6・マルチキャスト8問）。<strong>アドレス計算は毎年1〜2問出て、手順が決まっているので確実に点になる</strong>。IPv6は「ARPの代わりが ICMPv6（近隣探索）」が2年出ている。</p>
+<hr />
+<h2>1. IPv4ヘッダとプロトコル番号（R07-07）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>フィールド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>バージョン（4）・IHL</td>
+<td>ヘッダ長（最小20オクテット＝IHL 5）</td>
+</tr>
+<tr>
+<td>ToS（DSCP）</td>
+<td>サービス品質の優先度（QoS）</td>
+</tr>
+<tr>
+<td>全長・識別子・フラグ（DF・MF）・フラグメントオフセット</td>
+<td><strong>フラグメント化</strong>の制御</td>
+</tr>
+<tr>
+<td><strong>TTL</strong></td>
+<td>経由できるルータの数。ルータを通るたびに1減り、0で破棄してICMP Time Exceededを返す</td>
+</tr>
+<tr>
+<td><strong>プロトコル番号</strong></td>
+<td>上位プロトコルの種類</td>
+</tr>
+<tr>
+<td>ヘッダチェックサム</td>
+<td>ヘッダの誤り検出</td>
+</tr>
+<tr>
+<td>送信元・宛先IPアドレス</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">プロトコル番号</th>
+<th>上位プロトコル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right"><strong>1</strong></td>
+<td><strong>ICMP</strong></td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>IGMP</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td><strong>TCP</strong></td>
+</tr>
+<tr>
+<td style="text-align:right">17</td>
+<td><strong>UDP</strong></td>
+</tr>
+<tr>
+<td style="text-align:right">41</td>
+<td>IPv6のカプセル化</td>
+</tr>
+<tr>
+<td style="text-align:right">47</td>
+<td>GRE</td>
+</tr>
+<tr>
+<td style="text-align:right">50</td>
+<td><strong>ESP</strong>（IPsec）</td>
+</tr>
+<tr>
+<td style="text-align:right">51</td>
+<td><strong>AH</strong>（IPsec）</td>
+</tr>
+<tr>
+<td style="text-align:right">89</td>
+<td><strong>OSPF</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07-07</strong>：IPパケットのデータが<strong>ICMPメッセージ</strong>だと識別できるのは、<strong>IPヘッダのプロトコル番号（1）</strong>。MACヘッダのイーサタイプは «IPパケットかどうか» を示す（0x0800）だけ。TCPのコントロールフラグ・UDPの宛先ポート番号は、<strong>TCP/UDPの中</strong>にある情報で、ICMPはそのどちらでもない（ポート番号を持たない）。</p>
+<h3>フラグメント化とMTU</h3>
+<ul>
+<li><strong>MTU</strong>：1回に送れるIPパケットの最大長（イーサネットは1500オクテット）。超えると<strong>フラグメント化</strong>される。</li>
+<li><strong>DF（Don't Fragment）ビット</strong>が1でMTUを超えると、ルータはパケットを捨て、<strong>ICMP Destination Unreachable（Fragmentation Needed）<strong>を返す。これを使って経路上の最小MTU（<strong>パスMTU</strong>）を調べるのが</strong>パスMTU探索</strong>。</li>
+<li>IPv6ではルータはフラグメント化せず、<strong>送信元だけ</strong>が行う。パスMTUの通知には <strong>ICMPv6 Packet Too Big</strong> を使う。</li>
+<li><strong>TCPのMSS</strong>で、あらかじめフラグメントされない大きさに揃える（→TCPの章）。</li>
+</ul>
+<hr />
+<h2>2. IPv4アドレス</h2>
+<h3>クラスとプライベートアドレス</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>クラス</th>
+<th>先頭ビット</th>
+<th>アドレス範囲</th>
+<th>既定のプレフィックス</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>0</td>
+<td>0.0.0.0〜127.255.255.255</td>
+<td>/8</td>
+</tr>
+<tr>
+<td>B</td>
+<td>10</td>
+<td>128.0.0.0〜191.255.255.255</td>
+<td>/16</td>
+</tr>
+<tr>
+<td>C</td>
+<td>110</td>
+<td>192.0.0.0〜223.255.255.255</td>
+<td>/24</td>
+</tr>
+<tr>
+<td><strong>D</strong>（マルチキャスト）</td>
+<td><strong>1110</strong></td>
+<td><strong>224.0.0.0〜239.255.255.255</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>E（予約）</td>
+<td>1111</td>
+<td>240.0.0.0〜</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用途</th>
+<th>アドレス</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プライベートアドレス</strong></td>
+<td>10.0.0.0/8・172.16.0.0/12（172.16.0.0〜172.31.255.255）・192.168.0.0/16</td>
+</tr>
+<tr>
+<td><strong>ループバック</strong></td>
+<td>127.0.0.0/8（127.0.0.1が代表）</td>
+</tr>
+<tr>
+<td><strong>リンクローカル</strong></td>
+<td>169.254.0.0/16（DHCPで取得できないとき自動設定）</td>
+</tr>
+<tr>
+<td>限定ブロードキャスト</td>
+<td>255.255.255.255</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ホストに割り当てられるアドレス（R06-13・R04-12）</h3>
+<p><strong>ホストに割り当てられないもの</strong>：</p>
+<ol>
+<li><strong>ネットワークアドレス</strong>（ホスト部がすべて0）</li>
+<li><strong>ブロードキャストアドレス</strong>（ホスト部がすべて1）</li>
+<li><strong>ループバックアドレス</strong>（127.0.0.0/8）</li>
+<li><strong>マルチキャストアドレス</strong>（224.0.0.0〜239.255.255.255）</li>
+</ol>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>127.16.10.255/8</td>
+<td><strong>×</strong> ループバック範囲（127.x.x.x）</td>
+</tr>
+<tr>
+<td><strong>172.16.10.255/16</strong></td>
+<td><strong>○</strong> /16 のホスト部は下位16ビット（10.255）でブロードキャスト（255.255）ではない。第3オクテットが255でないので通常のホストアドレス</td>
+</tr>
+<tr>
+<td>192.168.255.255/24</td>
+<td><strong>×</strong> /24 のホスト部は最終オクテット（255）で<strong>全部1＝ブロードキャスト</strong></td>
+</tr>
+<tr>
+<td>224.168.10.255/8</td>
+<td><strong>×</strong> クラスD（マルチキャスト）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>見分け方</strong>：**「/n のホスト部だけを見て、全部0か全部1でないか」**を確かめる。255が並んでいても、ホスト部の外側にあれば単なる値。</p>
+<h3>サブネットマスクとCIDR</h3>
+<p><strong>プレフィックス長 /n</strong>＝ネットワーク部の上位nビット。サブネットマスクは1をn個並べたもの。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プレフィックス</th>
+<th>サブネットマスク</th>
+<th style="text-align:right">ブロックの大きさ（アドレス数）</th>
+<th style="text-align:right">ホスト数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>/24</td>
+<td>255.255.255.0</td>
+<td style="text-align:right">256</td>
+<td style="text-align:right">254</td>
+</tr>
+<tr>
+<td>/25</td>
+<td>255.255.255.128</td>
+<td style="text-align:right">128</td>
+<td style="text-align:right">126</td>
+</tr>
+<tr>
+<td>/26</td>
+<td>255.255.255.192</td>
+<td style="text-align:right">64</td>
+<td style="text-align:right">62</td>
+</tr>
+<tr>
+<td>/27</td>
+<td>255.255.255.224</td>
+<td style="text-align:right">32</td>
+<td style="text-align:right">30</td>
+</tr>
+<tr>
+<td>/28</td>
+<td>255.255.255.240</td>
+<td style="text-align:right">16</td>
+<td style="text-align:right">14</td>
+</tr>
+<tr>
+<td>/29</td>
+<td>255.255.255.248</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">6</td>
+</tr>
+<tr>
+<td>/30</td>
+<td>255.255.255.252</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td>/31</td>
+<td>255.255.255.254</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">点対点用（RFC 3021）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>サブネットのホスト数</strong>　<code>F-NW-016</code></p>
+<div class="math-block">\[ N_{h} = 2^{32 - l} - 2 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N_{h}\)</td>
+<td>ホストに割り当てられるアドレスの数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(l\)</td>
+<td>ネットワーク部のビット数（プレフィックス長）</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: IPv4。ネットワークアドレス（ホスト部が全部0）とブロードキャストアドレス（全部1）の2つは割り当てられない。</p>
+<p><strong>ポイント</strong>: /24 は 254、/26 は 62、/28 は 14、/30 は 2。サブネットの全アドレス数は 2^(32−l)（/28 なら16個）で、ブロックの大きさ。</p>
+</blockquote>
+<h3>ネットワークアドレス・ブロードキャスト・ホスト部（R06-11・R03-14）</h3>
+<blockquote>
+<p><strong>ネットワークアドレス</strong>　<code>F-NW-017</code></p>
+<div class="math-block">\[ a_{net} = a \land s \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a_{net}\)</td>
+<td>ネットワークアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a\)</td>
+<td>IPアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>サブネットマスク</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: ∧ はビットごとの論理積。マスクの1のビットだけ残して、ホスト部を0にする。192.168.10.200 と 255.255.255.240 なら最終オクテット 200&amp;240=192。</p>
+</blockquote>
+<blockquote>
+<p><strong>ブロードキャストアドレス</strong>　<code>F-NW-018</code></p>
+<div class="math-block">\[ a_{bc} = a \lor \lnot s \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a_{bc}\)</td>
+<td>ブロードキャストアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a\)</td>
+<td>IPアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>サブネットマスク</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: ホスト部を全部1にしたアドレス（ネットワークアドレス＋ブロックの大きさ−1）。R03-AM2-14：192.168.10.192/28 はブロック16個なので 192+15=207。</p>
+</blockquote>
+<blockquote>
+<p><strong>ホストアドレス（ホスト部の取り出し）</strong>　<code>F-NW-019</code></p>
+<div class="math-block">\[ a_{host} = a \land \lnot s \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a_{host}\)</td>
+<td>ホスト部（ホストアドレス）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a\)</td>
+<td>IPアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>サブネットマスク</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 「～」はビット反転で、論理積・論理和より優先順位が高いものとする。</p>
+<p><strong>ポイント</strong>: R06-AM2-11 の答えは a &amp; ～m（ウ）。～m でマスクを反転するとホスト部が1になるので、a との論理積でホスト部だけが残る。～a &amp; m は «ネットワーク部の反転» を取り出す式で誤り。</p>
+</blockquote>
+<p><strong>R06-11</strong>：IPアドレス a とサブネットマスク m から<strong>ホストアドレス（ホスト部）<strong>を求める式は <strong>a ＆ ～m</strong>（ウ）。～a ＆ m は「ネットワーク部の反転」で意味をなさない。a ｜ ～m は</strong>ブロードキャストアドレス</strong>を求める式。</p>
+<p><strong>R03-14</strong>：192.168.10.192/28 のブロードキャスト。/28 は16個のブロック。192〜207 なので<strong>192.168.10.207</strong>（イ）。「ネットワークアドレス＋ブロックの大きさ−1」で出す。</p>
+<h3>VLSM（可変長サブネットマスク）（R07-08・R03-10）</h3>
+<p>サブネットごとに異なるプレフィックス長を使う。<strong>割り当てるアドレスが他と重ならない</strong>ことが条件。<strong>最後のオクテットを0〜255の数直線に取り、ふさがっている範囲に印を付けて選ぶ</strong>と速い。</p>
+<p><strong>R07-08（R03-10 と同じ問題）</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>セグメント</th>
+<th>アドレス</th>
+<th>範囲（最終オクテット）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B</td>
+<td>172.16.1.32/27</td>
+<td>32〜63</td>
+</tr>
+<tr>
+<td>D</td>
+<td>172.16.1.64/26</td>
+<td>64〜127</td>
+</tr>
+<tr>
+<td>C</td>
+<td>172.16.1.224/30</td>
+<td>224〜227</td>
+</tr>
+</tbody>
+</table></div>
+<p>セグメントAの候補を確かめる：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>候補</th>
+<th>範囲</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 172.16.1.0/25</td>
+<td>0〜127</td>
+<td>× B・Dと重なる</td>
+</tr>
+<tr>
+<td>イ 172.16.1.128/25</td>
+<td>128〜255</td>
+<td>× Cの224〜227と重なる</td>
+</tr>
+<tr>
+<td><strong>ウ 172.16.1.128/26</strong></td>
+<td><strong>128〜191</strong></td>
+<td><strong>○</strong> どれとも重ならない</td>
+</tr>
+<tr>
+<td>エ 172.16.1.192/26</td>
+<td>192〜255</td>
+<td>× Cと重なる</td>
+</tr>
+</tbody>
+</table></div>
+<h3>経路集約（スーパーネット）（R06-12・R05-12・R04-09）</h3>
+<p>連続する複数のネットワークを<strong>1つの経路にまとめる</strong>。条件は <strong>①連続していること ②先頭アドレスが集約ブロックの大きさの倍数であること</strong>。</p>
+<blockquote>
+<p><strong>経路集約のプレフィックス長</strong>　<code>F-NW-020</code></p>
+<div class="math-block">\[ l_{agg} = 32 - k \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(l_{agg}\)</td>
+<td>集約後のプレフィックス長</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>集約対象の最小アドレスと最大アドレスの上位ビットが一致する、ホスト部の最小ビット数</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 集約ブロックは2^kの大きさで、先頭アドレスが2^kの倍数でなければならない。集約範囲が実在しないサブネットを含んでもよい（含めたくなければ複数の経路に分ける）。</p>
+<p><strong>ポイント</strong>: R06-AM2-12：192.168.32〜35.0/24 の第3オクテットは 001000 00〜001000 11 で上位6ビットが共通。k=2+8=10 でプレフィックス24−2=22 → 192.168.32.0/22。R05-AM2-12：64〜127（/20×4=64個分）は /18。R04-AM2-09：10〜58 は 0〜63 に収まるので /18。</p>
+</blockquote>
+<p><strong>求め方</strong>：変化するオクテットを<strong>2進数にし、全アドレスで共通な上位ビットまで</strong>を取る。</p>
+<p><strong>R06-12</strong>：192.168.32.0〜192.168.35.0（/24が4つ）。第3オクテット32〜35 = 001000<strong>00</strong>〜001000<strong>11</strong>。上位6ビットが共通→ホスト側は第3オクテットの下位2ビット＋第4オクテット8ビット＝10ビット。プレフィックス 32−10 = <strong>/22</strong>、ネットワークアドレスは <strong>192.168.32.0</strong>、マスク <strong>255.255.252.0</strong>（イ）。「192.168.35.0」は集約範囲の末尾でネットワークアドレスにならない。</p>
+<p><strong>R05-12</strong>：10.8.64.0/20〜10.8.112.0/20。第3オクテット64〜127（/20は16刻みで4つ）。64＝01000000、127＝01111111なので上位2ビットが共通 → <strong>10.8.64.0/18</strong>（ウ）。「最も集約範囲が狭いもの」は、すべてを含む中で最長のプレフィックス。/19（10.8.64.0〜95.255）では 96以降の2つが入らない。</p>
+<p><strong>R04-09</strong>：192.168.10.0/24〜192.168.58.0/24。第3オクテット10〜58はどちらも0〜63に収まる（上位2ビット00が共通）→ <strong>192.168.0.0/18</strong>（ウ）。/19（0〜31）では58が入らない。</p>
+<blockquote>
+<p><strong>注意</strong>：集約範囲は<strong>ホストの存在しないサブネットを含んでもよい</strong>が、他の拠点のサブネットを含むと経路が誤る。</p>
+</blockquote>
+<h3>NAT・DHCP</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>NAT</strong></td>
+<td>プライベートとグローバルの<strong>IPアドレス</strong>を変換する</td>
+</tr>
+<tr>
+<td><strong>NAPT（IPマスカレード）</strong></td>
+<td><strong>IPアドレスとポート番号</strong>の両方を変換し、1つのグローバルIPアドレスを複数端末で共有する</td>
+</tr>
+<tr>
+<td><strong>DHCP</strong></td>
+<td>IPアドレス等を自動で割り当てる。<strong>DISCOVER → OFFER → REQUEST → ACK</strong>（UDP 67（サーバ）・68（クライアント））。DHCPリレーエージェントで別セグメントのサーバを使える</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. ARPとICMP</h2>
+<h3>ARP</h3>
+<p><strong>IPv4アドレスからMACアドレスを求める</strong>。ARP要求を<strong>ブロードキャスト</strong>し、該当ホストがARP応答を<strong>ユニキャスト</strong>で返す。結果はARPキャッシュに保存する。<strong>RARP</strong>はMACアドレスからIPアドレスを求める。</p>
+<h3>ICMP（R04-06）</h3>
+<p>IPのエラー通知・診断のためのプロトコル（プロトコル番号1）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">タイプ</th>
+<th>メッセージ</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0 / 8</td>
+<td><strong>Echo Reply / Echo Request</strong></td>
+<td><strong>ping</strong>で使用</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td><strong>Destination Unreachable</strong></td>
+<td>宛先に届かない（ネットワーク・ホスト・ポート到達不能、Fragmentation Needed、ソースルート失敗など）</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td>Source Quench</td>
+<td>送信元に送信の抑制を求める（現在は使われない）</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td><strong>Redirect</strong></td>
+<td><strong>ルータが、より適切なルータ（最適な経路）を送信元に通知して経路の変更を要請</strong>する</td>
+</tr>
+<tr>
+<td style="text-align:right">11</td>
+<td><strong>Time Exceeded</strong></td>
+<td><strong>TTLが0</strong>になった（コード0）、<strong>フラグメントの再組立てがタイムアウト</strong>した（コード1）</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td>Parameter Problem</td>
+<td>ヘッダの不正</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R04-06 の答え</strong>：転送されたデータグラムを受けたルータが<strong>最適なルータを送信元に通知して経路の変更を要請する</strong>のは<strong>Redirect</strong>（イ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ソースルートが失敗した場合に Echo Reply</td>
+<td><strong>Destination Unreachable</strong>（Echo Reply はpingの応答）</td>
+</tr>
+<tr>
+<td>フラグメント再組立てタイムアウトで Parameter Problem</td>
+<td><strong>Time Exceeded</strong>（コード1）</td>
+</tr>
+<tr>
+<td>受信側のバッファがあふれたとき Time Exceeded で抑制を促す</td>
+<td><strong>Source Quench</strong>（Time Exceeded はTTL切れ）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>traceroute</strong>は、TTLを1、2、3…と増やして送り、途中のルータが返す <strong>Time Exceeded</strong> から経路を調べる。</p>
+<hr />
+<h2>4. IPv6</h2>
+<h3>アドレス</h3>
+<ul>
+<li><strong>128ビット</strong>。16ビットごとに「:」で区切って16進で書く。先頭の0は省略でき、<strong>0が続く部分は「::」で1回だけ</strong>省略できる（例：2001:db8:0:0:0:0:0:1 → 2001:db8::1）。</li>
+<li><strong>ブロードキャストがない</strong>（マルチキャストで代用）。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>アドレス</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>グローバルユニキャスト</strong></td>
+<td>2000::/3</td>
+</tr>
+<tr>
+<td><strong>ユニークローカル</strong>（IPv4のプライベートに相当）</td>
+<td>fc00::/7（実際はfd00::/8）</td>
+</tr>
+<tr>
+<td><strong>リンクローカル</strong></td>
+<td><strong>fe80::/10</strong>（同一リンク内だけ。インタフェースごとに自動設定）</td>
+</tr>
+<tr>
+<td><strong>マルチキャスト</strong></td>
+<td><strong>ff00::/8</strong>（ff02::1＝全ノード、ff02::2＝全ルータ）</td>
+</tr>
+<tr>
+<td>エニーキャスト</td>
+<td>同じアドレスを複数ノードに設定し、近いものに届く</td>
+</tr>
+<tr>
+<td>ループバック</td>
+<td>::1</td>
+</tr>
+<tr>
+<td>未指定</td>
+<td>::（重複アドレス検出などで送信元に使う）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ヘッダ</h3>
+<p><strong>40オクテット固定</strong>（IPv4は可変）。<strong>ヘッダチェックサムがない</strong>。フラグメント化は<strong>送信元だけ</strong>。拡張ヘッダ（ルーティング・フラグメント・AH・ESPなど）を<strong>次ヘッダ</strong>でつなぐ。フィールド：バージョン・トラフィッククラス・フローラベル・ペイロード長・次ヘッダ・ホップリミット・送信元・宛先。</p>
+<h3>近隣探索（NDP）と ICMPv6（R07-12・R06-06・R05-01）</h3>
+<p><strong>IPv6では ARP がなく</strong>、<strong>ICMPv6</strong>（プロトコル番号58）の**近隣探索（Neighbor Discovery）**がMACアドレス解決を行う。IPv4のARPに当たるのは <strong>ICMPv6</strong>（DHCPv6・IGMP・RIPngではない）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>メッセージ</th>
+<th style="text-align:right">タイプ</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ルータ要請（RS）</strong></td>
+<td style="text-align:right">133</td>
+<td>ホストがルータを探す</td>
+</tr>
+<tr>
+<td><strong>ルータ通知（RA）</strong></td>
+<td style="text-align:right">134</td>
+<td>ルータが<strong>プレフィックス・ホップリミット・MTU・フラグ</strong>などを通知する</td>
+</tr>
+<tr>
+<td><strong>近隣要請（NS）</strong></td>
+<td style="text-align:right">135</td>
+<td><strong>MACアドレス（リンク層アドレス）を問い合わせる</strong>。**重複アドレス検出（DAD）**にも使う</td>
+</tr>
+<tr>
+<td><strong>近隣通知（NA）</strong></td>
+<td style="text-align:right">136</td>
+<td>NSへの応答</td>
+</tr>
+<tr>
+<td>リダイレクト</td>
+<td style="text-align:right">137</td>
+<td>より良い経路を通知</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>近隣探索の機能</strong>：①<strong>アドレス解決</strong>（ARP相当）、②<strong>重複アドレス検出</strong>（自分のアドレスが他と重複していないかの検出）、③ルータ・プレフィックスの探索、④近隣の到達性確認（NUD）、⑤リダイレクト。</p>
+<p><strong>R07-12 の答え</strong>：<strong>IPv6アドレスが他のノードと重複していないかの検出（DAD）</strong>。他の選択肢：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実際は</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>最終到達ノードまでのパスMTUを決定</td>
+<td><strong>ICMPv6 Packet Too Big</strong>（近隣探索ではない）</td>
+</tr>
+<tr>
+<td>ステートフルアドレス構成で使うDHCPv6サーバのアドレスを取得</td>
+<td>RAのフラグ（M・O）で <strong>DHCPv6を使うよう指示</strong>する。サーバはDHCPv6の問合せで見つける</td>
+</tr>
+<tr>
+<td>リンクローカルアドレスのプレフィックスを取得</td>
+<td>リンクローカルのプレフィックスは<strong>fe80::/10で固定</strong>。RAで知らせるのは<strong>グローバルなプレフィックス</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>アドレスの自動設定</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ステートレス（SLAAC）</strong></td>
+<td><strong>RAで受け取ったプレフィックス＋自分で作ったインタフェースID</strong>（EUI-64またはランダム）。サーバ不要</td>
+</tr>
+<tr>
+<td><strong>ステートフル（DHCPv6）</strong></td>
+<td>DHCPv6サーバがアドレスを割り当てる（UDP 546・547）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>IPv6のそのほか</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MLD</strong></td>
+<td>IPv6の<strong>マルチキャスト参加管理</strong>（IPv4のIGMPに相当。ICMPv6を利用）</td>
+</tr>
+<tr>
+<td>ルーティング</td>
+<td><strong>OSPFv3</strong>（OSPFのIPv6版）・<strong>RIPng</strong>（RIPのIPv6版）・BGP-4+（MP-BGP）</td>
+</tr>
+<tr>
+<td>DNS</td>
+<td><strong>AAAAレコード</strong>（正引き）、ip6.arpa（逆引き）</td>
+</tr>
+<tr>
+<td>移行技術</td>
+<td><strong>デュアルスタック</strong>・トンネリング（6in4など）・<strong>NAT64/DNS64</strong>（変換）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. IPv4マルチキャストとIGMP（R06-07・R04-07・R04-13）</h2>
+<p><strong>マルチキャスト</strong>＝あるグループに<strong>参加しているホストだけ</strong>に送る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アドレス</td>
+<td><strong>クラスD</strong>。<strong>先頭4ビットが1110</strong>、<strong>残りの28ビットがマルチキャストグループの識別</strong>に使う</td>
+</tr>
+<tr>
+<td>範囲</td>
+<td>224.0.0.0〜239.255.255.255</td>
+</tr>
+<tr>
+<td>予約アドレス</td>
+<td>224.0.0.1＝全ホスト、224.0.0.2＝全ルータ、224.0.0.5/6＝OSPF、224.0.0.9＝RIP-2。<strong>一部は用途が決まっているが、全部ではない</strong>（239.0.0.0/8は組織内で自由に使える）</td>
+</tr>
+<tr>
+<td>受信</td>
+<td><strong>グループに参加したホストだけ</strong>が受信する（全ホストが受けるのはブロードキャスト）</td>
+</tr>
+<tr>
+<td>中継</td>
+<td>ルータは<strong>TTL</strong>を見て中継する（TTLが0なら捨てる）。<strong>マルチキャストルーティングプロトコル</strong>（PIM-SM・PIM-DM・DVMRPなど）で配送木を作る</td>
+</tr>
+<tr>
+<td>MAC</td>
+<td>01:00:5E＋IPアドレスの下位23ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>IGMP</strong>（Internet Group Management Protocol。プロトコル番号2）：<strong>ホストとルータ（隣接）の間</strong>で、<strong>グループへの参加・離脱の通知</strong>と、**ルータによる参加ホストの有無の確認（クエリ）**に使う（R04-07の答え）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>バージョン</th>
+<th>追加された点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>v1</td>
+<td>参加（Membership Report）と問合せ（Query）</td>
+</tr>
+<tr>
+<td>v2</td>
+<td><strong>離脱（Leave Group）</strong></td>
+</tr>
+<tr>
+<td>v3</td>
+<td><strong>送信元の指定</strong>（SSM）</td>
+</tr>
+</tbody>
+</table></div>
+<p>L2スイッチは<strong>IGMPスヌーピング</strong>で、グループに参加していないポートへの転送を止める。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：</p>
+<ul>
+<li>R06-07：127.0.0.1はループバック。192.168.1.255は<strong>ブロードキャスト</strong>。先頭4ビットが1111はクラスE（マルチキャストは1110）。<strong>28ビットがグループ識別</strong>のエが正しい。</li>
+<li>R04-13：全マルチキャストアドレスが固定用途ではない（ア×）。マルチキャストは<strong>TTLに従い</strong>中継される（ウ×）。<strong>全ホストが受信して上位層で判断</strong>はブロードキャストの説明（エ×）。<strong>クラスDを使う</strong>（イ○）。</li>
+</ul>
+</blockquote>
+
+<div class="pager"><div>← <a href="02-nw-wireless-wan.html">無線LAN・移動体通信・WAN・SDN</a></div><div><a href="04-nw-routing.html">ルーティングプロトコル（RIP・OSPF・BGP）</a> →</div></div>
+</div></body></html>

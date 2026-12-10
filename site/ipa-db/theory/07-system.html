@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>システム構成要素 | データベーススペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ システム構成要素</nav>
+<h1>システム構成要素</h1>
+<p>5年で6問。<strong>RAID（3問に絡む）</strong>、可用性設計、仮想サーバの容量計算、ストレージ、分散処理の透過性。DBの可用性・性能を決める基盤の話で、<strong>RAIDの容量・耐障害性の数え方</strong>と<strong>稼働率の式</strong>を確実に取る。</p>
+<hr />
+<h2>1. RAID（R07-AM2-23・R06-AM2-22・R05-AM2-22）</h2>
+<p>複数のディスクを組み合わせて、<strong>性能と信頼性</strong>を高める方式。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レベル</th>
+<th>方式</th>
+<th style="text-align:right">最小台数</th>
+<th>実効容量</th>
+<th>耐障害性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RAID0</strong></td>
+<td><strong>ストライピング</strong>（データを分散して並列書込み）</td>
+<td style="text-align:right">2</td>
+<td>n×c</td>
+<td><strong>なし</strong>（1台故障で全損）</td>
+</tr>
+<tr>
+<td><strong>RAID1</strong></td>
+<td><strong>ミラーリング</strong>（同じデータを2台に書く）</td>
+<td style="text-align:right">2</td>
+<td>n÷2×c</td>
+<td>1台</td>
+</tr>
+<tr>
+<td><strong>RAID5</strong></td>
+<td>データと<strong>パリティを複数台に分散</strong>（ストライピング＋分散パリティ）</td>
+<td style="text-align:right">3</td>
+<td><strong>(n−1)×c</strong></td>
+<td><strong>1台</strong></td>
+</tr>
+<tr>
+<td><strong>RAID6</strong></td>
+<td><strong>2種類のパリティ</strong>を分散</td>
+<td style="text-align:right"><strong>4</strong></td>
+<td><strong>(n−2)×c</strong></td>
+<td><strong>2台</strong></td>
+</tr>
+<tr>
+<td><strong>RAID10</strong>（1+0）</td>
+<td>ミラーを作り、それをストライピング</td>
+<td style="text-align:right">4</td>
+<td>n÷2×c</td>
+<td>各ミラー組で1台（最低1台、運が良ければ複数）</td>
+</tr>
+<tr>
+<td><strong>RAID5+0</strong></td>
+<td>RAID5のグループをストライピング</td>
+<td style="text-align:right">6</td>
+<td><strong>(n−グループ数)×c</strong></td>
+<td><strong>各グループで1台</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>RAID5 の実効容量</strong>　<code>F-SYS-006</code></p>
+<div class="math-block">\[ C_{5} = (n - 1) \times c \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C_{5}\)</td>
+<td>RAID5 の実効容量</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>ディスク総台数</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>ディスク1台の容量</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: n≥3。パリティは全ディスクに分散し、合計で1台分。1台故障まで耐える。</p>
+<p><strong>ポイント</strong>: RAID5+0 は RAID5 のグループを RAID0 で束ねるので、グループ数を g として (n−g)×c。1グループにつき1台までしか故障に耐えない。</p>
+</blockquote>
+<blockquote>
+<p><strong>RAID6 の実効容量</strong>　<code>F-SYS-007</code></p>
+<div class="math-block">\[ C_{6} = (n - 2) \times c \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C_{6}\)</td>
+<td>RAID6 の実効容量</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>ディスク総台数</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>ディスク1台の容量</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: n≥4。2種類のパリティで2台故障まで耐える。</p>
+<p><strong>ポイント</strong>: 2重パリティの分だけ書込みが重い。大容量ディスクの再構築中に2台目が壊れる危険に備える。</p>
+</blockquote>
+<blockquote>
+<p><strong>RAID1・RAID10 の実効容量</strong>　<code>F-SYS-008</code></p>
+<div class="math-block">\[ C_{1} = \dfrac{n}{2} \times c \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C_{1}\)</td>
+<td>RAID1/RAID10 の実効容量</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>ディスク総台数</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>ディスク1台の容量</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 2台1組でミラーリングする場合。</p>
+<p><strong>ポイント</strong>: 容量効率は50%。書込み性能が良く、DB のログ・更新が多い領域に向く。RAID10 は «ミラーしてからストライプ»。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>（R05-AM2-22）：「データからパリティを生成し、データとパリティを<strong>4台以上</strong>に分散し、<strong>2台までの故障</strong>から復旧」＝<strong>RAID6</strong>。RAID5は1台まで・3台以上。</p>
+</blockquote>
+<h3>RAID5+0 と RAID5 の比較（R06-AM2-22）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記述</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>実効容量は RAID5 と同様に「総台数−1台」</td>
+<td>×（グループごとにパリティがあるので <strong>総台数−グループ数</strong>）</td>
+</tr>
+<tr>
+<td>耐障害性が高く、<strong>総台数の半分まで故障してもよい</strong></td>
+<td>×（<strong>各グループで1台まで</strong>。同じグループで2台故障すると復旧できない）</td>
+</tr>
+<tr>
+<td>RAID5は最小3台、2組で6台。RAID5+0なら最小<strong>5台</strong>で構成できる</td>
+<td>×（RAID5を2組束ねるので<strong>最小6台</strong>）</td>
+</tr>
+<tr>
+<td><strong>RAID5の転送速度に比べ、ストライピングで高速になる</strong></td>
+<td><strong>○</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>パリティからの復元（R07-AM2-23）</h3>
+<blockquote>
+<p><strong>排他的論理和（パリティ）によるブロックの復元</strong>　<code>F-SYS-009</code></p>
+<div class="math-block">\[ P = D_{1} \oplus D_{2} \quad\Rightarrow\quad D_{1} = P \oplus D_{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>パリティブロック</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(D_{1}\)</td>
+<td>データブロック1</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(D_{2}\)</td>
+<td>データブロック2</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: X⊕X=0 を使い、等式の両辺に既知の項を⊕して未知の項を取り出す。RAID6 で2台壊れたときは、一方のパリティから先に1つのブロックを決め、そこから別のパリティでもう1つを決めていく（R07-AM2-23）。</p>
+</blockquote>
+<p>4台のRAID6で、ディスク2と3が故障し、データブロック A1（ディスク2）と A2（ディスク3）を復元する。パリティの計算は AV=D1⊕A2、AP=A1⊕A2。</p>
+<ol>
+<li>残っているブロック：ディスク1（AP, B1, CP, D1）・ディスク4（AV, BV, CV, DV）。</li>
+<li><strong>A2</strong> を求める：AV = D1⊕A2 より <strong>A2 = AV⊕D1</strong>（AV と D1 が必要）。</li>
+<li><strong>A1</strong> を求める：AP = A1⊕A2 より <strong>A1 = AP⊕A2</strong>（AP が必要。A2 は手順2で得た）。</li>
+</ol>
+<p>必要なブロックは <strong>D1、AP、AV</strong>。複数のパリティ式が互いに絡むとき、<strong>未知数が1つだけの式から順に解く</strong>。</p>
+<hr />
+<h2>2. 可用性（信頼性）設計</h2>
+<h3>稼働率</h3>
+<blockquote>
+<p><strong>稼働率（MTBF・MTTR から）</strong>　<code>F-SYS-001</code></p>
+<div class="math-block">\[ A = \dfrac{\text{MTBF}}{\text{MTBF} + \text{MTTR}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: MTBF と MTTR は同じ時間の単位にそろえる。</p>
+<p><strong>ポイント</strong>: 稼働時間 ÷ 全体の時間。DB の可用性目標（年間許容停止時間）はこれから逆算する。MTTR を縮める（自動切替・待機系）と、MTBF を伸ばすのと同じ効果が出る。</p>
+</blockquote>
+<blockquote>
+<p><strong>MTBF と MTTR</strong>　<code>F-SYS-002</code></p>
+<div class="math-block">\[ \text{MTBF} = \dfrac{T_{u}}{k},\quad \text{MTTR} = \dfrac{T_{r}}{k} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{u}\)</td>
+<td>総稼働時間</td>
+<td>時間</td>
+</tr>
+<tr>
+<td>\(T_{r}\)</td>
+<td>総修理時間</td>
+<td>時間</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>故障回数</td>
+<td>回</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: MTBF は «故障と故障の間» の平均（壊れにくさ）、MTTR は «直すのにかかる» 平均（直しやすさ）。</p>
+</blockquote>
+<blockquote>
+<p><strong>稼働率（直列）</strong>　<code>F-SYS-003</code></p>
+<div class="math-block">\[ A = \prod_{i=1}^{n} A_{i} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>システム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{i}\)</td>
+<td>装置 i の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(i\)</td>
+<td>装置の番号（1〜n）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>直列に並べた装置の数</td>
+<td>台</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 故障が独立で、1つでも止まると全体が止まる構成。</p>
+<p><strong>ポイント</strong>: 掛け算。直列に増やすほど稼働率は下がる。</p>
+</blockquote>
+<blockquote>
+<p><strong>稼働率（並列・多重化）</strong>　<code>F-SYS-004</code></p>
+<div class="math-block">\[ A = 1 - (1 - A_{1})^{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>システム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{1}\)</td>
+<td>1台あたりの稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>並列に並べた装置の数</td>
+<td>台</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: n台のうち1台でも動けばよい構成。故障が独立。</p>
+<p><strong>ポイント</strong>: «全部止まる確率» を1から引く。2台の稼働率が違うなら 1−(1−A₁)(1−A₂)。</p>
+</blockquote>
+<p><strong>RASIS</strong>：<strong>信頼性</strong>（Reliability）・<strong>可用性</strong>（Availability）・<strong>保守性</strong>（Serviceability）・<strong>完全性</strong>（Integrity）・<strong>安全性</strong>（Security）。</p>
+<h3>冗長構成</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構成</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>デュアルシステム</strong></td>
+<td>2系統が<strong>同時に同じ処理</strong>をして照合する</td>
+</tr>
+<tr>
+<td><strong>デュプレックスシステム</strong></td>
+<td>主系が処理、<strong>従系は待機</strong>（ホット／コールド）</td>
+</tr>
+<tr>
+<td><strong>クラスタ構成</strong></td>
+<td>複数のサーバで1つのシステムを構成する。<strong>故障時は他のサーバが処理を引き継ぐ</strong>（フェールオーバー）</td>
+</tr>
+<tr>
+<td><strong>ロードバランサ</strong></td>
+<td>複数のサーバに<strong>負荷を分散</strong></td>
+</tr>
+<tr>
+<td><strong>フェールセーフ／フォールトトレラント／フェールソフト</strong></td>
+<td>安全側に停止／故障しても機能を維持／性能を落として継続</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Webアプリケーションサーバの可用性設計（R06-AM2-23）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>セッションの扱い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1台のサーバの装置（CPU・メモリ等）を二重化し、各装置が処理を分担</td>
+<td>故障していない装置が処理を続けるので継続</td>
+</tr>
+<tr>
+<td>稼働系と同じ機能の待機系を用意し、<strong>手動で切替</strong>（コールドスタンバイ）</td>
+<td>手動で引き継ぎ</td>
+</tr>
+<tr>
+<td><strong>同一機能と共通のディスクをもつ複数台でクラスタを構成</strong>し、処理を分担。<strong>故障時は他のサーバがセッションを引き継ぎ</strong>サービスを継続</td>
+<td><strong>セッションを共有する負荷分散</strong>（正解）</td>
+</tr>
+<tr>
+<td>同一機能の複数台で処理を分担し、<strong>故障サーバを切り離す</strong>。故障時の処理は<strong>消失</strong>するので、新規にセッションを開始して復旧</td>
+<td>セッションは<strong>共有しない</strong>（負荷分散のみ）</td>
+</tr>
+</tbody>
+</table></div>
+<p>「<strong>セッションを共有する</strong>」とは、故障時にセッション情報を他のサーバが引き継げること。共有しない負荷分散では、故障サーバのセッションは失われる。</p>
+<h3>仮想サーバの容量設計（R03-AM2-23）</h3>
+<p>物理サーバ N 台で、平常時の平均リソース消費が 60%。8台が停止しても、残りでの<strong>平均消費が80%以内</strong>にしたい。</p>
+<blockquote>
+<p><strong>n台中 k台が停止しても許容負荷に収まる台数</strong>　<code>F-SYS-005</code></p>
+<div class="math-block">\[ N \ge \dfrac{k\,u_{1}}{u_{1} - u_{0}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N\)</td>
+<td>必要な物理サーバ台数（全台稼働時）</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>停止しても耐えたい台数</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(u_{0}\)</td>
+<td>全台稼働時の平均利用率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(u_{1}\)</td>
+<td>停止時に許容する平均利用率の上限</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各サーバが同一性能で、停止分の負荷が残りに均等に再配分される。</p>
+<p><strong>ポイント</strong>: 総負荷 N·u₀ を (N−k) 台で受けて (N−k)·u₁ 以内。R03-AM2-23 は k=8、u₀=0.6、u₁=0.8 なので N ≥ 8×0.8÷0.2 = 32。</p>
+</blockquote>
+<p>総負荷は N×0.6。残りの (N−8) 台で 0.8 以内：N×0.6 ≤ (N−8)×0.8 → 0.2N ≥ 6.4 → <strong>N ≥ 32</strong>。</p>
+<hr />
+<h2>3. ストレージ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DAS</strong></td>
+<td>サーバに<strong>直結</strong>したストレージ</td>
+</tr>
+<tr>
+<td><strong>NAS</strong></td>
+<td><strong>ネットワーク</strong>に接続し、<strong>ファイル単位</strong>で共有（NFS・SMB）</td>
+</tr>
+<tr>
+<td><strong>SAN</strong></td>
+<td><strong>専用ネットワーク</strong>（ファイバチャネルなど）でストレージを接続し、<strong>ブロック単位</strong>で提供</td>
+</tr>
+<tr>
+<td><strong>シンプロビジョニング</strong>（R04-AM2-22）</td>
+<td><strong>利用者の要求に対して仮想ボリュームを提供</strong>し、<strong>物理ディスクは実際の使用量に応じて割り当てる</strong>。容量の使用効率が上がる</td>
+</tr>
+<tr>
+<td><strong>ストレージ階層化</strong></td>
+<td>アクセス頻度に応じてSSD・HDD・テープへ配置</td>
+</tr>
+<tr>
+<td><strong>スナップショット</strong></td>
+<td>ある時点のデータの状態を保持する</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R04-AM2-22）：「同じデータを複数台に書込み冗長化」＝RAID1（ミラーリング）、「ディスクを領域に分割」＝パーティション、「FCなどでストレージをネットワーク化」＝SAN。<strong>シンプロビジョニングは「必要になるまで物理容量を割り当てない」</strong>。</p>
+</blockquote>
+<h3>バックアップと復旧目標</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指標</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RPO</strong>（目標復旧時点）</td>
+<td><strong>どの時点までのデータを復旧するか</strong>（許容できるデータ損失）</td>
+</tr>
+<tr>
+<td><strong>RTO</strong>（目標復旧時間）</td>
+<td><strong>停止から復旧までの許容時間</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>RPO を小さく（直前まで）するほど、<strong>同期レプリケーションやログの継続的な転送</strong>が要る。</p>
+<hr />
+<h2>4. 分散処理システムの透過性（R04-AM2-23）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>透過性</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>アクセス透過性</strong></td>
+<td><strong>遠隔資源を、遠隔での処理方式を知らなくても、手元の資源と同じ操作で利用できる</strong></td>
+</tr>
+<tr>
+<td><strong>位置透過性</strong></td>
+<td>資源の<strong>場所</strong>を意識しなくてよい</td>
+</tr>
+<tr>
+<td><strong>移動透過性</strong></td>
+<td>資源が<strong>移動</strong>しても利用者に影響しない</td>
+</tr>
+<tr>
+<td><strong>複製透過性</strong></td>
+<td><strong>複製</strong>の存在を意識しなくてよい</td>
+</tr>
+<tr>
+<td><strong>障害透過性</strong></td>
+<td>障害を利用者に<strong>意識させない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R04-AM2-23）：他の選択肢は透過性ではなく<strong>分散処理の利点</strong>を述べている。「組織ごとに運用・管理」＝<strong>自律性</strong>、「データの発生場所で処理して通信コストを削減」＝<strong>効率性（局所性）</strong>、「一部が故障しても他のコンピュータが処理できる」＝<strong>信頼性（耐障害性）</strong>。</p>
+</blockquote>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>6問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>複数台の物理サーバで多数の仮想サーバを提供しているシステムがある。次の条件で運用する場合…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>ストレージ技術におけるシンプロビジョニングの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>分散処理システムに関する記述のうち，アクセス透過性を説明したものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>複数組の RAID5 をストライピング動作させることによって，一組の RAID5 と比べ…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>Web アプリケーションサーバの可用性設計方式のうち，セッションを共有する負荷分散方式の…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>4 台の磁気ディスクで構成された RAID6 のディスクアレイシステムがあり，パリティの…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="06-security.html">セキュリティ</a></div><div><a href="08-computer.html">コンピュータ構成要素</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>システム構成要素 | ネットワークスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ システム構成要素</nav>
+<h1>システム構成要素</h1>
+<p>5年で<strong>4問</strong>（稼働率の二重化 R04-23、MTBF/MTTR R07-23、FaaS R05-23、M/M/1 R03-23）。<strong>計算は稼働率とM/M/1の2つだけ</strong>。ネットワークでは「回線の二重化で稼働率がどう上がるか」がそのまま出る。</p>
+<hr />
+<h2>1. 稼働率</h2>
+<blockquote>
+<p><strong>稼働率（MTBF・MTTR から）</strong>　<code>F-SYS-001</code></p>
+<div class="math-block">\[ A = \dfrac{\text{MTBF}}{\text{MTBF} + \text{MTTR}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（アベイラビリティ）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: MTBF と MTTR は同じ時間の単位にそろえる。</p>
+<p><strong>ポイント</strong>: MTBF＝平均故障間隔（壊れにくさ）、MTTR＝平均修理時間（直しやすさ）。MTTRを縮める（エラーログ・診断機能・予備品）と、MTBFを伸ばすのと同じく稼働率が上がる。R07-AM2-23。</p>
+</blockquote>
+<ul>
+<li><strong>MTBF</strong>（平均故障間隔）：<strong>故障と故障の間の平均</strong>。<strong>長いほど壊れにくい</strong>。</li>
+<li><strong>MTTR</strong>（平均修理時間）：<strong>故障してから復旧するまでの平均</strong>。<strong>短いほど直しやすい</strong>。</li>
+</ul>
+<h3>直列と並列（R04-23）</h3>
+<blockquote>
+<p><strong>稼働率（直列）</strong>　<code>F-SYS-002</code></p>
+<div class="math-block">\[ A = A_{1} \times A_{2} \times \cdots \times A_{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（アベイラビリティ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{i}\)</td>
+<td>装置 i の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>直列に並べた装置の数</td>
+<td>台</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 故障が独立で、1つでも止まると全体が止まる構成。</p>
+<p><strong>ポイント</strong>: 掛け算なので、直列に増やすほど稼働率は下がる（回線＋ルータ＋サーバ）。</p>
+</blockquote>
+<blockquote>
+<p><strong>稼働率（並列・二重化）</strong>　<code>F-SYS-003</code></p>
+<div class="math-block">\[ A = 1 - (1 - A_{1})(1 - A_{2}) \cdots (1 - A_{n}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（アベイラビリティ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{i}\)</td>
+<td>装置 i の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>並列に並べた装置の数</td>
+<td>台</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 1台でも動けばよい構成で、故障が独立。切替えは瞬時・確実とする。</p>
+<p><strong>ポイント</strong>: «全部止まる確率» を1から引く。稼働率0.9の回線を2本並べると 1−0.1×0.1=0.99。</p>
+</blockquote>
+<blockquote>
+<p><strong>二重化後の稼働率から追加装置の稼働率を逆算</strong>　<code>F-SYS-004</code></p>
+<div class="math-block">\[ A_{2} = 1 - \dfrac{1 - A}{1 - A_{1}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{2}\)</td>
+<td>追加した装置の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>二重化後の全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{1}\)</td>
+<td>もとの装置の稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: F-SYS-003 を A₂ について解いたもの。R04-AM2-23：A=0.999、A₁=0.9 なら A₂=1−0.001÷0.1=0.99。«止まる確率» の側で考えると速い（0.1×x=0.001 → x=0.01）。</p>
+</blockquote>
+<p><strong>R04-23</strong>：ある2局間の通信回線のアベイラビリティ（稼働率）が0.9。回線部分を<strong>二重化</strong>したところ0.999になった。<strong>新たに設置した回線の稼働率</strong>は？</p>
+<ol>
+<li>二重化後の稼働率 A＝1−(1−0.9)×(1−x)＝0.999。</li>
+<li>(1−0.9)×(1−x)＝0.001 → 0.1×(1−x)＝0.001 → 1−x＝0.01。</li>
+<li><strong>x＝0.99</strong>（ア）。</li>
+</ol>
+<p>「止まる確率」で考える：もとの回線が止まる確率0.1、二重化後に両方止まる確率0.001。新しい回線が止まる確率は 0.001÷0.1＝0.01。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：二重化して<strong>同じ0.9の回線を足した</strong>なら 1−0.1×0.1＝0.99 で、0.999にはならない。0.999にするには新しい回線がそれより高い（0.99）必要がある。</p>
+</blockquote>
+<h3>MTBFを長くするもの、MTTRを短くするもの（R07-23）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>効果</th>
+<th>分類</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>予防保全</strong>（定期点検・部品交換）</td>
+<td>故障を<strong>未然に防ぐ</strong></td>
+<td>MTBF↑</td>
+</tr>
+<tr>
+<td><strong>記憶装置のビット誤り訂正機能</strong></td>
+<td>誤りを<strong>訂正して故障に至らせない</strong></td>
+<td>MTBF↑</td>
+</tr>
+<tr>
+<td><strong>命令再試行機能</strong></td>
+<td>一時的な誤りを<strong>再試行して乗り切る</strong></td>
+<td>MTBF↑</td>
+</tr>
+<tr>
+<td><strong>エラーログ取得機能</strong></td>
+<td>故障の<strong>原因の特定・切り分けを速く</strong>して復旧を早める</td>
+<td><strong>MTTR↓</strong>（答え）</td>
+</tr>
+<tr>
+<td>診断機能・遠隔保守・予備品の確保</td>
+<td>復旧時間を短縮</td>
+<td>MTTR↓</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07-23 の答え</strong>：<strong>MTBFを長くするよりも MTTRを短くするのに役立つ</strong>のは <strong>エラーログ取得機能</strong>（ア）。他の3つは «故障しにくくする（故障を防ぐ・隠す）» 機能。</p>
+<h3>冗長構成とRASIS</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構成</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>デュアルシステム</strong></td>
+<td>2系統が<strong>同時に同じ処理</strong>をして結果を照合する</td>
+</tr>
+<tr>
+<td><strong>デュプレックスシステム</strong></td>
+<td><strong>主系が処理</strong>し、<strong>従系は待機</strong>（ホットスタンバイ・コールドスタンバイ）</td>
+</tr>
+<tr>
+<td><strong>クラスタ</strong></td>
+<td>複数台で1つのシステムを構成し、故障時は<strong>他のサーバが処理を引き継ぐ</strong>（フェールオーバー）</td>
+</tr>
+<tr>
+<td><strong>ロードバランサ</strong></td>
+<td>複数のサーバに<strong>負荷を分散</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>RASIS</strong>：<strong>信頼性</strong>・<strong>可用性</strong>・<strong>保守性</strong>・<strong>完全性</strong>・<strong>安全性</strong>。</p>
+<p>ネットワーク機器の冗長化には、<strong>VRRP</strong>（ゲートウェイの冗長化。<a href="04-nw-routing.md">ルーティング</a>）、<strong>スパニングツリー</strong>・<strong>リンクアグリゲーション</strong>（L2の冗長化。<a href="01-nw-ethernet.md">イーサネット</a>）、<strong>回線・機器の二重化</strong>がある。</p>
+<hr />
+<h2>2. 待ち行列（M/M/1）（R03-23）</h2>
+<p>プリンタ・回線・サーバの待ち時間を求める。式と例は<a href="06-nw-design.md">トラフィック理論の章</a>で詳しく扱う。ここでは手順だけ。</p>
+<blockquote>
+<p><strong>M/M/1 の利用率</strong>　<code>F-NW-010</code></p>
+<div class="math-block">\[ \rho = \lambda \times T_{s} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（窓口が塞がっている割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\lambda\)</td>
+<td>平均到着率</td>
+<td>件/秒</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 到着がポアソン分布、サービス時間が指数分布、窓口1つ、待ち行列は無限。ρ ＜ 1 でなければ定常にならない。</p>
+<p><strong>ポイント</strong>: R03-AM2-23：1時間に平均6個＝λ=1/600件/秒。7,500バイト÷50バイト/秒＝Ts=150秒。ρ=150÷600=0.25。</p>
+</blockquote>
+<blockquote>
+<p><strong>M/M/1 の平均応答時間（システム内滞在時間）</strong>　<code>F-NW-011</code></p>
+<div class="math-block">\[ T = \dfrac{T_{s}}{1 - \rho} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>平均応答時間（待ち時間＋サービス時間）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（窓口が塞がっている割合）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R03-AM2-23：Ts=150秒、ρ=0.25 なので T=150÷(1−0.25)=200秒。«プリント要求後プリントが終了するまで» はサービス時間でなく待ち時間を含む応答時間を問うている。</p>
+</blockquote>
+<p><strong>R03-23</strong>：1時間に平均6個の要求、1個の大きさ平均7,500バイト、50バイト/秒で印字。</p>
+<ol>
+<li>サービス時間 Ts＝7,500÷50＝150秒。</li>
+<li>到着率 λ＝6÷3,600＝1/600件/秒。ρ＝λ×Ts＝0.25。</li>
+<li><strong>要求後、プリント終了までの平均時間（応答時間）</strong>＝Ts÷(1−ρ)＝150÷0.75＝<strong>200秒</strong>（ウ）。</li>
+</ol>
+<hr />
+<h2>3. クラウドのサービスモデル（R05-23）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モデル</th>
+<th>利用者が使うもの</th>
+<th>利用者が管理するもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IaaS</strong></td>
+<td><strong>演算機能・ストレージ・ネットワーク</strong>などの基盤</td>
+<td>OS・ミドルウェア・アプリ</td>
+</tr>
+<tr>
+<td><strong>PaaS</strong></td>
+<td>アプリの<strong>実行環境・開発環境</strong></td>
+<td>アプリ・データ</td>
+</tr>
+<tr>
+<td><strong>SaaS</strong></td>
+<td><strong>事業者が提供するアプリケーション</strong></td>
+<td>データ・設定</td>
+</tr>
+<tr>
+<td><strong>FaaS</strong>（サーバレス）</td>
+<td><strong>関数（プログラム）だけ</strong>を登録し、<strong>イベントで起動</strong>。<strong>プログラムの実行環境であるサーバの管理を意識しない</strong>。実行した分だけ課金</td>
+<td>関数のコード</td>
+</tr>
+<tr>
+<td><strong>DaaS</strong>（VDI）</td>
+<td><strong>仮想化したデスクトップ環境</strong>を遠隔の端末から使う</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05-23 の答え</strong>：<strong>利用者は、プログラムの実行環境であるサーバの管理を意識する必要がなく、その実行環境を使用することができる</strong>（エ）。アはIaaS、イはDaaS（VDI）、ウはSaaSの説明。</p>
+<p>クラウドの配置：<strong>パブリック</strong>・<strong>プライベート</strong>・<strong>ハイブリッド</strong>。ネットワーク設計では、クラウドと拠点を結ぶ<strong>専用線接続</strong>・<strong>インターネットVPN</strong>・<strong>SD-WAN</strong>がよく出る。</p>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>4問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>プリントシステムには1時間当たり平均6個のファイルのプリント要求がある。1個のプリント要…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>ある2局間の通信回線のアベイラビリティ（稼働率）は0.9であった。通信回線部分の二重化を…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>クラウドサービスで提供されるFaaSに関する記述のうち，最も適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>MTBFを長くするよりも，MTTRを短くするのに役立つものはどれか。…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="07-security.html">セキュリティ</a></div><div><a href="09-computer.html">コンピュータ構成要素</a> →</div></div>
+</div></body></html>

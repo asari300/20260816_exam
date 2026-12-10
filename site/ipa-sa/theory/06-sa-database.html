@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データベース（トランザクション・排他制御・クラスタ・SQL） | システムアーキテクト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データベース（トランザクション・排他制御・クラスタ・SQL）</nav>
+<h1>データベース（トランザクション・排他制御・クラスタ・SQL）</h1>
+<p>5年で<strong>8問</strong>。<strong>トランザクション管理</strong>（隔離性・ロック・待ちグラフ・コミット）が6問に近く、<strong>インプロセスデータベース</strong>は令和4・6年度の再出題。</p>
+<hr />
+<h2>1. トランザクションと隔離性水準（R07-24）</h2>
+<h3>ACID特性</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>特性</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Atomicity</strong>（原子性）</td>
+<td>全部実行されるか、全く実行されないか</td>
+</tr>
+<tr>
+<td><strong>Consistency</strong>（一貫性）</td>
+<td>実行の前後でデータの整合性が保たれる</td>
+</tr>
+<tr>
+<td><strong>Isolation</strong>（隔離性・独立性）</td>
+<td>同時実行されても、<strong>他のトランザクションの途中経過が見えない</strong>（1つずつ実行したのと同じ結果になる）</td>
+</tr>
+<tr>
+<td><strong>Durability</strong>（耐久性・永続性）</td>
+<td>コミットした結果は、障害が起きても失われない</td>
+</tr>
+</tbody>
+</table></div>
+<h3>隔離性水準と読込み時の不整合</h3>
+<p><strong>隔離性水準を高くするほど、不整合なデータを読み込む可能性は減るが、ロックによる待ちが増えて並行処理が制限され、単位時間に処理できるトランザクション数は減る</strong>（<strong>R07-24の答え：エ</strong>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>隔離性水準（低→高）</th>
+<th style="text-align:center">ダーティリード</th>
+<th style="text-align:center">ノンリピータブルリード</th>
+<th style="text-align:center">ファントムリード</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>READ UNCOMMITTED</td>
+<td style="text-align:center">起きる</td>
+<td style="text-align:center">起きる</td>
+<td style="text-align:center">起きる</td>
+</tr>
+<tr>
+<td><strong>READ COMMITTED</strong></td>
+<td style="text-align:center">防ぐ</td>
+<td style="text-align:center">起きる</td>
+<td style="text-align:center">起きる</td>
+</tr>
+<tr>
+<td><strong>REPEATABLE READ</strong></td>
+<td style="text-align:center">防ぐ</td>
+<td style="text-align:center">防ぐ</td>
+<td style="text-align:center">起きる（SQL標準）</td>
+</tr>
+<tr>
+<td><strong>SERIALIZABLE</strong></td>
+<td style="text-align:center">防ぐ</td>
+<td style="text-align:center">防ぐ</td>
+<td style="text-align:center">防ぐ</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>現象</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ダーティリード</strong></td>
+<td><strong>他のトランザクションが更新して、まだコミットしていない値を読む</strong></td>
+</tr>
+<tr>
+<td><strong>ノンリピータブルリード</strong></td>
+<td>同じ行を2回読むと、<strong>間に他のトランザクションがコミットした更新で値が変わっている</strong></td>
+</tr>
+<tr>
+<td><strong>ファントムリード</strong></td>
+<td>同じ条件で検索すると、<strong>間に他のトランザクションが挿入した行が増えている</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>トレードオフ</strong>：<strong>隔離性↑ ＝ 整合性↑・同時実行性（スループット）↓</strong>。表の選択肢で「不整合が増える」「処理数が増える」は低い隔離性水準側の話。</p>
+<hr />
+<h2>2. 排他制御とデッドロック（R06-24・R04-24）</h2>
+<p><strong>共有ロック</strong>（参照用。他の共有ロックと共存できる）と <strong>専有ロック</strong>（更新用。他のロックと共存できない）で排他制御する。<strong>ロックが解放されるのはコミット（またはロールバック）のとき</strong>。</p>
+<p><strong>デッドロック</strong>は、<strong>複数のトランザクションが互いに相手のロックの解放を待って、どれも進めなくなる</strong>状態。</p>
+<h3>待ちグラフ（wait-for graph・R06-24）</h3>
+<p><strong>デッドロックを検出するために使うデータ構造</strong>（<strong>R06-24の答え：エ</strong>）。</p>
+<ul>
+<li><strong>ノード</strong>＝トランザクション。</li>
+<li><strong>矢印 Ti → Tj</strong>＝「Ti が、Tj のロックしている資源のアンロックを待っている」。</li>
+<li><strong>グラフに閉路（サイクル）があればデッドロック</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>資源割当表</td>
+<td>どの資源をどのトランザクションが保持しているかの表（検出用のグラフではない）</td>
+</tr>
+<tr>
+<td>時刻印順管理表</td>
+<td>タイムスタンプ順序方式の管理表</td>
+</tr>
+<tr>
+<td><strong>デッドロックの解消</strong></td>
+<td>閉路中のトランザクションの1つを <strong>ロールバック（強制終了）</strong> して、ロックを解放させる</td>
+</tr>
+<tr>
+<td><strong>デッドロックの予防</strong></td>
+<td>ロックを <strong>一定の順序</strong>で取る／<strong>一括して</strong>取る</td>
+</tr>
+</tbody>
+</table></div>
+<h3>待ちグラフの作り方（R04-24の例）</h3>
+<p>スケジュール（t10 で T1 が commit する直前）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>時刻</th>
+<th>操作</th>
+<th>待ち</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>t1</td>
+<td>T1 が A を共有ロック</td>
+<td></td>
+</tr>
+<tr>
+<td>t2〜t3</td>
+<td>T2・T3 が B を共有ロック</td>
+<td></td>
+</tr>
+<tr>
+<td>t4</td>
+<td>T4 が A を共有ロック</td>
+<td></td>
+</tr>
+<tr>
+<td>t5</td>
+<td><strong>T4 が B を専有ロックで更新</strong> → T2・T3 の共有ロックを待つ</td>
+<td><strong>T4→T2、T4→T3</strong></td>
+</tr>
+<tr>
+<td>t6〜t7</td>
+<td>T1・T2 が C を共有ロック</td>
+<td></td>
+</tr>
+<tr>
+<td>t8</td>
+<td><strong>T2 が C を専有ロックで更新</strong> → T1 の共有ロックを待つ</td>
+<td><strong>T2→T1</strong></td>
+</tr>
+<tr>
+<td>t9</td>
+<td><strong>T3 が A を専有ロックで更新</strong> → T1・T4 の共有ロックを待つ</td>
+<td><strong>T3→T1、T3→T4</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>辺は T4→T2・T4→T3・T2→T1・T3→T1・T3→T4。**T3→T4→T3 の閉路（デッドロック）**がある。T1 は誰も待たないので出る辺が無い。</p>
+<p>問題のグラフ（a→d、b→a、c→d、b→c、c→b）に当てはめる。<strong>出る辺が無い d＝T1</strong>。<strong>b↔c が閉路なので b・c＝T3・T4</strong>。b→a かつ b→c なので、<strong>2本出る b＝T4</strong>、c＝T3、残る a＝<strong>T2</strong>（<strong>R04-24の答え：イ</strong>）。</p>
+<p><strong>コツ</strong>：①誰も待たない（出る辺なし）ノードを探す ②閉路のノードを探す ③辺の数（出る辺が多い）で絞る。共有ロックどうしは待たない。</p>
+<hr />
+<h2>3. コミットとログ（R05-24）</h2>
+<p><strong>WAL（Write Ahead Logging）</strong>：データ（DBバッファ）をディスクに書く前に、<strong>更新ログを先にディスクのログファイルへ書く</strong>。</p>
+<p><strong>コミット処理が完了するタイミング</strong>は、<strong>ログファイルへのコミット情報の書込みが完了した時点</strong>（エ）。<strong>ログバッファへの書込みだけ（ウ）では、障害でログが失われうる</strong>ので完了とはしない。チェックポイント（イ）は再起動時の回復を速くする処理で、コミットの条件ではない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>回復の手法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ロールフォワード</strong>（前進回復）</td>
+<td><strong>ログの更新後情報</strong>で、コミット済みの更新をDBに再現する</td>
+</tr>
+<tr>
+<td><strong>ロールバック</strong>（後退回復）</td>
+<td><strong>ログの更新前情報</strong>で、未コミットの更新を取り消す</td>
+</tr>
+<tr>
+<td>チェックポイント</td>
+<td>メモリ上の更新をディスクへ反映し、回復の開始点を作る</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. インプロセスデータベース（R06-02・R04-04）</h2>
+<p><strong>組込みシステムでDBMSを使うとき</strong>、通信のオーバヘッド・通信負荷を避け、必要メモリ容量をリソース制限内に抑えるために使う。</p>
+<p><strong>インプロセスデータベース</strong>：<strong>データベースエンジンがライブラリ形式で提供され、アプリケーションプログラムとリンクされて、同一メモリ空間（同一プロセス）で動作する</strong>（イ）。例：SQLite。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤答の選択肢</th>
+<th>実は</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：クライアントとなるアプリとソケットを介して通信し、SQLで処理を記述する</td>
+<td><strong>クライアントサーバ型</strong>のDBMS</td>
+</tr>
+<tr>
+<td>ウ：テーブルデータ（データベース）の全体をメモリ上に配置して高速化する</td>
+<td><strong>インメモリデータベース</strong></td>
+</tr>
+<tr>
+<td>エ：1つのテーブルを1つのファイルで管理し、ファイル入出力のAPIで操作する</td>
+<td><strong>ファイルシステム／ISAMなどのファイル管理</strong>。SQLを持つDBMSではない</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. DBサーバのクラスタリング（R04-22）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構成</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>シェアードエブリシング</strong>（共有ディスク型）</td>
+<td><strong>全サーバが同じデータ（ディスク）を共有する</strong>。負荷を分散し、<strong>全サーバのリソースを有効活用でき</strong>、<strong>1台に故障が起きても処理を継続できる</strong>（<strong>答え：エ</strong>）。データへのアクセス競合の制御（ロック・キャッシュ一貫性）が必要</td>
+</tr>
+<tr>
+<td><strong>シェアードナッシング</strong></td>
+<td><strong>サーバごとに管理するデータが決まっている</strong>（データを分割して持ち、サーバとディスクが1対1）。<strong>複数サーバで並列処理</strong>できるが、<strong>1台が故障すると、そのサーバが管理するデータを処理できない</strong>（R04-22のイ・ウ）</td>
+</tr>
+<tr>
+<td><strong>アクティブ-スタンバイ（待機系）</strong></td>
+<td><strong>故障時に担当していたデータの範囲を待機系に引き継ぐ</strong>。<strong>可用性を高める</strong>クラスタ（R04-22のア）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. SQL：外部結合・集計・NULL（R03-24）</h2>
+<p><strong>LEFT OUTER JOIN（左外部結合）</strong>：<strong>左側の表の全ての行を残し</strong>、右側に対応する行が無ければ <strong>右側の列がNULL</strong>。<strong>GROUP BY</strong> した後の <strong>SUM は、NULL を無視して合計</strong>し、<strong>全てNULLならNULL</strong>を返す。</p>
+<p><strong>R03-24 の計算</strong>：ビュー「商品別出荷実績」の結果は：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>商品コード</th>
+<th style="text-align:right">出荷実績数</th>
+<th style="text-align:right">月末在庫数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S001</td>
+<td style="text-align:right">50+100=<strong>150</strong></td>
+<td style="text-align:right">100</td>
+</tr>
+<tr>
+<td>S002</td>
+<td style="text-align:right"><strong>NULL</strong>（出荷なし）</td>
+<td style="text-align:right">250</td>
+</tr>
+<tr>
+<td>S003</td>
+<td style="text-align:right">150+150=<strong>300</strong></td>
+<td style="text-align:right">300</td>
+</tr>
+<tr>
+<td>S004</td>
+<td style="text-align:right"><strong>NULL</strong></td>
+<td style="text-align:right">450</td>
+</tr>
+<tr>
+<td>S005</td>
+<td style="text-align:right">100+250=<strong>350</strong></td>
+<td style="text-align:right">200</td>
+</tr>
+</tbody>
+</table></div>
+<p>条件 <strong>WHERE 出荷実績数 ≦ 300</strong>：</p>
+<ul>
+<li>S001（150）は真 → 在庫100を合計</li>
+<li>S003（300）は真（<strong>300 ≦ 300</strong>）→ 在庫300を合計</li>
+<li>S005（350）は偽</li>
+<li><strong>S002・S004 は出荷実績数が NULL なので、比較の結果が «不明（UNKNOWN）» になり、WHERE の条件を満たさず除外される</strong></li>
+</ul>
+<p>合計 = 100 + 300 = <strong>400</strong>（ア）。<strong>引っかけ</strong>：NULL の行を「0以下だから真」と数えてS002・S004を足してしまうと 1,100 になる。<strong>NULL との比較は真にならない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>SQLの注意</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>集約関数とNULL</strong></td>
+<td>SUM・AVG・COUNT(列)・MAX・MIN は <strong>NULL を無視</strong>する。COUNT(*) は行数</td>
+</tr>
+<tr>
+<td><strong>比較演算とNULL</strong></td>
+<td><strong>NULL との比較（= ＜ ＞ など）は UNKNOWN</strong>。NULL の判定は <strong>IS NULL / IS NOT NULL</strong></td>
+</tr>
+<tr>
+<td><strong>ビュー</strong></td>
+<td><strong>SELECT文に名前を付けた仮想の表</strong>。実データは持たず、利用時に元の表から導出される</td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>8問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-24.html">午前Ⅱ 問24</a></td>
+<td>必須</td>
+<td>ある月の“月末商品在庫”表と“当月商品出荷実績”表を使って，ビュー“商品別出荷実績”を定…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-04.html">午前Ⅱ 問4</a></td>
+<td>必須</td>
+<td>組込みシステムで DBMS を用いるときには，通信のオーバヘッド，通信負荷の発生を防ぐこ…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>データベースサーバのクラスタリング技術の特徴のうち，シェアードエブリシングはどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-24.html">午前Ⅱ 問24</a></td>
+<td>必須</td>
+<td>t1〜t10 の時刻でスケジュールされたトランザクション T1〜T4 がある。時刻 t1…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-24.html">午前Ⅱ 問24</a></td>
+<td>必須</td>
+<td>DBMS がトランザクションのコミット処理を完了するタイミングはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-02.html">午前Ⅱ 問2</a></td>
+<td>必須</td>
+<td>組込みシステムで DBMS を用いるときには，通信のオーバーヘッド，通信負荷の発生を防ぐ…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-24.html">午前Ⅱ 問24</a></td>
+<td>必須</td>
+<td>DBMS において，デッドロックを検出するために使われるデータ構造はどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-24.html">午前Ⅱ 問24</a></td>
+<td>必須</td>
+<td>トランザクションの隔離性水準を高めたとき，不整合なデータを読み込むトランザクション数と，…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-sa-system.html">システム構成要素（信頼性・性能・仮想化・クラウド）</a></div><div><a href="07-sa-network.html">ネットワーク（L2スイッチ・VoIP・HTTP・コマンド）</a> →</div></div>
+</div></body></html>

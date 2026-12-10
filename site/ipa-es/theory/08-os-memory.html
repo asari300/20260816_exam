@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSのメモリ管理とファイル管理 | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ OSのメモリ管理とファイル管理</nav>
+<h1>OSのメモリ管理とファイル管理</h1>
+<p>分野「ソフトウェア」の後半。5年で <strong>8問</strong>（ページテーブル・最適適合・索引方式・主記憶管理2問・ページフォルト・セグメント・領域割当て）。<strong>用語の対応づけと小さな計算</strong>が中心。まとめて押さえる。</p>
+<hr />
+<h2>1. 仮想記憶とページング</h2>
+<h3>仮想記憶（R04-AM2-11）</h3>
+<p><strong>仮想記憶 = プログラムが使うアドレス（仮想アドレス）を、実際の主記憶のアドレス（実アドレス）に変換する仕組みで、主記憶の容量以上の記憶空間をプログラムに提供する</strong>（イ）。足りない分は補助記憶（スワップ領域）に置く。</p>
+<h3>ページング方式</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ページ</strong></td>
+<td>仮想アドレス空間を<strong>固定長</strong>（4KB など）に分けた単位</td>
+</tr>
+<tr>
+<td><strong>ページフレーム</strong></td>
+<td>主記憶を同じ大きさに分けた単位</td>
+</tr>
+<tr>
+<td><strong>ページテーブル</strong></td>
+<td><strong>ページ番号 → ページフレーム番号</strong>の対応表。<strong>エントリには存在ビット・変更ビット・保護ビット</strong>がある</td>
+</tr>
+<tr>
+<td><strong>MMU</strong></td>
+<td>仮想アドレスを実アドレスに変換するハードウェア</td>
+</tr>
+<tr>
+<td><strong>TLB</strong>（Translation Lookaside Buffer）</td>
+<td>変換結果を<strong>キャッシュ</strong>して高速化</td>
+</tr>
+<tr>
+<td><strong>ページフォルト</strong></td>
+<td>アクセスしたページが主記憶に<strong>無い</strong>とき発生する例外。OS が補助記憶から読み込む</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>アドレス変換</strong>：仮想アドレス = <strong>ページ番号 | ページ内オフセット</strong>。ページ番号でページテーブルを引いてフレーム番号を得て、<strong>フレーム番号 | オフセット</strong>が実アドレス。</p>
+<h3>ページテーブルの大きさ（R07-AM2-07）</h3>
+<blockquote>
+<p><strong>ページテーブルの大きさ</strong>　<code>F-ES-052</code></p>
+<div class="math-block">\[ S_{pt} = 2^{L - N + E} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S_{pt}\)</td>
+<td>ページテーブルの大きさ</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>仮想アドレス空間の大きさの指数（2^L バイト）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>ページサイズの指数（2^N バイト）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(E\)</td>
+<td>1エントリの大きさの指数（2^E バイト）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 全仮想アドレス空間に対応する1段のページテーブル。</p>
+<p><strong>ポイント</strong>: R07-AM2-07：ページ数 2^L / 2^N = 2^(L−N)、エントリ数 × エントリサイズ = 2^(L−N) × 2^E = 2^(L−N+E)（ウ）。</p>
+</blockquote>
+<blockquote>
+<p><strong>解き方</strong>（R07-AM2-07）：仮想アドレス空間 2^L ÷ ページサイズ 2^N = <strong>ページ数 2^(L−N)</strong>。エントリ1個 2^E バイトなので、テーブル全体 = 2^(L−N) × 2^E = <strong>2^(L−N+E)</strong> → x = <strong>L − N + E</strong>（ウ）。<strong>ページ数は割り算（指数は引き算）、エントリサイズは掛け算（足し算）</strong>。</p>
+</blockquote>
+<p>32 ビット空間・4KB ページ・4 バイトエントリなら 2^(32−12+2) = 2^22 = 4MB。64 ビットでは巨大になるので<strong>多段（階層）ページテーブル</strong>や<strong>逆引きページテーブル</strong>を使う。</p>
+<h3>ページフォルトの計算（R04-AM2-05）</h3>
+<blockquote>
+<p><strong>ページフォルトの発生回数（1秒あたり）</strong>　<code>F-ES-053</code></p>
+<div class="math-block">\[ f_{pf} = \dfrac{1}{M \, t_{mem} + t_{pf}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{pf}\)</td>
+<td>1秒あたりのページフォルト回数</td>
+<td>回/s</td>
+</tr>
+<tr>
+<td>\(M\)</td>
+<td>ページフォルト1回あたりの主記憶アクセス回数</td>
+<td>回</td>
+</tr>
+<tr>
+<td>\(t_{mem}\)</td>
+<td>主記憶1回のアクセス時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(t_{pf}\)</td>
+<td>ページフォルト1回のオーバーヘッド</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ページフォルト以外の要因は考えない（最大回数 = 1周期にフォルトが1回）。</p>
+<p><strong>ポイント</strong>: R04-AM2-05：M = 500,000、t_mem = 200 ns → 0.1 s。0.1 s + 0.1 s = 0.2 s に1回なので 1 ÷ 0.2 = 5 回/s（ウ）。</p>
+</blockquote>
+<blockquote>
+<p><strong>解き方</strong>（R04-AM2-05）：50 万回のアクセス × 200 ns = <strong>0.1 秒</strong>。ページフォルト1回のオーバーヘッド <strong>100 ms = 0.1 秒</strong>。1回のフォルトを含む周期 = 0.1 + 0.1 = <strong>0.2 秒</strong>。1秒あたり 1 ÷ 0.2 = <strong>5 回</strong>（ウ）。<strong>ns → s の換算（500,000 × 200 × 10^-9 = 0.1）</strong> が肝。</p>
+</blockquote>
+<h3>ページ置換アルゴリズム</h3>
+<p>主記憶が足りないとき、<strong>どのページを追い出すか</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>FIFO</strong></td>
+<td><strong>最も古く主記憶に読み込んだページ</strong>を追い出す</td>
+<td>単純。<strong>ベレイディの異常</strong>（フレームを増やしてもフォルトが増える）が起きうる</td>
+</tr>
+<tr>
+<td><strong>LRU</strong>（Least Recently Used）</td>
+<td><strong>最も長い間参照されていないページ</strong>を追い出す</td>
+<td>局所性を反映して性能が良い。<strong>実装コストが高い</strong></td>
+</tr>
+<tr>
+<td><strong>LFU</strong></td>
+<td>参照回数が最も少ないページ</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>OPT（最適）</strong></td>
+<td>将来最も長く使われないページ</td>
+<td>実現不可能。理論上の下限</td>
+</tr>
+<tr>
+<td><strong>クロック（NRU）</strong></td>
+<td>参照ビットを使った LRU の近似</td>
+<td>実用的</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R04-AM2-11）：ア「LRU とは、最も早く主記憶にロードされたページをページアウト」＝<strong>FIFO の説明</strong>（LRU は最も長い間<strong>参照されていない</strong>）。エ「デマンドページングとは、実行モジュールを動的にリンク」＝<strong>動的リンキング</strong>（デマンドページングは、<strong>必要になった時点でページを主記憶に読み込む</strong>方式）。</p>
+</blockquote>
+<h3>スラッシング（R04-AM2-11）</h3>
+<p><strong>主記憶が不足して、ページフォルトが頻発し、ページの入れ替えばかりで CPU がほとんど有効に使われない</strong>状態。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>多重度を下げる</strong>（同時に実行するプロセス数を減らす）</td>
+<td><strong>正解</strong>。1つあたりの主記憶を増やす</td>
+</tr>
+<tr>
+<td>主記憶を増設する</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>ワーキングセット</strong>（局所性の範囲）を主記憶に確保する</td>
+<td></td>
+</tr>
+<tr>
+<td>ウ：「システムの<strong>多重度を上げる</strong>」</td>
+<td><strong>×</strong> 逆効果（スラッシングを悪化させる）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. セグメンテーション方式（R03-AM2-08）</h2>
+<p><strong>プログラムを論理的なまとまり（セグメント：コード・データ・スタックなど）に可変長で分けて管理</strong>する。<strong>セグメント番号 + セグメント内オフセット</strong>でアドレスを指定。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>分割の単位</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ページング</strong></td>
+<td><strong>固定長</strong>（物理的な分割）</td>
+<td>外部断片化がない。内部断片化はある。保護の単位は粗い</td>
+</tr>
+<tr>
+<td><strong>セグメンテーション</strong></td>
+<td><strong>可変長</strong>（論理的な分割）</td>
+<td>保護・共有を論理単位で行える。<strong>外部断片化</strong>が起きる</td>
+</tr>
+<tr>
+<td><strong>セグメンテーションページング</strong></td>
+<td>セグメントをさらにページに分割</td>
+<td>両方の長所</td>
+</tr>
+</tbody>
+</table></div>
+<h3>セグメンテーションページング方式での変換</h3>
+<ol>
+<li>仮想アドレス = セグメント番号 + ページ番号 + オフセット</li>
+<li><strong>セグメントテーブルを引く</strong>→ <strong>そのセグメントのページテーブルの（実）アドレス</strong>が得られる</li>
+<li><strong>そのページテーブル</strong>を引く → <strong>ページフレーム番号</strong></li>
+<li>フレーム番号 + オフセット = 実アドレス</li>
+</ol>
+<blockquote>
+<p><strong>解き方</strong>（R03-AM2-08）：セグメントテーブルに格納されるのは「<strong>当該セグメントに含まれるページを管理するページテーブルの実アドレス</strong>」（エ）。仮想アドレスでは変換が無限に続くので、<strong>テーブルは実アドレスで指す</strong>。ページの実アドレス（イ）はページテーブルに入る情報。</p>
+</blockquote>
+<hr />
+<h2>3. 可変区画方式の領域割当て</h2>
+<p>主記憶を、<strong>要求の大きさに合わせた可変長の区画</strong>に割り当てる。空き領域の中から、どれを使うか。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>アルゴリズム</th>
+<th>選ぶ空き領域（R06-AM2-07）</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>最初適合（ファーストフィット）</strong></td>
+<td><strong>先頭から探して、最初に見つかった十分な大きさの空き</strong></td>
+<td>探索が速い</td>
+</tr>
+<tr>
+<td><strong>最適適合（ベストフィット）</strong></td>
+<td><strong>要求を満たす（十分な大きさをもつ）最小の空き領域</strong>（エ）</td>
+<td>小さな端数（断片）が残りやすい。全部探すので遅い</td>
+</tr>
+<tr>
+<td><strong>最悪適合（ワーストフィット）</strong></td>
+<td><strong>最大の空き領域</strong></td>
+<td>残りが大きく、再利用しやすい</td>
+</tr>
+<tr>
+<td><strong>次適合（ネクストフィット）</strong></td>
+<td>前回の割当て位置から探し始める</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R06-AM2-07）：最適適合 = 「<strong>十分な大きさをもつ最小</strong>」。単に「最小の領域」（ア）では、要求が入らないものを選んでしまう。「最大」（ウ）は最悪適合、「最初に見つかった」（イ）は最初適合。</p>
+</blockquote>
+<h3>断片化とコンパクション</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>外部断片化</strong></td>
+<td>小さな空き領域が散らばり、<strong>合計は足りるのに連続した領域がない</strong></td>
+</tr>
+<tr>
+<td><strong>内部断片化</strong></td>
+<td>区画（ページ）の中で、使われない余りが残る</td>
+</tr>
+<tr>
+<td><strong>コンパクション（メモリ圧縮）</strong></td>
+<td><strong>散在する空き領域を結合して1つの連続領域にまとめる</strong>（R04-AM2-08 ア の「可変区画方式」は誤り）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>領域の割当ての計算（R03-AM2-09）</h3>
+<p>条件：<strong>空き領域が最大の媒体を選ぶ</strong>（最悪適合）。割当て要求は順に <strong>90・30・40・40・70・30</strong>。空きが等しいときは A → B → C の順。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">要求</th>
+<th>選択（空き最大）</th>
+<th style="text-align:right">A</th>
+<th style="text-align:right">B</th>
+<th style="text-align:right">C</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">90</td>
+<td>全部等しい → A</td>
+<td style="text-align:right">90</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td style="text-align:right">30</td>
+<td>B と C が最大 → B</td>
+<td style="text-align:right">90</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td style="text-align:right">40</td>
+<td>C が最大（使用 0）→ C</td>
+<td style="text-align:right">90</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">40</td>
+</tr>
+<tr>
+<td style="text-align:right">40</td>
+<td>B が最大の空き（使用 30）→ B</td>
+<td style="text-align:right">90</td>
+<td style="text-align:right">70</td>
+<td style="text-align:right">40</td>
+</tr>
+<tr>
+<td style="text-align:right">70</td>
+<td>C が最大の空き（使用 40）→ C</td>
+<td style="text-align:right">90</td>
+<td style="text-align:right">70</td>
+<td style="text-align:right">110</td>
+</tr>
+<tr>
+<td style="text-align:right">30</td>
+<td>B が最大の空き（使用 70）→ B</td>
+<td style="text-align:right">90</td>
+<td style="text-align:right">100</td>
+<td style="text-align:right">110</td>
+</tr>
+</tbody>
+</table></div>
+<p>総量は <strong>C 110 &gt; B 100 &gt; A 90</strong> → <strong>C、B、A</strong>（エ）。<strong>«空きが最大 = 使用量が最小»</strong> なので、毎回「使用量が最小の媒体」に割り当てると考えると速い。</p>
+<hr />
+<h2>4. プログラムのロードとリンク（R04-AM2-08）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>動的ロード（ダイナミックローディング）</strong></td>
+<td><strong>プログラムの実行中、必要になった時点でモジュールを主記憶にロードする</strong></td>
+</tr>
+<tr>
+<td><strong>動的リンキング</strong></td>
+<td><strong>実行時に</strong>ライブラリ（共有ライブラリ・DLL）をリンクする</td>
+</tr>
+<tr>
+<td><strong>静的リンキング</strong></td>
+<td>ビルド時にライブラリを実行ファイルに組み込む</td>
+</tr>
+<tr>
+<td><strong>動的再配置</strong></td>
+<td><strong>プログラムの実行中に、主記憶内でモジュールの位置を移動</strong>する（ベースレジスタを書き換える）</td>
+</tr>
+<tr>
+<td><strong>コンパクション</strong></td>
+<td>空き領域を結合して連続にする</td>
+</tr>
+<tr>
+<td><strong>ガーベジコレクション（GC）</strong></td>
+<td><strong>使われなくなったヒープ領域を自動的に回収して再利用可能にする</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>R04-AM2-08 の整理</strong>（正解 イ）：</p>
+<ul>
+<li>ア「空き領域を結合して連続にする」＝<strong>コンパクション</strong>（可変区画方式ではない）。</li>
+<li>イ「<strong>使われなくなったヒープ領域を回収して再使用可能にする</strong>」＝<strong>ガーベジコレクション（正解）</strong>。</li>
+<li>ウ「実行中に主記憶内でモジュールの格納位置を移動」＝<strong>動的再配置</strong>（動的リンキングではない）。</li>
+<li>エ「必要になった時点でモジュールをロード」＝<strong>動的ロード</strong>（動的再配置ではない）。</li>
+</ul>
+</blockquote>
+<h3>ヒープとスタック</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>領域</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>テキスト領域</strong></td>
+<td>機械語（読出し専用）。ROM／フラッシュに置く</td>
+</tr>
+<tr>
+<td><strong>データ領域（.data）</strong></td>
+<td>初期値ありのグローバル変数・静的変数</td>
+</tr>
+<tr>
+<td><strong>.bss</strong></td>
+<td>初期値なし（0）の静的変数</td>
+</tr>
+<tr>
+<td><strong>ヒープ</strong></td>
+<td><code>malloc/free</code> で動的に確保・解放。<strong>断片化</strong>・<strong>メモリリーク</strong>（解放し忘れ）・<strong>二重解放</strong>の危険</td>
+</tr>
+<tr>
+<td><strong>スタック</strong></td>
+<td>関数呼出しのたびに<strong>スタックフレーム</strong>（戻り番地・引数・ローカル変数・退避レジスタ）が積まれる。<strong>再帰・割込み</strong>で深くなる</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. ファイル領域の管理方式（R06-AM2-08）</h2>
+<p>ディスクに<strong>ファイルをどう配置・管理するか</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>連続割当て</strong></td>
+<td>ファイルを<strong>連続したブロック</strong>に置く</td>
+<td>速い・単純。<strong>外部断片化</strong>・サイズ拡張が難しい</td>
+</tr>
+<tr>
+<td><strong>連結（リンク）割当て</strong></td>
+<td><strong>ファイルのブロックを先頭から順にポインタでつなぎ、各ブロックには次のブロックの位置情報を格納する</strong>（エ）</td>
+<td>拡張しやすい。<strong>ランダムアクセスが遅い</strong>（先頭からたどる）</td>
+</tr>
+<tr>
+<td><strong>FAT 方式</strong></td>
+<td><strong>ファイル名と先頭クラスタ番号をディレクトリで対応させ、各クラスタには次のクラスタの番号を格納</strong>（FAT テーブルに集約）する（イ）</td>
+<td>連結割当ての改良。FAT12/16/32。SD カード・USB メモリ・組込みで多用</td>
+</tr>
+<tr>
+<td><strong>索引割当て（索引方式）</strong></td>
+<td><strong>ファイルを構成するブロックの位置情報を記録した表（索引ブロック）をもつ</strong>（ウ）</td>
+<td>ランダムアクセスが速い。UNIX の <strong>i-node</strong></td>
+</tr>
+<tr>
+<td><strong>ビットマップ</strong></td>
+<td><strong>1ブロックを1ビットに対応させ、空き（0）か使用中（1）かを示す</strong>（ア）</td>
+<td>空き領域の管理</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>R06-AM2-08 の整理</strong>（索引方式の説明 = ウ）：ア = ビットマップ（空き管理）、イ = FAT 方式、ウ = <strong>索引方式（正解）</strong>、エ = 連結（リンク）方式。</p>
+</blockquote>
+<h3>フラッシュ向けファイルシステム</h3>
+<p>NAND フラッシュは<strong>書換え回数の上限</strong>と<strong>ブロック単位の消去</strong>があるので、<strong>ウェアレベリング</strong>（書込みの分散）と不良ブロック管理を行う専用のファイルシステムを使う（<strong>UBIFS・JFFS2・YAFFS2</strong>）。eMMC・SD カードは、<strong>コントローラ（FTL）が内部で処理</strong>するので ext4 や FAT がそのまま使える。</p>
+<hr />
+<h2>6. 組込みでのメモリ管理の注意</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MMU の有無</strong></td>
+<td><strong>MMU 無し</strong>のマイコン（Cortex-M など）では仮想記憶がなく、物理アドレスのまま。<strong>MPU（メモリ保護ユニット）</strong> で領域の保護だけ行う</td>
+</tr>
+<tr>
+<td><strong>動的メモリ確保を避ける</strong></td>
+<td>ヒープの<strong>断片化と確保時間の不定性</strong>がリアルタイム性を損なう。<strong>静的確保</strong>または<strong>固定長ブロックのメモリプール</strong>を使う。安全規格（MISRA C）は <code>malloc</code> を禁止・制限する</td>
+</tr>
+<tr>
+<td><strong>スタックサイズの見積り</strong></td>
+<td><strong>最大の呼出しの深さ（呼出しツリー）× 各関数のスタックフレーム + 割込みの入れ子</strong>で見積もる。静的解析ツールで算出する（システム開発技術の章）</td>
+</tr>
+<tr>
+<td><strong>メモリリーク・バッファオーバーフロー対策</strong></td>
+<td>境界検査・メモリ安全な言語（Rust）・静的解析。→ <a href="10-security.md">セキュリティ</a></td>
+</tr>
+<tr>
+<td><strong>ROM と RAM の配置</strong></td>
+<td>プログラム・定数は ROM（フラッシュ）、変数は RAM。<strong>起動時に初期値を ROM から RAM にコピー</strong>（<code>.data</code>）、<code>.bss</code> を 0 クリア</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. この章のまとめ</h2>
+<ol>
+<li><strong>仮想記憶</strong> = 主記憶以上の空間。ページテーブル = 2^(L−N+E)。</li>
+<li><strong>LRU = 最も長く参照されていない</strong>、<strong>FIFO = 最も古く入った</strong>。<strong>スラッシングの対策は多重度を下げる</strong>。</li>
+<li><strong>セグメントテーブル（セグメンテーションページング）は、ページテーブルの実アドレスを持つ</strong>。</li>
+<li><strong>最適適合 = 十分な大きさをもつ最小</strong>、<strong>最悪適合 = 最大</strong>。</li>
+<li><strong>動的ロード（必要なときにロード）／動的再配置（移動）／GC（ヒープの回収）／コンパクション（空きの結合）</strong> を区別する。</li>
+<li><strong>連結 = 次のブロックへのポインタ</strong>、<strong>索引 = ブロックの位置の表</strong>、<strong>FAT = クラスタ番号の連鎖</strong>、<strong>ビットマップ = 空きの管理</strong>。</li>
+</ol>
+<blockquote>
+<p>前章：<a href="07-software.md">ソフトウェア（RTOS・スケジューリング）</a></p>
+</blockquote>
+
+<div class="pager"><div>← <a href="07-software.html">ソフトウェア（RTOS・スケジューリング・排他制御・組込みLinux）</a></div><div><a href="09-network.html">ネットワークとIoT通信</a> →</div></div>
+</div></body></html>

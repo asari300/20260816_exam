@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Webアプリケーションのセキュリティ | 情報処理安全確保支援士試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ Webアプリケーションのセキュリティ</nav>
+<h1>Webアプリケーションのセキュリティ</h1>
+<p>5年で<strong>7問</strong>（CSRFの「効果がないもの」が2回、OSコマンドインジェクション・クリックジャッキング・HSTS・Cache-Control・WAF が各1回）。<strong>攻撃名と対策の対応</strong>を、**どこで防ぐか（入力・出力・セッション・ヘッダ）**で整理する。</p>
+<hr />
+<h2>1. 攻撃と対策の対応</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>攻撃</th>
+<th>何が起きるか</th>
+<th>本質的な対策</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OSコマンドインジェクション</strong></td>
+<td>入力文字列が <strong>PHP の exec・system、Perl の system、シェルへの呼び出し</strong>に渡り、<strong>不正なシェルコマンドが実行</strong>される</td>
+<td><strong>シェルを経由しない関数</strong>を使う・<strong>入力値を引数に渡さない</strong>・<strong>許可リスト（ホワイトリスト）で検証</strong>・シェルのメタ文字（<code>;</code> <code>|</code> <code>&amp;</code> <code>`</code>）を扱わない</td>
+<td>R05A-01</td>
+</tr>
+<tr>
+<td><strong>SQLインジェクション</strong></td>
+<td>入力が SQL 文の一部として解釈され、<strong>DBを不正に操作</strong>（情報の漏えい・改ざん・認証回避）</td>
+<td>**プレースホルダ（バインド変数）**で SQL 文を組み立てる。リテラルのエスケープは補助</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>クロスサイトスクリプティング（XSS）</strong></td>
+<td><strong>悪意のスクリプトが利用者のブラウザで実行</strong>され、Cookie の窃取・画面の改ざん</td>
+<td><strong>出力時のエスケープ</strong>（<code>&lt;</code> → <code>&amp;lt;</code> など）・<strong>CSP</strong>・Cookie の <strong>HttpOnly</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>クロスサイトリクエストフォージェリ（CSRF）</strong></td>
+<td><strong>ログイン中の利用者のブラウザから</strong>、<strong>意図しない処理</strong>（送金・設定変更）を<strong>正規のリクエスト</strong>として送らせる</td>
+<td><strong>トークン</strong>・<strong>再認証</strong>・<strong>SameSite Cookie</strong></td>
+<td>R06H-01・R07A-16</td>
+</tr>
+<tr>
+<td><strong>HTTPヘッダインジェクション</strong></td>
+<td>入力の<strong>改行コード（CR/LF）<strong>がレスポンスヘッダに入り、ヘッダの追加や</strong>レスポンス分割</strong></td>
+<td>改行の除去・<strong>ヘッダを生成するAPIを使う</strong></td>
+<td>R05A-01 のア</td>
+</tr>
+<tr>
+<td><strong>セッションハイジャック</strong></td>
+<td><strong>セッションIDを盗む・推測する</strong>ことで利用者になりすます</td>
+<td><strong>推測困難なID</strong>・<strong>ログイン時にID再発行</strong>・Secure/HttpOnly</td>
+<td>R05A-01 のエ</td>
+</tr>
+<tr>
+<td><strong>セッション固定攻撃</strong></td>
+<td>攻撃者が用意した<strong>セッションIDを利用者に使わせ</strong>、ログイン後に同じIDで乗っ取る</td>
+<td><strong>ログイン成功時にセッションIDを再発行</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>クリックジャッキング</strong></td>
+<td><strong>透明にした iframe</strong> で正規ページを重ね、<strong>利用者に意図しないボタンを押させる</strong></td>
+<td><strong>X-Frame-Options</strong>・<strong>CSP frame-ancestors</strong></td>
+<td>R06A-14</td>
+</tr>
+<tr>
+<td><strong>SSRF</strong>（サーバサイドリクエストフォージェリ）</td>
+<td>攻撃者が<strong>サーバに内部ネットワークや外部へのリクエスト</strong>を送らせる（クラウドのメタデータ取得など）</td>
+<td>宛先の許可リスト・<strong>内部アドレスの拒否</strong>・IMDSv2</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>ディレクトリトラバーサル</strong></td>
+<td><code>../</code> などでWebルート外のファイルを読む</td>
+<td>パスの正規化・許可リスト</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>オープンリダイレクト</strong></td>
+<td>URL パラメータで任意のサイトへ飛ばす</td>
+<td>遷移先の許可リスト</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05A-01 の答え</strong>：イ <strong>OSコマンドインジェクション</strong>（入力が exec 関数に渡る）。ア（HTTPヘッダインジェクション）は改行コード、ウ（CSRF）は意図しない要求の強制、エ（セッションハイジャック）はセッション情報の盗用。</p>
+<h3>SQLインジェクションとXSS・CSRFの区別</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>実行される場所</th>
+<th>悪用されるもの</th>
+<th>防ぐ場所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQLインジェクション</td>
+<td><strong>サーバ（DB）</strong></td>
+<td>入力→SQL</td>
+<td><strong>SQL文の組立て</strong>（プレースホルダ）</td>
+</tr>
+<tr>
+<td>OSコマンドインジェクション</td>
+<td><strong>サーバ（OS）</strong></td>
+<td>入力→シェル</td>
+<td><strong>コマンド実行の呼出し</strong></td>
+</tr>
+<tr>
+<td>XSS</td>
+<td><strong>利用者のブラウザ</strong></td>
+<td>出力に混入した<strong>スクリプト</strong></td>
+<td><strong>出力のエスケープ</strong></td>
+</tr>
+<tr>
+<td>CSRF</td>
+<td><strong>サーバ</strong>（正規の要求と区別できない）</td>
+<td>ブラウザが<strong>自動で付けるCookie</strong></td>
+<td><strong>要求が利用者の意図か</strong>の確認</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. CSRF（R06H-01・R07A-16）</h2>
+<p><strong>CSRF</strong>：<strong>ログイン中の利用者</strong>が<strong>罠のページ</strong>を開くと、<strong>そのブラウザから、ログイン先サイトに対する要求</strong>（POST など）が<strong>Cookieつきで</strong>送られ、<strong>利用者の意図しない処理</strong>が実行される。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>効果</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>重要な操作の都度、パスワードを再入力</strong>させる</td>
+<td>○</td>
+<td>攻撃者はパスワードを知らない</td>
+</tr>
+<tr>
+<td>**秘密の値（トークン、CSRFトークン）**をレスポンスボディに含め、<strong>リクエストごとに照合</strong></td>
+<td>○</td>
+<td>罠のページはトークンを知らない</td>
+</tr>
+<tr>
+<td><strong>Referer</strong> で正しいリンク元か確認</td>
+<td>○（補助）</td>
+<td>別サイトからの要求を弾ける（Referer が付かない場合に注意）</td>
+</tr>
+<tr>
+<td><strong>SameSite Cookie</strong>（<code>Lax</code>/<code>Strict</code>）</td>
+<td>○</td>
+<td>別サイトからの要求ではCookieを送らない</td>
+</tr>
+<tr>
+<td><strong><code>&lt;</code> <code>&gt;</code> などの特殊文字をHTMLエスケープ</strong></td>
+<td><strong>×（効果なし）</strong></td>
+<td><strong>XSS対策</strong>。CSRF は<strong>スクリプトを注入するわけではなく</strong>、正規の要求を送らせる攻撃</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>R06H-01・R07A-16 の答え</strong>：エ <strong>特殊文字（<code>&lt;</code> <code>&gt;</code>）を <code>&amp;lt;</code> <code>&amp;gt;</code> に置き換える</strong>は<strong>XSS対策</strong>であり、CSRFには効果がない。**「CSRFの対策として効果がないものはどれか」**の型で、<strong>XSS対策（エスケープ）が答え</strong>になる。</p>
+</blockquote>
+<hr />
+<h2>3. XSS</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>反射型（Reflected）</strong></td>
+<td>悪意のあるURLをクリックさせる。<strong>入力値がそのままレスポンスに反映</strong>される</td>
+</tr>
+<tr>
+<td><strong>格納型（Stored）</strong></td>
+<td>掲示板などに<strong>スクリプトが保存され</strong>、閲覧者全員が被害を受ける</td>
+</tr>
+<tr>
+<td><strong>DOM-based</strong></td>
+<td><strong>ブラウザ側のJavaScript</strong>が入力を DOM に挿入して発生（サーバのレスポンスは変わらない）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>出力のエスケープ</strong>（根本対策）</td>
+<td>出力する<strong>文脈（HTML本文・属性・JavaScript・URL）に応じて</strong>エスケープ</td>
+</tr>
+<tr>
+<td><strong>CSP</strong>（Content-Security-Policy）</td>
+<td>実行を許可するスクリプトの出所を制限（<code>script-src</code>）</td>
+</tr>
+<tr>
+<td><strong>Cookie の HttpOnly 属性</strong></td>
+<td><strong>JavaScript から Cookie を読めない</strong>ようにする（盗まれる被害を軽減。XSS自体は防げない）</td>
+</tr>
+<tr>
+<td>入力値の検証</td>
+<td>補助</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. Cookie の属性とセキュリティヘッダ（R06A-14・R06H-13・R06H-20）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>属性・ヘッダ</th>
+<th>効果</th>
+<th>防ぐもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cookie <strong>Secure</strong></td>
+<td><strong>HTTPSの通信でだけ</strong> Cookie を送る</td>
+<td>盗聴による Cookie の漏えい</td>
+</tr>
+<tr>
+<td>Cookie <strong>HttpOnly</strong></td>
+<td>JavaScript から Cookie に<strong>アクセスできない</strong></td>
+<td>XSS による Cookie の窃取</td>
+</tr>
+<tr>
+<td>Cookie <strong>SameSite</strong></td>
+<td>別サイトからの要求に Cookie を付けない</td>
+<td><strong>CSRF</strong></td>
+</tr>
+<tr>
+<td><strong>Strict-Transport-Security</strong>（HSTS）</td>
+<td><strong>ブラウザが一定期間、そのサイトに必ずHTTPSで接続する</strong></td>
+<td>HTTPでの接続・SSLストリップ</td>
+</tr>
+<tr>
+<td><strong>X-Frame-Options</strong>（<code>DENY</code>/<code>SAMEORIGIN</code>）</td>
+<td><strong>他サイトの <code>&lt;frame&gt;</code>/<code>&lt;iframe&gt;</code> への埋め込みを禁止</strong></td>
+<td><strong>クリックジャッキング</strong></td>
+</tr>
+<tr>
+<td><strong>Content-Security-Policy</strong>（<code>frame-ancestors</code>）</td>
+<td>埋め込みを許可するサイトを指定（X-Frame-Options の後継）</td>
+<td>クリックジャッキング・XSS</td>
+</tr>
+<tr>
+<td><strong>X-Content-Type-Options: nosniff</strong></td>
+<td>MIME タイプの推測を禁止</td>
+<td>想定外の形式として実行</td>
+</tr>
+<tr>
+<td><strong>Cache-Control: no-store</strong></td>
+<td><strong>ブラウザやプロキシ（共有キャッシュ）に応答を保存させない</strong></td>
+<td>機密情報のキャッシュ残り</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-14 の答え</strong>：エ <strong>X-Frame-Options</strong>（クリックジャッキングの対策）。ア（HttpOnly）はXSS、イ（Secure）は盗聴、ウ（HSTS）はHTTP接続の強制が目的で、クリックジャッキングに無関係。</p>
+<p><strong>R06H-13（HSTS）の答え</strong>：エ <strong>ブラウザは、サイトにアクセスすると、以降の指定期間（<code>max-age</code>）、そのサイトには全て HTTPS で接続する</strong>。<code>includeSubDomains</code>・<code>preload</code> で範囲と初回を強化できる。誤りの選択肢は、EV SSL証明書の表示を変える（ア）・BREACH/CRIME対策としての圧縮（イ）・TLS の再ネゴシエーション（ウ）。</p>
+<h3>Cache-Control（R06H-20）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>値</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>no-store</strong></td>
+<td><strong>キャッシュに保存しない</strong>（ブラウザも共有キャッシュも）。<strong>機密情報の応答</strong>に使う</td>
+</tr>
+<tr>
+<td>no-cache</td>
+<td>保存してよいが、<strong>再利用の前に必ずオリジンサーバへ再検証</strong>する。<strong>保存を禁じるわけではない</strong></td>
+</tr>
+<tr>
+<td>private</td>
+<td><strong>共有キャッシュ（プロキシ）には保存させず</strong>、<strong>利用者のブラウザだけ</strong>に保存を許す</td>
+</tr>
+<tr>
+<td>public</td>
+<td>共有キャッシュも含め、<strong>だれのキャッシュにも保存してよい</strong></td>
+</tr>
+<tr>
+<td>max-age</td>
+<td>新鮮とみなす秒数</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06H-20 の答え</strong>：イ <strong>Cache-Control: no-store</strong>。<strong>«no-cache» という名前に引きずられない</strong>（no-cacheは再検証が必要というだけで、保存はされる）。</p>
+<hr />
+<h2>5. WAF とフォールスポジティブ（R06A-12）</h2>
+<p><strong>WAF（Web Application Firewall）</strong>：**HTTPのリクエスト・レスポンスの中身（アプリケーション層）**を検査して、<strong>SQLインジェクション・XSS・OSコマンドインジェクションなど</strong>のWebアプリへの攻撃を遮断する。<strong>通常のFWやIPSのネットワーク層・トランスポート層の検査では防げない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>検知方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ブラックリスト（シグネチャ）型</strong></td>
+<td><strong>攻撃パターン</strong>に一致したものを遮断。未知の攻撃に弱い</td>
+</tr>
+<tr>
+<td><strong>ホワイトリスト型</strong></td>
+<td><strong>正常なリクエストの条件</strong>を定義し、<strong>外れるものを遮断</strong>。誤検知が増えやすい</td>
+</tr>
+<tr>
+<td>設置形態</td>
+<td><strong>リバースプロキシ型</strong>・<strong>ブリッジ型</strong>・<strong>ホスト型（ソフトウェア）</strong>・<strong>クラウド型</strong></td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>判定</th>
+<th>意味</th>
+<th>R06A-12</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フォールスポジティブ</strong>（偽陽性・過検知）</td>
+<td>**攻撃でない通信を、攻撃と誤って検知（遮断）**する</td>
+<td><strong>ア</strong>：数式を入力するサイトで、<strong>数式の一部としての「&lt;」を含む正規のリクエスト</strong>を攻撃と判断して遮断した</td>
+</tr>
+<tr>
+<td><strong>フォールスネガティブ</strong>（偽陰性・見逃し）</td>
+<td><strong>攻撃を見逃して通過</strong>させる</td>
+<td>イ（独自ヘッダを検査しない仕様を悪用された）・エ（分割送信で回避された）</td>
+</tr>
+<tr>
+<td>真陽性</td>
+<td>攻撃を正しく検知</td>
+<td>ウ</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>覚え方</strong>：<strong>«ポジティブ» は「攻撃と判定した」</strong>。それが誤り（<strong>False</strong>）なら<strong>正常な通信を遮断</strong>してしまったとき。<strong>見逃しは フォールスネガティブ</strong>。</p>
+</blockquote>
+<p><strong>WAF の限界</strong>：脆弱性を修正したことにはならない（<strong>一時的な緩和策</strong>）。TLS で暗号化された通信は<strong>復号して検査</strong>しないと中身を見られない。</p>
+<hr />
+<h2>6. 開発工程での対策（SDLC）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SAST</strong>（静的解析）</td>
+<td><strong>ソースコード</strong>を解析して脆弱性を検出（SonarQube など）</td>
+</tr>
+<tr>
+<td><strong>DAST</strong>（動的解析）</td>
+<td><strong>動作中のアプリ</strong>に疑似攻撃をして脆弱性を検出（脆弱性診断・ペネトレーションテスト）</td>
+</tr>
+<tr>
+<td><strong>ファジング</strong></td>
+<td>異常な入力を大量に与えて、クラッシュや脆弱性を探す</td>
+</tr>
+<tr>
+<td><strong>SCA</strong></td>
+<td><strong>使っているOSS・ライブラリ</strong>の既知の脆弱性を検出（<strong>SBOM</strong>と組み合わせる。<a href="09-sc-vuln-ops.md">脆弱性管理の章</a>）</td>
+</tr>
+<tr>
+<td><strong>セキュアコーディング</strong></td>
+<td>CERT/IPA「安全なウェブサイトの作り方」・OWASP Top 10・ASVS に沿う</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-sc-auth.html">認証・認可・SSO</a></div><div><a href="05-sc-attack.html">攻撃手法・マルウェア</a> →</div></div>
+</div></body></html>

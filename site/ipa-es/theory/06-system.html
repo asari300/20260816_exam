@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>システム構成要素（信頼性・性能・マルチプロセッサ） | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ システム構成要素（信頼性・性能・マルチプロセッサ）</nav>
+<h1>システム構成要素（信頼性・性能・マルチプロセッサ）</h1>
+<p>5年で <strong>4問</strong>（R07-05・R06-05・R05-05・R03-06）。<strong>稼働率の問題は R06-05 と R05-05 でほぼ同一</strong>（MTBF と MTTR をともに 1.5 倍にしたときの稼働率）。計算はやさしいが、「何が変わらないか」を式から読む。</p>
+<h2>出題の地図</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>稼働率（MTBF・MTTR が同率で変わる）</td>
+<td>R06-05・R05-05（同型）</td>
+</tr>
+<tr>
+<td>電文の伝送時間（回線速度・効率・処理時間）</td>
+<td>R07-05</td>
+</tr>
+<tr>
+<td>マルチプロセッサ（密結合・疎結合）</td>
+<td>R03-06</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 信頼性の指標</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MTBF</strong>（平均故障間隔）</td>
+<td><strong>故障から次の故障までの平均稼働時間</strong>。長いほど壊れにくい</td>
+</tr>
+<tr>
+<td><strong>MTTR</strong>（平均修理時間）</td>
+<td><strong>故障してから復旧するまでの平均時間</strong>。短いほど直しやすい</td>
+</tr>
+<tr>
+<td><strong>MTTF</strong>（平均故障時間）</td>
+<td>修理しない部品が故障するまでの平均時間</td>
+</tr>
+<tr>
+<td><strong>稼働率（アベイラビリティ）</strong></td>
+<td>全体の時間のうち、<strong>正常に動いている時間の割合</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>稼働率（アベイラビリティ）</strong>　<code>F-ES-040</code></p>
+<div class="math-block">\[ A = \dfrac{\mathrm{MTBF}}{\mathrm{MTBF} + \mathrm{MTTR}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(MTBF\)</td>
+<td>平均故障間隔（故障から次の故障までの平均稼働時間）</td>
+<td>h</td>
+</tr>
+<tr>
+<td>\(MTTR\)</td>
+<td>平均修理時間</td>
+<td>h</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: MTBF と MTTR は同じ時間単位。</p>
+<p><strong>ポイント</strong>: MTBF と MTTR をともにk倍しても分子分母がk倍になるだけで稼働率は変わらない（R06-AM2-05・R05-AM2-05）。比 MTTR/MTBF だけで決まる。</p>
+</blockquote>
+<h3>稼働率が変わらないケース（R06-AM2-05・R05-AM2-05）</h3>
+<p>MTBF を x、MTTR を y とすると A = x / (x + y)。<strong>両方を k 倍すると A = kx / (kx + ky) = x / (x + y)</strong> で<strong>稼働率は変わらない</strong>（エ／イ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>候補</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>変わらない</td>
+<td><strong>○</strong>（約分できる）</td>
+</tr>
+<tr>
+<td>1.5 倍（R05-05 ウ・R06-05 イ）</td>
+<td>× 分母も 1.5 倍</td>
+</tr>
+<tr>
+<td>2/3 倍・2.25 倍</td>
+<td>× 1.5 の逆数・2乗などの錯誤</td>
+</tr>
+<tr>
+<td>x・y の値により変化するが従来より大きい</td>
+<td>× 値によらず同じ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>要点</strong>：稼働率は <strong>MTTR/MTBF の比だけで決まる</strong>（A = 1 / (1 + MTTR/MTBF)）。</p>
+<h3>直列と並列</h3>
+<blockquote>
+<p><strong>直列・並列システムの稼働率</strong>　<code>F-ES-041</code></p>
+<div class="math-block">\[ A_{ser} = A_{1} A_{2},\quad A_{par} = 1 - (1 - A_{1})(1 - A_{2}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{ser}\)</td>
+<td>直列システムの稼働率（全部動く必要がある）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{par}\)</td>
+<td>並列システムの稼働率（どれか1台動けばよい）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{1}\)</td>
+<td>装置1の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{2}\)</td>
+<td>装置2の稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各装置の故障は独立。</p>
+<p><strong>ポイント</strong>: 直列は掛け算で下がり、並列は «全部止まる確率» を引いて上がる。デュアルシステムは並列、デュプレックスも待機系が引継ぐので並列に近い。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構成</th>
+<th>内容</th>
+<th>稼働率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>直列</strong></td>
+<td>全部が動かないとシステムが動かない</td>
+<td>掛け算 → <strong>構成要素のどれよりも低くなる</strong></td>
+</tr>
+<tr>
+<td><strong>並列</strong></td>
+<td>どれか1つでも動けばシステムが動く</td>
+<td>1 − (1 − A)^n → <strong>どれよりも高くなる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>例：A = 0.9 の装置 2 台。直列 = 0.81、並列 = 0.99。</p>
+<h3>故障率とバスタブ曲線</h3>
+<blockquote>
+<p><strong>故障率と信頼度</strong>　<code>F-ES-043</code></p>
+<div class="math-block">\[ \lambda = \dfrac{1}{\mathrm{MTBF}},\quad P_{rel}(t) = e^{-\lambda t} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\lambda\)</td>
+<td>故障率（単位時間あたりの故障発生率）</td>
+<td>1/h</td>
+</tr>
+<tr>
+<td>\(MTBF\)</td>
+<td>平均故障間隔</td>
+<td>h</td>
+</tr>
+<tr>
+<td>\(P_{rel}\)</td>
+<td>時間 t まで故障せずに動き続ける確率（信頼度）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(t\)</td>
+<td>経過時間</td>
+<td>h</td>
+</tr>
+<tr>
+<td>\(e\)</td>
+<td>ネイピア数（自然対数の底）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 偶発故障期（故障率が一定の期間）。バスタブ曲線の初期故障期・摩耗故障期では成り立たない。</p>
+<p><strong>ポイント</strong>: MTBF=1,000 h、t=1,000 h のとき 信頼度 = e^{-1} ≒ 0.37。MTBF は「その時間まで壊れない」ことを保証する数字ではない。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>期間</th>
+<th>故障率</th>
+<th>原因</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>初期故障期</strong></td>
+<td>時間とともに<strong>減る</strong></td>
+<td>設計・製造の不良</td>
+<td><strong>バーンイン</strong>（初期の高温・高負荷で不良品を出す）・エージング</td>
+</tr>
+<tr>
+<td><strong>偶発故障期</strong></td>
+<td><strong>ほぼ一定</strong></td>
+<td>偶発的</td>
+<td>MTBF が使える（指数分布）</td>
+</tr>
+<tr>
+<td><strong>摩耗故障期</strong></td>
+<td><strong>増える</strong></td>
+<td>劣化・摩耗</td>
+<td>予防保全・部品交換</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. 信頼性設計の考え方</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フォールトアボイダンス</strong>（故障回避）</td>
+<td>故障が起きないよう、<strong>部品の品質を上げ、設計を厳格にする</strong></td>
+<td>高信頼部品・ディレーティング（定格より余裕を見て使う）</td>
+</tr>
+<tr>
+<td><strong>フォールトトレランス</strong>（故障許容）</td>
+<td>故障が起きても<strong>機能を継続</strong>するように冗長化</td>
+<td>二重化・多数決</td>
+</tr>
+<tr>
+<td><strong>フェールセーフ</strong></td>
+<td>故障が起きたとき、<strong>安全側に倒す</strong>（危害を及ぼさない状態に停止）</td>
+<td>信号が全部赤になる、踏切が下りる、<strong>CPS システムが故障時に利用者に危害が及ばないように停止</strong>（R03-AM2-19）</td>
+</tr>
+<tr>
+<td><strong>フェールソフト</strong></td>
+<td>故障が起きても、<strong>機能を縮小して動作を続ける</strong>（縮退運転）</td>
+<td>一部の機能を止めて継続</td>
+</tr>
+<tr>
+<td><strong>フールプルーフ</strong></td>
+<td><strong>人間が誤った操作をしても</strong>危険や故障にならない</td>
+<td>ドアが閉まらないと始動しない・誤挿入できない形状</td>
+</tr>
+<tr>
+<td><strong>フェールオーバー</strong></td>
+<td>故障時に<strong>待機系へ切り替える</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>フォールトマスキング</strong></td>
+<td>故障を<strong>打ち消して</strong>外部に見せない</td>
+<td>3重冗長 + 多数決（TMR）・ECC</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R03-AM2-19）：「故障発生時に安全を保つ」= <strong>フェールセーフ</strong>（イ）。ア フールプルーフ = <strong>人の操作ミス</strong>対策、ウ フェールソフト = <strong>機能を落として継続</strong>、エ フォールトアボイダンス = <strong>故障を起こさない設計</strong>。</p>
+</blockquote>
+<h3>冗長構成</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構成</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>デュプレックス</strong>（現用・待機）</td>
+<td>1系が処理し、2系は待機（ホット／ウォーム／コールドスタンバイ）</td>
+</tr>
+<tr>
+<td><strong>デュアル</strong>（二重系）</td>
+<td>2系で<strong>同じ処理を同時に行い、結果を照合</strong>する。片系が故障しても継続できる</td>
+</tr>
+<tr>
+<td><strong>クラスタ</strong></td>
+<td>複数台を1つのシステムとして運用</td>
+</tr>
+<tr>
+<td><strong>N 重冗長 + 多数決（TMR：3重冗長）</strong></td>
+<td>3つの出力の<strong>多数決</strong>で、1つの故障をマスクする。航空機・原子力・自動車の安全系</td>
+</tr>
+<tr>
+<td><strong>ウォッチドッグタイマ</strong></td>
+<td>暴走を検知してリセット</td>
+</tr>
+<tr>
+<td><strong>ECC メモリ・パリティ</strong></td>
+<td>ビット誤りの検出と訂正</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. マルチプロセッサ（R03-AM2-06）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>密結合マルチプロセッサ</strong>（SMP）</td>
+<td><strong>複数の同種のプロセッサが主記憶を共有</strong>して処理能力を高める（正解エ）。OS が1つ</td>
+</tr>
+<tr>
+<td><strong>疎結合マルチプロセッサ</strong></td>
+<td>各プロセッサが<strong>独立した主記憶</strong>をもち、通信路で結ぶ（クラスタ・LAN 接続）</td>
+</tr>
+<tr>
+<td><strong>コプロセッサ</strong></td>
+<td>主プロセッサの<strong>補助</strong>（浮動小数点・暗号・GPU など特定の処理を担当）</td>
+</tr>
+<tr>
+<td><strong>オーバードライブプロセッサ</strong></td>
+<td>既存の CPU を<strong>置き換えて</strong>性能を上げる交換用 CPU</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：「同種のプロセッサが<strong>主記憶を共有</strong>」が決め手 → 密結合。主記憶を共有しない → 疎結合。</p>
+</blockquote>
+<hr />
+<h2>4. 性能の計算（通信と処理時間）</h2>
+<h3>電文の伝送時間（R07-AM2-05）</h3>
+<blockquote>
+<p><strong>電文の伝送時間（トランザクション応答時間）</strong>　<code>F-ES-042</code></p>
+<div class="math-block">\[ t = \dfrac{8 \, (L_{snd} + L_{rcv})}{B \times \eta} + t_{host} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t\)</td>
+<td>送信開始から受信完了までの時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(L_{snd}\)</td>
+<td>送信電文の長さ</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(L_{rcv}\)</td>
+<td>受信（返信）電文の長さ</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(\eta\)</td>
+<td>回線の伝送効率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(t_{host}\)</td>
+<td>ホストの処理時間</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 処理待ち・伝送制御の処理時間は無視。送信と返信は同じ回線を順に使う。</p>
+<p><strong>ポイント</strong>: R07-AM2-05：(400 + 600) × 8 = 8,000 ビット ÷ (10^6 × 0.8) = 10 ms、これに処理 40 ms を足して 50 ms（エ）。バイト→ビットの ×8 と効率で割る向きを間違えない。</p>
+</blockquote>
+<blockquote>
+<p><strong>解き方</strong>（R07-AM2-05）：送信 400 バイト + 返信 600 バイト = 1,000 バイト = <strong>8,000 ビット</strong>。実効速度 = 1×10^6 × 0.8 = 0.8×10^6 bit/s。伝送 = 8,000 ÷ 800,000 = <strong>10 ms</strong>。ホスト処理 40 ms。合計 <strong>50 ms</strong>（エ）。<strong>«効率 80% で割る»</strong>（ビット数を 0.8 で割って増やす）、<strong>バイトは ×8</strong>。</p>
+</blockquote>
+<h3>性能の指標</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指標</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スループット</strong></td>
+<td>単位時間あたりに処理できる量</td>
+</tr>
+<tr>
+<td><strong>レスポンスタイム</strong></td>
+<td>要求してから応答が返るまでの時間</td>
+</tr>
+<tr>
+<td><strong>ターンアラウンドタイム</strong></td>
+<td>要求してから結果がすべて出るまで（バッチ）</td>
+</tr>
+<tr>
+<td><strong>ベンチマーク</strong></td>
+<td>標準プログラムで性能を比較（<strong>Dhrystone・CoreMark</strong>：組込み CPU の指標。<strong>SPEC</strong>：サーバ）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. この章のまとめ</h2>
+<ol>
+<li><strong>稼働率 = MTBF / (MTBF + MTTR)</strong>。両方を同率で変えると<strong>変わらない</strong>。</li>
+<li>直列は掛け算（下がる）、並列は 1 − (1 − A)^n（上がる）。</li>
+<li><strong>フェールセーフ = 安全側に停止、フェールソフト = 縮退して継続、フールプルーフ = 誤操作に耐える、フォールトトレランス = 故障を許容して継続</strong>。</li>
+<li><strong>密結合 = 主記憶を共有</strong>、疎結合 = 共有しない。</li>
+<li>通信時間は <strong>バイト→ビット（×8）・効率で割る・処理時間を足す</strong>。</li>
+</ol>
+<blockquote>
+<p>次章：<a href="07-software.md">ソフトウェア（RTOS・スケジューリング）</a></p>
+</blockquote>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>4問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-06.html">午前Ⅱ 問6</a></td>
+<td>必須</td>
+<td>複数の同種のプロセッサが主記憶を共有することによって処理能力を高めるコンピュータシステム…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-05.html">午前Ⅱ 問5</a></td>
+<td>必須</td>
+<td>MTBF が x 時間，MTTR が y 時間のシステムがある。使用条件が変わったので，…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-05.html">午前Ⅱ 問5</a></td>
+<td>必須</td>
+<td>あるシステムにおいて，MTBF と MTTR がともに 1.5 倍になったとき，アベイラ…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-05.html">午前Ⅱ 問5</a></td>
+<td>必須</td>
+<td>端末から 400 バイトの電文を送信し，ホストコンピュータが 600 バイトの電文を返信…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-memory-io.html">メモリ・キャッシュ・ストレージと入出力</a></div><div><a href="07-software.html">ソフトウェア（RTOS・スケジューリング・排他制御・組込みLinux）</a> →</div></div>
+</div></body></html>

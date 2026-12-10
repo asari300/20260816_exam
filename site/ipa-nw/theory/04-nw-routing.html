@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ルーティングプロトコル（RIP・OSPF・BGP） | ネットワークスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ルーティングプロトコル（RIP・OSPF・BGP）</nav>
+<h1>ルーティングプロトコル（RIP・OSPF・BGP）</h1>
+<p>5年で<strong>9問</strong>。<strong>RIP・OSPF・BGP-4の特徴の比較</strong>に尽きる。「どの層のどのプロトコルを使うか（UDP/TCP/IP直接）」「サブネットマスクを運ぶか」「更新の方法（定期か変化時か）」「マルチキャストか」の4つの軸で整理すると、選択肢の誤りが見える。</p>
+<hr />
+<h2>1. ルーティングの基本</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スタティックルーティング</strong></td>
+<td>管理者が手で経路を設定する。小規模向き。障害時に自動で迂回しない</td>
+</tr>
+<tr>
+<td><strong>ダイナミックルーティング</strong></td>
+<td>ルータ同士が経路情報を交換して自動で作る</td>
+</tr>
+<tr>
+<td><strong>IGP</strong>（内部ゲートウェイプロトコル）</td>
+<td><strong>1つのAS内</strong>の経路制御。<strong>RIP・OSPF・IS-IS・EIGRP</strong></td>
+</tr>
+<tr>
+<td><strong>EGP</strong>（外部ゲートウェイプロトコル）</td>
+<td><strong>AS間</strong>の経路制御。<strong>BGP-4</strong></td>
+</tr>
+<tr>
+<td><strong>AS</strong>（自律システム）</td>
+<td><strong>同一の管理ポリシーで運用されるネットワーク群</strong>。<strong>AS番号</strong>（2オクテットまたは4オクテット）で識別する（R06-01）</td>
+</tr>
+<tr>
+<td><strong>最長一致</strong></td>
+<td>ルーティングテーブルに複数の経路が一致するとき、<strong>プレフィックスが最も長い経路</strong>を選ぶ</td>
+</tr>
+<tr>
+<td>デフォルトルート</td>
+<td>0.0.0.0/0。どの経路にも一致しないパケットの送り先</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>考え方</th>
+<th>プロトコル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>距離ベクトル型</strong></td>
+<td>隣のルータから «宛先までの距離（ホップ数）» を教えてもらい、最小のものを選ぶ。<strong>周期的に全経路を知らせる</strong>。収束が遅く、ループが起きやすい</td>
+<td><strong>RIP</strong></td>
+</tr>
+<tr>
+<td><strong>リンクステート型</strong></td>
+<td>各ルータが<strong>自分のリンクの状態</strong>を全ルータに伝え、全員が同じ<strong>トポロジのデータベース</strong>を持ち、<strong>SPF（ダイクストラ）アルゴリズム</strong>で最短経路を計算する。収束が速い</td>
+<td><strong>OSPF</strong>・IS-IS</td>
+</tr>
+<tr>
+<td><strong>パスベクトル型</strong></td>
+<td>宛先までに**通るASの列（AS_PATH）**を経路情報に付けて交換する。ポリシーで経路を選べる。ループはAS_PATHに自分のASがあれば検出できる</td>
+<td><strong>BGP-4</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. RIP（Routing Information Protocol）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>RIP-1</th>
+<th>RIP-2</th>
+<th>RIPng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象</td>
+<td>IPv4</td>
+<td>IPv4</td>
+<td><strong>IPv6</strong></td>
+</tr>
+<tr>
+<td><strong>サブネットマスク</strong>を経路情報に含むか</td>
+<td><strong>含まない</strong>（クラスフル）。VLSM・CIDR不可</td>
+<td><strong>含む</strong>（クラスレス）。VLSM・CIDR可</td>
+<td>プレフィックス長を含む</td>
+</tr>
+<tr>
+<td>送信先</td>
+<td><strong>ブロードキャスト</strong></td>
+<td><strong>マルチキャスト（224.0.0.9）</strong></td>
+<td>マルチキャスト（ff02::9）</td>
+</tr>
+<tr>
+<td>認証</td>
+<td>なし</td>
+<td>あり</td>
+<td>IPsecを使う</td>
+</tr>
+<tr>
+<td>使うトランスポート</td>
+<td><strong>UDP 520</strong></td>
+<td><strong>UDP 520</strong></td>
+<td><strong>UDP 521</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>共通：距離は<strong>ホップ数</strong>（<strong>最大15、16は到達不能</strong>）。<strong>30秒ごと</strong>に全経路を知らせる。小規模向き。</p>
+<p><strong>R07-10</strong>：経路情報の交換に<strong>UDP</strong>を使うのは <strong>RIP</strong>（BGPは<strong>TCP 179</strong>、OSPFは<strong>IPの上に直接（プロトコル番号89）</strong>、RARPは経路情報を交換しない）。</p>
+<p><strong>R04-11</strong>：交換する経路情報の中に<strong>サブネットマスクを含まない</strong>のは <strong>RIP-1</strong>（BGP-4・OSPF・RIP-2は含む）。</p>
+<hr />
+<h2>3. OSPF（Open Shortest Path First）</h2>
+<p><strong>リンクステート型</strong>のIGP。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>経路選択</td>
+<td>**リンクステートデータベース（LSDB）<strong>をもとに</strong>SPF（ダイクストラ）**で最短経路を計算</td>
+</tr>
+<tr>
+<td><strong>コスト</strong></td>
+<td>リンクごとの値。<strong>帯域幅</strong>から決まる（既定では 基準帯域÷回線速度。回線が速いほど小さい）。<strong>コストを考慮して最適経路を選ぶ</strong>（R05-03）。ホップ数だけではない</td>
+</tr>
+<tr>
+<td><strong>エリア</strong></td>
+<td>ネットワークを<strong>エリア</strong>に分割し、エリア間を**バックボーン（エリア0）**で結ぶ階層構造。LSAの伝播範囲を限定して大規模化する</td>
+</tr>
+<tr>
+<td>ルータの役割</td>
+<td><strong>ABR</strong>（エリア境界）・<strong>ASBR</strong>（AS境界。他のプロトコルとの接続）</td>
+</tr>
+<tr>
+<td><strong>Hello</strong></td>
+<td>隣接ルータを見つけて<strong>隣接関係</strong>を確立・維持する。**マルチキャスト224.0.0.5（全OSPFルータ）**を使う</td>
+</tr>
+<tr>
+<td><strong>DR/BDR</strong></td>
+<td>ブロードキャストネットワークで、LSA交換を代表ルータに集約する（224.0.0.6）</td>
+</tr>
+<tr>
+<td>更新</td>
+<td><strong>リンクの状態が変わったときだけ</strong>LSAを伝える（定期的な全経路送信はしない。長い周期の再送出のみ）。収束が速い</td>
+</tr>
+<tr>
+<td>使うプロトコル</td>
+<td><strong>IP（プロトコル番号89）</strong>。TCP・UDPではない</td>
+</tr>
+<tr>
+<td><strong>VLSM</strong></td>
+<td>対応（経路情報にサブネットマスクを含む）</td>
+</tr>
+<tr>
+<td>バージョン</td>
+<td><strong>OSPFv2＝IPv4</strong>、<strong>OSPFv3＝IPv6</strong>（R06-14）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06-04（RIP-2とOSPF）</strong>：<strong>OSPFだけ</strong>に当てはまるのは<strong>リンク状態のデータベースを使う</strong>こと（イ）。次の3つは <strong>RIP-2にも当てはまる</strong>ので「OSPFだけ」ではない。</p>
+<ul>
+<li>可変長サブネットマスクに対応（RIP-2もクラスレス）</li>
+<li>ルーティング情報の更新に<strong>マルチキャスト</strong>を使う（RIP-2は224.0.0.9）</li>
+<li>30秒ごとの更新は<strong>RIP</strong>の特徴でOSPFには当てはまらない</li>
+</ul>
+<p><strong>R05-03</strong>：OSPFの経路選択は、<strong>エリアの概念を取り入れたリンクステート方式</strong>（ア）。異なる管理ポリシー間のEGPはBGP。動的に経路を変えられる。コストも考慮する。</p>
+<p><strong>R06-14（IPv6対応）</strong>：OSPFは<strong>バージョン3</strong>、RIPは<strong>RIPng</strong>（RIPのバージョン1・2はIPv4用）。</p>
+<hr />
+<h2>4. BGP-4（Border Gateway Protocol version 4）</h2>
+<p><strong>AS間</strong>の経路制御に使う<strong>EGP</strong>。インターネットの基幹の経路制御（R04-03・R03-08・R05-07）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方式</td>
+<td><strong>パスベクトル型</strong>。経路情報に<strong>AS_PATH</strong>（通ってきたASのリスト）を付ける</td>
+</tr>
+<tr>
+<td>ポリシー</td>
+<td><strong>ASの運用ポリシーに従って</strong>経路を選ぶ・広告する（最短だけではない）</td>
+</tr>
+<tr>
+<td>使うプロトコル</td>
+<td><strong>TCP 179</strong>（信頼性はTCPに任せる）</td>
+</tr>
+<tr>
+<td>更新</td>
+<td>初期に全経路を交換し、その後は<strong>経路が変化したときだけ差分を送る</strong></td>
+</tr>
+<tr>
+<td><strong>eBGP / iBGP</strong></td>
+<td>異なるAS間／同じAS内のBGPルータ間</td>
+</tr>
+<tr>
+<td>CIDR</td>
+<td>対応（プレフィックスと長さを広告）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢の記述（R05-07）</th>
+<th>実際は</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>経由するルータの台数で最短経路を決定。サブネットマスクを通知できない</td>
+<td><strong>RIP</strong>（RIP-1）</td>
+</tr>
+<tr>
+<td><strong>AS間を接続するルーティングプロトコルで、経路が変化したときだけ差分を送信</strong></td>
+<td><strong>BGP-4（答え）</strong></td>
+</tr>
+<tr>
+<td>自律システム内で、距離ベクトルとリンクステートの両アルゴリズムを採用</td>
+<td><strong>EIGRP</strong>（Cisco独自のハイブリッド型）</td>
+</tr>
+<tr>
+<td>ネットワークをエリアに分割しバックボーンで結び、帯域幅をパラメータに組み込める</td>
+<td><strong>OSPF</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06-01（ASの説明）</strong>：ASは<strong>同一の管理ポリシーによって管理されるネットワーク群</strong>で、AS番号（2または4オクテット）で識別される（ウ）。他の選択肢は、いずれも <strong>OSPF・リンクステート型IGP側の用語</strong>（Router-LSAの伝播範囲＝OSPFのエリア、Helloで隣接関係を作るネットワーク群、リンクステート型プロトコルで経路情報を交換するルータの集合）で、BGP-4のASの説明ではない。</p>
+<hr />
+<h2>5. ルーティングプロトコルの比較</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>RIP-1</th>
+<th>RIP-2</th>
+<th>OSPF</th>
+<th>BGP-4</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>分類</td>
+<td>IGP</td>
+<td>IGP</td>
+<td>IGP</td>
+<td><strong>EGP</strong></td>
+</tr>
+<tr>
+<td>方式</td>
+<td>距離ベクトル</td>
+<td>距離ベクトル</td>
+<td><strong>リンクステート</strong></td>
+<td><strong>パスベクトル</strong></td>
+</tr>
+<tr>
+<td>距離・評価</td>
+<td>ホップ数（最大15）</td>
+<td>ホップ数（最大15）</td>
+<td><strong>コスト</strong>（帯域幅基準）</td>
+<td>AS_PATH・ポリシー</td>
+</tr>
+<tr>
+<td>通信</td>
+<td>UDP 520</td>
+<td>UDP 520</td>
+<td><strong>IP直接（89）</strong></td>
+<td><strong>TCP 179</strong></td>
+</tr>
+<tr>
+<td>送信先</td>
+<td>ブロードキャスト</td>
+<td>マルチキャスト224.0.0.9</td>
+<td>マルチキャスト224.0.0.5・6</td>
+<td>ユニキャスト（TCP）</td>
+</tr>
+<tr>
+<td>サブネットマスク</td>
+<td><strong>含まない</strong></td>
+<td>含む</td>
+<td>含む</td>
+<td>含む</td>
+</tr>
+<tr>
+<td>更新</td>
+<td>30秒ごと</td>
+<td>30秒ごと</td>
+<td><strong>変化時のみ</strong></td>
+<td><strong>変化時のみ（差分）</strong></td>
+</tr>
+<tr>
+<td>収束</td>
+<td>遅い</td>
+<td>遅い</td>
+<td><strong>速い</strong></td>
+<td>比較的遅い</td>
+</tr>
+<tr>
+<td>規模</td>
+<td>小規模</td>
+<td>小規模</td>
+<td>中〜大規模（エリア分割）</td>
+<td><strong>インターネット規模</strong></td>
+</tr>
+<tr>
+<td>IPv6</td>
+<td>（RIPng）</td>
+<td>（RIPng）</td>
+<td><strong>OSPFv3</strong></td>
+<td>MP-BGP（BGP-4+）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>IS-IS</strong>は <strong>OSIの規格</strong>で、OSPFと同じ<strong>リンクステート型のIGP</strong>。大規模ISPの内部でよく使う（R04-03の選択肢）。</p>
+<hr />
+<h2>6. 経路の冗長化（VRRP）</h2>
+<p><strong>VRRP</strong>（Virtual Router Redundancy Protocol）：複数のルータで<strong>仮想ルータ（仮想IPアドレス）<strong>を作り、端末のデフォルトゲートウェイをその仮想IPにしておく。<strong>マスタ</strong>が故障すると</strong>バックアップ</strong>が仮想IPを引き継ぐので、端末の設定を変えずに<strong>ゲートウェイを冗長化</strong>できる。マルチキャスト224.0.0.18、IPのプロトコル番号112。Cisco独自の <strong>HSRP</strong> と同様の機能。</p>
+<p>ほかに、L2の冗長化は<strong>スパニングツリー</strong>（<a href="01-nw-ethernet.md">イーサネットの章</a>）、リンクの冗長化・帯域増は<strong>リンクアグリゲーション（LACP）</strong>。稼働率の計算は<a href="08-system.md">システム構成要素</a>の章を参照。</p>
+
+<div class="pager"><div>← <a href="03-nw-ip.html">IPアドレス・ICMP・IPv6・マルチキャスト</a></div><div><a href="05-nw-transport-app.html">TCP・UDP・アプリケーション層プロトコル</a> →</div></div>
+</div></body></html>
