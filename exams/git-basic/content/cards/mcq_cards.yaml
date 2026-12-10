@@ -1,0 +1,1568 @@
+# 穴埋め選択（四肢択一・空欄に入る語句や結果を選ぶ）
+#
+# Git と GitHub の基礎。問題はすべてオリジナル。コマンド列の結果は、使い捨てのリポジトリ（git 2.53.0）で実行した結果による。
+# `question` の中に空の空欄 `[[]]` をちょうど1つ置く。解説は選択肢を内容で指す。
+cards:
+- id: S-OBJ-001
+  field: オブジェクトと参照
+  importance: A
+  topics:
+  - blob
+  - 内容アドレス
+  question: 中身が同じで名前だけが違う a.txt と b.txt を、どちらも git add した。git ls-files --stage に出る2行の blob のオブジェクト名は [[]]。
+  choices:
+  - ファイル名が違うので、2行は別の値になる
+  - 2行とも同じ値になる
+  - 追加した順に、2行目の値だけが変わる
+  - 先頭の1行だけに値が入り、2行目は空になる
+  answer: 2
+  explanation: blob はファイルの内容だけから名前が決まり、ファイル名は blob に入っていない。内容が同じなら1つの blob を共有するので、2行は同じ値になる。名前の違いで値が変わる、追加の順序で変わる、という考えは、名前を blob が持つという誤解から来る。名前は tree 側に書かれる。
+- id: S-OBJ-002
+  field: オブジェクトと参照
+  importance: A
+  topics:
+  - ブランチ
+  - refs
+  question: git branch topic を実行したときに、リポジトリの中で実際に増えるものは [[]] である。
+  choices:
+  - 現在のコミットの全ファイルをコピーしたディレクトリ
+  - 現在の tree を複製した新しい tree オブジェクト
+  - 現在のコミットを複製した新しい commit オブジェクト
+  - 現在のコミットの名前を書いた1行のファイル
+  answer: 4
+  explanation: ブランチの実体は refs/heads/ の下の、コミットの名前を1つ書いただけのファイルで、branch は新しいファイルを1つ作るだけである。ファイルのコピーも、tree や commit の複製も起きないので、ブランチを作るのは軽い。
+- id: S-OBJ-003
+  field: オブジェクトと参照
+  importance: A
+  topics:
+  - detached HEAD
+  - reflog
+  question: detached HEAD の状態でコミットしたあと、git switch main で離れた。どのブランチも指していないそのコミットを、あとで見つける手がかりは [[]] である。
+  choices:
+  - git reflog に残る HEAD の移動の記録
+  - git log main で表示されるコミットの一覧
+  - git branch --merged が示す、取り込み済みのブランチの一覧
+  - git stash list が示す、保存済みの変更の一覧
+  answer: 1
+  explanation: 離れたコミットはどのブランチからも辿れないので、main の log にも merged の一覧にも出ない。stash はコミットとは別の仕組みである。HEAD の動きは reflog に残るので、そこでハッシュを調べて git branch 名前 ハッシュ で名前を付けられる。reflog には期限がある。
+- id: S-OBJ-004
+  field: オブジェクトと参照
+  importance: A
+  topics:
+  - status
+  - index
+  question: 新しいファイル f を git add したあと、さらに f の末尾に1行を追記した。git status --short が f について表示するのは [[]] である。
+  choices:
+  - MM
+  - ??
+  - AM
+  - A（右の列は空白）
+  answer: 3
+  explanation: 左の列は HEAD と index の差、右の列は index と作業ツリーの差である。f は HEAD に無く index にある（左が A）うえ、index と作業ツリーの内容も違う（右が M）ので AM になる。MM は HEAD に既にあるファイルを add してから編集したときの表示である。?? は index に無い未追跡のファイルである。A だけで右が空白なら、add したあとに編集していない。
+- id: S-OBJ-007
+  field: オブジェクトと参照
+  importance: B
+  topics:
+  - 軽量タグ
+  - cat-file
+  question: git tag v1（オプションなし）でタグを作ったあと、git cat-file -t v1 の出力は [[]] である。
+  choices:
+  - tag（タグオブジェクト）
+  - blob（内容だけのオブジェクト）
+  - tree（ディレクトリのオブジェクト）
+  - commit（コミットオブジェクト）
+  answer: 4
+  explanation: オプションなしの軽量タグは refs/tags/ にコミットの名前を置くだけで、タグオブジェクトを作らない。cat-file -t が commit を返す。tag と返るのは git tag -a で作る注釈付きタグである。blob と tree は、タグが指す先ではなくコミットの中身である。
+- id: S-OBJ-008
+  field: オブジェクトと参照
+  importance: A
+  topics:
+  - commit
+  - tree
+  - parent
+  question: コミットオブジェクトが、作者とメッセージのほかに直接持っているのは [[]] である。
+  choices:
+  - 変更されたファイルの差分の一覧
+  - tree の名前1つと、親コミットの名前
+  - ブランチの名前と HEAD の名前
+  - 変更されたファイルの blob の名前の一覧
+  answer: 2
+  explanation: コミットは、プロジェクト全体の tree を1つと親コミット（0個以上）を指す。差分は保存されておらず、表示のたびに計算される。ブランチと HEAD は参照であってコミットの中身ではない。blob の名前を持つのは commit ではなく tree である。
+- id: S-OBJ-009
+  field: オブジェクトと参照
+  importance: A
+  topics:
+  - detached HEAD
+  - HEAD
+  question: git 2.53 の既定の ref 形式（files）のリポジトリで、ブランチ main を開いている。cat .git/HEAD の内容は [[]] である。
+  choices:
+  - main
+  - refs/heads/main
+  - 40桁のコミットの名前
+  - 'ref: refs/heads/main'
+  answer: 4
+  explanation: 'ブランチを開いているとき、HEAD は ref: に続けてブランチの ref の名前を書いた1行のファイルである（実行して確認した）。ブランチ名だけや refs/heads/main だけではなく、ref: が付く。detached HEAD では、この ref: の行ではなくコミットの名前そのものが書かれる。'
+- id: S-OBJ-011
+  field: オブジェクトと参照
+  importance: B
+  topics:
+  - init.defaultBranch
+  - git init
+  question: init.defaultBranch を設定していない git 2.53 で、git init したあとの git symbolic-ref HEAD の出力は [[]] である。
+  choices:
+  - refs/heads/main
+  - refs/heads/master
+  - refs/heads/trunk
+  - refs/heads/develop
+  answer: 2
+  explanation: 未設定のときの初期ブランチ名は、2.53 でも master で、将来 3.0 で main に変わるという hint が出る。GitHub 上の新規リポジトリの既定ブランチ名とは別の話である。trunk や develop は init.defaultBranch に設定した場合の名前である。
+- id: S-OBJ-012
+  field: オブジェクトと参照
+  importance: B
+  topics:
+  - detached HEAD
+  - branch
+  question: detached HEAD の状態で git branch --show-current を実行すると、出力は [[]] になる。
+  choices:
+  - HEAD
+  - (no branch)
+  - 何も出力されない（空）
+  - detached
+  answer: 3
+  explanation: show-current は、ブランチ上にいるときだけそのブランチ名を出す。detached では空になる。ブランチ名の代わりに HEAD や detached といった文字列は出ない。現在の場所を知りたいときは git symbolic-ref HEAD（detached ではエラー）と合わせて使う。
+- id: S-SET-001
+  field: 設定とリポジトリの開始
+  importance: A
+  topics:
+  - config
+  - スコープ
+  question: global に user.name=Alice、同じリポジトリの local に user.name=Bob を設定した。そのリポジトリで git config user.name を実行すると、出力は [[]] である。
+  choices:
+  - Bob
+  - Alice
+  - AliceとBobの2行
+  - 何も出力されない（終了コード 1）
+  answer: 1
+  explanation: 後から読む範囲ほど強く、local は global を上書きする。git config キー は強い方の値を1つ返す。両方を見たいときは --get-all や --show-origin を使う。値が無くて終了コード 1 になるのは、どのスコープにも設定が無いときである。
+- id: S-SET-002
+  field: 設定とリポジトリの開始
+  importance: A
+  topics:
+  - .gitignore
+  - 追跡済み
+  question: .gitignore に *.log を書いてある。app.log を git add -f で追跡させてコミットし、その後 app.log を編集した。git status --short が app.log について出すのは [[]] である。
+  choices:
+  - 右の列が M（未ステージの変更）
+  - '!! と表示される（無視中のファイル）'
+  - ?? と表示される（未追跡のファイル）
+  - 何も表示されない（無視されるため）
+  answer: 1
+  explanation: .gitignore は追跡していないファイルにだけ効く。追跡済みのファイルは、パターンに一致しても変更が通常どおり表示される。!! は無視中の未追跡ファイルの表示で、?? は無視されていない未追跡ファイルの表示である。
+- id: S-SET-003
+  field: 設定とリポジトリの開始
+  importance: A
+  topics:
+  - .gitignore
+  - 否定
+  question: .gitignore に build/ と !build/keep.txt をこの順に書いた。build/ の中に a.o と keep.txt がある。build/keep.txt は [[]]。
+  choices:
+  - 無視が解けて、?? として status に出る
+  - build/ の無視が外れて、a.o も出る
+  - 無視されたままで、status に出ない
+  - '!build/keep.txt の行が構文エラーになる'
+  answer: 3
+  explanation: 親のディレクトリが除外されると、中のファイルを ! で戻すことはできない。戻したいなら build/* のようにディレクトリの中身を対象にし、そのあとで ! の行を書く。
+- id: S-SET-004
+  field: 設定とリポジトリの開始
+  importance: A
+  topics:
+  - .gitignore
+  - rm --cached
+  question: 追跡済みの config.local を、作業ツリーには残したまま追跡から外して無視したい。.gitignore に config.local を書く前に実行するのは [[]] である。
+  choices:
+  - git rm config.local してコミットする
+  - git rm --cached config.local してコミットする
+  - git update-index --assume-unchanged config.local を実行する
+  - git restore --staged config.local でステージを外す
+  answer: 2
+  explanation: 追跡済みのファイルには .gitignore が効かないので、まず rm --cached で追跡だけを外す。オプションなしの rm は作業ツリーのファイルも消す。assume-unchanged は追跡したまま変更を見ないことにする指定で、追跡は外れない（実行して、ls-files に残ることを確かめた）。追跡済みで変更が無いファイルに restore --staged をしても、index は HEAD と同じなので何も変わらない。
+- id: S-SET-005
+  field: 設定とリポジトリの開始
+  importance: B
+  topics:
+  - clone
+  - bare
+  - HEAD
+  question: ベアリポジトリの HEAD が trunk を指しているが、実際に push されたブランチは main だけである。このリポジトリをローカルのパスから git clone する（git 2.53・既定の設定）と [[]] 。
+  choices:
+  - 警告なしで main がチェックアウトされる
+  - 空の trunk ブランチが作られ、チェックアウトされる
+  - 警告が出て clone は成功するが、作業ツリーには何も展開されない
+  - エラーで clone が失敗し、コピーは作られない
+  answer: 3
+  explanation: 'clone は相手の HEAD が指すブランチをチェックアウトしようとする。そのブランチが無いと、warning: remote HEAD refers to nonexistent ref, unable to checkout. と出て、何も展開しない（実行して確認した。終了コードは 0 で、origin/main の追跡ブランチは作られる）。main への切り替えは手で行う。'
+- id: S-SET-006
+  field: 設定とリポジトリの開始
+  importance: B
+  topics:
+  - user.useConfigOnly
+  - commit
+  question: user.useConfigOnly を true にし、user.name と user.email を設定せずに git commit -m x を実行した。結果は [[]]。
+  choices:
+  - ホスト名から推測した名前でコミットされ、警告も出ない
+  - Author identity unknown と出て失敗し、コミットは作られない
+  - 名前もメールも空のまま、空の作者でコミットが作られる
+  - 警告だけが出て、コミットは作られるが、作者はあとで直す必要がある
+  answer: 2
+  explanation: 'useConfigOnly は、名前とメールアドレスを推測させず、設定からだけ取る設定である。設定が無いと fatal: no email was given and auto-detection is disabled で終了コード 128 になり、コミットは作られない。'
+- id: S-SET-007
+  field: 設定とリポジトリの開始
+  importance: B
+  topics:
+  - includeIf
+  - gitdir
+  question: ~/.gitconfig に user.email=personal@example.com と、[includeIf "gitdir:/home/u/work"]（末尾に / が無い）で work@example.com を読む設定がある。ほかに user.email の設定は無い。/home/u/work/proj の中で git config user.email を実行した出力は [[]] である。
+  choices:
+  - personal@example.com
+  - work@example.com
+  - work@example.com と personal@example.com の2行
+  - 何も出力されない
+  answer: 1
+  explanation: 'gitdir: は末尾が / のときだけ配下すべてに一致する（foo/ は foo/** になる）。末尾の / が無いと proj 配下には一致せず、読み込みは起きない（実行して personal になることを確かめた）。配下に効かせたいなら gitdir:/home/u/work/ と書く。大文字小文字を区別しない比較が要るなら gitdir/i: を使う。'
+- id: S-SET-008
+  field: 設定とリポジトリの開始
+  importance: B
+  topics:
+  - .gitignore
+  - 優先順位
+  question: core.excludesFile のファイルに x、リポジトリの .gitignore に !x が書いてある。x という名前の未追跡ファイルは [[]]。
+  choices:
+  - 無視されず、?? として見える
+  - 無視されて、status に出ない
+  - 無視されるが、add -f を付ければ入る
+  - 両方の指定が打ち消し合ってエラーになる
+  answer: 1
+  explanation: パターンの置き場所が違うと、リポジトリの .gitignore が .git/info/exclude と core.excludesFile より優先される。.gitignore の !x が勝つので x は無視されない。エラーにはならない。
+- id: S-REC-001
+  field: 変更の記録
+  importance: A
+  topics:
+  - add
+  - -u
+  question: 追跡中の a.txt を編集し、新しいファイル b.txt を作った。git add -u を実行したあと、次のコミットに入る予定になっているのは [[]] である。
+  choices:
+  - a.txt の変更と新しい b.txt
+  - 新しい b.txt だけ
+  - a.txt の変更だけ
+  - 何も入らない（-u は削除だけを扱う）
+  answer: 3
+  explanation: -u は追跡中のファイルの変更と削除だけを index に入れ、新規ファイルは入れない。b.txt は未追跡のまま残る。新規も含めたいときは -A か、ファイル名を指定する。-u が削除だけを扱うことはない。
+- id: S-REC-002
+  field: 変更の記録
+  importance: A
+  topics:
+  - add
+  - サブディレクトリ
+  question: リポジトリ直下の a.txt と、サブディレクトリ sub の中の s.txt の両方を編集した。sub の中で git add . を実行する（2.53）と、index に入るのは [[]] である。
+  choices:
+  - a.txt と s.txt の変更の両方
+  - a.txt の変更だけ
+  - sub の中の s.txt の変更だけ
+  - 何も入らない（sub の中では add できない）
+  answer: 3
+  explanation: git add . は、今いるディレクトリ以下だけが対象になる。親にある a.txt は入らず、未ステージのまま残る。リポジトリ全体を対象にするのは -A である。
+- id: S-REC-003
+  field: 変更の記録
+  importance: B
+  topics:
+  - add
+  - -u
+  - サブディレクトリ
+  question: リポジトリ直下の a.txt と、サブディレクトリ sub の中の s.txt の両方を編集した。sub の中で git add -u を実行する（2.53）と、index に入るのは [[]] である。
+  choices:
+  - a.txt と s.txt の変更の両方
+  - sub の中の s.txt の変更だけが入る
+  - a.txt の変更だけが入り、sub の中は入らない
+  - 何も入らない（サブディレクトリでは使えない）
+  answer: 1
+  explanation: -u は、サブディレクトリの中で実行しても、リポジトリ全体の追跡中のファイルが対象になる。同じ場所で git add . を実行したときは、今いるディレクトリ以下だけが入る点と対比して覚える。
+- id: S-REC-004
+  field: 変更の記録
+  importance: A
+  topics:
+  - commit
+  - index
+  question: f に 2 と書いて git add し、続けて f の末尾に 3 を追記してから git commit -m x を実行した。git show HEAD:f の出力は [[]] である。
+  choices:
+  - 2 と 3 の2行
+  - 3 の1行だけ
+  - 空（何も出力されない）
+  - 2 の1行だけ
+  answer: 4
+  explanation: コミットに入るのは add した時点の index の内容で、あとから追記した 3 は入らない。追記は未ステージの変更として作業ツリーに残り、status は右の列が M になる。
+- id: S-REC-005
+  field: 変更の記録
+  importance: A
+  topics:
+  - amend
+  - reflog
+  question: git commit --amend -m で直前のコミットのメッセージを書き換えた。amend 前のコミットは [[]]。
+  choices:
+  - オブジェクトごとすぐに削除され、reflog にも残らない
+  - 名札を失っただけで、reflog から辿れる
+  - 同じハッシュのまま、メッセージだけが変わる
+  - ブランチの2つ目の先端として、残り続ける
+  answer: 2
+  explanation: amend は書き換えではなく、新しいコミットを作ってブランチをそちらへ向ける操作である。ハッシュは変わる。古いコミットは名前を失うだけで、reflog に残り、gc が消すまで辿れる。
+- id: S-REC-006
+  field: 変更の記録
+  importance: A
+  topics:
+  - restore
+  - --staged
+  question: f を編集して git add し、続けて git restore --staged f を実行した。f の内容と変更の状態は [[]] である。
+  choices:
+  - 編集前の内容に戻り、変更もすべて消える
+  - 編集後の内容のまま、変更もステージ済みのまま残る
+  - f が削除されて、未追跡のファイルになる
+  - 編集後の内容のまま残り、変更は未ステージになる
+  answer: 4
+  explanation: --staged は index だけを HEAD に戻し、作業ツリーには触れない。編集の内容は残るので、変更は未ステージの状態に戻る。編集まで捨てるのは、作業ツリーも対象にする --worktree を併用したときである。
+- id: S-REC-007
+  field: 変更の記録
+  importance: A
+  topics:
+  - restore
+  - 破壊的
+  question: f を編集したが git add していない。オプションなしで git restore f を実行すると [[]]。
+  choices:
+  - 編集が stash に退避されて、作業ツリーは HEAD に戻る
+  - 編集が捨てられ、index の内容に戻る。元には戻せない
+  - 編集がステージされて、次のコミットに入る
+  - 編集が捨てられるが、reflog から戻せる
+  answer: 2
+  explanation: restore は作業ツリーを index の内容で無言で上書きする。未コミットの編集は、コミットにも stash にも入っていないので、reflog からは戻せない。実行前に git diff で捨てる内容を確かめる。
+- id: S-REC-008
+  field: 変更の記録
+  importance: A
+  topics:
+  - restore
+  - -S -W
+  question: f に、ステージ済みの編集と、ステージしていない編集がある。f を index も作業ツリーも HEAD の内容に戻したい。実行するのは git restore [[]] f である。
+  choices:
+  - --staged だけを指定する
+  - --staged と --worktree を両方指定する
+  - --worktree だけを指定する
+  - --source=HEAD だけを指定する
+  answer: 2
+  explanation: --staged だけでは index が HEAD に戻るだけで、作業ツリーの編集は残る。--worktree だけでは作業ツリーが index の内容になるだけで、ステージ済みの編集は残る。--source=HEAD だけでは作業ツリーが HEAD の内容になるが、index には触れないので、ステージ済みの編集が残る（実行して、status が MM のままであることを確かめた）。--staged と --worktree を両方指定すると、HEAD の内容に揃う。作業ツリーの編集は戻せなくなる。
+- id: S-REC-009
+  field: 変更の記録
+  importance: A
+  topics:
+  - rm
+  - 未コミットの変更
+  question: 未コミットの編集がある追跡中のファイル f に対して、オプションなしで git rm f を実行した。結果は [[]]。
+  choices:
+  - f が作業ツリーと index の両方から消え、編集も失われる
+  - f が index だけから消え、作業ツリーには編集済みの f が残る
+  - f が作業ツリーだけから消え、index には残る
+  - 拒否され、f も index も変わらない
+  answer: 4
+  explanation: '未コミットの変更があるファイルは、git rm が拒否する（error: the following file has local modifications: ... (use --cached to keep the file, or -f to force removal)）。-f を付けると作業ツリーと index の両方から消え、編集も失われる。--cached を付けると index からだけ消え、作業ツリーには残る。'
+- id: S-REC-011
+  field: 変更の記録
+  importance: A
+  topics:
+  - diff
+  - HEAD
+  question: f に、git add したあとの編集と、さらに add していない編集がある。git diff HEAD が表示するのは [[]] である。
+  choices:
+  - ステージ済みと未ステージを合わせた、HEAD との差
+  - ステージ済みの編集だけ
+  - ステージしていない編集だけ
+  - index と作業ツリーの差から HEAD を除いたもの
+  answer: 1
+  explanation: 引数なしの git diff は作業ツリーと index の差、--staged は index と HEAD の差で、git diff HEAD は作業ツリーと HEAD の差、つまり両方を合わせた差である。
+- id: S-REC-012
+  field: 変更の記録
+  importance: B
+  topics:
+  - mv
+  - リネーム
+  - status
+  question: 内容を変えずに mv a.txt a2.txt を実行し、git add -A をした。git status --short の表示は [[]] である。
+  choices:
+  - D a.txt と A a2.txt の2行（削除と追加）
+  - M a.txt の1行（内容の変更）
+  - R a.txt -> a2.txt（リネーム）
+  - ?? a2.txt の1行（未追跡のファイル）
+  answer: 3
+  explanation: Git はリネームを記録せず、内容の近さから推測して R と表示する。add -A の前は、削除（右の列が D）と未追跡（??）に見える。内容が同じなので類似度は 100% になる。
+- id: S-HIS-001
+  field: 履歴を読む
+  importance: A
+  topics:
+  - log
+  - range
+  question: main には分岐後に3つ、topic には分岐後に1つのコミットがある。git log --oneline topic..main に出るコミットの数は [[]] である。
+  choices:
+  - '0'
+  - '1'
+  - '3'
+  - '4'
+  answer: 3
+  explanation: topic..main は、main から辿れて topic から辿れないコミットで、main 側の3つだけが出る。topic にだけあるコミットは出ない。4 は main...topic（対称差）の件数である。
+- id: S-HIS-002
+  field: 履歴を読む
+  importance: A
+  topics:
+  - log
+  - 三点
+  - 対称差
+  question: main には分岐後に3つ、topic には分岐後に1つのコミットがある。git log --oneline main...topic に出るコミットの数は [[]] である。
+  choices:
+  - '1'
+  - '2'
+  - '3'
+  - '4'
+  answer: 4
+  explanation: log の A...B は、どちらか片方からだけ辿れるコミットで、両側のコミットを合わせた4つが出る。3 は topic..main、1 は main..topic の件数である。
+- id: S-HIS-003
+  field: 履歴を読む
+  importance: A
+  topics:
+  - diff
+  - 三点
+  question: main と topic が分岐しており、topic は分岐後に t.txt を追加しただけである。main は分岐後に別のファイルをいくつか足している。git diff --stat main...topic に出るファイルは [[]] である。
+  choices:
+  - t.txt と、main が足したファイルの削除
+  - t.txt だけ
+  - main が足したファイルだけ
+  - 何も出ない
+  answer: 2
+  explanation: diff の A...B は、共通祖先から B までの差分で、B 側が足した変更だけが出る。main..topic（または main topic）は両方の最新を並べて比べるので、main が足したファイルが削除として混じる。
+- id: S-HIS-004
+  field: 履歴を読む
+  importance: B
+  topics:
+  - log
+  - -S
+  - -G
+  question: ファイルの x = 1 を x = 2 に書き換えるコミットがある（メッセージにも作者にも x は含まない）。文字列 x の数は変わらない。このコミットを探せる指定は git log [[]] である。
+  choices:
+  - -S'x'
+  - --grep='x'
+  - --author='x'
+  - -G'x'
+  answer: 4
+  explanation: -G は差分の行に正規表現が一致するコミットを探すので、書き換えの行に x があるこのコミットが見つかる。-S は出現数が変わったコミットだけを探すので、数の変わらない書き換えは拾わない。--grep はメッセージ、--author は作者を調べる。
+- id: S-HIS-005
+  field: 履歴を読む
+  importance: A
+  topics:
+  - rev
+  - merge
+  - 親
+  question: マージコミット M の第1親は c、第2親は b で、c と b の親はどちらも a である。git log -1 --format=%s で、HEAD~2 と HEAD^2 の件名は [[]]。
+  choices:
+  - HEAD~2 が a、HEAD^2 が b
+  - どちらも b
+  - HEAD~2 が b、HEAD^2 が a
+  - どちらも a
+  answer: 1
+  explanation: ~2 は第1親を2回辿る（M の第1親 c の親の a）。^2 は第2親（b）を指す。~ は親を辿る回数、^ は何番目の親かを表すので、マージコミットでは別のコミットになる。
+- id: S-HIS-006
+  field: 履歴を読む
+  importance: B
+  topics:
+  - describe
+  - 軽量タグ
+  question: 軽量タグ v1 だけがあるリポジトリで、オプションなしで git describe を実行すると [[]]。
+  choices:
+  - v1 と出力され、終了コードは 0 になる
+  - v1-0-g と短いハッシュが出力され、終了コードは 0 になる
+  - 注釈付きタグが無いというエラーで、終了コード 128
+  - エラーは出ず、終了コード 0 で何も出力されない
+  answer: 3
+  explanation: describe は既定で注釈付きタグだけを使う。軽量タグを使うには --tags を付ける。エラーには try --tags という案内が出る。
+- id: S-HIS-007
+  field: 履歴を読む
+  importance: B
+  topics:
+  - bisect run
+  - 終了コード
+  question: git bisect run のスクリプトが、あるコミットで終了コード 130 を返した。bisect は [[]]。
+  choices:
+  - そのコミットを bad とみなして、探索を続ける
+  - そのコミットを skip とみなして、探索を続ける
+  - bisect run failed と出して、探索を中止する
+  - そのコミットを good とみなして、探索を続ける
+  answer: 3
+  explanation: 0 は good、125 は skip、1〜127（125 を除く）は bad で、128 以上は異常として探索を中止する。130 は bad ではない。
+- id: S-HIS-008
+  field: 履歴を読む
+  importance: B
+  topics:
+  - blame
+  - -w
+  question: git blame の出力が、インデントを揃えただけ（空白の違いだけ）のコミットで埋まっていた。コミットを個別に指定せず、行の比較で空白の違いを無視して、もっと前のコミットを示すオプションは [[]] である。
+  choices:
+  - -M
+  - -C
+  - -L
+  - -w
+  answer: 4
+  explanation: blame -w は、親と子の版を比べるときに空白の違いを無視するので、インデントだけの変更を元のコミットのせいにしない（実行して、-w だけで元のコミットが出ることを確かめた）。-M は同じファイルの中で移動した行を、-C はほかのファイルからの移動やコピーを検出するオプションで、空白の違いは無視しない。-L は行範囲を絞る。
+- id: S-HIS-010
+  field: 履歴を読む
+  importance: B
+  topics:
+  - rev
+  - show
+  - parent
+  question: マージコミット v1 を、main に feature を取り込んで作った。v1^2 が指すのは [[]] である。
+  choices:
+  - main の先端のコミット（マージ前）
+  - v1 の1つ前の親のさらに親
+  - v1 自身
+  - feature の先端のコミット
+  answer: 4
+  explanation: ^n は n 番目の親で、マージコミットの第1親が main（マージを実行した側）、第2親が持ってきた feature である。v1~1 は第1親なので v1^1 と同じになる。
+- id: S-BRM-001
+  field: ブランチとマージ
+  importance: A
+  topics:
+  - fast-forward
+  question: topic が main から分岐していて、main には新しいコミットが無く、topic に2つ進んでいる。main で git merge topic を実行したあとの履歴は [[]] である。
+  choices:
+  - マージコミットが1つ作られて、枝分かれが残る
+  - 一直線で、マージコミットは作られない
+  - topic の2つのコミットが新しいハッシュで複製される
+  - 衝突のメッセージが出て、途中で止まる
+  answer: 2
+  explanation: main が topic の祖先なので fast-forward になり、main の名札が topic の先端へ進むだけである。新しいコミットもハッシュの変更も起きない。マージコミットを作るのは、両方が進んでいるか --no-ff を付けたときである。
+- id: S-BRM-002
+  field: ブランチとマージ
+  importance: A
+  topics:
+  - --ff-only
+  question: main にも topic にも、分岐後の新しいコミットがある。main で git merge --ff-only topic を実行した結果は [[]] である。
+  choices:
+  - マージコミットが作られて、分岐が合流する
+  - topic が main の上に rebase されてから取り込まれる
+  - 衝突マーカーが書かれて、解決を求められる
+  - fast-forward できないと失敗し、何も変わらない
+  answer: 4
+  explanation: --ff-only は、fast-forward できなければ何もせず失敗する、勝手にマージコミットを作らせないための指定である。rebase や衝突の処理は行わない。分岐しているときは、マージコミットを作る通常の merge か、先に rebase を使う。
+- id: S-BRM-003
+  field: ブランチとマージ
+  importance: A
+  topics:
+  - --squash
+  - branch -d
+  question: git merge --squash topic を実行し、自分で git commit した。そのあと git branch -d topic を実行した結果は [[]] である。
+  choices:
+  - 削除され、topic は取り込み済みと記録される
+  - not fully merged のエラーで、削除されない
+  - 削除されるが、警告が1行出る
+  - topic のコミットが2つ以上あれば削除される
+  answer: 2
+  explanation: squash は変更を1つのコミットにして取り込むだけで、topic のコミットは main から辿れない。-d は取り込み済みかどうかで判断するので拒否する。中身を取り込んだことを確かめたうえで -D で消す。
+- id: S-BRM-004
+  field: ブランチとマージ
+  importance: B
+  topics:
+  - --squash
+  - index
+  question: git merge --squash topic を実行した直後（まだ git commit していない）の状態は [[]] である。
+  choices:
+  - HEAD が topic の先端に進んでいる
+  - マージコミットが作られ、親が2つになっている
+  - HEAD は動かず、変更はステージ済みで待っている
+  - HEAD は動かず、変更は作業ツリーにあるだけで未ステージである
+  answer: 3
+  explanation: --squash は変更をまとめて index に入れるだけで、コミットしない（Squash commit -- not updating HEAD）。自分でコミットして初めて履歴に載り、そのコミットの親は1つになる。
+- id: S-BRM-005
+  field: ブランチとマージ
+  importance: A
+  topics:
+  - 衝突
+  - マーカー
+  question: 衝突したファイルにマーカー行を残したまま git add し、git commit した。結果は [[]] である。
+  choices:
+  - そのままコミットされ、マーカーも内容に入る
+  - マーカーがあるのでコミットが拒否される
+  - マーカーが自動で取り除かれてコミットされる
+  - git add の時点でエラーになる
+  answer: 1
+  explanation: git add は、衝突を解決済みにする合図にすぎず、マーカーの有無は調べない。マーカーは普通の文字としてコミットされる。add する前に、マーカーが残っていないか grep などで確かめる。
+- id: S-BRM-006
+  field: ブランチとマージ
+  importance: A
+  topics:
+  - --theirs
+  - 衝突
+  question: main で git merge edit-a をして doc.txt が衝突した。git checkout --theirs doc.txt を実行すると、doc.txt は [[]] になる。
+  choices:
+  - edit-a の版のファイル全体
+  - main の版のファイル全体
+  - 衝突した箇所だけが edit-a の版になったファイル
+  - 共通祖先の版のファイル
+  answer: 1
+  explanation: --ours と --theirs はファイル全体を片方の版にするので、衝突していない箇所も edit-a の版に変わる。箇所だけを選びたいときは、マージの -X theirs を使う。merge では theirs が取り込む側である。
+- id: S-BRM-007
+  field: ブランチとマージ
+  importance: A
+  topics:
+  - -X theirs
+  question: main と edit-a が title 行を別の内容に変えて衝突し、main だけが footer 行も変えていた。git merge -X theirs edit-a のあと、footer 行は [[]] である。
+  choices:
+  - edit-a 側の、変更前の内容に戻る
+  - 衝突マーカーに囲まれる
+  - main で変えた内容のまま
+  - 削除される
+  answer: 3
+  explanation: -X theirs は、マージはそのまま行い、衝突した箇所だけを theirs にする。衝突しなかった footer の変更は残る。ファイル全体を theirs にするのは checkout --theirs である。
+- id: S-BRM-008
+  field: ブランチとマージ
+  importance: A
+  topics:
+  - -s ours
+  question: main で git merge -s ours edit-a -m x を実行した。作業ツリーの内容は [[]] である。
+  choices:
+  - edit-a の内容に置き換わり、main の内容は消える
+  - main のまま。edit-a の内容は取り込まれない
+  - 衝突した箇所だけが main の内容になる
+  - 衝突マーカーが入り、解決を求められる
+  answer: 2
+  explanation: -s ours は、ours の tree をそのまま使ってマージコミットを作る戦略で、相手の内容は一切取り込まない。履歴にはマージ済みと残る。-X ours は衝突箇所だけ ours を選ぶ別のオプションである。
+- id: S-BRM-009
+  field: ブランチとマージ
+  importance: B
+  topics:
+  - switch
+  - 未コミットの変更
+  question: f.txt を編集したが未コミットである。切り替え先の other では f.txt が main と同じ内容で、g.txt だけが違う。git switch other を実行すると [[]] 。
+  choices:
+  - Your local changes would be overwritten のエラーで拒否される
+  - f.txt の編集が自動で stash される
+  - f.txt の編集が捨てられて切り替わる
+  - 切り替わり、f.txt の編集は持ち越される
+  answer: 4
+  explanation: 拒否されるのは、切り替え先で内容が違うファイルに未コミットの変更があるときだけである。同じ内容のファイルの編集は持ち越される。作業ツリーはブランチごとに分かれておらず、1つを書き換えている。
+- id: S-BRM-010
+  field: ブランチとマージ
+  importance: A
+  topics:
+  - detached HEAD
+  - 救出
+  question: detached HEAD でコミットしたあと git switch main をしたら、警告に f8f03d1 が表示された。このコミットに rescue という名前を付けて残す（今いる main から動かさない）のは [[]] である。
+  choices:
+  - git reset --soft f8f03d1
+  - git branch rescue f8f03d1
+  - git switch rescue f8f03d1
+  - git checkout -- f8f03d1
+  answer: 2
+  explanation: git branch 名前 ハッシュ は、切り替えずに、そのハッシュを指す名前を作る。reset --soft は main をそのコミットへ動かしてしまう。switch はブランチを作る -c が無く、そのままでは失敗する。checkout -- は、パスとしてファイルを戻す書き方で、ハッシュには使わない。
+- id: S-RBS-001
+  field: リベースと履歴の整理
+  importance: A
+  topics:
+  - rebase
+  - ハッシュ
+  question: feature の2つのコミットを main へ rebase した。rebase 後の feature のコミットは、rebase 前のものと比べて [[]]。
+  choices:
+  - ハッシュは変わらず、ブランチの名札だけが付け替わる
+  - ハッシュは変わらず、親の記録だけが書き換えられる
+  - main の同じ内容のコミットと、ハッシュが一致する
+  - ハッシュが変わり、差分と作者日時は同じ別のコミットになる
+  answer: 4
+  explanation: コミットの名前は親の名前も含めて計算されるので、土台が変われば別のコミットになる。内容と作者日時は引き継がれる。古いコミットは名前を失うだけで、すぐには消えない。push 済みの履歴を書き換えると、他の人の履歴とつながらなくなる。
+- id: S-RBS-002
+  field: リベースと履歴の整理
+  importance: A
+  topics:
+  - rebase
+  - fast-forward
+  question: feature を main の先端へ rebase した。そのあと main に戻って git merge feature を実行すると [[]] 。
+  choices:
+  - fast-forward になり、マージコミットは作られない
+  - マージコミットが作られる
+  - 衝突が起きる
+  - Already up to date と出て、何も取り込まれない
+  answer: 1
+  explanation: rebase で feature は main の先端の上に一直線に並ぶので、main は feature の祖先になる。そのため merge は fast-forward になり、履歴が一直線のまま取り込める。
+- id: S-RBS-003
+  field: リベースと履歴の整理
+  importance: A
+  topics:
+  - rebase
+  - ours
+  - theirs
+  question: feature を main へ rebase している途中で doc.txt が衝突した。git checkout --theirs doc.txt で選ばれるのは [[]] である。
+  choices:
+  - main（土台）の版のファイル全体
+  - 共通祖先の版のファイル全体
+  - feature の、今適用しているコミットの版
+  - マーカーを除いた、両方の内容を足した版
+  answer: 3
+  explanation: rebase は土台の上へ自分のコミットを1つずつ適用していくので、作業中の HEAD が土台側になり、ours が土台、theirs が自分のコミットになる。merge とは逆である。
+- id: S-RBS-004
+  field: リベースと履歴の整理
+  importance: B
+  topics:
+  - rebase -i
+  - fixup
+  question: 対話的リベースの todo が、上から pick A、pick B、fixup C、pick D の順になっている。C の変更は [[]] に取り込まれ、C のメッセージは残らない。
+  choices:
+  - A
+  - D
+  - B
+  - A と B の両方
+  answer: 3
+  explanation: fixup はリストの1つ前のコミットに合体する。C の1つ前は B なので、B に取り込まれ、メッセージは B のものが使われる。並べ替えたときは、合体先も変わる。
+- id: S-RBS-005
+  field: リベースと履歴の整理
+  importance: B
+  topics:
+  - rebase -i
+  - 行の削除
+  question: rebase.missingCommitsCheck を設定していない git 2.53 で、git rebase -i の todo から B の行を丸ごと削除して保存した。コミット B は [[]] 。
+  choices:
+  - pick のまま、履歴に残り続ける
+  - 履歴から外れる（drop と同じ）
+  - rebase が中止され、何も変わらない
+  - 最後に、自動で末尾へ足される
+  answer: 2
+  explanation: rebase.missingCommitsCheck の既定は ignore で、行を削除したコミットは警告も出ずに drop と同じく失われる（実行して確認した。この設定を warn や error にすると、警告や中止になる）。全部の行を消すと rebase は中止される。失ったコミットは、reflog から辿れるうちは戻せる。
+- id: S-RBS-006
+  field: リベースと履歴の整理
+  importance: A
+  topics:
+  - cherry-pick
+  question: main で git cherry-pick develop~1 を実行した。develop 側の元のコミットは [[]]。
+  choices:
+  - develop から消えて、コミットが main へ移動する
+  - develop 側のコミットも、ハッシュが新しく変わる
+  - main に、同じハッシュのコミットがそのまま複製される
+  - そのまま残り、main に同じ差分の別のコミットができる
+  answer: 4
+  explanation: cherry-pick は移動ではなく複製で、元のブランチのコミットは変わらない。main にできるのは、親が違うので別のハッシュを持つ新しいコミットである。作者と作者日時は元のままになる。
+- id: S-RBS-007
+  field: リベースと履歴の整理
+  importance: B
+  topics:
+  - cherry-pick
+  - マージコミット
+  question: マージコミット M を cherry-pick したら、is a merge but no -m option was given と出て失敗した。次に実行するのは git cherry-pick [[]] M である。
+  choices:
+  - -x
+  - -m 1
+  - -n
+  - --continue
+  answer: 2
+  explanation: マージコミットには親が2つあるので、差分の基準にする親を -m で番号指定する。-m 1 は第1親を基準にする指定である。-x や -n は動作を変えるだけで、基準の親は決まらない。--continue は衝突を解決したあとに使う。
+- id: S-RBS-008
+  field: リベースと履歴の整理
+  importance: B
+  topics:
+  - cherry-pick
+  - 範囲
+  question: develop には古い順に a、fix、b の3つのコミットがある。main で git cherry-pick develop~2..develop を実行すると、適用されるコミットの数は [[]] 個である。
+  choices:
+  - '0'
+  - '1'
+  - '2'
+  - '3'
+  answer: 3
+  explanation: A..B は A 自身を含まず、A の次から B までである。develop~2 は a なので、fix と b の2つが適用される。3 つ全部を取るには、a の1つ前（develop~3）から範囲を書く。
+- id: S-RBS-009
+  field: リベースと履歴の整理
+  importance: A
+  topics:
+  - ORIG_HEAD
+  - reset --hard
+  question: feature の rebase がすでに完了した。結果が気に入らず、rebase 前の状態に戻したい（未コミットの変更は無い）。実行するのは [[]] である。
+  choices:
+  - git rebase --abort（rebase を中止する）
+  - git reset --hard ORIG_HEAD
+  - git revert HEAD（打ち消しを足す）
+  - git rebase --continue（作業を続ける）
+  answer: 2
+  explanation: 完了した rebase の前の位置は ORIG_HEAD にあり、reset --hard でそこへ戻れる。reset --hard は未コミットの変更を捨てるので、作業ツリーが綺麗なときだけ使う。--abort や --continue は、rebase の進行中にだけ使える。revert は新しいコミットを足すだけで、rebase 前には戻らない。
+- id: S-RBS-010
+  field: リベースと履歴の整理
+  importance: B
+  topics:
+  - rebase
+  - abort
+  question: feature の rebase が衝突で止まったので git rebase --abort を実行した。feature の先端は [[]] になる。
+  choices:
+  - 衝突した時点の、途中まで進んだコミット
+  - 土台である main の先端と同じコミット
+  - rebase 前のコミット（ハッシュも同じ）
+  - rebase 前のコミットの、1つ前の親のコミット
+  answer: 3
+  explanation: --abort は rebase を始める前の状態に戻す。ブランチは元のコミットに戻るので、ハッシュも変わらない。迷ったら止めて戻れる。
+- id: S-RBS-011
+  field: リベースと履歴の整理
+  importance: B
+  topics:
+  - rebase
+  - マージコミット
+  question: feature に、別ブランチ g を取り込んだマージコミットがある。オプションなしの既定の設定で feature を main へ rebase すると、そのマージコミットは [[]] 。
+  choices:
+  - 再現されず、コミットが一直線に並ぶ
+  - そのままマージコミットとして、履歴に残る
+  - 衝突として扱われ、rebase が止まる
+  - main 側にだけ、マージコミットが残る
+  answer: 1
+  explanation: rebase は既定ではマージコミットを再現せず、含まれるコミットを一直線に並べ直す。含まれていたマージの形は残らない。
+- id: S-UND-001
+  field: 取り消しと復旧
+  importance: A
+  topics:
+  - reset
+  - --soft
+  question: c1、c2、c3 と進み、c3 は f.txt を変更したコミットである。git reset --soft HEAD~1 を実行すると、c3 の f.txt の変更は [[]]。
+  choices:
+  - ステージ済みの状態で残る
+  - ステージされていない変更として残る
+  - 作業ツリーからも消える
+  - stash に保存される
+  answer: 1
+  explanation: --soft は HEAD（ブランチ）だけを動かし、index も作業ツリーも変えない。c3 の変更は、index に入ったまま、次のコミットの候補として残る。ステージされていない形で残すのは --mixed、消すのは --hard である。
+- id: S-UND-002
+  field: 取り消しと復旧
+  importance: A
+  topics:
+  - reset
+  - --hard
+  - 未追跡
+  question: c3 まで進んだリポジトリで、追跡中の memo.txt に未コミットの編集があり、未追跡の untracked.txt もある。git reset --hard HEAD~1 を実行すると [[]]。
+  choices:
+  - どちらも残る
+  - どちらも消える
+  - untracked.txt は残り、memo.txt の編集は消える
+  - untracked.txt は消え、memo.txt の編集は残る
+  answer: 3
+  explanation: --hard は追跡中のファイルを HEAD に揃えるので、memo.txt の未コミットの編集は消える。reset は追跡中のファイルだけを扱うので、未追跡のファイルは残る。消すには git clean を使う。この編集は一度もコミットされていないので、あとからは戻せない。
+- id: S-UND-003
+  field: 取り消しと復旧
+  importance: A
+  topics:
+  - reflog
+  - reset --hard
+  question: reset --hard HEAD~1 で c3 を消した直後に、c3 を取り戻すには git reset --hard [[]] を実行する。
+  choices:
+  - HEAD~1
+  - HEAD@{1}
+  - HEAD@{0}
+  - ORIG_HEAD~1
+  answer: 2
+  explanation: reflog の HEAD@{1} は、1つ前の HEAD の位置で、ここでは reset 前の c3 である。HEAD~1 はさらに古い c2、HEAD@{0} は今の位置、ORIG_HEAD~1 は c3 の1つ前の c2 になる。reset --hard は未コミットの変更を捨てるので、作業ツリーを確認してから使う。
+- id: S-UND-004
+  field: 取り消しと復旧
+  importance: A
+  topics:
+  - reflog
+  - 復旧限界
+  question: git reset --hard で、一度もコミット・stash・git add をしていない memo.txt の編集が消えた。この編集は [[]]。
+  choices:
+  - 戻せない（どこにもオブジェクトとして残っていない）
+  - git reflog の記録から戻せる（reset の前の位置がある）
+  - git fsck --lost-found で見つかる（dangling として出る）
+  - git stash pop で戻せる（自動で退避されている）
+  answer: 1
+  explanation: reflog や fsck が辿れるのはオブジェクトとして保存されたものだけである。コミットも stash も git add もしていない編集は、どこにも保存されていないので戻せない。stash が空なら pop も何も戻さない。reset --hard や restore を実行する前に、捨てる内容を確かめる。
+- id: S-UND-005
+  field: 取り消しと復旧
+  importance: A
+  topics:
+  - revert
+  - reset
+  - 共有
+  question: main の c2 に誤りがあり、すでに push 済みで、他の人も pull している。履歴を書き換えずに c2 の影響を取り消すのは [[]] である。
+  choices:
+  - git reset --hard c1 してから force push する
+  - git revert c2
+  - git commit --amend で c2 を直す
+  - git rebase -i で c2 を drop して force push する
+  answer: 2
+  explanation: 共有済みの履歴は書き換えず、revert で打ち消すコミットを足す。reset・amend・rebase はどれも履歴を書き換え、force push を要する。他の人の履歴と食い違うので、共有ブランチでは避ける。
+- id: S-UND-006
+  field: 取り消しと復旧
+  importance: B
+  topics:
+  - revert
+  - マージコミット
+  question: マージコミット M に対して、オプションなしで git revert M を実行した。結果は [[]] である。
+  choices:
+  - 第1親側へ戻す revert コミットができる
+  - 第2親側へ戻す revert コミットができる
+  - reset を使うよう案内され、何も変わらない
+  - -m が無いと失敗し、何も変わらない
+  answer: 4
+  explanation: マージコミットには親が2つあるので、どちらを基準に戻すかを -m で指定する必要がある。指定が無いとエラーで止まる。
+- id: S-UND-007
+  field: 取り消しと復旧
+  importance: A
+  topics:
+  - revert
+  - 再マージ
+  question: マージコミット M を git revert -m 1 で取り消した。その後、feature に g.txt を追加するコミットを足して、もう一度 git merge feature をした。M で入っていた feat.txt は [[]]。
+  choices:
+  - 戻らない。新しく足した g.txt だけが入る
+  - 戻る
+  - 衝突する
+  - Already up to date と出て、何も入らない
+  answer: 1
+  explanation: revert してもマージ済みという記録は残るので、再マージで入るのは新しいコミットの分だけである。元の内容を戻すには、revert したコミットをもう一度 revert する（Reapply のコミットができる）。何も入らないのは、新しいコミットが無いときである。
+- id: S-UND-008
+  field: 取り消しと復旧
+  importance: A
+  topics:
+  - stash
+  - 未追跡
+  question: 追跡中の f.txt を編集し、未追跡の n.txt がある。git stash（オプションなし）を実行したあと、git status --short の出力は [[]] である。
+  choices:
+  - 何も出ない
+  - 右の列が M の f.txt と ?? n.txt
+  - ?? n.txt だけ
+  - D n.txt だけ
+  answer: 3
+  explanation: stash は既定で追跡中のファイルの変更だけを保存し、作業ツリーを HEAD の状態に戻す。未追跡の n.txt は残る。n.txt も保存するには -u を付ける。
+- id: S-UND-009
+  field: 取り消しと復旧
+  importance: A
+  topics:
+  - stash pop
+  - 衝突
+  question: git stash pop が衝突した。stash の一覧は [[]]。
+  choices:
+  - 自動で消える
+  - 衝突した部分だけが消える
+  - stash は一覧に残る。解決してから drop する
+  - 新しいブランチに自動で移る
+  answer: 3
+  explanation: 衝突したときは、変更を失わないよう stash が残る（The stash entry is kept in case you need it again.）。解決したら git stash drop で消す。消し忘れて二重に適用する事故に注意する。
+- id: S-UND-010
+  field: 取り消しと復旧
+  importance: A
+  topics:
+  - clean
+  - -f
+  question: 未追跡の untracked.txt があるリポジトリで、オプションなしの git clean を既定の設定で実行した。結果は [[]]。
+  choices:
+  - -f が無いので拒否される
+  - untracked.txt だけが消える
+  - 何も消えず、消える候補の一覧だけが出る
+  - ディレクトリも含めて、すべて消える
+  answer: 1
+  explanation: clean は clean.requireForce が既定で true で、-f（または -n）が無いと実行しない。一覧だけを見る dry run は -n である。消えたファイルは一度もコミットされていないので、reflog でも戻せない。
+- id: S-RMT-001
+  field: リモートとタグ
+  importance: A
+  topics:
+  - status
+  - fetch
+  question: bob が origin に push した。alice はまだ git fetch をしていない。alice の git status -sb の1行目は [[]] である。
+  choices:
+  - '## main...origin/main [behind 1]'
+  - '## main...origin/main [ahead 1]'
+  - '## main'
+  - '## main...origin/main'
+  answer: 4
+  explanation: status の ahead / behind は、最後に fetch した時点の追跡ブランチとの比較で、リモートの今の状態ではない。fetch していないので、手元の origin/main は古いままで、同期していると表示される。
+- id: S-RMT-002
+  field: リモートとタグ
+  importance: A
+  topics:
+  - pull
+  - divergent
+  question: main が origin/main と分岐した（ahead 1、behind 1）。pull.rebase も pull.ff も設定していない 2.53 で git pull を実行した。結果は [[]]。
+  choices:
+  - マージコミットが自動で作られて、取り込まれる
+  - 分岐の解消方法を指定するよう求められ、失敗する
+  - 自動で rebase されて、履歴が一直線になる
+  - fast-forward で取り込まれて、終わる
+  answer: 2
+  explanation: '分岐していて、方針の設定も無いと、pull は fatal: Need to specify how to reconcile divergent branches. で止まる。--rebase、--no-rebase、--ff-only のどれかを指定するか、pull.rebase などを設定する。'
+- id: S-RMT-003
+  field: リモートとタグ
+  importance: A
+  topics:
+  - pull
+  - fast-forward
+  question: main が origin/main より1つ遅れているだけで、手元に新しいコミットは無い。git 2.53 で pull.rebase も pull.ff も未設定のまま git pull を実行すると [[]]。
+  choices:
+  - divergent のエラーで失敗する
+  - マージコミットが作られる
+  - 何も取り込まれず、fetch だけ行われる
+  - fast-forward で取り込まれる
+  answer: 4
+  explanation: 方針の指定を求められるのは分岐したときだけである。遅れているだけなら fast-forward で済むので、設定が無くても取り込める。
+- id: S-RMT-004
+  field: リモートとタグ
+  importance: A
+  topics:
+  - push
+  - fetch first
+  question: git push が ! [rejected] main -> main (fetch first) で拒否された。原因は [[]] である。
+  choices:
+  - 手元に未コミットの変更がある
+  - リモートに、手元にまだ無いコミットがある
+  - リモートに同名のタグがある
+  - force push が許可されていない
+  answer: 2
+  explanation: fetch first は、リモートの先端が手元のどの履歴にも無く、取得が先に要ることを示す。fetch したあとも拒否されるなら、non-fast-forward として表示され、取り込み（pull --rebase など）が要る。
+- id: S-RMT-005
+  field: リモートとタグ
+  importance: A
+  topics:
+  - force-with-lease
+  - stale info
+  question: alice が push した新しいコミットを、bob は fetch していない（bob の origin/main は alice の push より前の位置のまま）。bob が amend してから git push --force-with-lease を実行した結果は [[]]。
+  choices:
+  - (stale info) で拒否され、alice のコミットは守られる
+  - alice のコミットを上書きして成功する
+  - (fetch first) で拒否される
+  - (already exists) で拒否される
+  answer: 1
+  explanation: --force-with-lease は、手元の追跡ブランチ（最後に fetch して見たリモートの位置）と、リモートの今の位置が同じときだけ上書きする。alice の push でリモートの位置が変わっているので、実行すると ! [rejected] main -> main (stale info) で拒否され、alice のコミットは消えない。
+- id: S-RMT-006
+  field: リモートとタグ
+  importance: A
+  topics:
+  - force-with-lease
+  - fetch
+  question: alice が push した新しいコミットを、bob はまだ知らない。bob が amend し、git fetch で alice のコミットを取得して origin/main が更新されたが、中身を見ないまま git push --force-with-lease を実行した。結果は [[]]。
+  choices:
+  - stale info で拒否され、リモートは何も変わらない
+  - fetch first で拒否され、リモートは何も変わらない
+  - 成功し、alice のコミットがリモートの main から消える
+  - alice のコミットを取り込んでから、あらためて push される
+  answer: 3
+  explanation: lease は、手元の追跡ブランチの位置を基準にする。fetch で origin/main がリモートの今の位置に更新されているので、確認が通って上書きできてしまう（実行すると + ... main -> main (forced update) と出る）。fetch したら、中身を確認してから push する。
+- id: S-RMT-007
+  field: リモートとタグ
+  importance: A
+  topics:
+  - push.default
+  - upstream
+  question: ローカルブランチ other2 の upstream が origin/feat になっている（push.default は既定）。other2 で git push を実行した結果は [[]]。
+  choices:
+  - upstream の名前がブランチ名と違うため拒否される
+  - origin/feat へ push される
+  - origin/other2 という新しいブランチが作られる
+  - すべてのローカルブランチが push される
+  answer: 1
+  explanation: simple では、upstream の名前が現在のブランチ名と違うと拒否される。別名へ送りたいときは git push origin HEAD:feat のように明示する。
+- id: S-RMT-008
+  field: リモートとタグ
+  importance: A
+  topics:
+  - tag
+  - push
+  question: ブランチの新しいコミットは push 済みである。そのあと git tag -a v1.0 -m x を作り、引数なしで git push を実行した。リモートの v1.0 は [[]]。
+  choices:
+  - 注釈付きタグとして、リモートに作られる
+  - 軽量タグとして、リモートに作られる
+  - 存在しない（Everything up-to-date）
+  - ブランチの先端に付けられて作られる
+  answer: 3
+  explanation: git push は、タグを送らない。タグは git push origin v1.0 で1つ、--tags で全部、--follow-tags で辿れる注釈付きタグだけを送る。
+- id: S-RMT-009
+  field: リモートとタグ
+  importance: B
+  topics:
+  - follow-tags
+  - 軽量タグ
+  question: 軽量タグ light と注釈付きタグ v1 を、まだ push していないコミットに付けた。git push --follow-tags を実行すると、リモートに届くのは [[]]。
+  choices:
+  - light と v1 の両方
+  - 注釈付きの v1 だけ
+  - light だけ
+  - どちらも届かない
+  answer: 2
+  explanation: --follow-tags は、送るコミットから辿れる注釈付きタグだけを一緒に送る。軽量タグは対象にならない。全部送るなら --tags を使う。
+- id: S-RMT-010
+  field: リモートとタグ
+  importance: A
+  topics:
+  - fetch --prune
+  - 追跡ブランチ
+  question: bob がリモートの topic を削除した。alice が git fetch（オプションなし）をしたあと、git branch -r の origin/topic は [[]]。
+  choices:
+  - 消える（fetch が追跡ブランチを同期する）
+  - gone と表示されて、一覧に残る
+  - エラーになり、一覧を表示できない
+  - 残る（fetch --prune で消える）
+  answer: 4
+  explanation: 追跡ブランチは最後に見た写しで、fetch だけでは消えない。--prune か、設定の fetch.prune=true で掃除される。gone と出るのは、手元のブランチの upstream がリモートで消えたときの git branch -vv の表示である。
+- id: S-RMT-011
+  field: リモートとタグ
+  importance: B
+  topics:
+  - remote
+  - remove
+  question: git remote remove origin を実行すると、main に設定されていた upstream は [[]]。
+  choices:
+  - 残り、次の push もそのまま成功する
+  - 消え、origin/main などの追跡ブランチも消える
+  - 残るが、origin という名前が無いので push は失敗する
+  - 別のリモートに、自動で付け替わる
+  answer: 2
+  explanation: remote remove は、そのリモートの追跡ブランチと、ブランチの upstream の設定もいっしょに消す。リモートを足し直したら、-u などで結び付け直す。
+- id: S-RMT-012
+  field: リモートとタグ
+  importance: B
+  topics:
+  - tag
+  - already exists
+  question: git 2.53 で、公開済みのタグ v1.1 を git tag -f で別のコミットへ付け替え、git push origin v1.1 を実行した。結果は [[]]。
+  choices:
+  - 付け替えが push されて、成功する
+  - (stale info) で拒否される（lease が古い）
+  - (fetch first) で拒否される（取得が先）
+  - (already exists) で拒否される
+  answer: 4
+  explanation: タグの付け替えは、普通の push では already exists で拒否される。--force で上書きすると、すでに取得した人の手元のタグは変わらず食い違う。公開したタグは動かさず、新しいタグを作る。
+- id: S-ADV-001
+  field: 大きめの運用
+  importance: A
+  topics:
+  - worktree
+  - ブランチ
+  question: hotfix ブランチを別の作業ツリー wt-hotfix で開いている。本体の作業ツリーで git switch hotfix を実行した（既定の設定）。結果は [[]]。
+  choices:
+  - already used by worktree と出て拒否される
+  - 切り替わり、wt-hotfix は detached HEAD になる
+  - 切り替わり、2か所で同じブランチが開いた状態になる
+  - wt-hotfix が自動で閉じられて、切り替わる
+  answer: 1
+  explanation: 同じブランチは、既定では複数の作業ツリーで同時に開けない。2か所で進めて食い違うのを防ぐための制限である。別のブランチにするか、片方を閉じる。
+- id: S-ADV-002
+  field: 大きめの運用
+  importance: A
+  topics:
+  - worktree
+  - remove
+  question: 作業ツリー wt-feature の中に、未追跡の memo.txt がある。git worktree remove ../wt-feature を実行すると [[]]。
+  choices:
+  - memo.txt ごと削除される
+  - memo.txt だけを残して削除される
+  - 拒否され、--force が要る
+  - memo.txt が stash に退避されて削除される
+  answer: 3
+  explanation: 未追跡のファイルや未コミットの変更がある作業ツリーは、remove が拒否する。強制するには --force を付けるが、その中の未保存の内容は失われる。
+- id: S-ADV-004
+  field: 大きめの運用
+  importance: A
+  topics:
+  - サブモジュール
+  - protocol.file.allow
+  question: 'ローカルのパス ../lib をサブモジュールとして git submodule add したら、fatal: transport ''file'' not allowed と出た。手元の検証のために、この1回だけ実行するのは [[]] である。'
+  choices:
+  - git -c protocol.file.allow=always submodule add ../lib libs/lib
+  - git -c protocol.ext.allow=always submodule add ../lib libs/lib
+  - git -c safe.directory='*' submodule add ../lib libs/lib
+  - git submodule add --force ../lib libs/lib
+  answer: 1
+  explanation: protocol.file.allow の既定は user で、サブモジュールの取得のようにユーザーが直接指示していない取得では file が使えない。-c で1回だけ always にする。信頼できる手元の検証用で、全体の設定に恒久的に書かない。実行して、ext の許可・safe.directory・--force では同じエラーのままで、file の許可だけが通ることを確かめた。通常の https や ssh の URL では出ない。
+- id: S-ADV-005
+  field: 大きめの運用
+  importance: A
+  topics:
+  - サブモジュール
+  - clone
+  question: サブモジュールを含むリポジトリを、オプションなしの git clone で複製した。サブモジュールのパスのディレクトリは [[]]。
+  choices:
+  - 空で、git submodule update --init が要る
+  - 中身がすべて取得済みで、そのまま使える
+  - ディレクトリ自体が作られず、存在しない
+  - gitlink が壊れていると判定されて、エラーになる
+  answer: 1
+  explanation: サブモジュールの中身は外側にコピーされておらず、普通の clone では空のディレクトリができる。clone --recurse-submodules か、clone のあとの submodule update --init で取得する。
+- id: S-ADV-007
+  field: 大きめの運用
+  importance: B
+  topics:
+  - フック
+  - post-commit
+  question: post-commit フックが exit 1 で終了した。そのあとの git commit は [[]]。
+  choices:
+  - コミットが取り消されて、元の状態に戻る
+  - コミットは作られ、終了コードは 0 のまま
+  - コミットは残るが、終了コードは 1 になる
+  - コミットは作られない（フックが中止させる）
+  answer: 2
+  explanation: pre-commit のように検査するフックは、0 以外の終了で操作を中止する。操作のあとに呼ばれる post-commit などのフックは、終了コードがコマンドの結果に影響しない。
+- id: S-ADV-008
+  field: 大きめの運用
+  importance: B
+  topics:
+  - フック
+  - clone
+  question: pre-commit フックのあるリポジトリを git clone した。複製先の .git/hooks には [[]]。
+  choices:
+  - 元の pre-commit フックも複製されている
+  - 元のフックのシンボリックリンクがある
+  - フックのディレクトリが空である
+  - '*.sample のファイルだけがある'
+  answer: 4
+  explanation: .git/hooks はバージョン管理の外にあり、clone では運ばれない。共有するには core.hooksPath でリポジトリ内のディレクトリを指す。各自の設定が要る。
+- id: S-ADV-009
+  field: 大きめの運用
+  importance: B
+  topics:
+  - フック
+  - 実行権限
+  question: git 2.53 で、.git/hooks/pre-commit に実行権限を付けないまま、中身は exit 1 のスクリプトを置いた。git commit を実行すると [[]]。
+  choices:
+  - exit 1 によって、コミットが中止される
+  - フックは無視され、hint が出てコミットは通る
+  - フックの実行時にエラーになり、コミットは通る
+  - 自動で実行権限が付いて、フックが動く
+  answer: 2
+  explanation: フックは、実行可能でないと無視される。ignored hook の hint が出る。フックが効かない原因の一つなので、効かないときはまず実行権限を確かめる。
+- id: S-ADV-010
+  field: 大きめの運用
+  importance: B
+  topics:
+  - 署名
+  - allowedSignersFile
+  question: SSH 鍵で署名したコミットがある。gpg.ssh.allowedSignersFile を設定せずに git verify-commit HEAD を実行した結果は [[]]。
+  choices:
+  - Good と表示されて、検証に成功する
+  - 署名なしと判定されて、何も出力されない
+  - allowedSignersFile が必要というエラーで失敗する
+  - 署名者が不明という警告つきで、成功する
+  answer: 3
+  explanation: 'SSH 署名の検証には、署名者の許可リスト（allowedSignersFile）が要る。無いと error: gpg.ssh.allowedSignersFile needs to be configured... で失敗する。署名が付いていても %G? は N になる。'
+- id: S-ADV-011
+  field: 大きめの運用
+  importance: A
+  topics:
+  - shallow
+  - file://
+  question: 履歴が3コミットあるローカルのリポジトリを、ディレクトリのパスで指定して（file:// を付けずに）git clone --depth 1 で複製した。結果は [[]] である。
+  choices:
+  - 最新の1コミットだけが取得され、警告は出ない
+  - 警告が出て --depth は無視され、3コミットとも取得される
+  - 最新の1コミットだけが取得されるが、警告が出る
+  - clone がエラーで失敗する
+  answer: 2
+  explanation: 'ローカルのパスからの clone では --depth は無視され、warning: --depth is ignored in local clones; use file:// instead. と出て、履歴は全部（この例では3コミット）取得される。clone 自体は成功し、浅い clone にもならない。file:// の形の URL で指定すると --depth が効いて、1コミットだけになる。'
+- id: S-ADV-012
+  field: 大きめの運用
+  importance: B
+  topics:
+  - gc
+  - pack
+  question: 履歴から辿れる loose オブジェクトが90個あるリポジトリで git gc を実行した直後、git count-objects -v の count（loose の数）は [[]] である。
+  choices:
+  - '0'
+  - '30'
+  - '60'
+  - '90'
+  answer: 1
+  explanation: gc は loose オブジェクトを pack にまとめるので、loose の数は 0 になり、in-pack に移る。通常のブランチやタグから辿れるものは消えず、消えるのは到達不能で古いオブジェクトだけである。
+- id: S-GHC-001
+  field: GitHub での共同作業
+  importance: A
+  topics:
+  - Issue
+  - closing keyword
+  - 既定ブランチ
+  question: 'PR の説明に Closes #10 と書いたが、その PR の対象（base）は develop ブランチで、リポジトリの既定ブランチは main である。この PR をマージすると、Issue #10 は [[]]。'
+  choices:
+  - 自動で閉じる
+  - develop が既定ブランチになるまで保留され、その後に閉じる
+  - 閉じない（キーワードは無視される）
+  - 閉じるが、PR は Issue にリンクされない
+  answer: 3
+  explanation: Issue を自動で閉じるのは、PR がリポジトリの既定ブランチを対象にしているときだけである。ほかのブランチが対象だと、キーワードは無視され、リンクもできず、マージしても Issue に影響しない。
+- id: S-GHC-002
+  field: GitHub での共同作業
+  importance: A
+  topics:
+  - Issue
+  - コミットメッセージ
+  question: 'コミットメッセージに Fixes #12 と書いたコミットを含む PR が、既定ブランチにマージされた。Issue #12 は [[]]。'
+  choices:
+  - 閉じず、PR の説明に書いた場合だけ閉じる
+  - 閉じるが、その PR は「リンクされた PR」に出ない
+  - 閉じ、その PR もリンクされた PR に出る
+  - マージ後に、手動で閉じる必要がある
+  answer: 2
+  explanation: キーワードはコミットメッセージにあっても、そのコミットが既定ブランチにマージされたときに Issue を閉じる。ただし PR の説明に書いた場合と違い、その PR はリンクされた PR には並ばない。
+- id: S-GHC-003
+  field: GitHub での共同作業
+  importance: A
+  topics:
+  - Issue
+  - 別リポジトリ
+  question: 別のリポジトリ owner/repository の Issue 100 を、PR のマージで閉じたい。PR の説明に書くのは [[]] である。
+  choices:
+  - 'Fixes #100 owner/repository'
+  - Fixes owner/repository/100
+  - Fixes @owner/repository#100
+  - Fixes owner/repository#100
+  answer: 4
+  explanation: '別のリポジトリの Issue は、キーワードに続けて owner/repository#番号 の形で書く。同じリポジトリなら #番号 だけでよい。スラッシュで番号をつなぐ形や、@ を付ける形では参照にならない。'
+- id: S-GHC-005
+  field: GitHub での共同作業
+  importance: A
+  topics:
+  - マージ方法
+  - squash
+  - branch -d
+  question: PR を squash でマージしたあと、手元の main を更新した。手元の feature ブランチを git branch -d feature で消そうとすると [[]]。
+  choices:
+  - 削除され、feature は取り込み済みと扱われる
+  - 削除されるが、警告が出る
+  - feature が自動で main へ rebase される
+  - not fully merged で拒否される（-D で消す）
+  answer: 4
+  explanation: squash でマージした場合、元のコミットは別のコミットとして取り込まれ、main から辿れない。-d は取り込み済みかどうかで判断するので、拒否する。中身は取り込まれているので、確かめたうえで -D を使う。
+- id: S-GHC-006
+  field: GitHub での共同作業
+  importance: A
+  topics:
+  - マージ方法
+  - rebase
+  question: feature の2つのコミットを、リベースしてマージする方法で base に取り込んだ。base には、元の2つのコミットは [[]]。
+  choices:
+  - 新しいハッシュのコミットとして、一直線に並ぶ
+  - 同じハッシュのまま、マージコミットの下に残る
+  - 1つのコミットにまとめられる
+  - 辿れない形で破棄される
+  answer: 1
+  explanation: リベースしてマージする方法は、各コミットを新しいハッシュで足し、マージコミットは作らず、履歴を一直線にする。同じハッシュで残るのはマージコミットを作る方法、1つにまとめるのは squash である。
+- id: S-GHC-007
+  field: GitHub での共同作業
+  importance: A
+  topics:
+  - マージ方法
+  - merge commit
+  question: 3つのマージ方法のうち、PR の元のコミットのハッシュを変えずに base に取り込み、枝分かれの記録が残るのは [[]] である。
+  choices:
+  - squash してマージする方法
+  - リベースしてマージする方法
+  - マージコミットを作る方法
+  - どの方法でも元のハッシュは変わる
+  answer: 3
+  explanation: マージコミットを作る方法は --no-ff のマージに相当し、親が2つのコミットを足して、元のコミットはそのまま残る。squash は1つにまとめ、リベースは新しいハッシュにする。
+- id: S-GHC-008
+  field: GitHub での共同作業
+  importance: A
+  topics:
+  - CODEOWNERS
+  - ブランチ保護
+  question: CODEOWNERS を置いたが、コードオーナーの承認なしでもマージできてしまう。コードオーナーの承認を必須にするのは [[]] である。
+  choices:
+  - コードオーナーのレビューを必須にする、ブランチ保護の設定
+  - 必要な承認の数を増やす、ブランチ保護の設定
+  - CODEOWNERS をルートから .github/ へ移す
+  - マージ方法を squash だけに限定する設定
+  answer: 1
+  explanation: CODEOWNERS は自動でレビューを依頼するだけで、それだけでは承認は強制されない。コードオーナーの承認を必須にするのは、ブランチ保護（ルールセット）の設定で、オーナーのうち誰か1人の承認で足りる（docs.github.com）。承認の人数を増やしても、その承認がコードオーナーのものとは限らない。置き場所やマージ方法は承認の要否に関係しない。
+- id: S-GHC-009
+  field: GitHub での共同作業
+  importance: A
+  topics:
+  - CODEOWNERS
+  - 優先
+  question: CODEOWNERS に、上の行へ docs/ @team-b、後ろの行へ * @team-a と書いた。docs/x.md を変える PR でレビューを求められるのは [[]] である。
+  choices:
+  - '@team-b だけ'
+  - '@team-a だけ'
+  - '@team-a と @team-b の両方'
+  - どちらも求められない
+  answer: 2
+  explanation: 複数の行が一致したときは、最後に一致した行が優先される（docs.github.com「the last matching pattern takes the most precedence」）。docs/x.md には docs/ の行にも * の行にも一致するが、最後の * の行が優先されるので、team-a だけになる。具体的なパターンを後ろに書かないと、上の行は上書きされる。
+- id: S-GHC-011
+  field: GitHub での共同作業
+  importance: A
+  topics:
+  - refs/pull
+  - fetch
+  question: git fetch origin pull/7/head:pr-7 を実行すると、手元に作られるのは [[]] である。
+  choices:
+  - origin/pr-7 という名前の、リモート追跡ブランチ
+  - pr-7 という名前の、軽量タグ
+  - PR 7 をマージした後の、main ブランチ
+  - PR 7 の先端のコミットを指す手元のブランチ pr-7
+  answer: 4
+  explanation: refspec の右側が手元の名前で、refs/heads/pr-7（ブランチ）になる。追跡ブランチやタグを作るには、右側にそれぞれ refs/remotes/ や refs/tags/ を明示する。PR の ref を含めない既定の fetch では、git branch -r にも出ない。
+- id: S-GHC-012
+  field: GitHub での共同作業
+  importance: A
+  topics:
+  - fork
+  - upstream
+  - 同期
+  question: fork を clone した手元で、upstream の更新を fork の main へ反映する。Git での手順は [[]] である。
+  choices:
+  - upstream を remote に足して fetch し、merge --ff-only してから push origin main
+  - git pull origin main を実行して、そのまま push する（origin は fork 自身）
+  - git push upstream main で、upstream の main を fork に合わせる
+  - origin の URL を upstream のものに付け替えてから、pull する
+  answer: 1
+  explanation: fork の origin は、fork 自身であり、upstream の新しい変更を持たない。upstream を別のリモートとして追加して fetch し、ff-only で取り込んで origin へ push する。upstream へ push する権限は通常無い。origin の URL を付け替えると、以後の push の行き先も upstream になってしまう。
+- id: S-GHC-013
+  field: GitHub での共同作業
+  importance: B
+  topics:
+  - ブランチ保護
+  - force push
+  question: ブランチ保護を有効にした main に、管理者にも規則を適用する設定をしてある。force push の許可は設定していない。ある管理者が git push --force を実行すると [[]]。
+  choices:
+  - --force-with-lease に変えたときだけ成功する
+  - 拒否される（既定では force push と削除は禁止）
+  - --no-verify を付ければ成功する
+  - 成功するが、あとでレビューが要求される
+  answer: 2
+  explanation: docs.github.com によると、保護の規則は既定で force push を無効にし、保護されたブランチの削除もできない。なお既定では管理者に規則が適用されないので、この問いは、管理者にも適用する設定をした前提である。--force-with-lease でも通らず、--no-verify はフックを飛ばすだけで保護とは関係ない。force push を許可しても、ほかの規則（履歴を線形に保つなど）は上書きされない。
+- id: S-GHC-014
+  field: GitHub での共同作業
+  importance: B
+  topics:
+  - 署名
+  - Verified
+  question: ローカルで git log --show-signature が Good と出る SSH 署名のコミットを、GitHub に push した。署名の公開鍵を GitHub のアカウントに登録していないとき、GitHub での扱いは [[]] である。
+  choices:
+  - 手元で Good なので、検証済みの印が付く
+  - 署名が不正とみなされ、push が拒否される
+  - 検証できず、検証済みの印は付かない
+  - push のときに、公開鍵が自動で登録されて検証される
+  answer: 3
+  explanation: GitHub は、アカウントに追加した公開鍵に照らして署名を検証する（docs.github.com）。登録した鍵が無ければ、署名があっても検証できず、検証済みにならない。手元の許可リストで Good でも、GitHub 側の登録とは別である。署名が検証できないことを理由に push が拒否されることはなく、鍵が自動で登録されることもない。
+- id: S-GHS-001
+  field: GitHub Actions と安全な運用
+  importance: A
+  topics:
+  - pull_request
+  - pull_request_target
+  question: fork からの PR をマージした後の状態でテストしたい（GITHUB_REF が refs/pull/番号/merge になる）。使うイベントは [[]] である。
+  choices:
+  - pull_request_target
+  - workflow_run
+  - pull_request
+  - schedule
+  answer: 3
+  explanation: pull_request は、PR のマージブランチの文脈で動き、マージ後を模した状態をテストする。pull_request_target は base の既定ブランチの文脈で動くので、マージ後の状態ではない。workflow_run は別のワークフローの終了で、schedule は定期実行で起動する。
+- id: S-GHS-002
+  field: GitHub Actions と安全な運用
+  importance: A
+  topics:
+  - pull_request_target
+  - 衝突
+  question: PR にマージの衝突がある。ワークフローの on に pull_request と pull_request_target のそれぞれを書いたとき、起動するのは [[]] である。
+  choices:
+  - pull_request だけ
+  - 両方
+  - どちらも起動しない
+  - pull_request_target だけ
+  answer: 4
+  explanation: docs.github.com は「PR にマージの衝突があると pull_request のワークフローは動かない。逆に pull_request_target のワークフローは、衝突があっても動く」と書いている。pull_request_target は base の既定ブランチの文脈で動く。fork からの PR にラベルを付けるなどの用途で、信頼できない PR のコードを動かす用途には使わない。
+- id: S-GHS-003
+  field: GitHub Actions と安全な運用
+  importance: A
+  topics:
+  - secrets
+  - fork
+  question: fork からの PR（pull_request）のワークフローで、secrets.API_KEY を参照した。値は [[]] になる。
+  choices:
+  - 空文字列（GITHUB_TOKEN 以外は渡されない）
+  - リポジトリに登録した実際の値が、そのまま入る
+  - PR の作者の fork に登録された値が入る
+  - ワークフローが構文エラーになって、起動しない
+  answer: 1
+  explanation: fork 由来の pull_request のワークフローには、GITHUB_TOKEN 以外の secrets が渡されない。未設定の secret は空文字列になる。これは仕様で、pull_request_target で回避しようとすると危険である。
+- id: S-GHS-004
+  field: GitHub Actions と安全な運用
+  importance: A
+  topics:
+  - permissions
+  - GITHUB_TOKEN
+  question: 'ワークフローに permissions: contents: read だけを書いた。このワークフローの GITHUB_TOKEN の pull-requests の権限は [[]] である。'
+  choices:
+  - none
+  - read
+  - write
+  - リポジトリの既定の設定のまま
+  answer: 1
+  explanation: permissions で一部の項目を指定すると、指定しなかった項目はすべて none になる。既定の権限を引き継ぐのは、permissions を書かないときである。
+- id: S-GHS-005
+  field: GitHub Actions と安全な運用
+  importance: A
+  topics:
+  - スクリプトインジェクション
+  question: 'run: の中に、式 {{ github.event.pull_request.title }} をそのまま展開して echo している。インジェクションを避けるための書き方は [[]] である。'
+  choices:
+  - title の前後を引用符で囲んだまま展開する
+  - echo を printf に変えて、展開は続ける
+  - イベントを pull_request_target に変えて、展開は続ける
+  - title を env の変数に入れ、シェル変数として参照する
+  answer: 4
+  explanation: 式をシェルのコードに展開すると、タイトルに書かれたコマンドが実行される。いったん env の環境変数に入れ、シェル変数として（ダブルクォートで囲んで）参照すれば、値は文字列として扱われる。引用符で囲んでも、引用符を閉じる文字列で破られる。echo を printf に変えても展開は同じで、pull_request_target は権限が強いので、むしろ危険である。
+- id: S-GHS-006
+  field: GitHub Actions と安全な運用
+  importance: A
+  topics:
+  - アクション
+  - SHA固定
+  question: 第三者のアクションを actions/foo@v1 のタグで指定している。作者がタグ v1 を別のコミットへ付け替えると [[]]。
+  choices:
+  - 自分のワークフローには、一切影響しない
+  - SHA が違うため、エラーで止まって動かない
+  - Dependabot が自動で、元のコードに戻してくれる
+  - 次の実行から、付け替え後の別のコードが動く
+  answer: 4
+  explanation: タグは移動や削除ができるので、タグ指定では実行されるコードが変わりうる。フルレングスのコミット SHA で固定すれば、指すコードが変わらない。信頼できる作者のときだけタグ固定も選べる。
+- id: S-GHS-007
+  field: GitHub Actions と安全な運用
+  importance: A
+  topics:
+  - 秘密
+  - 履歴
+  - 失効
+  question: API キーを書いたファイルをコミットして公開リポジトリへ push したと気づき、次のコミットでそのファイルを消した。最優先でするのは [[]] である。
+  choices:
+  - git filter-repo で履歴からそのファイルを消し、force push する
+  - .gitignore にそのファイルを加える
+  - そのキーを失効させて、新しいものに差し替える
+  - リポジトリを private にする
+  answer: 3
+  explanation: 過去のコミットに秘密は残り、clone した人や公開された時点の取得者も持っている。履歴を書き換えても、すでに取られた秘密は取り戻せないので、失効が先である。履歴の書き換えは必要なら次に行う。.gitignore は追跡済みの内容に効かず、private にしても、すでに取得された秘密は無効にならない。
+- id: S-GHS-008
+  field: GitHub Actions と安全な運用
+  importance: A
+  topics:
+  - Dependabot
+  - security updates
+  question: 既知の脆弱性がある依存を、修正済みの最小のバージョンへ上げる PR を自動で作る機能は [[]] である。
+  choices:
+  - Dependabot alerts（脆弱性を通知する）
+  - Dependabot version updates（最新に保つ）
+  - push protection（秘密を含む push を止める）
+  - Dependabot security updates
+  answer: 4
+  explanation: alerts は脆弱性を通知するだけで、PR は作らない。version updates は脆弱性の有無にかかわらず最新に保つ。push protection は秘密を含む push を止める別の機能である。
+- id: S-GHS-009
+  field: GitHub Actions と安全な運用
+  importance: B
+  topics:
+  - Dependabot
+  - version updates
+  question: リポジトリに dependabot.yml を置いていない。Dependabot version updates は [[]]。
+  choices:
+  - 既定ではオフで、動かない
+  - 既定でオンで、毎週 PR が作られる
+  - alerts を有効にすれば自動でオンになる
+  - security updates を有効にすれば自動でオンになる
+  answer: 1
+  explanation: version updates は、dependabot.yml をリポジトリに置くと有効になる。alerts や security updates とは別の機能である。

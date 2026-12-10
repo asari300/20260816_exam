@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ブランチとマージ・衝突の解決（branch・switch・merge・conflict） | Git と GitHub の基礎</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ブランチとマージ・衝突の解決（branch・switch・merge・conflict）</nav>
+<h1>ブランチとマージ・衝突の解決（branch・switch・merge・conflict）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>ブランチを作って切り替え、<strong>ブランチとは «コミットを指す名前» にすぎない</strong>ことを前提に操作できる。</li>
+<li>マージが <strong>fast-forward になる条件</strong> と、マージコミットが作られる条件を説明できる。</li>
+<li>衝突のマーカーを読み、解決して、<strong>マージを完了または中止</strong>できる。</li>
+<li><code>--squash</code>・<code>-X theirs</code>・<code>-s ours</code> の違いを混同しない。</li>
+</ul>
+<p>教材全体での比重は <strong>10%</strong>（教材独自の配分）。実機は git 2.53.0。ブランチの実体は 1 章（<code>refs/heads</code> の1行のファイル）、履歴の読み方は 4 章を前提にする。</p>
+<hr />
+<h2>1. ブランチを作る・切り替える</h2>
+<p>ブランチは <strong>コミットを指す名前</strong>で、作るコストは1行のファイル。コミットすると <strong>今いるブランチの指す先が進む</strong>。</p>
+<pre><code>$ git init -q br &amp;&amp; cd br
+$ printf 'l1\nl2\nl3\n' &gt; f.txt; git add f.txt; git commit -qm 'f を作る'
+$ git branch feat; git branch
+  feat
+* main
+$ git switch feat; git branch --show-current
+Switched to branch 'feat'
+feat
+$ echo f1 &gt; g.txt; git add g.txt; git commit -qm 'feat: g を追加'
+$ git branch -vv
+* feat 44adbe7 feat: g を追加
+  main 88674fd f を作る
+$ git switch -c quick; git switch -; git switch main
+Switched to a new branch 'quick'
+Switched to branch 'feat'
+Switched to branch 'main'
+$ git log --oneline --graph --all --decorate
+* 44adbe7 (quick, feat) feat: g を追加
+* 88674fd (HEAD -&gt; main) f を作る
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>コマンド（新しい書き方）</th>
+<th>古い書き方（今も使われる）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ブランチを作るだけ</td>
+<td><code>git branch 名前 [開始点]</code></td>
+<td>同じ</td>
+</tr>
+<tr>
+<td>切り替える</td>
+<td><code>git switch 名前</code></td>
+<td><code>git checkout 名前</code></td>
+</tr>
+<tr>
+<td>作って切り替える</td>
+<td><code>git switch -c 名前 [開始点]</code></td>
+<td><code>git checkout -b 名前</code></td>
+</tr>
+<tr>
+<td>1つ前のブランチへ戻る</td>
+<td><code>git switch -</code></td>
+<td><code>git checkout -</code></td>
+</tr>
+<tr>
+<td>コミットを直接見る（detached）</td>
+<td><code>git switch --detach 開始点</code></td>
+<td><code>git checkout コミット</code></td>
+</tr>
+<tr>
+<td>一覧／最新のコミットつき一覧</td>
+<td><code>git branch</code>／<code>git branch -vv</code></td>
+<td>同じ</td>
+</tr>
+<tr>
+<td>今のブランチ名</td>
+<td><code>git branch --show-current</code></td>
+<td></td>
+</tr>
+<tr>
+<td>削除</td>
+<td><code>git branch -d 名前</code>（<code>-D</code> で強制）</td>
+<td>同じ</td>
+</tr>
+<tr>
+<td>名前を変える</td>
+<td><code>git branch -m 古 新</code></td>
+<td>同じ</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>git switch</code> と <code>git restore</code> は 2.23 で、<code>checkout</code> の «ブランチを切り替える» と «ファイルを戻す» という2つの役割を分けるために入った</strong>（3 章）。<code>checkout</code> は今も動き、記事や古い手順書で多く見る。ここでは <code>switch</code> を主に使う。</li>
+<li><code>git branch feat</code> は <strong>ブランチを作るだけで切り替えない</strong>（上の <code>* main</code> のまま）。<code>git switch -c</code> は作って切り替える。</li>
+<li><code>git branch -vv</code> の2列目は先端のコミット。リモート追跡ブランチと紐付いていれば <code>[origin/main]</code> と出る（8 章）。</li>
+<li><strong>開始点を省くと、今の HEAD から作る</strong>。別のコミットやタグから作るときは明示する（<code>git switch -c hotfix v1</code>）。</li>
+</ul>
+<h3>1-1. 作業ツリーに変更があるときの切替</h3>
+<pre><code>$ git switch -q edit-a; echo dirty &gt;&gt; doc.txt; git switch main
+error: Your local changes to the following files would be overwritten by checkout:
+	doc.txt
+Please commit your changes or stash them before you switch branches.
+Aborting
+$ git restore doc.txt; git status --short
+$ echo more &gt;&gt; new.txt; git switch main; git status --short
+Switched to branch 'main'
+?? new.txt
+$ git add new.txt; git commit -qm n; git switch -q edit-a; git status --short
+</code></pre>
+<ul>
+<li>切り替え先で <strong>同じファイルが違っていて、かつ手元に未コミットの変更がある</strong> と、<code>git switch</code> は <strong><code>Your local changes to the following files would be overwritten by checkout</code> で拒否する</strong>（変更を守るため）。コミットするか、<code>git stash</code>（7 章）で退避する。</li>
+<li><strong>切り替え先と無関係なファイル（未追跡の <code>new.txt</code> など）は、そのまま持ち越される</strong>。ブランチごとに作業ツリーが分かれているわけではなく、<strong>1つの作業ツリーを書き換えている</strong>。</li>
+<li><code>git switch -m</code> で «3 方向マージで持ち越す» こともできるが、衝突しうる（実行で確かめた：<code>-m</code> なしだと拒否されるのに、<code>git switch -m b</code> は切り替わり、作業ツリーのファイルに <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; b</code> から <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt; local</code> のマーカーが入った）。</li>
+</ul>
+<hr />
+<h2>2. マージ：fast-forward とマージコミット</h2>
+<p><code>git merge 相手</code> は <strong>今いるブランチに、相手のブランチの変更を取り込む</strong>。結果は2通り。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>条件</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>今いるブランチが <strong>相手の祖先</strong>（分岐していない）</td>
+<td><strong>fast-forward</strong>：ブランチの名札を前へ動かすだけ。<strong>新しいコミットは作られない</strong></td>
+</tr>
+<tr>
+<td>両方に新しいコミットがある（<strong>分岐している</strong>）</td>
+<td><strong>マージコミット</strong>を作る（<strong>親が2つ</strong>。1 章の <code>parent</code> が2行）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ git merge feat
+Updating 88674fd..44adbe7
+Fast-forward
+ g.txt | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 g.txt
+$ git log --oneline --graph --all --decorate
+* 44adbe7 (HEAD -&gt; main, quick, feat) feat: g を追加
+* 88674fd f を作る
+$ git branch -d feat quick; git branch
+Deleted branch feat (was 44adbe7).
+Deleted branch quick (was 44adbe7).
+* main
+</code></pre>
+<ul>
+<li><code>Fast-forward</code> と出て、<code>main</code> が <code>feat</code> と同じ先端に進んだ。<strong>履歴は一直線のまま</strong>で、マージの痕跡は残らない。取り込んだ <code>feat</code> は名札だけなので消してよい（<code>git branch -d</code>）。</li>
+</ul>
+<pre><code>$ git switch -c topic; echo t &gt; t.txt; git add t.txt; git commit -qm 'topic: t を追加'; git switch main
+Switched to a new branch 'topic'
+Switched to branch 'main'
+$ echo m &gt; m.txt; git add m.txt; git commit -qm 'main: m を追加'
+$ git merge --ff-only topic
+hint: Diverging branches can't be fast-forwarded, you need to either:
+hint:
+hint: 	git merge --no-ff
+hint:
+hint: or:
+hint:
+hint: 	git rebase
+hint:
+hint: Disable this message with &quot;git config set advice.diverging false&quot;
+fatal: Not possible to fast-forward, aborting.
+(終了コード 128)
+$ git merge topic
+Merge made by the 'ort' strategy.
+ t.txt | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 t.txt
+$ git log --oneline --graph --decorate
+*   328e6aa (HEAD -&gt; main) Merge branch 'topic'
+|\  
+| * 7c83a31 (topic) topic: t を追加
+* | 980a721 main: m を追加
+|/  
+* 44adbe7 feat: g を追加
+* 88674fd f を作る
+$ git cat-file -p HEAD | head -4
+tree c3a2ed07d8fad7ce9cc6510e1b168cd9c2b50e71
+parent 980a72126edeaede6414f75eb1458b84b4dd1281
+parent 7c83a3161afd31356fdddccecef39d393d3199bc
+author user &lt;user@example.com&gt; 1767319200 +0000
+$ git switch -c topic2 -q; echo u &gt; u.txt; git add u.txt; git commit -qm 'topic2: u を追加'; git switch -q main
+$ git merge --no-ff topic2 -m 'topic2 を取り込む'
+Merge made by the 'ort' strategy.
+ u.txt | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 u.txt
+$ git log --oneline --graph --decorate | head -4
+*   0299f9e (HEAD -&gt; main) topic2 を取り込む
+|\  
+| * 996b125 (topic2) topic2: u を追加
+|/  
+$ git branch --merged
+* main
+  topic
+  topic2
+</code></pre>
+<ul>
+<li><code>--ff-only</code> は <strong>fast-forward できないときは何もせず失敗</strong>（<code>fatal: Not possible to fast-forward, aborting.</code>）。「勝手にマージコミットを作りたくない」ときの安全弁。</li>
+<li>分岐しているときは <code>Merge made by the 'ort' strategy.</code> とマージコミットが作られ、<strong>親が2つ</strong>になった。コミットメッセージは既定で <code>Merge branch 'topic'</code>。</li>
+<li><strong>〔版〕<code>ort</code> が既定のマージ戦略になったのは 2.34</strong>（リリースノート 2.34.0）。それ以前の既定は <code>recursive</code>。</li>
+<li><strong><code>--no-ff</code></strong> は fast-forward できる場合でも <strong>マージコミットを作る</strong>（上の <code>topic2</code>）。«この作業はこのブランチで行った» という痕跡を残したいときに使う。</li>
+<li>設定 <code>merge.ff</code>（<code>false</code>＝常に <code>--no-ff</code>、<code>only</code>＝<code>--ff-only</code>）で既定を変えられる〔補足：<code>man git-config</code> の記述による。実行は未確認〕。</li>
+<li><code>git branch --merged</code> は <strong>今のブランチに取り込み済み</strong>のブランチ、<code>--no-merged</code> は未取り込みのブランチ。</li>
+</ul>
+<h3>2-1. マージの仕組み：3 方向（three-way）</h3>
+<p>Git は <strong>3つのコミット</strong> を比べる：自分側の先端（<code>ours</code>）、相手側の先端（<code>theirs</code>）、<strong>共通の祖先（merge base）</strong>。祖先から見て <strong>片方だけが変えた箇所はその変更を採用し、両方が同じ箇所（または隣り合う行）を違う内容に変えたときに衝突</strong>にする（実行で確かめた：5行のファイルで一方が2行目、他方が3行目を変えると <code>CONFLICT</code>、一方が1行目、他方が3行目なら自動でマージされた）。片方が消して片方が変えたときも衝突（<code>modify/delete</code>）。<code>git merge-base A B</code> で共通祖先が分かる（4 章）。</p>
+<h3>2-2. --squash：1つにまとめて取り込む</h3>
+<pre><code>$ git switch -q -c topic3; echo 3a &gt; s1.txt; git add s1.txt; git commit -qm 's1'; echo 3b &gt; s2.txt; git add s2.txt; git commit -qm 's2'; git switch -q main
+$ git merge --squash topic3
+Updating 0299f9e..4b8d0cc
+Fast-forward
+Squash commit -- not updating HEAD
+ s1.txt | 1 +
+ s2.txt | 1 +
+ 2 files changed, 2 insertions(+)
+ create mode 100644 s1.txt
+ create mode 100644 s2.txt
+$ git status --short
+A  s1.txt
+A  s2.txt
+$ git commit -qm 'topic3 を1つにまとめて取り込む'; git log --oneline -2; git cat-file -p HEAD | grep -c parent
+bdfef68 topic3 を1つにまとめて取り込む
+0299f9e topic2 を取り込む
+1
+$ git branch --no-merged
+  topic3
+$ git branch -d topic3
+error: the branch 'topic3' is not fully merged
+hint: If you are sure you want to delete it, run 'git branch -D topic3'
+hint: Disable this message with &quot;git config set advice.forceDeleteBranch false&quot;
+(終了コード 1)
+$ git branch -D topic3
+Deleted branch topic3 (was 4b8d0cc).
+</code></pre>
+<ul>
+<li><code>--squash</code> は <strong>相手の変更をまとめて index に入れるだけで、コミットしない</strong>（<code>Squash commit -- not updating HEAD</code>）。自分でコミットして初めて履歴に載り、<strong>そのコミットの親は1つだけ</strong>（<code>grep -c parent</code> が 1）。</li>
+<li>したがって <strong><code>topic3</code> は «マージ済み» と記録されない</strong>。<code>git branch --no-merged</code> に残り、<code>git branch -d</code> は <code>not fully merged</code> で拒否する。<strong>中身は取り込んだのに名札の削除が拒否される</strong>ので、確かめたうえで <code>-D</code>。</li>
+<li>履歴のつながり（どのコミットが入ったか）が残らないので、<strong>同じブランチを後で再びマージすると、同じ変更がまた衝突のもとになる</strong>〔補足：一般的な性質。実行は未確認〕。</li>
+</ul>
+<hr />
+<h2>3. 衝突の解決</h2>
+<p>同じ行を両方が変えると、Git は <strong>自動ではマージできない</strong>。<code>merge</code> は途中で止まり、<strong>作業ツリーにマーカーを書く</strong>。</p>
+<pre><code>$ git init -q cf &amp;&amp; cd cf
+$ printf 'title: base\nbody: keep\nfooter: base\n' &gt; doc.txt; git add doc.txt; git commit -qm 'doc'
+$ git switch -c edit-a; sed -i 's/title: base/title: A/' doc.txt; git commit -qam 'a: title を A に'; git switch -q main
+Switched to a new branch 'edit-a'
+$ sed -i 's/title: base/title: B/; s/footer: base/footer: B/' doc.txt; git commit -qam 'main: title と footer を B に'
+$ git merge edit-a
+Auto-merging doc.txt
+CONFLICT (content): Merge conflict in doc.txt
+Automatic merge failed; fix conflicts and then commit the result.
+(終了コード 1)
+$ git status
+On branch main
+You have unmerged paths.
+  (fix conflicts and run &quot;git commit&quot;)
+  (use &quot;git merge --abort&quot; to abort the merge)
+
+Unmerged paths:
+  (use &quot;git add &lt;file&gt;...&quot; to mark resolution)
+	both modified:   doc.txt
+
+no changes added to commit (use &quot;git add&quot; and/or &quot;git commit -a&quot;)
+$ cat doc.txt
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+title: B
+=======
+title: A
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; edit-a
+body: keep
+footer: B
+$ git ls-files -u
+100644 02da2fccecfc70988b7b43e1d715d18fa6d1c18a 1	doc.txt
+100644 56000c16be395c4bf49be12a4b9bd498e2d790ae 2	doc.txt
+100644 b351deea1e1cd8dabbffdf480ea6ce86bfdd5019 3	doc.txt
+$ git diff
+diff --cc doc.txt
+index 56000c1,b351dee..0000000
+--- a/doc.txt
++++ b/doc.txt
+@@@ -1,3 -1,3 +1,7 @@@
+++&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+ +title: B
+++=======
++ title: A
+++&gt;&gt;&gt;&gt;&gt;&gt;&gt; edit-a
+  body: keep
+ -footer: base
+ +footer: B
+# 解決：title を AB にして、マーカーを消す
+$ printf 'title: AB\nbody: keep\nfooter: B\n' &gt; doc.txt; git add doc.txt; git status --short
+M  doc.txt
+$ git commit -q; git log --oneline --graph
+*   a843f8e Merge branch 'edit-a'
+|\  
+| * 2923c82 a: title を A に
+* | e98b43f main: title と footer を B に
+|/  
+* 4499bb9 doc
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li>マージの結果は <code>CONFLICT (content)</code> ＋ <strong>終了コード 1</strong>。止まっているだけで、<strong><code>merge --abort</code> で元へ戻れる</strong>。</li>
+<li><code>git status</code> は <code>You have unmerged paths</code> と <code>both modified</code>。<strong>衝突していない変更（<code>footer</code>）は自動で index に入っている</strong>。</li>
+<li>ファイルの中は：</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>マーカー</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</code> 〜 <code>=======</code></td>
+<td><strong>今いるブランチ側</strong>（ours）</td>
+</tr>
+<tr>
+<td><code>=======</code> 〜 <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt; edit-a</code></td>
+<td><strong>取り込む側</strong>（theirs。ラベルはブランチ名）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>git ls-files -u</code> の <strong>ステージ番号 1・2・3</strong> は «共通祖先・ours・theirs» の3つの版（1 章の「ステージ番号 0 は通常」の裏返し）。</li>
+<li><code>git diff</code> は衝突中は <strong><code>diff --cc</code>（結合差分）</strong> という形式で、両側との差を一度に出す。</li>
+<li>解決の手順：<strong>マーカー行を消して正しい内容にする → <code>git add</code> → <code>git commit</code></strong>（メッセージはエディタに既定が入る）。<strong><code>git add</code> が «解決した» という合図</strong>。マーカーを消さずに add すると、そのままコミットされてしまう。</li>
+<li><code>git merge --abort</code>、または <code>git merge --continue</code>（add 後。<code>git commit</code> でも可）。</li>
+</ul>
+<h3>3-1. マーカーの書式（merge.conflictStyle）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定値</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>merge</code>（<strong>既定</strong>）</td>
+<td>ours と theirs の2つだけ</td>
+</tr>
+<tr>
+<td><code>diff3</code></td>
+<td><strong>共通祖先の版も出す</strong>（`</td>
+</tr>
+<tr>
+<td><code>zdiff3</code></td>
+<td><code>diff3</code> に加えて、<strong>両側で同じ先頭・末尾の行を衝突の外へ出す</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ git init -q zd &amp;&amp; cd zd
+$ printf 'a\nb\nc\n' &gt; f.txt; git add f.txt; git commit -qm base
+$ git switch -q -c theirs; printf 'A\nT\nC\n' &gt; f.txt; git commit -qam theirs; git switch -q main
+$ printf 'A\nO\nC\n' &gt; f.txt; git commit -qam ours
+$ git merge theirs
+Auto-merging f.txt
+CONFLICT (content): Merge conflict in f.txt
+Automatic merge failed; fix conflicts and then commit the result.
+(終了コード 1)
+$ cat f.txt
+A
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+O
+=======
+T
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; theirs
+C
+$ git merge --abort; git -c merge.conflictStyle=diff3 merge theirs &gt;/dev/null; cat f.txt
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+A
+O
+C
+||||||| b063e2b
+a
+b
+c
+=======
+A
+T
+C
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; theirs
+$ git merge --abort; git -c merge.conflictStyle=zdiff3 merge theirs &gt;/dev/null; cat f.txt
+A
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+O
+||||||| b063e2b
+a
+b
+c
+=======
+T
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; theirs
+C
+$ git merge --abort; git status --short
+</code></pre>
+<ul>
+<li>同じ衝突を3つの書式で出した。<code>diff3</code> は <strong>衝突の区画に、変更されていない <code>A</code>・<code>C</code> の行まで含まれる</strong>。<code>zdiff3</code> は <strong>両方が同じに変えた <code>A</code> と <code>C</code> を区画の外へ出し</strong>、本当に食い違う <code>O</code> と <code>T</code> だけが残る。<strong>共通祖先が見えると、どちらの変更が «意図» かを判断しやすい</strong>ので、<code>diff3</code>／<code>zdiff3</code> を勧める資料が多い。</li>
+<li>既定は <code>merge</code>（<code>man git-config</code>）。設定で切り替える（<code>git config merge.conflictStyle zdiff3</code>）。<strong>〔設定〕書式が違っても、解決の手順（マーカーを消して add）は同じ</strong>。</li>
+</ul>
+<h3>3-2. ours／theirs で一方を選ぶ</h3>
+<pre><code># 先ほどのマージコミットを取り消して（7 章）、同じ衝突をもう一度起こす
+$ git reset -q --hard HEAD~1
+$ git merge edit-a
+Auto-merging doc.txt
+CONFLICT (content): Merge conflict in doc.txt
+Automatic merge failed; fix conflicts and then commit the result.
+(終了コード 1)
+$ git checkout --ours doc.txt; cat doc.txt
+Updated 1 path from the index
+title: B
+body: keep
+footer: B
+$ git checkout --theirs doc.txt; cat doc.txt
+Updated 1 path from the index
+title: A
+body: keep
+footer: base
+$ git restore --merge doc.txt; head -3 doc.txt
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; ours
+title: B
+=======
+$ git merge --abort; git status --short
+$ git merge -X theirs edit-a
+Auto-merging doc.txt
+Merge made by the 'ort' strategy.
+ doc.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+(終了コード 0)
+$ cat doc.txt; git log --oneline --graph | head -3
+title: A
+body: keep
+footer: B
+*   d309e13 Merge branch 'edit-a'
+|\  
+| * 2923c82 a: title を A に
+$ git reset -q --hard HEAD~1
+$ git merge -s ours edit-a -m 'ours 戦略'; cat doc.txt; git diff HEAD~1 --stat
+Merge made by the 'ours' strategy.
+title: B
+body: keep
+footer: B
+$ git reset -q --hard HEAD~1
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やり方</th>
+<th>何が起きるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>git checkout --ours ファイル</code></td>
+<td><strong>ファイル全体を ours の版にする</strong>（<code>git restore --ours</code> でも同じ）</td>
+</tr>
+<tr>
+<td><code>git checkout --theirs ファイル</code></td>
+<td><strong>ファイル全体を theirs の版にする</strong>。上では <code>footer</code> も取り込み前の <code>base</code> に戻った（<strong>衝突していない箇所も theirs の版になる</strong>）</td>
+</tr>
+<tr>
+<td><code>git restore --merge ファイル</code></td>
+<td>マーカー付きの衝突状態を作り直す（ラベルは <code>ours</code>／<code>theirs</code>）</td>
+</tr>
+<tr>
+<td><strong><code>git merge -X theirs</code></strong></td>
+<td><strong>戦略オプション</strong>：マージはそのまま行い、<strong>衝突した箇所だけ</strong> theirs を採用する。衝突しなかった変更（<code>footer: B</code>）は残る</td>
+</tr>
+<tr>
+<td><strong><code>git merge -s ours</code></strong></td>
+<td><strong>戦略</strong>：マージコミットは作るが、<strong>相手の内容は一切取り込まない</strong>（ours の tree をそのまま使う）。«マージした» という記録だけ残る</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>-X theirs</code>（衝突箇所だけ theirs）と <code>-s ours</code>（相手の内容を捨てる）を混同しない</strong>。上の実行で、<code>-X theirs</code> は <code>title: A</code>・<code>footer: B</code> の混合、<code>-s ours</code> は <code>diff --stat</code> が空（ours と同一の内容）。</li>
+<li><strong><code>ours</code>／<code>theirs</code> の向きは <code>merge</code> と <code>rebase</code> で逆になる</strong>（6 章）。merge では ours＝今いるブランチ、theirs＝取り込む側。</li>
+<li>衝突解決を覚えさせる <code>git rerere</code>、視覚的な <code>git mergetool</code> もある〔補足：未実行。<code>man git-rerere</code>／<code>man git-mergetool</code> の存在のみ確認〕。</li>
+</ul>
+<hr />
+<h2>4. ブランチの削除・改名と detached HEAD の救出</h2>
+<ul>
+<li><code>git branch -d</code> は <strong>取り込み済みのブランチだけ</strong>消せる（<code>not fully merged</code> で拒否）。<strong>«取り込み済み» の基準は、upstream が設定されていればその upstream、無ければ HEAD</strong>（upstream には取り込み済みだが HEAD には未取り込みのブランチは、警告つきで消える。実行で確かめた）。<code>-D</code> は強制。<strong>消えるのは名札だけで、コミットは reflog などから辿れる</strong>（7 章）。</li>
+<li><code>git branch -m 古 新</code> で改名。</li>
+</ul>
+<pre><code>$ git branch -m main trunk; git branch --show-current; git branch -m trunk main
+trunk
+</code></pre>
+<h3>4-1. detached HEAD で作業してしまったとき</h3>
+<pre><code>$ git switch --detach main
+HEAD is now at 2406dc7 n
+$ echo d &gt; d.txt; git add d.txt; git commit -qm 'detached で作業'
+$ git switch main
+Warning: you are leaving 1 commit behind, not connected to
+any of your branches:
+
+  f8f03d1 detached で作業
+
+If you want to keep it by creating a new branch, this may be a good time
+to do so with:
+
+ git branch &lt;new-branch-name&gt; f8f03d1
+
+Switched to branch 'main'
+$ git reflog -4
+2406dc7 HEAD@{0}: checkout: moving from f8f03d13a414551598d50ea719b3cd83e1acef7e to main
+f8f03d1 HEAD@{1}: commit: detached で作業
+2406dc7 HEAD@{2}: checkout: moving from edit-a to main
+2923c82 HEAD@{3}: checkout: moving from main to edit-a
+$ git branch rescue 'HEAD@{1}'; git log --oneline -1 rescue
+f8f03d1 detached で作業
+</code></pre>
+<ul>
+<li>detached HEAD でコミットしてから別のブランチへ切り替えると、<strong><code>Warning: you are leaving 1 commit behind, not connected to any of your branches</code></strong> と出る。<strong>このコミットを指す名前が無くなる</strong>ので、<strong>そのときに <code>git branch 名前 ハッシュ</code> を打てば確実に残る</strong>。</li>
+<li>見逃しても、<code>git reflog</code> に <code>HEAD@{1}: commit: detached で作業</code> が残る（7 章）。<code>git branch rescue 'HEAD@{1}'</code> で名前を付けられた。<strong>reflog は一定期間で消える</strong>ので、早めに。</li>
+</ul>
+<hr />
+<h2>5. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>どうする</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新しい作業を始める</td>
+<td><code>git switch -c 名前</code></td>
+</tr>
+<tr>
+<td>取り込みたいが履歴は一直線にしたい</td>
+<td>先に相手の先端へ <code>rebase</code>（6 章）してから <code>merge --ff-only</code></td>
+</tr>
+<tr>
+<td>必ずマージコミットを作りたい</td>
+<td><code>git merge --no-ff</code></td>
+</tr>
+<tr>
+<td>分岐していたら失敗させたい</td>
+<td><code>git merge --ff-only</code></td>
+</tr>
+<tr>
+<td>小さな作業ブランチを1コミットで取り込みたい</td>
+<td><code>git merge --squash</code>（あとで <code>branch -D</code>）</td>
+</tr>
+<tr>
+<td>衝突した、やめたい</td>
+<td><code>git merge --abort</code></td>
+</tr>
+<tr>
+<td>衝突した、片方に寄せたい</td>
+<td>ファイル単位は <code>git checkout --ours/--theirs</code>、箇所単位は <code>-X ours/theirs</code></td>
+</tr>
+<tr>
+<td>相手の変更を「取り込んだことにだけ」したい</td>
+<td><code>git merge -s ours</code></td>
+</tr>
+<tr>
+<td>どちらの変更が正しいか判断できない</td>
+<td><code>merge.conflictStyle diff3</code>／<code>zdiff3</code> で共通祖先を見る</td>
+</tr>
+<tr>
+<td>detached HEAD でコミットしてしまった</td>
+<td><code>git branch 名前</code> を今すぐ（または <code>reflog</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 落としやすい点</h2>
+<ol>
+<li><strong>ブランチは作業ツリーを分けない</strong>。切替で書き換わる。未コミットの変更が邪魔をしたら、コミットか stash。</li>
+<li><strong>fast-forward のときはマージコミットが作られない</strong>。履歴を残したければ <code>--no-ff</code>。</li>
+<li><strong>衝突は <code>add</code> で解決済みになる</strong>。マーカーが残っていないか <code>grep</code> で確かめてから。</li>
+<li><strong><code>--ours</code>／<code>--theirs</code> は «ファイル全体» を選ぶ</strong>（衝突していない変更も捨てる）。箇所だけなら <code>-X</code>。</li>
+<li><strong><code>-X theirs</code> と <code>-s ours</code> は別物</strong>。</li>
+<li><strong><code>--squash</code> したブランチは <code>branch -d</code> できない</strong>。</li>
+<li><strong>detached HEAD のコミットは、離れると名前が無い</strong>。</li>
+<li><strong><code>merge</code> の ours は今いる側</strong>。<strong><code>rebase</code> では逆</strong>（6 章）。</li>
+<li><strong><code>git merge --abort</code> は «マージ開始前の状態» を再現しようとするが、衝突前に未コミットの変更があると完全には戻らないことがある</strong>（<code>man git-merge</code>）。マージ前に作業ツリーを綺麗にする。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（URL か実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ブランチは作るだけでは切り替わらず、コミットで先端が進む</td>
+<td><a href="https://git-scm.com/docs/git-branch">https://git-scm.com/docs/git-branch</a>・実行：<code>branch</code> ブロック</td>
+</tr>
+<tr>
+<td><code>switch -c</code>・<code>switch -</code>・<code>--detach</code>・<code>branch --show-current</code>・<code>branch -vv</code></td>
+<td><a href="https://git-scm.com/docs/git-switch">https://git-scm.com/docs/git-switch</a>・実行：<code>branch</code> ブロック</td>
+</tr>
+<tr>
+<td><code>switch</code>／<code>restore</code> は 2.23 で導入</td>
+<td><code>/usr/share/doc/git/RelNotes/2.23.0.adoc</code></td>
+</tr>
+<tr>
+<td>未コミットの変更が上書きされるとき <code>switch</code> は拒否、無関係な未追跡ファイルは持ち越し</td>
+<td>実行：<code>switchdirty</code> ブロック</td>
+</tr>
+<tr>
+<td>fast-forward ではコミットが作られず、分岐していればマージコミット（親2つ）</td>
+<td><a href="https://git-scm.com/docs/git-merge">https://git-scm.com/docs/git-merge</a>・実行：<code>ff</code>／<code>merge</code> ブロック</td>
+</tr>
+<tr>
+<td><code>--ff-only</code> は失敗する、<code>--no-ff</code> は常にマージコミット</td>
+<td><a href="https://git-scm.com/docs/git-merge">https://git-scm.com/docs/git-merge</a>・実行：<code>merge</code> ブロック</td>
+</tr>
+<tr>
+<td><code>ort</code> が既定の戦略になったのは 2.34</td>
+<td><code>/usr/share/doc/git/RelNotes/2.34.0.adoc</code></td>
+</tr>
+<tr>
+<td><code>--squash</code> は index に入れるだけでコミットせず、ブランチは未マージ扱い</td>
+<td><a href="https://git-scm.com/docs/git-merge">https://git-scm.com/docs/git-merge</a>・実行：<code>squash</code> ブロック</td>
+</tr>
+<tr>
+<td><code>branch -d</code> は未マージで拒否、<code>-D</code> で強制</td>
+<td><a href="https://git-scm.com/docs/git-branch">https://git-scm.com/docs/git-branch</a>・実行：<code>squash</code> ブロック</td>
+</tr>
+<tr>
+<td>衝突時のマーカー、<code>ls-files -u</code> のステージ 1・2・3、<code>diff --cc</code></td>
+<td><a href="https://git-scm.com/docs/git-merge">https://git-scm.com/docs/git-merge</a>（How conflicts are presented）・実行：<code>conflict</code> ブロック</td>
+</tr>
+<tr>
+<td><code>merge.conflictStyle</code> は既定 <code>merge</code>、<code>diff3</code> は共通祖先も出す、<code>zdiff3</code> は両側共通の行を外へ出す</td>
+<td><code>man git-config</code>・<a href="https://git-scm.com/docs/git-config">https://git-scm.com/docs/git-config</a>・実行：<code>style</code> ブロック</td>
+</tr>
+<tr>
+<td><code>checkout --ours/--theirs</code> はファイル全体、<code>-X theirs</code> は衝突箇所だけ、<code>-s ours</code> は相手の内容を取り込まない</td>
+<td><a href="https://git-scm.com/docs/git-merge">https://git-scm.com/docs/git-merge</a>・実行：<code>ours</code> ブロック</td>
+</tr>
+<tr>
+<td>detached HEAD から離れるときの警告と reflog による救出</td>
+<td>実行：<code>detached</code> ブロック。<a href="https://git-scm.com/docs/git-reflog">https://git-scm.com/docs/git-reflog</a></td>
+</tr>
+<tr>
+<td><code>git branch -m</code> で改名</td>
+<td>実行：<code>rename</code> ブロック</td>
+</tr>
+<tr>
+<td><code>git merge --abort</code> の注意（未コミットの変更）</td>
+<td><code>man git-merge</code>（--abort の項）・<a href="https://git-scm.com/docs/git-merge">https://git-scm.com/docs/git-merge</a></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-history.html">履歴を読む（log・show・blame・範囲指定・bisect）</a></div><div><a href="06-rebase.html">リベース・cherry-pick・履歴の整理（rebase・rebase -i・--onto・cherry-pick）</a> →</div></div>
+</div></body></html>
