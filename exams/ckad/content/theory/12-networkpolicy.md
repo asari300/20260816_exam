@@ -26,7 +26,7 @@ desc: NetworkPolicy の隔離の規則・全拒否と許可の書き方・podSel
 - **Pod が動いているノードとの通信は常に許可**される。**Pod 自身への通信も止められない**。
 - **`policyTypes` を省略**すると、`Ingress` は常に含まれ、`egress` のルールがあれば `Egress` も含まれる。**egress だけ隔離したいなら `policyTypes: [Egress]` と明示**する。
 - **NetworkPolicy を実際に強制するのは CNI プラグイン**。対応しない CNI では、作成できても**何も起きない**。
-- 対象のプロトコルは TCP・UDP・SCTP。
+- 対象のプロトコルは TCP・UDP・SCTP。**`ports[].protocol` を省略すると TCP**（UDP の 53 番を許可したいなら `protocol: UDP` を明示する）。出典：OpenAPI の NetworkPolicyPort と https://kubernetes.io/docs/concepts/services-networking/network-policies/ 。
 
 ---
 

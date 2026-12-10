@@ -223,7 +223,7 @@ spec:
   - `ImplementationSpecific`：コントローラーに任せる。
 - **`backend` は Ingress と同じ名前空間の Service**。別の名前空間の Service は指定できない。
 - `host` を省略すると全ホスト。`*.example.com` の先頭ワイルドカードも可。
-- **複数のパスが合うとき**は、最も長いパスが優先される（Exact が Prefix より優先）〔補足：公式の規則を要約。詳細は公式の「Multiple matches」〕。
+- **複数のパスが合うとき**は、最も長いパスが優先される（同じ長さなら Exact が Prefix より優先）。https://kubernetes.io/docs/concepts/services-networking/ingress/ の「Multiple matches」で確認した。
 - `rules` が無いなら `defaultBackend` が必須。
 - **`ingressClassName`** で担当のコントローラーを決める。IngressClass に `ingressclass.kubernetes.io/is-default-class: "true"` を付けたものは、クラスを指定しない Ingress の既定の担当になる。**既定が複数あると、`ingressClassName` の無い Ingress は作成を拒否される**。古い注釈 `kubernetes.io/ingress.class` は非推奨。
 - **コントローラー固有の機能（パスの書き換え・リダイレクトなど）は注釈**で書く。実装ごとに違うので、**問題文が指定したコントローラーのドキュメント**を見る（例：`nginx.ingress.kubernetes.io/rewrite-target: /`）。
@@ -299,4 +299,4 @@ kubectl describe ingress web                           # Rules・Backends（Endp
 | Ingress コントローラーの一覧 | https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/ |
 | `kubectl create ingress`（`--rule` の書式・`*` で Prefix）・`create service`・`expose` の出力 | 手元の kubectl v1.37.4 の `--help` と `--dry-run=client` で確認 |
 
-〔補足〕を付けた点（複数のパスが合うときの優先順位の要約）はカードにしない。
+〔補足〕を付ける点は無い（複数のパスが合うときの優先順位は公式の「Multiple matches」で確認済み）。
