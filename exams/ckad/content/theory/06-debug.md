@@ -149,7 +149,7 @@ kubectl debug node/worker-1 -it --image=busybox:1.37                        # �
 ```
 
 - **エフェメラルコンテナー**は、動いている Pod に**後から**足す調査用のコンテナー（再起動されず、後から消せない）。`--target=<コンテナー名>` を付けると、そのコンテナーのプロセスが見える（ランタイムが対応している場合）。
-- 追加には、**`pods/ephemeralcontainers` サブリソースの `update`** 権限が必要（`patch` だけでは足りない）。
+- 追加には、**`pods/ephemeralcontainers` サブリソースへの権限**（`update` か `patch`）が必要。**Pod 本体への `patch` 権限だけでは追加できない**。このサブリソースは既定の `admin`・`edit` ClusterRole に含まれない。
 - `--profile`（`general`・`baseline`・`restricted`・`netadmin`・`sysadmin`・`legacy`）で、調査用コンテナーの `securityContext` を選ぶ。既定は `legacy`（今後非推奨の予定）。
 - **起動直後に落ちるコンテナー**：`--copy-to` で `command` を `sleep` などに変えた複製を作って、中に入って手で起動してみる。
 
@@ -218,7 +218,7 @@ kubectl debug node/worker-1 -it --image=busybox:1.37                        # �
 | 事実 | URL |
 | --- | --- |
 | Pod のデバッグの順序（`describe`・Pending・Waiting・クラッシュ） | https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/ |
-| `kubectl describe`・ログ・`exec`・エフェメラルコンテナー（`pods/ephemeralcontainers` への `update` 権限）・Pod の複製（`--copy-to`・`--set-image`）・ノードの調査・`--profile`（`legacy` が既定） | https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/ |
+| `kubectl describe`・ログ・`exec`・エフェメラルコンテナー（`pods/ephemeralcontainers` サブリソースへの `update`／`patch` 権限。Pod 本体の `patch` だけでは足りない・既定の `admin`／`edit` には含まれない）・Pod の複製（`--copy-to`・`--set-image`）・ノードの調査・`--profile`（`legacy` が既定） | https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/ |
 | init コンテナーの STATUS（`Init:N/M`・`Init:Error`・`Init:CrashLoopBackOff`） | https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/ |
 | 終了メッセージ | https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/ |
 | コンテナーへのシェル（`kubectl exec`） | https://kubernetes.io/docs/tasks/debug/debug-application/get-shell-running-container/ |

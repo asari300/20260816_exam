@@ -104,7 +104,7 @@ spec:
 - ④ もう1つは、`command`／`args` の中で環境変数を `$(LOG_LEVEL)` の形で参照する（`env` で定義した変数が使える）。シェルを通す（`sh -c`）なら `$LOG_LEVEL`。
 - **ボリュームに入れると、ConfigMap の各キーが `mountPath` の下のファイル**（ファイル名がキー名）になる。`items` で一部のキーだけにできる。`items` を省略すると全部のキー。
 - **ボリュームの `mountPath` に既存のディレクトリを指定すると、その中身が隠れる**。1ファイルだけ置くなら `subPath`（ただし更新は反映されない）。
-- `envFrom` と `env` で同じ名前があるときは、`env` が優先〔補足：公式の説明では優先順位の記述を確認できていない。重複させない〕。
+- **同じ名前の環境変数が複数あるときの優先**：`envFrom` を複数並べて同じキーがあれば、**後ろのソースが勝つ**。`env` で定義した同名の変数は、**`envFrom` より優先される**（公式の API リファレンスの `envFrom` の説明）。
 - **環境変数の名前**は、v1.37 の公式の説明では「`=` 以外の印字可能な ASCII 文字」。それ以外の名前のキーは環境変数にならない（Pod は起動する）。
 
 ### 更新の反映
@@ -311,9 +311,10 @@ spec:
 | Secret（型の一覧・`stringData`・TLS・`docker-registry`・ボリュームと環境変数・`subPath` は更新されない・暗号化されずに保存・不変） | https://kubernetes.io/docs/concepts/configuration/secret/ |
 | Secret の使い方（ボリューム・環境変数・`kubectl` での作成） | https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/ |
 | ConfigMap を使った Pod の設定の手順 | https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/ |
+| `envFrom` が複数あるとき後ろが優先・`env` の同名は `envFrom` より優先 | https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/ （Container の `envFrom`） |
 | 環境変数の定義（名前は `=` 以外の印字可能な ASCII）・`command`／`args` 中の `$(VAR)` | https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/ ・ https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/ |
 | Downward API（`fieldRef`・`resourceFieldRef` の一覧） | https://kubernetes.io/docs/concepts/workloads/pods/downward-api/ |
 | `kubectl create configmap`／`secret`（`--from-env-file` の併用不可・`tls` の PEM 検査・`docker-registry` の出力）・`kubectl set env` | 手元の kubectl v1.37.4 を実行して確認（`--dry-run=client`） |
 | ボリュームの `defaultMode` | https://kubernetes.io/docs/concepts/storage/volumes/ |
 
-〔補足〕を付けた点（`env` と `envFrom` の優先順位・Secret ボリュームが tmpfs であること）はカードにしない。
+〔補足〕を付けた点（Secret ボリュームが tmpfs であること）はカードにしない。

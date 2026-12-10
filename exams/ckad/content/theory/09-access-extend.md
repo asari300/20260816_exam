@@ -104,7 +104,7 @@ roleRef:
 
 - **動詞（verbs）**：`get`・`list`・`watch`・`create`・`update`・`patch`・`delete`・`deletecollection`。`apiGroups` は Deployment なら `apps`、Job なら `batch`、Ingress と NetworkPolicy は `networking.k8s.io`、Pod・Service・ConfigMap・Secret はコア（`""`）。
 - **`roleRef` は作成後に変更できない**（作り直す）。
-- **既定のロール**（ClusterRole）：`view`（読み取り。Secret と Role は読めない）・`edit`（読み書き。Role は変更できない）・`admin`（名前空間内の管理。Role も作れる）・`cluster-admin`（すべて）。
+- **既定のロール**（ClusterRole）：`view`（読み取り。Secret と Role は読めない）・`edit`（読み書き。Role と RoleBinding は見ることも変更することもできない。Secret は読める）・`admin`（名前空間内の管理。Role も作れる）・`cluster-admin`（すべて）。
 - RoleBinding が ClusterRole を参照すると、権限は**その RoleBinding の名前空間に限られる**。
 - 失敗の読み方：`Forbidden` のメッセージの `User "..."`（誰）・`cannot <動詞> resource "<リソース>"`・`in the namespace "..."`・`in API group "..."` から、必要な Role を作る。
 - Pod の設定（`kubectl create`）の雛形を `--dry-run=client -o yaml` で作れる。
