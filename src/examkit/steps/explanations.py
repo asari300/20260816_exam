@@ -25,6 +25,7 @@ import re
 import yaml
 
 from .. import site
+from ..config import item_key
 from ..site import esc, rich
 
 
@@ -40,17 +41,18 @@ def make_linkify(exam):
     secs = sorted(exam.sections, key=len, reverse=True)
     pattern = re.compile(
         f"(?:{'|'.join(map(re.escape, exam.years))})"
-        f"-(?:{'|'.join(map(re.escape, secs))})-\\d{{2}}")
+        f"-(?:{'|'.join(map(re.escape, secs))})-\\d{{2}}[a-z]?")
 
     def linkify(s: str, self_id: str, rel: str = "../") -> str:
         def sub(m: re.Match) -> str:
             qid = m.group(0)
             if qid == self_id:                      # 自分自身への参照はリンクにしない
                 return qid
-            year, sec, no = qid.split("-")
-            return (f'<a href="{rel}{year}/{sec}-{no}.html">'
+            year, sec, key = qid.split("-")
+            no, sub = re.fullmatch(r"(\d+)([a-z]?)", key).groups()   # 小問 (a)(b) は 15a
+            return (f'<a href="{rel}{year}/{sec}-{key}.html">'
                     f'{exam.year_label(year)} '
-                    f'{exam.question_label({"section": sec, "no": int(no)})}</a>')
+                    f'{exam.question_label({"section": sec, "no": int(no), "sub": sub})}</a>')
         return pattern.sub(sub, s)
 
     return linkify
@@ -324,7 +326,7 @@ def build_traps(exam, qindex: dict[str, dict], mathjax: str) -> int:
                 q = qindex.get(qid)
                 if q is None:                       # 原稿の書き間違いを黙って通さない
                     raise SystemExit(f"_traps.yaml: 存在しない問題ID {qid}")
-                links.append(f'<a href="{q["year"]}/{q["section"]}-{q["no"]:02d}.html">'
+                links.append(f'<a href="{q["year"]}/{q["section"]}-{item_key(q)}.html">'
                              f'{exam.year_label(q["year"])} '
                              f'{exam.question_label(q)}</a>')
             cards = "".join(f"<code>{esc(c)}</code> " for c in (t.get("cards") or []))
@@ -381,21 +383,21 @@ def main(exam) -> int:
     written = 0
     for year, qs in by_year.items():
         (exam.expl_html / year).mkdir(parents=True, exist_ok=True)
-        qs.sort(key=lambda q: (q["section"], q["no"]))
+        qs.sort(key=lambda q: (q["section"], q["no"], q.get("sub", "")))
         for i, q in enumerate(qs):
             label = exam.question_label(q)
             crumb = site.crumbs(("トップ", "../../index.html"),
                                 ("過去問解説", "../index.html"),
                                 (exam.year_label(year), "index.html"), (label, ""))
-            prev = (f'← <a href="{qs[i-1]["section"]}-{qs[i-1]["no"]:02d}.html">'
+            prev = (f'← <a href="{qs[i-1]["section"]}-{item_key(qs[i-1])}.html">'
                     f'{exam.question_label(qs[i-1])}</a>' if i else "")
-            nxt = (f'<a href="{qs[i+1]["section"]}-{qs[i+1]["no"]:02d}.html">'
+            nxt = (f'<a href="{qs[i+1]["section"]}-{item_key(qs[i+1])}.html">'
                    f'{exam.question_label(qs[i+1])}</a> →' if i + 1 < len(qs) else "")
             body = question_html(exam, q, expl, fnames, linkify) + (
                 f'<div class="pager"><div>{prev}</div>'
                 f'<div><a href="index.html">{exam.year_label(year)}の一覧</a></div>'
                 f'<div>{nxt}</div></div>')
-            write(exam, exam.expl_html / year / f'{q["section"]}-{q["no"]:02d}.html',
+            write(exam, exam.expl_html / year / f'{q["section"]}-{item_key(q)}.html',
                   f"{exam.year_label(year)} {label}", body, "../../", mathjax, crumb)
             written += 1
 
@@ -403,7 +405,7 @@ def main(exam) -> int:
         for q in qs:
             done = "done" if has_explanation(exam, expl.get(q["id"]) or {}) else "undone"
             rows.append(
-                f'<tr><td class="no"><a href="{q["section"]}-{q["no"]:02d}.html">'
+                f'<tr><td class="no"><a href="{q["section"]}-{item_key(q)}.html">'
                 f'{esc(exam.question_label(q))}</a></td>'
                 f'<td>{esc(q["field"])}</td><td>{esc(q["mode"])}'
                 f'{"・" + gate_name(exam) if q["applied"] else ""}</td>'
@@ -428,9 +430,9 @@ def main(exam) -> int:
         by_field.setdefault(q["field"], []).append(q)
     (exam.expl_html / "by-field").mkdir(exist_ok=True)
     for field, qs in by_field.items():
-        qs.sort(key=lambda q: (q["year"], q["section"], q["no"]))
+        qs.sort(key=lambda q: (q["year"], q["section"], q["no"], q.get("sub", "")))
         rows = "".join(
-            f'<tr><td class="no"><a href="../{q["year"]}/{q["section"]}-{q["no"]:02d}.html">'
+            f'<tr><td class="no"><a href="../{q["year"]}/{q["section"]}-{item_key(q)}.html">'
             f'{esc(exam.year_label(q["year"]))} {esc(exam.question_label(q))}</a></td>'
             f'<td>{esc(q["mode"])}{"・" + gate_name(exam) if q["applied"] else ""}</td>'
             f'<td>{answer_brief(exam, q)}</td>'

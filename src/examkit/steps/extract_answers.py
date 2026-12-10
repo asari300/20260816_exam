@@ -6,6 +6,7 @@
     choices  選択肢番号 (1..4) の一覧が表で公表される  … 下の「選択肢番号の形式」
     table    空欄ごとに 番号・解答・配点 の表で公表される … 下の「解答表の形式」
     symbols  「問番号｜正解」の2列表で公表される。正答は記号（ア〜）        … 下の「正答記号の形式」
+    columns  複数科目が1枚の表に横並びで公表される。問は小問 (a)(b) を持つ  … 下の「科目横並びの形式」
 
 以下は choices の形式についての注意。
 
@@ -36,7 +37,7 @@ from pathlib import Path
 import pymupdf
 import yaml
 
-from ..pdf import anslist, anstable
+from ..pdf import anscols, anslist, anstable
 
 ROW_TOL = 4.0   # 同一行とみなす y 差
 COL_TOL = 6.0   # 同一列とみなす x 差
@@ -519,6 +520,115 @@ def validate_symbols(exam, rec: dict) -> list[str]:
     return errs
 
 
+# --------------------------------------------------------------------------- 科目横並びの形式
+# 1枚のPDFに全科目の 問｜解答｜配点 が横に並ぶ試験。読み方は pdf/anscols.py。
+# 問は小問 (a)(b) を持つことがあり、**解答の単位は小問**。キーは「15a」のように
+# 問番号＋小問の記号（小問の無い問は「1」）。
+
+def item_key(no: int, sub: str = "") -> str:
+    return f"{no}{sub}"
+
+
+def structure_columns(exam, sec: str, items: list[dict]) -> list[dict]:
+    """問ごとの必須／選択を、exam.yaml の sections.<sec>.choose から決めて区分にまとめる。
+
+    選択問題は «range の問からcount問を選ぶ» ので、解答数は 1問あたりの小問数 × count。
+    配点は公表されない年度（points が None）は区分の points も None にする。
+    """
+    choose = exam.section_choose(sec)
+    lo_c, hi_c = choose["range"] if choose else (0, -1)
+    per_no: dict[int, list[dict]] = {}
+    for it in items:
+        per_no.setdefault(it["no"], []).append(it)
+
+    out: list[dict] = []
+    for no, its in sorted(per_no.items()):
+        mode = "選択" if lo_c <= no <= hi_c else "必須"
+        pts = [i["points"] for i in its]
+        total_pts = None if None in pts else sum(pts)
+        if out and out[-1]["mode"] == mode:
+            blk = out[-1]
+            blk["range"][1] = no
+            blk["total"] += len(its)
+            blk["_problems"] += 1
+            blk["_pts"] = None if None in (blk["_pts"], total_pts) else blk["_pts"] + total_pts
+            blk["_per"].append(len(its))
+        else:
+            out.append({"range": [no, no], "total": len(its), "mode": mode, "applied": False,
+                        "_problems": 1, "_pts": total_pts, "_per": [len(its)]})
+    for blk in out:
+        n, per = blk.pop("_problems"), blk.pop("_per")
+        pts = blk.pop("_pts")
+        picks = int(choose["count"]) if blk["mode"] == "選択" else n
+        if blk["mode"] == "必須":     # 必須は全小問に解答する
+            blk["answer_count"], blk["points"] = blk["total"], pts
+        elif len(set(per)) != 1:      # 選択は問ごとの小問数・配点が揃わないと満点が決まらない
+            blk["answer_count"], blk["points"] = None, None   # 検証で落とす
+        else:
+            blk["answer_count"] = per[0] * picks
+            blk["points"] = None if pts is None else pts * picks // n
+    return out
+
+
+def build_year_columns(exam, year: str) -> dict:
+    cfg = exam.format["answer_columns"]
+    pdf = exam.pdf_path(year, exam.answers_kind(next(iter(exam.sections))))
+    headers = {re.sub(r"\s+", "", sec["answer_header"]): key for key, sec in exam.sections.items()}
+    read, notes = anscols.read(pdf, cfg, headers)
+
+    sections: dict[str, dict] = {}
+    structure: dict[str, list[dict]] = {}
+    for sec in exam.sections:
+        sections[sec] = {}
+        for it in read[sec]:
+            k = item_key(it["no"], it["sub"])
+            if k in sections[sec]:
+                raise ValueError(f"{pdf.name}: {sec} {k} が二度読めた")
+            e = {"answers": [int(it["answer"])], "n_required": 1}
+            if it["points"] is not None:
+                e["points"] = it["points"]
+            sections[sec][k] = e
+        structure[sec] = structure_columns(exam, sec, read[sec])
+
+    return {
+        "year": year,
+        "source": {"kind": "pdf-text", "pdf": pdf.name, "sha256": sha256(pdf)},
+        "verification": {"method": "coordinate-aligned-columns",
+                         "cross_check": "科目ごとの解答数・配点計（公表される年度のみ）",
+                         "notes": notes, "human_confirmed": False},
+        "structure": structure,
+        "sections": sections,
+    }
+
+
+def validate_columns(exam, rec: dict) -> list[str]:
+    errs: list[str] = []
+    year = rec["year"]
+    for sec in exam.sections:
+        label = exam.section_label(sec)
+        data = rec["sections"][sec]
+        if len(data) != exam.section_count(sec):
+            errs.append(f"{year} {label} の解答数が {len(data)} (期待 {exam.section_count(sec)})")
+        nos = sorted({int(re.match(r"\d+", k).group()) for k in data})
+        if nos != list(range(1, len(nos) + 1)):
+            errs.append(f"{year} {label} の問題番号が連番でない: {nos}")
+        for k, v in data.items():
+            a = v["answers"][0]
+            if not 1 <= a <= exam.section_choices(sec):
+                errs.append(f"{year} {label} {k} 正答が範囲外: {a}")
+        blocks = rec["structure"][sec]
+        if any(b["answer_count"] is None for b in blocks):
+            errs.append(f"{year} {label} 選択問題の小問数が揃っておらず解答数が決まらない")
+            continue
+        pts = [b["points"] for b in blocks]
+        if None not in pts and exam.section_points(sec) and sum(pts) != exam.section_points(sec):
+            errs.append(f"{year} {label} の満点が {sum(pts)} (期待 {exam.section_points(sec)})")
+    total = sum(b["answer_count"] or 0 for sec in exam.sections for b in rec["structure"][sec])
+    if total != exam.answers_total:
+        errs.append(f"{year} 解答数の合計が {total} (期待 {exam.answers_total})")
+    return errs
+
+
 # --------------------------------------------------------------------------- 実行
 
 def render_scanned(exam, year: str) -> None:
@@ -542,6 +652,10 @@ def summarize(exam, rec: dict) -> str:
         return f"{counts} 空欄={n}"
     if exam.answers_mode == "symbols":
         return f"{counts} 記号解答"
+    if exam.answers_mode == "columns":
+        n = sum(b["answer_count"] or 0 for s in exam.sections for b in rec["structure"][s])
+        return " ".join(f"{exam.section_label(s)}={len(rec['sections'][s])}項" for s in exam.sections) \
+            + f" 解答={n}"
     applied = sum(1 for sec in exam.sections
                   for v in rec["sections"][sec].values() if v["n_required"] > 1)
     return f"{counts} 複数選択={applied}問"
@@ -564,11 +678,13 @@ def main(exam, render: list[str] | None = None) -> int:
         "choices": lambda y: build_year_choices(exam, y, manual, corrections),
         "table": lambda y: build_year_table(exam, y),
         "symbols": lambda y: build_year_symbols(exam, y),
+        "columns": lambda y: build_year_columns(exam, y),
     }
     validators = {
         "choices": validate_choices,
         "table": validate_table,
         "symbols": validate_symbols,
+        "columns": validate_columns,
     }
     all_errs: list[str] = []
 

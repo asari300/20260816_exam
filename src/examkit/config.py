@@ -41,6 +41,12 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def item_key(q: dict) -> str:
+    """問題の識別子の末尾。`03` / `15a`。小問 (a)(b) を持つ試験は問番号に小問の記号が付く。
+    ファイル名・ID・ソート順で «問番号＋小問» を1か所で組み立てる。"""
+    return f"{int(q['no']):02d}{q.get('sub', '')}"
+
+
 def list_slugs() -> list[str]:
     root = repo_root() / EXAMS
     return sorted(p.name for p in root.iterdir()
@@ -202,7 +208,8 @@ class Exam:
 
     def question_label(self, q: dict) -> str:
         """「課目IV 問題15」のような見出し。一覧・パンくず・前後ナビで共通に使う。"""
-        return f"{self.section_label(q['section'])} {self.question_word}{q['no']}"
+        sub = f"({q['sub']})" if q.get("sub") else ""
+        return f"{self.section_label(q['section'])} {self.question_word}{q['no']}{sub}"
 
     @property
     def answer_kinds(self) -> list[dict]:
@@ -321,7 +328,11 @@ class Exam:
         sub = self.sources["paths"][year]
         if isinstance(sub, dict):
             sub = sub[self.pdf_kind(key)]
-        return f"{self.sources['base']}/{sub}/{self.pdf_name(year, key)}"
+        # url_overrides: {年度: {論理名: ファイル名}}。公表側のファイル名が規則から外れる
+        # 回だけ、取得先のファイル名を差し替える（手元の名前は規則のまま）。
+        name = (self.sources.get("url_overrides", {}).get(year, {}).get(key)
+                or self.pdf_name(year, key))
+        return f"{self.sources['base']}/{sub}/{name}"
 
     @property
     def scanned_answer_years(self) -> list[str]:

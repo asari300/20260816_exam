@@ -123,6 +123,45 @@ def test_yaml_problem():
     assert "b" in yaml_problem("steps:\n  b: []", {"a"})
 
 
+def test_answer_columns():
+    """科目横並びの解答表を座標で読む。テキスト層の (b) 行に誤った問番号が混ざっても継ぐ。"""
+    import pymupdf, tempfile
+    from pathlib import Path
+    from examkit.pdf.anscols import read
+    cfg = {"header": "^<(.+)>$", "question": r"^問(\d{1,2})(?:\(([a-z])\))?$",
+           "continuation": r"^\(([a-z])\)$", "answer": "^[1-5]$", "points": r"^\d{1,2}$"}
+    doc = pymupdf.open()
+    page = doc.new_page()
+    font = {"fontname": "japan"}
+    for x, head, rows in ((60, "＜理論＞", [("問１", "3", "5"), ("問２(a)", "1", "5"), ("問９９(b)", "4", "5")]),
+                          (260, "＜法規＞", [("問１", "2", "6"), ("問２(a)", "5", "6"), ("(b)", "1", "7")])):
+        page.insert_text((x + 10, 60), head, **font)
+        for i, (label, ans, pts) in enumerate(rows):
+            y = 100 + 20 * i
+            page.insert_text((x, y), label, **font)
+            page.insert_text((x + 90, y), ans, **font)
+            page.insert_text((x + 115, y), pts, **font)
+    path = Path(tempfile.mkdtemp()) / "a.pdf"
+    doc.save(path)
+    got, notes = read(path, cfg, {"理論": "R", "法規": "H"})
+    key = lambda items: [(i["no"], i["sub"], i["answer"], i["points"]) for i in items]
+    assert key(got["R"]) == [(1, "", "3", 5), (2, "a", "1", 5), (2, "b", "4", 5)]
+    assert key(got["H"]) == [(1, "", "2", 6), (2, "a", "5", 6), (2, "b", "1", 7)]
+    assert len(notes) == 1 and "問99" in notes[0]
+
+
+def test_paren_choices():
+    from examkit.pdf.paren import _choices
+    # 設問文中の「(1)～(5)のうちから」を選択肢と取り違えない
+    stem, ch = _choices("正しいものを(1)~(5)のうちから選べ。(1) 10(2) 20(3) 30(4) 40(5) 50")
+    assert stem.endswith("選べ。") and ch == {"1": "10", "2": "20", "3": "30", "4": "40", "5": "50"}
+    assert _choices("(1) a (2) b")[1] == {"1": "a", "2": "b"}   # 個数の検証は呼び出し側
+
+
+def test_heading_alone():
+    assert _heading("問5", 5) == 2   # 見出しだけの行（'' は範囲表記ではない）
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

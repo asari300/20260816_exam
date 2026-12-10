@@ -26,12 +26,17 @@ from pathlib import Path
 import pymupdf
 import yaml
 
-from ..pdf import plain
+from ..pdf import paren, plain
 from ..pdf.extract import doc_lines, split_questions
 from ..pdf.glyphfix import reference_library
 
 # 字形復元をすり抜けた文字。残っていれば本文が完全ではない印。
 SUSPECT_RE = re.compile(r"[\x00-\x08\x0b-\x1f@唖姶愛挨穐葵茜]")
+
+
+def item_key(q: dict) -> str:
+    """問番号＋小問の記号。小問の無い試験では問番号だけ（`1`）。"""
+    return f"{q['no']}{q.get('sub', '')}"
 
 
 def block_for(section: str, no: int, structure: dict) -> dict:
@@ -68,11 +73,16 @@ def load_fields(exam) -> dict[str, dict[str, dict[int, str]]]:
             for year, secs in (data.get("years") or {}).items()}
 
 
-def parsed_questions(exam, pdf: Path, shared) -> dict[int, dict]:
+def parsed_questions(exam, pdf: Path, shared, section: str | None = None) -> dict[str, dict]:
     """設問抽出器を版面 (`question_layout`) で選ぶ。**試験名では分岐しない。**"""
+    # 返す辞書のキーは «問番号＋小問»（`1` / `15a`）。小問 (a)(b) を持つ版面だけが sub を持つ。
+    if exam.question_layout == "paren":
+        lines, shapes = paren.doc_lines(pdf, exam.format.get("question_paren"))
+        want = (exam.section_choices(section) or 5) if section else 5
+        return {item_key(q): q for q in paren.split_questions(lines, shapes, want)}
     if exam.question_layout == "kana":
-        return {q["no"]: q for q in plain.split_questions(plain.doc_lines(pdf))}
-    return {q["no"]: q for q in split_questions(doc_lines(pdf, shared))}
+        return {item_key(q): q for q in plain.split_questions(plain.doc_lines(pdf))}
+    return {item_key(q): q for q in split_questions(doc_lines(pdf, shared))}
 
 
 def has_figure(pdf: Path, pages: list[int]) -> bool:
@@ -99,18 +109,27 @@ def build(exam, year: str, shared, fields_all: dict) -> tuple[dict, list[str]]:
         count = exam.section_count(section)
         want_choices = exam.section_choices(section)
         sec_fields = year_fields.get(section, {})
-        parsed = parsed_questions(exam, pdf, shared)
-        parsed.update(load_manual(exam, year, section))
+        parsed = parsed_questions(exam, pdf, shared, section)
+        parsed.update({item_key(q): q for q in load_manual(exam, year, section).values()})
 
-        missing = [n for n in range(1, count + 1) if n not in parsed]
+        # 項目（問番号＋小問）は正答表の並びで決める。小問の無い試験では 1..count と同じ。
+        ans_sec = ans["sections"][section]
+        keys = sorted(ans_sec, key=lambda k: (int(re.match(r"\d+", k).group()), k)) \
+            or [str(n) for n in range(1, count + 1)]
+        missing = [k for k in keys if k not in parsed]
         if missing:
             errs.append(f"{year} {exam.section_label(section)}: 未抽出 {missing}")
+        extra = sorted(set(parsed) - set(keys))
+        if extra and exam.question_layout == "paren":   # 小問の取り違えは正答表との突合で捕まえる
+            errs.append(f"{year} {exam.section_label(section)}: 正答表に無い設問を抽出 {extra}")
 
-        for no in range(1, count + 1):
-            q = parsed.get(no)
+        for key in keys:
+            q = parsed.get(key)
             if not q:
                 continue
-            key = ans["sections"][section].get(str(no), {})
+            no, sub = q["no"], q.get("sub", "")
+            where_id = f"{section}-{no}{sub}"
+            key_ans = ans_sec.get(key, {})
             blk = block_for(section, no, structure)
             # 選択肢のキーは記号でも番号でも文字列のまま扱う。circle 版面の抽出器は
             # int キーを返すので、ここで str に正規化して以降を1本化する。
@@ -118,36 +137,38 @@ def build(exam, year: str, shared, fields_all: dict) -> tuple[dict, list[str]]:
 
             if want_choices is None:
                 if len(choices) < 2:
-                    errs.append(f"{year} {section}-{no}: 選択肢が {len(choices)} 個")
+                    errs.append(f"{year} {where_id}: 選択肢が {len(choices)} 個")
             elif len(choices) != want_choices:
-                errs.append(f"{year} {section}-{no}: 選択肢が {len(choices)} 個 "
+                errs.append(f"{year} {where_id}: 選択肢が {len(choices)} 個 "
                             f"(期待 {want_choices})")
             if not q["stem"].strip():
-                errs.append(f"{year} {section}-{no}: 設問文が空")
+                errs.append(f"{year} {where_id}: 設問文が空")
 
-            accepted = key.get("accepted", key.get("answers", []))
+            accepted = key_ans.get("accepted", key_ans.get("answers", []))
             # 読み取りの検算: 正答の記号が抽出した選択肢の中に実在するか。
             # 選択肢の抽出が崩れると正答の記号が選択肢から消えるので、これで捕まる。
             for a in accepted:
                 if str(a) not in choices:
-                    errs.append(f"{year} {section}-{no}: 正答 {a} が選択肢に無い")
+                    errs.append(f"{year} {where_id}: 正答 {a} が選択肢に無い")
 
             field = exam.field_for(section, no, structure, manual=sec_fields)
             if not field:
-                errs.append(f"{year} {section}-{no}: 分野が未割り当て")
+                errs.append(f"{year} {where_id}: 分野が未割り当て")
 
-            out_questions.append({
-                "id": f"{year}-{section}-{no:02d}",
+            rec = {
+                "id": f"{year}-{section}-{no:02d}{sub}",
                 "year": year,
                 "section": section,
                 "no": no,
+                **({"sub": sub} if sub else {}),
                 "field": field,
                 "mode": blk["mode"],
                 "applied": bool(blk.get("applied")),
-                "answers": key.get("answers", []),
+                "answers": key_ans.get("answers", []),
                 "accepted": accepted,
-                "n_required": key.get("n_required", 1),
-                "note": key.get("note"),
+                "n_required": key_ans.get("n_required", 1),
+                "note": key_ans.get("note"),
+                **({"points": key_ans["points"]} if "points" in key_ans else {}),
                 "pages": q.get("pages", []),
                 "regions": q.get("regions", []),
                 "has_figure": q.get("has_figure", has_figure(pdf, q.get("pages", []))),
@@ -159,7 +180,14 @@ def build(exam, year: str, shared, fields_all: dict) -> tuple[dict, list[str]]:
                 # 本文だけを機械処理するときはここを見ること。
                 "text_quality": ("suspect" if SUSPECT_RE.search(
                     q["stem"] + "".join(choices.values())) else "clean"),
-            })
+            }
+            if q.get("choices_ok") is False:
+                # 数式だけの選択肢は (1)〜(5) の印字がテキスト層で崩れる。本文は持たず画像が正。
+                rec["text_quality"] = "choices-image-only"
+            if sub:
+                # 小問 (a)(b) は同じ問の範囲を共有する。切り出し画像は問単位で1組だけ作る。
+                rec["image_id"] = f"{year}-{section}-{no:02d}"
+            out_questions.append(rec)
 
     return {"year": year, "structure": structure, "questions": out_questions}, errs
 
