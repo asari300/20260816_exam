@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>さくらのクラウドの構成要素と設計 後半（ネットワーク・アプライアンス・データベース・他サービス連携） | さくらのクラウド検定 ベーシック</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ さくらのクラウドの構成要素と設計 後半（ネットワーク・アプライアンス・データベース・他サービス連携）</nav>
+<h1>さくらのクラウドの構成要素と設計 後半（ネットワーク・アプライアンス・データベース・他サービス連携）</h1>
+<p>シラバス中項目 3.1 の後半（<strong>ネットワーク・データベース・他サービスとの連携</strong>）を扱う。前の章（コンピューティング・ストレージ）の続き。<strong>ロードバランサ3種・相互接続の5種・DB の4機能</strong>を比べる表が中心で、**「どの製品が L2／L3 か」「どれが TCP のみか」「何台まで」**のような数値と区別が問われる。</p>
+<p>事実は公式マニュアル（<a href="https://manual.sakura.ad.jp/cloud/">https://manual.sakura.ad.jp/cloud/</a>）の記述に基づく（取得日 2026-12-10）。<strong>価格は書かない</strong>。確認できなかった点は〔補足〕とし、カードには使わない。ゾーンとグローバルリソースの整理は前の章の第1節。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>シラバスの小項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.1.3 ネットワーク（スイッチ・ルータ＋スイッチ・パケットフィルタ・ロードバランサ・GSLB・エンハンスドロードバランサ・VPN ルータ・DNS アプライアンス・シンプル監視）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>3.1.3 ネットワーク（ローカルルータ・ブリッジ接続とハイブリッド接続・マップ表示・外部接続：AWS・SINET・LGWAN・プライベートリンク・ダイレクトアクセス・外部回線接続・OCX）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>3.1.4 データベース（データベースアプライアンス・サーバへの DB インストール・クローン・リードレプリカ・冗長化オプション・クラスタ）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>3.1.6 他サービスとの連携（VPS・専用サーバ・ハウジング・マーケットプレイス）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>（3.1.1 コンピューティング・3.1.2 ストレージ・3.1.5 データ処理）</td>
+<td>前の章</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. ネットワーク（3.1.3 前半）</h2>
+<h3>1-1. スイッチとルータ＋スイッチ</h3>
+<p>どちらも<strong>仮想ネットワーク機器</strong>で、サーバやアプライアンスを<strong>L2 で接続</strong>する（ルータ＋スイッチはさらに**ルーティング（L3）**を持つ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>想定ネットワーク</th>
+<th>グローバル IP</th>
+<th>帯域</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スイッチ</strong></td>
+<td><strong>ローカル（プライベート IP のみ）</strong></td>
+<td>対象外</td>
+<td>記載なし</td>
+<td>管理用 NIC・DB・NFS など<strong>インターネットにさらさない</strong>機器どうしの接続。<strong>VPN ルータの内側</strong>・<strong>ブリッジ接続</strong>の配下にも使う</td>
+</tr>
+<tr>
+<td><strong>共有セグメント</strong>（インターネット接続の方式の1つ）</td>
+<td>インターネット</td>
+<td><strong>1 個</strong></td>
+<td><strong>最大 100Mbps</strong></td>
+<td>共用回線</td>
+</tr>
+<tr>
+<td><strong>ルータ＋スイッチ</strong></td>
+<td><strong>インターネットと直接</strong>接続するグローバルネットワーク</td>
+<td><strong>ブロック単位で複数</strong></td>
+<td><strong>100Mbps 以上</strong>（最大 10,000Mbps）</td>
+<td><strong>L3 スイッチとして動作</strong>。スタティックルート・逆引き設定・IPv6 の割当てが追加機能</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ルータ＋スイッチのアドレス</strong>：追加 IP のうち <strong>5 個が内部用途</strong>（ネットワークアドレス 1・ブロードキャスト 1・ゲートウェイ関連 3）に使われ、<strong>サーバに割り当てられるのは「追加 IP 数 − 5」</strong>。</li>
+<li><strong>グローバル IP の課金は月額のみ</strong>で、日割・時間割はない。<strong>帯域を変更してもグローバル IP は変わらない</strong>。</li>
+<li><strong>スイッチのローカル IP のみのサーバがインターネットに出るには、別途 VPN ルータが要る</strong>（マニュアル）。</li>
+<li><strong>上限</strong>（ゾーンごと）：スイッチ 20 個、ルータ＋スイッチ 4 個。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>ルータ＋スイッチ＝ルータとスイッチを2台買う</strong>ではなく、<strong>1つの製品名</strong>。<strong>スイッチは「ローカル」、ルータ＋スイッチは「グローバル」</strong>。</p>
+</blockquote>
+<h3>1-2. パケットフィルタ</h3>
+<p><strong>サーバの仮想 NIC に設定する、着信パケットの絞込み</strong>機能（マニュアル）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象</td>
+<td><strong>着信（入ってくる）パケット</strong>。<strong>NIC 単位</strong>で適用</td>
+</tr>
+<tr>
+<td>条件</td>
+<td><strong>プロトコル</strong>（TCP・UDP・ICMP・fragment・IP）、<strong>送信元ネットワーク</strong>、<strong>送信元／宛先ポート</strong></td>
+</tr>
+<tr>
+<td>評価</td>
+<td><strong>上から順</strong>。<strong>最初に合致したルール</strong>の動作（<strong>Allow／Deny</strong>）を適用</td>
+</tr>
+<tr>
+<td><strong>どれにも合致しない場合</strong></td>
+<td><strong>Allow（通す）</strong>。全拒否にするには、<strong>末尾に「送信元空欄・Deny」のルール</strong>を追加</td>
+</tr>
+<tr>
+<td><strong>上限</strong></td>
+<td><strong>1 つのパケットフィルタに最大 30 ルール</strong></td>
+</tr>
+<tr>
+<td>注意</td>
+<td><strong>IPv6 は非対応</strong>。<strong>変更はすぐに反映され、通信断はない</strong>。<strong>無料</strong></td>
+</tr>
+<tr>
+<td>DHCP</td>
+<td>DHCP を使うなら <strong>67/UDP と 68/UDP</strong> を遮断しない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>「どれにも合致しなければ遮断」ではなく「通す」</strong>。<strong>ステートフル／ステートレスの記載はマニュアルに無い</strong>ので、「戻り通信が自動許可される」とは言えない〔補足〕。<strong>パケットフィルタは NIC に、ファイアウォールは VPN ルータに</strong>。</p>
+</blockquote>
+<h3>1-3. 4種類の負荷分散の比較</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th><strong>ロードバランサ</strong>（アプライアンス）</th>
+<th><strong>エンハンスドロードバランサ</strong></th>
+<th><strong>GSLB</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方式</td>
+<td><strong>DSR</strong>（Direct Server Return）。<strong>同じスイッチに並列接続</strong></td>
+<td><strong>プロキシ型</strong>（HTTP/HTTPS など。L7）</td>
+<td><strong>DNS ベース</strong>（名前解決時に IP を返し分ける）</td>
+</tr>
+<tr>
+<td>プロトコル</td>
+<td><strong>TCP のみ</strong></td>
+<td><strong>HTTP・HTTPS・WebSocket・TCP</strong>（IPv6 は非対応）</td>
+<td>IPv4・IPv6（実サーバとして登録）</td>
+</tr>
+<tr>
+<td>置く場所</td>
+<td><strong>ルータ＋スイッチまたはスイッチ内</strong>（共用セグメントには置けない）</td>
+<td><strong>グローバルリソース</strong>（ゾーンに依存しない）</td>
+<td><strong>グローバルリソース</strong></td>
+</tr>
+<tr>
+<td>実サーバ</td>
+<td><strong>最大 40 台</strong>／LB。VIP とポートは<strong>最大 20 個</strong></td>
+<td><strong>最大 40 台</strong>。<strong>さくらのクラウド以外（VPS・専用サーバ PHY のグローバル IP）も指定可</strong></td>
+<td><strong>最大 12 個</strong></td>
+</tr>
+<tr>
+<td>振り分け</td>
+<td><strong>least connection</strong>（変更不可）・セッション維持なし</td>
+<td><strong>least connection</strong>・Cookie でセッション維持・<strong>ルール機能</strong></td>
+<td><strong>ラウンドロビン相当</strong>（重み付けも可）。<strong>TTL 10 秒固定</strong></td>
+</tr>
+<tr>
+<td>ヘルスチェック</td>
+<td>http・https・ping・tcp。チェック間隔は 10 秒以上（既定 10 秒）</td>
+<td>HTTP(HEAD)・TCP、間隔 10〜60 秒。3 回失敗でダウン・2 回成功でアップ</td>
+<td>HTTP・HTTPS・PING・TCP、間隔 10〜60 秒。3 回失敗でダウン・2 回成功でアップ</td>
+</tr>
+<tr>
+<td>冗長化</td>
+<td><strong>シングル構成／冗長構成</strong>（VRRP、2 冗長）</td>
+<td><strong>VIP フェイルオーバ</strong>（目安約 5 分）・エニーキャスト</td>
+<td>実サーバの除外と復帰（<strong>最短で約 30 秒</strong>）</td>
+</tr>
+<tr>
+<td>特徴</td>
+<td>性能は<strong>標準プラン</strong>と<strong>ハイスペックプラン</strong></td>
+<td><strong>TLS オフロード・Let's Encrypt</strong>・HTTP/2。プランは**秒間の新規接続数（CPS）**の上限</td>
+<td><strong>リージョン間・他サービス間</strong>の負荷分散・冗長化</td>
+</tr>
+<tr>
+<td>上限（契約）</td>
+<td><strong>ゾーンごとに 20 台</strong></td>
+<td><strong>10 契約</strong></td>
+<td><strong>10 契約</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ロードバランサ</strong>の性能の目安（最大値の目安で保証値ではない）：<strong>標準</strong>＝送信 100Mbps・受信 100Mbps・同時接続 4,000・約 100cps。<strong>ハイスペック</strong>＝送信 1Gbps・受信 500Mbps・同時接続 10,000・約 3,000cps。</li>
+<li><strong>ロードバランサの実サーバ側の設定</strong>：<strong>VIP を ARP に応答させない</strong>（Linux は <code>arp_ignore=1</code>・<code>arp_announce=2</code>、VIP は /32）。<strong>設定は「反映」ボタンで初めて有効になる</strong>（自動では反映されない）。</li>
+<li><strong>ソーリーサーバ</strong>：<strong>全実サーバがダウンしたときの退避先</strong>（メンテナンス画面など）。<strong>利用者が別に作成し、そのサーバの料金がかかる</strong>（ロードバランサ・GSLB）。</li>
+<li><strong>エンハンスドロードバランサ</strong>は、<strong>さくらのウェブアクセラレータの前段</strong>に置く構成もサポートされる。**設置先は東京・石狩・自動（エニーキャスト）**から選べる。<strong>作成後に変更できないのは、応答方式・設置先・VIP フェイルオーバの有効無効</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>DSR のロードバランサは TCP のみ・IPv6 非対応</strong>。<strong>プロキシ型のエンハンスドロードバランサは HTTP/HTTPS を扱い、TLS を終端できる</strong>。<strong>GSLB は「接続ごとに」ではなく「名前解決ごとに」IP を変える</strong>（クライアントの DNS キャッシュで反映が遅れる）。<strong>同一サイト内で細かく・素早く切り替えたいなら、ロードバランサと組み合わせる</strong>（GSLB のマニュアル）。</p>
+</blockquote>
+<h3>1-4. VPN ルータ</h3>
+<p><strong>VPN ルータ</strong>（旧称 VPC ルータ）は、<strong>VPN 環境を簡単に作れる仮想ルータアプライアンス</strong>。<strong>クラウド上に安全なネットワークを作る</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ルータ機能</strong></td>
+<td><strong>IP マスカレード（NAPT）</strong>、<strong>ポートフォワーディング</strong>、<strong>スタティック NAT</strong>（上位プラン）、静的ルート、<strong>DHCP サーバ</strong>、<strong>DNS フォワーディング</strong></td>
+</tr>
+<tr>
+<td><strong>VPN</strong></td>
+<td><strong>リモートアクセス</strong>（<strong>L2TP/IPsec・PPTP</strong>、さらに <strong>WireGuard</strong> サーバ機能）、<strong>サイト間 VPN</strong>（IPsec）</td>
+</tr>
+<tr>
+<td><strong>ファイアウォール</strong></td>
+<td><strong>送信・受信のルール</strong>（フィルタ）</td>
+</tr>
+<tr>
+<td>監視・運用</td>
+<td>モニタリングスイート連携・syslog 転送・セッション統計・アクティビティモニタ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>プランの違い</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>スタンダード</th>
+<th>プレミアム</th>
+<th>ハイスペック</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>上流側の接続先</td>
+<td><strong>共有セグメント</strong></td>
+<td><strong>ルータ＋スイッチ</strong></td>
+<td><strong>ルータ＋スイッチ</strong></td>
+</tr>
+<tr>
+<td>回線の増速</td>
+<td>不可</td>
+<td>250Mbps〜5Gbps</td>
+<td>同左</td>
+</tr>
+<tr>
+<td>スタティック NAT・IP エイリアス</td>
+<td>不可</td>
+<td><strong>可</strong></td>
+<td>可</td>
+</tr>
+<tr>
+<td><strong>VRRP 冗長化</strong></td>
+<td><strong>不可</strong></td>
+<td><strong>可</strong></td>
+<td>可</td>
+</tr>
+<tr>
+<td>サイト間 VPN の対向拠点数</td>
+<td>4</td>
+<td>20</td>
+<td>50</td>
+</tr>
+<tr>
+<td>ファイアウォールのルール数（受信・送信それぞれ）</td>
+<td>60</td>
+<td>200</td>
+<td>200</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>IPv6 は非対応</strong>。<strong>上限はゾーンごとに 20 台</strong>。<strong>バージョンは 2 または 3</strong>（2026-10-15 から 3 が選べる）。</li>
+<li><strong>VPN ルータには「スイッチ」または「ルータ＋スイッチ」が必須</strong>。<strong>内側のプライベート側インターフェースは 7 個</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>VPN ルータは「VPN 専用」ではなく、NAT・DHCP・ファイアウォールを備えた境界ルータ</strong>。<strong>VRRP 冗長化はスタンダードでは使えない</strong>。<strong>ログは最新 100 件のみ</strong>で、長期保管は syslog 転送。</p>
+</blockquote>
+<h3>1-5. DNS アプライアンスとシンプル監視</h3>
+<p><strong>DNS アプライアンス</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>役割</td>
+<td><strong>権威サーバ（コンテンツサーバ）機能のみ</strong>。<strong>フルリゾルバ・キャッシュ・他社 DNS のセカンダリとしての利用は不可</strong>。<strong>ゾーン転送は非対応</strong>。<strong>DNSSEC は非対応</strong></td>
+</tr>
+<tr>
+<td>上限</td>
+<td><strong>1 プロジェクト 100 ゾーン</strong>・<strong>1 ゾーン 2,000 レコード</strong>（変更不可）</td>
+</tr>
+<tr>
+<td>レコード</td>
+<td>A・AAAA・NS・CNAME・MX・TXT・SRV・CAA・ALIAS・HTTPS・SVCB・PTR。同名に複数登録すると<strong>ラウンドロビン</strong></td>
+</tr>
+<tr>
+<td><strong>TTL</strong></td>
+<td><strong>10 秒〜3,600,000 秒</strong>（既定 3,600 秒）。同じ名前のレコードは TTL を揃える</td>
+</tr>
+<tr>
+<td>その他</td>
+<td><strong>新規ドメインの登録はできない</strong>（既存ドメインを持ち込むか、ドメイン取得サービスを使う）。<strong>グローバルリソース</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>シンプル監視</strong>：<strong>設定した監視方法と間隔で、サーバや機器の稼働を監視し、異常を通知</strong>する。<strong>グローバルリソース</strong>で、サーバ作成時に同時に設定できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>監視方法</td>
+<td><strong>PING・TCP・HTTP・HTTPS・DNS・SSH・SMTP・POP3・FTP・SNMP</strong>。ほか<strong>さくらのクラウドの請求金額の監視</strong>と<strong>SSL 証明書の有効期限アラート</strong></td>
+</tr>
+<tr>
+<td>間隔</td>
+<td><strong>1〜60 分</strong>（1 分単位）。失敗すると <strong>10 秒間隔で再試行し、3 回連続の失敗でダウン判定</strong></td>
+</tr>
+<tr>
+<td>通知</td>
+<td><strong>メール</strong>（緊急連絡先、無ければ会員 ID のアドレス）と <strong>Webhook</strong>（Slack・Discord・IFTTT・Zapier）。<strong>ダウン時と復旧時に通知</strong></td>
+</tr>
+<tr>
+<td>注意</td>
+<td><strong>IPv6 は非対応</strong>。<strong>監視元のネットワークからのアクセスを許可</strong>する必要がある場合がある。<strong>上限は 200 個</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>DNS アプライアンスは「キャッシュ DNS」ではない</strong>（権威のみ）。<strong>シンプル監視は、監視する側のサーバを自分で作らなくてよい</strong>。<strong>Webhook の通知が失敗すると Webhook は自動で無効化される</strong>（メールも併用が推奨）。</p>
+</blockquote>
+<hr />
+<h2>2. 相互接続と外部接続（3.1.3 後半）</h2>
+<h3>2-1. 相互接続サービスの比較</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>層</th>
+<th>何と何をつなぐか</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ブリッジ接続</strong></td>
+<td><strong>L2</strong></td>
+<td><strong>異なるゾーン・リージョンのスイッチ同士</strong>、<strong>専用サーバ PHY／VPS のローカルネットワークとスイッチ</strong></td>
+<td><strong>同一会員 ID・同一プロジェクト</strong>。<strong>1 ブリッジにゾーンごとに 1 つのスイッチ</strong>。<strong>ルータ＋スイッチには接続できない</strong>。<strong>最大 4 つ／プロジェクト</strong></td>
+</tr>
+<tr>
+<td><strong>ハイブリッド接続</strong></td>
+<td><strong>L2</strong>（閉域網）</td>
+<td><strong>お客様設備（ハウジング）と、さくらの各種サービス・ゾーン間</strong></td>
+<td><strong>ハウジングを接続しない場合は、より安価なブリッジで足りることがある</strong>。<strong>帯域は共有・ベストエフォート</strong>。<strong>同じ会員 ID・プロジェクト内</strong>。<strong>2 つ以上の異なるサービスの契約が必要</strong></td>
+</tr>
+<tr>
+<td><strong>ローカルルータ</strong></td>
+<td><strong>L3</strong></td>
+<td><strong>スイッチ、VPS・専用サーバ PHY のローカルスイッチ</strong></td>
+<td><strong>異なる会員 ID・プロジェクト</strong>ともつなげる。<strong>1Gbps（ベストエフォート）</strong>・<strong>ピア接続は 1 台あたり 30</strong>・<strong>10 台／プロジェクト</strong>・<strong>スタティックルート最大 30</strong></td>
+</tr>
+<tr>
+<td><strong>プライベートリンク</strong></td>
+<td>（記載なし）</td>
+<td><strong>お客様設備とさくらのサービスを、インターネットを経由しない閉域網で</strong></td>
+<td><strong>最大 10Gbps（共用型ベストエフォート）</strong>。<strong>BGP・MP-BGP・Static</strong>。<strong>ハイブリッド接続の契約が別途必要</strong>。接続拠点は Equinix TY4 と KDDI 大手町ビル</td>
+</tr>
+<tr>
+<td><strong>AWS 接続オプション</strong></td>
+<td>（閉域網）</td>
+<td><strong>さくら側のローカルルータと、AWS 側の VPC</strong></td>
+<td><strong>Direct Connect を利用</strong>（東京リージョンの単一 VPC は<strong>仮想プライベートゲートウェイ</strong>、複数 VPC・他リージョンは <strong>Direct Connect Gateway</strong>）。<strong>IPv6 非対応</strong>。<strong>転送量に応じた従量課金</strong>がある。最短 5 営業日で開通</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>共通の制約</strong>：<strong>1 つのスイッチは、ハイブリッド接続・ブリッジ接続・ローカルルータのいずれか 1 つにしか接続できない</strong>。</p>
+<p><strong>ローカルルータの設定の流れ</strong>：①作成（接続タイプは<strong>スイッチ</strong>または<strong>ハイブリッド接続</strong>）→②<strong>スイッチ接続</strong>（IP アドレスを入力して「反映」）→③<strong>ピア設定</strong>（相手の<strong>リソース ID</strong>と<strong>シークレットキー</strong>。双方が正常で状態が UP）→④サーバのルーティング設定。<strong>全ネットワークを相互に通信させるにはフルメッシュ</strong>（ピアを各ローカルルータに設定）。</p>
+<p><strong>上限</strong>（プロジェクト）：<strong>ブリッジ接続 4 契約・ローカルルータ 10 台・AWS 接続 10 契約</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>ブリッジ＝L2、ローカルルータ＝L3</strong>。<strong>異なる会員 ID の VPS・PHY とつなげるのはローカルルータ</strong>（ブリッジ・ハイブリッドは同一会員 ID・同一プロジェクト）。<strong>プライベートリンクは接続先サービスの SLA の対象外</strong>で、SLA の締結は個別相談。</p>
+</blockquote>
+<h3>2-2. 外部接続の整理（シラバスのキーワード）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>外部接続</th>
+<th>位置づけ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AWS</strong></td>
+<td>下記の AWS 接続オプション（閉域網）</td>
+</tr>
+<tr>
+<td><strong>プライベートリンク</strong></td>
+<td>上記（お客様拠点から閉域網で）</td>
+</tr>
+<tr>
+<td><strong>ダイレクトアクセス・外部回線接続・SINET・LGWAN・OCX</strong></td>
+<td>〔補足〕マニュアルの「相互接続サービス」の概要ページには<strong>ダイレクトアクセスと外部回線接続の項目が無い</strong>。<strong>外部回線接続サービス</strong>は、プライベートリンクのページで**「外部回線接続サービス（インターネット VPN）」<strong>と書かれ、専用サーバ PHY のオプションにも挙がる。<strong>SINET</strong> は、検索で</strong>国立情報学研究所の SINET の「クラウド接続」とさくらの「ハイブリッド接続」を組み合わせる<strong>案内を確認した。<strong>LGWAN</strong> は、自治体向けアプリを提供する事業者向けの</strong>「LGWAN コネクト」<strong>を確認した。<strong>OCX</strong> は</strong>今回の取得範囲で情報を確認できなかった**。<strong>これらの詳細は学習の優先度を下げ、名称と「外部のネットワークとつなぐ手段」であることを押さえる</strong></td>
+</tr>
+<tr>
+<td><strong>マップ表示</strong>（接続マップ）</td>
+<td>〔補足〕ISMAP の対象機能の一覧に「<strong>接続マップ表示</strong>」が挙がるが、<strong>機能の詳細は確認できなかった</strong>（接続関係の図示と推測されるが断定しない）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. データベース（3.1.4）</h2>
+<h3>3-1. データベースアプライアンス</h3>
+<p><strong>RDBMS を、構築作業なしでクラウド上に導入</strong>できる仮想アプライアンス。<strong>PostgreSQL または MariaDB</strong> から選ぶ。<strong>コンソール操作や独自アプリのインストールはできず、他のサーバからネットワーク経由で接続</strong>する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>プラン（冗長化なし）</td>
+<td><strong>10GB（1 コア・2GB）／30GB（2 コア・4GB）／90GB（4 コア・8GB）／240GB／500GB／1TB（8 コア・16GB）</strong>。<strong>DB 領域は全プラン SSD</strong></td>
+</tr>
+<tr>
+<td>ポート</td>
+<td><strong>1024〜65535</strong>（省略時は PostgreSQL が 5432、MariaDB が 3306）</td>
+</tr>
+<tr>
+<td>ネットワーク</td>
+<td><strong>スイッチまたはルータ＋スイッチ</strong>に接続（<strong>共有セグメントには不可</strong>）。<strong>作成後に接続先スイッチは変更できない</strong></td>
+</tr>
+<tr>
+<td>障害時（冗長化なし）</td>
+<td><strong>自動復旧プログラムによる再起動</strong>（目安 10〜15 分）</td>
+</tr>
+<tr>
+<td>バックアップ</td>
+<td><strong>世代管理（8 世代まで）</strong>、<strong>手動または指定時刻の自動取得</strong>。保存先に<strong>NFS アプライアンス</strong>も指定できる</td>
+</tr>
+<tr>
+<td><strong>プラン変更</strong></td>
+<td><strong>最新のバックアップから復元して新しいリソースを作る</strong>。<strong>数分〜十数分のダウンタイム</strong>。<strong>元のリソースは自動削除されない</strong></td>
+</tr>
+<tr>
+<td>課金</td>
+<td><strong>起動時間の総和</strong>で課金（停止中は課金されない）。〔補足〕2024-09-25 以前の契約（冗長化オプションなし）は作成から削除までの利用時間で請求</td>
+</tr>
+<tr>
+<td>上限</td>
+<td><strong>ゾーンごとに 20 台</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-2. クローン・リードレプリカ・冗長化オプション・クラスタ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>何をするか</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>クローン</strong></td>
+<td><strong>データと設定を含めて</strong>既存のアプライアンスを複製</td>
+<td><strong>クローン元の最新バックアップ</strong>の内容を書き込む。<strong>同等以上のプランのみ</strong>選べる。<strong>冗長化オプションまたは継続的バックアップが有効なアプライアンスは不可</strong></td>
+</tr>
+<tr>
+<td><strong>リードレプリカ</strong></td>
+<td><strong>読み取り専用</strong>のレプリカを作る（分析など<strong>重いクエリをマスターから逃がす</strong>）</td>
+<td><strong>非同期レプリケーション</strong>（数秒〜数十秒遅れる）。<strong>マスター 1 台あたり最大 3 台</strong>。<strong>マスターへの昇格は不可</strong>。<strong>同一ゾーン内のみ</strong>。料金は通常のアプライアンスと同じ</td>
+</tr>
+<tr>
+<td><strong>冗長化オプション</strong></td>
+<td><strong>2 台を常時同期</strong>させ、<strong>主系の障害で副系へ自動切替</strong></td>
+<td><strong>切替えは通常約 30 秒（目安）</strong>。<strong>仮想 IP＋実 IP 2 個＝計 3 個</strong>の IP が必要。<strong>副系は読み取り専用</strong>。<strong>接続先はスイッチのみ</strong>。対応は PostgreSQL 15・MariaDB 10.11。<strong>バックアップ先は利用者が用意した NFS サーバ</strong>。<strong>リードレプリカは併用不可</strong></td>
+</tr>
+<tr>
+<td><strong>データベースクラスタ</strong></td>
+<td><strong>3 台のノードで同期レプリケーション（Galera Cluster）</strong></td>
+<td><strong>各ノードを別々のゾーンに 1 台ずつ</strong>。<strong>どのノードでも読み書き</strong>（マルチマスター）。<strong>MariaDB 11.4 のみ</strong>。<strong>2 台が停止すると読み書きが止まる</strong>。<strong>サービスプリンシパル・ゾーンごとのスイッチ・ブリッジが必須</strong>。<strong>リードレプリカ・クローンは不可</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-3. 「サーバに DB をインストール」との比較</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>データベースアプライアンス</th>
+<th>サーバに DB を自分でインストール</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>構築・運用</td>
+<td><strong>構築不要</strong>。<strong>OS の管理が無い</strong></td>
+<td><strong>OS・DB のインストール・更新・設定を自分で</strong></td>
+</tr>
+<tr>
+<td>自由度</td>
+<td><strong>RDBMS の種類・バージョン・拡張機能は提供の範囲</strong></td>
+<td><strong>自由</strong>（好きな DB・設定・拡張）</td>
+</tr>
+<tr>
+<td>可用性</td>
+<td><strong>冗長化オプション・クラスタ・リードレプリカ</strong>が使える</td>
+<td><strong>自分で構成する</strong></td>
+</tr>
+<tr>
+<td>バックアップ</td>
+<td><strong>世代管理が組込み</strong></td>
+<td>自分で用意</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>リードレプリカは「読み書きの分散」ではなく「読み取りの分散」</strong>（更新はマスターのみ）。<strong>冗長化オプションは「副系でも読める」が「更新はできない」</strong>。<strong>データベースクラスタ（Galera）は書き込みもどのノードでも可能</strong>。<strong>DB の「クローン」はバックアップを元に作る</strong>ので、<strong>事前に最新のバックアップを取る</strong>。</p>
+</blockquote>
+<hr />
+<h2>4. 他サービスとの連携（3.1.6）</h2>
+<h3>4-1. VPS・専用サーバ・ハウジングとの接続方法</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>つなぐ先</th>
+<th>使う手段</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>さくらの VPS</strong></td>
+<td><strong>ブリッジ接続（同じ会員 ID）</strong>・<strong>ローカルルータ（会員 ID をまたぐ）</strong>・ハイブリッド接続・<strong>VPS ディスクからアーカイブを作成</strong>（移行）</td>
+<td>VPS 側にも<strong>ローカルネットワーク</strong>がある</td>
+</tr>
+<tr>
+<td><strong>専用サーバ PHY</strong></td>
+<td>ブリッジ・ハイブリッド接続・ローカルルータ</td>
+<td>PHY の拠点は石狩（ハイブリッド接続の対象は<strong>石狩第 3 ゾーン</strong>）</td>
+</tr>
+<tr>
+<td><strong>ハウジング</strong></td>
+<td><strong>ハイブリッド接続</strong></td>
+<td><strong>ネットワーク構成図と想定トラフィックの提出</strong>が申込み前に必要</td>
+</tr>
+<tr>
+<td><strong>外部（AWS・自社拠点）</strong></td>
+<td>AWS 接続オプション・プライベートリンク</td>
+<td>第2節</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ブリッジやハイブリッド接続で、リージョンをまたぐ地理分散の構成</strong>（東京と石狩で同じシステムを動かし、GSLB で振り分ける）が作れる（BCP・DR のマニュアル）。</p>
+<h3>4-2. マーケットプレイス</h3>
+<p><strong>他社製品を、再販や OEM の形で、コントロールパネルから申し込める</strong>仕組み（第5章で整理）。<strong>提供形態は「ライセンス・アカウント提供」と「OS／アーカイブ提供」</strong>。<strong>サポートは商品ごとに条件が異なり、プロダクトサポートはメールのみ</strong>。<strong>月額の定期払いで日割はない</strong>。</p>
+<hr />
+<hr />
+<h2>判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ゾーンが違うスイッチ同士を L2 でつなぐ</td>
+<td>ブリッジ接続</td>
+</tr>
+<tr>
+<td>異なる会員 ID のスイッチ同士を L3 でつなぐ</td>
+<td>ローカルルータ</td>
+</tr>
+<tr>
+<td>ハウジングの機器とクラウドを閉域でつなぐ</td>
+<td>ハイブリッド接続</td>
+</tr>
+<tr>
+<td>AWS の VPC と閉域でつなぐ</td>
+<td>AWS 接続オプション</td>
+</tr>
+<tr>
+<td>ローカル専用の仮想スイッチ</td>
+<td>スイッチ</td>
+</tr>
+<tr>
+<td>インターネットと直接つなぎ複数の IP を持つ</td>
+<td>ルータ＋スイッチ</td>
+</tr>
+<tr>
+<td>サーバの NIC 単位で着信を制限</td>
+<td>パケットフィルタ（最大 30 ルール・合致しなければ通す）</td>
+</tr>
+<tr>
+<td>DSR・TCP のみ・同一スイッチに並列</td>
+<td>ロードバランサ</td>
+</tr>
+<tr>
+<td>HTTP/HTTPS のプロキシ型・TLS 終端</td>
+<td>エンハンスドロードバランサ</td>
+</tr>
+<tr>
+<td>DNS で複数拠点に振り分け</td>
+<td>GSLB</td>
+</tr>
+<tr>
+<td>NAT・VPN・DHCP・FW を持つ境界ルータ</td>
+<td>VPN ルータ</td>
+</tr>
+<tr>
+<td>権威 DNS・ゾーン転送なし・DNSSEC なし</td>
+<td>DNS アプライアンス</td>
+</tr>
+<tr>
+<td>重い読み取りをマスターから逃がす</td>
+<td>リードレプリカ</td>
+</tr>
+<tr>
+<td>主系障害で副系へ自動切替（約 30 秒目安）</td>
+<td>冗長化オプション</td>
+</tr>
+<tr>
+<td>3 ノード・別ゾーン・マルチマスター</td>
+<td>データベースクラスタ</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>出典（事実 → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>内容</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>スイッチ・ルータ＋スイッチ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/network/switch/index.html">https://manual.sakura.ad.jp/cloud/network/switch/index.html</a> ・ <a href="https://manual.sakura.ad.jp/cloud/network/switch/about.html">https://manual.sakura.ad.jp/cloud/network/switch/about.html</a></td>
+</tr>
+<tr>
+<td>パケットフィルタ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/network/packet-filter.html">https://manual.sakura.ad.jp/cloud/network/packet-filter.html</a></td>
+</tr>
+<tr>
+<td>ロードバランサ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/network/load-balancer.html">https://manual.sakura.ad.jp/cloud/network/load-balancer.html</a></td>
+</tr>
+<tr>
+<td>エンハンスドロードバランサ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/appliance/enhanced-lb/index.html">https://manual.sakura.ad.jp/cloud/appliance/enhanced-lb/index.html</a></td>
+</tr>
+<tr>
+<td>GSLB</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/appliance/gslb/index.html">https://manual.sakura.ad.jp/cloud/appliance/gslb/index.html</a></td>
+</tr>
+<tr>
+<td>VPN ルータ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/network/vpn-router/about.html">https://manual.sakura.ad.jp/cloud/network/vpn-router/about.html</a></td>
+</tr>
+<tr>
+<td>DNS アプライアンス</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/appliance/dns/spec.html">https://manual.sakura.ad.jp/cloud/appliance/dns/spec.html</a></td>
+</tr>
+<tr>
+<td>シンプル監視</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/appliance/simplemonitor/about.html">https://manual.sakura.ad.jp/cloud/appliance/simplemonitor/about.html</a></td>
+</tr>
+<tr>
+<td>相互接続サービスの概要</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/product-interconnection-service.html">https://manual.sakura.ad.jp/cloud/product-interconnection-service.html</a></td>
+</tr>
+<tr>
+<td>ブリッジ接続</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/network/bridge.html">https://manual.sakura.ad.jp/cloud/network/bridge.html</a></td>
+</tr>
+<tr>
+<td>ハイブリッド接続</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/network/hybridconnect/hybridconnect.html">https://manual.sakura.ad.jp/cloud/network/hybridconnect/hybridconnect.html</a></td>
+</tr>
+<tr>
+<td>ローカルルータ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/network/localrouter.html">https://manual.sakura.ad.jp/cloud/network/localrouter.html</a></td>
+</tr>
+<tr>
+<td>プライベートリンク</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/network/privatelink/privatelink.html">https://manual.sakura.ad.jp/cloud/network/privatelink/privatelink.html</a></td>
+</tr>
+<tr>
+<td>AWS 接続オプション</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/network/aws-connect.html">https://manual.sakura.ad.jp/cloud/network/aws-connect.html</a></td>
+</tr>
+<tr>
+<td>SINET との接続の案内</td>
+<td><a href="https://cloud.sakura.ad.jp/faq/use-sinet/">https://cloud.sakura.ad.jp/faq/use-sinet/</a>（検索結果の題名のみ確認）</td>
+</tr>
+<tr>
+<td>データベースアプライアンス</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/appliance/database/about.html">https://manual.sakura.ad.jp/cloud/appliance/database/about.html</a></td>
+</tr>
+<tr>
+<td>冗長化オプション</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/appliance/database/database-redundancy.html">https://manual.sakura.ad.jp/cloud/appliance/database/database-redundancy.html</a></td>
+</tr>
+<tr>
+<td>リードレプリカ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/appliance/database/database-readreplica.html">https://manual.sakura.ad.jp/cloud/appliance/database/database-readreplica.html</a></td>
+</tr>
+<tr>
+<td>データベースクラスタ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/appliance/database/database-cluster.html">https://manual.sakura.ad.jp/cloud/appliance/database/database-cluster.html</a></td>
+</tr>
+<tr>
+<td>データベースのクローン</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/appliance/database/database-clone.html">https://manual.sakura.ad.jp/cloud/appliance/database/database-clone.html</a></td>
+</tr>
+<tr>
+<td>他サービス・リージョンをまたぐ構成</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/bcp-dr.html">https://manual.sakura.ad.jp/cloud/support/bcp-dr.html</a></td>
+</tr>
+<tr>
+<td>マーケットプレイス</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/marketplace/about.html">https://manual.sakura.ad.jp/cloud/marketplace/about.html</a></td>
+</tr>
+<tr>
+<td>試験のシラバスの項目</td>
+<td><a href="https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf">https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf</a></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="06-compute-storage.html">さくらのクラウドの構成要素と設計 前半（ゾーン・サーバ・ディスク・ストレージ・アーカイブ）</a></div><div><a href="08-secure-available.html">セキュリティ・可用性・拡張性の設計（IAM・認証・暗号化・認証制度・SLA・責任分界点・DR・オートスケール・上限）</a> →</div></div>
+</div></body></html>

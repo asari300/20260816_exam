@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>クラスターの構成（RBAC・Helm・Kustomize・拡張インターフェース・CRD とオペレーター） | Certified Kubernetes Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ クラスターの構成（RBAC・Helm・Kustomize・拡張インターフェース・CRD とオペレーター）</nav>
+<h1>クラスターの構成（RBAC・Helm・Kustomize・拡張インターフェース・CRD とオペレーター）</h1>
+<p>「クラスターのアーキテクチャ・インストール・構成（25%）」の後半。前章が「クラスターを作る・上げる・守る」、本章は「誰に何を許すか」「部品をどう入れるか」「どこが差し替え可能か」。対象は Kubernetes v1.37。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ロールベースのアクセス制御（RBAC）を管理する</td>
+<td>1・2・3</td>
+</tr>
+<tr>
+<td>Helm と Kustomize でクラスターの部品を入れる</td>
+<td>5・6</td>
+</tr>
+<tr>
+<td>拡張インターフェース（CNI・CSI・CRI など）を理解する</td>
+<td>7</td>
+</tr>
+<tr>
+<td>CRD を理解し、オペレーターを入れて設定する</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. API へのアクセスの流れ</h2>
+<p>API サーバーに届いたリクエストは次の3段階を通る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>問い</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>認証（Authentication）</td>
+<td>あなたは誰か</td>
+<td>ユーザー名とグループが決まる（失敗は 401）</td>
+</tr>
+<tr>
+<td>認可（Authorization）</td>
+<td>その操作を許されているか</td>
+<td>RBAC など（失敗は 403）</td>
+</tr>
+<tr>
+<td>アドミッション制御</td>
+<td>内容を検査・書き換えるか</td>
+<td>変更用（Mutating）→検証用（Validating）の順</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ユーザーは API オブジェクトではない</strong>。「人」は証明書の CN（ユーザー名）と O（グループ）、OIDC のトークンなどで認証側が決める。<code>kubectl get users</code> は無い。</li>
+<li><strong>ServiceAccount は API オブジェクト</strong>で、Pod が API にアクセスするときの ID。名前空間に属する。ユーザー名は <code>system:serviceaccount:&lt;名前空間&gt;:&lt;名前&gt;</code>、グループは <code>system:serviceaccounts</code> と <code>system:serviceaccounts:&lt;名前空間&gt;</code>。</li>
+<li><code>system:</code> 接頭辞は Kubernetes 用に予約されている。独自のユーザー名・グループ名に使わない。</li>
+<li>Pod に ServiceAccount を指定しなければ、その名前空間の <code>default</code> ServiceAccount が使われる。<strong>既定の RBAC は、<code>kube-system</code> 以外の ServiceAccount に何の権限も与えない</strong>（API の探索用ロールを除く）。</li>
+</ul>
+<hr />
+<h2>2. RBAC の4つのオブジェクト</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オブジェクト</th>
+<th>範囲</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Role</td>
+<td>名前空間</td>
+<td>その名前空間の中の権限の集まり</td>
+</tr>
+<tr>
+<td>ClusterRole</td>
+<td>クラスター全体</td>
+<td>①名前空間にないリソース（Node・PV など）②非リソース URL（<code>/healthz</code>）③全名前空間にまたがる権限、または複数の名前空間で使い回す権限の定義</td>
+</tr>
+<tr>
+<td>RoleBinding</td>
+<td>名前空間</td>
+<td>Role <strong>または ClusterRole</strong> を、その名前空間の中だけで主体に与える</td>
+</tr>
+<tr>
+<td>ClusterRoleBinding</td>
+<td>クラスター全体</td>
+<td>ClusterRole をクラスター全体で主体に与える</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>権限は<strong>足し算だけ</strong>。<code>deny</code> のルールは無い。</li>
+<li><strong>RoleBinding が ClusterRole を参照すると、権限はその RoleBinding の名前空間の中に限られる</strong>。共通のロール（<code>view</code> など）を使い回す標準の形。</li>
+<li><code>roleRef</code>（どのロールを参照するか）は<strong>作成後に変更できない</strong>。変えるなら Binding を消して作り直す。</li>
+<li>主体（subjects）は <code>User</code>・<code>Group</code>・<code>ServiceAccount</code> の3種類。ServiceAccount は名前空間も指定する。</li>
+</ul>
+<h3>2.1 ルールの書き方</h3>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: dev
+  name: pod-reader
+rules:
+- apiGroups: [&quot;&quot;]                 # &quot;&quot; はコアグループ（Pod・Service・ConfigMap・Secret など）
+  resources: [&quot;pods&quot;, &quot;pods/log&quot;] # サブリソースは pods/log のように書く
+  verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;]
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apiGroups</code></td>
+<td><code>&quot;&quot;</code>（コア）、<code>apps</code>（Deployment・StatefulSet・DaemonSet）、<code>batch</code>（Job・CronJob）、<code>networking.k8s.io</code>（Ingress・NetworkPolicy）、<code>rbac.authorization.k8s.io</code> など</td>
+</tr>
+<tr>
+<td><code>resources</code></td>
+<td>複数形の小文字（<code>pods</code>・<code>deployments</code>）。サブリソースは <code>pods/log</code>・<code>pods/exec</code>・<code>deployments/scale</code>。<code>*</code> で全部</td>
+</tr>
+<tr>
+<td><code>verbs</code></td>
+<td><code>get</code> <code>list</code> <code>watch</code> <code>create</code> <code>update</code> <code>patch</code> <code>delete</code> <code>deletecollection</code>（<code>*</code> で全部）</td>
+</tr>
+<tr>
+<td><code>resourceNames</code></td>
+<td>名前を指定して絞る（<code>get</code> <code>update</code> <code>delete</code> などで有効）。<strong>トップレベルの <code>create</code> と <code>deletecollection</code> は名前で絞れない</strong>。<code>list</code> <code>watch</code> は、クライアントが <code>metadata.name</code> のフィールドセレクターを付けたときだけ通る</td>
+</tr>
+<tr>
+<td><code>nonResourceURLs</code></td>
+<td>ClusterRole だけ。<code>/healthz</code> <code>/logs/*</code> など</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>deployments</code> は <code>apiGroups: [&quot;&quot;]</code> ではなく <strong><code>[&quot;apps&quot;]</code></strong>。グループを間違えるとルールが当たらず、<code>Forbidden</code> になる。<code>kubectl api-resources</code> の <code>APIVERSION</code> 列でグループが分かる。</p>
+</blockquote>
+<h3>2.2 Binding</h3>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  namespace: dev
+  name: read-pods
+subjects:
+- kind: User
+  name: jane
+  apiGroup: rbac.authorization.k8s.io
+- kind: ServiceAccount
+  name: app-sa
+  namespace: dev
+roleRef:
+  kind: Role
+  name: pod-reader
+  apiGroup: rbac.authorization.k8s.io
+</code></pre>
+<p>ClusterRole と ClusterRoleBinding の最小例（Node の読み取りと、ClusterRoleBinding でグループに付与）：</p>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: node-reader
+rules:
+- apiGroups: [&quot;&quot;]
+  resources: [&quot;nodes&quot;]
+  verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: read-nodes
+subjects:
+- kind: Group
+  name: ops
+  apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: node-reader
+  apiGroup: rbac.authorization.k8s.io
+</code></pre>
+<h3>2.3 コマンドで作る（実技ではこちらが速い）</h3>
+<pre><code class="language-bash">kubectl create role pod-reader --verb=get --verb=list --verb=watch --resource=pods -n dev
+kubectl create role foo --verb=get,list,watch --resource=replicasets.apps          # グループ付きの指定
+kubectl create role foo --verb=get,list --resource=pods,pods/status                 # サブリソース
+kubectl create role pod-reader --verb=get --resource=pods --resource-name=web-0     # 名前で絞る
+kubectl create clusterrole node-reader --verb=get,list,watch --resource=nodes
+kubectl create clusterrole foo --verb=get --non-resource-url=/logs/*
+
+kubectl create rolebinding read-pods --role=pod-reader --user=jane -n dev
+kubectl create rolebinding bob-admin --clusterrole=admin --user=bob -n acme         # ClusterRole を名前空間内だけで付与
+kubectl create rolebinding myapp-view --clusterrole=view --serviceaccount=acme:myapp -n acme
+kubectl create clusterrolebinding read-nodes --clusterrole=node-reader --group=ops
+</code></pre>
+<ul>
+<li>ServiceAccount の指定は <strong><code>--serviceaccount=&lt;名前空間&gt;:&lt;名前&gt;</code></strong>（<code>--user</code> ではない）。</li>
+<li>作る前に雛形を見るなら <code>--dry-run=client -o yaml</code>（<code>kubectl create role</code> はリソースの種類の確認のため API サーバーに問い合わせる）。</li>
+</ul>
+<h3>2.4 確認：<code>kubectl auth can-i</code></h3>
+<pre><code class="language-bash">kubectl auth can-i create deployments -n dev                         # 自分の権限
+kubectl auth can-i list secrets -n dev --as jane                     # jane として
+kubectl auth can-i get pods -n dev --as system:serviceaccount:dev:app-sa    # ServiceAccount として
+kubectl auth can-i --list -n dev --as jane                           # できることの一覧
+kubectl auth whoami                                                  # 自分が誰として認証されているか
+</code></pre>
+<p><code>yes</code> / <code>no</code> が返る。<code>--as</code> の利用自体にも権限（<code>impersonate</code>）が要るが、cluster-admin なら使える。<strong>付与した後は必ず <code>can-i --as</code> で確かめる</strong>のが検証の定番。</p>
+<h3>2.5 既定のロール</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ClusterRole</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cluster-admin</code></td>
+<td>すべてのリソースにすべての操作。<strong>ClusterRoleBinding で付けると全体、RoleBinding で付けるとその名前空間全体</strong></td>
+</tr>
+<tr>
+<td><code>admin</code></td>
+<td>名前空間内の読み書き（Role・RoleBinding の作成を含む）。ResourceQuota と名前空間自体は書けない</td>
+</tr>
+<tr>
+<td><code>edit</code></td>
+<td>名前空間内の多くのリソースの読み書き（Secret も読める）。Role・RoleBinding は見られず変更できない</td>
+</tr>
+<tr>
+<td><code>view</code></td>
+<td>名前空間内の読み取り（Role・RoleBinding と Secret は見えない）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>system:</code> で始まるものはコンポーネント用（<code>system:node</code>・<code>system:kube-scheduler</code> など）。手で変えない。</li>
+<li><strong>集約ClusterRole</strong>：<code>aggregationRule</code> に <code>clusterRoleSelectors</code> を書くと、ラベルが合う ClusterRole のルールが自動で合成される。<code>admin</code> / <code>edit</code> / <code>view</code> にカスタムリソースの権限を足すには、<code>rbac.authorization.k8s.io/aggregate-to-admin: &quot;true&quot;</code>（<code>-edit</code>、<code>-view</code>）ラベルを付けた ClusterRole を作る。</li>
+</ul>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: widget-viewer
+  labels:
+    rbac.authorization.k8s.io/aggregate-to-view: &quot;true&quot;
+rules:
+- apiGroups: [&quot;example.com&quot;]
+  resources: [&quot;widgets&quot;]
+  verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;]
+</code></pre>
+<ul>
+<li><strong>権限昇格の防止</strong>：Role・Binding を作る・更新するには、そのロールに含まれる権限を自分が持っているか、<code>escalate</code>／<code>bind</code> 動詞を持っている必要がある。</li>
+</ul>
+<h3>2.6 ServiceAccount とトークン</h3>
+<pre><code class="language-bash">kubectl create serviceaccount app-sa -n dev
+kubectl create token app-sa -n dev                      # 期限付きのトークンを発行（TokenRequest API）
+kubectl create token app-sa -n dev --duration=1h
+</code></pre>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: api-client
+  namespace: dev
+spec:
+  serviceAccountName: app-sa
+  automountServiceAccountToken: true     # false にするとトークンをマウントしない
+  containers:
+  - name: c
+    image: busybox:1.37
+    command: [&quot;sleep&quot;, &quot;3600&quot;]
+</code></pre>
+<ul>
+<li><strong>v1.24 以降、ServiceAccount を作っても Secret ベースのトークンは自動作成されない</strong>。Pod には、期限付きで Pod に束縛された<strong>投影トークン</strong>（<code>projected</code> ボリューム）が自動でマウントされる（<code>/var/run/secrets/kubernetes.io/serviceaccount/</code>）。</li>
+<li>長期トークンが要るときだけ、<code>type: kubernetes.io/service-account-token</code> の Secret を手で作る（安全でないので避ける）。</li>
+<li>ServiceAccount への権限付与の優先順位（安全な順）：アプリ専用の ServiceAccount に付ける → 名前空間の <code>default</code> に付けない → 広いグループには付けない。</li>
+</ul>
+<h3>2.7 証明書でユーザーを作る（CSR）</h3>
+<p>「人」を作る定番の実技。流れは <strong>秘密鍵 → CSR → CertificateSigningRequest を作成 → 承認 → 証明書を取り出す → kubeconfig に登録 → Role/RoleBinding</strong>。</p>
+<pre><code class="language-bash">openssl genrsa -out myuser.key 2048
+openssl req -new -key myuser.key -out myuser.csr -subj &quot;/CN=myuser&quot;       # CN がユーザー名、O=グループ
+cat myuser.csr | base64 | tr -d &quot;\n&quot;                                      # 下の request に貼る
+</code></pre>
+<pre><code class="language-yaml">apiVersion: certificates.k8s.io/v1
+kind: CertificateSigningRequest
+metadata:
+  name: myuser
+spec:
+  request: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURSBSRVFVRVNULS0tLS0K   # base64 した CSR（ここは例）
+  signerName: kubernetes.io/kube-apiserver-client
+  expirationSeconds: 86400
+  usages:
+  - client auth
+</code></pre>
+<pre><code class="language-bash">kubectl apply -f csr.yaml
+kubectl get csr                                    # CONDITION は Pending
+kubectl certificate approve myuser                 # 却下は deny
+kubectl get csr myuser -o jsonpath='{.status.certificate}' | base64 -d &gt; myuser.crt
+
+kubectl config set-credentials myuser --client-key=myuser.key --client-certificate=myuser.crt --embed-certs=true
+kubectl config set-context myuser --cluster=kubernetes --user=myuser
+kubectl --context myuser auth whoami
+kubectl create role developer --verb=create --verb=get --verb=list --verb=update --verb=delete --resource=pods
+kubectl create rolebinding developer-binding-myuser --role=developer --user=myuser
+</code></pre>
+<ul>
+<li>クライアント証明書用のサイナーは <strong><code>kubernetes.io/kube-apiserver-client</code></strong>、<code>usages</code> は <strong><code>client auth</code></strong>。</li>
+<li><code>expirationSeconds</code> は証明書の有効期間を指定するもの（v1.22 以降）。<strong>10 分より短くはできない</strong>。</li>
+</ul>
+<hr />
+<h2>3. kubeconfig の操作</h2>
+<p>kubeconfig は <code>clusters</code>（接続先と CA）・<code>users</code>（資格情報）・<code>contexts</code>（クラスター＋ユーザー＋名前空間の組）・<code>current-context</code> を持つ。場所は既定で <code>~/.kube/config</code>、<code>KUBECONFIG</code> 環境変数または <code>--kubeconfig</code> で変えられる（<code>KUBECONFIG</code> は <code>:</code> 区切りで複数をマージ）。</p>
+<pre><code class="language-bash">kubectl config view                                  # マージ後の内容（--raw で証明書の中身も）
+kubectl config get-contexts
+kubectl config current-context
+kubectl config use-context myuser
+kubectl config set-context --current --namespace=dev      # 今のコンテキストの既定名前空間を変える
+kubectl config set-cluster / set-credentials / set-context   # 追加
+</code></pre>
+<p>試験の実技では「<strong>各問題の最初に指示される <code>kubectl config use-context &lt;名前&gt;</code> を必ず実行</strong>」するのが基本。<strong>別のクラスターで作業すると、正しくても得点にならない</strong>。</p>
+<hr />
+<h2>4. 認可の確認でよく使う観点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>見る場所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Error from server (Forbidden): pods is forbidden: User &quot;jane&quot; cannot list resource &quot;pods&quot; in API group &quot;&quot; in the namespace &quot;dev&quot;</code></td>
+<td>メッセージが <strong>誰・何の動詞・どのリソース・どのグループ・どの名前空間</strong>かを示す。その組を <code>kubectl auth can-i ... --as</code> で再現し、Role / Binding のどれが足りないか探す</td>
+</tr>
+<tr>
+<td>名前空間は合っているのに効かない</td>
+<td>Binding の <code>namespace</code> が Role の名前空間と一致しているか。RoleBinding は<strong>自分の名前空間の中</strong>でしか効かない</td>
+</tr>
+<tr>
+<td>ServiceAccount に付けたつもりが効かない</td>
+<td><code>subjects</code> の <code>kind: ServiceAccount</code> に <strong><code>namespace</code> が必要</strong>。<code>apiGroup</code> は書かない（<code>User</code>・<code>Group</code> だけ <code>rbac.authorization.k8s.io</code>）</td>
+</tr>
+<tr>
+<td>名前で絞ったら <code>list</code> や <code>create</code> ができない</td>
+<td><code>create</code> は名前で絞れない。<code>list</code> <code>watch</code> は <code>--field-selector=metadata.name=&lt;名前&gt;</code> を付けないと認可されない</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. Helm（パッケージマネージャー）</h2>
+<p><strong>用語</strong>：チャート（テンプレート＋既定値のパッケージ）、リリース（チャートをクラスターに入れた実体）、リポジトリ（チャートの置き場）、values（設定値）、リビジョン（リリースの履歴の番号）。リリースの情報は、リリースの名前空間に Secret として保存される（〔補足〕：既定のストレージ）。</p>
+<blockquote>
+<p>公式の許可資料に helm.sh/docs が含まれるので、コマンドは <code>helm &lt;コマンド&gt; --help</code> と公式ドキュメントで確認できる。本章は <strong>Helm v4.3.3</strong>（手元で実行して確認）の出力に基づく。Helm 3 でも次の基本コマンドは同じ。</p>
+</blockquote>
+<pre><code class="language-bash">helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
+helm repo update
+helm search repo metrics-server                         # リポジトリ内のチャートを探す
+helm show values metrics-server/metrics-server          # 既定の values を見る（show chart / readme / all も）
+helm pull metrics-server/metrics-server --untar         # チャートを展開してダウンロード
+
+helm template ms metrics-server/metrics-server -n kube-system --set 'args={--kubelet-insecure-tls}'   # ローカルでレンダリング（クラスター不要）
+helm install ms metrics-server/metrics-server -n kube-system --create-namespace --set 'args={--kubelet-insecure-tls}'
+helm install ms metrics-server/metrics-server -f my-values.yaml --version 3.14.0
+helm list -A                                            # 全名前空間のリリース
+helm status ms -n kube-system
+helm get values ms -n kube-system                       # 指定した values（--all で既定込み）
+helm upgrade ms metrics-server/metrics-server -n kube-system --set replicas=2
+helm upgrade --install ms metrics-server/metrics-server -n kube-system   # 無ければ install、あれば upgrade
+helm history ms -n kube-system                          # リビジョンの履歴
+helm rollback ms 1 -n kube-system                       # リビジョン1 に戻す（新しいリビジョンとして記録される）
+helm uninstall ms -n kube-system
+helm lint ./mychart                                     # チャートの検査
+helm create mychart                                     # 雛形の作成
+</code></pre>
+<p>実際に <code>helm template</code> したときの先頭の出力（チャート metrics-server 3.14.0 / アプリ 0.9.0、9つのオブジェクトが出る）は、通常の Kubernetes マニフェストの連なり。</p>
+<ul>
+<li><strong><code>--set</code> が <code>-f</code> より優先</strong>。複数の <code>-f</code> は後ろが優先。リスト値は <code>--set 'args={a,b}'</code>。文字列にしたい数値は <code>--set-string</code>。</li>
+<li><strong>名前空間は <code>-n</code></strong>。<code>--create-namespace</code> を付けなければ、無い名前空間には入れられない。<strong>同じ名前でも名前空間が違えば別のリリース</strong>。</li>
+<li><code>helm upgrade</code> は<strong>値を引き継がない</strong>（既定）。前回の値を残すなら <code>--reuse-values</code>、または毎回 <code>-f</code> を付ける。<code>helm upgrade --install</code> が実技の定番。</li>
+<li><strong>Helm v4 の変更点</strong>（手元の v4.3.3 のヘルプで確認）：<code>--atomic</code> は非推奨で <strong><code>--rollback-on-failure</code></strong>、<code>--force</code> は非推奨で <strong><code>--force-replace</code></strong>（旧名も動くが警告が出る）。<code>--wait</code> は引数なしで使うと <code>watcher</code> 方式（リソースの状態を監視）になる。リソースの適用は既定でサーバーサイド適用（<code>--server-side</code> の既定が true）。試験環境の Helm のバージョンは確認できていない〔補足〕ので、<code>helm --help</code> で手元の版に合わせる。</li>
+<li>失敗したリリースが残って <code>cannot re-use a name that is still in use</code> になったら、<code>helm uninstall</code> するか <code>helm upgrade --install</code> を使う。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>helm rollback</code> は<strong>戻す操作が新しいリビジョンになる</strong>（<code>history</code> に行が増える）。<code>helm uninstall</code> は既定でリビジョン履歴も消す。</p>
+</blockquote>
+<hr />
+<h2>6. Kustomize（YAML を書き換えずに重ねる）</h2>
+<p><strong><code>kubectl</code> に内蔵</strong>（<code>kubectl kustomize &lt;ディレクトリ&gt;</code> で出力、<code>kubectl apply -k &lt;ディレクトリ&gt;</code> で適用）。独立した <code>kustomize</code> コマンドも同じ形式を使う。手元で確認した版は kubectl v1.37.4 の内蔵 Kustomize v5.8.1 と、単体の v5.8.3（同じ入力から同じ出力）。</p>
+<p>構成：<strong>base（共通のマニフェスト）＋ overlay（環境ごとの上書き）</strong>。各ディレクトリに <code>kustomization.yaml</code> を置く。</p>
+<pre><code class="language-text">base/                       overlays/prod/
+  deployment.yaml             kustomization.yaml   ← resources: ../../base を参照
+  service.yaml
+  kustomization.yaml         ← resources: [deployment.yaml, service.yaml]
+</code></pre>
+<pre><code class="language-yaml"># base/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- deployment.yaml
+- service.yaml
+</code></pre>
+<pre><code class="language-yaml"># overlays/prod/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: prod
+namePrefix: prod-
+labels:
+- pairs:
+    env: prod
+  includeSelectors: true
+resources:
+- ../../base
+images:
+- name: nginx
+  newTag: &quot;1.27.3&quot;
+replicas:
+- name: web
+  count: 3
+configMapGenerator:
+- name: web-config
+  literals:
+  - LOG_LEVEL=info
+patches:
+- target:
+    kind: Deployment
+    name: web
+  patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/resources
+      value:
+        limits:
+          memory: 256Mi
+</code></pre>
+<p><code>kustomize build overlays/prod</code>（= <code>kubectl kustomize overlays/prod</code>）の実際の出力（base は <code>web</code> という名前の Deployment と Service、イメージ <code>nginx:1.27</code>、レプリカ 1）：</p>
+<pre><code class="language-text">apiVersion: v1
+data:
+  LOG_LEVEL: info
+kind: ConfigMap
+metadata:
+  labels:
+    env: prod
+  name: prod-web-config-hf678c7m2b
+  namespace: prod
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    env: prod
+  name: prod-web
+  namespace: prod
+spec:
+  ports:
+  - port: 80
+    targetPort: 80
+  selector:
+    app: web
+    env: prod
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    env: prod
+  name: prod-web
+  namespace: prod
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web
+      env: prod
+  template:
+    metadata:
+      labels:
+        app: web
+        env: prod
+    spec:
+      containers:
+      - image: nginx:1.27.3
+        name: web
+        ports:
+        - containerPort: 80
+        resources:
+          limits:
+            memory: 256Mi
+</code></pre>
+<p>読み取れること：<code>namePrefix</code> で Deployment と Service の名前に <code>prod-</code> が付き、<code>namespace</code> が全部に入る。<code>labels</code> の <code>includeSelectors: true</code> で<strong>セレクターとテンプレートのラベルにも</strong><code>env: prod</code> が入る（Service の selector も追従）。<code>configMapGenerator</code> が作る ConfigMap の名前には<strong>内容のハッシュ</strong>（<code>-hf678c7m2b</code>）が付き、参照する側の名前も自動で書き換わる（内容が変わると名前が変わり、Pod が更新される）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>書き方</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>名前・名前空間・ラベルの一括変更</td>
+<td><code>namePrefix</code> <code>nameSuffix</code> <code>namespace</code> <code>labels</code> <code>commonAnnotations</code></td>
+<td>環境ごとの区別</td>
+</tr>
+<tr>
+<td>イメージ・レプリカ数</td>
+<td><code>images</code>（<code>newName</code> / <code>newTag</code>）、<code>replicas</code></td>
+<td>タグの差し替え</td>
+</tr>
+<tr>
+<td>ConfigMap / Secret の生成</td>
+<td><code>configMapGenerator</code> <code>secretGenerator</code>（リテラル・ファイル）</td>
+<td>ハッシュ付きの名前で変更を Pod に伝える</td>
+</tr>
+<tr>
+<td>パッチ</td>
+<td><code>patches</code>（<code>path:</code> または <code>patch:</code> のインライン。JSON 6902 でも戦略的マージでも書ける。<code>target</code> で対象を選ぶ）</td>
+<td>一部だけ上書き</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>kubectl apply -k &lt;ディレクトリ&gt;</code> は<strong>ディレクトリ</strong>を渡す（<code>-f</code> ではない）。<code>kubectl apply -f kustomization.yaml</code> ではない。適用前の確認は <code>kubectl kustomize &lt;ディレクトリ&gt;</code>。</p>
+<p><strong>引っかけ</strong>：古い資料の <code>bases:</code>・<code>commonLabels:</code>・<code>patchesStrategicMerge:</code> は非推奨。現行は <code>resources:</code>・<code>labels:</code>・<code>patches:</code>（<code>kustomize edit fix</code> で書き換えられる〔補足〕）。</p>
+</blockquote>
+<h3>Helm と Kustomize の使い分け</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>Helm</th>
+<th>Kustomize</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仕組み</td>
+<td>テンプレート（Go テンプレート）＋ values</td>
+<td>素の YAML に重ねる（テンプレート無し）</td>
+</tr>
+<tr>
+<td>配布</td>
+<td>チャートのリポジトリ・OCI レジストリ</td>
+<td>Git のディレクトリ</td>
+</tr>
+<tr>
+<td>状態</td>
+<td>リリースの履歴を持ち、<code>rollback</code> できる</td>
+<td>履歴を持たない（適用するだけ）</td>
+</tr>
+<tr>
+<td>向く場面</td>
+<td>第三者のソフトを入れる（CNI・Ingress コントローラー・metrics-server）</td>
+<td>自分のマニフェストの環境差分</td>
+</tr>
+</tbody>
+</table></div>
+<p>「Helm と Kustomize でクラスターの部品を入れる」という項目の意味は、<strong>チャートで入れる（<code>helm install</code>）か、公開されたマニフェストのディレクトリを <code>kubectl apply -k</code> で入れる</strong>こと。</p>
+<hr />
+<h2>7. 拡張インターフェース（CNI・CSI・CRI など）</h2>
+<p>Kubernetes 本体は、ネットワーク・ストレージ・コンテナー実行の中身を持たず、<strong>標準のインターフェース</strong>を通して差し替える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>インターフェース</th>
+<th>差し替える部品</th>
+<th>誰が呼ぶ</th>
+<th>代表例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CRI</strong>（Container Runtime Interface）</td>
+<td>コンテナーの実行</td>
+<td>kubelet → ランタイム（gRPC、ソケット経由）</td>
+<td>containerd・CRI-O</td>
+</tr>
+<tr>
+<td><strong>CNI</strong>（Container Network Interface）</td>
+<td>Pod のネットワーク</td>
+<td>ランタイム → CNI プラグイン（実行ファイルと設定）</td>
+<td>Calico・Cilium・Flannel</td>
+</tr>
+<tr>
+<td><strong>CSI</strong>（Container Storage Interface）</td>
+<td>ストレージ</td>
+<td>kubelet・external-provisioner など → CSI ドライバー（gRPC）</td>
+<td>各クラウドのディスク、NFS、Ceph</td>
+</tr>
+<tr>
+<td>デバイスプラグイン</td>
+<td>GPU などのハードウェア</td>
+<td>kubelet</td>
+<td>ベンダーのプラグイン</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>CRI</strong>：kubelet は CRI でランタイムに「Pod のサンドボックスを作る」「コンテナーを起動する」を依頼する。ソケットは containerd の <code>/run/containerd/containerd.sock</code>。調査には <code>crictl</code>（<code>/etc/crictl.yaml</code> の <code>runtime-endpoint</code> に上のソケットを書くか、<code>--runtime-endpoint</code> を付ける）。<strong>v1.24 で dockershim は削除</strong>。</li>
+<li><strong>CNI</strong>：Pod ネットワークの実装は <strong>CNI プラグインが必須</strong>で、無いと Pod は ContainerCreating のまま、ノードは NotReady になる。プラグインの設定は <code>/etc/cni/net.d/</code>、実行ファイルは <code>/opt/cni/bin/</code>（既定の場所〔補足〕）。<strong>v1.24 で kubelet の <code>--network-plugin</code> <code>--cni-bin-dir</code> は削除され、CNI の管理はランタイムの役目</strong>。CNI は <strong>v0.4.0 以降</strong>の仕様に準拠する必要があり、<strong>v1.0.0 準拠が推奨</strong>。</li>
+<li><strong>CNI の機能</strong>：Pod への IP 割り当て、Pod 間の到達性、（実装によっては）NetworkPolicy の強制。<strong>NetworkPolicy を作っても、対応する CNI でないと何も起きない</strong>（ネットワークポリシーの章）。</li>
+<li><strong>CSI</strong>：ストレージのベンダーが Kubernetes 本体を変更せずにドライバーを提供できる仕組み。StorageClass の <code>provisioner</code> に CSI ドライバー名（例 <code>ebs.csi.aws.com</code>）を書く。<code>kubectl get csidrivers</code>、<code>kubectl get csinodes</code>。</li>
+<li><strong>CRI/CNI/CSI の見分け方</strong>：コンテナーを<strong>動かす</strong>のが CRI、Pod を<strong>つなぐ</strong>のが CNI、データを<strong>保存する</strong>のが CSI。</li>
+</ul>
+<hr />
+<h2>8. CRD とオペレーター</h2>
+<h3>8.1 CRD（CustomResourceDefinition）</h3>
+<p>組み込み以外のリソースの種類を、API サーバーに<strong>コードの変更なしで追加</strong>する仕組み。CRD を作ると、API サーバーが新しい REST エンドポイントを提供し、<code>kubectl</code> でそのまま操作できる。</p>
+<pre><code class="language-yaml">apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: widgets.example.com          # 名前は「&lt;plural&gt;.&lt;group&gt;」でなければならない
+spec:
+  group: example.com
+  scope: Namespaced                  # Namespaced か Cluster
+  names:
+    plural: widgets
+    singular: widget
+    kind: Widget
+    shortNames:
+    - wd
+  versions:
+  - name: v1
+    served: true                     # この版を API で提供する
+    storage: true                    # etcd に保存する版（ちょうど1つが true）
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              size:
+                type: integer
+                minimum: 1
+              color:
+                type: string
+            required: [&quot;size&quot;]
+</code></pre>
+<p>カスタムリソース（CR）：</p>
+<pre><code class="language-yaml"># skip-check: カスタムリソース。スキーマは上の CRD が持つ（API サーバーに適用して初めて検証される）
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: w1
+spec:
+  size: 3
+  color: blue
+</code></pre>
+<ul>
+<li><code>v1</code> の CRD では<strong>構造化スキーマ（structural schema）が必須</strong>。スキーマに無いフィールドは**刈り取り（pruning）**で捨てられる。捨てたくない部分だけ <code>x-kubernetes-preserve-unknown-fields: true</code>。</li>
+<li>CRD を消すと、<strong>そのカスタムリソースもすべて消える</strong>。</li>
+<li>確認：<code>kubectl get crd</code>、<code>kubectl api-resources | grep example.com</code>、<code>kubectl explain widget.spec</code>、<code>kubectl get widgets -A</code>。短縮名が使える（<code>kubectl get wd</code>）。</li>
+<li>RBAC は <code>apiGroups: [&quot;example.com&quot;]</code>、<code>resources: [&quot;widgets&quot;]</code> で書く（2.5 節の集約ClusterRole の例）。</li>
+</ul>
+<h3>8.2 オペレーター</h3>
+<p><strong>オペレーターとは、カスタムリソースを見張って望む状態に近づける「コントローラー」＋その CRD</strong>。人間の運用者の知識（デプロイ・バックアップ・アップグレード・フェイルオーバー）をコードにしたもの。Kubernetes の制御ループと同じ考え方。</p>
+<pre><code class="language-text">利用者が CR（例：Database）を作る → オペレーターの Pod（Deployment で動く）が検知
+→ StatefulSet・Service・Secret などを作る／維持する → CR の status に結果を書く
+</code></pre>
+<p>試験の実技の型：</p>
+<ol>
+<li><strong>オペレーターを入れる</strong>：配布元の手順に従い、<code>helm install</code>（チャート）か <code>kubectl apply -f</code>／<code>kubectl apply -k</code>（マニフェスト）。<strong>CRD がオペレーターより先に入る</strong>ことが多い。</li>
+<li><strong>入ったことを確かめる</strong>：<code>kubectl get crd</code>、オペレーターの Deployment（<code>kubectl get deploy -n &lt;名前空間&gt;</code>）、ログ（<code>kubectl logs deploy/&lt;名前&gt;</code>）。</li>
+<li><strong>CR を作る</strong>：<code>kubectl apply -f cr.yaml</code>。<code>kubectl get &lt;kind&gt; -o yaml</code> の <code>status</code> を見て、期待したオブジェクト（Pod・Service など）が増えたか確認。</li>
+<li><strong>設定を変える</strong>：CR の <code>spec</code> を編集すると、オペレーターが差分を反映する（直接 Pod を編集しない。戻される）。</li>
+</ol>
+<blockquote>
+<p><strong>引っかけ</strong>：CRD は「リソースの種類の定義」、CR は「その実体」。<strong>CRD だけを入れても何も動かない</strong>（動かすのはオペレーター＝コントローラー）。</p>
+</blockquote>
+<hr />
+<h2>9. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Role と ClusterRole</td>
+<td>Role は名前空間内だけ。ClusterRole は名前空間を持たないリソース・非リソース URL・全名前空間をカバーできる</td>
+</tr>
+<tr>
+<td>RoleBinding と ClusterRoleBinding</td>
+<td>RoleBinding は Role／ClusterRole を<strong>その名前空間だけ</strong>に付与。ClusterRoleBinding は全体</td>
+</tr>
+<tr>
+<td>RoleBinding + ClusterRole</td>
+<td>名前空間内に閉じた権限（共通ロールの使い回し）</td>
+</tr>
+<tr>
+<td><code>User</code> と <code>ServiceAccount</code></td>
+<td>User は API オブジェクトではない（証明書やトークンで決まる）。ServiceAccount は名前空間内の API オブジェクトで Pod が使う</td>
+</tr>
+<tr>
+<td>Helm と Kustomize</td>
+<td>テンプレート＋リリース管理と、素の YAML の上書き</td>
+</tr>
+<tr>
+<td><code>helm upgrade</code> と <code>helm rollback</code></td>
+<td>値の変更・版の更新と、過去のリビジョンへの復帰（新しいリビジョンとして記録）</td>
+</tr>
+<tr>
+<td><code>helm template</code> と <code>helm install</code></td>
+<td>前者はローカルで展開するだけ。後者はクラスターに入れる</td>
+</tr>
+<tr>
+<td>CRD・CR・オペレーター</td>
+<td>種類の定義／実体／実体を見張って動くコントローラー</td>
+</tr>
+<tr>
+<td>CRI・CNI・CSI</td>
+<td>実行／ネットワーク／ストレージ</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>10. 事実 → URL</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RBAC のオブジェクト・動詞・既定ロール・集約ロール・<code>roleRef</code> の不変性・<code>kubectl create role</code> の例・ServiceAccount の既定の権限</td>
+<td>https://kubernetes.io/docs/reference/access-authn-authz/rbac/</td>
+</tr>
+<tr>
+<td>ServiceAccount・<code>kubectl create token</code>・v1.24 以降は Secret を自動作成しない・投影トークン</td>
+<td>https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/</td>
+</tr>
+<tr>
+<td>証明書でユーザーを作る手順（CSR・<code>signerName</code>・<code>certificate approve</code>・<code>set-credentials</code>）</td>
+<td>https://kubernetes.io/docs/tasks/tls/certificate-issue-client-csr/</td>
+</tr>
+<tr>
+<td>CSR の API・<code>expirationSeconds</code>（v1.22 以降、最短 10 分）</td>
+<td>https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/ ・ https://kubernetes.io/docs/tasks/tls/certificate-issue-client-csr/</td>
+</tr>
+<tr>
+<td>kubeconfig の操作</td>
+<td>https://kubernetes.io/docs/tasks/access-application-cluster/configure-access-multiple-clusters/</td>
+</tr>
+<tr>
+<td>Kustomize（<code>kubectl apply -k</code>・<code>kubectl kustomize</code>）</td>
+<td>https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/</td>
+</tr>
+<tr>
+<td>CRI のソケット・containerd・CRI-O</td>
+<td>https://kubernetes.io/docs/setup/production-environment/container-runtimes/</td>
+</tr>
+<tr>
+<td>CNI の要件（v0.4.0 以降・v1.0.0 推奨）・v1.24 での kubelet のフラグ削除</td>
+<td>https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/network-plugins/</td>
+</tr>
+<tr>
+<td>CRD（構造化スキーマ・<code>scope</code>・<code>served</code>/<code>storage</code>・刈り取り）</td>
+<td>https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/</td>
+</tr>
+<tr>
+<td>オペレーターパターン</td>
+<td>https://kubernetes.io/docs/concepts/extend-kubernetes/operator/</td>
+</tr>
+<tr>
+<td>カスタムリソース</td>
+<td>https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/</td>
+</tr>
+<tr>
+<td>Helm のコマンドとフラグ（<code>--atomic</code> → <code>--rollback-on-failure</code> など）、metrics-server チャート 3.14.0</td>
+<td>手元で helm v4.3.3（公開の sha256 を確認）を実行して確認。公式ドキュメント https://helm.sh/docs/</td>
+</tr>
+<tr>
+<td><code>kustomize build</code> の出力</td>
+<td>手元で kustomize v5.8.3 と kubectl v1.37.4 を実行して確認</td>
+</tr>
+<tr>
+<td>kubeadm のインストール手順で CNI を別途入れる</td>
+<td>https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（Helm のリリース保存先、試験環境の Helm のバージョン、CNI の既定ディレクトリ、<code>kustomize edit fix</code>）は、カードにしない。</p>
+
+<div class="pager"><div>← <a href="01-cluster-setup.html">クラスターの構築と運用（kubeadm・アップグレード・etcd・HA）</a></div><div><a href="03-workloads.html">ワークロード（Deployment・ローリングアップデート・ConfigMap と Secret・プローブ・オートスケール）</a> →</div></div>
+</div></body></html>

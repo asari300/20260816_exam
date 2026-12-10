@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>システム運用・事業継続とクラウド基盤技術（運用管理・BCP/DR・稼働率とSLA・データセンター・仮想化・コンテナ・クラウドネイティブ） | さくらのクラウド検定 ベーシック</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ システム運用・事業継続とクラウド基盤技術（運用管理・BCP/DR・稼働率とSLA・データセンター・仮想化・コンテナ・クラウドネイティブ）</nav>
+<h1>システム運用・事業継続とクラウド基盤技術（運用管理・BCP/DR・稼働率とSLA・データセンター・仮想化・コンテナ・クラウドネイティブ）</h1>
+<p>シラバスの中項目 1.5（システムマネジメント）と 1.6（クラウドインフラの基盤技術）を扱う。<strong>稼働率とSLA の計算</strong>、<strong>バックアップとクローンの違い</strong>、<strong>仮想マシンとコンテナの違い</strong>、<strong>IaC・オートスケール</strong>の位置づけが中心。さくらのクラウドでの具体的な機能（SLA の数値・自動バックアップ・オートスケール）は、第5章以降で扱う。IT の定義は IPA の理論書（応用情報のシステム構成要素・サービスマネジメントの章）と同じ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>シラバスの小項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.5.1 システム運用（監視・変更管理・構成管理・資産管理・キャパシティ管理・abuse）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>1.5.2 事業継続計画（BCP・DR・可用性・冗長化・負荷分散・稼働率・SLA・バックアップとリストア・複製）</td>
+<td>2・3・4</td>
+</tr>
+<tr>
+<td>1.6.1 データセンター（スペース・電力・空調・回線・電源冗長・回線冗長・入退館管理・24/365 監視）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>1.6.2 仮想化技術（仮想化・ハイパーバイザー・KVM）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.6.3 コンテナ（コンテナ・Docker・名前空間・cgroups・Kubernetes）</td>
+<td>7</td>
+</tr>
+<tr>
+<td>1.6.4 クラウドネイティブ（API・オートスケール・IaC・サーバレス・DevOps・CI/CD）</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. システム運用（1.5.1）</h2>
+<p><strong>システム運用</strong>は、<strong>サービスを安定して提供し続ける</strong>ための日常の活動。<strong>止まらない・遅くならない・壊れても戻せる</strong>ことを保つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>活動</th>
+<th>内容</th>
+<th>クラウドでの例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>システム監視</strong></td>
+<td>稼働状況（死活・性能・容量）を<strong>常時確認し、異常を通知</strong>する</td>
+<td>死活監視・応答時間の監視・アクティビティグラフ・料金の監視</td>
+</tr>
+<tr>
+<td><strong>変更管理</strong></td>
+<td>変更の要求を<strong>記録・評価・承認</strong>し、<strong>計画どおり実施・確認</strong>する</td>
+<td>設定変更・プラン変更・OS の更新を、手順と戻し方を決めて行う</td>
+</tr>
+<tr>
+<td><strong>構成管理</strong></td>
+<td><strong>構成品目（CI）<strong>の情報（機器・ソフト・設定・関係）を</strong>正確に保つ</strong></td>
+<td>サーバ・ディスク・ネットワークの構成の台帳、コードで管理する構成</td>
+</tr>
+<tr>
+<td><strong>資産管理</strong></td>
+<td><strong>契約・ライセンス・機器</strong>を把握し、無駄や過不足を無くす</td>
+<td>契約しているリソースの一覧、ライセンスの期限</td>
+</tr>
+<tr>
+<td><strong>キャパシティ管理</strong></td>
+<td>将来の需要を見て、<strong>資源の不足や過剰を防ぐ</strong></td>
+<td>容量・性能の傾向の確認、プランの見直し</td>
+</tr>
+</tbody>
+</table></div>
+<p>IPA の理論書でも、<strong>変更管理＝変更要求を記録・評価・承認して管理すること</strong>、<strong>構成管理＝構成品目の情報を正確に保つこと</strong>と整理されている（応用情報のサービスマネジメントの章）。<strong>キャパシティプランニングの目的</strong>は R07A-14 で出題されている。</p>
+<h3>1-1. abuse（アビューズ）</h3>
+<p><strong>abuse</strong> は、<strong>事業者のサービスが不正に使われること</strong>（迷惑メールの送信、攻撃の踏み台、不正なコンテンツの配信など）と、<strong>それを通報・対処する窓口や仕組み</strong>を指す。IaaS では<strong>利用者が OS 以上を管理する</strong>ので、<strong>利用者のサーバが乗っ取られて踏み台にされる</strong>と、事業者から<strong>対応の連絡</strong>が来る（通信の制限や停止になる場合がある）。〔補足〕さくらのクラウドでの具体的な窓口・手順は今回の取得範囲では確認していない（利用規約・サポート情報を参照）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>監視と変更管理の取り違え</strong>。監視は<strong>状態を見る</strong>活動で、変更管理は<strong>変更を統制する</strong>活動。<strong>キャパシティ管理は障害対応ではなく、将来の需要への備え</strong>。</p>
+</blockquote>
+<hr />
+<h2>2. 事業継続計画（BCP）と DR（1.5.2）</h2>
+<h3>2-1. 用語</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>BCP</strong>（Business Continuity Plan）</td>
+<td>災害や障害でも<strong>重要な事業を継続し、早期に復旧する</strong>ための計画と手順</td>
+</tr>
+<tr>
+<td><strong>DR</strong>（Disaster Recovery）</td>
+<td>災害時の<strong>システム障害から回復</strong>すること（その対策や計画）</td>
+</tr>
+<tr>
+<td><strong>可用性</strong></td>
+<td>必要なときに<strong>使える</strong>性質（CIA の A）</td>
+</tr>
+</tbody>
+</table></div>
+<p>BCP は<strong>事業</strong>の計画で、DR はその中の<strong>システムの復旧</strong>の話。<strong>BCP ⊃ DR</strong> と覚える。</p>
+<h3>2-2. 復旧の目標：RTO・RPO</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指標</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RTO</strong>（目標復旧時間）</td>
+<td><strong>中断から、いつまでにサービスを再開するか</strong></td>
+<td>「24 時間以内に」</td>
+</tr>
+<tr>
+<td><strong>RPO</strong>（目標復旧時点）</td>
+<td><strong>どの時点のデータまで戻すか</strong>（データ損失の許容）</td>
+<td>「中断の 3 時間前の状態に」</td>
+</tr>
+</tbody>
+</table></div>
+<p>IPA の過去問は R06A-55。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>RTO は「時間（再開までの長さ）」、RPO は「時点（どこまで戻すか）」</strong>。入れ替えが定番。<strong>RPO を短くする</strong>には、<strong>バックアップや複製の間隔を狭める</strong>。</p>
+</blockquote>
+<h3>2-3. 冗長化と負荷分散</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手法</th>
+<th>内容</th>
+<th>効果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>冗長化</strong></td>
+<td>同じ機能の部品・機器を<strong>複数用意</strong>し、1つが壊れても続ける</td>
+<td><strong>可用性</strong>の向上（SPOF＝単一障害点を無くす）</td>
+</tr>
+<tr>
+<td><strong>スタンバイ</strong>（待機系）</td>
+<td>現用系が故障したら<strong>待機系に切り替える</strong>（ホット・ウォーム・コールド）</td>
+<td>切替え時間の違いがある</td>
+</tr>
+<tr>
+<td><strong>負荷分散</strong></td>
+<td>複数のサーバに<strong>リクエストを振り分ける</strong></td>
+<td><strong>性能</strong>と<strong>可用性</strong>の向上（故障したサーバを外す）</td>
+</tr>
+<tr>
+<td><strong>クラスタ</strong></td>
+<td>複数の機器を<strong>1つのシステム</strong>のように動かす</td>
+<td>可用性・性能</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>冗長化と負荷分散は、可用性を高めるための基本の組合せ</strong>。<strong>拠点を分ける</strong>（リージョン分散）と、<strong>拠点全体の災害</strong>にも耐えられる。</p>
+<hr />
+<h2>3. 稼働率と SLA</h2>
+<h3>3-1. 稼働率</h3>
+<p>[ \text{稼働率} = \frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}} ]</p>
+<ul>
+<li><strong>MTBF</strong>：<strong>平均故障間隔</strong>（故障から次の故障までの稼働時間の平均）。</li>
+<li><strong>MTTR</strong>：<strong>平均修復時間</strong>（故障から直るまでの時間の平均）。</li>
+<li>稼働率は<strong>稼働している時間の割合</strong>（R07A-13）。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構成</th>
+<th>稼働率（各装置が a）</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>直列</strong></td>
+<td>( a_1 \times a_2 )</td>
+<td><strong>どれか1つが止まれば全体が止まる</strong>。積なので<strong>単体より下がる</strong></td>
+</tr>
+<tr>
+<td><strong>並列</strong></td>
+<td>( 1 - (1-a_1)(1-a_2) )</td>
+<td><strong>すべてが同時に止まったときだけ</strong>全体が止まる。<strong>単体より上がる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>直列と並列を組み合わせる問題は R07H-13・R06A-14。年間の停止時間は、<strong>8,760 時間 ×（1−稼働率）</strong>（1 年 = 365 日 × 24 時間）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>稼働率</th>
+<th>年間の停止時間の目安</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>99%</td>
+<td>約 87.6 時間</td>
+</tr>
+<tr>
+<td>99.9%</td>
+<td>約 8.76 時間</td>
+</tr>
+<tr>
+<td>99.95%</td>
+<td>約 4.38 時間</td>
+</tr>
+<tr>
+<td>99.99%</td>
+<td>約 52.6 分</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>稼働率が高い＝止まらない、ではない</strong>。99.95% でも、年に約 4.4 時間は停止しうる。<strong>「保証」は、基準を下回ったときに料金を減額するなどの補償を意味するのが普通</strong>で、止まらないことを約束するものではない。</p>
+</blockquote>
+<h3>3-2. SLA</h3>
+<p><strong>SLA</strong>（Service Level Agreement）は、<strong>サービスの水準（稼働率・応答時間など）と、守れなかったときの扱い</strong>を<strong>提供者と利用者が合意</strong>した文書。IPA の理論書では、<strong>サービスレベル管理（SLM）が、サービスレベル目標を決めて提供者が顧客と SLA を交わす</strong>活動と整理されている。</p>
+<ul>
+<li>SLA の<strong>稼働率の分母</strong>は、<strong>合意したサービス時間</strong>。<strong>計画されたメンテナンスの時間は除く</strong>と決めることが多い。</li>
+<li>SLA の<strong>対象範囲</strong>（どのサービス・どの障害）と、<strong>除外条件</strong>を必ず確認する。</li>
+<li>SLA に未達でも、<strong>補償は料金の減額（クレジット）にとどまる</strong>のが普通で、<strong>実損害の補填ではない</strong>。</li>
+</ul>
+<p>さくらのクラウドの SLA（月間稼働率 99.95% 以上・対象はサーバ料金とディスク料金・申告期限）は第8章で扱う。</p>
+<hr />
+<h2>4. バックアップとリストア・複製（クローン）</h2>
+<h3>4-1. 用語</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>バックアップ</strong></td>
+<td>データやシステムを<strong>別の場所にコピーして保存</strong>する</td>
+</tr>
+<tr>
+<td><strong>リストア</strong>（復元）</td>
+<td>バックアップから<strong>元の状態に戻す</strong></td>
+</tr>
+<tr>
+<td><strong>複製</strong>（クローン）</td>
+<td>システム・ディスク・サーバを<strong>同じ内容でもう1つ作る</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>4-2. バックアップの方式</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フルバックアップ</strong></td>
+<td><strong>全データ</strong>をコピー</td>
+<td>復元が簡単。時間と容量が大きい</td>
+</tr>
+<tr>
+<td><strong>差分バックアップ</strong></td>
+<td><strong>直前のフルから変わった分</strong>をコピー</td>
+<td>復元はフル＋最新の差分</td>
+</tr>
+<tr>
+<td><strong>増分バックアップ</strong></td>
+<td><strong>直前のバックアップ（種類を問わず）から変わった分</strong>をコピー</td>
+<td>容量が小さい。復元はフル＋全増分</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>3-2-1 ルール</strong>〔補足〕：<strong>3つのコピーを、2種類の媒体に、1つは別の場所に</strong>。<strong>バックアップが同じ障害で一緒に失われない</strong>ことが肝心。</p>
+<h3>4-3. バックアップとクローンの違い</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>バックアップ</th>
+<th>クローン（複製）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目的</td>
+<td><strong>障害や誤操作に備え、元に戻す</strong></td>
+<td><strong>同じ環境を増やす</strong>（検証・追加・移行）</td>
+</tr>
+<tr>
+<td>保存の形</td>
+<td>圧縮などされた<strong>保管用</strong></td>
+<td><strong>すぐに使える</strong>形</td>
+</tr>
+<tr>
+<td>復元の手間</td>
+<td>戻す操作が要る</td>
+<td>そのまま使える</td>
+</tr>
+</tbody>
+</table></div>
+<p>さくらのクラウドでは、**ディスクのコピー（すぐ使える）<strong>と</strong>アーカイブへのコピー（保管用・安価）**の2つがバックアップ手段で、<strong>クローン</strong>はサーバやアプライアンスの複製に使う（第6章）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>複製（RAID のミラーリングなど）はバックアップではない</strong>。誤削除やランサムウェアは<strong>複製にも反映される</strong>。</p>
+</blockquote>
+<hr />
+<h2>5. データセンター（1.6.1）</h2>
+<p><strong>データセンター</strong>は、サーバ・ストレージ・通信機器を<strong>集約して、24 時間 365 日、安定して動かす施設</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設備</th>
+<th>役割</th>
+<th>信頼性を高める工夫</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スペース</strong></td>
+<td>ラック（機器を収める棚）を並べる</td>
+<td>耐震・床荷重・ラックの規格</td>
+</tr>
+<tr>
+<td><strong>電力</strong></td>
+<td>機器に給電する</td>
+<td><strong>受電の二重化</strong>・<strong>UPS</strong>（無停電電源装置）・<strong>非常用発電機</strong>・電源の<strong>冗長</strong>（電源 A 系・B 系）</td>
+</tr>
+<tr>
+<td><strong>空調</strong></td>
+<td><strong>機器の発熱を除去</strong>する</td>
+<td>冷却の冗長・フリーアクセスフロア・外気や液冷の活用</td>
+</tr>
+<tr>
+<td><strong>回線</strong></td>
+<td>外部へ通信する</td>
+<td><strong>複数の回線・複数の事業者・別経路</strong>で<strong>回線冗長</strong>。ISP・IX と接続</td>
+</tr>
+<tr>
+<td><strong>入退館管理</strong></td>
+<td>入れる人を制限する</td>
+<td>IC カード・生体認証・監視カメラ・連れ込みの防止</td>
+</tr>
+<tr>
+<td><strong>24/365 監視</strong></td>
+<td>設備と運用を<strong>常時</strong>確認する</td>
+<td><strong>有人監視</strong>と自動監視</td>
+</tr>
+</tbody>
+</table></div>
+<p>さくらインターネットのハウジングのページには、東京（東新宿・西新宿・代官山）・大阪（堂島）・北海道（石狩）の拠点と、<strong>UPS と非常用発電機</strong>、<strong>24 時間 365 日の運用体制</strong>が記載されている（空調と入退館管理の具体的な仕様は同ページに記載なし）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>UPS は長時間給電する装置ではない</strong>。<strong>停電から発電機が立ち上がるまでの短時間をつなぐ</strong>。長時間は<strong>非常用発電機</strong>の役割。<strong>電源冗長と回線冗長は別物</strong>（電源が二重でも回線が1本なら回線障害で止まる）。</p>
+</blockquote>
+<hr />
+<h2>6. 仮想化技術（1.6.2）</h2>
+<p><strong>仮想化</strong>は、<strong>物理的な資源（CPU・メモリ・ディスク・ネットワーク）を、ソフトウェアで分割して、複数の独立した「仮想」環境として使う</strong>技術。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>説明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ハイパーバイザー</strong></td>
+<td>物理サーバの上で<strong>仮想マシン（VM）を作って動かす</strong>ソフトウェア</td>
+</tr>
+<tr>
+<td><strong>仮想マシン（VM）</strong></td>
+<td><strong>仮想のハードウェア</strong>を持ち、その上に<strong>独立した OS</strong>が動く</td>
+</tr>
+<tr>
+<td><strong>ホスト</strong></td>
+<td>仮想マシンを動かす<strong>物理サーバ</strong></td>
+</tr>
+<tr>
+<td><strong>ゲスト</strong></td>
+<td>ホスト上で動く<strong>仮想マシンの OS</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>6-1. ハイパーバイザーの型</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>内容</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>タイプ1（ベアメタル型）</strong></td>
+<td><strong>ハードウェア上で直接</strong>動く。性能が高い</td>
+<td>KVM など〔補足〕</td>
+</tr>
+<tr>
+<td><strong>タイプ2（ホスト型）</strong></td>
+<td><strong>ホスト OS の上</strong>でアプリとして動く。手軽</td>
+<td>開発用のデスクトップ向け製品〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<h3>6-2. KVM</h3>
+<p><strong>KVM</strong>（Kernel-based Virtual Machine）は、<strong>Linux のカーネルに組み込まれた仮想化機能</strong>。<strong>オープンソース</strong>で、多くの IaaS で使われる。さくらのクラウドの仮想化基盤が KVM かどうかは、今回取得した公式ページでは明示を確認していない（〔補足〕シラバスのキーワードに KVM が挙がっていることから学ぶ範囲に含まれる）。</p>
+<h3>6-3. 仮想化の利点</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>利点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>資源の効率的な利用</strong></td>
+<td>1台の物理サーバを<strong>複数の仮想サーバで分け合う</strong>ので、稼働率が上がる</td>
+</tr>
+<tr>
+<td><strong>素早い作成・複製・移動</strong></td>
+<td><strong>イメージをコピー</strong>して数分で作る。ホスト間の移動</td>
+</tr>
+<tr>
+<td><strong>分離</strong></td>
+<td>仮想サーバ同士は<strong>互いに独立</strong>している（障害や侵害が波及しにくい）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>「仮想化＝クラウド」ではない</strong>。クラウドは<strong>仮想化を土台に</strong>、<strong>セルフサービス・従量課金・API</strong>まで含む。<strong>仮想マシンはゲスト OS を丸ごと持つ</strong>（次節のコンテナとの違い）。</p>
+</blockquote>
+<hr />
+<h2>7. コンテナ（1.6.3）</h2>
+<p><strong>コンテナ</strong>は、<strong>アプリと必要なライブラリを1つにまとめ、ホスト OS のカーネルを共有して動かす</strong>、軽量な隔離環境。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>仮想マシン</th>
+<th>コンテナ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>隔離の単位</td>
+<td><strong>OS ごと</strong>（ゲスト OS を持つ）</td>
+<td><strong>プロセス</strong>（<strong>カーネルを共有</strong>）</td>
+</tr>
+<tr>
+<td>起動</td>
+<td>数十秒〜数分</td>
+<td><strong>数秒以下</strong></td>
+</tr>
+<tr>
+<td>サイズ</td>
+<td>大きい（GB 単位）</td>
+<td><strong>小さい</strong>（MB〜数百 MB）</td>
+</tr>
+<tr>
+<td>隔離の強さ</td>
+<td><strong>強い</strong></td>
+<td>VM よりは弱い</td>
+</tr>
+<tr>
+<td>用途</td>
+<td>OS から選びたい・既存システム</td>
+<td><strong>アプリの可搬性・素早い配備</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>7-1. 仕組みを支える Linux の機能</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>名前空間（namespace）</strong></td>
+<td>プロセス・ネットワーク・ファイルシステムなどを<strong>見える範囲で分ける</strong>（隔離）</td>
+</tr>
+<tr>
+<td><strong>cgroups</strong>（control groups）</td>
+<td>プロセスが使う <strong>CPU・メモリなどの量を制限・計測</strong>する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>7-2. Docker と Kubernetes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名前</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Docker</strong></td>
+<td>コンテナを<strong>作る・配る・動かす</strong>ための代表的な仕組み。<strong>イメージ</strong>（雛形）から<strong>コンテナ</strong>を起動する</td>
+</tr>
+<tr>
+<td><strong>Kubernetes</strong></td>
+<td><strong>多数のコンテナを自動で配置・拡張・復旧</strong>する<strong>オーケストレーション</strong>基盤</td>
+</tr>
+</tbody>
+</table></div>
+<p>さくらインターネットには、<strong>AppRun</strong>（コンテナを動かすサービス）、<strong>高火力 DOK</strong>（GPU を使うコンテナのサービス）、コンテナレジストリなどがある（サービスの章）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>コンテナは「軽い VM」ではなく、プロセスの隔離</strong>。<strong>ホストのカーネルを共有するので、OS が異なる環境は動かせない</strong>（Linux 上で Windows のコンテナ、など）。<strong>Docker と Kubernetes の取り違え</strong>：Docker は1台でコンテナを動かす、Kubernetes は<strong>多数を束ねて管理</strong>する。</p>
+</blockquote>
+<hr />
+<h2>8. クラウドネイティブ（1.6.4）</h2>
+<p><strong>クラウドネイティブ</strong>は、<strong>クラウドの特性（拡張性・API・自動化・従量課金）を最大限に活かす設計と運用の考え方</strong>。</p>
+<h3>8-1. キーワード</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>API</strong></td>
+<td>ソフトウェアどうしが<strong>機能を呼び出す窓口</strong>。クラウドは<strong>すべての操作が API</strong>で行え、画面は API の上の見せ方（自動化の土台）</td>
+</tr>
+<tr>
+<td><strong>オートスケール</strong></td>
+<td><strong>負荷に応じて</strong>サーバの<strong>台数や性能を自動で増減</strong>する</td>
+</tr>
+<tr>
+<td><strong>IaC</strong>（Infrastructure as Code）</td>
+<td>インフラの構成を<strong>コード（設定ファイル）で定義</strong>し、<strong>再現可能に</strong>作る・変更する。<strong>手作業を減らし、変更履歴を管理</strong>できる（R07A-12）</td>
+</tr>
+<tr>
+<td><strong>サーバレス</strong></td>
+<td><strong>サーバの管理を意識せず</strong>、コードを実行する（関数・コンテナ）。<strong>使った分だけ</strong>課金</td>
+</tr>
+<tr>
+<td><strong>DevOps</strong></td>
+<td><strong>開発（Dev）と運用（Ops）が協力</strong>し、<strong>素早く安全に</strong>リリースして改善する文化と手法</td>
+</tr>
+<tr>
+<td><strong>CI/CD</strong></td>
+<td><strong>CI（継続的インテグレーション）</strong>：コードを<strong>頻繁に統合し、自動でビルド・テスト</strong>する。<strong>CD（継続的デリバリ／デプロイ）</strong>：<strong>自動で本番に届ける</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>8-2. 設計の考え方</h3>
+<ul>
+<li><strong>使い捨てにできる</strong>サーバ：<strong>壊れたら作り直す</strong>（手で直さない）。</li>
+<li><strong>状態を外に出す</strong>：データはサーバ内に置かず、<strong>DB や外部ストレージ</strong>に持たせる。<strong>サーバを増減しても壊れない</strong>。</li>
+<li><strong>すべてをコード化</strong>（IaC）し、<strong>同じ構成を何度でも作れる</strong>ようにする。</li>
+<li><strong>水平にスケールアウト</strong>し、<strong>ロードバランサ</strong>で束ねる。</li>
+</ul>
+<p>さくらのクラウドの自動化の道具（<strong>API・usacloud・Terraform</strong>・スタートアップスクリプト・オートスケール）は第9章で扱う。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>IaC はツール名ではなく考え方</strong>。Terraform はその実装の1つ。<strong>サーバレス＝サーバが無い、ではない</strong>（運用者が<strong>管理しない</strong>だけ）。<strong>CI と CD の取り違え</strong>：CI は<strong>統合とテスト</strong>、CD は<strong>配備</strong>。</p>
+</blockquote>
+<hr />
+<h2>9. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>状態を見て異常を通知する</td>
+<td>システム監視</td>
+</tr>
+<tr>
+<td>変更を記録・評価・承認する</td>
+<td>変更管理</td>
+</tr>
+<tr>
+<td>構成品目の情報を正確に保つ</td>
+<td>構成管理</td>
+</tr>
+<tr>
+<td>将来の需要に備え資源を見積もる</td>
+<td>キャパシティ管理</td>
+</tr>
+<tr>
+<td>中断からいつまでに再開するか</td>
+<td>RTO</td>
+</tr>
+<tr>
+<td>どの時点のデータまで戻すか</td>
+<td>RPO</td>
+</tr>
+<tr>
+<td>2台を直列につないだ稼働率</td>
+<td>積（下がる）</td>
+</tr>
+<tr>
+<td>2台を並列につないだ稼働率</td>
+<td>1−（止まる確率の積）（上がる）</td>
+</tr>
+<tr>
+<td>保管用の安価なコピー／すぐ使えるコピー</td>
+<td>アーカイブ／ディスクコピー（さくらのクラウド）</td>
+</tr>
+<tr>
+<td>物理サーバ上で VM を動かす</td>
+<td>ハイパーバイザー（KVM は Linux の仮想化機能）</td>
+</tr>
+<tr>
+<td>カーネルを共有する軽量な隔離</td>
+<td>コンテナ（名前空間と cgroups）</td>
+</tr>
+<tr>
+<td>多数のコンテナを自動で管理</td>
+<td>Kubernetes</td>
+</tr>
+<tr>
+<td>インフラをコードで定義</td>
+<td>IaC</td>
+</tr>
+<tr>
+<td>負荷に応じて自動で台数を増減</td>
+<td>オートスケール</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>出典（事実 → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>内容</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>変更管理・構成管理・SLM と SLA・RTO と RPO</td>
+<td>応用情報の理論書 <code>exams/ipa-ap/content/theory/15-service.md</code>。R06A-55</td>
+</tr>
+<tr>
+<td>稼働率・MTBF・MTTR・直列並列・IaC・キャパシティプランニング</td>
+<td>同 <code>04-system.md</code>。R07A-12・R07A-13・R07A-14・R07H-12・R07H-13・R06A-14</td>
+</tr>
+<tr>
+<td>データセンターの拠点・UPS・非常用発電機・24/365 の運用体制</td>
+<td>ハウジング仕様 <a href="https://datacenter.sakura.ad.jp/housing/">https://datacenter.sakura.ad.jp/housing/</a></td>
+</tr>
+<tr>
+<td>ホストサーバ障害時の復旧や課金の扱い</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/payment/server-charge.html">https://manual.sakura.ad.jp/cloud/payment/server-charge.html</a></td>
+</tr>
+<tr>
+<td>試験のシラバスの項目</td>
+<td><a href="https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf">https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf</a></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-security.html">情報セキュリティの基礎（CIA・リスク分析・多層防御・暗号とTLS/IPsec・サイバー攻撃・関連法規）</a></div><div><a href="05-services.html">さくらインターネットのサービス（クラウド・VPS・レンタルサーバ・専用サーバPHY・ハウジング・周辺サービス）</a> →</div></div>
+</div></body></html>
