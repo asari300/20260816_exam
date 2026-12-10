@@ -1,0 +1,880 @@
+# 穴埋めカード（手書き）
+#
+# AWS Certified Solutions Architect - Associate (SAA-C03)。過去問は公表されていないので、問題はすべてオリジナル。
+# 出典は content/theory とその確認済みの記述（AWS 公式ドキュメント）だけ。理論書で〔補足〕とされた箇所は使わない。
+# 空欄は本文中に `[[答え]]` と書く。1枚の空欄は1〜3か所。答えは一意に決まる短い語句・数値。
+# サービス名の「AWS」「Amazon」は空欄の外に置く。`[[主|別名]]` は本当の別名だけ。
+# `calc:` は計算で出した数値の検算（ビルドのたびに評価し直す）。
+# ID の記号  SEC=安全なアーキテクチャの設計  RES=回復力の高いアーキテクチャの設計
+#            PERF=高性能なアーキテクチャの設計  COST=コスト最適化アーキテクチャの設計
+cards:
+- id: Z-SEC-001
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - 共有責任モデル
+  text: 共有責任モデルでは、EC2 の OS パッチ適用は[[利用者]]の責任だが、RDS では OS とエンジンのパッチ適用を[[AWS]]が提供する。
+  note: 適用時期の設定は利用者。「マネージドなら全部 AWS」は誤り。
+- id: Z-SEC-002
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - 共有責任モデル
+  text: データの分類と暗号化の選択、および IAM のアクセス権の設計は、EC2・RDS・Lambda・S3 のどれを使っても[[利用者]]の責任である。
+  note: マネージドサービスでもデータとアクセス権は利用者側。
+- id: Z-SEC-003
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - IAM
+  - ポリシー評価
+  text: IAM のポリシー評価では、既定はすべて[[暗黙の拒否]]で、どこかに[[明示的な拒否]]があれば許可があっても必ず拒否される。
+  note: 明示的な拒否が最優先。
+- id: Z-SEC-004
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - SCP
+  - Organizations
+  text: SCP は AWS Organizations の[[管理アカウント]]には効かない。
+- id: Z-SEC-005
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - IAM
+  - ロール
+  - クロスアカウント
+  text: IAM ロールの[[信頼ポリシー]]は、誰がそのロールを引き受けられるかを定める。権限ポリシーは何をしてよいかを定める。
+- id: Z-SEC-006
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - IAM
+  - グループ
+  text: IAM の[[グループ]]はユーザーをまとめてポリシーを付ける入れ物で、ポリシーの Principal には指定できない。
+- id: Z-SEC-007
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - IAM
+  - ロール
+  text: EC2 や Lambda から AWS を呼ぶときは、コードにアクセスキーを埋め込まず、IAM [[ロール]]（EC2 ではインスタンスプロファイル、Lambda では実行ロール）を使う。
+- id: Z-SEC-008
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - IAM Identity Center
+  - SSO
+  text: 社員が既存の ID で複数の AWS アカウントにシングルサインオンする用途には、AWS IAM [[Identity Center]]を使う。
+  note: 権限セットでアカウントごとの権限を割り当てる。顧客向けは Cognito。
+- id: Z-SEC-009
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - Cognito
+  text: モバイルや Web アプリのエンドユーザーのサインインには Amazon [[Cognito]]を使う。ユーザープールは認証して JWT を得るために使い、[[ID プール]]は AWS リソースを呼ぶ一時認証情報を得るために使う。
+- id: Z-SEC-010
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - Control Tower
+  text: 推奨構成のランディングゾーンを自動で構築し、ガードレールで統制する AWS のサービスは AWS [[Control Tower]]である。
+- id: Z-SEC-011
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - Control Tower
+  - ガードレール
+  text: Control Tower のガードレールのうち、予防的なものは[[SCP]]で、発見的なものは AWS [[Config]]のルールで実装される。
+- id: Z-SEC-012
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - CloudTrail
+  - Config
+  text: API 呼び出しの記録（誰がいつ何をしたか）は AWS [[CloudTrail]]、リソースの設定の履歴とルール評価は AWS [[Config]]が担う。
+- id: Z-SEC-013
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - VPC
+  - サブネット
+  text: パブリックサブネットとは、ルートテーブルの送り先（ターゲット）が[[インターネットゲートウェイ]]のルートを持つサブネットのことで、名前ではなくルートで決まる。
+- id: Z-SEC-014
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - セキュリティグループ
+  - NACL
+  text: セキュリティグループには許可ルールしか書けないので、特定の IP アドレスからの通信を拒否したいときは[[NACL|ネットワークACL]]を使う。
+- id: Z-SEC-015
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - セキュリティグループ
+  text: セキュリティグループのルールでは、送信元に CIDR の代わりに別の[[セキュリティグループ]]を指定できる。層ごとの許可の定石になる。
+  note: アプリ層の送信元に ALB のセキュリティグループを指定する。
+- id: Z-SEC-016
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - VPC エンドポイント
+  text: ゲートウェイ型 VPC エンドポイントに対応するサービスは、S3 と[[DynamoDB]]だけである。
+  note: ルートテーブルにルートを足して使う。
+- id: Z-SEC-017
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - VPC エンドポイント
+  - PrivateLink
+  text: インターフェイス型 VPC エンドポイント（AWS PrivateLink）は、VPC 内のプライベート IP を持つ[[ENI]]として作られる。
+  note: ゲートウェイ型はルートテーブル、インターフェイス型は ENI と DNS を使う。
+- id: Z-SEC-018
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - WAF
+  text: SQL インジェクションやクロスサイトスクリプティングなど、レイヤー7のパターンを検査して防ぐサービスは AWS [[WAF]]である。
+  note: CloudFront・ALB・API Gateway などに関連付ける。
+- id: Z-SEC-019
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - Shield
+  - DDoS
+  text: DDoS 攻撃からの保護は AWS [[Shield]]が担い、Standard はすべての利用者に自動で適用される。
+  note: CloudFront・Route 53・Global Accelerator を前に置くと吸収しやすい。
+- id: Z-SEC-020
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - Network Firewall
+  text: VPC の入口と出口でパケットの詳細な検査（IPS やドメインフィルタ）を行うマネージドのファイアウォールは AWS [[Network Firewall]]である。
+- id: Z-SEC-021
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - GuardDuty
+  - Inspector
+  - Macie
+  text: CloudTrail・VPC フローログ・DNS ログから不審な挙動を検出するのは Amazon [[GuardDuty]]、S3 内の機密データを検出・分類するのは Amazon [[Macie]]である。
+  note: GuardDuty は脆弱性スキャナーではなく脅威検出。
+- id: Z-SEC-022
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - Inspector
+  text: EC2・コンテナイメージ・Lambda の脆弱性を自動でスキャンするサービスは Amazon [[Inspector]]である。
+- id: Z-SEC-023
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - Secrets Manager
+  - Parameter Store
+  text: DB のパスワードなどの自動ローテーションを標準で備えるのは AWS [[Secrets Manager]]で、Systems Manager Parameter Store には認証情報の自動ローテーションがない。
+  note: SecureString は KMS で暗号化するが、ローテーションは付かない。
+- id: Z-SEC-024
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - VPN
+  - Direct Connect
+  text: AWS Direct Connect の通信は既定では暗号化されないので、暗号化が要件なら[[VPN]]を重ねる。
+  note: Direct Connect は開通まで週〜月単位かかる。急ぐなら VPN が先。
+- id: Z-SEC-025
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - Client VPN
+  text: リモートワーカーの端末から VPC に接続する、マネージドの VPN サービスは AWS [[Client VPN]]である。
+- id: Z-SEC-026
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - KMS
+  - エンベロープ暗号化
+  text: KMS が生成したデータキーでデータを暗号化し、そのデータキー自体を KMS キーで暗号化して保存する方式を[[エンベロープ暗号化]]という。
+  note: KMS を呼ぶ回数と転送量を抑えられる。
+- id: Z-SEC-027
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - KMS
+  - ローテーション
+  text: カスタマーマネージドキーの自動ローテーションを有効にすると、既定では[[1]]年ごとに新しい鍵素材が作られる。キー ID は変わらない。
+  note: 過去の鍵素材は保持され、古い暗号文はそのまま復号できる。既存データは再暗号化されない。
+- id: Z-SEC-028
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - KMS
+  - ローテーション
+  text: KMS の自動ローテーションに対応するのは、AWS が生成した鍵素材をもつ[[対称]]暗号化キーである。
+  note: 非対称キー・HMAC キー・カスタムキーストアのキーは対象外。
+- id: Z-SEC-029
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - S3
+  - 暗号化
+  text: S3 の新しいオブジェクトは既定で[[SSE-S3]]で暗号化される。鍵の使用履歴を CloudTrail に残したいときは[[SSE-KMS]]を選ぶ。
+- id: Z-SEC-030
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - EBS
+  - 暗号化
+  text: 既存の暗号化されていない EBS ボリュームを暗号化するには、スナップショットを暗号化付きで[[コピー]]し、そこからボリュームを作り直す。
+- id: Z-SEC-031
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - ACM
+  - CloudFront
+  text: CloudFront で ACM の証明書を使うには、証明書を要求またはインポートするリージョンを[[us-east-1|バージニア北部]]にする。
+- id: Z-SEC-032
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - ACM
+  text: ACM が発行した証明書の[[秘密鍵]]は ACM が公開せず、ACM と連携した AWS サービスだけが使う。
+  note: そのため EC2 に直接インストールして使う用途には向かない。
+- id: Z-SEC-033
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - S3
+  - バージョニング
+  text: S3 のバージョニングは、一度有効にすると無効にはできず、[[一時停止]]だけができる。
+  note: 削除は削除マーカーを付けるだけで、以前のバージョンは残る。
+- id: Z-SEC-034
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - S3
+  - オブジェクトロック
+  text: S3 オブジェクトロックの[[コンプライアンスモード]]は、保持期間中はルートユーザーを含めて誰も解除できない。ガバナンスモードは特権のある利用者なら解除できる。
+  note: バージョニングが前提。
+- id: Z-SEC-035
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - S3
+  - レプリケーション
+  text: S3 のレプリケーションには、送信元と送信先の両方で[[バージョニング]]を有効にしておく必要がある。
+  note: 有効にした後に作られたオブジェクトが対象。
+- id: Z-SEC-036
+  field: 安全なアーキテクチャの設計
+  importance: A
+  topics:
+  - バックアップ
+  - 災害対策
+  text: バックアップを別のリージョンと別のアカウントに置くのは、リージョン障害やアカウントの侵害、[[ランサムウェア]]への備えになる。
+- id: Z-SEC-037
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - DynamoDB
+  - バックアップ
+  text: DynamoDB で任意の時点に戻せる機能を、ポイントインタイムリカバリといい、略して[[PITR]]という。
+- id: Z-SEC-038
+  field: 安全なアーキテクチャの設計
+  importance: B
+  topics:
+  - AWS Artifact
+  text: AWS 自身の第三者監査レポートや契約をダウンロードできるサービスは AWS [[Artifact]]である。
+- id: Z-RES-001
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - SQS
+  - SNS
+  text: SQS は消費者が取りに行く（[[プル]]）、SNS はトピックから購読先へ配信を押し出す（[[プッシュ]]）。
+- id: Z-RES-002
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - SNS
+  - ファンアウト
+  text: 1つのメッセージを複数の SQS キューなどへ同時に配信する構成を[[ファンアウト]]という。SNS のトピックから各システムの SQS へ送るのが定石。
+  note: SQS 単体では、1つのメッセージは基本的に1つの消費者にしか渡らない。
+- id: Z-RES-003
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - Kinesis
+  - SQS
+  text: Kinesis Data Streams は、データを保持期間中残し、複数のアプリが別々のペースで読めて再処理もできる。順序は[[シャード]]ごとに保たれる。
+  note: SQS はメッセージを1つの消費者が処理して削除する。
+- id: Z-RES-004
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - Step Functions
+  text: 複数の処理の順序・分岐・並列・再試行・待機をステートマシンで定義し、実行を管理するサービスは AWS [[Step Functions]]である。
+- id: Z-RES-005
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - SQS
+  - FIFO
+  text: SQS の標準キューは少なくとも[[1]]回の配信で順序はベストエフォートだが、FIFO キューは順序を保証し、[[重複排除]]を行う。
+- id: Z-RES-006
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - SQS
+  - DLQ
+  text: SQS で処理に何度も失敗したメッセージを退避させるキューを[[デッドレターキュー|DLQ]]という。
+- id: Z-RES-007
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - API Gateway
+  text: API Gateway の認証・認可には、IAM、Cognito オーソライザー、[[Lambda]]オーソライザーがある。
+- id: Z-RES-008
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - サーバーレス
+  text: 代表的なサーバーレスの3層構成は、Lambda、API Gateway、[[DynamoDB]]の組み合わせである。
+- id: Z-RES-009
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - EBS
+  - EFS
+  text: EBS は通常1つの AZ の1台のインスタンスにアタッチするので、複数の Linux インスタンスで共有するファイルシステムには[[EFS]]を使う。
+- id: Z-RES-010
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - Fargate
+  text: ECS と EKS のどちらでも使え、サーバー（ノード）の管理をせずにコンテナを動かせるサーバーレスなデータプレーンは AWS [[Fargate]]である。
+- id: Z-RES-011
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - EKS
+  - ECS
+  text: 標準の Kubernetes をそのまま使いたいときは Amazon [[EKS]]、AWS 流でシンプルにオーケストレーションしたいときは Amazon [[ECS]]を選ぶ。
+- id: Z-RES-012
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - Elastic Beanstalk
+  text: アプリのコードを渡せば、環境の構築・スケール・ヘルスチェックを任せられるサービスは AWS Elastic [[Beanstalk]]である。
+- id: Z-RES-013
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - ELB
+  text: ALB はレイヤー[[7]]、NLB はレイヤー[[4]]、Gateway Load Balancer はレイヤー[[3]]で動作する。
+- id: Z-RES-014
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - NLB
+  text: AZ ごとに固定 IP（Elastic IP も可）を使え、非 HTTP のプロトコルや超低遅延にも向くロードバランサーは[[NLB]]である。
+  note: ALB の IP は変わりうる。
+- id: Z-RES-015
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - ELB
+  - Global Accelerator
+  text: ELB は複数の AZ に分散するがリージョンをまたいでは分散しない。リージョン間では Route 53 や[[Global Accelerator]]を使う。
+- id: Z-RES-016
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - キャッシュ戦略
+  text: ミスのときに DB から読んでキャッシュに入れる戦略を[[遅延読み込み|キャッシュアサイド|Lazy loading]]といい、書き込み時に DB とキャッシュを同時に更新する戦略を[[ライトスルー]]という。
+- id: Z-RES-017
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - RDS
+  - Multi-AZ
+  text: RDS の Multi-AZ のスタンバイへの複製は[[同期]]で、リードレプリカへの複製は[[非同期]]である。
+  note: 標準の Multi-AZ のスタンバイは読み取りに使えない。
+- id: Z-RES-018
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - 可用性
+  - 計算
+  text: 可用性 0.99 の要素を2つ直列につなぐと全体は[[0.9801]]、2つを並列（独立に故障する前提）にすると[[0.9999]]になる。
+  note: 直列は掛け算、並列は 1−(1−A)の積。
+  calc:
+  - expr: 0.99*0.99
+    value: 0.9801
+  - expr: 1-(1-0.99)*(1-0.99)
+    value: 0.9999
+- id: Z-RES-019
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - Route 53
+  - ルーティング
+  text: Route 53 のルーティングポリシーのうち、遅延が最小のリージョンへ振り分けるのは[[レイテンシー]]、ユーザーの所在地で振り分けるのは[[位置情報|ジオロケーション]]である。
+- id: Z-RES-020
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - Route 53
+  - マルチバリュー
+  text: Route 53 のマルチバリュー応答は、健全なレコードをランダムに最大[[8]]個返す。
+- id: Z-RES-021
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - Route 53
+  - エイリアス
+  text: Route 53 のエイリアスレコードはゾーンの頂点（example.com）にも置けるが、[[CNAME]]は置けない。
+- id: Z-RES-022
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - CloudFront
+  - フェイルオーバー
+  text: プライマリのオリジンへのリクエストが失敗したときに、リクエスト単位でセカンダリのオリジンへ送る CloudFront の機能を[[オリジンフェイルオーバー]]という。
+- id: Z-RES-023
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - DR
+  - パイロットライト
+  text: DR リージョンでデータ層だけを常時稼働・複製し、アプリ層は停止しておいて障害時に起動・拡張する方式を[[パイロットライト]]という。
+- id: Z-RES-024
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - DR
+  - ウォームスタンバイ
+  text: 縮小した完全な環境を常時稼働させ、少量のトラフィックをすぐ処理でき、障害時はスケールアップだけで済む DR の方式を[[ウォームスタンバイ]]という。
+- id: Z-RES-025
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - DynamoDB
+  - グローバルテーブル
+  text: DynamoDB のグローバルテーブルはマルチリージョン・マルチアクティブで、同じ項目への同時更新は[[後勝ち]]になる。
+- id: Z-RES-026
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - DR
+  - バックアップ
+  text: 複製はデータの破損や誤削除もそのまま複製してしまうので、バージョニングやスナップショットなどの[[ポイントインタイム]]のバックアップも別に持つ。
+- id: Z-RES-027
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - DR
+  - サービスクォータ
+  text: DR リージョンのスタンバイ側は、障害時にスケールアップできるよう、[[サービスクォータ]]を本番並みに事前に引き上げておく。
+- id: Z-RES-028
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - CloudFormation
+  text: インフラをテンプレートでコードとして定義して展開するサービスは AWS [[CloudFormation]]である。
+- id: Z-RES-029
+  field: 回復力の高いアーキテクチャの設計
+  importance: A
+  topics:
+  - RDS Proxy
+  text: RDS Proxy は多数の接続を少数に集約する接続の[[プーリング]]を行い、Lambda などによる接続数の急増から DB を守る。
+- id: Z-RES-030
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - スロットリング
+  text: クォータを超えてスロットリングされたときは、待ち時間を指数的に伸ばしながら再試行する[[指数バックオフ]]を使う。
+- id: Z-RES-031
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - Application Migration Service
+  text: オンプレミスのサーバーをブロックレベルで複製して、そのままクラウドへ移すリホストには AWS [[Application Migration Service]]を使う。
+- id: Z-RES-032
+  field: 回復力の高いアーキテクチャの設計
+  importance: B
+  topics:
+  - AI サービス
+  text: 音声をテキストに変換するのは Amazon [[Transcribe]]、テキストから音声を合成するのは Amazon [[Polly]]である。
+  note: 向きが逆なので取り違えない。
+- id: Z-PERF-001
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - EBS
+  - gp3
+  text: EBS の[[gp3]]は、容量と独立に IOPS とスループットを設定できる。gp2 は性能がボリュームのサイズに比例する。
+  note: 容量を増やさず IOPS だけ上げたいときは gp3 か io2。
+- id: Z-PERF-002
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - EBS
+  - Multi-Attach
+  text: EBS の Multi-Attach に対応するのは、gp3 ではなくプロビジョンド IOPS SSD の io1 と[[io2]]である。
+- id: Z-PERF-003
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - EBS
+  - HDD
+  text: st1 と sc1 の HDD ボリュームは、[[ブートボリューム]]にできない。OS ディスクには SSD を使う。
+- id: Z-PERF-004
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - EFS
+  text: 複数の Linux インスタンスから NFS で同時にマウントでき、容量が自動で伸縮するファイルストレージは Amazon [[EFS]]である。
+- id: Z-PERF-005
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - FSx
+  - ONTAP
+  text: NFS・SMB・iSCSI が混在し、NetApp の機能が要るときは Amazon FSx for NetApp [[ONTAP]]を使う。
+- id: Z-PERF-006
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - S3
+  - 性能
+  text: 遠隔地からの S3 へのアップロードをエッジ経由で高速化する機能は S3 [[Transfer Acceleration]]、大きなオブジェクトを分割して並列・再開可能に転送する方式は[[マルチパートアップロード]]である。
+- id: Z-PERF-007
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - S3 Express One Zone
+  text: 単一 AZ に置き、レイテンシーが最優先のワークロード向けに個別桁ミリ秒のアクセスを目標とする S3 のストレージクラスは S3 [[Express One Zone]]である。
+- id: Z-PERF-008
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - Transfer Family
+  text: 取引先が SFTP・FTPS・FTP でファイルを渡してくるときは、EC2 に FTP サーバーを立てず、AWS [[Transfer Family]]で S3 や EFS に受ける。
+- id: Z-PERF-009
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - EC2
+  - インスタンスファミリー
+  text: CPU クレジットによるバーストができ、平均的に負荷が低くときどき高くなる負荷に向く汎用のインスタンスファミリーは、アルファベット1文字で[[T]]である。
+- id: Z-PERF-010
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - EC2
+  - Graviton
+  text: AWS [[Graviton]]は Arm ベースのプロセッサで、アプリが対応していれば価格あたりの性能が良い。
+- id: Z-PERF-011
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - Compute Optimizer
+  text: 実績のメトリクスから、適切なサイズや種類を推奨するサービスは AWS [[Compute Optimizer]]である。
+- id: Z-PERF-012
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - Auto Scaling
+  - SQS
+  text: キューの滞留に応じてワーカーを増減するスケーリングでは、CPU ではなく SQS の[[キューの深さ]]（メッセージ数を台数で割った値）を指標にする。
+- id: Z-PERF-013
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - Lambda
+  - 性能
+  text: Lambda では[[メモリ]]の設定を増やすと CPU も比例して増えるので、メモリの設定が性能の主要なつまみになる。
+- id: Z-PERF-014
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - AWS Batch
+  text: 大量のバッチジョブをキューとジョブ定義で受け、コンピュート資源の起動と配置まで自動で管理するサービスは AWS [[Batch]]である。
+- id: Z-PERF-015
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - Outposts
+  text: オンプレミスに AWS のインフラを置き、低遅延やデータの所在地の要件に応えるのは AWS [[Outposts]]である。
+- id: Z-PERF-016
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - DynamoDB
+  - キー設計
+  text: DynamoDB で性能の前提になるのは、パーティションキーの値が偏らず、[[ホットパーティション]]を作らないことである。
+- id: Z-PERF-017
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - DynamoDB
+  - インデックス
+  text: DynamoDB のローカルセカンダリインデックス（LSI）はテーブルの[[作成時]]にしか作れず、グローバルセカンダリインデックス（GSI）は後から追加できる。
+- id: Z-PERF-018
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - Redshift
+  text: 数 TB から PB の集計クエリに向く、列指向のデータウェアハウスは Amazon [[Redshift]]である。頻繁な小さなトランザクション（OLTP）には向かない。
+- id: Z-PERF-019
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - 専用データベース
+  text: MongoDB 互換のドキュメント DB は Amazon [[DocumentDB]]、Cassandra 互換のワイドカラム DB は Amazon [[Keyspaces]]、グラフ DB は Amazon [[Neptune]]である。
+- id: Z-PERF-020
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - Aurora
+  - エンドポイント
+  text: Aurora のクラスターエンドポイントは書き込み用で、[[リーダー]]エンドポイントは読み取りの分散用である。
+- id: Z-PERF-021
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - DMS
+  - CDC
+  text: DMS が移行中の変更を継続的に複製してダウンタイムを最小にする仕組みは、英字3文字で[[CDC]]と呼ばれる。
+- id: Z-PERF-022
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - Transit Gateway
+  text: 多数の VPC・VPN・Direct Connect を1か所に集約するハブ＆スポーク型のサービスは AWS [[Transit Gateway]]である。
+- id: Z-PERF-023
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - PrivateLink
+  text: VPC 全体をつながずに、特定のサービスだけをプライベート IP で公開・利用でき、CIDR が重複していても使えるのは AWS [[PrivateLink]]である。
+- id: Z-PERF-024
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - Direct Connect
+  text: AWS Direct Connect は安定した帯域と低い遅延が得られるが、既定では暗号化されない。冗長のため、別のロケーションに[[2]]本の接続を持つのが推奨される。
+- id: Z-PERF-025
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - CloudFront
+  - OAC
+  text: S3 のオリジンを CloudFront 経由のみでアクセスできるようにするには、[[OAC]]（オリジンアクセスコントロール）を使う。
+- id: Z-PERF-026
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - Kinesis
+  - Firehose
+  text: ストリームを S3・Redshift・OpenSearch へバッファして配信するだけ（管理不要）なら Amazon [[Data Firehose]]、自前のコンシューマーで細かく処理するなら Kinesis [[Data Streams]]を使う。
+- id: Z-PERF-027
+  field: 高性能なアーキテクチャの設計
+  importance: B
+  topics:
+  - MSK
+  text: 既存の Apache Kafka のアプリを移すときは、マネージドの Kafka である Amazon [[MSK]]を使う。
+- id: Z-PERF-028
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - Glue
+  text: サーバーレスの ETL で、データカタログとクローラーによるスキーマの自動検出も持つサービスは AWS [[Glue]]である。
+- id: Z-PERF-029
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - Athena
+  - コスト
+  text: Athena のコストと時間を下げるには、CSV や JSON を Parquet や ORC のような[[列指向]]の形式に変換し、圧縮とパーティション分割を行う。
+- id: Z-PERF-030
+  field: 高性能なアーキテクチャの設計
+  importance: A
+  topics:
+  - データ転送
+  - 計算
+  text: 10 TB のデータを実効 80% の 1 Gbps 回線で転送すると約[[100000]]秒（約28時間）かかる。1 TB は 10^12 バイトとし、桁区切りのコンマは付けずに答える。
+  note: T = D×8 ÷ (B×η)。D=10×10^12 バイト、B=10^9 bit/s、η=0.8。
+  calc:
+  - expr: 10*10**12*8/(10**9*0.8)
+    value: 100000
+- id: Z-COST-001
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - S3
+  - Intelligent-Tiering
+  text: アクセスパターンが不明、または変化するデータには、S3 [[Intelligent-Tiering]]を使う。取り出し料金はかからないが、オブジェクトあたりの監視・自動化料金がかかる。
+- id: Z-COST-002
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - S3
+  - Standard-IA
+  text: S3 Standard-IA の最小保管期間は[[30]]日で、最小課金サイズは[[128]] KB である。
+  note: 30日未満で削除・移行すると残りの日数分を課金される。小さなオブジェクトの大量保管は割高。
+- id: Z-COST-003
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - S3
+  - Glacier Instant Retrieval
+  text: 四半期に1回程度しかアクセスしないが、読むときはミリ秒で取り出したいデータには S3 Glacier [[Instant Retrieval]]を使う。
+- id: Z-COST-004
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - S3
+  - Glacier Deep Archive
+  text: 年1回未満のアクセスで、取り出しに時間がかかってもよい長期保管で最も安いのは S3 Glacier [[Deep Archive]]である。
+  note: Flexible Retrieval と Deep Archive は取り出し（復元）が必要。
+- id: Z-COST-005
+  field: コスト最適化アーキテクチャの設計
+  importance: B
+  topics:
+  - S3
+  - ライフサイクル
+  text: S3 のライフサイクルルールで、ストレージクラスの移行を[[Transition]]、期限による削除を[[Expiration]]という。
+- id: Z-COST-006
+  field: コスト最適化アーキテクチャの設計
+  importance: B
+  topics:
+  - S3
+  - Storage Lens
+  text: S3 のストレージクラス分析や S3 [[Storage Lens]]で、アクセスの傾向を調べてから移行日数を決める。
+- id: Z-COST-007
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - EBS
+  - コスト
+  text: EBS のボリュームサイズは Elastic Volumes で後から増やせるが、[[縮小]]はできない。自動では増えないので、サイズ過剰に注意する。
+- id: Z-COST-008
+  field: コスト最適化アーキテクチャの設計
+  importance: B
+  topics:
+  - EFS
+  - ライフサイクル管理
+  text: EFS のライフサイクル管理は、一定期間アクセスのないファイルを低頻度（[[IA]]）またはアーカイブの階層へ自動で移して安くする。
+- id: Z-COST-009
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - Savings Plans
+  text: EC2 Instance Savings Plans は、特定のインスタンス[[ファミリー]]と[[リージョン]]にコミットする代わりに、さらに大きく割り引かれる。
+  note: サイズ・OS・テナンシーは変えても適用される。
+- id: Z-COST-010
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - スポット
+  text: スポットインスタンスは、EC2 が容量を必要としたときに中断され、停止・終了の[[2]]分前に通知される。
+  note: 休止を選んだ場合は休止が直ちに始まるので、2分前の警告はない。
+- id: Z-COST-011
+  field: コスト最適化アーキテクチャの設計
+  importance: B
+  topics:
+  - スポット
+  text: スポットインスタンスの中断通知は、Amazon [[EventBridge]]のイベントと、インスタンスメタデータで取得できる。
+- id: Z-COST-012
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - 専有ホスト
+  - ライセンス
+  text: ソケットやコア単位のライセンスを持ち込む（BYOL）ときや、コンプライアンスで物理サーバーの専有が必要なときは、[[専有ホスト|Dedicated Hosts]]を使う。
+- id: Z-COST-013
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - 購入オプション
+  text: 購入オプションの定石は、ベースラインを Savings Plans か RI、変動分を[[オンデマンド]]、中断してよい分を[[スポット]]で賄うことである。
+- id: Z-COST-014
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - Lambda
+  - コスト
+  text: リクエストがまばらで短時間の処理には、実行した分だけ課金され待機コストのない AWS [[Lambda]]が有利である。
+  note: 常時高負荷なら EC2 の方が安い場合がある。
+- id: Z-COST-015
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - ライトサイジング
+  text: CloudWatch の実績から、インスタンスのサイズをちょうどよい大きさにそろえることを[[ライトサイジング]]という。AWS Compute Optimizer が推奨を出す。
+- id: Z-COST-016
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - NAT ゲートウェイ
+  - コスト
+  text: NAT ゲートウェイの料金は、時間あたりの料金と、[[処理したデータ量]]あたりの料金からなる。
+- id: Z-COST-017
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - NAT ゲートウェイ
+  - VPC エンドポイント
+  text: プライベートサブネットから S3 へ大量にアップロードして NAT のコストが高いときは、[[ゲートウェイ型]]の VPC エンドポイントを使い、NAT を経由させない。
+- id: Z-COST-018
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - CloudFront
+  - データ転送
+  text: S3・ELB・API Gateway などの AWS のオリジンから CloudFront へのデータ転送は[[無料]]で、CloudFront から視聴者への転送が課金される。
+- id: Z-COST-019
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - データ転送
+  text: AWS からインターネットへの通信、AZ をまたぐ通信、[[リージョン]]をまたぐ通信は、いずれも課金の対象になる。
+  note: 量を減らす・近くに置く・キャッシュする、が設計の原則。
+- id: Z-COST-020
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - VPN
+  - Direct Connect
+  text: 短期間・少量の接続には Site-to-Site [[VPN]]、長期・大量・安定した帯域が必要なら AWS [[Direct Connect]]が合う。
+- id: Z-COST-021
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - Cost Explorer
+  text: コストと使用量をグラフで分析し、将来の予測や Savings Plans・RI の推奨とカバレッジの確認ができるツールは AWS [[Cost Explorer]]である。
+- id: Z-COST-022
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - CUR
+  text: 最も詳細な請求データを S3 に出力し、Athena で SQL 分析できるツールは AWS [[Cost and Usage Report]]で、略して CUR という。
+- id: Z-COST-023
+  field: コスト最適化アーキテクチャの設計
+  importance: A
+  topics:
+  - コスト配分タグ
+  text: リソースにタグを付けるだけでは請求に出ず、請求側で[[コスト配分タグ]]として有効化する必要がある。
+- id: Z-COST-024
+  field: コスト最適化アーキテクチャの設計
+  importance: B
+  topics:
+  - Compute Optimizer
+  text: EC2・Lambda・EBS などのサイズを、実績から推奨してライトサイジングを助けるサービスは AWS [[Compute Optimizer]]である。
+- id: Z-COST-025
+  field: コスト最適化アーキテクチャの設計
+  importance: B
+  topics:
+  - DynamoDB
+  - コスト
+  text: DynamoDB で負荷が常に一定で高いときは、[[プロビジョニング]]モードの方がオンデマンドより安くなることが多い。
