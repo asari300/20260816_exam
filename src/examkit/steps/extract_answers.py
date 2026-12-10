@@ -443,7 +443,14 @@ def build_year_symbols(exam, year: str) -> dict:
         ans_pdf = exam.pdf_path(year, exam.answers_kind(sec))
         qs_pdf = exam.pdf_path(year, sec)
         answers = anslist.read(ans_pdf, fmt["answer_list"])
-        cover = anslist.read_cover(qs_pdf, fmt["cover"])
+        # 問題冊子がスキャン画像の試験は表紙を読めない。format.cover を省くと、
+        # 範囲は sections.<sec>.count、選択方式は必須、公開問題数は count とみなす。
+        if fmt.get("cover"):
+            cover = anslist.read_cover(qs_pdf, fmt["cover"])
+        else:
+            cover = {"range": [1, exam.section_count(sec)], "mode": "必須",
+                     "exam_count": exam.section_exam_count(sec) or exam.section_count(sec),
+                     "published": exam.section_count(sec)}
 
         pdf_names[sec] = ans_pdf.name
         sha256s[sec] = sha256(ans_pdf)
@@ -494,12 +501,14 @@ def validate_symbols(exam, rec: dict) -> list[str]:
                     errs.append(f"{year} {sec}-{k} 正答の書き方が想定外: {a!r}")
 
         blk = rec["structure"][sec][0] if rec["structure"].get(sec) else {}
-        if blk.get("published") != want:
-            errs.append(f"{year} {label} 表紙の公開問題数が {blk.get('published')} "
-                        f"(期待 {want})")
-        if blk.get("exam_count") != exam.section_exam_count(sec):
-            errs.append(f"{year} {label} 表紙の出題数が {blk.get('exam_count')} "
-                        f"(期待 {exam.section_exam_count(sec)})")
+        # 表紙の公開問題数・出題数は、表紙の文面を読む設定 (cover.published) があるときだけ検算できる
+        if (exam.format.get("cover") or {}).get("published"):
+            if blk.get("published") != want:
+                errs.append(f"{year} {label} 表紙の公開問題数が {blk.get('published')} "
+                            f"(期待 {want})")
+            if blk.get("exam_count") != exam.section_exam_count(sec):
+                errs.append(f"{year} {label} 表紙の出題数が {blk.get('exam_count')} "
+                            f"(期待 {exam.section_exam_count(sec)})")
         if blk.get("mode") and blk["mode"] != "必須":
             errs.append(f"{year} {label} 選択方式が「{blk['mode']}」で未対応"
                         "（必須以外は出題構成の読み方が決まっていない）")

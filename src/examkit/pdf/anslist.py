@@ -96,7 +96,7 @@ def read_cover(path, cfg: dict) -> dict:
         # 「全問必須」のような掲示上の言い回しはここで読み替える。
         out["mode"] = "必須" if "必須" in mode else mode
 
-    if m := re.search(cfg["published"], norm):
+    if cfg.get("published") and (m := re.search(cfg["published"], norm)):
         out["exam_count"] = int(m.group(1))
         out["published"] = int(m.group(2))
 

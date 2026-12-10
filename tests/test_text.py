@@ -108,6 +108,15 @@ def test_supplement_column():
     assert _supplement({"column": "補足"}, "") == "【コラム】補足"
 
 
+def test_check_transcription():
+    from examkit.steps.extract_questions import check_transcription
+    ok = {"stem": "問", "choices": {k: "x" for k in "アイウエ"}, "pages": [3]}
+    assert check_transcription(ok, 4, ["ウ"], 8) == []
+    bad = {"stem": " ", "choices": {"ア": "x", "イ": "y"}, "pages": [9]}
+    got = check_transcription(bad, 4, ["エ"], 8)
+    assert len(got) == 4, got
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
