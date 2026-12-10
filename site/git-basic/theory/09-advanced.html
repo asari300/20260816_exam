@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大きめの運用（worktree・submodule・フック・署名・gc・部分クローン） | Git と GitHub の基礎</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 大きめの運用（worktree・submodule・フック・署名・gc・部分クローン）</nav>
+<h1>大きめの運用（worktree・submodule・フック・署名・gc・部分クローン）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>1つのリポジトリに複数の作業ツリー</strong>を持ち、ブランチの切り替えなしで並行作業できる。</li>
+<li>サブモジュールが <strong>«別リポジトリの特定のコミットを指すポインタ»</strong> であることを前提に、追加・取得・更新ができる。</li>
+<li>フックで <strong>コミット前後に検査</strong>を挟み、共有の仕方（<code>core.hooksPath</code>）を説明できる。</li>
+<li>コミットとタグに署名し、検証できる。</li>
+<li>大きなリポジトリを <strong>浅く・部分的に</strong> 取得する方法と、<code>gc</code> の働きを説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>10%</strong>（教材独自の配分）。実機は git 2.53.0。署名は <strong>SSH 鍵</strong>（使い捨ての鍵をその場で作った）で実行した。GPG 署名は実行していない（本文で〔補足〕）。</p>
+<hr />
+<h2>1. git worktree：作業ツリーを複数持つ</h2>
+<p><strong>1つの <code>.git</code>（オブジェクトとブランチ）を共有したまま、別のディレクトリにもう1つの作業ツリーを作る</strong>。<code>clone</code> し直すより軽く（オブジェクトを共有）、<code>stash</code> や切り替えをせずに «急ぎの修正» ができる。</p>
+<pre><code>$ git init -q -b main wt &amp;&amp; cd wt
+$ echo 1 &gt; a.txt; git add a.txt; git commit -qm 'a1'; git branch hotfix
+$ git worktree add ../wt-hotfix hotfix
+Preparing worktree (checking out 'hotfix')
+HEAD is now at bcfeee8 a1
+$ git worktree list
+/tmp/demo/c09/wt        bcfeee8 [main]
+/tmp/demo/c09/wt-hotfix bcfeee8 [hotfix]
+$ cat ../wt-hotfix/.git
+gitdir: /tmp/demo/c09/wt/.git/worktrees/wt-hotfix
+$ ls .git/worktrees
+wt-hotfix
+$ git switch hotfix
+fatal: 'hotfix' is already used by worktree at '/tmp/demo/c09/wt-hotfix'
+(終了コード 128)
+$ git worktree add -b feature ../wt-feature; git worktree list
+Preparing worktree (new branch 'feature')
+HEAD is now at bcfeee8 a1
+/tmp/demo/c09/wt         bcfeee8 [main]
+/tmp/demo/c09/wt-feature bcfeee8 [feature]
+/tmp/demo/c09/wt-hotfix  bcfeee8 [hotfix]
+$ cd ../wt-hotfix &amp;&amp; echo fix &gt; h.txt &amp;&amp; git add h.txt &amp;&amp; git commit -qm 'hotfix の修正' &amp;&amp; cd ../wt &amp;&amp; git log --oneline --all --decorate
+d0877ba (hotfix) hotfix の修正
+bcfeee8 (HEAD -&gt; main, feature) a1
+$ git worktree remove ../wt-hotfix
+(終了コード 0)
+$ echo memo &gt; ../wt-feature/memo.txt
+$ git worktree remove ../wt-feature
+fatal: '../wt-feature' contains modified or untracked files, use --force to delete it
+(終了コード 128)
+$ git worktree remove --force ../wt-feature; git worktree list; ls .git/worktrees 2&gt;&amp;1 | wc -l
+/tmp/demo/c09/wt bcfeee8 [main]
+1
+$ rm -rf ../wt-hotfix; git worktree list; git worktree prune; git worktree list
+/tmp/demo/c09/wt bcfeee8 [main]
+/tmp/demo/c09/wt bcfeee8 [main]
+</code></pre>
+<ul>
+<li><code>git worktree add ../wt-hotfix hotfix</code> で、<strong>別のディレクトリ</strong>にブランチ <code>hotfix</code> をチェックアウトした。<code>git worktree list</code> で一覧。</li>
+<li>追加した側の <code>.git</code> は <strong>ディレクトリではなくファイル</strong>（<code>gitdir: …/.git/worktrees/wt-hotfix</code>）。本体側の <code>.git/worktrees/</code> に、その作業ツリーの管理情報（HEAD や index など）がある。<strong>ブランチ・タグ・オブジェクトは共有</strong>。</li>
+<li><strong>既定では、同じブランチを2つの作業ツリーで同時に開けない</strong>（<code>fatal: 'hotfix' is already used by worktree at …</code>。<code>git worktree add -f</code> で押し切ることはできるが、同じブランチを2か所で進める危険を自分で引き受けることになる。実行で確かめた）。同じブランチを2か所で進めて食い違うのを防ぐため。<code>git worktree add -b 新ブランチ パス</code> で作りながら新しいブランチを切れる。</li>
+<li>別の作業ツリーでコミットした <code>hotfix</code> は、<strong>本体側の <code>git log --all</code> にも出る</strong>（同じリポジトリ）。</li>
+<li><code>git worktree remove パス</code> で削除。<strong>未追跡のファイルや変更がある作業ツリーは拒否され、<code>--force</code> が要る</strong>。削除後は <code>.git/worktrees/</code> の管理情報も消える。</li>
+<li>ディレクトリを <code>rm -rf</code> で消しただけだと、<code>git worktree list</code> に <strong>残骸として残る</strong>。<strong><code>git worktree prune</code></strong> で掃除する（最後の2行：prune のあと消えた）。</li>
+</ul>
+<hr />
+<h2>2. サブモジュール：別のリポジトリを指す</h2>
+<p>サブモジュールは、<strong>外側のリポジトリが «別のリポジトリのこのコミット» という1つの記録（gitlink）を持つ</strong>仕組み。中身はコピーされない。</p>
+<pre><code>$ git init -q -b main lib &amp;&amp; cd lib &amp;&amp; echo 'v1' &gt; lib.txt &amp;&amp; git add lib.txt &amp;&amp; git commit -qm 'lib v1'
+$ git init -q -b main app &amp;&amp; cd app &amp;&amp; echo app &gt; app.txt &amp;&amp; git add app.txt &amp;&amp; git commit -qm 'app'
+$ git submodule add ../lib libs/lib
+Cloning into '/tmp/demo/c09/app/libs/lib'...
+fatal: transport 'file' not allowed
+fatal: clone of '/tmp/demo/c09/lib' into submodule path '/tmp/demo/c09/app/libs/lib' failed
+(終了コード 128)
+$ git -c protocol.file.allow=always submodule add ../lib libs/lib
+Cloning into '/tmp/demo/c09/app/libs/lib'...
+done.
+$ git status --short; cat .gitmodules; git ls-files --stage libs/lib
+A  .gitmodules
+A  libs/lib
+[submodule &quot;libs/lib&quot;]
+	path = libs/lib
+	url = ../lib
+160000 7edbd1e6c99b806fdc447516864978bb7f02c683 0	libs/lib
+$ git commit -qm 'lib をサブモジュールとして追加'; git ls-tree HEAD
+100644 blob 0e9360a1e89c06ab57958bf2db72fc347f944f39	.gitmodules
+100644 blob b80f0bd60822d4fa4893de455958ef32f6c521bf	app.txt
+040000 tree 79de7bc461754f2a205fd22a0e65b68c80273e49	libs
+$ git submodule status
+ 7edbd1e6c99b806fdc447516864978bb7f02c683 libs/lib (heads/main)
+$ git clone -q app app-plain; ls app-plain/libs/lib | wc -l
+0
+$ cd app-plain &amp;&amp; git submodule status &amp;&amp; git -c protocol.file.allow=always submodule update --init &amp;&amp; ls libs/lib; git submodule status
+-7edbd1e6c99b806fdc447516864978bb7f02c683 libs/lib
+Submodule 'libs/lib' (/tmp/demo/c09/lib) registered for path 'libs/lib'
+Cloning into '/tmp/demo/c09/app-plain/libs/lib'...
+done.
+Submodule path 'libs/lib': checked out '7edbd1e6c99b806fdc447516864978bb7f02c683'
+lib.txt
+ 7edbd1e6c99b806fdc447516864978bb7f02c683 libs/lib (heads/main)
+$ git -c protocol.file.allow=always clone -q --recurse-submodules app app-rec; ls app-rec/libs/lib
+lib.txt
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li><strong>〔設定〕ローカルのパスを URL にしたサブモジュールの追加は、既定では拒否される</strong>（<code>fatal: transport 'file' not allowed</code>）。<code>protocol.file.allow</code> の既定が <strong><code>user</code></strong>（<code>man git-config</code>：file は «known-safe» ではなく既定が <code>user</code>）で、サブモジュールの再帰的な取得のように «ユーザーが直接指示していない» 取得では file が使えないため。例では <code>-c protocol.file.allow=always</code> を <strong>その1回だけ</strong>付けた。<strong>通常の運用（https や ssh の URL）では関係しない</strong>が、ローカルでの検証でよく当たる。</li>
+<li><code>git submodule add URL パス</code> は、<strong>clone して、<code>.gitmodules</code> を作り、パスを index に登録</strong>する。<code>.gitmodules</code> は <strong>パスと URL の対応</strong>（コミットして共有する）。</li>
+<li>index とツリーでの種類は <strong><code>160000</code>（gitlink）</strong>。<code>git ls-tree HEAD</code> では <code>libs</code> の tree の中に入っている。<strong>値はサブモジュールの «コミットのハッシュ»</strong>（1 章のモード表）。</li>
+<li><code>git submodule status</code> の行頭の記号：<strong>空白＝記録と一致、<code>-</code>＝未初期化（取得していない）、<code>+</code>＝記録と違うコミットをチェックアウト中</strong>。</li>
+<li><strong>普通の <code>clone</code> ではサブモジュールの中身は空</strong>（<code>ls | wc -l</code> が 0）。<code>git submodule update --init</code> で取得する。<strong><code>git clone --recurse-submodules</code></strong> なら最初から取得する。</li>
+</ul>
+<h3>2-1. サブモジュールを更新する</h3>
+<pre><code>$ echo v2 &gt; lib.txt; git commit -qam 'lib v2'
+$ git -c protocol.file.allow=always submodule update --remote libs/lib 2&gt;&amp;1 | tail -1; git submodule status
+Submodule path 'libs/lib': checked out '53b3a31d583e2cc73be2292eb9691724843f90fa'
++53b3a31d583e2cc73be2292eb9691724843f90fa libs/lib (remotes/origin/HEAD)
+$ git status --short; git diff
+ M libs/lib
+diff --git a/libs/lib b/libs/lib
+index 7edbd1e..53b3a31 160000
+--- a/libs/lib
++++ b/libs/lib
+@@ -1 +1 @@
+-Subproject commit 7edbd1e6c99b806fdc447516864978bb7f02c683
++Subproject commit 53b3a31d583e2cc73be2292eb9691724843f90fa
+$ git add libs/lib; git commit -qm 'lib を v2 に更新'; git show --stat --format=%s HEAD | tail -3
+
+ libs/lib | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ git pull -q; git submodule status
++7edbd1e6c99b806fdc447516864978bb7f02c683 libs/lib (heads/main)
+$ git -c protocol.file.allow=always submodule update; git submodule status; cat libs/lib/lib.txt
+Submodule path 'libs/lib': checked out '53b3a31d583e2cc73be2292eb9691724843f90fa'
+ 53b3a31d583e2cc73be2292eb9691724843f90fa libs/lib (remotes/origin/HEAD)
+v2
+</code></pre>
+<ul>
+<li>ライブラリ側が進んだら、<strong>サブモジュールの中でそのコミットを取得して</strong>（<code>git submodule update --remote</code>）、<strong>外側で <code>git add libs/lib</code> して «指す先を新しいコミットに変える» コミット</strong>を作る。<code>git diff</code> は <strong><code>Subproject commit 古い…</code> → <code>新しい…</code></strong>（外側のリポジトリが持つのはハッシュだけ）。</li>
+<li><strong>外側の変更を <code>pull</code> しただけでは、サブモジュールの作業ツリーは追従しない</strong>（<code>+7edbd1e…</code> と、記録と違うコミットのまま）。<strong><code>git submodule update</code></strong> で記録されたコミットに合わせる。<strong>この手順を忘れて、サブモジュールの «古い版» のままビルドする</strong>事故が多い。</li>
+<li>〔補足〕<code>git pull --recurse-submodules</code> や設定 <code>submodule.recurse</code> で自動化できる。未実行。</li>
+</ul>
+<hr />
+<h2>3. フック：コミットなどに検査を挟む</h2>
+<p><strong>フックは <code>.git/hooks/</code> にある実行ファイル</strong>。ファイル名がタイミングで決まる。<strong>コミット前などの «検査» のフックは、終了コードが 0 以外なら、そのコマンドを中止する</strong>（実行で確かめた：<code>post-commit</code> のように <strong>操作のあとに呼ばれるフックは、<code>exit 1</code> でもコミットは成功し、<code>git commit</code> の終了コードは 0 のまま</strong>）。<strong>実行権限が無いフックは無視される</strong>（<code>hint: The '.git/hooks/pre-commit' hook was ignored because it's not set as executable.</code>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>フック</th>
+<th>タイミング</th>
+<th>使い方の例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pre-commit</code></td>
+<td><strong>コミット前</strong>（<code>-m</code> の前）</td>
+<td>Lint・禁止ファイルの検査</td>
+</tr>
+<tr>
+<td><code>commit-msg</code></td>
+<td>メッセージ入力後（メッセージのファイル名を引数に取る）</td>
+<td>メッセージの形式の検査</td>
+</tr>
+<tr>
+<td><code>pre-push</code></td>
+<td>push の前</td>
+<td>テストの実行</td>
+</tr>
+<tr>
+<td><code>post-merge</code> など</td>
+<td>操作のあと</td>
+<td>依存の再取得の通知</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ git init -q -b main hk &amp;&amp; cd hk
+$ ls .git/hooks | head -4; ls .git/hooks | wc -l
+applypatch-msg.sample
+commit-msg.sample
+fsmonitor-watchman.sample
+post-update.sample
+14
+$ echo s &gt; secret.txt; git add secret.txt
+$ git commit -m 'feat: secret'
+pre-commit: secret* はコミットできません
+(終了コード 1)
+$ git rm -q --cached secret.txt; echo ok &gt; a.txt; git add a.txt
+$ git commit -m '何かを直した'
+commit-msg: 'type: 件名' の形式にしてください
+(終了コード 1)
+$ git commit -m 'fix: 何かを直した'
+[main (root-commit) c2bcfeb] fix: 何かを直した
+ 1 file changed, 1 insertion(+)
+ create mode 100644 a.txt
+(終了コード 0)
+$ git log --oneline
+c2bcfeb fix: 何かを直した
+$ echo s &gt; secret.txt; git add secret.txt; git commit --no-verify -qm '形式なし'; git log --oneline | head -1
+b117aa1 形式なし
+$ git clone -q hk hk-clone; ls hk-clone/.git/hooks | grep -vc sample
+0
+$ git rm -q --cached secret.txt; mkdir .githooks; mv .git/hooks/pre-commit .githooks/; rm .git/hooks/commit-msg; git config core.hooksPath .githooks; git config core.hooksPath
+.githooks
+$ echo s2 &gt; secret2.txt; git add secret2.txt
+$ git commit -m 'fix: secret2'
+pre-commit: secret* はコミットできません
+(終了コード 1)
+</code></pre>
+<ul>
+<li><code>git init</code> 直後の <code>.git/hooks/</code> には <strong><code>*.sample</code></strong>（14個。拡張子 <code>.sample</code> を外して実行権限を付けると有効）しか無い。</li>
+<li>例の <code>pre-commit</code> は、<code>secret</code> で始まるファイルがステージされていると <strong><code>exit 1</code> で中止</strong>した。<code>commit-msg</code> は <code>type: 件名</code> の形でないと中止した。</li>
+<li><strong><code>git commit --no-verify</code>（<code>-n</code>）で <code>pre-commit</code> と <code>commit-msg</code> を飛ばせる</strong>（上は <code>形式なし</code> が通った）。<strong>フックは強制ではなく «手元の安全装置»</strong>。<strong>サーバー側でも検査する必要がある</strong>（CI。11 章）。</li>
+<li><strong>フックは clone されない</strong>：<code>.git/hooks</code> の中身はバージョン管理の外にあるため、<strong>クローンの <code>.git/hooks</code> には sample しかない</strong>（<code>grep -vc sample</code> が 0）。</li>
+<li>共有するには <strong><code>core.hooksPath</code></strong> で、リポジトリ内のディレクトリ（<code>.githooks</code> など）を指す。そのディレクトリはコミットして配れるが、<strong>各自が <code>git config core.hooksPath .githooks</code> を実行する必要がある</strong>（設定が clone されないため）。上の例で <code>.git/hooks/pre-commit</code> を消しても <code>.githooks</code> の方が使われて中止された。</li>
+</ul>
+<hr />
+<h2>4. 署名：誰が作ったかを検証できるようにする</h2>
+<p><strong>コミットやタグに電子署名を付ける</strong>と、作者の名乗りが «その鍵の持ち主» と結び付く。方式は GPG・SSH・X.509。<strong>SSH 鍵での署名</strong>を、使い捨ての鍵で実行した。</p>
+<pre><code>$ ssh-keygen -q -t ed25519 -N '' -C signer -f signkey; ls signkey*
+signkey
+signkey.pub
+$ git init -q -b main sg &amp;&amp; cd sg
+# 設定（鍵のパスは絶対パス。下の出力は /tmp/demo に置き換え済み）
+$ git config --get-regexp '^(gpg|user.signingkey)'
+gpg.format ssh
+user.signingkey /tmp/demo/c09/signkey.pub
+gpg.ssh.allowedsignersfile /tmp/demo/c09/allowed_signers
+$ echo 1 &gt; a.txt; git add a.txt; git commit -q -S -m '署名つき'; git log -1 --format='%G? %GS'
+G user@example.com
+$ git log -1 --show-signature | head -4
+commit 22d7955c6e846a1542a7b6a772269e7d9bf1f536
+Good &quot;git&quot; signature for user@example.com with ED25519 key SHA256:IEpLpohLHntiBOohMTL2P0Q+f2eC8iGlAjrGRvMyXiY
+Author: user &lt;user@example.com&gt;
+Date:   Sat Jan 3 19:00:00 2026 +0000
+$ git verify-commit HEAD
+Good &quot;git&quot; signature for user@example.com with ED25519 key SHA256:IEpLpohLHntiBOohMTL2P0Q+f2eC8iGlAjrGRvMyXiY
+$ git cat-file -p HEAD | sed -n '1,8p' | cut -c1-60
+tree 02bdfa7bef60afbeb20ae09bb3145e2a4b1cb977
+author user &lt;user@example.com&gt; 1767466800 +0000
+committer user &lt;user@example.com&gt; 1767466800 +0000
+gpgsig -----BEGIN SSH SIGNATURE-----
+ U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgbJfZivKTE19JdLs
+ tTlnmmS3X++rG0rSwAAAADZ2l0AAAAAAAAAAZzaGE1MTIAAABTAAAAC3Nza
+ AAAAQDjV9KD0/+5k83o3HsPlMnyfl16Tadt8XpLAf7J6a3nB5CImXZcqnCY
+ lsZ8G8treSxy9dFllQigE=
+$ git tag -s v1 -m '署名つきタグ'; git tag -v v1 2&gt;&amp;1 | head -3
+Good &quot;git&quot; signature for user@example.com with ED25519 key SHA256:IEpLpohLHntiBOohMTL2P0Q+f2eC8iGlAjrGRvMyXiY
+object 22d7955c6e846a1542a7b6a772269e7d9bf1f536
+type commit
+$ git config commit.gpgsign true; echo 2 &gt; a.txt; git commit -qam '自動で署名'; git log -2 --format='%h %G? %s'
+e7fb4f6 G 自動で署名
+22d7955 G 署名つき
+$ git commit -q --no-gpg-sign --allow-empty -m '署名なし'; git log -1 --format='%G? %s'
+N 署名なし
+</code></pre>
+<ul>
+<li>設定：<code>gpg.format=ssh</code>、<code>user.signingkey=公開鍵のパス</code>、<strong>検証用に <code>gpg.ssh.allowedSignersFile</code></strong>（「メールアドレス 公開鍵」の一覧）。</li>
+<li><code>git commit -S</code> で署名。<code>git log --format='%G? %GS'</code> の <strong><code>G</code>＝正しい署名</strong>、<code>N</code>＝署名なし。<code>--show-signature</code> と <code>git verify-commit</code> で検証メッセージ。</li>
+<li>署名はコミットオブジェクトの <strong><code>gpgsig</code> ヘッダ</strong>に入る（1 章：コミットの中身）。</li>
+<li><code>git tag -s</code> は <strong>署名つきの注釈付きタグ</strong>。<code>git tag -v</code> で検証。</li>
+<li><strong><code>commit.gpgsign=true</code></strong> で全コミットが自動で署名される。<code>--no-gpg-sign</code> で1回だけ外せる。</li>
+<li><strong>検証には許可リスト（<code>allowedSignersFile</code>）が必要</strong>。実行で確かめた：設定が無いと <code>git verify-commit</code> は <code>error: gpg.ssh.allowedSignersFile needs to be configured and exist for ssh signature verification</code> で失敗し、<code>%G?</code> は <code>N</code>（署名が付いていても «署名なし» と同じ表示）になった。</li>
+<li>GPG 署名も同じコマンド（<code>gpg.format</code> の既定は openpgp）で、鍵の準備だけが違う〔補足：GPG は未実行〕。</li>
+<li>署名は <strong>「その鍵で署名された」ことだけ</strong>を示す。<strong>GitHub 上での «Verified» 表示の条件は 10 章</strong>。</li>
+</ul>
+<hr />
+<h2>5. オブジェクトの pack 化と gc</h2>
+<p>Git は最初、<strong>1つのオブジェクトにつき1ファイル</strong>（ゆるいオブジェクト＝loose）で保存する（1 章）。数が増えると効率が悪いので、<strong>pack ファイル</strong>にまとめる（複数のオブジェクトを差分圧縮して1つのファイルに入れる）。</p>
+<pre><code>$ git init -q -b main gc &amp;&amp; cd gc
+$ seq 30 | xargs -I{} sh -c 'echo {} &gt;&gt; f.txt; git add f.txt; git commit -qm c{}'
+$ git count-objects -v
+count: 90
+size: 360
+in-pack: 0
+packs: 0
+size-pack: 0
+prune-packable: 0
+garbage: 0
+size-garbage: 0
+$ git gc -q; git count-objects -v
+count: 0
+size: 0
+in-pack: 90
+packs: 1
+size-pack: 9
+prune-packable: 0
+garbage: 0
+size-garbage: 0
+$ ls .git/objects/pack; cat .git/packed-refs 2&gt;/dev/null | wc -l; find .git/objects -type f | grep -vc 'pack\|info'
+pack-523f6d37eb4349dbe49e638126d984d183ad2815.idx
+pack-523f6d37eb4349dbe49e638126d984d183ad2815.pack
+pack-523f6d37eb4349dbe49e638126d984d183ad2815.rev
+2
+0
+$ git config gc.auto; git config --get gc.auto; echo &quot;(終了コード $?)&quot;
+(終了コード 1)
+$ git fsck; echo &quot;(終了コード $?)&quot;
+(終了コード 0)
+</code></pre>
+<ul>
+<li>30コミットで <strong>loose が 90個</strong>（コミット30・tree30・blob30）。<code>git gc</code> のあと <strong><code>in-pack: 90</code>・<code>packs: 1</code>・<code>count: 0</code></strong>（loose が pack に移った）。<code>.git/objects/pack</code> に <code>.pack</code>（本体）と <code>.idx</code>（索引）。</li>
+<li><code>gc</code> は <strong>参照も <code>packed-refs</code> にまとめる</strong>（1 章）。</li>
+<li><code>gc.auto</code> の既定は <strong>6700</strong>（loose の数）（<code>man git-config</code>）。<strong>手動で <code>gc</code> しなくても、コミットなどのコマンドの途中で閾値を超えたら自動で走る</strong>（<code>gc --auto</code>）。</li>
+<li><strong><code>git gc</code> が消すのは «どこからも到達できず、古い» オブジェクト</strong>（既定 2 週間より古いもの。7 章の <code>fsck</code>）。<strong>通常のブランチやタグから辿れるものは残る</strong>。</li>
+<li><code>git fsck</code> は <strong>オブジェクトの整合性の検査</strong>（<code>exit 0</code> で問題なし）。</li>
+<li>〔補足〕<code>git maintenance</code>（定期的な gc・commit-graph の更新など）は未実行（設定を書き換えるため、使い捨ての環境でも行わなかった）。</li>
+</ul>
+<hr />
+<h2>6. 取得する量を減らす：shallow・partial・sparse</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>減らすもの</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>shallow clone</strong></td>
+<td><strong>履歴の深さ</strong></td>
+<td><code>git clone --depth 1 URL</code></td>
+</tr>
+<tr>
+<td><strong>partial clone</strong></td>
+<td><strong>ファイル（blob）の中身</strong>を必要になるまで取らない</td>
+<td><code>git clone --filter=blob:none URL</code></td>
+</tr>
+<tr>
+<td><strong>sparse-checkout</strong></td>
+<td><strong>作業ツリーに出すディレクトリ</strong></td>
+<td><code>git sparse-checkout set ディレクトリ</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ git init -q -b main srv &amp;&amp; cd srv
+$ seq 3 | xargs -I{} sh -c 'head -c 20000 /dev/urandom | base64 &gt; big.txt; git add .; git commit -qm c{}'; git log --oneline | wc -l
+3
+$ git config uploadpack.allowFilter true
+$ git clone --depth 1 srv sh-local 2&gt;&amp;1 | head -2
+Cloning into 'sh-local'...
+warning: --depth is ignored in local clones; use file:// instead.
+$ git clone -q --depth 1 file://$PWD/srv shallow; git -C shallow log --oneline; git -C shallow rev-parse --is-shallow-repository; cat shallow/.git/shallow | wc -l
+f35d7b4 c3
+true
+1
+$ git -C shallow fetch -q --unshallow; git -C shallow log --oneline | wc -l; git -C shallow rev-parse --is-shallow-repository
+3
+false
+$ git clone -q --filter=blob:none file://$PWD/srv partial; git -C partial config remote.origin.promisor; git -C partial config remote.origin.partialclonefilter
+true
+blob:none
+$ git -C partial rev-list --objects --all --missing=print | grep -c '^?'
+2
+$ git -C partial cat-file -p HEAD~2:big.txt | wc -c; git -C partial rev-list --objects --all --missing=print | grep -c '^?'
+27019
+1
+</code></pre>
+<ul>
+<li><strong>shallow</strong>：<code>--depth 1</code> で <strong>最新の1コミットだけ</strong>（<code>log</code> が1行、<code>rev-parse --is-shallow-repository</code> が <code>true</code>）。<strong>ローカルのパスから clone すると <code>--depth is ignored in local clones; use file:// instead.</code></strong> と警告されて無視される。<strong><code>file://</code> の形の URL なら効く</strong>。<code>git fetch --unshallow</code> で全履歴を取れる（<code>3</code> コミット・<code>false</code> に戻った）。<strong>浅いリポジトリは履歴を辿る操作（merge-base・blame・bisect）が制限される</strong>〔補足：未実行〕。</li>
+<li><strong>partial</strong>：<code>--filter=blob:none</code> は <strong>過去のファイルの中身を取らず、必要になったとき取得する</strong>。<code>remote.origin.promisor=true</code> が «足りないオブジェクトは後で取れる» の印。<strong>サーバーが許可している必要がある</strong>（例では <code>uploadpack.allowFilter</code> を有効にした。ホスティングサービスの対応は〔補足：未確認〕）。取得直後の <code>--missing=print</code> の <code>?</code> が2つ（<strong>過去の2つの版の blob がまだ無い</strong>）、<code>HEAD~2:big.txt</code> を読むと <strong>自動で取得されて <code>?</code> が1つに減った</strong>。</li>
+<li><strong>sparse-checkout</strong>：</li>
+</ul>
+<pre><code>$ git init -q -b main mono &amp;&amp; cd mono
+$ mkdir -p a b c; echo 1 &gt; a/x.txt; echo 2 &gt; b/y.txt; echo 3 &gt; c/z.txt; echo r &gt; root.txt; git add .; git commit -qm 'mono'
+$ git sparse-checkout set a; ls; git sparse-checkout list
+a
+root.txt
+a
+$ git status --short; git ls-files | wc -l
+4
+$ git sparse-checkout add b; ls
+a
+b
+root.txt
+$ git sparse-checkout disable; ls
+a
+b
+c
+root.txt
+</code></pre>
+<ul>
+<li><code>sparse-checkout set a</code> で、<strong>作業ツリーに出るのは <code>a/</code> とルート直下のファイル</strong>（<code>b/</code>・<code>c/</code> は出ない）。<strong>index には全ファイルがあるまま</strong>（<code>git ls-files</code> は4件）。<code>add</code> で足し、<code>disable</code> で戻す。<strong>巨大なモノレポで、自分が触る部分だけ展開する</strong>ための機能。</li>
+<li>partial と sparse は <strong>組み合わせられる</strong>（必要な部分だけ取得・展開）〔補足：組み合わせは未実行〕。</li>
+</ul>
+<hr />
+<h2>7. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>どうする</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作業中に急ぎの修正が入った（stash したくない）</td>
+<td><code>git worktree add ../hotfix ブランチ</code></td>
+</tr>
+<tr>
+<td>同じブランチを2か所で開こうとした</td>
+<td>不可。別ブランチにするか、片方を閉じる</td>
+</tr>
+<tr>
+<td>作業ツリーのフォルダを消してしまった</td>
+<td><code>git worktree prune</code></td>
+</tr>
+<tr>
+<td>サブモジュールの中身が空</td>
+<td><code>git submodule update --init</code>（または <code>clone --recurse-submodules</code>）</td>
+</tr>
+<tr>
+<td>サブモジュールを新しい版に進めた</td>
+<td>外側で <code>git add パス</code> してコミット</td>
+</tr>
+<tr>
+<td>ローカルのサブモジュールで <code>transport 'file' not allowed</code></td>
+<td>検証用に <code>-c protocol.file.allow=always</code>（本番の URL なら不要）</td>
+</tr>
+<tr>
+<td>コミット前に自動検査したい</td>
+<td><code>pre-commit</code> フック（<code>core.hooksPath</code> で共有）</td>
+</tr>
+<tr>
+<td>フックを飛ばして急ぎコミット</td>
+<td><code>git commit --no-verify</code>（サーバー側の検査は残す）</td>
+</tr>
+<tr>
+<td>コミットの作者を検証可能にしたい</td>
+<td><code>gpg.format</code>・<code>user.signingkey</code>・<code>commit.gpgsign</code>、検証は <code>verify-commit</code></td>
+</tr>
+<tr>
+<td>CI で最新だけが欲しい</td>
+<td><code>git clone --depth 1</code>（ローカルは <code>file://</code>）</td>
+</tr>
+<tr>
+<td>巨大な履歴を軽く取りたい</td>
+<td><code>--filter=blob:none</code></td>
+</tr>
+<tr>
+<td>モノレポの一部だけ展開したい</td>
+<td><code>git sparse-checkout set ディレクトリ</code></td>
+</tr>
+<tr>
+<td>リポジトリが重い</td>
+<td><code>git gc</code>、<code>git count-objects -v</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. 落としやすい点</h2>
+<ol>
+<li><strong>同じブランチは複数の worktree で同時に開けない</strong>。</li>
+<li><strong>worktree のフォルダを手で消すと残骸が残る</strong>。<code>worktree prune</code>。</li>
+<li><strong>サブモジュールは «コミットへのポインタ»</strong>。外側が進んでも中身は自動では追従しない（<code>submodule update</code>）。</li>
+<li><strong>普通の clone ではサブモジュールが空</strong>。</li>
+<li><strong>フックは clone されない</strong>。共有には <code>core.hooksPath</code> と、各自の設定が要る。</li>
+<li><strong>フックは <code>--no-verify</code> で飛ばせる</strong>。強制力が要るなら CI／サーバー側で。</li>
+<li><strong>署名の検証には鍵の許可リストが要る</strong>（SSH）。署名が付いている＝信頼できる、ではない。</li>
+<li><strong><code>--depth</code> はローカルのパスでは無視される</strong>（<code>file://</code> を使う）。</li>
+<li><strong>gc は «到達できて新しい» ものは消さない</strong>。消えるのは到達不能で古いオブジェクト。</li>
+<li><strong>partial clone はサーバーの対応が要る</strong>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（URL か実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>git worktree add／list／remove／prune</code>、同じブランチは2つの worktree で開けない、リンクは <code>.git</code> ファイル</td>
+<td><a href="https://git-scm.com/docs/git-worktree">https://git-scm.com/docs/git-worktree</a>・実行：<code>worktree</code> ブロック</td>
+</tr>
+<tr>
+<td>未追跡ファイルのある worktree の <code>remove</code> は拒否され <code>--force</code> が要る</td>
+<td>実行：<code>worktree</code> ブロック。<a href="https://git-scm.com/docs/git-worktree">https://git-scm.com/docs/git-worktree</a></td>
+</tr>
+<tr>
+<td>サブモジュールは gitlink（モード 160000）を持ち、<code>.gitmodules</code> にパスと URL</td>
+<td><a href="https://git-scm.com/docs/git-submodule">https://git-scm.com/docs/git-submodule</a>・<a href="https://git-scm.com/docs/gitsubmodules">https://git-scm.com/docs/gitsubmodules</a>・実行：<code>submodule</code> ブロック</td>
+</tr>
+<tr>
+<td><code>protocol.file.allow</code> の既定は <code>user</code>、ローカルパスのサブモジュール追加は既定で拒否される</td>
+<td><code>man git-config</code>（protocol.allow）・実行：<code>submodule</code> ブロック</td>
+</tr>
+<tr>
+<td><code>submodule status</code> の <code>-</code>／<code>+</code> の意味、<code>clone --recurse-submodules</code>、<code>submodule update --init</code>／<code>--remote</code></td>
+<td><a href="https://git-scm.com/docs/git-submodule">https://git-scm.com/docs/git-submodule</a>・実行：<code>submodule</code>／<code>submodule2</code> ブロック</td>
+</tr>
+<tr>
+<td>フックは <code>.git/hooks</code>、<code>--no-verify</code> で <code>pre-commit</code>／<code>commit-msg</code> を飛ばせる</td>
+<td><a href="https://git-scm.com/docs/githooks">https://git-scm.com/docs/githooks</a>・<a href="https://git-scm.com/docs/git-commit">https://git-scm.com/docs/git-commit</a>・実行：<code>hooks</code> ブロック</td>
+</tr>
+<tr>
+<td>フックは clone されず、<code>core.hooksPath</code> で場所を変えられる</td>
+<td><a href="https://git-scm.com/docs/githooks">https://git-scm.com/docs/githooks</a>・<a href="https://git-scm.com/docs/git-config">https://git-scm.com/docs/git-config</a>・実行：<code>hooks</code> ブロック</td>
+</tr>
+<tr>
+<td>SSH 署名（<code>gpg.format=ssh</code>・<code>user.signingkey</code>・<code>allowedSignersFile</code>）、<code>-S</code>／<code>tag -s</code>／<code>verify-commit</code>／<code>%G?</code></td>
+<td><a href="https://git-scm.com/docs/git-commit">https://git-scm.com/docs/git-commit</a>・<a href="https://git-scm.com/docs/git-config">https://git-scm.com/docs/git-config</a>・実行：<code>sign</code> ブロック</td>
+</tr>
+<tr>
+<td>署名は <code>gpgsig</code> ヘッダ、<code>commit.gpgsign</code>、<code>--no-gpg-sign</code></td>
+<td>実行：<code>sign</code> ブロック。<a href="https://git-scm.com/docs/git-config">https://git-scm.com/docs/git-config</a></td>
+</tr>
+<tr>
+<td>gc で loose オブジェクトが pack にまとまる、<code>gc.auto</code> の既定は 6700</td>
+<td><a href="https://git-scm.com/docs/git-gc">https://git-scm.com/docs/git-gc</a>・<code>man git-config</code>・実行：<code>gc</code> ブロック</td>
+</tr>
+<tr>
+<td><code>gc</code> は到達不能で古い（既定 2 週間）オブジェクトを消す</td>
+<td><a href="https://git-scm.com/docs/git-gc">https://git-scm.com/docs/git-gc</a>（<code>--prune</code>）。7 章の実行</td>
+</tr>
+<tr>
+<td><code>--depth</code> はローカルパスでは無視される、<code>file://</code> で有効、<code>--unshallow</code></td>
+<td><a href="https://git-scm.com/docs/git-clone">https://git-scm.com/docs/git-clone</a>・<a href="https://git-scm.com/docs/git-fetch">https://git-scm.com/docs/git-fetch</a>・実行：<code>partial</code> ブロック</td>
+</tr>
+<tr>
+<td><code>--filter=blob:none</code> は blob を必要時に取得（promisor）、サーバー側の許可が要る</td>
+<td><a href="https://git-scm.com/docs/git-clone">https://git-scm.com/docs/git-clone</a>・<a href="https://git-scm.com/docs/partial-clone">https://git-scm.com/docs/partial-clone</a>・実行：<code>partial</code> ブロック</td>
+</tr>
+<tr>
+<td><code>sparse-checkout set／add／disable</code>、index は全件のまま</td>
+<td><a href="https://git-scm.com/docs/git-sparse-checkout">https://git-scm.com/docs/git-sparse-checkout</a>・実行：<code>sparse</code> ブロック</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-remote.html">リモートとタグ（remote・fetch・pull・push・追跡ブランチ・tag）</a></div><div><a href="10-github-collab.html">GitHub での共同作業（Issue・Pull Request・レビュー・fork・保護・マージ方法）</a> →</div></div>
+</div></body></html>

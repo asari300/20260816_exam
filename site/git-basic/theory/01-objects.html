@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>オブジェクトと参照（blob・tree・commit・tag・ref・HEAD・index） | Git と GitHub の基礎</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ オブジェクトと参照（blob・tree・commit・tag・ref・HEAD・index）</nav>
+<h1>オブジェクトと参照（blob・tree・commit・tag・ref・HEAD・index）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>.git</code> の中身を見て、コミットが «ファイルの内容 → ディレクトリ → コミット» の順にどう組み上がっているか説明できる。</li>
+<li>ブランチ・タグ・HEAD が <strong>«オブジェクトを指す名札»</strong> にすぎないことを、ファイルとして確かめられる。</li>
+<li>後の章のコマンド（<code>add</code> <code>commit</code> <code>reset</code> <code>rebase</code> …）を、「作業ツリー・index・HEAD・ブランチのどれが動くか」で説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>9%</strong>（教材独自の配分。<code>sources/SOURCES.md</code> を参照）。この章の内容は、他の章すべての «理由» にあたる。</p>
+<p>実機は <strong>git 2.53.0</strong>。例はすべて使い捨てのリポジトリで実行した（パスの先頭は <code>/tmp/demo</code> に置き換えて載せた）。
+作者と日時は固定してあるので、コミットのハッシュは実行のたびに同じ値になる。</p>
+<hr />
+<h2>1. Git は «内容で名前が決まる» ファイルの倉庫</h2>
+<p><code>.git/objects</code> には <strong>オブジェクト</strong> が入る。種類は4つだけ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>中身</th>
+<th>何を表すか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>blob</strong></td>
+<td>ファイルの内容のバイト列だけ</td>
+<td>1つのファイルの1つの版。<strong>ファイル名もパーミッションも持たない</strong></td>
+</tr>
+<tr>
+<td><strong>tree</strong></td>
+<td>「モード・種類・オブジェクト名・名前」の一覧</td>
+<td>1つのディレクトリ。名前は <strong>tree の側</strong> に書かれる</td>
+</tr>
+<tr>
+<td><strong>commit</strong></td>
+<td>tree 1つ、親コミット（0個以上）、作者、コミッター、メッセージ</td>
+<td>ある瞬間のプロジェクト全体の写真と、その直前との関係</td>
+</tr>
+<tr>
+<td><strong>tag</strong>（注釈付きタグ）</td>
+<td>指す先のオブジェクト、タグ名、タグを付けた人、メッセージ</td>
+<td>オブジェクトに名前とメッセージを付けた «札»</td>
+</tr>
+</tbody>
+</table></div>
+<p>オブジェクトの名前は、<strong>種類と大きさと内容から計算したハッシュ値</strong>。同じ内容なら必ず同じ名前になる（内容アドレス）。</p>
+<pre><code>$ git init demo
+Initialized empty Git repository in /tmp/demo/c01/demo/.git/
+$ git rev-parse --show-toplevel | sed 's|.*/||'
+demo
+$ git rev-parse --show-object-format; git rev-parse --show-ref-format
+sha1
+files
+$ ls .git; cat .git/HEAD
+HEAD
+config
+description
+hooks
+info
+objects
+refs
+ref: refs/heads/main
+</code></pre>
+<p><code>git init</code> した直後は <code>HEAD</code> と <code>refs</code> と <code>objects</code> があるだけ。既定の方式は <code>sha1</code>（ハッシュ）と <code>files</code>（参照の保存）。
+<code>HEAD</code> の中身 <code>ref: refs/heads/main</code> は、この章の 4 節で扱う。</p>
+<h3>1-1. blob を手で作る</h3>
+<p><code>git hash-object</code> は内容からオブジェクト名を計算する。<code>-w</code> を付けると <code>.git/objects</code> に書き込む。</p>
+<pre><code>$ echo 'hello' &gt; greeting.txt
+$ git hash-object greeting.txt
+ce013625030ba8dba906f756967f9e9ca394464a
+$ git hash-object -w greeting.txt
+ce013625030ba8dba906f756967f9e9ca394464a
+$ find .git/objects -type f
+.git/objects/ce/013625030ba8dba906f756967f9e9ca394464a
+$ git cat-file -t ce013625030ba8dba906f756967f9e9ca394464a
+blob
+$ git cat-file -s ce013625030ba8dba906f756967f9e9ca394464a
+6
+$ git cat-file -p ce013625030ba8dba906f756967f9e9ca394464a
+hello
+$ cp greeting.txt copy.txt; git hash-object copy.txt
+ce013625030ba8dba906f756967f9e9ca394464a
+$ printf 'hello' | git hash-object --stdin
+b6fc4c620b67d95f953a5c1c1230aaab5db5a1b0
+$ printf 'blob 6\0hello\n' | sha1sum
+ce013625030ba8dba906f756967f9e9ca394464a  -
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li><code>echo 'hello'</code> が作るのは <code>hello</code> と改行の <strong>6バイト</strong>。<code>git cat-file -s</code> も 6。</li>
+<li>オブジェクト名は <strong>先頭2文字が ディレクトリ名、残りがファイル名</strong>（<code>.git/objects/ce/0136…</code>）として保存される（緩いオブジェクト＝loose object。たくさん溜まると <code>gc</code> で pack にまとめられる。9 章）。</li>
+<li><strong><code>greeting.txt</code> と <code>copy.txt</code> は同じ名前になる</strong>。ファイル名は blob に入っていないので、内容が同じなら1つのオブジェクトを共有する。</li>
+<li>ハッシュは <code>blob 6</code> + NUL + 内容 を SHA-1 にかけたもの。<code>printf 'blob 6\0hello\n' | sha1sum</code> が一致している。改行の有無（<code>hello</code> と <code>hello\n</code>）で別のオブジェクトになる。</li>
+</ul>
+<blockquote>
+<p><strong>落としやすい点</strong>：Git が持っているのは «変更の差分» ではなく <strong>«各時点のファイルの全内容»</strong>。コミットが差分に見えるのは、<code>git diff</code> や <code>git show</code> が2つの版を比べて表示しているから。内部では pack 化のときに似たオブジェクトを差分で圧縮するが、それは保存の都合で、モデルとは別の話。</p>
+</blockquote>
+<h3>1-2. index（ステージングエリア）から tree を作る</h3>
+<p><code>git add</code> は、作業ツリーのファイルを blob として書き込み、<strong>index</strong> にその名前を登録する。</p>
+<pre><code>$ git status --short
+?? copy.txt
+?? greeting.txt
+$ git add greeting.txt copy.txt
+$ git ls-files --stage
+100644 ce013625030ba8dba906f756967f9e9ca394464a 0	copy.txt
+100644 ce013625030ba8dba906f756967f9e9ca394464a 0	greeting.txt
+$ git write-tree
+373e0c2461f1f5d16804c58ccd740ac757de3027
+$ git cat-file -p $(git write-tree)
+100644 blob ce013625030ba8dba906f756967f9e9ca394464a	copy.txt
+100644 blob ce013625030ba8dba906f756967f9e9ca394464a	greeting.txt
+</code></pre>
+<ul>
+<li><code>git status --short</code> の <code>??</code> は «追跡していない（index にも HEAD にも無い）»。</li>
+<li><code>git ls-files --stage</code> が index の中身。各行は <code>モード  blobの名前  ステージ番号  パス</code>。ステージ番号 0 は通常の状態（衝突中は 1・2・3 になる。5 章）。</li>
+<li><code>git write-tree</code> は <strong>index の内容から tree オブジェクトを作る</strong>。2つのファイルは同じ blob を指している。</li>
+</ul>
+<h3>1-3. commit を作る</h3>
+<pre><code>$ git commit -m '最初のコミット'
+[main (root-commit) a06ae52] 最初のコミット
+ 2 files changed, 2 insertions(+)
+ create mode 100644 copy.txt
+ create mode 100644 greeting.txt
+$ git cat-file -t HEAD
+commit
+$ git cat-file -p HEAD
+tree 373e0c2461f1f5d16804c58ccd740ac757de3027
+author user &lt;user@example.com&gt; 1767279600 +0000
+committer user &lt;user@example.com&gt; 1767279600 +0000
+
+最初のコミット
+$ git cat-file -p 'HEAD^{tree}'
+100644 blob ce013625030ba8dba906f756967f9e9ca394464a	copy.txt
+100644 blob ce013625030ba8dba906f756967f9e9ca394464a	greeting.txt
+$ mkdir sub; echo 'x' &gt; sub/a.txt; git add sub; git commit -qm '2つ目'
+$ git cat-file -p HEAD
+tree d0be56031ddb5679fddbdc4087b6ad042bccf3a1
+parent a06ae52c77f84d1020e3e9e3937b9801def4087a
+author user &lt;user@example.com&gt; 1767297600 +0000
+committer user &lt;user@example.com&gt; 1767297600 +0000
+
+2つ目
+$ git cat-file -p 'HEAD^{tree}'
+100644 blob ce013625030ba8dba906f756967f9e9ca394464a	copy.txt
+100644 blob ce013625030ba8dba906f756967f9e9ca394464a	greeting.txt
+040000 tree 6ca2b082c4982a05d9978c0e48bfbae57de44389	sub
+$ git ls-tree -r HEAD
+100644 blob ce013625030ba8dba906f756967f9e9ca394464a	copy.txt
+100644 blob ce013625030ba8dba906f756967f9e9ca394464a	greeting.txt
+100644 blob 587be6b4c3f93f93c489c0111bba5596147a26cb	sub/a.txt
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li>コミットは <strong>tree の名前（<code>tree …</code>）を1つだけ持つ</strong>。そのコミット時点のプロジェクト全体はここから辿れる。</li>
+<li>最初のコミットには <code>parent</code> が無い（<code>root-commit</code>）。2つ目には <code>parent</code> が1行付く。<strong>履歴とは、この <code>parent</code> の鎖のこと</strong>。</li>
+<li>2つ目のコミットの tree は、<strong>変わっていない <code>copy.txt</code> と <code>greeting.txt</code> に1つ目と同じ blob を指す</strong>。新しく作られたのは <code>sub</code> の tree とその中の blob、ルートの tree、commit だけ。</li>
+<li><strong>空のディレクトリは tree に入らない</strong>（下の実行で、空の <code>emptydir</code> は <code>status</code> にも index にも現れない）。空のディレクトリを残したいときは <code>.gitkeep</code> のような名前のファイルを置く慣習がある（名前に決まりはない）。</li>
+</ul>
+<p>tree のモードの確認（実行ファイルとシンボリックリンクを足して index と tree を見た）。</p>
+<pre><code>$ mkdir emptydir; echo '#!/bin/sh' &gt; run.sh; chmod +x run.sh; ln -s greeting.txt link; git add -A; git status --short
+A  link
+A  run.sh
+$ git ls-files --stage
+100644 ce013625030ba8dba906f756967f9e9ca394464a 0	copy.txt
+100644 ce013625030ba8dba906f756967f9e9ca394464a 0	greeting.txt
+120000 8e19af5536b93bcdcdf9d7c5b2df89d15c5876e8 0	link
+100755 1a2485251c33a70432394c93fb89330ef214bfc9 0	run.sh
+100644 587be6b4c3f93f93c489c0111bba5596147a26cb 0	sub/a.txt
+$ git ls-tree $(git write-tree)
+100644 blob ce013625030ba8dba906f756967f9e9ca394464a	copy.txt
+100644 blob ce013625030ba8dba906f756967f9e9ca394464a	greeting.txt
+120000 blob 8e19af5536b93bcdcdf9d7c5b2df89d15c5876e8	link
+100755 blob 1a2485251c33a70432394c93fb89330ef214bfc9	run.sh
+040000 tree 6ca2b082c4982a05d9978c0e48bfbae57de44389	sub
+$ git reset -q; rm -r emptydir run.sh link
+</code></pre>
+<ul>
+<li><code>100644</code> は普通のファイル、<code>100755</code> は実行可能ファイル、<code>120000</code> はシンボリックリンク（blob の中身はリンク先のパス文字列）、<code>040000</code> はサブディレクトリ。サブモジュール（9 章）は <code>160000</code>〔補足：<code>160000</code> は <code>git ls-tree</code> の man ページの記述による。この章では実行していない〕。</li>
+</ul>
+<pre><code class="language-text">commit A ──tree──&gt; tree(root) ──&gt; blob(copy.txt) , blob(greeting.txt)
+   ^
+   │ parent
+commit B ──tree──&gt; tree(root) ──&gt; blob(copy.txt) , blob(greeting.txt) (同じ)
+                          └─────&gt; tree(sub) ──&gt; blob(a.txt)
+</code></pre>
+<hr />
+<h2>2. 参照（ref）：名前からオブジェクトへ</h2>
+<p>オブジェクトの名前は40桁（SHA-1 のとき）で覚えられない。<strong>参照</strong> は «人が付けた名前 → オブジェクト名» の対応で、<code>.git/refs</code> の下に置かれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名前の場所</th>
+<th>例</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>refs/heads/</code></td>
+<td><code>refs/heads/main</code></td>
+<td><strong>ローカルブランチ</strong></td>
+</tr>
+<tr>
+<td><code>refs/tags/</code></td>
+<td><code>refs/tags/v1</code></td>
+<td><strong>タグ</strong></td>
+</tr>
+<tr>
+<td><code>refs/remotes/</code></td>
+<td><code>refs/remotes/origin/main</code></td>
+<td><strong>リモート追跡ブランチ</strong>（8 章）</td>
+</tr>
+<tr>
+<td><code>HEAD</code></td>
+<td></td>
+<td><strong>今いる場所</strong>。普通はブランチへの «シンボリックな参照»</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ cat .git/HEAD
+ref: refs/heads/main
+$ git symbolic-ref HEAD
+refs/heads/main
+$ cat .git/refs/heads/main
+c97b449c11d1eeb86358df9fb95501f854ffecbb
+$ git rev-parse HEAD main HEAD~1 HEAD^
+c97b449c11d1eeb86358df9fb95501f854ffecbb
+c97b449c11d1eeb86358df9fb95501f854ffecbb
+a06ae52c77f84d1020e3e9e3937b9801def4087a
+a06ae52c77f84d1020e3e9e3937b9801def4087a
+$ git branch topic
+$ find .git/refs -type f
+.git/refs/heads/topic
+.git/refs/heads/main
+$ git pack-refs --all; find .git/refs -type f; cat .git/packed-refs
+# pack-refs with: peeled fully-peeled sorted 
+c97b449c11d1eeb86358df9fb95501f854ffecbb refs/heads/main
+c97b449c11d1eeb86358df9fb95501f854ffecbb refs/heads/topic
+$ git tag -a v1 -m 'リリース v1'
+$ git cat-file -t v1; git cat-file -p v1
+tag
+object c97b449c11d1eeb86358df9fb95501f854ffecbb
+type commit
+tag v1
+tagger user &lt;user@example.com&gt; 1767344400 +0000
+
+リリース v1
+$ git rev-parse v1 'v1^{commit}'
+2e27c013273fde104cc8fe011796a8de3c5f459a
+c97b449c11d1eeb86358df9fb95501f854ffecbb
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li><strong>ブランチの実体は «40桁のコミット名が書かれた、1行のファイル»</strong>。<code>git branch topic</code> は新しいファイルを1つ作っただけで、コピーは何も起きない。軽いと言われる理由。</li>
+<li><code>HEAD</code> は <code>ref: refs/heads/main</code> と書かれている。つまり <strong>HEAD → main → コミット</strong> と2段で指す。<code>git commit</code> すると <strong>main が指す先が進み、HEAD は main を指したまま</strong>。</li>
+<li><code>HEAD~1</code> と <code>HEAD^</code> は <strong>1つ前の親</strong>（このケースでは同じ）。<code>~n</code> は «第1親を n 回辿る»、<code>^n</code> は «n番目の親»（マージコミットで意味が分かれる。5 章）。</li>
+<li><code>git pack-refs --all</code> で、<code>refs/heads/</code> の個別ファイルが <code>packed-refs</code> 1つにまとまる。参照が多いときのための最適化で、見え方は変わらない。</li>
+<li><strong>注釈付きタグはそれ自体がオブジェクト</strong>（<code>git cat-file -t v1</code> は <code>tag</code>）。名前 <code>v1</code> が指すのはタグオブジェクトで、<code>v1^{commit}</code> と書くと <strong>その先のコミット</strong> になる（<code>rev-parse</code> の結果が2行で違うのはこのため）。軽量タグは <code>refs/tags/</code> にコミット名を直接置くだけで、オブジェクトを作らない。</li>
+</ul>
+<h3>2-1. ref の保存形式とハッシュ方式（設定・版で変わる点）</h3>
+<pre><code>$ git init --object-format=sha256 demo256
+Initialized empty Git repository in /tmp/demo/c01/demo256/.git/
+$ git rev-parse --show-object-format; echo hello | git hash-object --stdin
+sha256
+2cf8d83d9ee29543b34a87727421fdecb7e3f3a183d337639025de576db9ebb4
+</code></pre>
+<pre><code>$ git init --ref-format=reftable demo-rt
+Initialized empty Git repository in /tmp/demo/c01/demo-rt/.git/
+$ git rev-parse --show-ref-format; ls .git; cat .git/HEAD; ls .git/reftable
+reftable
+HEAD
+config
+description
+hooks
+info
+objects
+refs
+reftable
+ref: refs/heads/.invalid
+0x000000000001-0x000000000001-d97fb9ee.ref
+tables.list
+</code></pre>
+<ul>
+<li><strong>ハッシュ方式は <code>sha1</code> が既定</strong>。<code>git init --object-format=sha256</code> で SHA-256（64桁）のリポジトリを作れる（<code>git init</code> の man ページは «<code>sha1</code> is the default» と書く）。<strong>同じ内容でも名前が違う</strong>（上で <code>hello</code> の blob が別の名前になっている）。SHA-1 と SHA-256 のリポジトリの間で、そのままコミットを渡すことはできない〔補足：互換の仕組みは <code>hash-function-transition</code> の文書にあり、ここでは実行していない〕。</li>
+<li><strong>ref の保存形式は <code>files</code> が既定</strong>（個別ファイル＋ <code>packed-refs</code>）。<code>--ref-format=reftable</code> で別形式になる。reftable では <code>.git/refs/heads/</code> に個別のファイルを置かず、<code>.git/reftable</code> の中の表に入る。<strong><code>.git/HEAD</code> は <code>ref: refs/heads/.invalid</code> という固定の文字列になり、見ても現在のブランチは分からない</strong>（<code>git symbolic-ref HEAD</code> で調べる）。<code>.git/refs/heads/main</code> を <code>cat</code> する手順はこの形式では使えない。</li>
+<li>新規リポジトリの初期ブランチ名は <strong><code>init.defaultBranch</code></strong> で決まる。<strong>未設定だと 2.53 でも <code>master</code></strong> で、下のように «将来 3.0 で main に変わる» という hint が出る。</li>
+</ul>
+<pre><code>$ git init demo-nodef
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to &quot;main&quot; in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch &lt;name&gt;
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m &lt;name&gt;
+hint:
+hint: Disable this message with &quot;git config set advice.defaultBranchName false&quot;
+Initialized empty Git repository in /tmp/demo/c01/demo-nodef/.git/
+$ git -C demo-nodef symbolic-ref HEAD
+refs/heads/master
+</code></pre>
+<ul>
+<li>この教材の例は、使い捨ての設定で <code>init.defaultBranch=main</code> にしてある。<strong>実際のリポジトリでは <code>git branch --show-current</code> で名前を確かめる</strong>癖を付ける。GitHub 上の新規リポジトリの既定ブランチ名は、ここで述べる Git の設定とは別の話（10 章）。</li>
+</ul>
+<hr />
+<h2>3. 3つの場所：作業ツリー・index・リポジトリ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>場所</th>
+<th>実体</th>
+<th><code>git status</code> での見え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>作業ツリー</strong></td>
+<td>普通のファイルとして見えているもの</td>
+<td>左右どちらでも «変更あり» の元</td>
+</tr>
+<tr>
+<td><strong>index</strong>（ステージングエリア、キャッシュとも）</td>
+<td><code>.git/index</code>。次のコミットになる予定の <strong>全ファイルの一覧</strong></td>
+<td><code>git add</code> で更新される</td>
+</tr>
+<tr>
+<td><strong>リポジトリ（HEAD のコミット）</strong></td>
+<td>現在のブランチの先端のコミットの tree</td>
+<td><code>git commit</code> で進む</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>git status --short</code> の2文字は、<strong>左が «HEAD と index の差»、右が «index と作業ツリーの差»</strong>。</p>
+<pre><code>$ echo 'hello world' &gt; greeting.txt
+$ git status --short
+ M greeting.txt
+$ git diff --stat
+ greeting.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ git diff --staged --stat
+$ git add greeting.txt
+$ git status --short
+M  greeting.txt
+$ git diff --stat
+$ git diff --staged --stat
+ greeting.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ git ls-files --stage greeting.txt
+100644 3b18e512dba79e4c8300dd08aeb37f8e728b8dad 0	greeting.txt
+$ echo 'third' &gt;&gt; greeting.txt; git status --short
+MM greeting.txt
+$ git diff
+diff --git a/greeting.txt b/greeting.txt
+index 3b18e51..6b79d10 100644
+--- a/greeting.txt
++++ b/greeting.txt
+@@ -1 +1,2 @@
+ hello world
++third
+$ git diff --staged
+diff --git a/greeting.txt b/greeting.txt
+index ce01362..3b18e51 100644
+--- a/greeting.txt
++++ b/greeting.txt
+@@ -1 +1 @@
+-hello
++hello world
+$ git commit -qam '3つ目'; git status --short
+</code></pre>
+<ul>
+<li>編集しただけ（<code> M</code>）：index は HEAD のまま。<code>git diff</code>（引数なし）が <strong>作業ツリー対 index</strong>、<code>git diff --staged</code>（<code>--cached</code> の別名）が <strong>index 対 HEAD</strong>。</li>
+<li><code>git add</code> のあと（<code>M </code>）：差が左の列に移り、<code>git diff</code> は空になる。<strong>初心者が «変更が消えた» と思う場所</strong>だが、ステージ側に移っただけ。</li>
+<li>add のあとにまた編集（<code>MM</code>）：<strong>同じファイルが2つの版を持つ</strong>。index には «hello world»、作業ツリーには «hello world / third»。<code>git commit</code> が記録するのは <strong>index の方だけ</strong>（<code>git commit -a</code> は追跡中のファイルを先に index へ入れてからコミットする。上の最後の行は <code>-a</code> を使った）。</li>
+<li>同じ内容でも、<code>git diff</code> の <code>index 3b18e51..6b79d10</code> は «index 側の blob → 作業ツリー側の blob» を表している。</li>
+</ul>
+<pre><code class="language-text">作業ツリー ──git add──&gt; index ──git commit──&gt; HEAD(ブランチ) → commit
+    ^                                           │
+    └──────────── git restore / switch ─────────┘   (取り出し)
+</code></pre>
+<h3>3-1. HEAD が «ブランチではなくコミットを直接指す» とき</h3>
+<pre><code>$ git switch --detach HEAD~1
+HEAD is now at c97b449 2つ目
+$ git status | head -1
+HEAD detached at c97b449
+$ cat .git/HEAD
+c97b449c11d1eeb86358df9fb95501f854ffecbb
+$ git branch --show-current | wc -c; git symbolic-ref HEAD
+0
+fatal: ref HEAD is not a symbolic ref
+$ git switch main
+Previous HEAD position was c97b449 2つ目
+Switched to branch 'main'
+$ git branch --show-current
+main
+$ cat .git/HEAD
+ref: refs/heads/main
+</code></pre>
+<ul>
+<li><code>git switch --detach HEAD~1</code> のあと、<code>.git/HEAD</code> は <strong><code>ref: …</code> ではなくコミット名そのもの</strong>になった。これが <strong>detached HEAD</strong>。</li>
+<li>この状態で <code>git commit</code> すると、<strong>どのブランチも指さないコミット</strong> ができる。<code>git switch main</code> で離れると、そのコミットを指す名前が無く、あとで探すには reflog（7 章）が要る。<strong>«作業するならブランチ名を付けてから» が原則</strong>（<code>git switch -c 名前</code>）。</li>
+<li>特定のタグやコミットを見て回るだけなら、detached HEAD は正常な使い方。</li>
+</ul>
+<hr />
+<h2>4. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>見るもの・コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>オブジェクトの種類を知りたい</td>
+<td><code>git cat-file -t 名前</code>。中身は <code>-p</code>、大きさは <code>-s</code></td>
+</tr>
+<tr>
+<td>コミットがどの tree を指しているか</td>
+<td><code>git cat-file -p コミット</code>、<code>git ls-tree -r コミット</code></td>
+</tr>
+<tr>
+<td>ブランチ名からコミットを知りたい</td>
+<td><code>git rev-parse ブランチ名</code></td>
+</tr>
+<tr>
+<td>今ブランチ上にいるか detached か</td>
+<td><code>git symbolic-ref HEAD</code>（ブランチ上なら名前、detached では <code>not a symbolic ref</code> のエラー）／<code>git branch --show-current</code>（detached では空文字列）</td>
+</tr>
+<tr>
+<td>変更が «どこまで進んだ» か</td>
+<td><code>git status --short</code>。左列＝ステージ済み、右列＝未ステージ</td>
+</tr>
+<tr>
+<td>未ステージの差／ステージ済みの差</td>
+<td><code>git diff</code>／<code>git diff --staged</code></td>
+</tr>
+<tr>
+<td>同じファイルが2回入ってもリポジトリが太らないか</td>
+<td>同じ内容は同じ blob なので増えない</td>
+</tr>
+<tr>
+<td>ブランチを1つ増やすコスト</td>
+<td>1行のファイルを1つ作るだけ</td>
+</tr>
+</tbody>
+</table></div>
+<h2>5. 落としやすい点</h2>
+<ol>
+<li><strong>«コミット = 差分» ではない</strong>。コミットは tree（全体の写真）への参照。差分は表示のたびに計算される。</li>
+<li><strong>ファイル名は blob ではなく tree が持つ</strong>。名前を変えても内容が同じなら blob は同じ。このため Git は «リネームの記録» を持たず、比較時に内容の近さで推測する（<code>git log --follow</code>、<code>git diff -M</code>。4 章）。</li>
+<li><strong>HEAD の指す先は2通り</strong>。ブランチ（<code>ref: refs/heads/…</code>）か、コミット直指し（detached）。</li>
+<li><strong>ブランチを消しても、コミットはすぐには消えない</strong>。名前が無くなるだけで、到達できなくなったオブジェクトが <code>gc</code> で消えるのは後（7・9 章）。</li>
+<li><strong>軽量タグと注釈付きタグ</strong>は別物。<code>git cat-file -t タグ名</code> が <code>commit</code> なら軽量、<code>tag</code> なら注釈付き。</li>
+<li><strong><code>MM</code> のとき、コミットされるのは index の版</strong>。«直したのにコミットに入っていない» の典型。</li>
+<li><strong><code>.git/refs/heads/…</code> を直接読む手順は、ref の形式が files のときだけ使える</strong>。reftable では <code>git rev-parse</code>／<code>git symbolic-ref</code> を使う。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（URL か実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>オブジェクトは blob・tree・commit・tag の4種類</td>
+<td><a href="https://git-scm.com/docs/gitglossary">https://git-scm.com/docs/gitglossary</a>（object の項）。実行：1-1〜1-3 節</td>
+</tr>
+<tr>
+<td>blob は内容のみでファイル名を持たず、同じ内容は同じ名前（<code>hello</code> を2つのファイル名で add して同じ blob）</td>
+<td>実行：<code>blob</code>・<code>addtree</code> ブロック</td>
+</tr>
+<tr>
+<td>オブジェクト名は «種類 大きさ NUL 内容» の SHA-1</td>
+<td>実行：<code>printf 'blob 6\0hello\n' | sha1sum</code> が <code>hash-object</code> と一致。<a href="https://git-scm.com/docs/git-hash-object">https://git-scm.com/docs/git-hash-object</a></td>
+</tr>
+<tr>
+<td><code>git cat-file -t/-s/-p</code> の意味</td>
+<td><a href="https://git-scm.com/docs/git-cat-file">https://git-scm.com/docs/git-cat-file</a> ・実行</td>
+</tr>
+<tr>
+<td>index の中身は <code>git ls-files --stage</code>、<code>write-tree</code> で tree になる</td>
+<td><a href="https://git-scm.com/docs/git-ls-files">https://git-scm.com/docs/git-ls-files</a> ・ <a href="https://git-scm.com/docs/git-write-tree">https://git-scm.com/docs/git-write-tree</a> ・実行</td>
+</tr>
+<tr>
+<td>commit は tree と parent・author・committer・メッセージを持つ</td>
+<td>実行：<code>commit</code> ブロック</td>
+</tr>
+<tr>
+<td>変更のない部分は前のコミットと同じ blob を共有する</td>
+<td>実行：2つ目のコミットの <code>ls-tree -r</code></td>
+</tr>
+<tr>
+<td>ブランチは <code>refs/heads/</code> の1行のファイル。HEAD は <code>ref: refs/heads/main</code></td>
+<td>実行：<code>refs</code> ブロック。<a href="https://git-scm.com/docs/gitrepository-layout">https://git-scm.com/docs/gitrepository-layout</a></td>
+</tr>
+<tr>
+<td><code>HEAD~1</code> <code>HEAD^</code> は親、<code>v1^{commit}</code> は注釈付きタグの先のコミット</td>
+<td><a href="https://git-scm.com/docs/gitrevisions">https://git-scm.com/docs/gitrevisions</a> ・実行</td>
+</tr>
+<tr>
+<td><code>git pack-refs</code> で個別のファイルが <code>packed-refs</code> にまとまる</td>
+<td>実行：<code>refs</code> ブロック。<a href="https://git-scm.com/docs/git-pack-refs">https://git-scm.com/docs/git-pack-refs</a></td>
+</tr>
+<tr>
+<td>既定のハッシュは sha1、既定の ref 形式は files</td>
+<td><code>man git-init</code>（2.53.0 の記述）。<a href="https://git-scm.com/docs/git-init">https://git-scm.com/docs/git-init</a></td>
+</tr>
+<tr>
+<td><code>--object-format=sha256</code> で SHA-256 のリポジトリ（同じ内容でも名前が違う）</td>
+<td>実行：<code>sha256</code> ブロック</td>
+</tr>
+<tr>
+<td><code>--ref-format=reftable</code> では <code>HEAD</code> が <code>ref: refs/heads/.invalid</code>、<code>.git/reftable</code> に表</td>
+<td>実行：<code>reftable</code> ブロック</td>
+</tr>
+<tr>
+<td><code>init.defaultBranch</code> 未設定だと 2.53 でも master。hint は «3.0 で main に変わる» と書く</td>
+<td>実行：<code>nodefault</code> ブロック。<a href="https://git-scm.com/docs/git-init">https://git-scm.com/docs/git-init</a></td>
+</tr>
+<tr>
+<td><code>git status --short</code> の2文字の左は HEAD と index、右は index と作業ツリー</td>
+<td><a href="https://git-scm.com/docs/git-status">https://git-scm.com/docs/git-status</a>（Short Format）・実行：<code>index</code> ブロック</td>
+</tr>
+<tr>
+<td><code>git diff</code> は作業ツリー対 index、<code>--staged</code> は index 対 HEAD</td>
+<td><a href="https://git-scm.com/docs/git-diff">https://git-scm.com/docs/git-diff</a> ・実行</td>
+</tr>
+<tr>
+<td>detached HEAD では <code>.git/HEAD</code> がコミット名になり、<code>symbolic-ref</code> はエラー、<code>--show-current</code> は空</td>
+<td>実行：<code>detached</code> ブロック</td>
+</tr>
+<tr>
+<td>tree のモード 100644／100755／120000／040000、空のディレクトリは入らない</td>
+<td>実行：<code>modes</code> ブロック。<a href="https://git-scm.com/docs/git-ls-tree">https://git-scm.com/docs/git-ls-tree</a></td>
+</tr>
+<tr>
+<td>実行環境は git 2.53.0（使い捨てリポジトリ・固定の作者と日時）</td>
+<td><code>git --version</code> ・ <code>sources/SOURCES.md</code></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-setup.html">設定とリポジトリの開始（git config・init・clone・.gitignore・.gitattributes）</a> →</div></div>
+</div></body></html>
