@@ -14,6 +14,7 @@ HTML版は `../../../../site/git-basic/index.html`、Ankiデッキは `../../../
 - [ブランチとマージ・衝突の解決（branch・switch・merge・conflict）](05-branch-merge.md) — ブランチの作成・切替・削除、fast-forward とマージコミット、--no-ff・--ff-only・--squash、衝突の読み方と解決、ours／theirs、merge.conflictStyle、detached HEAD の救出
 - [リベース・cherry-pick・履歴の整理（rebase・rebase -i・--onto・cherry-pick）](06-rebase.md) — rebase は何をするか（コミットの作り直し）、merge との使い分け、衝突時の ours／theirs が逆になる点、対話的リベース（squash・fixup・reword・drop）、--autosquash、--onto、cherry-pick、ORIG_HEAD での復旧
 - [取り消しと復旧（reset・revert・reflog・stash・clean）](07-undo.md) — reset の3つのモード（--soft／--mixed／--hard）と何が動くか、履歴を残して打ち消す revert とマージの revert の罠、reflog による復旧、stash（未追跡・index・衝突）、clean、到達不能オブジェクトと gc
+- [リモートとタグ（remote・fetch・pull・push・追跡ブランチ・tag）](08-remote.md) — リモートと追跡ブランチ、fetch と pull の違い、divergent と pull.rebase、push の拒否と force（--force-with-lease）、upstream と push.default、ブランチ・タグの削除、軽量タグと注釈付きタグ
 
 ## 出典
 
