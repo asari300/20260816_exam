@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>回帰・分類と評価指標（教師あり学習・過学習・交差検証・混同行列・ROC・決定木とアンサンブル） | データサイエンティスト検定 リテラシーレベル</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 回帰・分類と評価指標（教師あり学習・過学習・交差検証・混同行列・ROC・決定木とアンサンブル）</nav>
+<h1>回帰・分類と評価指標（教師あり学習・過学習・交差検証・混同行列・ROC・決定木とアンサンブル）</h1>
+<p>スキルチェックリスト ver.6 の <strong>DS「モデル化」（回帰・分類／統計的評価／機械学習）</strong>、モデルカリキュラム <strong>4-8（教師あり学習による予測）</strong> にあたる。DS ★1 の中でも項目数が最も多い領域で、<strong>指標の定義（分母と分子）</strong> と <strong>使い分け</strong> が繰り返し問われる。ipa-ap R07A-AM-03（ROC 曲線の偽陽性率）・ipa-ap R07H-AM-03（過学習の解消）・ipa-ap R06A-AM-02（交差検証）と重なる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題範囲のキーワード（言い換え）</th>
+<th>出どころ</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>機械学習の手法を3つ以上知っている、教師あり／教師なしの違い</td>
+<td>DS 機械学習</td>
+<td>1</td>
+</tr>
+<tr>
+<td>単回帰：最小二乗法・回帰係数・標準誤差・決定係数</td>
+<td>DS 回帰・分類（必須）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>重回帰：偏回帰係数と標準偏回帰係数・重相関係数・自由度調整済み決定係数</td>
+<td>DS 回帰・分類</td>
+<td>3</td>
+</tr>
+<tr>
+<td>線形回帰とロジスティック回帰の予測対象の違い</td>
+<td>DS 回帰・分類</td>
+<td>4</td>
+</tr>
+<tr>
+<td>混同行列・Accuracy・Precision・Recall・F値・特異度、ROC・AUC</td>
+<td>DS 統計的評価</td>
+<td>5・6</td>
+</tr>
+<tr>
+<td>RMSE・MAE・MAPE・決定係数（必須）</td>
+<td>DS 統計的評価</td>
+<td>7</td>
+</tr>
+<tr>
+<td>過学習、次元の呪い、ホールドアウト・交差検証（訓練／検証／テスト）、データドリフト</td>
+<td>DS 機械学習</td>
+<td>8・9・10</td>
+</tr>
+<tr>
+<td>決定木ベースのアンサンブル（ランダムフォレスト・GBDT・XGBoost・LightGBM）と変数の寄与度</td>
+<td>DS 機械学習</td>
+<td>11</td>
+</tr>
+<tr>
+<td>アノテーション、バイアスによる差別的出力、大域的／局所的な説明、連合学習、データの質と量</td>
+<td>DS 機械学習</td>
+<td>12</td>
+</tr>
+<tr>
+<td>教師あり学習のデータ活用の流れ</td>
+<td>カリキュラム 4-8</td>
+<td>1</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 教師あり学習と教師なし学習</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>教師あり学習</th>
+<th>教師なし学習</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>学習データ</td>
+<td><strong>入力と正解（ラベル・目的変数）</strong> の組</td>
+<td>入力だけ（正解なし）</td>
+</tr>
+<tr>
+<td>目的</td>
+<td>正解を予測する</td>
+<td>データの構造を見つける</td>
+</tr>
+<tr>
+<td>代表的な課題</td>
+<td><strong>回帰</strong>（連続値を予測）、<strong>分類</strong>（カテゴリを予測）</td>
+<td>クラスタリング、次元削減、アソシエーション分析</td>
+</tr>
+<tr>
+<td>例</td>
+<td>売上予測（回帰）、離反予測・スパム判定（分類）</td>
+<td>顧客セグメンテーション</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>教師あり学習では正解ラベルが必要で、その付与作業が <strong>アノテーション</strong>。必要性は «正解が無ければ学習も評価もできない» ことにある。</li>
+<li><strong>強化学習</strong> は第3の枠組み（状態・行動・報酬。第10章）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：クラスタリングは «グループ分け»、分類は «あらかじめ決められたクラスへ振り分け»。前者は教師なし、後者は教師あり。</p>
+</blockquote>
+<h2>2. 単回帰分析</h2>
+<blockquote>
+<p><strong>単回帰（最小二乗法）の係数</strong>　<code>F-DS-025</code></p>
+<div class="math-block">\[ \hat{y} = b_{0} + b_{1}x \qquad b_{1} = \dfrac{s_{xy}}{s_{x}^{2}} = \dfrac{\sum (x_{i}-\bar{x})(y_{i}-\bar{y})}{\sum (x_{i}-\bar{x})^{2}} \qquad b_{0} = \bar{y} - b_{1}\bar{x} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\hat{y}\)</td>
+<td>y の予測値</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(b_{0}\)</td>
+<td>切片（x=0 のときの予測値）</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(b_{1}\)</td>
+<td>回帰係数（傾き。x が1増えたときの y の変化）</td>
+<td>y の単位／x の単位</td>
+</tr>
+<tr>
+<td>\(s_{xy}\)</td>
+<td>x と y の共分散</td>
+<td>x の単位×y の単位</td>
+</tr>
+<tr>
+<td>\(s_{x}^{2}\)</td>
+<td>x の分散</td>
+<td>x の単位の2乗</td>
+</tr>
+<tr>
+<td>\(x_{i}\)</td>
+<td>i 番目の説明変数の値</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(y_{i}\)</td>
+<td>i 番目の目的変数の値</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(\bar{x}\)</td>
+<td>x の平均</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(\bar{y}\)</td>
+<td>y の平均</td>
+<td>y の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 残差の2乗和を最小にする直線。回帰直線は必ず (x̄, ȳ) を通る。</p>
+<p><strong>ポイント</strong>: 傾きの単位は y/x。x の単位を変えると傾きは変わるが、相関係数は変わらない。</p>
+</blockquote>
+<blockquote>
+<p><strong>決定係数と自由度調整済み決定係数</strong>　<code>F-DS-026</code></p>
+<div class="math-block">\[ R^{2} = 1 - \dfrac{\sum (y_{i}-\hat{y}_{i})^{2}}{\sum (y_{i}-\bar{y})^{2}} \qquad R_{adj}^{2} = 1 - \dfrac{n-1}{n-p-1}\,(1-R^{2}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R^{2}\)</td>
+<td>決定係数（モデルが説明できる分散の割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(R_{adj}^{2}\)</td>
+<td>自由度調整済み決定係数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(y_{i}\)</td>
+<td>実測値</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(\hat{y}_{i}\)</td>
+<td>予測値</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(\bar{y}\)</td>
+<td>実測値の平均</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>データの個数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>説明変数の個数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 説明変数を増やすと R² は（意味のない変数でも）下がらない。変数の数が違うモデルの比較には自由度調整済みを使う。単回帰では R² ＝ 相関係数の2乗。</p>
+<p><strong>ポイント</strong>: 検証データでは R² がマイナスになりうる（平均で予測するよりも悪いモデル）。</p>
+</blockquote>
+<p><strong>数値例</strong> x ＝ 1,2,3,4,5、y ＝ 2,4,5,4,5：</p>
+<ul>
+<li>
+<p>傾き b₁ ＝ S_xy／S_xx ＝ 6／10 ＝ <strong>0.6</strong>、切片 b₀ ＝ 4 − 0.6×3 ＝ <strong>2.2</strong>。予測値 2.8, 3.4, 4.0, 4.6, 5.2、残差 −0.8, 0.6, 1.0, −0.6, −0.2。</p>
+</li>
+<li>
+<p>残差2乗和 SSE ＝ 0.64＋0.36＋1＋0.36＋0.04 ＝ <strong>2.4</strong>、全変動 SST ＝ 6。</p>
+</li>
+<li>
+<p>決定係数 R² ＝ 1 − 2.4/6 ＝ <strong>0.6</strong>（相関係数 0.775 の2乗と一致）。</p>
+</li>
+<li>
+<p><strong>最小二乗法</strong>：残差（実測値 − 予測値）の <strong>2乗和を最小</strong> にする係数を求める。</p>
+</li>
+<li>
+<p><strong>回帰係数（傾き）</strong>：x が1増えたときの y の変化量。</p>
+</li>
+<li>
+<p><strong>標準誤差</strong>：係数や予測の不確実さの大きさ。係数の検定（0かどうか）や信頼区間に使う。</p>
+</li>
+<li>
+<p><strong>決定係数 R²</strong>：<strong>y の変動のうち、モデルが説明できた割合</strong>（0〜1。検証データでは負もありうる）。</p>
+</li>
+</ul>
+<h2>3. 重回帰分析</h2>
+<p>説明変数が複数。ŷ ＝ b₀ ＋ b₁x₁ ＋ b₂x₂ ＋ …</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>偏回帰係数</strong></td>
+<td><strong>ほかの変数を固定したときの</strong> その変数が1増えたときの y の変化。単位は y／x_i の単位</td>
+</tr>
+<tr>
+<td><strong>標準偏回帰係数</strong></td>
+<td>変数を <strong>標準化してから</strong> 求めた偏回帰係数。<strong>単位が消える</strong> ので、変数間で影響の大きさを比べられる</td>
+</tr>
+<tr>
+<td><strong>重相関係数 R</strong></td>
+<td>実測値 y と予測値 ŷ の相関係数（R²の平方根）〔補足〕</td>
+</tr>
+<tr>
+<td><strong>自由度調整済み決定係数</strong></td>
+<td>説明変数の数 p を考慮して補正した R²。<strong>変数を足しても必ずしも上がらない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>数値例</strong> 上の単回帰（n＝5、p＝1、R²＝0.6）：R²_adj ＝ 1 − (4/3)×0.4 ＝ <strong>0.467</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：R² は説明変数を増やすと（無意味な変数でも）必ず上がるか同じ。変数の数が違うモデルを比べるなら <strong>自由度調整済み決定係数</strong>。</p>
+<p><strong>引っかけ</strong>：偏回帰係数は単位に依存するので、<strong>大きさを直接比べない</strong>。比べるなら標準偏回帰係数。</p>
+<p>〔補足〕説明変数どうしが強く相関する <strong>多重共線性</strong> があると、係数が不安定になる。</p>
+</blockquote>
+<h2>4. 線形回帰とロジスティック回帰</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>線形回帰</th>
+<th>ロジスティック回帰</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>予測する対象</td>
+<td><strong>連続値</strong>（売上・気温）</td>
+<td><strong>確率（クラスの所属）</strong>。2値の分類に使う</td>
+</tr>
+<tr>
+<td>出力</td>
+<td>実数</td>
+<td>0〜1 の確率（しきい値で0/1に分ける）</td>
+</tr>
+<tr>
+<td>目的変数</td>
+<td>量的</td>
+<td><strong>質的（2値）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>ロジスティック回帰（シグモイド）</strong>　<code>F-DS-030</code></p>
+<div class="math-block">\[ p = \dfrac{1}{1 + e^{-(b_{0} + b_{1}x)}} \qquad \ln\dfrac{p}{1-p} = b_{0} + b_{1}x \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(p\)</td>
+<td>正例になる確率（0より大きく1より小さい）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b_{0}\)</td>
+<td>切片</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b_{1}\)</td>
+<td>係数（x が1増えたときの対数オッズの変化）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>説明変数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(e\)</td>
+<td>ネイピア数</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 目的変数が2値（0/1）のときの確率モデル。出力は連続値ではなく確率。線形回帰が連続値を予測するのと対照的。</p>
+<p><strong>ポイント</strong>: シグモイド関数は 0 のとき 0.5、大きな正で1に、大きな負で0に近づく。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：名前に «回帰» とあるが、<strong>ロジスティック回帰は分類</strong>のための手法。</p>
+</blockquote>
+<h2>5. 分類の評価：混同行列</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>予測：正</strong></th>
+<th><strong>予測：負</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>実際：正</strong></td>
+<td>TP（真陽性）</td>
+<td>FN（偽陰性）</td>
+</tr>
+<tr>
+<td><strong>実際：負</strong></td>
+<td>FP（偽陽性）</td>
+<td>TN（真陰性）</td>
+</tr>
+</tbody>
+</table></div>
+<p>（scikit-learn の混同行列は行が実際、列が予測の並びで、2値では [[TN, FP],[FN, TP]] の順に並ぶ。）</p>
+<blockquote>
+<p><strong>正解率・適合率・再現率</strong>　<code>F-DS-028</code></p>
+<div class="math-block">\[ Accuracy = \dfrac{TP+TN}{TP+FP+FN+TN} \qquad Precision = \dfrac{TP}{TP+FP} \qquad Recall = \dfrac{TP}{TP+FN} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(TP\)</td>
+<td>真陽性（正例を正例と予測）</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(FP\)</td>
+<td>偽陽性（負例を正例と予測）</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(FN\)</td>
+<td>偽陰性（正例を負例と予測）</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(TN\)</td>
+<td>真陰性（負例を負例と予測）</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(Accuracy\)</td>
+<td>正解率（全体のうち当たった割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Precision\)</td>
+<td>適合率（正例と予測したうち本当に正例の割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Recall\)</td>
+<td>再現率（本当の正例のうち見つけられた割合。感度と同じ）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 正例が少ない不均衡データでは、全部を負例と予測するだけで正解率が高くなる。誤検知を避けたいなら適合率、見逃しを避けたいなら再現率を重視する。</p>
+<p><strong>ポイント</strong>: 分母が違う。適合率の分母は «予測が正例», 再現率の分母は «実際が正例»。</p>
+</blockquote>
+<blockquote>
+<p><strong>F値と特異度・偽陽性率</strong>　<code>F-DS-029</code></p>
+<div class="math-block">\[ F_{1} = \dfrac{2\,Precision \cdot Recall}{Precision + Recall} = \dfrac{2TP}{2TP+FP+FN} \qquad Specificity = \dfrac{TN}{TN+FP} \qquad FPR = \dfrac{FP}{FP+TN} = 1 - Specificity \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(F_{1}\)</td>
+<td>F値（適合率と再現率の調和平均）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Precision\)</td>
+<td>適合率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Recall\)</td>
+<td>再現率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(TP\)</td>
+<td>真陽性の件数</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(FP\)</td>
+<td>偽陽性の件数</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(FN\)</td>
+<td>偽陰性の件数</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(TN\)</td>
+<td>真陰性の件数</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(Specificity\)</td>
+<td>特異度（本当の負例のうち負例と当てた割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(FPR\)</td>
+<td>偽陽性率（本当の負例のうち誤って正例とした割合）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 調和平均は小さいほうに引きずられる。ROC 曲線は «横軸が偽陽性率、縦軸が再現率（真陽性率）» で、閾値を動かして描く。AUC はその曲線の下の面積（0.5〜1。1に近いほどよい）。</p>
+<p><strong>ポイント</strong>: 偽陽性率の分母は «本当の負例»。適合率の分母（予測が正例）とは別物。</p>
+</blockquote>
+<p><strong>数値例</strong> TP＝40、FP＝10、FN＝20、TN＝130（200件）：</p>
+<ul>
+<li>正解率 ＝ 170/200 ＝ <strong>0.85</strong></li>
+<li>適合率 ＝ 40/50 ＝ <strong>0.80</strong>、再現率 ＝ 40/60 ≒ <strong>0.667</strong></li>
+<li>F値 ＝ 2×0.80×0.667/(0.80＋0.667) ≒ <strong>0.727</strong>（＝ 2TP/(2TP＋FP＋FN) ＝ 80/110）</li>
+<li>特異度 ＝ 130/140 ≒ <strong>0.929</strong>、偽陽性率 ＝ 10/140 ≒ <strong>0.071</strong></li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>重視する指標</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>誤検知（FP）を減らしたい（スパム判定で重要メールを捨てない）</td>
+<td><strong>適合率</strong></td>
+</tr>
+<tr>
+<td>見逃し（FN）を減らしたい（病気の検査）</td>
+<td><strong>再現率（感度）</strong></td>
+</tr>
+<tr>
+<td>両方の釣り合い</td>
+<td><strong>F値</strong></td>
+</tr>
+<tr>
+<td>負例をちゃんと負と判定できるか</td>
+<td><strong>特異度</strong></td>
+</tr>
+<tr>
+<td>全体の当たり具合（均衡データなら）</td>
+<td>正解率</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>不均衡データ</strong>（不正取引が0.1%など）では、全部 «負» と予測しても正解率が99.9%。<strong>正解率では不正検知の良し悪しが分からない</strong>。適合率・再現率・F値を見る。</p>
+<p><strong>引っかけ</strong>：適合率の分母は «予測が正», 再現率の分母は «実際が正», 偽陽性率の分母は «実際が負»。「実際には間違いのデータに対して、誤って正しいと予測した割合」が <strong>偽陽性率</strong>（ipa-ap R07A-AM-03 で確認）。</p>
+</blockquote>
+<h2>6. ROC 曲線と AUC</h2>
+<ul>
+<li>分類モデルが出す «確率» に対して、<strong>しきい値</strong> を動かしながら（偽陽性率, 真陽性率）の点を結んだ曲線が <strong>ROC 曲線</strong>。<strong>横軸は偽陽性率、縦軸は真陽性率（＝再現率）</strong>。</li>
+<li><strong>AUC</strong>（Area Under the Curve）＝ ROC 曲線の下の面積。<strong>1 に近いほど良い</strong>。ランダム予測（対角線）で 0.5。</li>
+<li>しきい値を下げる → 正と判定されやすくなり、<strong>再現率と偽陽性率がともに上がる</strong>。しきい値を決めずにモデルの順位付けの力を比べられるのが ROC/AUC の利点。</li>
+</ul>
+<h2>7. 回帰の評価指標</h2>
+<blockquote>
+<p><strong>RMSE・MAE・MAPE</strong>　<code>F-DS-027</code></p>
+<div class="math-block">\[ RMSE = \sqrt{\dfrac{1}{n}\sum (y_{i}-\hat{y}_{i})^{2}} \quad MAE = \dfrac{1}{n}\sum |y_{i}-\hat{y}_{i}| \quad MAPE = \dfrac{100}{n}\sum \dfrac{|y_{i}-\hat{y}_{i}|}{|y_{i}|}\ [\%] \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(RMSE\)</td>
+<td>二乗平均平方根誤差（大きな誤差を強く罰する）</td>
+<td>y と同じ</td>
+</tr>
+<tr>
+<td>\(MAE\)</td>
+<td>平均絶対誤差</td>
+<td>y と同じ</td>
+</tr>
+<tr>
+<td>\(MAPE\)</td>
+<td>平均絶対パーセント誤差（実測値に対する割合）</td>
+<td>%</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>データの個数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(y_{i}\)</td>
+<td>実測値</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(\hat{y}_{i}\)</td>
+<td>予測値</td>
+<td>y の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: いずれも小さいほどよい。MAPE は実測値が0（に近い）と使えない。RMSE は外れ値に敏感、MAE は頑健。</p>
+<p><strong>ポイント</strong>: RMSE ≧ MAE（2乗平均は絶対平均以上）。単位は RMSE・MAE が y と同じ、MAPE は無次元（％）。</p>
+</blockquote>
+<p><strong>数値例</strong> 上の単回帰の残差：</p>
+<ul>
+<li><strong>RMSE</strong> ＝ √(2.4/5) ≒ <strong>0.693</strong>、<strong>MAE</strong> ＝ (0.8＋0.6＋1.0＋0.6＋0.2)/5 ＝ <strong>0.64</strong></li>
+<li><strong>MAPE</strong> ＝ (0.8/2 ＋ 0.6/4 ＋ 1/5 ＋ 0.6/4 ＋ 0.2/5)/5 ＝ 0.94/5 ＝ <strong>18.8%</strong></li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指標</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RMSE</td>
+<td>大きな誤差を強く罰する（外れ値に敏感）。単位は y と同じ</td>
+</tr>
+<tr>
+<td>MAE</td>
+<td>外れ値に頑健。単位は y と同じ</td>
+</tr>
+<tr>
+<td>MAPE</td>
+<td><strong>割合</strong> なのでスケールの違う系列を比べられる。実測値が0に近いと不安定</td>
+</tr>
+<tr>
+<td>決定係数 R²</td>
+<td>説明できた割合。<strong>無次元</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>scikit-learn の定義（<code>mean_absolute_percentage_error</code>）は割合で返し、×100 でパーセントになる（ライブラリの出力が 0.188 でも 18.8% のこと）。</p>
+<h2>8. 過学習</h2>
+<p><strong>過学習</strong> ＝ <strong>訓練データに過度に適合し、未知のデータに対する予測が悪化すること</strong>。訓練データでは精度が高いのに、テストデータでは低い。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>解消の方法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>訓練データを増やす（加工による水増し＝データ拡張を含む。ipa-ap R07H-AM-03 の正解）</td>
+<td>偶然のパターンを覚えにくくなる</td>
+</tr>
+<tr>
+<td>モデルを単純にする／<strong>正則化</strong>（複雑さへのペナルティ）</td>
+<td>係数が大きくなりすぎるのを防ぐ</td>
+</tr>
+<tr>
+<td>特徴量を減らす</td>
+<td>不要な変数を除く</td>
+</tr>
+<tr>
+<td>早期終了（深層学習）</td>
+<td>検証精度が悪化する前に学習を止める</td>
+</tr>
+<tr>
+<td>交差検証でモデルを選ぶ</td>
+<td>汎化性能を安定して測る</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ（ipa-ap R07H-AM-03）</strong>：過学習を解消するために «訓練データをテストデータとして使う» «モデルをより複雑にする» «汎化性能を下げる» は <strong>誤り</strong>。</p>
+</blockquote>
+<p><strong>次元の呪い</strong>：特徴量（次元）が増えると、データが空間にまばらに広がって、距離・密度が意味をもたなくなる。サンプル数が足りず、<strong>過学習しやすくなり、必要なデータ量が急増</strong> する。対策：次元削減（PCA）・特徴選択・データを増やす。</p>
+<h2>9. データの分割と交差検証</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分割</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>訓練データ</strong></td>
+<td>モデルのパラメータを学習する</td>
+</tr>
+<tr>
+<td><strong>検証データ</strong></td>
+<td><strong>ハイパーパラメータ</strong>の調整・モデル選択に使う</td>
+</tr>
+<tr>
+<td><strong>テストデータ</strong></td>
+<td>最終的な <strong>汎化性能</strong> を、最後に1回だけ評価する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ホールドアウト法</strong>：データを1回だけ訓練／テスト（さらに検証）に分ける。単純で速いが、分け方に結果が左右される。</li>
+<li><strong>交差検証（k 分割）</strong>：データを k 個のグループに分け、<strong>1つを評価に、残りを学習に使い、順に入れ替えて k 回</strong> 学習と評価を繰り返し、評価の平均をとる（ipa-ap R06A-AM-02）。</li>
+<li><strong>層化 k 分割</strong>：クラスの比率を各分割で保つ（不均衡データで有効）。</li>
+<li><strong>時系列データはシャッフルせず</strong>、時間の順で «過去で学習、未来で評価» する（第9章）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ（ipa-ap R06A-AM-02）</strong>：交差検証は <strong>汎化性能を評価する</strong> 方法。«複雑さにペナルティ項を加える» は <strong>正則化</strong>、«複数のモデルを組み合わせる» は <strong>アンサンブル学習</strong>、«単一のモデルで関連する複数課題を学習する» は <strong>マルチタスク学習</strong>〔補足：名称〕。</p>
+<p><strong>引っかけ（データ漏えい）</strong>：標準化・特徴選択などの前処理は <strong>訓練データだけで学習</strong> し、テストデータには同じ変換を適用する。全体で前処理してから分けると、テストの情報が学習に漏れる（scikit-learn の交差検証のページが同様に注意している）。</p>
+</blockquote>
+<h2>10. 運用中の劣化：データドリフト</h2>
+<p>学習後に <strong>データの構成が変化（データドリフト）</strong> すると、モデルの精度が落ちていく。運用では <strong>精度のモニタリング</strong> が必要で、劣化したら再学習する（第3章・第13章）。</p>
+<h2>11. 決定木とアンサンブル学習</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手法</th>
+<th>内容</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>決定木</strong></td>
+<td>条件分岐（if-else）を木構造で繰り返し、データを分ける。分類にも回帰にも使える</td>
+<td>結果が分かりやすい（可視化・説明しやすい）。深くすると <strong>過学習</strong> しやすい</td>
+</tr>
+<tr>
+<td><strong>ランダムフォレスト</strong></td>
+<td><strong>多数の決定木</strong> を、データと特徴量をランダムに選んで学習し、<strong>多数決（または平均）</strong></td>
+<td>過学習しにくい。変数の重要度を出せる</td>
+</tr>
+<tr>
+<td><strong>勾配ブースティング（GBDT）</strong></td>
+<td>決定木を <strong>順番に</strong> 作り、前の木の <strong>誤差を次の木が補正</strong> していく</td>
+<td>精度が高いことが多い。XGBoost・LightGBM はその実装・派生</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>アンサンブル学習</strong>：複数のモデルを組み合わせて精度を上げる。<strong>バギング</strong>（並列に作り多数決：ランダムフォレスト）と <strong>ブースティング</strong>（直列に誤りを補正：GBDT）を区別する〔補足〕。ライブラリで実行でき、<strong>変数の寄与度（重要度）を正しく解釈</strong>できることが ★1。</p>
+<h2>12. その他の押さえどころ</h2>
+<ul>
+<li><strong>説明可能性</strong>：<strong>大域的（global）な説明</strong> ＝ モデル全体で各変数がどれくらい効いているか（モデル単位の寄与度）。<strong>局所的（local）な説明</strong> ＝ <strong>1件の予測</strong> でどの変数がどれだけ効いたか（予測するレコード単位の寄与度）。</li>
+<li><strong>バイアスと公平性</strong>：観測データのバイアスや、<strong>少数派のデータをノイズと認識してしまった</strong> 場合に、出力が <strong>差別的</strong> になるリスク（第2章）。</li>
+<li><strong>連合学習</strong>：<strong>データは共有せず、モデルのパラメータを共有</strong> して複数のモデルを統合する。プライバシーを守りながら学習する。</li>
+<li><strong>モデルの改善より、データの質と量の向上のほうが効果的な場合がある</strong>（必須）。«データを増やす・誤りを直す» を先に検討する。</li>
+</ul>
+<hr />
+<h2>引っかけまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>回帰 / 分類</td>
+<td>連続値／カテゴリ</td>
+</tr>
+<tr>
+<td>線形回帰 / ロジスティック回帰</td>
+<td>連続値／確率（分類）</td>
+</tr>
+<tr>
+<td>適合率 / 再現率</td>
+<td>予測が正のうち正解／実際が正のうち発見</td>
+</tr>
+<tr>
+<td>再現率 / 偽陽性率</td>
+<td>実際が正の分母／実際が負の分母</td>
+</tr>
+<tr>
+<td>R² / 自由度調整済み R²</td>
+<td>変数を増やすと上がる／補正して比較可能</td>
+</tr>
+<tr>
+<td>検証データ / テストデータ</td>
+<td>調整に使う／最終評価に使う</td>
+</tr>
+<tr>
+<td>バギング / ブースティング</td>
+<td>並列・多数決／直列・誤差の補正</td>
+</tr>
+<tr>
+<td>大域的説明 / 局所的説明</td>
+<td>モデル全体／1件の予測</td>
+</tr>
+</tbody>
+</table></div>
+<h2>根拠（fact → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>回帰・分類・統計的評価・機械学習の ★1 項目（決定係数・RMSE・MAE・MAPE が必須）</td>
+<td>スキルチェックリスト ver.6 DS（https://www.datascientist.or.jp/common/docs/skillcheck_ver6.00.xlsx）</td>
+</tr>
+<tr>
+<td>教師あり学習の流れ（単回帰・重回帰・ロジスティック回帰・モデルの評価）</td>
+<td>カリキュラム 4-8（https://www.mi.u-tokyo.ac.jp/consortium/pdf/model_literacy_20240222.pdf p.21）</td>
+</tr>
+<tr>
+<td>精度・適合率・再現率・F値・R²・MAE・MSE・RMSE・MAPE の定義、混同行列の並び（行＝実際、列＝予測。[[tn, fp],[fn, tp]]）、MAPE は割合で返す</td>
+<td>https://scikit-learn.org/stable/modules/model_evaluation.html</td>
+</tr>
+<tr>
+<td>訓練／検証／テストの役割、k 分割交差検証、層化、前処理の漏えい</td>
+<td>https://scikit-learn.org/stable/modules/cross_validation.html</td>
+</tr>
+<tr>
+<td>偽陽性率の説明、過学習の解消、交差検証の説明</td>
+<td>ipa-ap R07A-AM-03、R07H-AM-03、R06A-AM-02</td>
+</tr>
+<tr>
+<td>数値例</td>
+<td>Python による検算</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕多重共線性、重相関係数の定義、バギング／ブースティングの区別、正則化の個別手法（L1/L2）、早期終了、次元の呪いの対策は一般的な説明で、公式文書の項目文面ではない。カードには使わない。</p>
+
+<div class="pager"><div>← <a href="07-math.html">数学の基礎（線形代数・微分積分・集合・指数と対数・勾配降下法）</a></div><div><a href="09-unsupervised.html">教師なし学習・時系列・レコメンド（クラスタリング・アソシエーション・ネットワーク・時系列分析）</a> →</div></div>
+</div></body></html>

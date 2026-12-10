@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>統計の基礎（尺度・代表値・ばらつき・標準化・相関・サンプリング・実験計画） | データサイエンティスト検定 リテラシーレベル</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 統計の基礎（尺度・代表値・ばらつき・標準化・相関・サンプリング・実験計画）</nav>
+<h1>統計の基礎（尺度・代表値・ばらつき・標準化・相関・サンプリング・実験計画）</h1>
+<p>スキルチェックリスト ver.6 の <strong>DS「統計数理基礎」「性質・関係性」「サンプリング」</strong>、モデルカリキュラム <strong>2-1（データを読む）</strong> にあたる。<strong>必須スキル（★1 のうち特に重要とされる項目）の多い章</strong>で、定義をそのまま問う問題が出やすい。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題範囲のキーワード（言い換え）</th>
+<th>出どころ</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>量的変数・質的変数、名義・順序・間隔・比例尺度</td>
+<td>カリキュラム 2-1／DS 統計数理基礎</td>
+<td>1</td>
+</tr>
+<tr>
+<td>平均値・中央値・最頻値の違い、分布（ヒストグラム）と代表値</td>
+<td>DS／カリキュラム 2-1</td>
+<td>2</td>
+</tr>
+<tr>
+<td>分散・標準偏差・四分位・パーセンタイル・外れ値・偏差値</td>
+<td>DS／カリキュラム 2-1</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>母平均と標本平均、不偏分散と標本分散</td>
+<td>DS 統計数理基礎</td>
+<td>3</td>
+</tr>
+<tr>
+<td>標準正規分布の平均と分散</td>
+<td>DS 統計数理基礎</td>
+<td>4（第5章も）</td>
+</tr>
+<tr>
+<td>ピアソンの相関係数の分母と分子、相関と因果、量的／質的変数の関係の強さ</td>
+<td>DS 統計数理基礎</td>
+<td>5</td>
+</tr>
+<tr>
+<td>ヒストグラム・クロス集計表・散布図、相関係数行列・散布図行列</td>
+<td>DS 性質・関係性／カリキュラム 2-1</td>
+<td>6</td>
+</tr>
+<tr>
+<td>標本誤差・サンプリングバイアス、母集団と標本抽出、実験計画法の3原則</td>
+<td>DS サンプリング／カリキュラム 2-1</td>
+<td>7・8</td>
+</tr>
+<tr>
+<td>打ち切り・欠測を含むデータ、層別、観測誤差の扱い</td>
+<td>カリキュラム 2-1</td>
+<td>9</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. データの種類と4つの尺度</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>尺度</th>
+<th>性質</th>
+<th>例</th>
+<th>使える演算・統計量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>質的変数</strong>（カテゴリ）</td>
+<td><strong>名義尺度</strong></td>
+<td>区別だけ。順序なし</td>
+<td>血液型・性別・都道府県</td>
+<td>最頻値・度数</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>順序尺度</strong></td>
+<td>順序はあるが間隔が等しいとは限らない</td>
+<td>満足度（1〜5）・順位・震度階級</td>
+<td>中央値・順位</td>
+</tr>
+<tr>
+<td><strong>量的変数</strong>（数値）</td>
+<td><strong>間隔尺度</strong></td>
+<td>差に意味。<strong>0 が «無» を意味しない</strong></td>
+<td>気温（℃）・西暦・偏差値</td>
+<td>平均・差</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>比例（比）尺度</strong></td>
+<td>差も <strong>比</strong> も意味。0 が «無»</td>
+<td>身長・体重・金額・年齢</td>
+<td>平均・比</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：気温 20℃ は 10℃ の «2倍暑い» とは言えない（間隔尺度。0℃ は «熱が無い» ではない）。比が意味をもつのは比例尺度（絶対温度 K など）。</p>
+<p><strong>引っかけ</strong>：アンケートの «1〜5 の満足度» は順序尺度。平均を取ることが多いが、間隔が等しい保証がない点に注意。</p>
+</blockquote>
+<h2>2. 代表値：平均値・中央値・最頻値</h2>
+<blockquote>
+<p><strong>平均（算術平均）</strong>　<code>F-DS-001</code></p>
+<div class="math-block">\[ \bar{x} = \dfrac{1}{n} \sum_{i=1}^{n} x_{i} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\bar{x}\)</td>
+<td>標本平均（データの平均値）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>データの個数（標本の大きさ）</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(x_{i}\)</td>
+<td>i 番目のデータの値</td>
+<td>x の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 外れ値の影響を受ける。比率や成長率の平均は幾何平均が適することがある。</p>
+<p><strong>ポイント</strong>: 平均・中央値・最頻値は «分布が左右対称でなければ一致しない»。所得のように右に裾が長い分布では 平均値 ＞ 中央値 ＞ 最頻値。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>代表値</th>
+<th>定義</th>
+<th>外れ値への強さ</th>
+<th>向く場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>平均値</strong></td>
+<td>全部足して個数で割る</td>
+<td>弱い</td>
+<td>分布が左右対称に近いとき</td>
+</tr>
+<tr>
+<td><strong>中央値</strong></td>
+<td>大きさ順に並べた真ん中（偶数個なら中央2つの平均）</td>
+<td><strong>強い</strong></td>
+<td>所得・資産など裾が長い分布</td>
+</tr>
+<tr>
+<td><strong>最頻値</strong></td>
+<td>最も多く現れる値（ヒストグラムの山の頂点）</td>
+<td>強い</td>
+<td>質的変数・山が1つの分布</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>実社会では平均値と最頻値が一致しないことが多い</strong>（カリキュラム 2-1）。<strong>右に裾が長い</strong>分布（所得）では <strong>平均値 ＞ 中央値 ＞ 最頻値</strong>。左右対称で山が1つなら3つがほぼ一致する。</p>
+<p><strong>数値例</strong> データ 2, 4, 4, 4, 5, 5, 7, 9（n=8）：平均 = 40/8 = 5、中央値 = (4+5)/2 = 4.5、最頻値 = 4。平均 ＞ 中央値 ＞ 最頻値の形になっている（Python で検算済み）。</p>
+<h2>3. ばらつき：分散・標準偏差・四分位</h2>
+<blockquote>
+<p><strong>分散と標準偏差（データそのものの）</strong>　<code>F-DS-002</code></p>
+<div class="math-block">\[ s^{2} = \dfrac{1}{n} \sum_{i=1}^{n} (x_{i} - \bar{x})^{2} \qquad s = \sqrt{s^{2}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(s^{2}\)</td>
+<td>標本分散（偏差の2乗の平均。n で割る）</td>
+<td>x の単位の2乗</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>標準偏差（分散の平方根）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>データの個数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(x_{i}\)</td>
+<td>i 番目のデータの値</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(\bar{x}\)</td>
+<td>標本平均</td>
+<td>x と同じ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 手元のデータだけを記述するときの定義。母集団の分散を標本から推定するときは次の不偏分散を使う。</p>
+<p><strong>ポイント</strong>: 分散の単位は元の単位の2乗。標準偏差は単位が元と同じなので解釈しやすい。</p>
+</blockquote>
+<blockquote>
+<p><strong>不偏分散</strong>　<code>F-DS-003</code></p>
+<div class="math-block">\[ u^{2} = \dfrac{1}{n-1} \sum_{i=1}^{n} (x_{i} - \bar{x})^{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(u^{2}\)</td>
+<td>不偏分散（標本から母分散を推定する）</td>
+<td>x の単位の2乗</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>標本の大きさ</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(x_{i}\)</td>
+<td>i 番目のデータの値</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(\bar{x}\)</td>
+<td>標本平均</td>
+<td>x と同じ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 分母は n−1（自由度）。標本平均を使うので、偏差の自由度が1つ減る。</p>
+<p><strong>ポイント</strong>: n で割る標本分散は母分散をやや小さく見積もる。pandas の var は既定で n−1、numpy の var は既定で n。</p>
+</blockquote>
+<p><strong>数値例</strong> 上のデータ（平均 5）：偏差 −3, −1, −1, −1, 0, 0, 2, 4。2乗和 = 9+1+1+1+0+0+4+16 = 32。</p>
+<ul>
+<li>標本分散（n で割る）= 32/8 = <strong>4</strong>、標準偏差 = <strong>2</strong>。</li>
+<li>不偏分散（n−1 で割る）= 32/7 ≈ <strong>4.571</strong>、その平方根 ≈ 2.138。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>母集団</strong> の平均・分散（母平均・母分散）</td>
+<td>母集団全体の真の値。ふつうは未知で、<strong>推定する対象</strong></td>
+</tr>
+<tr>
+<td><strong>標本</strong> の平均・分散（標本平均・標本分散）</td>
+<td>手元のデータから計算した値</td>
+</tr>
+<tr>
+<td><strong>不偏分散</strong></td>
+<td>標本から母分散を推定するときの分散。<strong>n−1 で割る</strong>。<strong>標本分散 ≠ 不偏分散</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>n−1 で割る理由</strong>：標本平均を計算に使っており、偏差の自由度が1つ減る。n で割ると母分散をやや小さく見積もる（偏りがある）。</p>
+<p><strong>四分位・パーセンタイル</strong>：<strong>四分位数</strong>はデータを4等分する値（第1四分位 Q1 ＝ 下から25%、第2 ＝ 中央値、第3 Q3 ＝ 75%）。<strong>パーセンタイル</strong>は下から数えて p% の位置の値（50 パーセンタイル ＝ 中央値）。</p>
+<blockquote>
+<p><strong>四分位範囲と外れ値の目安</strong>　<code>F-DS-006</code></p>
+<div class="math-block">\[ IQR = Q_{3} - Q_{1} \qquad Q_{1} - 1.5\,IQR \ \lt\ x \ \lt\ Q_{3} + 1.5\,IQR \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(IQR\)</td>
+<td>四分位範囲（中央の50%が入る幅）</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(Q_{1}\)</td>
+<td>第1四分位数（下から25%の値）</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(Q_{3}\)</td>
+<td>第3四分位数（下から75%の値）</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>判定する値</td>
+<td>x の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 箱ひげ図のひげの長さの慣用的な基準（1.5倍）。ひげの外に出た点を外れ値の候補として描く。</p>
+<p><strong>ポイント</strong>: 中央値と四分位範囲は外れ値に強い。平均と標準偏差は外れ値に弱い。</p>
+</blockquote>
+<p><strong>数値例</strong> 上のデータ：Q1 = 4.0、Q3 = 5.5（線形補間による。計算法によって値が少し変わりうる）。IQR = 1.5。外れ値の目安は 4.0 − 2.25 = 1.75 より小さいか、5.5 + 2.25 = 7.75 より大きい値 → <strong>9 は外れ値候補</strong>。</p>
+<p><strong>箱ひげ図</strong>：箱が Q1〜Q3、箱の中の線が中央値、ひげは基準の範囲まで、その外の点が外れ値候補。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：標準偏差は元のデータと <strong>同じ単位</strong>、分散は <strong>単位の2乗</strong>。標準偏差は分散の平方根。</p>
+</blockquote>
+<h2>4. 標準化と偏差値</h2>
+<blockquote>
+<p><strong>標準化（z スコア）と偏差値</strong>　<code>F-DS-004</code></p>
+<div class="math-block">\[ z = \dfrac{x - \mu}{\sigma} \qquad T = 50 + 10\,z \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(z\)</td>
+<td>標準化得点（平均0・標準偏差1に直した値）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>元の値</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(\mu\)</td>
+<td>平均（母平均。標本では標本平均で代用）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(\sigma\)</td>
+<td>標準偏差（母標準偏差。標本では標本の標準偏差で代用）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(T\)</td>
+<td>偏差値（平均50・標準偏差10に直した値）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 標準化すると単位が消え、単位の異なる変数を比べられる。分布の形は変わらない（正規分布にはならない）。</p>
+<p><strong>ポイント</strong>: 偏差値70 ＝ z が +2。正規分布なら上位約2.3%。</p>
+</blockquote>
+<ul>
+<li>標準化したデータは <strong>平均 0・標準偏差（分散）1</strong>。単位が消えるので、別の単位の変数・別のテストの点数を比べられる。</li>
+<li><strong>標準正規分布 N(0,1) の平均は 0、分散は 1</strong>（標準偏差も 1）（必須）。</li>
+<li>偏差値は平均 50・標準偏差 10。</li>
+</ul>
+<p><strong>数値例</strong> 前出のデータの値 9：z ＝ (9−5)/2 ＝ <strong>2</strong>、偏差値 ＝ 50 ＋ 10×2 ＝ <strong>70</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：標準化しても <strong>分布の形は変わらない</strong>（正規分布になるわけではない）。変わるのは平均と広がり。</p>
+</blockquote>
+<h2>5. 相関と因果</h2>
+<blockquote>
+<p><strong>ピアソンの相関係数</strong>　<code>F-DS-005</code></p>
+<div class="math-block">\[ r = \dfrac{s_{xy}}{s_{x}\, s_{y}} = \dfrac{\sum (x_{i}-\bar{x})(y_{i}-\bar{y})}{\sqrt{\sum (x_{i}-\bar{x})^{2}}\ \sqrt{\sum (y_{i}-\bar{y})^{2}}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(r\)</td>
+<td>相関係数（−1以上1以下）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(s_{xy}\)</td>
+<td>x と y の共分散（偏差の積の平均）</td>
+<td>x の単位×y の単位</td>
+</tr>
+<tr>
+<td>\(s_{x}\)</td>
+<td>x の標準偏差</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(s_{y}\)</td>
+<td>y の標準偏差</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(x_{i}\)</td>
+<td>i 番目の x の値</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(y_{i}\)</td>
+<td>i 番目の y の値</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(\bar{x}\)</td>
+<td>x の平均</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(\bar{y}\)</td>
+<td>y の平均</td>
+<td>y の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 直線的な関係の強さだけを測る。外れ値に弱い。相関があっても因果があるとは限らない。</p>
+<p><strong>ポイント</strong>: 分子は共分散（偏差の積の和）、分母は2つの標準偏差の積（偏差の2乗和の平方根の積）。単位が消えるので −1〜1 に収まる。</p>
+</blockquote>
+<ul>
+<li>分子は <strong>x と y の偏差の積の和</strong>（共分散に比例）、分母は <strong>x の偏差2乗和の平方根 × y の偏差2乗和の平方根</strong>（標準偏差の積に比例）。必須として問われる。</li>
+<li><strong>−1 ≦ r ≦ 1</strong>。1 に近い → 強い正の相関、−1 に近い → 強い負の相関、0 に近い → <strong>直線的な関係がない</strong>（曲線的な関係は検出できない）。</li>
+<li>外れ値の影響を受ける。単位を変えても r は変わらない。</li>
+</ul>
+<p><strong>数値例</strong> x = 1,2,3,4,5、y = 2,4,5,4,5（x̄=3、ȳ=4）：偏差積の和 = (−2)(−2)+(−1)(0)+0×1+1×0+2×1 = <strong>6</strong>、x の偏差2乗和 = 10、y の偏差2乗和 = 6。r = 6/√(10×6) ≈ <strong>0.775</strong>。共分散（n で割る）= 6/5 = 1.2。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>相関関係</strong></td>
+<td>一緒に動く</td>
+</tr>
+<tr>
+<td><strong>因果関係</strong></td>
+<td>一方が他方を引き起こす。<strong>処置群と対照群</strong> に分けて比較する（第1章）</td>
+</tr>
+<tr>
+<td><strong>擬似相関／交絡</strong></td>
+<td>第3の変数が両方に影響して生じる見かけの相関</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>量的変数でも質的変数でも関係の強さを出せる</strong>ことが ★1 に含まれる。変数の型で指標が変わる：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>組合せ</th>
+<th>指標</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>量的 × 量的</td>
+<td><strong>相関係数</strong></td>
+<td>−1〜1。上の式</td>
+</tr>
+<tr>
+<td>質的 × 質的</td>
+<td><strong>クロス集計表から求める連関係数（クラメールの V）</strong></td>
+<td>V ＝ √(χ² ÷ (n × (min(行数, 列数) − 1)))。0〜1。χ² は第6章。例：2×2 の表 [30, 10] / [20, 40]（n＝100）は χ²＝16.67、V＝√(16.67÷100)≒<strong>0.41</strong></td>
+</tr>
+<tr>
+<td>量的 × 質的</td>
+<td><strong>相関比 η²</strong></td>
+<td>群間の偏差2乗和 ÷ 全体の偏差2乗和。0〜1。例：3群 (3,4,5)・(6,7,8)・(9,10,11) は 54÷60＝<strong>0.9</strong>（群で値がほぼ決まる）</td>
+</tr>
+</tbody>
+</table></div>
+<p>（例の数値は Python で検算。指標の名称・式は標準的な統計の定義で、正確さは B。）</p>
+<h2>6. 分布と関係を見る基本の道具</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>道具</th>
+<th>見るもの</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ヒストグラム</strong></td>
+<td>1つの量的変数の <strong>分布</strong>（ばらつき方・山の数・裾）</td>
+<td>区間（階級）の幅で印象が変わる。<strong>適切な区間設定</strong> が必要</td>
+</tr>
+<tr>
+<td><strong>クロス集計表（分割表）</strong></td>
+<td>2つの <strong>質的変数</strong> の組合せの度数</td>
+<td><strong>適切な軸設定</strong> で属性間の偏りを把握する</td>
+</tr>
+<tr>
+<td><strong>散布図</strong></td>
+<td>2つの <strong>量的変数</strong> の関係</td>
+<td>外れ値・曲線的な関係・グループが見える</td>
+</tr>
+<tr>
+<td><strong>散布図行列／相関係数行列</strong></td>
+<td>多数の変数のすべての組の関係</td>
+<td>全体像をつかむ</td>
+</tr>
+<tr>
+<td><strong>箱ひげ図</strong></td>
+<td>分布の要約と外れ値</td>
+<td>山の数（多峰性）は見えない</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. サンプリング：標本誤差とバイアス</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>標本誤差</th>
+<th>サンプリングバイアス</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原因</td>
+<td><strong>偶然</strong> による標本と母集団のずれ</td>
+<td><strong>選び方の偏り</strong>（特定の人だけが入る）</td>
+</tr>
+<tr>
+<td>標本を増やすと</td>
+<td><strong>小さくなる</strong>（標準誤差は 1/√n。第6章）</td>
+<td><strong>小さくならない</strong>（偏った選び方のままなら）</td>
+</tr>
+<tr>
+<td>例</td>
+<td>無作為に100人選んだ結果の平均が母平均と少し違う</td>
+<td>ネット調査で高齢者が入らない・回答する人だけ回答する</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：標本を大きくしても、<strong>偏った集め方（バイアス）は直らない</strong>。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>抽出法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>単純無作為抽出</td>
+<td>全員が同じ確率で選ばれる</td>
+</tr>
+<tr>
+<td>層別抽出</td>
+<td>層に分けて各層から抽出（層ごとの精度を確保）</td>
+</tr>
+<tr>
+<td>多段抽出</td>
+<td>段階的に絞る（地域→世帯→個人）</td>
+</tr>
+<tr>
+<td>全数調査</td>
+<td>母集団すべて（国勢調査）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. 実験計画法の3原則</h2>
+<p><strong>局所管理</strong>（実験の場を条件が似たブロックに分けて管理し、場の違いの影響を除く）、<strong>反復</strong>（同じ条件の実験を複数回行い、誤差の大きさを見積もる）、<strong>無作為化</strong>（割り当てをランダムにして、ほかの要因の偏りを避ける）。〔補足〕3原則の名称は ★1 に明記。各原則の説明文は一般的な説明。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：3原則は «局所管理・反復・無作為化»。«対照» «盲検» は別の用語。</p>
+</blockquote>
+<h2>9. 打ち切り・欠測・層別・誤差</h2>
+<ul>
+<li><strong>欠測</strong>：値が無い。無視して除くと <strong>選択バイアス</strong>。原因（ランダムか偏りがあるか）を考える。</li>
+<li><strong>打ち切り</strong>：ある値を境に観測できない（上限・追跡期間の終了など）。</li>
+<li><strong>層別</strong>：属性ごとに分けて見る。全体の平均だけでは見えない違いがある。</li>
+<li><strong>観測データに含まれる誤差</strong>：測定誤差・入力ミスがある前提でデータを扱う。</li>
+</ul>
+<hr />
+<h2>引っかけまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>名義 / 順序 / 間隔 / 比例</td>
+<td>区別だけ／順序／差に意味／比にも意味</td>
+</tr>
+<tr>
+<td>標本分散 / 不偏分散</td>
+<td>n で割る／n−1 で割る（母分散の推定用）</td>
+</tr>
+<tr>
+<td>標準偏差 / 標準誤差</td>
+<td>データのばらつき／標本平均のばらつき（第6章）</td>
+</tr>
+<tr>
+<td>標本誤差 / バイアス</td>
+<td>偶然のずれ／選び方の偏り</td>
+</tr>
+<tr>
+<td>相関 / 因果</td>
+<td>一緒に動く／引き起こす</td>
+</tr>
+</tbody>
+</table></div>
+<h2>根拠（fact → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>尺度・代表値・分散・四分位・母／標本・不偏分散・標準正規分布・相関分母分子・標本誤差・実験計画法の3原則（★1 の項目）</td>
+<td>スキルチェックリスト ver.6 DS（https://www.datascientist.or.jp/common/docs/skillcheck_ver6.00.xlsx）</td>
+</tr>
+<tr>
+<td>データの種類、代表値の性質、ばらつき、相関と因果、母集団と標本抽出、クロス集計表・散布図行列</td>
+<td>カリキュラム 2-1（https://www.mi.u-tokyo.ac.jp/consortium/pdf/model_literacy_20240222.pdf p.16）</td>
+</tr>
+<tr>
+<td>数値例（平均5・分散4・標準偏差2・不偏分散 32/7・四分位・r≒0.775）</td>
+<td>Python（標準ライブラリ・numpy）による検算</td>
+</tr>
+<tr>
+<td>不偏分散の分母 n−1、numpy の var は既定で n</td>
+<td>〔補足〕一般的な説明。scikit-learn の StandardScaler が n で割る（母分散相当）ことは https://scikit-learn.org/stable/modules/preprocessing.html の例の数値から確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕四分位の定義（計算法が複数ある）、実験計画法3原則の説明文、1.5 IQR の慣用基準は一般的な説明で、公式文書の記述ではない。カードには使わない。</p>
+
+<div class="pager"><div>← <a href="03-project.html">課題設定と分析プロジェクト（課題の定式化・データ入手計画・PoC・運用と改善・効果測定）</a></div><div><a href="05-prob.html">確率と確率分布（順列・組合せ・条件付き確率・ベイズ・代表的な分布・中心極限定理）</a> →</div></div>
+</div></body></html>

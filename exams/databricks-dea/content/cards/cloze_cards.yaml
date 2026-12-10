@@ -1,0 +1,900 @@
+# 穴埋めカード（手書き）
+#
+# Databricks Certified Data Engineer Associate。過去問は公表されていないので、問題はすべてオリジナル（公式ガイドの例題は写していない）。
+# 出典は content/theory とその確認済みの記述（Databricks 公式ドキュメント）だけ。理論書で〔補足〕とされた箇所は使わない。
+# 空欄は本文中に `[[答え]]` と書く。1枚の空欄は1〜3か所。答えは一意に決まる短い語句・数値。
+# `[[主|別名]]` は本当の別名（旧称を含む）だけ。
+# ID の記号  PLAT=Databricks Intelligence Platform  ING=データの取り込みとロード  TRN=データの変換とモデリング
+#            JOB=Lakeflow Jobs の活用  CICD=CI/CD の実装  OPT=トラブルシューティング・監視・最適化  GOV=ガバナンスとセキュリティ
+cards:
+- id: Z-PLAT-001
+  field: Databricks Intelligence Platform
+  importance: A
+  topics:
+  - Delta Lake
+  - 履歴
+  text: Delta テーブルの各バージョンの操作履歴を一覧する SQL は [[DESCRIBE HISTORY]] main.sales.orders である。
+- id: Z-PLAT-002
+  field: Databricks Intelligence Platform
+  importance: A
+  topics:
+  - Delta Lake
+  - タイムトラベル
+  text: 過去のバージョンを指定して読む SQL は、SELECT * FROM main.sales.orders [[VERSION]] AS OF 5 である。
+  note: 時刻で指定する場合は TIMESTAMP AS OF を使う。
+- id: Z-PLAT-003
+  field: Databricks Intelligence Platform
+  importance: A
+  topics:
+  - Delta Lake
+  - RESTORE
+  text: テーブルを過去のバージョンに戻す SQL は、[[RESTORE]] TABLE main.sales.orders TO VERSION AS OF 5 である。
+- id: Z-PLAT-004
+  field: Databricks Intelligence Platform
+  importance: A
+  topics:
+  - Delta Lake
+  - 保持期間
+  text: Delta テーブルの履歴の保持（delta.logRetentionDuration）の既定は [[30]]日、VACUUM が参照されなくなったデータファイルを消してよい閾値（delta.deletedFileRetentionDuration）の既定は [[7]]日である。
+  note: タイムトラベルにはログとデータファイルの両方が要るので、実質の限界は短い方になる。
+- id: Z-PLAT-005
+  field: Databricks Intelligence Platform
+  importance: A
+  topics:
+  - Delta Lake
+  - スキーマ進化
+  text: 既存の Delta テーブルへの追記で新しい列を取り込むには、書き込みに .option("[[mergeSchema]]", "true") を付ける。
+  note: 何も指定せずに列が増えたデータを追記すると、スキーマの強制で失敗する。
+- id: Z-PLAT-006
+  field: Databricks Intelligence Platform
+  importance: B
+  topics:
+  - コンピュート
+  - アクセスモード
+  text: クラシックコンピュートのアクセスモードのうち、複数人で共有しユーザー間を分離するのは [[Standard]]、単一のユーザーまたはグループに割り当てるのは [[Dedicated]] である。
+  note: 既定の Auto が自動で選ぶ。
+- id: Z-PLAT-007
+  field: Databricks Intelligence Platform
+  importance: A
+  topics:
+  - サーバーレス
+  - ストリーミング
+  text: サーバーレスコンピュートでストリーミングに使うよう推奨されるトリガーは、Trigger.[[AvailableNow]]() である。
+  note: Trigger.ProcessingTime と Trigger.Continuous は非対応で、トリガー未指定のままでは使えない。
+- id: Z-PLAT-008
+  field: Databricks Intelligence Platform
+  importance: B
+  topics:
+  - コンピュート
+  - インスタンスプール
+  text: 頻繁に起動するクラシックのワークロードの起動時間を短縮する、あらかじめ用意したインスタンスの集まりを [[インスタンスプール|プール]] という。
+- id: Z-ING-001
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - COPY INTO
+  - 冪等性
+  text: COPY INTO は読み込み済みのファイルをスキップするので、同じコマンドを再実行しても新しいファイルだけが入る。この性質を [[冪等性|冪等]] という。
+- id: Z-ING-002
+  field: データの取り込みとロード
+  importance: B
+  topics:
+  - COPY INTO
+  - FILES
+  text: COPY INTO の FILES で列挙できるファイル名は最大 [[1000|1,000]] 個で、PATTERN とは同時に指定できない。
+- id: Z-ING-003
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - COPY INTO
+  - force
+  text: COPY INTO で、読み込み済みのファイルも含めてもう一度ロードするコピーオプションは、COPY_OPTIONS ('[[force]]' = 'true') である。
+  note: 既定は false。
+- id: Z-ING-004
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - COPY INTO
+  - スキーマ進化
+  text: COPY INTO で入力に合わせてテーブルのスキーマを進化させるコピーオプションは、COPY_OPTIONS ('[[mergeSchema]]' = 'true') である。
+  note: 既定は false。
+- id: Z-ING-005
+  field: データの取り込みとロード
+  importance: B
+  topics:
+  - COPY INTO
+  - VALIDATE
+  text: COPY INTO ... [[VALIDATE]] は、データをテーブルへ書かずに、パースできるか・スキーマが合うか・NULL 制約を満たすかを検査する。
+- id: Z-ING-006
+  field: データの取り込みとロード
+  importance: B
+  topics:
+  - COPY INTO
+  - PATTERN
+  text: COPY INTO で、ファイル名の glob パターンで対象を選ぶ句は [[PATTERN]] で、FILES とは併用できない。
+- id: Z-ING-007
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Auto Loader
+  - cloudFiles
+  text: Auto Loader は Structured Streaming のソースで、spark.readStream.format("[[cloudFiles]]") と書く。
+- id: Z-ING-008
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Auto Loader
+  - スキーマ
+  text: Auto Loader でスキーマの推論と進化を有効にするには、推論したスキーマの保存先を .option("cloudFiles.[[schemaLocation]]", path) で指定する。
+  note: 保存先の下の _schemas ディレクトリにスキーマが保存される。
+- id: Z-ING-009
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Auto Loader
+  - 検出方式
+  text: Auto Loader の既定のファイル検出方式は、入力ディレクトリを一覧して新しいファイルを探す [[ディレクトリリスト]] である。
+- id: Z-ING-010
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Auto Loader
+  - 検出方式
+  text: Databricks がほとんどのワークロードで推奨する検出方式は、ファイル通知モードのうち、外部ロケーションの [[ファイルイベント]] を使う方式である。
+- id: Z-ING-011
+  field: データの取り込みとロード
+  importance: B
+  topics:
+  - Auto Loader
+  - maxFilesPerTrigger
+  text: Auto Loader が1回のマイクロバッチで処理するファイル数の既定の上限（cloudFiles.maxFilesPerTrigger）は [[1000|1,000]] である。
+- id: Z-ING-012
+  field: データの取り込みとロード
+  importance: C
+  topics:
+  - Auto Loader
+  - maxBytesPerTrigger
+  text: Auto Loader の1マイクロバッチのファイル数の上限は厳格な上限（hard limit）だが、バイト数の上限（cloudFiles.maxBytesPerTrigger）は英語で [[soft]] limit と呼ばれ、超えることがある。
+- id: Z-ING-013
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Auto Loader
+  - _rescued_data
+  text: Auto Loader がスキーマに合わないデータを JSON として入れる救出列の既定の名前は [[_rescued_data]] である。
+- id: Z-ING-014
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Auto Loader
+  - スキーマ進化
+  text: cloudFiles.schemaEvolutionMode の既定は、スキーマを指定していないときは [[addNewColumns]]、指定しているときは [[none]] である。
+- id: Z-ING-015
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Auto Loader
+  - スキーマ進化
+  text: 新しい列が来てもストリームを失敗させず、その列を救出列に入れて処理を続けるには、cloudFiles.schemaEvolutionMode を [[rescue]] にする。
+- id: Z-ING-016
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Auto Loader
+  - スキーマ進化
+  text: 新しい列が来たらストリームを失敗させ、スキーマを更新するか問題のファイルを取り除くまで止めるには、cloudFiles.schemaEvolutionMode を [[failOnNewColumns]] にする。
+  note: 自動ではスキーマを更新しない。
+- id: Z-ING-017
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Auto Loader
+  - 型推論
+  text: cloudFiles.inferColumnTypes を有効にしないと、Auto Loader は JSON や CSV の列を、ネストしたフィールドも含めてすべて [[文字列]] として推論する。
+- id: Z-ING-018
+  field: データの取り込みとロード
+  importance: B
+  topics:
+  - Auto Loader
+  - 型推論
+  text: Auto Loader で CSV の列の型を推論させるには、cloudFiles.[[inferColumnTypes]] を true にする。
+- id: Z-ING-019
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Lakeflow Connect
+  - ゲートウェイ
+  text: データベースのマネージドコネクタでは、接続とパイプラインのほかに、継続的な変更キャプチャのための [[取り込みゲートウェイ|ゲートウェイ]] とステージング用ストレージが要る。
+  note: SaaS・ファイル・クエリベースのコネクタには要らない。
+- id: Z-ING-020
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - Lakeflow Connect
+  - 宛先
+  text: マネージドコネクタの取り込みパイプラインがデータを書き込む宛先は [[ストリーミングテーブル]] である。
+- id: Z-ING-021
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - ストリーミングテーブル
+  - read_files
+  text: SQL でファイルを増分に取り込むには、CREATE OR REFRESH STREAMING TABLE main.bronze.orders AS SELECT * FROM [[STREAM]] [[read_files]]('/Volumes/main/landing/orders/', format => 'json') と書く。
+- id: Z-ING-022
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - JDBC
+  - 並列読み取り
+  text: JDBC の並列読み取りには、partitionColumn、lowerBound、upperBound とあわせて [[numPartitions]] を指定する。
+- id: Z-ING-023
+  field: データの取り込みとロード
+  importance: B
+  topics:
+  - JDBC
+  - 並列読み取り
+  text: パーティションに関するオプションを指定しない JDBC 読み取りでは、JDBC ドライバーがソースデータベースへ [[1]]スレッドだけでクエリする。
+- id: Z-ING-024
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - JDBC
+  - シークレット
+  text: JDBC の資格情報はコードに書かず、dbutils.[[secrets]].get(scope, key) で取得する。
+- id: Z-ING-025
+  field: データの取り込みとロード
+  importance: A
+  topics:
+  - ボリューム
+  - パス
+  text: Unity Catalog ボリューム内のファイルのパスは、[[/Volumes]] から始まり、catalog、schema、volume の名前とファイルのパスが続く。
+- id: Z-ING-026
+  field: データの取り込みとロード
+  importance: B
+  topics:
+  - ストリーミングテーブル
+  - skipChangeCommits
+  text: ストリーミングテーブルのソースに更新や削除があるとエラーになる。無視して続けるには [[skipChangeCommits]] を指定する。
+- id: Z-TRN-001
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - メダリオン
+  text: メダリオンアーキテクチャで、クレンジング・重複排除・正規化を行って検証済みにするのは [[シルバー]] 層、集計済みで業務に沿ったデータを持つのは [[ゴールド]] 層である。
+  note: 最初のブロンズ層は検証していない生データを元の形式で追記する。
+- id: Z-TRN-002
+  field: データの変換とモデリング
+  importance: B
+  topics:
+  - メダリオン
+  - ブロンズ
+  text: ブロンズ層では、スキーマ変更に備えて、ほとんどのフィールドを文字列・[[VARIANT]]・バイナリのまま保存することが推奨される。
+- id: Z-TRN-003
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - 結合
+  - ANTI
+  text: 右のテーブルに一致する行が無い、左のテーブルの行だけを返す結合は、SQL では LEFT [[ANTI]] JOIN である。
+- id: Z-TRN-004
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - 結合
+  - ブロードキャスト
+  text: 小さいテーブルを全ワーカーへ配る結合は、SQL のヒント SELECT /*+ [[BROADCAST]](d) */ ... JOIN dim d ... で指示できる。
+- id: Z-TRN-005
+  field: データの変換とモデリング
+  importance: B
+  topics:
+  - 結合
+  - ヒント
+  text: 結合ヒントが競合したときの優先順位は、BROADCAST の次が [[MERGE]]、その次が SHUFFLE_HASH、最後が SHUFFLE_REPLICATE_NL である。
+- id: Z-TRN-006
+  field: データの変換とモデリング
+  importance: B
+  topics:
+  - 結合
+  - ブロードキャスト
+  text: BROADCAST ヒントを付けた結合側は、spark.sql.[[autoBroadcastJoinThreshold]] を超えるサイズでもブロードキャストされる。
+  note: ヒントどおりになる保証はない（結合の種類による）。
+- id: Z-TRN-007
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - 集合演算
+  - UNION
+  text: SQL で2つのクエリの結果を重複行も残したまま縦に結合するのは [[UNION ALL]] で、重複行を除くのは UNION（DISTINCT）である。
+- id: Z-TRN-008
+  field: データの変換とモデリング
+  importance: B
+  topics:
+  - explode_outer
+  - 'NULL'
+  text: 配列が NULL のとき、SQL の explode は行を返さないが、[[explode_outer]] は NULL を含む1行を返す。
+- id: Z-TRN-009
+  field: データの変換とモデリング
+  importance: B
+  topics:
+  - 集計
+  - 概算
+  text: approx_count_distinct は、[[HyperLogLog++|HLL++]] アルゴリズムを使って、異なる値の数を既定で 5% 以内の誤差で見積もる。
+- id: Z-TRN-010
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - Spark 設定
+  - shuffle.partitions
+  text: spark.sql.shuffle.partitions の既定は、Apache Spark では [[200]]、サーバーレスコンピュートでは [[auto]] である。
+- id: Z-TRN-011
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - Spark 設定
+  - SET
+  text: ノートブックのセッションで、SQL から Spark のプロパティを変えるには、[[SET]] spark.sql.ansi.enabled = true のように書く。
+- id: Z-TRN-012
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - ストリーミングテーブル
+  text: 追記のみのソースの各レコードを1回ずつ処理し、増分に更新するパイプラインのオブジェクトは [[ストリーミングテーブル]] である。
+- id: Z-TRN-013
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - マテリアライズドビュー
+  text: ソースに更新や削除があっても、集計・結合の結果をソースの現状に合わせて保つパイプラインのオブジェクトは [[マテリアライズドビュー]] である。
+- id: Z-TRN-014
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - ビュー
+  - パイプライン
+  text: 永続化せず、定義した同じパイプラインの中でしか参照できないパイプラインのオブジェクトは [[ビュー|一時ビュー]] である。
+- id: Z-TRN-015
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - マテリアライズドビュー
+  - 増分更新
+  text: マテリアライズドビューの増分更新には、[[サーバーレス]] コンピュートが必要である。
+- id: Z-TRN-016
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - マテリアライズドビュー
+  - SQL
+  text: SQL でマテリアライズドビューを作るには、CREATE OR REFRESH [[MATERIALIZED VIEW]] gold_daily_sales AS SELECT order_date, sum(amount) AS sales FROM silver_orders GROUP BY order_date と書く。
+- id: Z-TRN-017
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - pipelines
+  - dlt
+  text: 宣言型パイプラインの Python モジュールは、旧 dlt に代わり、from pyspark import [[pipelines]] as dp とインポートする。
+- id: Z-TRN-018
+  field: データの変換とモデリング
+  importance: B
+  topics:
+  - pipelines
+  - ビュー
+  text: 旧 @dlt.view に代わり、パイプライン内のビューを定義するデコレーターは @dp.[[temporary_view]] である。
+- id: Z-TRN-019
+  field: データの変換とモデリング
+  importance: B
+  topics:
+  - PRIVATE
+  - ストリーミングテーブル
+  text: CREATE OR REFRESH [[PRIVATE]] STREAMING TABLE で作ったストリーミングテーブルは、カタログに登録されず、定義したパイプラインの中だけで見える。
+  note: 旧称の TEMPORARY。
+- id: Z-TRN-020
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - AUTO CDC
+  text: 変更データフィードを順序の乱れも含めてターゲットへ反映する宣言型の API は [[AUTO CDC|APPLY CHANGES]] である。
+- id: Z-TRN-021
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - AUTO CDC
+  - SEQUENCE BY
+  text: AUTO CDC で変更の順序を決める列は、CREATE FLOW ... AS AUTO CDC INTO ... KEYS (id) [[SEQUENCE BY]] updated_at のように指定する。
+  note: ソート可能で NULL は使えない。
+- id: Z-TRN-022
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - AUTO CDC
+  - SCD
+  text: AUTO CDC で履歴を保持するのは STORED AS SCD TYPE [[2]]、履歴を持たず上書きするのは STORED AS SCD TYPE [[1]] である。
+- id: Z-TRN-023
+  field: データの変換とモデリング
+  importance: B
+  topics:
+  - AUTO CDC
+  - SCD Type 2
+  text: SCD Type 2 のターゲットには、各版が有効だった期間を示す __START_AT 列と [[__END_AT]] 列ができる。
+- id: Z-TRN-024
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - 期待
+  - DROP ROW
+  text: 期待に違反した行をターゲットに書き込む前に捨てるには、CONSTRAINT valid_status EXPECT (status IS NOT NULL) ON VIOLATION [[DROP ROW]] と書く。
+- id: Z-TRN-025
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - 期待
+  - FAIL UPDATE
+  text: 期待に違反するレコードがあったら更新を失敗させるには、CONSTRAINT id_present EXPECT (order_id IS NOT NULL) ON VIOLATION [[FAIL UPDATE]] と書く。
+  note: 更新はロールバックされ、直すまで再実行できない。
+- id: Z-TRN-026
+  field: データの変換とモデリング
+  importance: B
+  topics:
+  - MERGE
+  - NOT MATCHED BY SOURCE
+  text: MERGE で、ソースに無くなったターゲットの行を削除するには、WHEN NOT MATCHED [[BY SOURCE]] THEN DELETE と書く。
+  note: Databricks SQL または Runtime 12.2 LTS 以上。
+- id: Z-TRN-027
+  field: データの変換とモデリング
+  importance: A
+  topics:
+  - MERGE
+  - 重複排除
+  text: MERGE では、ターゲットの1行に一致できるソースの行は [[1]] 行だけで、複数一致するとマージが失敗しうる。
+  note: ソースを先に重複排除しておく。
+- id: Z-JOB-001
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - Run if
+  - 既定
+  text: Lakeflow Jobs のタスクの Run if の既定は [[All succeeded]] で、上流がすべて実行されて成功したときだけ動く。
+- id: Z-JOB-002
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - Run if
+  - 失敗通知
+  text: 上流のタスクが1つ以上失敗したときだけ動かす（失敗の通知など）Run if の条件は [[At least one failed]] である。
+- id: Z-JOB-003
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - Run if
+  - 後片付け
+  text: 上流の成否にかかわらず、すべての上流が実行済みになったら動かす（後片付けなど）Run if の条件は [[All done]] である。
+- id: Z-JOB-004
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - Run if
+  - 状態
+  text: 成功系の Run if の条件を満たさないタスクは [[Upstream failed]]、失敗処理系の条件を満たさないタスクは [[Excluded]] の状態になる。
+  note: Upstream failed は下流の評価で失敗扱い、Excluded は成功扱い。
+- id: Z-JOB-005
+  field: Lakeflow Jobs の活用
+  importance: B
+  topics:
+  - ジョブ
+  - 同時実行
+  text: ジョブの max_concurrent_runs の既定は [[1]] で、既定では同時に1つの実行しか有効にならない。
+- id: Z-JOB-006
+  field: Lakeflow Jobs の活用
+  importance: B
+  topics:
+  - ジョブ
+  - 上限
+  text: 1つのジョブに含められるタスク数の上限は [[1000]] である。
+- id: Z-JOB-007
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - For each
+  - Concurrency
+  text: For each タスクで並列に実行する反復の数（Concurrency）の既定は [[1]] で、反復は逐次に実行される。
+- id: Z-JOB-008
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - For each
+  - 入力
+  text: For each のネストしたタスクの中で、現在の反復の要素を参照する式は {{[[input]]}} である。
+- id: Z-JOB-009
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - If/else
+  - 比較
+  text: If/else condition の演算子のうち、== と != は [[文字列]] として、> >= < <= は [[数値]] として比較する。
+  note: 12.0 == 12 は false になる。
+- id: Z-JOB-010
+  field: Lakeflow Jobs の活用
+  importance: B
+  topics:
+  - タイムアウト
+  - 状態
+  text: タスクが設定したタイムアウトの時間内に終わらなかったとき、Databricks がそのタスクに付ける状態は [[Timed Out]] である。
+- id: Z-JOB-011
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - 修復実行
+  text: 失敗・キャンセルされたタスクと、それに依存するタスクだけを手動で再実行する操作を [[修復実行|Repair run]] という。
+  note: 成功済みのタスクは再実行されない。
+- id: Z-JOB-012
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - 修復実行
+  - Run now
+  text: 修復実行は2つ以上のタスクを持つジョブでだけ使える。1タスクのジョブの失敗を再実行するには [[Run now]] を使う。
+- id: Z-JOB-013
+  field: Lakeflow Jobs の活用
+  importance: B
+  topics:
+  - ファイル到着トリガー
+  - 外部ロケーション
+  text: ファイル到着トリガーの監視先は、Unity Catalog のボリュームまたは [[外部ロケーション]] でなければならない。
+- id: Z-JOB-014
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - テーブル更新トリガー
+  - 条件
+  text: 複数のテーブルを監視するテーブル更新トリガーで、すべてのテーブルが更新されたときに起動する条件は [[ALL_UPDATED]]、いずれかが更新されたときに起動する条件は [[ANY_UPDATED]] である。
+- id: Z-JOB-015
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - Continuous
+  - トリガー
+  text: 実行が完了または失敗するたびに新しい実行を始め、ジョブを常に動かし続けるトリガーは [[Continuous]] である。
+  note: 他のトリガーとは併用できない。
+- id: Z-JOB-016
+  field: Lakeflow Jobs の活用
+  importance: B
+  topics:
+  - スケジュール
+  - 遅延
+  text: ジョブのスケジューラーは、[[低遅延|低レイテンシ]] のジョブ向けではなく、障害時には実行が数分遅れることがある。
+- id: Z-JOB-017
+  field: Lakeflow Jobs の活用
+  importance: A
+  topics:
+  - ジョブ
+  - 状態
+  text: 一部のタスクが失敗しても、下流の無い末端のタスクがすべて成功したジョブ実行の状態は [[Succeeded with failures]] である。
+- id: Z-JOB-018
+  field: Lakeflow Jobs の活用
+  importance: B
+  topics:
+  - タスクの種類
+  - Run Job
+  text: 別のジョブを呼び出すタスクの種類は [[Run Job]] である。
+- id: Z-JOB-019
+  field: Lakeflow Jobs の活用
+  importance: B
+  topics:
+  - スケジュール
+  - 夏時間
+  text: 夏時間のあるタイムゾーンで毎時のジョブを動かすと、切り替え前後でスキップされたりずれたりする。厳密な毎時にするにはタイムゾーンを [[UTC]] にする。
+- id: Z-JOB-020
+  field: Lakeflow Jobs の活用
+  importance: B
+  topics:
+  - Run if
+  - バンドル
+  text: 'バンドルのジョブ定義で、上流が1つ以上失敗したときだけ動くタスクには run_if: [[AT_LEAST_ONE_FAILED]] と書く。'
+- id: Z-CICD-001
+  field: CI/CD の実装
+  importance: A
+  topics:
+  - バンドル
+  - databricks.yml
+  text: Declarative Automation Bundles の設定は YAML で書き、プロジェクトの設定とリソースを書くルートのファイル名は [[databricks.yml]] である。
+- id: Z-CICD-002
+  field: CI/CD の実装
+  importance: A
+  topics:
+  - バンドル
+  - targets
+  text: databricks.yml で、dev・test・prod などの名前付きのデプロイ先を定義するトップレベルのキーは [[targets]] である。
+- id: Z-CICD-003
+  field: CI/CD の実装
+  importance: A
+  topics:
+  - バンドル
+  - 変数
+  text: バンドルの変数 catalog を設定の中で参照するときは、ドル記号と波括弧で囲んだ式の中に [[var]].catalog と書く。
+- id: Z-CICD-004
+  field: CI/CD の実装
+  importance: B
+  topics:
+  - バンドル
+  - 変数
+  text: 'クラスター設定のような複雑な値を変数に持たせるときは、変数の宣言に type: [[complex]] を指定する。'
+- id: Z-CICD-005
+  field: CI/CD の実装
+  importance: A
+  topics:
+  - バンドル
+  - 変数の優先順位
+  text: バンドルの変数の値は、CLI の --var、環境変数 BUNDLE_VAR_、variable-overrides.json、target の variables の順に探し、どれにも無ければトップレベルの [[default]] が使われる。
+- id: Z-CICD-006
+  field: CI/CD の実装
+  importance: A
+  topics:
+  - デプロイモード
+  - development
+  text: 'mode: development でデプロイすると、ファイルとノートブック以外のリソース名に、[[dev]] とユーザーの短縮名を角括弧で囲んだ接頭辞が付く。'
+- id: Z-CICD-007
+  field: CI/CD の実装
+  importance: A
+  topics:
+  - デプロイモード
+  - development
+  text: 'mode: development のデプロイでは、すべてのスケジュールとトリガーが一時停止される。解除するには pause_status を [[UNPAUSED]] にする。'
+- id: Z-CICD-008
+  field: CI/CD の実装
+  importance: A
+  topics:
+  - CLI
+  - validate
+  text: バンドルの設定ファイルが正しいかを検査する Databricks CLI のコマンドは、databricks bundle [[validate]] である。
+- id: Z-CICD-009
+  field: CI/CD の実装
+  importance: A
+  topics:
+  - CLI
+  - deploy
+  text: バンドルをワークスペースへ配置するコマンドは databricks bundle [[deploy]]、配置したジョブやパイプラインを実行するコマンドは databricks bundle [[run]] である。
+- id: Z-CICD-010
+  field: CI/CD の実装
+  importance: A
+  topics:
+  - CLI
+  - generate
+  text: 既存のジョブやパイプラインのバンドル設定（YAML）を作るコマンドは、databricks bundle [[generate]] である。
+- id: Z-CICD-011
+  field: CI/CD の実装
+  importance: B
+  topics:
+  - CLI
+  - bind
+  text: バンドルで定義したリソースを、ワークスペースの既存のリソースに結び付けて管理させるコマンドは、databricks bundle deployment [[bind]] である。
+- id: Z-CICD-012
+  field: CI/CD の実装
+  importance: B
+  topics:
+  - CLI
+  - target
+  text: databricks bundle のコマンドで、使う target を名前で選ぶフラグは [[-t|--target]] で、省略すると既定の target が使われる。
+- id: Z-OPT-001
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - Spark UI
+  - スキュー
+  text: Spark UI のステージの Summary Metrics で、タスクの所要時間の Max が [[75]] パーセンタイルより 50% 以上長いとき、そのステージはデータスキューの可能性がある。
+- id: Z-OPT-002
+  field: トラブルシューティング・監視・最適化
+  importance: B
+  topics:
+  - AQE
+  - スキュー
+  text: AQE は、パーティションが中央値の [[5]] 倍（spark.sql.adaptive.skewJoin.skewedPartitionFactor の既定）を超え、かつ [[256]] MB（skewedPartitionThresholdInBytes の既定）を超えるとき、スキューしているとみなす。
+- id: Z-OPT-003
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - AQE
+  - スキュー
+  text: AQE のスキュー処理の対象は、ソートマージ結合と [[シャッフルハッシュ]] 結合だけで、ブロードキャスト結合は対象外である。
+  note: groupBy の集約の偏りも自動では処理されない。
+- id: Z-OPT-004
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - Liquid Clustering
+  - 構文
+  text: Liquid Clustering のキーを指定してテーブルを作るには、CREATE TABLE main.sales.events (event_id BIGINT, ts TIMESTAMP) [[CLUSTER BY]] (ts) と書く。
+- id: Z-OPT-005
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - Liquid Clustering
+  - キー
+  text: Liquid Clustering で指定できるクラスタリングキーは最大 [[4]] 個である。
+- id: Z-OPT-006
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - Liquid Clustering
+  - OPTIMIZE
+  text: Runtime 16.0 以上で、Liquid Clustering のテーブルの全データを再クラスタリングするには、OPTIMIZE table_name [[FULL]] を実行する。
+- id: Z-OPT-007
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - Liquid Clustering
+  - 併用
+  text: Liquid Clustering は、[[パーティション]] や ZORDER とは併用できない。
+- id: Z-OPT-008
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - 予測最適化
+  - 操作
+  text: 予測最適化は、Unity Catalog の管理テーブルに対して OPTIMIZE、VACUUM と [[ANALYZE]] を自動で実行する。
+- id: Z-OPT-009
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - 予測最適化
+  - 無効化
+  text: テーブルの予測最適化を無効にするには、ALTER TABLE t [[DISABLE]] PREDICTIVE OPTIMIZATION を実行する。
+  note: ENABLE と INHERIT もある。
+- id: Z-OPT-010
+  field: トラブルシューティング・監視・最適化
+  importance: B
+  topics:
+  - ジョブ
+  - 実行履歴
+  text: Databricks はジョブの実行履歴を最大 [[60]]日間保持する。長く残すには結果をエクスポートする。
+- id: Z-OPT-011
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - Spark UI
+  - スピル
+  text: 実行メモリが足りず、シャッフル・結合・ソート・集約のデータをメモリからディスクへ書き出すことを [[スピル|spill]] という。
+- id: Z-OPT-012
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - スピル
+  - shuffle.partitions
+  text: ディスクへのスピルへの対処の1つとして、spark.sql.shuffle.partitions を [[auto]] にして、パーティション数を計画と入力サイズから決めさせる。
+- id: Z-OPT-013
+  field: トラブルシューティング・監視・最適化
+  importance: A
+  topics:
+  - ライブラリ
+  - '%pip'
+  text: ノートブック単位のライブラリは、ノートブックのセルで [[%pip]] install を実行して入れる。そのノートブックのセッションだけに効く。
+- id: Z-GOV-001
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 管理テーブル
+  - DROP
+  text: Unity Catalog の管理テーブルを DROP すると、データは既定で [[7]]日間残り、その間は UNDROP TABLE で復元できる。
+- id: Z-GOV-002
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 管理テーブル
+  - UNDROP
+  text: DROP した Unity Catalog の管理テーブルを復元する SQL は、[[UNDROP]] TABLE main.sales.orders である。
+- id: Z-GOV-003
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 外部テーブル
+  - LOCATION
+  text: 外部テーブルは、CREATE TABLE の末尾に [[LOCATION]] 's3://my-bucket/tables/orders_ext' のようにパスを指定して作る。
+  note: LOCATION を付けない CREATE TABLE は管理テーブルになる。
+- id: Z-GOV-004
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 外部テーブル
+  - DROP
+  text: 外部テーブルを DROP すると、Unity Catalog から消えるのは [[メタデータ]] だけで、クラウドストレージのデータファイルは削除されない。
+- id: Z-GOV-005
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 外部テーブル
+  - 権限
+  text: 外部テーブルの作成には、LOCATION を含む外部ロケーションに対する [[CREATE EXTERNAL TABLE]] 権限が必要である。
+- id: Z-GOV-006
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 権限
+  - USE CATALOG
+  text: テーブルを読むには、テーブルの SELECT に加えて、スキーマの [[USE SCHEMA]] とカタログの [[USE CATALOG]] が必要である。
+  note: どちらの USE も、それだけではデータを読めない。
+- id: Z-GOV-007
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 権限
+  - MODIFY
+  text: テーブルへの挿入・更新・削除を許す MODIFY 権限は、あわせて [[SELECT]] 権限も必要とする。
+- id: Z-GOV-008
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 権限
+  - ALL PRIVILEGES
+  text: ALL PRIVILEGES にまとめられない権限のひとつに、権限の管理や所有権の移転を所有者以外にも許す [[MANAGE]] がある。
+- id: Z-GOV-009
+  field: ガバナンスとセキュリティ
+  importance: B
+  topics:
+  - 権限
+  - ボリューム
+  text: ボリュームのファイルの読み取りを許す権限は [[READ VOLUME]]、ファイルの追加・変更・削除を許す権限は [[WRITE VOLUME]] である。
+- id: Z-GOV-010
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 行フィルター
+  text: テーブルに行フィルターを設定する SQL は、ALTER TABLE t SET [[ROW FILTER]] fn ON (department) である。
+- id: Z-GOV-011
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 列マスク
+  text: 列に列マスクを設定する SQL は、ALTER TABLE t ALTER COLUMN salary SET [[MASK]] fn である。
+- id: Z-GOV-012
+  field: ガバナンスとセキュリティ
+  importance: B
+  topics:
+  - 行フィルター
+  - 関数
+  text: 行フィルターの関数の戻り値の型は [[BOOLEAN|真偽値]] で、FALSE を返した行は結果から除外される。
+- id: Z-GOV-013
+  field: ガバナンスとセキュリティ
+  importance: B
+  topics:
+  - 列マスク
+  - 制限
+  text: 1つの列に設定できる列マスクは [[1]] つである。
+- id: Z-GOV-014
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - 行フィルター
+  - ビュー
+  text: 行フィルターと列マスクは、テーブルには設定できるが [[ビュー]] には設定できない。
+- id: Z-GOV-015
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - ABAC
+  - タグ
+  text: ABAC のポリシーが評価する、アカウントレベルで定義し、使える値を決めて管理するタグを、通常のタグと区別して [[ガバナンスタグ|governed tag]] という。
+- id: Z-GOV-016
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - OpenSharing
+  text: 自社のデータを他組織へ読み取り専用で共有する Databricks の機能は [[OpenSharing|Delta Sharing]] で、提供側が share を作り、受信者（recipient）に付与する。
+- id: Z-GOV-017
+  field: ガバナンスとセキュリティ
+  importance: A
+  topics:
+  - Lakehouse Federation
+  text: 外部のデータベースのデータを、移さずに Unity Catalog から読み取り専用でクエリする機能は [[Lakehouse Federation]] である。
+- id: Z-GOV-018
+  field: ガバナンスとセキュリティ
+  importance: B
+  topics:
+  - 権限
+  - BROWSE
+  text: USE CATALOG や USE SCHEMA が無くても、オブジェクトのメタデータの発見だけを許す権限は [[BROWSE]] である。
+- id: Z-GOV-019
+  field: ガバナンスとセキュリティ
+  importance: B
+  topics:
+  - 権限
+  - EXECUTE
+  text: 関数の呼び出しや、登録済みモデルによる推論を許す権限は [[EXECUTE]] である。

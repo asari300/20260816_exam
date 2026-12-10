@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データベースとSQL（リレーショナルモデル・正規化・SELECT・JOIN・集計・DWH・NoSQL） | データサイエンティスト検定 リテラシーレベル</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データベースとSQL（リレーショナルモデル・正規化・SELECT・JOIN・集計・DWH・NoSQL）</nav>
+<h1>データベースとSQL（リレーショナルモデル・正規化・SELECT・JOIN・集計・DWH・NoSQL）</h1>
+<p>スキルチェックリスト ver.6 の <strong>DE「データ構造」「データ蓄積」「データ加工」「データ共有」</strong> と <strong>ITエンジニアリング「SQL」</strong>、モデルカリキュラム <strong>4-7（データハンドリング：リレーショナルデータベース・SQL・データの抽出・結合・名寄せ）</strong> にあたる。SQL は «一通りの構文を知り、記述・実行できる» が ★1（必須）で、<strong>結合の種類と集計の読み方</strong>が頻出。IPA の応用情報・データベーススペシャリストの SQL の問題（ipa-ap R06A-AM-30・R06H-AM-26 など）と同じ力。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題範囲のキーワード（言い換え）</th>
+<th>出どころ</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>構造化データか非構造化データかの判断（必須）</td>
+<td>DE データ構造 基礎知識</td>
+<td>1</td>
+</tr>
+<tr>
+<td>ER 図を読んでテーブル間のリレーションを理解（必須）</td>
+<td>DE データ構造</td>
+<td>2</td>
+</tr>
+<tr>
+<td>第1〜第3正規化</td>
+<td>DE テーブル定義</td>
+<td>3</td>
+</tr>
+<tr>
+<td>SQL の構文、DML・DDL、各種 JOIN、集計関数と GROUP BY、CASE 縦横変換、副問合せ・EXISTS（必須）</td>
+<td>IT エンジニアリング SQL</td>
+<td>4〜8</td>
+</tr>
+<tr>
+<td>単一条件の内部結合・外部結合・自己結合・UNION（表計算ソフトの場合）</td>
+<td>DE データ加工 結合処理（必須）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>DWH に接続して複数テーブルを結合しデータを抽出</td>
+<td>DE データ蓄積 DWH</td>
+<td>9</td>
+</tr>
+<tr>
+<td>データマート／DWH などの集中型とデータファブリック／データメッシュなどの分散型の設計思想の違い</td>
+<td>DE データ蓄積</td>
+<td>9</td>
+</tr>
+<tr>
+<td>NoSQL データストア（Cassandra・MongoDB・DynamoDB・Cosmos DB・Firestore 等）に API で登録</td>
+<td>DE データ蓄積 分散技術</td>
+<td>10</td>
+</tr>
+<tr>
+<td>名寄せ・データの抽出・結合</td>
+<td>カリキュラム 4-7</td>
+<td>6・11</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 構造化データと非構造化データ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>構造化データ</th>
+<th>半構造化データ〔補足〕</th>
+<th>非構造化データ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>特徴</td>
+<td><strong>行と列（スキーマ）が決まった表</strong></td>
+<td>タグ・キーで構造をもつ（JSON・XML）</td>
+<td>決まった型がない</td>
+</tr>
+<tr>
+<td>例</td>
+<td>顧客データ・商品データ・在庫データ</td>
+<td>ログ、設定ファイル</td>
+<td>雑多な <strong>テキスト・音声・画像・動画</strong></td>
+</tr>
+<tr>
+<td>保存先</td>
+<td>リレーショナルデータベース（RDB）</td>
+<td>ドキュメント型 DB など</td>
+<td>オブジェクトストレージ・データレイク</td>
+</tr>
+</tbody>
+</table></div>
+<h2>2. リレーショナルデータベースと ER 図</h2>
+<ul>
+<li><strong>リレーショナルデータベース（RDB）</strong>：データを <strong>表（テーブル）</strong> で管理し、<strong>行（レコード）</strong> と <strong>列（属性）</strong> をもつ。表どうしを <strong>キー</strong> でつなぐ。</li>
+<li><strong>主キー（PK）</strong>：行を <strong>一意に識別</strong> する列（重複・NULL を許さない）。</li>
+<li><strong>外部キー（FK）</strong>：<strong>ほかの表の主キーを参照</strong> する列。参照整合性（存在しない相手を参照しない）を保つ。</li>
+<li><strong>ER 図</strong>：エンティティ（表になるもの）とリレーションシップ（関係）を描く。<strong>カーディナリティ</strong>（1対1・1対多・多対多）を読む。<strong>多対多</strong> は <strong>中間表（連関表）</strong> で 1対多 2つに分解して表にする。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関係</th>
+<th>例</th>
+<th>実装</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1対多</td>
+<td>顧客 — 注文（1人の顧客が複数の注文）</td>
+<td>「多」側の表（注文）に <strong>顧客 ID の外部キー</strong></td>
+</tr>
+<tr>
+<td>多対多</td>
+<td>学生 — 科目</td>
+<td><strong>履修表</strong>（学生 ID・科目 ID）を作る</td>
+</tr>
+</tbody>
+</table></div>
+<h2>3. 正規化</h2>
+<p><strong>データの重複を取り除き、更新時の矛盾（更新異常）を防ぐ</strong> ためのテーブル設計の手順。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>第1正規形</strong></td>
+<td><strong>繰り返し項目（1つのセルに複数の値・同じ列の繰り返し）を無くす</strong>。各セルが1つの値</td>
+</tr>
+<tr>
+<td><strong>第2正規形</strong></td>
+<td>第1正規形で、<strong>主キーの一部だけに従属する列（部分関数従属）を別の表に分ける</strong></td>
+</tr>
+<tr>
+<td><strong>第3正規形</strong></td>
+<td>第2正規形で、<strong>主キー以外の列を介して決まる列（推移的関数従属）を別の表に分ける</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>例</strong>：注文表（注文番号, 顧客番号, 顧客名, 商品, 数量）で、顧客名は顧客番号から決まる。→ 顧客表（顧客番号, 顧客名）に分ける（第3正規形）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：正規化しすぎると、集計のたびに <strong>JOIN が増えて遅くなる</strong>。分析用の DWH では、<strong>あえて非正規化</strong> して結合を減らすことがある（ipa-db R03-AM2-05 などで第1〜第5正規形、ipa-db R05-AM2-08・R07-AM2-06 で第3正規形への分割数が問われる）。</p>
+</blockquote>
+<h2>4. SQL の基本形</h2>
+<p>SQL の2大分類：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>内容</th>
+<th>主な文</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DML</strong>（データ操作言語）</td>
+<td>データの検索・追加・更新・削除</td>
+<td><code>SELECT</code> <code>INSERT</code> <code>UPDATE</code> <code>DELETE</code></td>
+</tr>
+<tr>
+<td><strong>DDL</strong>（データ定義言語）</td>
+<td>表などの構造の定義</td>
+<td><code>CREATE</code> <code>ALTER</code> <code>DROP</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>SELECT</code> 文の <strong>書く順番</strong> と <strong>実際の処理順</strong>：</p>
+<pre><code>書く順:   SELECT  FROM  WHERE  GROUP BY  HAVING  ORDER BY
+処理順:   FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY
+</code></pre>
+<ul>
+<li><strong>WHERE</strong>：<strong>グループ化の前に行を絞る</strong>（集計関数は書けない）。</li>
+<li><strong>GROUP BY</strong>：同じ値の行をまとめる。<strong>SELECT に書ける列は、GROUP BY の列か集計関数だけ</strong>。</li>
+<li><strong>HAVING</strong>：<strong>グループ化した後に、グループを絞る</strong>（集計関数の結果で条件を書ける）。</li>
+<li><strong>ORDER BY</strong>：並べ替え（ASC 昇順・DESC 降順）。</li>
+</ul>
+<p>（PostgreSQL のマニュアルも、FROM → WHERE → GROUP BY → HAVING の順で処理されると説明している。）</p>
+<p><strong>集計関数</strong>：<code>COUNT</code>（件数）・<code>SUM</code>（合計）・<code>AVG</code>（平均）・<code>MAX</code>・<code>MIN</code>。</p>
+<blockquote>
+<p><strong>引っかけ（NULL）</strong>：<strong>集計関数は NULL を無視</strong> する（<code>AVG</code> は NULL を除いて平均）。<strong><code>COUNT(*)</code> は NULL を含む全行、<code>COUNT(列)</code> は NULL でない行だけ</strong>数える。<strong><code>= NULL</code> は常に偽</strong>。NULL は <strong><code>IS NULL</code></strong> で判定する。</p>
+</blockquote>
+<h2>5. 例で確認（SQLite で実行して確認）</h2>
+<p>顧客 <code>customer(id, name, city)</code> ＝ (1,A,東京)、(2,B,大阪)、(3,C,東京)。注文 <code>orders(order_id, customer_id, amount)</code> ＝ (101,1,500)、(102,1,300)、(103,2,400)。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問い</th>
+<th>SQL</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>都市別の合計金額と件数</td>
+<td><code>SELECT c.city, SUM(o.amount), COUNT(*) FROM customer c JOIN orders o ON c.id = o.customer_id GROUP BY c.city</code></td>
+<td>大阪 400（1件）、東京 800（2件）</td>
+</tr>
+<tr>
+<td>顧客別の合計が 500 以上</td>
+<td><code>… GROUP BY c.name HAVING SUM(o.amount) &gt;= 500</code></td>
+<td>A（800）のみ</td>
+</tr>
+<tr>
+<td>注文のない顧客</td>
+<td><code>SELECT name FROM customer c WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)</code></td>
+<td>C</td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 結合（JOIN）と UNION</h2>
+<p>顧客3行・注文3行（顧客 C は注文なし）での結果の行数：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>結合</th>
+<th>内容</th>
+<th>行数</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>内部結合</strong> <code>INNER JOIN</code></td>
+<td><strong>両方に一致する行だけ</strong></td>
+<td>3</td>
+<td>A500, A300, B400</td>
+</tr>
+<tr>
+<td><strong>左外部結合</strong> <code>LEFT JOIN</code></td>
+<td><strong>左の表のすべて</strong>＋右の一致行。一致しなければ右は NULL</td>
+<td><strong>4</strong></td>
+<td>上の3行＋ C（NULL）</td>
+</tr>
+<tr>
+<td><strong>右外部結合</strong> <code>RIGHT JOIN</code></td>
+<td>右の表のすべて＋左の一致行</td>
+<td>3</td>
+<td>（右の注文は全部一致）</td>
+</tr>
+<tr>
+<td><strong>完全外部結合</strong> <code>FULL JOIN</code></td>
+<td><strong>両方のすべて</strong>。一致しない側は NULL</td>
+<td>4</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>交差結合</strong> <code>CROSS JOIN</code></td>
+<td><strong>全組合せ（直積）</strong> 3×3</td>
+<td><strong>9</strong></td>
+<td>条件なし</td>
+</tr>
+<tr>
+<td><strong>自己結合</strong></td>
+<td><strong>同じ表を別名で2回</strong> 結合（上司と部下など）</td>
+<td></td>
+<td>例：同じ顧客の注文の組</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>結合条件は <code>ON</code></strong>。結合条件を忘れると直積になり、行が膨れる。</li>
+<li><strong>UNION</strong>：2つの結果を <strong>縦に連結</strong>（列数と型をそろえる）。<strong>重複を除く</strong>。<strong><code>UNION ALL</code> は重複を残す</strong>（速い）。</li>
+<li><strong>外部結合の条件の場所</strong>：<code>LEFT JOIN … WHERE 右表.列 = 値</code> と書くと、NULL の行が条件で消えて <strong>内部結合と同じ結果</strong> になる。外部結合で絞るなら <code>ON</code> に書く。（PostgreSQL のマニュアルにも ON と WHERE の違いの説明がある。）</li>
+<li><strong>結合で「ない」を探す</strong>：<code>LEFT JOIN … WHERE 右表の主キー IS NULL</code>（<code>NOT EXISTS</code> と同じ結果）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>COUNT(*)</code> は LEFT JOIN の結果で、注文が無い顧客も <strong>1行</strong> と数える（この例では 4）。<strong>注文の件数を数えたいなら <code>COUNT(o.order_id)</code></strong>（3、顧客別なら C は 0）。</p>
+</blockquote>
+<h2>7. CASE による縦横変換</h2>
+<p><strong>CASE</strong> は条件分岐。<strong><code>SUM(CASE WHEN … THEN 1 ELSE 0 END)</code></strong> で条件別の件数を <strong>横に並べる</strong>（クロス集計）。</p>
+<pre><code class="language-sql">SELECT customer_id,
+       SUM(CASE WHEN amount &gt;= 400 THEN 1 ELSE 0 END) AS 高額,
+       SUM(CASE WHEN amount &lt;  400 THEN 1 ELSE 0 END) AS 低額
+FROM orders GROUP BY customer_id;
+</code></pre>
+<p>結果：顧客1 は 高額1・低額1、顧客2 は 高額1・低額0。</p>
+<h2>8. 副問合せ（サブクエリ）と EXISTS</h2>
+<ul>
+<li><strong>副問合せ</strong>：SELECT の中に別の SELECT を入れる。<code>WHERE id IN (SELECT customer_id FROM orders)</code>：注文のある顧客。</li>
+<li><strong>EXISTS</strong>：副問合せが <strong>1行でも返せば真</strong>。<strong>相関副問合せ</strong> で「注文が存在する／しない」を判定（<code>NOT EXISTS</code>）。</li>
+<li><strong>NOT IN の落とし穴</strong>〔補足〕：副問合せの結果に NULL が含まれると、<code>NOT IN</code> は期待通りに動かない。<code>NOT EXISTS</code> が安全。</li>
+</ul>
+<h2>9. DWH・データマート・データレイク</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DWH（データウェアハウス）</strong></td>
+<td>業務システムから集めた <strong>整理済みの履歴データ</strong> を、分析のために <strong>主題別・時系列</strong> に蓄積した大規模 DB。「経営者の意思決定を支援する」</td>
+</tr>
+<tr>
+<td><strong>データマート</strong></td>
+<td>DWH から <strong>特定の用途（部門）に必要なデータだけ</strong> を取り出して構築した小さな DB</td>
+</tr>
+<tr>
+<td><strong>データレイク</strong></td>
+<td><strong>必要に応じて加工するために、データを発生したままの形（生データ）で格納して蓄積</strong> する（ipa-db R04-AM2-18）。構造化・非構造化を問わない</td>
+</tr>
+<tr>
+<td><strong>スタースキーマ</strong></td>
+<td>DWH の表構成。中心に <strong>ファクトテーブル</strong>（分析対象の <strong>トランザクション（数値）データ</strong>）、周りに <strong>ディメンションテーブル</strong>（分析の切り口：日付・商品・地域）</td>
+</tr>
+<tr>
+<td><strong>ETL</strong></td>
+<td><strong>E</strong>xtract（抽出）・<strong>T</strong>ransform（変換）・<strong>L</strong>oad（格納）。ソースのデータを DWH に取り込む処理</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>スタースキーマで分析対象のトランザクションデータを格納するのは «ファクトテーブル»</strong>（ipa-ap R06H-AM-28）。«ディメンション» は切り口、«サマリ» は集計済み。</li>
+<li><strong>集中型 vs 分散型の基盤</strong>：データマート／DWH は <strong>データを集めて集中管理</strong>、<strong>データファブリック／データメッシュ</strong> は <strong>データを元の場所に置いたまま、仮想的につなぐ（ファブリック）／ドメインごとのチームが所有する（メッシュ）</strong> という <strong>分散型の設計思想</strong>。ユースケースと組織構造に応じて選ぶ〔補足：各概念の定義は一般的な説明〕。</li>
+</ul>
+<h2>10. NoSQL</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>データモデル</th>
+<th>例（★1 に挙がる製品）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>キーバリュー型</strong></td>
+<td><strong>キー</strong>に対応する値（さまざまな形式）を管理（ipa-ap R06H-AM-29）</td>
+<td>Amazon DynamoDB</td>
+</tr>
+<tr>
+<td><strong>ドキュメント型</strong></td>
+<td>JSON のような文書をまとめて保存</td>
+<td>MongoDB・CouchDB・Azure Cosmos DB・Google Cloud Firestore</td>
+</tr>
+<tr>
+<td><strong>列指向（ワイドカラム）型</strong></td>
+<td>列ファミリーでまとめて保持。大規模な分散向き</td>
+<td>Cassandra</td>
+</tr>
+<tr>
+<td><strong>グラフ型</strong>〔補足〕</td>
+<td>ノードとエッジ</td>
+<td>（ネットワーク分析、第9章）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>RDB との違い</strong>：固定のスキーマが必須でない・<strong>水平に分散</strong> しやすい・一部は <strong>一貫性より可用性</strong> を取る。</li>
+<li><strong>BASE 特性</strong>：<strong>結果整合性</strong>。<strong>データの更新結果は、システムに障害がなければ、いつかは全てのノードに反映される</strong>（ipa-ap R07A-AM-26）。RDB の ACID（原子性・一貫性・独立性・永続性）と対比される。</li>
+<li><strong>API を介して新規データを登録できる</strong>ことが ★1。REST API・SDK でアクセスする（第14章）。</li>
+</ul>
+<h2>11. 名寄せ（カリキュラム 4-7）</h2>
+<p><strong>名寄せ</strong> ＝ <strong>表記が違っても同一の対象（人・企業）を同じものとしてまとめる</strong>。氏名の表記ゆれ（全角／半角・旧字体）、住所・社名の略称を統一し、<strong>共通の ID</strong> を付けて結合する。結合の前処理として重要。</p>
+<hr />
+<h2>引っかけまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主キー / 外部キー</td>
+<td>行を一意に識別／ほかの表の主キーを参照</td>
+</tr>
+<tr>
+<td>WHERE / HAVING</td>
+<td>行を絞る（集計前）／グループを絞る（集計後）</td>
+</tr>
+<tr>
+<td>INNER / LEFT JOIN</td>
+<td>一致する行のみ／左を全部残す</td>
+</tr>
+<tr>
+<td>UNION / UNION ALL</td>
+<td>重複を除く／残す</td>
+</tr>
+<tr>
+<td>COUNT(*) / COUNT(列)</td>
+<td>全行／NULL 以外</td>
+</tr>
+<tr>
+<td>DWH / データマート / データレイク</td>
+<td>整理済み全社／用途別の一部／生データのまま</td>
+</tr>
+<tr>
+<td>ファクト / ディメンション</td>
+<td>数値の事実（トランザクション）／分析の切り口</td>
+</tr>
+<tr>
+<td>ACID / BASE</td>
+<td>強い一貫性（RDB）／結果整合性（NoSQL の一部）</td>
+</tr>
+<tr>
+<td>DML / DDL</td>
+<td>データを操作／構造を定義</td>
+</tr>
+</tbody>
+</table></div>
+<h2>根拠（fact → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>データ構造・テーブル定義・DWH・NoSQL・SQL・データ加工（結合）の ★1 項目</td>
+<td>スキルチェックリスト ver.6 DE（https://www.datascientist.or.jp/common/docs/skillcheck_ver6.00.xlsx）</td>
+</tr>
+<tr>
+<td>4-7 データハンドリング（RDB・SQL・抽出・結合・名寄せ）</td>
+<td>カリキュラム（https://www.mi.u-tokyo.ac.jp/consortium/pdf/model_literacy_20240222.pdf p.21）</td>
+</tr>
+<tr>
+<td>JOIN の種類（INNER・LEFT・RIGHT・FULL・CROSS）、自己結合、ON と WHERE の違い、FROM→WHERE→GROUP BY→HAVING の順</td>
+<td>https://www.postgresql.org/docs/current/queries-table-expressions.html</td>
+</tr>
+<tr>
+<td>ファクトテーブル、キーバリュー型、BASE の結果整合性、データレイクの特徴、正規化・SQL の出題</td>
+<td>ipa-ap R06H-AM-28・R06H-AM-29・R07A-AM-26・R06A-AM-30・R06H-AM-26、ipa-db R04-AM2-18・R03-AM2-05・R05-AM2-08・R07-AM2-06</td>
+</tr>
+<tr>
+<td>SQL の例の結果（行数・集計・EXISTS・CASE・NULL の扱い）</td>
+<td>Python の標準ライブラリ sqlite3 で実行して確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕データファブリック／データメッシュの定義、NOT IN と NULL、グラフ型 DB、半構造化データ、ACID の項目名、ETL の用語は一般的な説明で、公式資料の項目文面ではない。カードには使わない。</p>
+
+<div class="pager"><div>← <a href="11-prep-viz.html">前処理と可視化（外れ値・欠損・標準化・ダミー変数・特徴量・グラフの選び方と誤魔化されない読み方）</a></div><div><a href="13-platform.html">データ基盤・分散処理・クラウド（環境構築・データ収集と共有・Hadoop／Spark・オブジェクトストレージ・MLOps）</a> →</div></div>
+</div></body></html>

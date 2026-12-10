@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>エージェント設計とオーケストレーション（ループ・サブエージェント・フック・セッション） | Claude Certified Architect – Foundations</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ エージェント設計とオーケストレーション（ループ・サブエージェント・フック・セッション）</nav>
+<h1>エージェント設計とオーケストレーション（ループ・サブエージェント・フック・セッション）</h1>
+<p>この分野は試験ガイドで <strong>27%</strong>（5分野で最大）。「Claude にどこまで任せ、どこをコードで固定するか」の判断が中心で、API のフィールド名や SDK のオプション名を正確に読めることも前提になる。API のフィールド・ファイル名・製品名は英語のまま書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドのタスク（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.1 自律実行のエージェントループを設計・実装する（<code>stop_reason</code>、ツール結果の返し方、モデル主導と固定手順の違い、アンチパターン）</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>1.2 coordinator と subagent で複数エージェントを組む（hub-and-spoke、分離されたコンテキスト、分解が狭すぎる危険、反復的な見直し）</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>1.3 subagent の起動・コンテキストの渡し方・生成を設定する（Agent ツール、<code>allowedTools</code>、<code>AgentDefinition</code>、並列起動、fork）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>1.4 強制と引き継ぎを備えた多段ワークフロー（プログラムによる前提条件、複合依頼の分解、人への構造化ハンドオフ）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.5 フックでツール呼び出しを横取りし、データを正規化する（PostToolUse、呼び出し前の遮断、決定的保証とプロンプトの違い）</td>
+<td>7</td>
+</tr>
+<tr>
+<td>1.6 複雑なワークフローのタスク分解戦略（prompt chaining と動的分解、ファイル単位＋横断パス）</td>
+<td>8</td>
+</tr>
+<tr>
+<td>1.7 セッションの状態・再開・fork（<code>--resume &lt;名前&gt;</code>、<code>fork_session</code>、古いツール結果と新規セッション）</td>
+<td>9</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. エージェントループ（タスク1.1）</h2>
+<p><strong>エージェント</strong>は「LLM が環境からのフィードバックを受けながら、ツールを使うループを回すもの」。ループの本体は次の4手。</p>
+<ol>
+<li>会話履歴・システムプロンプト・ツール定義を付けて Claude にリクエストする。</li>
+<li>応答の <code>stop_reason</code> を見る。</li>
+<li><code>&quot;tool_use&quot;</code> なら、<code>tool_use</code> ブロックごとにツールを実行し、結果を <code>tool_result</code> として返す。</li>
+<li>履歴に追記して手1へ戻る。<code>&quot;end_turn&quot;</code> なら終了。</li>
+</ol>
+<pre><code class="language-python">import anthropic
+
+client = anthropic.Anthropic()
+messages = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: task}]
+
+while True:
+    resp = client.messages.create(
+        model=MODEL, max_tokens=4096, tools=TOOLS, messages=messages,
+    )
+    # 応答の content は加工せず、そのまま assistant メッセージとして積む
+    messages.append({&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: resp.content})
+
+    if resp.stop_reason != &quot;tool_use&quot;:
+        break                      # end_turn（ほか max_tokens / refusal などは別処理）
+
+    results = []
+    for block in resp.content:
+        if block.type == &quot;tool_use&quot;:
+            try:
+                out, is_err = run_tool(block.name, block.input), False
+            except Exception as e:
+                out, is_err = f&quot;{type(e).__name__}: {e}&quot;, True
+            results.append({&quot;type&quot;: &quot;tool_result&quot;, &quot;tool_use_id&quot;: block.id,
+                            &quot;content&quot;: out, &quot;is_error&quot;: is_err})
+    # tool_result は1つの user メッセージにまとめ、tool_result を先頭に置く
+    messages.append({&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: results})
+</code></pre>
+<h3>stop_reason の値</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>値</th>
+<th>意味</th>
+<th>ループでの扱い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tool_use</code></td>
+<td>Claude がツールを呼ぼうとしている</td>
+<td>ツールを実行して結果を返し、<strong>継続</strong></td>
+</tr>
+<tr>
+<td><code>end_turn</code></td>
+<td>Claude が自然に応答を終えた</td>
+<td><strong>終了</strong>して最終応答を使う</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td><code>max_tokens</code> に達して途中で切れた</td>
+<td>上限を上げるか続きを求める（完了ではない）</td>
+</tr>
+<tr>
+<td><code>stop_sequence</code></td>
+<td>指定した停止文字列が出た</td>
+<td>どれが出たか <code>stop_sequence</code> を読む</td>
+</tr>
+<tr>
+<td><code>pause_turn</code></td>
+<td>サーバーツールのループが反復上限に達した</td>
+<td>assistant の内容をそのまま送り返して続ける</td>
+</tr>
+<tr>
+<td><code>refusal</code></td>
+<td>Claude が応答を断った</td>
+<td><code>stop_details</code> を読み、代替モデルでの再試行などを検討</td>
+</tr>
+<tr>
+<td><code>model_context_window_exceeded</code></td>
+<td>コンテキストの上限に達した</td>
+<td>応答は途中で切れているものとして扱う</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>ガイドと現行ドキュメントの違い</strong>：試験ガイドは <code>&quot;tool_use&quot;</code>（継続）と <code>&quot;end_turn&quot;</code>（終了）の2値で説明する。現行の API ドキュメントには上の7値が載っている。本番のループは <code>tool_use</code> 以外を一律に「終了」としてよいとは限らない（<code>pause_turn</code> は続きがあり、<code>max_tokens</code> は未完了）。試験では「継続は <code>tool_use</code>、終了は <code>end_turn</code>」が基本の答え。</p>
+</blockquote>
+<h3>ツール結果の返し方（形式の決まり）</h3>
+<ul>
+<li><code>tool_result</code> の必須項目は <code>type: &quot;tool_result&quot;</code> と <code>tool_use_id</code>（対応する <code>tool_use</code> ブロックの <code>id</code>）。<code>content</code>（文字列またはブロックの配列）と <code>is_error</code>（失敗やおかしな呼び出しのとき <code>true</code>）は省略できる。</li>
+<li><strong>ツールが失敗しても <code>tool_result</code> は必ず返す</strong>（<code>is_error: true</code> を付けて）。返さないと履歴が不整合になる。</li>
+<li><code>tool_result</code> を含む <code>user</code> メッセージは、<strong>直前の assistant メッセージの直後</strong>に置く（間にメッセージを挟めない）。content 配列の中では <strong><code>tool_result</code> を先に、テキストはその後</strong>。順序を破ると 400 エラー。</li>
+<li>1回の応答に複数の <code>tool_use</code> が入ることがある（並列ツール呼び出し）。実行順は呼び出し側が決めてよいが、結果は<strong>1つの user メッセージにまとめて</strong>返す。読み取り専用で独立した処理は並列でよく、副作用や順序依存のあるものは直列にする。</li>
+<li>この履歴の積み上げが「モデルが次の行動を考える材料」になる。Messages API は<strong>ステートレス</strong>で、毎回<strong>会話全体</strong>を送る必要がある。</li>
+</ul>
+<h3>モデル主導か、固定の決定木か</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>モデル主導（エージェント）</th>
+<th>事前に決めた手順（ワークフロー）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>次に何を呼ぶか</td>
+<td>文脈から Claude が決める</td>
+<td>コードが決める（if 分岐・固定の順序）</td>
+</tr>
+<tr>
+<td>向く課題</td>
+<td>手数を予測できない、固定経路を書けない、状況で調べる先が変わる</td>
+<td>手順が既知で、毎回同じ段取りで良い</td>
+</tr>
+<tr>
+<td>弱点</td>
+<td>コストが高い・誤りが積み上がりうる</td>
+<td>想定外の入力に対応できない</td>
+</tr>
+</tbody>
+</table></div>
+<p>実運用は両者の組み合わせになる。<strong>「どの順で何を呼ぶか」はモデルに任せ、「絶対に守る条件」だけをコードで固定する</strong>（6・7節）のが、このガイドの一貫した立場。</p>
+<h3>終了判定のアンチパターン</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やってはいけないこと</th>
+<th>なぜ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>応答の自然文を解析して「終わった」と判定する（「完了しました」を探す等）</td>
+<td>言い回しは毎回変わる。終了の合図は構造化された <code>stop_reason</code> にある</td>
+</tr>
+<tr>
+<td>反復回数の上限を<strong>主たる</strong>終了条件にする</td>
+<td>上限で打ち切ると未完のまま止まる／不要に長く回る。上限は暴走を止める<strong>安全策</strong>で、終了条件ではない</td>
+</tr>
+<tr>
+<td>assistant のテキストが含まれているかで完了を判断する</td>
+<td>Claude は <code>tool_use</code> の前に説明文を添えることが多く、テキストがあることは完了の印にならない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「ループが止まらない」という症状に対して、反復上限を下げる・自然文で終了を検出する、は根本対策ではない。まず <code>stop_reason</code> で分岐しているか、<code>tool_result</code> を返し忘れていないか、を疑う。</p>
+</blockquote>
+<h3>Agent SDK でのループ</h3>
+<p>Claude Agent SDK は Claude Code と同じループを埋め込める。自分でループを書かず、<code>query()</code> を回すと <strong>ツール実行・結果の返却・次の判断</strong>が SDK の中で進み、メッセージ（<code>SystemMessage</code>、<code>AssistantMessage</code>、<code>UserMessage</code>、<code>ResultMessage</code>）がストリームで流れる。ツール呼び出しのない応答が出た時点でループは終わり、最後に <code>ResultMessage</code> が届く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>ResultMessage.subtype</code></th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>success</code></td>
+<td>正常に完了。<code>result</code> に最終テキスト</td>
+</tr>
+<tr>
+<td><code>error_max_turns</code></td>
+<td><code>maxTurns</code>（Python は <code>max_turns</code>）に達した</td>
+</tr>
+<tr>
+<td><code>error_max_budget_usd</code></td>
+<td><code>maxBudgetUsd</code>（<code>max_budget_usd</code>）に達した</td>
+</tr>
+<tr>
+<td><code>error_during_execution</code></td>
+<td>途中のエラー（リクエストの中断など）</td>
+</tr>
+<tr>
+<td><code>error_max_structured_output_retries</code></td>
+<td>構造化出力が再試行の上限内に検証を通らなかった</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>result</code> を読む前に必ず <code>subtype</code> を確認する。<code>max_turns</code> は<strong>ターン数</strong>の上限で、ツール呼び出しを伴うターン数に最終のテキストだけのターン1つを足して数える。既定は無制限で、予算の上限も併用するのが本番では安全。</p>
+<hr />
+<h2>2. 検証してから返す・失敗を返す（1.1 の補足）</h2>
+<ul>
+<li>ツール側の失敗は例外で落とさず、<strong><code>is_error: true</code> と、何が起きたか・次に何を試せるかを書いたメッセージ</strong>で返す。Claude はそれを読んで再呼び出しや方針変更をする。ただし再試行が無限に続かないよう、ループ側で回数を制限する。</li>
+<li><code>&quot;failed&quot;</code> のような中身のないエラーは、Claude に回復の手がかりを与えない（2章で詳しく）。</li>
+<li>ツール入力が不正（必須パラメータの欠落など）の場合、根本対策は<strong>ツール説明の改善</strong>と、<code>strict: true</code>（スキーマ厳守）の利用。</li>
+</ul>
+<hr />
+<h2>3. coordinator と subagent（タスク1.2）</h2>
+<p><strong>hub-and-spoke（ハブ＆スポーク）</strong>：中心の <strong>coordinator（lead）エージェント</strong>が、<strong>subagent</strong> にタスクを配り、結果を受け取って統合する。subagent 同士は直接やり取りせず、<strong>情報の流れ・エラー処理・ルーティングをすべて coordinator が持つ</strong>。</p>
+<pre><code class="language-text">        ユーザー
+           │
+      coordinator ──→ subagent A（Web 検索）
+        ↑   │  ──→ subagent B（文書の分析）
+        │   │  ──→ subagent C（統合）
+        │   └─→ subagent D（レポート作成）
+        └── すべての結果は coordinator に戻る
+</code></pre>
+<h3>subagent のコンテキストは分離されている</h3>
+<ul>
+<li>subagent は<strong>新しい会話</strong>で始まる。coordinator の会話履歴やツール結果は<strong>自動では引き継がれない</strong>。親から子へ渡るのは、<strong>Agent ツールの <code>prompt</code> 文字列</strong>だけ（加えてプロジェクトの CLAUDE.md とツール定義、<code>AgentDefinition.prompt</code>）。</li>
+<li>subagent の途中のツール呼び出しや中間結果は subagent の中に留まり、<strong>最終メッセージだけが親に返る</strong>。親の会話では、これは <strong>Agent ツールの <code>tool_result</code></strong> として届く。これが「コンテキストの隔離」の利点で、coordinator のコンテキストが膨らまない。</li>
+<li>subagent が <code>maxTurns</code> の上限で止まると、Agent ツールの結果の出力には、<strong>未完であることを示す <code>partial</code> の印</strong>が付いて返る（Claude Code v2.1.246 以降）。coordinator は未完と分かるので、resume で続けさせるか、別の方法を選べる。</li>
+<li>呼び出し間で記憶を共有することもない。必要な事実は<strong>その都度 prompt に書く</strong>。</li>
+</ul>
+<h3>coordinator の仕事</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>仕事</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>タスク分解</td>
+<td>依頼を読み、必要な範囲を過不足なく subtask に分ける</td>
+</tr>
+<tr>
+<td>委任</td>
+<td>どの subagent に何を頼むか決める（問い合わせの複雑さに応じて起動数を変える）</td>
+</tr>
+<tr>
+<td>統合</td>
+<td>返ってきた結果をまとめ、足りない所を見つける</td>
+</tr>
+<tr>
+<td>誤り処理</td>
+<td>subagent の失敗を受け取り、再試行・代替・縮退を判断する</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：coordinator が<strong>毎回すべての subagent を固定の順に通す</strong>設計は避ける。単純な問い合わせに全パイプラインを回すのは無駄で、複雑さに応じて選ぶ。</p>
+</blockquote>
+<h3>分解が狭すぎる危険</h3>
+<p>広い調査テーマを、coordinator が<strong>一部の領域だけ</strong>に寄せて分解してしまうと、各 subagent が正しく仕事をしても<strong>全体の網羅性が欠ける</strong>。この種の抜けは、subagent の出力ではなく<strong>coordinator が出した subtask の一覧</strong>に現れる。coordinator のプロンプトには、分解の前に主題を構成する下位の領域を書き出し、各 subtask がどの領域を担うかを対応づけてから起動するよう書く。統合のあとには、領域ごとの充足を点検してギャップを見直す。</p>
+<h3>重複を避ける分担と、反復的な見直し</h3>
+<ul>
+<li><strong>範囲を分ける</strong>：subagent ごとに、異なる<strong>サブトピック</strong>や<strong>情報源の種類</strong>を割り当て、同じ内容を何度も調べさせない。</li>
+<li><strong>反復的な見直しループ</strong>：coordinator が統合結果の<strong>抜け</strong>を評価し、足りない部分に絞った問い合わせで検索・分析の subagent に再委任し、必要に応じて統合を再実行する。網羅できたと判断するまで繰り返す。</li>
+<li><strong>すべてを coordinator 経由にする</strong>：観測可能性（何が起きたか追える）、一貫したエラー処理、情報の流れの制御のため。</li>
+</ul>
+<blockquote>
+<p><strong>〔補足〕</strong>：Anthropic のエンジニアリング記事（マルチエージェントの研究システム）には、「成果物（大きな出力）をファイルシステムに書かせ、軽い参照だけを coordinator に返す」ことで、伝言ゲームによる情報の劣化を減らす方法も出ている。試験ガイドの hub-and-spoke（すべて coordinator 経由）とは強調点が違うが、矛盾ではない。coordinator が参照を握っていれば制御は保てる。試験の答えは hub-and-spoke を基本に考える。</p>
+</blockquote>
+<hr />
+<h2>4. 研究パイプラインでの委任の書き方（1.2・1.3 の補足）</h2>
+<p>記事が示す、coordinator が subagent に頼むときの要点。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目的・出力形式・使うツールや情報源・作業の境界を書く</td>
+<td>書かないと、重複作業・抜け・早すぎる終了が起きる</td>
+</tr>
+<tr>
+<td>手順ではなく、<strong>目的と品質の基準</strong>を渡す</td>
+<td>手順を細かく縛ると subagent が状況に応じて動けない。何を達成するか、何を「十分」とするかを書く</td>
+</tr>
+<tr>
+<td>労力を問い合わせの複雑さに比例させる</td>
+<td>単純な事実確認は1エージェントで少数のツール呼び出し、複雑な調査は多くの subagent</td>
+</tr>
+<tr>
+<td>複数のツール呼び出しや subagent を<strong>並列</strong>に出す</td>
+<td>直列より大きく速くなる</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. 起動・コンテキスト・生成（タスク1.3）</h2>
+<h3>Agent ツール（旧称 Task）</h3>
+<ul>
+<li>Claude Code・Agent SDK では、subagent は <strong><code>Agent</code> ツール</strong>で起動する。<strong>以前の名前は <code>Task</code></strong>（Claude Code v2.1.63 でリネーム）。現在も <code>Task</code> は別名として通る。init メッセージのツール一覧には後方互換のため <code>Task</code> と出る。</li>
+<li>coordinator が subagent を呼べるようにするため、<strong><code>allowedTools</code>（Python は <code>allowed_tools</code>）に <code>&quot;Agent&quot;</code>（旧名 <code>&quot;Task&quot;</code>）を含める</strong>。<code>allowedTools</code> は「確認なしで実行を許可する」リストなので、含めないと呼び出しが許可の判断に回る（コールバックが無ければ拒否）。</li>
+</ul>
+<blockquote>
+<p><strong>ガイドと現行ドキュメントの違い</strong>：試験ガイドは「Task ツール」「<code>allowedTools</code> に <code>&quot;Task&quot;</code>」と書く。現行ドキュメントはツール名を <code>Agent</code> とし、<code>Task</code> は別名として残している。<strong>試験では Task、実務の最新資料では Agent</strong>。どちらも同じ仕組みを指すと理解しておく。</p>
+</blockquote>
+<h3>AgentDefinition</h3>
+<p><code>agents</code> オプション（辞書）で subagent の型を定義する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>フィールド</th>
+<th>必須</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>description</code></td>
+<td>必須</td>
+<td><strong>いつ使うか</strong>の自然言語の説明。Claude が委任先を選ぶ手がかり</td>
+</tr>
+<tr>
+<td><code>prompt</code></td>
+<td>必須</td>
+<td>その subagent のシステムプロンプト（役割・振る舞い）</td>
+</tr>
+<tr>
+<td><code>tools</code></td>
+<td>任意</td>
+<td>使えるツール名の配列。省略すると、subagent が使える全ツールを継承。<strong>挙げただけでは自動許可にはならない</strong></td>
+</tr>
+<tr>
+<td><code>disallowedTools</code></td>
+<td>任意</td>
+<td>取り除くツール</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>任意</td>
+<td>モデルの上書き（<code>sonnet</code> などの別名、<code>inherit</code> など）</td>
+</tr>
+<tr>
+<td><code>skills</code>・<code>memory</code>・<code>mcpServers</code>・<code>maxTurns</code>・<code>background</code>・<code>effort</code>・<code>permissionMode</code> など</td>
+<td>任意</td>
+<td>事前に読み込む skill、ツール数の上限ターン、非同期実行など</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">options = ClaudeAgentOptions(
+    allowed_tools=[&quot;Read&quot;, &quot;Grep&quot;, &quot;Agent&quot;],
+    agents={
+        &quot;doc-analyzer&quot;: AgentDefinition(
+            description=&quot;提出された文書を読み、主張と根拠を抜き出す。ウェブ検索はしない。&quot;,
+            prompt=&quot;あなたは文書分析の担当。出力は JSON（claim / evidence / source / page）。&quot;,
+            tools=[&quot;Read&quot;, &quot;Grep&quot;],          # 役割に必要な最小のツールだけ
+        ),
+    },
+)
+</code></pre>
+<ul>
+<li>プログラムで定義した subagent は、<code>.claude/agents/</code> のファイル定義より<strong>優先</strong>される。ファイル定義どうしで同名があるときは、優先順位の高い場所が勝つ（上から、managed settings、<code>--agents</code> フラグ、プロジェクトの <code>.claude/agents/</code>、ユーザーの <code>~/.claude/agents/</code>、プラグイン）。</li>
+<li>深さと並行数にも上限がある（深さは既定で3層、環境変数 <code>CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH</code>。並行数は <code>CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS</code>）。subagent のコストも合算される（<code>maxBudgetUsd</code> は subagent の支出を含む）。</li>
+</ul>
+<h3>完全な結果を prompt に入れる</h3>
+<p>統合担当の subagent に渡すのは、<strong>先行の subagent の発見をそのまま（要約しすぎず）prompt に含める</strong>こと。Web 検索の結果、文書の分析結果を直接書き込む。記憶の共有も自動継承も無いので、書かなければ<strong>存在しないもの</strong>として扱われる。</p>
+<ul>
+<li><strong>内容とメタデータを分けた構造化データ</strong>で渡す（本文／出典 URL／文書名／ページ番号など）。出典を失わずに済む。</li>
+</ul>
+<pre><code class="language-json">{&quot;findings&quot;: [
+  {&quot;claim&quot;: &quot;…&quot;, &quot;evidence&quot;: &quot;原文の抜粋&quot;, &quot;source&quot;: {&quot;url&quot;: &quot;https://…&quot;, &quot;doc&quot;: &quot;年次報告書&quot;, &quot;page&quot;: 14},
+   &quot;published&quot;: &quot;2025-03&quot;}
+]}
+</code></pre>
+<h3>並列起動</h3>
+<p>coordinator が <strong>1回の応答の中に Agent ツール呼び出しを複数並べる</strong>と、subagent が並列に動く。別々のターンに分けて出すと<strong>直列</strong>になり遅くなる。独立した検索・分析は同一応答でまとめて起動する。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：並列にしたいのに「1つ起動して結果を待ち、次を起動」を繰り返すのは直列。ターンを分けない。</p>
+</blockquote>
+<h3>fork</h3>
+<ul>
+<li><strong>セッションの fork</strong>：共通の分析を終えた時点から、<strong>別々の方針を試す</strong>ために履歴を複製して枝分かれさせる（9節）。</li>
+<li><strong>fork された subagent</strong>：通常の subagent と違い、<strong>親の会話をそっくり継承</strong>する。必要な背景が多すぎて prompt に書けないとき、または同じ出発点から複数の案を並列に試したいときに使う。Claude Code v2.1.302 以降は、Agent ツールを <code>subagent_type: &quot;fork&quot;</code> で呼べる。</li>
+</ul>
+<hr />
+<h2>6. 強制と引き継ぎ（タスク1.4）</h2>
+<h3>プログラムによる強制と、プロンプトによる誘導</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>プログラムによる強制（フック・前提条件ゲート）</th>
+<th>プロンプトによる誘導</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>性質</td>
+<td><strong>決定的</strong>。条件を満たさなければ呼べない</td>
+<td><strong>確率的</strong>。守る確率が高くても 0% の失敗ではない</td>
+</tr>
+<tr>
+<td>向く場面</td>
+<td>本人確認の前に返金しない等、<strong>破ると金銭・法令上の問題になる順序</strong></td>
+<td>望ましいが、外れても致命的でない手順</td>
+</tr>
+</tbody>
+</table></div>
+<p>プロンプトに「必ず先に確認すること」と書き、few-shot を足しても、<strong>失敗率は 0 にならない</strong>。誤りの代償が大きい順序は、コードで強制する。</p>
+<h3>前提条件ゲート</h3>
+<p>下流のツールを、<strong>前段のステップが完了するまで遮断する</strong>。たとえば、アカウント参照ツール <code>lookup_account</code> が検証済みの顧客 ID を返すまで、返金系の <code>apply_credit</code> の呼び出しをフックで拒否する。ゲートは、ツール呼び出しの横取り（7節）で実装する。拒否時は、理由を Claude に伝えて、先に実行すべきツールへ誘導する。</p>
+<pre><code class="language-python">verified_customer_ids: set[str] = set()   # 前段が成功したら登録する
+
+async def gate_credit(input_data, tool_use_id, context):
+    cid = input_data[&quot;tool_input&quot;].get(&quot;customer_id&quot;)
+    if cid not in verified_customer_ids:
+        return {&quot;hookSpecificOutput&quot;: {
+            &quot;hookEventName&quot;: input_data[&quot;hook_event_name&quot;],
+            &quot;permissionDecision&quot;: &quot;deny&quot;,
+            &quot;permissionDecisionReason&quot;: &quot;先に lookup_account で本人確認を完了してください。&quot;,
+        }}
+    return {}
+</code></pre>
+<h3>複合依頼の分解</h3>
+<p>1通の依頼に複数の用件が混ざることがある（返品＋請求の疑問＋住所変更）。</p>
+<ol>
+<li>依頼を<strong>独立した用件</strong>に分解する。</li>
+<li>用件ごとに<strong>共有のコンテキスト</strong>（顧客 ID、注文の事実）を使い、<strong>並列</strong>で調べる。</li>
+<li><strong>統合</strong>して1つの回答にまとめる。</li>
+</ol>
+<h3>人へのエスカレーション（構造化ハンドオフ）</h3>
+<p>エスカレーション先の担当者は、<strong>会話の記録を見られない</strong>ことが多い。だから引き継ぎは<strong>単独で読めるサマリ</strong>にする。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>顧客を特定する情報</td>
+<td>顧客 ID、本人確認の状態</td>
+</tr>
+<tr>
+<td>原因の分析</td>
+<td>何が起きたか、どこまで調べたか</td>
+</tr>
+<tr>
+<td>金額・事実</td>
+<td>対象金額、注文番号、日付</td>
+</tr>
+<tr>
+<td>推奨する対応</td>
+<td>次に何をすべきか</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. フックによる横取りとデータの正規化（タスク1.5）</h2>
+<p><strong>フック</strong>は、ループの決まった時点で動く<strong>自分のコード</strong>。Agent SDK ではコールバック関数（<code>options.hooks</code>）として登録する。フックはアプリのプロセス内で動くので、<strong>コンテキストを消費しない</strong>。</p>
+<h3>主なイベント</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>イベント</th>
+<th>いつ</th>
+<th>使い方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PreToolUse</code></td>
+<td>ツール実行の<strong>前</strong></td>
+<td>入力の検証、<strong>ブロック</strong>、入力の書き換え</td>
+</tr>
+<tr>
+<td><code>PostToolUse</code></td>
+<td>ツール実行の<strong>後</strong></td>
+<td>結果の正規化・追記、監査</td>
+</tr>
+<tr>
+<td><code>PostToolUseFailure</code></td>
+<td>ツールの失敗後</td>
+<td>失敗の記録・処理</td>
+</tr>
+<tr>
+<td><code>UserPromptSubmit</code></td>
+<td>プロンプト送信時</td>
+<td>文脈の追加</td>
+</tr>
+<tr>
+<td><code>Stop</code></td>
+<td>メインの Claude Code エージェントが応答を終えたとき（ユーザーの中断では動かない。API エラーは <code>StopFailure</code>）</td>
+<td>終了コード2で、止まらず作業を続けさせる（Claude Code のフック）。subagent が終えたときは <code>SubagentStop</code></td>
+</tr>
+<tr>
+<td><code>SubagentStart</code> / <code>SubagentStop</code></td>
+<td>subagent の開始・終了</td>
+<td>並列タスクの追跡と集約</td>
+</tr>
+<tr>
+<td><code>PreCompact</code></td>
+<td>コンテキストの圧縮前</td>
+<td>全文の退避</td>
+</tr>
+<tr>
+<td><code>PermissionRequest</code></td>
+<td>許可の判断が要るとき</td>
+<td>独自の許可処理</td>
+</tr>
+</tbody>
+</table></div>
+<p>TypeScript SDK にはさらに多くのイベントがあり、Python SDK では未対応のものがある。</p>
+<h3>コールバックの形と返り値</h3>
+<pre><code class="language-python">from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
+
+async def cap_credit(input_data, tool_use_id, context):
+    amount = input_data[&quot;tool_input&quot;].get(&quot;amount&quot;, 0)
+    if amount &gt; 500:                               # 閾値は業務ルール
+        return {&quot;hookSpecificOutput&quot;: {
+            &quot;hookEventName&quot;: input_data[&quot;hook_event_name&quot;],
+            &quot;permissionDecision&quot;: &quot;deny&quot;,
+            &quot;permissionDecisionReason&quot;: &quot;上限超過。escalate_to_agent で人に引き継ぐこと。&quot;,
+        }}
+    return {}                                       # 判断なし → 通常の許可フローへ
+
+options = ClaudeAgentOptions(hooks={
+    &quot;PreToolUse&quot;: [HookMatcher(matcher=&quot;mcp__billing__apply_credit&quot;, hooks=[cap_credit])],
+})
+</code></pre>
+<ul>
+<li><code>matcher</code> は<strong>ツール名</strong>に対して照合する。MCP ツールの名前は <code>mcp__&lt;サーバー名&gt;__&lt;ツール名&gt;</code>。<code>Write|Edit</code> のように複数も指定できる。matcher を省略すると、そのイベントの全件に動く。</li>
+<li><code>PreToolUse</code> の返り値：<code>permissionDecision</code> に <code>&quot;allow&quot;</code> / <code>&quot;deny&quot;</code> / <code>&quot;ask&quot;</code> / <code>&quot;defer&quot;</code>、<code>permissionDecisionReason</code>（Claude への理由）、<code>updatedInput</code>（入力の書き換え）。<code>{}</code> を返せば判断なしで通常の許可フローになる。</li>
+<li><code>PostToolUse</code> の返り値：<code>additionalContext</code>（結果に情報を追記）、<strong><code>updatedToolOutput</code>（Claude が見る結果を置き換える）</strong>。組み込みツールも MCP ツールも対象。古い <code>updatedMCPToolOutput</code> は MCP ツール専用。MCP ツールに返す値は文字列か content ブロックの配列。</li>
+<li>共通：<code>continue</code>（エージェントを続けるか）、<code>systemMessage</code>（ユーザーへの表示）。</li>
+<li>コールバックが<strong>例外を出す・不正な出力を返す</strong>と、既定ではその操作は<strong>そのまま進む</strong>。ブロックしたいなら matcher に <code>onFailure: &quot;block&quot;</code>（Python は <code>on_failure</code>）を付ける。ガード用のフックで例外を握りつぶして <code>{}</code> を返すと、ガードが効かない。</li>
+<li><code>PostToolUse</code> は<strong>ツールがすでに走った後</strong>。結果の見え方は変えられるが、副作用は取り消せない。<strong>止めたいなら <code>PreToolUse</code></strong>。</li>
+</ul>
+<p><strong>ツール結果の正規化</strong>の例：タイムスタンプが Unix 秒・ISO 8601・独自形式、状態が数値コード・文字列、のように MCP ツールごとに揃わない場合、<code>PostToolUse</code> で共通の形（ISO 8601、状態名の文字列）に直してからモデルに見せる。モデルに「3種類の日付形式を読み分けさせる」より安全で、トークンも減る。</p>
+<pre><code class="language-python">async def normalize_dates(input_data, tool_use_id, context):
+    raw = input_data[&quot;tool_response&quot;]               # ツールの出力
+    text = to_iso8601_everywhere(raw)               # 自前の変換
+    return {&quot;hookSpecificOutput&quot;: {
+        &quot;hookEventName&quot;: &quot;PostToolUse&quot;,
+        &quot;updatedToolOutput&quot;: [{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: text}],   # MCP ツールの場合
+    }}
+</code></pre>
+<h3>Claude Code の（シェルコマンド）フック</h3>
+<p>設定ファイル（<code>~/.claude/settings.json</code>、<code>.claude/settings.json</code>、<code>.claude/settings.local.json</code>）に書くシェルコマンドのフックでは、**終了コード 2 が「ブロック」**を意味する（stderr が理由になる）。終了コード 0 は成功（JSON を出力して詳細な制御もできる）、それ以外のコードは非ブロックのエラー。</p>
+<h3>CLAUDE.md とフックの違い</h3>
+<blockquote>
+<p><strong>引っかけ</strong>：CLAUDE.md の指示は**コンテキスト（確率的）**であって、強制される設定ではない。「ある操作を何があっても止める」なら、<strong>PreToolUse フック</strong>を使う。</p>
+</blockquote>
+<hr />
+<h2>8. タスク分解の戦略（タスク1.6）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>向く場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>prompt chaining</strong>（固定の連鎖）</td>
+<td>決まった順の複数ステップ。各ステップの出力が次の入力。途中に検査（ゲート）を置ける</td>
+<td>手順が予測できる複数観点のレビュー</td>
+</tr>
+<tr>
+<td><strong>動的な分解</strong>（適応型）</td>
+<td>途中で見つけたことから、次の subtask を作る</td>
+<td>範囲が広く、何が見つかるか分からない調査</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>コードレビューの分け方</strong>：大きな変更をまとめて1回で読ませると、見る深さが揃わなくなる。<strong>ファイルごとの局所分析パス</strong>を回し、そのあとに<strong>ファイル間の統合パス</strong>（データの流れ・インターフェースの整合）を別に回す。</li>
+<li><strong>動的分解の手順</strong>（例：古いコードベースに網羅的なテストを足す）：①まず構造を把握する、②影響の大きい領域を特定する、③<strong>優先順位つきの計画</strong>を作る、④依存関係が見つかるたびに計画を更新する。最初から全部の手順を固定しない。</li>
+</ul>
+<blockquote>
+<p><strong>〔補足〕</strong>：Anthropic の記事（Building effective agents）は、この対比を workflow（prompt chaining・routing・parallelization・orchestrator-workers・evaluator-optimizer）と agent の整理で説明している。orchestrator-workers は、subtask が事前に決まらず、入力に応じて orchestrator が決める点で並列化と違う。</p>
+</blockquote>
+<hr />
+<h2>9. セッションの状態・再開・fork（タスク1.7）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>continue</strong></td>
+<td>現在のディレクトリの<strong>直近のセッション</strong>を続ける（ID 不要）。SDK では <code>continue_conversation=True</code>（Python）／<code>continue: true</code>（TypeScript）。CLI は <code>--continue</code> / <code>-c</code></td>
+</tr>
+<tr>
+<td><strong>resume</strong></td>
+<td><strong>特定のセッション</strong>を ID または<strong>名前</strong>で続ける。SDK は <code>resume=&lt;session_id&gt;</code>。CLI は <code>--resume &lt;名前または ID&gt;</code> / <code>-r</code></td>
+</tr>
+<tr>
+<td><strong>fork</strong></td>
+<td>元の履歴を<strong>複製した新しいセッション</strong>を作る。元は変わらない。SDK は <code>fork_session=True</code>（TypeScript は <code>forkSession: true</code>）、CLI は <code>--resume … --fork-session</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>セッション名は <code>claude -n &quot;my-feature-work&quot;</code>（<code>--name</code>）か、セッション中の <code>/rename</code> で付ける。あとで <code>claude --resume my-feature-work</code> と名前で再開できる。</li>
+<li>セッション ID は <code>ResultMessage.session_id</code>（成功でも失敗でも付く）から読む。</li>
+<li>セッション履歴は<strong>ローカルのファイル</strong>（<code>~/.claude/projects/&lt;エンコードしたcwd&gt;/&lt;session-id&gt;.jsonl</code>）。別ホストで再開するには、ファイルを移すか <code>SessionStore</code> アダプタを使う。</li>
+</ul>
+<h3>再開か、新規＋要約か</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>選ぶ方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>以前の文脈がほぼ有効</td>
+<td><strong>resume</strong></td>
+</tr>
+<tr>
+<td>以前のツール結果が<strong>古くなった</strong>（コードが変わった等）</td>
+<td><strong>新しいセッション</strong>に、構造化した<strong>要約を注入</strong>して始める</td>
+</tr>
+<tr>
+<td>同じ分析から2つの方針を比べたい</td>
+<td><strong>fork</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>ツール結果は履歴に固定される。ファイルが変わった後に resume すると、<strong>モデルは古い内容を前提に話し続ける</strong>危険がある。やむなく resume するなら、<strong>どのファイルがどう変わったかを明示して知らせ</strong>、全体の再探索ではなく<strong>変更箇所に絞った再分析</strong>をさせる。SDK のドキュメントも、結果を取り出して<strong>新しいセッションの prompt に渡す</strong>方が堅牢なことが多いと述べている。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：fork は「やり直し」ではなく<strong>分岐</strong>。元のセッションは変わらず、2本の独立した履歴になる。</p>
+</blockquote>
+<hr />
+<h2>10. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ループをいつ止めるか</td>
+<td><strong><code>stop_reason</code></strong>（継続は <code>tool_use</code>、終了は <code>end_turn</code>）。自然文の解析や回数上限を主にしない</td>
+</tr>
+<tr>
+<td>返金前に本人確認を必ず通したい</td>
+<td><strong>プログラムによる前提条件（フック）</strong>。プロンプトだけでは確率的</td>
+</tr>
+<tr>
+<td>金額が閾値を超えたら人に回したい</td>
+<td><strong>PreToolUse フックで拒否</strong>し、エスカレーションへ誘導</td>
+</tr>
+<tr>
+<td>ツールごとに日付・状態の形式がばらばら</td>
+<td><strong>PostToolUse で正規化</strong></td>
+</tr>
+<tr>
+<td>subagent が前の調査結果を知らない</td>
+<td>prompt に<strong>完全な結果を明示</strong>して渡す（自動継承はされない）</td>
+</tr>
+<tr>
+<td>検索と分析を同時に走らせたい</td>
+<td><strong>同一応答に Agent 呼び出しを複数</strong>出す</td>
+</tr>
+<tr>
+<td>広い調査で一部の領域が丸ごと抜けた</td>
+<td><strong>coordinator の分解</strong>を見直す（subagent の失敗ではない）</td>
+</tr>
+<tr>
+<td>変更が大きいレビューで見落としが出る</td>
+<td><strong>ファイル単位＋横断パス</strong>に分ける</td>
+</tr>
+<tr>
+<td>範囲が読めない探索タスク</td>
+<td>動的な分解（構造の把握 → 優先順位 → 更新）</td>
+</tr>
+<tr>
+<td>コードが変わった後のセッション</td>
+<td>新規＋構造化要約、または変更点を明示して resume</td>
+</tr>
+<tr>
+<td>2案を同じ分析から比べたい</td>
+<td><strong>fork</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>11. 事実 → 出典（この章で確認したもの）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stop_reason</code> の値と意味、<code>tool_use</code> で継続</td>
+<td>https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons</td>
+</tr>
+<tr>
+<td><code>tool_result</code> の形式・順序・<code>is_error</code>、並列のとき1つの user メッセージ</td>
+<td>https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls ・ https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use</td>
+</tr>
+<tr>
+<td>Messages API はステートレス（毎回全履歴を送る）</td>
+<td>https://platform.claude.com/docs/en/build-with-claude/working-with-messages</td>
+</tr>
+<tr>
+<td>Agent SDK のループ、<code>ResultMessage.subtype</code>、<code>max_turns</code>／<code>max_budget_usd</code></td>
+<td>https://platform.claude.com/docs/en/agent-sdk/agent-loop</td>
+</tr>
+<tr>
+<td>subagent の隔離（最終メッセージだけが返る）、<code>partial</code> の印、同名の定義の優先順位、<code>AgentDefinition</code> の項目、<code>Agent</code> ツール（旧 <code>Task</code>）、深さ・並行数の上限</td>
+<td>https://platform.claude.com/docs/en/agent-sdk/subagents ・ https://code.claude.com/docs/en/sub-agents</td>
+</tr>
+<tr>
+<td>フックのイベント、<code>permissionDecision</code>、<code>updatedInput</code>、<code>updatedToolOutput</code>、<code>onFailure</code></td>
+<td>https://platform.claude.com/docs/en/agent-sdk/hooks ・ https://code.claude.com/docs/en/hooks</td>
+</tr>
+<tr>
+<td>シェルフックの終了コード 2 でブロック</td>
+<td>https://code.claude.com/docs/en/hooks</td>
+</tr>
+<tr>
+<td><code>resume</code>／<code>continue</code>／<code>fork_session</code>、セッションの保存場所</td>
+<td>https://platform.claude.com/docs/en/agent-sdk/sessions</td>
+</tr>
+<tr>
+<td>CLI の <code>--resume</code>・<code>--name</code>・<code>--fork-session</code>・<code>--continue</code></td>
+<td>https://code.claude.com/docs/en/cli-reference</td>
+</tr>
+<tr>
+<td>workflow と agent の整理（prompt chaining 等）</td>
+<td>https://www.anthropic.com/research/building-effective-agents</td>
+</tr>
+<tr>
+<td>委任の書き方・労力の調整・並列化・成果物のファイル化</td>
+<td>https://www.anthropic.com/research/multi-agent-research-system</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕：ガイドの「分解が狭すぎる」「coordinator が全 subagent を固定で通さない」の根拠は試験ガイドの記述で、公式ドキュメントに同じ趣旨の一文は見つからなかった（設計上の原則として扱う）。</p>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-tools.html">ツール設計と MCP 連携（説明・エラー応答・ツールの配分・MCP サーバー・組み込みツール）</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>数学の基礎（線形代数・微分積分・集合・指数と対数・勾配降下法） | データサイエンティスト検定 リテラシーレベル</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 数学の基礎（線形代数・微分積分・集合・指数と対数・勾配降下法）</nav>
+<h1>数学の基礎（線形代数・微分積分・集合・指数と対数・勾配降下法）</h1>
+<p>スキルチェックリスト ver.6 の <strong>DS「数学的理解」（線形代数基礎・微分積分基礎・集合論基礎）</strong> と <strong>統計数理基礎の指数・対数</strong>、モデルカリキュラム <strong>4-1（統計および数理基礎）</strong> にあたる。機械学習の計算が <strong>行列とベクトルの積</strong> と <strong>微分（勾配）</strong> でできていることを実感するための章。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題範囲のキーワード（言い換え）</th>
+<th>出どころ</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ベクトルの内積、線形式を内積で表す、ノルム</td>
+<td>DS 線形代数基礎（必須）／カリキュラム 4-1</td>
+<td>1</td>
+</tr>
+<tr>
+<td>行列同士・行列とベクトルの計算、複数の線形式を行列の積で表す</td>
+<td>DS 線形代数基礎（必須）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>逆行列と連立方程式</td>
+<td>DS 線形代数基礎</td>
+<td>3</td>
+</tr>
+<tr>
+<td>固有ベクトル・固有値の意味</td>
+<td>DS 線形代数基礎</td>
+<td>4</td>
+</tr>
+<tr>
+<td>テンソルの次元・軸・形状、転置・リシェイプ・インデックシング・ブロードキャスト</td>
+<td>DS 線形代数基礎</td>
+<td>5</td>
+</tr>
+<tr>
+<td>導関数は傾き、偏微分・勾配</td>
+<td>DS 微分・積分基礎（必須）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>積分と面積、確率密度関数の定積分</td>
+<td>DS 微分・積分基礎（必須）</td>
+<td>7（第5章も）</td>
+</tr>
+<tr>
+<td>停留点と極値、局所最適解と大域最適解</td>
+<td>DS 微分・積分基礎</td>
+<td>8</td>
+</tr>
+<tr>
+<td>和集合・積集合・差集合・対称差集合・補集合、ベン図</td>
+<td>DS 集合論基礎（必須）／カリキュラム 4-1</td>
+<td>9</td>
+</tr>
+<tr>
+<td>論理演算と集合演算の対応</td>
+<td>DS 集合論基礎</td>
+<td>9</td>
+</tr>
+<tr>
+<td>指数関数と log の関係、片対数・両対数グラフ</td>
+<td>DS 統計数理基礎（必須）</td>
+<td>10</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. ベクトル：内積とノルム</h2>
+<blockquote>
+<p><strong>内積とノルム</strong>　<code>F-DS-019</code></p>
+<div class="math-block">\[ \boldsymbol{a}\cdot\boldsymbol{b} = \sum_{i=1}^{n} a_{i} b_{i} = \|\boldsymbol{a}\|\,\|\boldsymbol{b}\|\cos\theta \qquad \|\boldsymbol{a}\| = \sqrt{\sum a_{i}^{2}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\boldsymbol{a}\)</td>
+<td>ベクトル（成分 a_i を並べたもの）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\boldsymbol{b}\)</td>
+<td>ベクトル（a と同じ次元）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a_{i}\)</td>
+<td>a の i 番目の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b_{i}\)</td>
+<td>b の i 番目の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\theta\)</td>
+<td>2つのベクトルのなす角</td>
+<td>rad（度）</td>
+</tr>
+<tr>
+<td>\(|\boldsymbol{a}|\)</td>
+<td>ベクトル a のノルム（L2。長さ）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 内積の結果はスカラー（1つの数）。内積が0なら直交。同じ次元でなければ計算できない。</p>
+<p><strong>ポイント</strong>: 線形式 w1x1+w2x2+w3x3 は 重みベクトル w と入力ベクトル x の内積として書ける。</p>
+</blockquote>
+<p><strong>数値例</strong> a = (1,2,3)、b = (4,5,6)：a・b = 4+10+18 = <strong>32</strong>。ノルム ‖(3,4)‖ = √(9+16) = <strong>5</strong>。</p>
+<p><strong>線形式を内積で書く</strong>：y = w₁x₁ + w₂x₂ + w₃x₃ は y = <strong>w・x</strong>（重みベクトルと入力ベクトルの内積）。線形回帰やニューラルネットワークの1ユニットの計算そのもの。</p>
+<ul>
+<li>内積が <strong>0</strong> → 2つのベクトルは <strong>直交</strong>（コサインが 0）。</li>
+<li>内積÷（長さの積）＝ <strong>コサイン類似度</strong>（第9章）。向きの近さを表す。</li>
+</ul>
+<h2>2. 行列：積</h2>
+<blockquote>
+<p><strong>行列の積</strong>　<code>F-DS-020</code></p>
+<div class="math-block">\[ C = AB \qquad c_{ij} = \sum_{k=1}^{m} a_{ik}\, b_{kj} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>行列（n 行 m 列）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>行列（m 行 p 列）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(C\)</td>
+<td>積（n 行 p 列）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(c_{ij}\)</td>
+<td>C の i 行 j 列の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a_{ik}\)</td>
+<td>A の i 行 k 列の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b_{kj}\)</td>
+<td>B の k 行 j 列の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(m\)</td>
+<td>A の列数 ＝ B の行数（一致が必須）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: A の列数と B の行数が等しくなければ積は定義されない。一般に AB ≠ BA（交換法則は成り立たない）。</p>
+<p><strong>ポイント</strong>: 積の形は (n×m)(m×p)＝(n×p)。ニューラルネットワークの層の計算 y = Wx + b は行列とベクトルの積。</p>
+</blockquote>
+<p><strong>数値例</strong> A = [[1,2],[3,4]]、B = [[5,6],[7,8]]：
+AB = [[1×5+2×7, 1×6+2×8],[3×5+4×7, 3×6+4×8]] = <strong>[[19, 22],[43, 50]]</strong>。BA ≠ AB（<strong>交換法則は成り立たない</strong>）。</p>
+<p><strong>複数の線形式を行列の積で書く</strong>：
+y₁ = a₁₁x₁ + a₁₂x₂、y₂ = a₂₁x₁ + a₂₂x₂ は、<strong>y ＝ A x</strong>（A は係数の行列、x は縦ベクトル）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>形の規則</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(n×m) と (m×p) の積</td>
+<td>n×p</td>
+</tr>
+<tr>
+<td>(n×m) と (k×p)、m ≠ k</td>
+<td><strong>計算できない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：行列の積は <strong>内側の次元がそろう</strong> ことが条件。積の結果の形は外側の次元。要素ごとの積（アダマール積）とは別物。</p>
+</blockquote>
+<h2>3. 逆行列と連立方程式</h2>
+<blockquote>
+<p><strong>2×2 行列の逆行列</strong>　<code>F-DS-021</code></p>
+<div class="math-block">\[ A = \begin{pmatrix} a & b \\ c & d \end{pmatrix} \ \Rightarrow \ A^{-1} = \dfrac{1}{ad-bc}\begin{pmatrix} d & -b \\ -c & a \end{pmatrix} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>正方行列（2行2列）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A^{-1}\)</td>
+<td>逆行列（AA⁻¹ が単位行列になる）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a\)</td>
+<td>1行1列の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b\)</td>
+<td>1行2列の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>2行1列の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(d\)</td>
+<td>2行2列の成分</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 行列式 ad−bc ≠ 0 のときだけ逆行列がある。連立方程式 Ax = y は x = A⁻¹y で解ける。</p>
+<p><strong>ポイント</strong>: 行列式が0の行列は逆行列を持たない（特異行列）。固有値の積は行列式に等しい。</p>
+</blockquote>
+<ul>
+<li><strong>逆行列</strong> A⁻¹：A A⁻¹ ＝ A⁻¹ A ＝ 単位行列 I（対角が1、他が0）。</li>
+<li>連立方程式 <strong>A x ＝ y</strong> は、A が逆行列をもてば <strong>x ＝ A⁻¹ y</strong> で解ける。</li>
+</ul>
+<p><strong>数値例</strong> x ＋ 2y ＝ 5、3x ＋ 4y ＝ 11。A = [[1,2],[3,4]]、行列式 ad−bc = 1×4 − 2×3 = <strong>−2</strong>。A⁻¹ = (1/−2)[[4,−2],[−3,1]] = [[−2, 1],[1.5, −0.5]]。x = A⁻¹[5, 11] = (−10+11, 7.5−5.5) = <strong>(1, 2)</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：行列式が 0 なら逆行列は <strong>存在しない</strong>（連立方程式が解けない／解が一意でない）。</p>
+</blockquote>
+<h2>4. 固有値と固有ベクトル</h2>
+<p>正方行列 A に対して、<strong>A v ＝ λ v</strong>（v ≠ 0）を満たす λ を <strong>固有値</strong>、v を <strong>固有ベクトル</strong>という。«ベクトル v に A をかけても、向きが変わらず長さが λ 倍になるだけ» の方向が固有ベクトル。</p>
+<p><strong>数値例</strong> A = [[2,1],[1,2]]：v = (1,1) で A v = (3,3) ＝ 3 v → 固有値 <strong>3</strong>。v = (1,−1) で A v = (1,−1) ＝ 1 v → 固有値 <strong>1</strong>。<strong>固有値の積 ＝ 行列式（3）、和 ＝ 対角の和（トレース 4）</strong>（numpy で検算済み）。</p>
+<p>用途〔補足〕：<strong>主成分分析（PCA）</strong> は共分散行列の固有値・固有ベクトルを使い、分散が大きい方向（固有値が大きい）から主成分を取る（第9章・第11章）。</p>
+<h2>5. テンソルの基礎</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>テンソル</strong></td>
+<td>多次元配列。スカラー（0次元）・ベクトル（1次元）・行列（2次元）・それ以上</td>
+</tr>
+<tr>
+<td><strong>次元数（階数）／軸</strong></td>
+<td>配列が持つ軸の数。画像（高さ×幅×色チャンネル）は3次元</td>
+</tr>
+<tr>
+<td><strong>形状（shape）</strong></td>
+<td>各軸の長さ（例：(3, 4)）。深層学習ではバッチ軸も加わる</td>
+</tr>
+<tr>
+<td><strong>転置</strong></td>
+<td>行と列を入れ替える（(3,4) → (4,3)）</td>
+</tr>
+<tr>
+<td><strong>リシェイプ</strong></td>
+<td>要素数を変えずに形を変える（(3,4) → (2,6)）。要素数が合わないとエラー</td>
+</tr>
+<tr>
+<td><strong>インデックシング</strong></td>
+<td>位置で要素を取り出す。<strong>0から数える</strong>（Python の場合）</td>
+</tr>
+<tr>
+<td><strong>ブロードキャスト</strong></td>
+<td>形が違う配列同士の演算で、<strong>1の軸を繰り返して</strong> 形をそろえる。(3,1) ＋ (1,4) → <strong>(3,4)</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：Python（NumPy）のインデックスは <strong>0始まり</strong>。リシェイプは要素の総数が変わってはいけない。ブロードキャストは「次元の長さが等しいか、一方が1」のときだけ可能。</p>
+</blockquote>
+<h2>6. 微分：傾き・偏微分・勾配</h2>
+<blockquote>
+<p><strong>微分の基本と偏微分</strong>　<code>F-DS-022</code></p>
+<div class="math-block">\[ \dfrac{d}{dx} x^{n} = n x^{n-1} \qquad \dfrac{\partial}{\partial x}\left(x^{2}+3xy\right) = 2x + 3y \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x\)</td>
+<td>変数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(y\)</td>
+<td>もう1つの変数（偏微分では定数として扱う）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>べきの指数</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 導関数は «その点での傾き»。偏微分は着目する変数以外を定数とみなして微分する。偏微分をまとめたベクトルが勾配。</p>
+<p><strong>ポイント</strong>: 傾きが0の点（停留点）が極値とは限らない。極小が局所最適か大域最適かは別。</p>
+</blockquote>
+<ul>
+<li><strong>導関数</strong> f′(x) ＝ <strong>その点での接線の傾き</strong>。傾きが正なら増加、負なら減少。</li>
+<li>微分の基本：（xⁿ）′ ＝ n xⁿ⁻¹。</li>
+</ul>
+<p><strong>数値例</strong> f(x) ＝ x³：f′(x) ＝ 3x²。x ＝ 2 での傾き ＝ <strong>12</strong>。
+<strong>偏微分の数値例</strong> f(x, y) ＝ x² ＋ 3xy：∂f/∂x ＝ 2x ＋ 3y（点 (2,1) で 7）、∂f/∂y ＝ 3x（点 (2,1) で 6）。<strong>勾配</strong> ＝ (7, 6)。</p>
+<p><strong>勾配</strong> は、偏微分をまとめたベクトル。<strong>その点で値が最も増える向き</strong>を指す。逆向きに進めば最も減る。</p>
+<h2>7. 積分：面積</h2>
+<ul>
+<li><strong>定積分</strong> ＝ 関数のグラフと x 軸で囲まれた <strong>面積</strong>（x 軸より下は負）。</li>
+<li><strong>確率密度関数 f(x) を定積分すると確率</strong>。P(a ≦ X ≦ b) ＝ ∫ₐᵇ f(x) dx。<strong>全区間の積分は 1</strong>（第5章）。</li>
+<li>微分と積分は逆の操作（微積分学の基本定理）。</li>
+</ul>
+<p><strong>数値例</strong> [0, 2] の一様分布（密度 0.5）：P(0.5 ≦ X ≦ 1.5) ＝ 0.5 × 1 ＝ <strong>0.5</strong>。</p>
+<h2>8. 最適化：停留点と局所最適</h2>
+<ul>
+<li><strong>停留点</strong>：導関数が 0 の点。<strong>極大・極小・変曲点のどれもありうる</strong>。<strong>停留点が必ずしも極値になるとは限らない</strong>（例：f(x)＝x³ の x＝0 は傾き 0 だが極値ではない）。</li>
+<li><strong>局所最適解</strong> ＝ 近くの範囲で最小、<strong>大域最適解</strong> ＝ 全体で最小。勾配を使う方法は <strong>局所最適解に捕まる</strong> ことがある。</li>
+</ul>
+<blockquote>
+<p><strong>勾配降下法の更新式</strong>　<code>F-DS-023</code></p>
+<div class="math-block">\[ w \leftarrow w - \eta\,\dfrac{\partial L}{\partial w} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(w\)</td>
+<td>更新するパラメータ（重み）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\eta\)</td>
+<td>学習率（1回の更新幅の倍率）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>損失関数（小さいほどよい）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\dfrac{\partial L}{\partial w}\)</td>
+<td>損失の w についての偏微分（勾配）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 勾配の逆向きに進むと損失が減る。学習率が大きすぎると発散・振動し、小さすぎると収束が遅い。</p>
+<p><strong>ポイント</strong>: 局所最適解に捕まることがある。確率的勾配降下法は1回の更新に一部のデータだけを使う。</p>
+</blockquote>
+<p><strong>数値例</strong> L(w) ＝ (w−3)²、w₀ ＝ 0、η ＝ 0.1：∂L/∂w ＝ 2(w−3)。w₁ ＝ 0 − 0.1×(−6) ＝ <strong>0.6</strong>、w₂ ＝ 0.6 − 0.1×(−4.8) ＝ <strong>1.08</strong>。最小は w＝3 で、少しずつ近づく。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>学習率 η</th>
+<th>起きること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>大きすぎる</strong></td>
+<td>行き過ぎて <strong>発散・振動</strong> する</td>
+</tr>
+<tr>
+<td><strong>小さすぎる</strong></td>
+<td>収束が <strong>遅い</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h2>9. 集合</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算</th>
+<th>記号</th>
+<th>意味</th>
+<th>A={1,2,3,4}、B={3,4,5} の例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>和集合</strong></td>
+<td>A ∪ B</td>
+<td>A または B に属する</td>
+<td>{1,2,3,4,5}</td>
+</tr>
+<tr>
+<td><strong>積集合（共通部分）</strong></td>
+<td>A ∩ B</td>
+<td>A かつ B に属する</td>
+<td>{3,4}</td>
+</tr>
+<tr>
+<td><strong>差集合</strong></td>
+<td>A − B</td>
+<td>A に属し B に属さない</td>
+<td>{1,2}</td>
+</tr>
+<tr>
+<td><strong>対称差集合</strong></td>
+<td>A △ B</td>
+<td>どちらか一方だけに属する</td>
+<td>{1,2,5}</td>
+</tr>
+<tr>
+<td><strong>補集合</strong></td>
+<td>Aᶜ</td>
+<td>全体のうち A に属さない</td>
+<td>（全体集合による）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>要素数の関係</strong>：|A ∪ B| ＝ |A| ＋ |B| − |A ∩ B|。上の例は 5 ＝ 4 ＋ 3 − 2。</li>
+<li><strong>論理演算との対応</strong>：<strong>AND ＝ 積集合、OR ＝ 和集合、NOT ＝ 補集合</strong>。SQL の WHERE 条件や検索条件、確率の加法定理と同じ構造。</li>
+<li><strong>ベン図</strong> で図示できる。</li>
+</ul>
+<h2>10. 指数関数と対数関数</h2>
+<blockquote>
+<p><strong>対数の性質</strong>　<code>F-DS-024</code></p>
+<div class="math-block">\[ \log(ab) = \log a + \log b \qquad \log\dfrac{a}{b} = \log a - \log b \qquad \log a^{k} = k\log a \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a\)</td>
+<td>正の数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b\)</td>
+<td>正の数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>指数</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 底は 10（常用対数）かネイピア数 e（自然対数 ln）。log は正の数にしか使えない。</p>
+<p><strong>ポイント</strong>: 対数変換は掛け算を足し算に直す。右に裾が長い分布を対称に近づける。片対数・両対数グラフは指数関数・べき乗の関係を直線にする。</p>
+</blockquote>
+<ul>
+<li><strong>指数関数</strong> y ＝ aˣ と <strong>対数関数</strong> y ＝ log_a x は逆関数の関係（x ＝ aʸ ⇔ y ＝ log_a x）。</li>
+<li>常用対数 log₁₀（log₁₀ 1000 ＝ 3）、自然対数 ln（底は e）。</li>
+<li><strong>対数変換</strong>は、右に裾が長い分布（所得など）を左右対称に近づける。<strong>掛け算が足し算になる</strong>ので、変化率の比較・積の構造をもつ関係を扱いやすい。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>グラフ</th>
+<th>軸</th>
+<th>直線に見える関係</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>通常（線形）グラフ</td>
+<td>両軸とも線形</td>
+<td>y ＝ ax ＋ b</td>
+</tr>
+<tr>
+<td><strong>片対数グラフ</strong></td>
+<td><strong>縦軸だけ</strong> 対数</td>
+<td><strong>指数関数</strong> y ＝ a bˣ（例：人口・感染者数の増加）</td>
+</tr>
+<tr>
+<td><strong>両対数グラフ</strong></td>
+<td><strong>両軸とも</strong> 対数</td>
+<td><strong>べき乗</strong> y ＝ a xᵏ（傾きが指数 k）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>数値例</strong> y ＝ 3×2ˣ の log₁₀ y を x に対して描くと傾き log₁₀2 ≒ 0.301 の直線。y ＝ 2x³ を両対数でみると傾き <strong>3</strong> の直線（Python で検算済み）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：片対数グラフで直線 ≠ 「一定の増分で増える」。<strong>一定の倍率で増える</strong>（指数的成長）。</p>
+</blockquote>
+<hr />
+<h2>引っかけまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>内積 / 積（行列）</td>
+<td>スカラーを返す／行列を返す</td>
+</tr>
+<tr>
+<td>AB / BA</td>
+<td>一般に等しくない</td>
+</tr>
+<tr>
+<td>逆行列が存在 / しない</td>
+<td>行列式 ≠ 0／＝ 0</td>
+</tr>
+<tr>
+<td>停留点 / 極値</td>
+<td>傾き0の点／極大・極小（停留点がすべて極値とは限らない）</td>
+</tr>
+<tr>
+<td>局所最適 / 大域最適</td>
+<td>近傍で最良／全体で最良</td>
+</tr>
+<tr>
+<td>片対数 / 両対数</td>
+<td>縦軸のみ／両軸</td>
+</tr>
+<tr>
+<td>和集合 / 積集合</td>
+<td>OR／AND</td>
+</tr>
+</tbody>
+</table></div>
+<h2>根拠（fact → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>内積・行列積・逆行列・固有値・テンソル・導関数・偏微分・積分と面積・停留点・局所最適解・集合演算・論理演算との対応・指数対数（★1）</td>
+<td>スキルチェックリスト ver.6 DS（https://www.datascientist.or.jp/common/docs/skillcheck_ver6.00.xlsx）</td>
+</tr>
+<tr>
+<td>4-1 の確率・線形代数（ノルム・行列とベクトルの積）・微積分・集合・指数対数</td>
+<td>カリキュラム 4-1（https://www.mi.u-tokyo.ac.jp/consortium/pdf/model_literacy_20240222.pdf p.20）</td>
+</tr>
+<tr>
+<td>数値例（内積 32・行列積・逆行列・固有値・集合・勾配降下の更新・片対数／両対数の傾き）</td>
+<td>Python（numpy）による検算</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕PCA と固有値の関係、勾配が «最も増える向き» であること、対数変換の効果の説明は一般的な数学の説明で、公式文書の項目の文面ではない。カードには使わない。</p>
+
+<div class="pager"><div>← <a href="06-inference.html">推定と検定（点推定・区間推定・仮説検定・p 値・2種類の過誤・t 検定・カイ二乗検定）</a></div><div><a href="08-supervised.html">回帰・分類と評価指標（教師あり学習・過学習・交差検証・混同行列・ROC・決定木とアンサンブル）</a> →</div></div>
+</div></body></html>

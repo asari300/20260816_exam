@@ -23,8 +23,9 @@ UA = (
 
 def targets(exam) -> list[tuple[str, str]]:
     """(ファイル名, URL) を列挙する。"""
-    return [(exam.pdf_name(year, key), exam.pdf_url(year, key))
-            for year in exam.years for key in exam.sources["kinds"]]
+    # 1冊子に複数区分が載る試験は kinds が同じファイルを指す。二重に取らない。
+    return list(dict.fromkeys((exam.pdf_name(year, key), exam.pdf_url(year, key))
+                              for year in exam.years for key in exam.sources["kinds"]))
 
 
 def remote_size(url: str) -> int | None:
@@ -72,7 +73,8 @@ def fetch_all(exam, want: list[tuple[str, str]]) -> tuple[list[tuple[str, str, i
             print(f"  FAIL  {name}: PDF ではない (先頭 {data[:8]!r})", file=sys.stderr)
             failures.append(name)
             continue
-        if expected and len(data) != expected:
+        # 動的に生成されるHTMLは HEAD と GET で Content-Length が変わるので、サイズの突合は PDF だけ
+        if name.endswith(".pdf") and expected and len(data) != expected:
             print(f"  FAIL  {name}: サイズ不一致 期待 {expected:,} / 実際 {len(data):,}",
                   file=sys.stderr)
             failures.append(name)

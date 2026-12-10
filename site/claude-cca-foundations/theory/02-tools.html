@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ツール設計と MCP 連携（説明・エラー応答・ツールの配分・MCP サーバー・組み込みツール） | Claude Certified Architect – Foundations</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ツール設計と MCP 連携（説明・エラー応答・ツールの配分・MCP サーバー・組み込みツール）</nav>
+<h1>ツール設計と MCP 連携（説明・エラー応答・ツールの配分・MCP サーバー・組み込みツール）</h1>
+<p>この分野は試験ガイドで <strong>18%</strong>。Claude は<strong>ツールの名前・説明・入力スキーマ</strong>だけを手がかりにどのツールを呼ぶか決める。設計の良し悪しがそのまま選択の精度になる、という立場で貫かれている。API のフィールド・ファイル名・製品名は英語のまま書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドのタスク（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2.1 明確な説明と境界を持つツールインターフェースを設計する（説明が選択の主な手がかり、重なり、システムプロンプトの影響）</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>2.2 MCP ツールの構造化エラー応答を実装する（<code>isError</code>、エラーの種類、再試行可否、空の結果との区別）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>2.3 エージェント間でツールを適切に配分し、<code>tool_choice</code> を設定する（ツール数、役割の絞り込み、<code>auto</code>／<code>any</code>／強制）</td>
+<td>4・5</td>
+</tr>
+<tr>
+<td>2.4 MCP サーバーを Claude Code とエージェントのワークフローに統合する（スコープ、<code>.mcp.json</code>、環境変数展開、resources）</td>
+<td>6・7・8</td>
+</tr>
+<tr>
+<td>2.5 組み込みツール（Read、Write、Edit、Bash、Grep、Glob）を選んで使う</td>
+<td>9</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. ツールの定義（土台）</h2>
+<p>Messages API のクライアントツールは、リクエストの <code>tools</code> に次のフィールドで定義する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>フィールド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>正規表現 <code>^[a-zA-Z0-9_-]{1,128}$</code> に合う名前</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>ツールが何をし、いつ使い、どう振る舞うかの詳しい説明</td>
+</tr>
+<tr>
+<td><code>input_schema</code></td>
+<td>入力パラメータの JSON Schema</td>
+</tr>
+<tr>
+<td><code>input_examples</code></td>
+<td>任意。有効な入力例の配列（<code>input_schema</code> に合っている必要がある。例ごとに入力トークンが増える）</td>
+</tr>
+<tr>
+<td><code>strict</code></td>
+<td>任意。<code>true</code> で入力がスキーマに厳密に従うことを保証（4章・Domain 4 で扱う）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;get_invoice_status&quot;,
+  &quot;description&quot;: &quot;請求書番号（INV- で始まる 10 桁）から、支払い状況と入金予定日を返す。顧客の登録情報や注文の中身は返さない（それは get_account_profile / get_shipment を使う）。番号が不明のときは呼ばず、利用者に尋ねる。存在しない番号では found=false を返す。&quot;,
+  &quot;input_schema&quot;: {
+    &quot;type&quot;: &quot;object&quot;,
+    &quot;properties&quot;: {
+      &quot;invoice_no&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;例: INV-0000012345&quot;}
+    },
+    &quot;required&quot;: [&quot;invoice_no&quot;]
+  }
+}
+</code></pre>
+<hr />
+<h2>2. ツール説明は選択の主要な手がかり（タスク2.1）</h2>
+<p>公式ドキュメントは「<strong>非常に詳しい説明を書くことが、ツールの性能を決める最大の要因</strong>」としている。説明に入れるもの：</p>
+<ul>
+<li>ツールが<strong>何をするか</strong></li>
+<li><strong>いつ使うか（使うべきでないときも）</strong></li>
+<li>各パラメータの意味と、それが振る舞いにどう効くか</li>
+<li>重要な注意点・制約（<strong>このツールが返さない情報</strong>など）</li>
+</ul>
+<p>目安は<strong>ツール1つにつき最低3〜4文</strong>で、複雑なら増やす。公式の悪い例は「ティッカーの株価を取得する」という1文だけで、良い例は対象の範囲・返す値・使う場面・返さない情報まで書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>説明に入れる内容</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>入力の形式</td>
+<td>「10 桁の英数字、先頭は INV-」</td>
+</tr>
+<tr>
+<td>例となる問い合わせ</td>
+<td>「この請求書は入金済み？」→ このツール</td>
+</tr>
+<tr>
+<td>境界・エッジケース</td>
+<td>「顧客名だけが分かっている場合は呼ばない」</td>
+</tr>
+<tr>
+<td>似たツールとの使い分け</td>
+<td>「出荷の明細は get_shipment」</td>
+</tr>
+</tbody>
+</table></div>
+<h3>重なりは誤選択を生む</h3>
+<p>説明が最小限で、2つのツールが似た識別子を受け取ると、Claude は正しい方を選べない。<code>analyze_content</code> と <code>analyze_document</code> のように、<strong>名前も説明もほぼ同じ</strong>ツールが並ぶと、取り違えが構造的に起きる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対処</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>名前と説明を直す</strong></td>
+<td>機能の重なりをなくす。例：<code>analyze_content</code> を <code>extract_web_results</code>（Web 結果の抽出）に改名し、説明も Web 向けに書き直す</td>
+</tr>
+<tr>
+<td><strong>汎用ツールを目的別に分ける</strong></td>
+<td>入出力の契約が明確な複数のツールにする。例：汎用の <code>analyze_document</code> を、<code>extract_data_points</code>・<code>summarize_content</code>・<code>verify_claim_against_source</code> に分割</td>
+</tr>
+<tr>
+<td><strong>名前空間（プレフィックス）</strong></td>
+<td>サービス名で始める（<code>github_list_prs</code>、<code>slack_send_message</code>）。ツールが増えても境界が分かる</td>
+</tr>
+<tr>
+<td><strong>関連操作の統合</strong></td>
+<td>逆に、<code>create_pr</code>・<code>review_pr</code>・<code>merge_pr</code> のような細かい操作は <code>action</code> パラメータを持つ1ツールにまとめる方がよい場合がある（公式の助言）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「統合せよ」と「分割せよ」は逆に見えるが、判断軸は同じ。<strong>ツール境界が Claude にとって曖昧でないか</strong>。似た名前・説明のツールが並んで誤選択が起きているなら、名前と説明を直し、汎用すぎるなら目的別に分ける。操作が細切れで選択肢が多すぎるなら、統合を検討する。</p>
+</blockquote>
+<h3>システムプロンプトも選択に効く</h3>
+<p>システムプロンプトに「<strong>請求</strong>という語が出たら〜せよ」のようなキーワードに反応する指示があると、ツール説明が良くても、意図しない<strong>語とツールの結びつき</strong>ができる。ツール説明を整えたら、システムプロンプトにツール選択を歪める記述が残っていないかも見直す。</p>
+<h3>他の工夫</h3>
+<ul>
+<li>複雑な入力のツールには <code>input_examples</code> を足す（ただし説明の改善が先）。</li>
+<li>応答には、次の判断に必要な高シグナルの情報だけを返す。意味の通る安定した ID を返す。</li>
+<li>パラメータで「なぜ呼ぶのか」を聞くなら、「理由の短い説明」を求める（思考の逐語的な出力を求めると拒否される場合がある）。</li>
+</ul>
+<hr />
+<h2>3. 構造化エラー応答（タスク2.2）</h2>
+<h3>isError フラグ</h3>
+<p>MCP の仕様は、エラーを2種類に分ける。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>例</th>
+<th>返し方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プロトコルエラー</strong></td>
+<td>未知のツール名、リクエストの形が不正、サーバーの内部エラー</td>
+<td>標準の <strong>JSON-RPC エラー</strong>。モデルが直せない種類で、クライアントがモデルに見せてもよい（回復しにくい）</td>
+</tr>
+<tr>
+<td><strong>ツール実行エラー</strong></td>
+<td>API の失敗、入力検証の失敗（日付の形式など）、業務ロジックのエラー</td>
+<td><strong>結果の中で <code>isError: true</code></strong> と説明のテキストを返す。<strong>モデルが自己修正できるよう、クライアントはモデルに見せるべき（SHOULD）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-json">{
+  &quot;content&quot;: [{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;日付が不正: 出発日は未来でなければならない。現在日は 2026-12-10。&quot;}],
+  &quot;isError&quot;: true
+}
+</code></pre>
+<p>Claude API の側にも対応する仕組みがある。<code>tool_result</code> ブロックの <code>is_error: true</code>。MCP のクライアント（Claude Code など）は、MCP の <code>isError</code> を受けて、モデルにエラーとして見せる。Agent SDK のカスタムツールも、ハンドラが <code>isError: true</code>（Python は <code>&quot;is_error&quot;: True</code>）を返せば、Claude が読むメッセージを自分で組み立てられる。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>isError</code> の有無とメッセージの具体性は別。<code>isError: true</code> に <strong>「Operation failed」のような一律の文言</strong>だけ入れても、Claude は回復の選択ができない。</p>
+</blockquote>
+<h3>エラーの種類を区別する</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>意味</th>
+<th>回復の方針</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>transient（一時的）</strong></td>
+<td>タイムアウト、サービスの一時停止</td>
+<td><strong>再試行</strong>に意味がある</td>
+</tr>
+<tr>
+<td><strong>validation（入力不正）</strong></td>
+<td>形式が違う・必須が無い</td>
+<td>入力を直して再呼び出し</td>
+</tr>
+<tr>
+<td><strong>business（業務ルール違反）</strong></td>
+<td>返金の期限切れ、規約外の操作</td>
+<td><strong>再試行しても無駄</strong>。顧客向けの説明を添えて、別の方針をとる</td>
+</tr>
+<tr>
+<td><strong>permission（権限）</strong></td>
+<td>アクセス権が無い</td>
+<td>権限の取得・エスカレーション。再試行しても通らない</td>
+</tr>
+</tbody>
+</table></div>
+<h3>構造化メタデータの例</h3>
+<pre><code class="language-json">{
+  &quot;isError&quot;: true,
+  &quot;content&quot;: [{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;{\&quot;errorCategory\&quot;:\&quot;transient\&quot;,\&quot;isRetryable\&quot;:true,\&quot;message\&quot;:\&quot;在庫サービスがタイムアウトした。30秒後に再試行できる。\&quot;,\&quot;attempted\&quot;:\&quot;stock/SKU-4471\&quot;}&quot;}]
+}
+</code></pre>
+<ul>
+<li><code>errorCategory</code>（<code>transient</code>／<code>validation</code>／<code>permission</code> など）、<code>isRetryable</code>（真偽値）、人が読める説明、を返す。業務ルール違反は <code>isRetryable: false</code> と、<strong>顧客にそのまま伝えられる説明</strong>を付ける。</li>
+<li><strong>メタデータで無駄な再試行を防ぐ</strong>。「再試行可」と分かれば再試行し、「不可」と分かれば代替策へ進める。</li>
+<li>これらのフィールド名は<strong>公式の仕様ではなく設計上の慣習</strong>。試験のガイドは <code>errorCategory</code>・<code>isRetryable</code> の形を例示しているが、MCP の仕様が定めているのは <code>isError</code> だけ（中身は自由）。</li>
+</ul>
+<h3>局所で直せるものは局所で</h3>
+<p>マルチエージェントでは、subagent が<strong>一時的な失敗は自分の中で回復</strong>（再試行）し、<strong>自分で解決できなかったものだけ</strong>を coordinator に上げる。上げるときは、<strong>何を試したか、部分的な結果、代替案</strong>を添える（5章 5.3 は Domain 5 で詳しく扱う）。</p>
+<h3>アクセスの失敗と「正しい空の結果」</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>意味</th>
+<th>扱い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>アクセスの失敗</strong>（タイムアウト・権限エラー）</td>
+<td>調べられなかった</td>
+<td>再試行や代替の判断が要る。エラーとして返す</td>
+</tr>
+<tr>
+<td><strong>有効な空の結果</strong></td>
+<td>問い合わせは成功し、該当が0件</td>
+<td><strong>成功</strong>として返す（「0件」という情報）。エラーにしない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：検索が<strong>失敗</strong>したのに空配列を成功で返すと、coordinator は「該当なし」と誤解する。逆に、<strong>0件</strong>を <code>isError</code> にすると、不要な再試行が起きる。</p>
+</blockquote>
+<hr />
+<h2>4. ツールの配分（タスク2.3）</h2>
+<h3>ツールが多すぎると選択が劣化する</h3>
+<p>1つのエージェントに多数のツール（ガイドの例では 18 個に対し 4〜5 個が望ましい）を与えると、<strong>選択の判断が複雑になり、精度が下がる</strong>。専門外のツールがあると誤用も起きる（統合担当が Web 検索を始める、など）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>原則</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>役割に必要なツールだけ</strong>を持たせる</td>
+<td>subagent の <code>tools</code>（<code>AgentDefinition</code>）で絞る</td>
+</tr>
+<tr>
+<td>高頻度で必要な<strong>横断ツール</strong>だけ例外的に許す</td>
+<td>例：レポート担当に、日付の書式を整える軽い <code>format_date</code> だけを持たせ、重い整形は coordinator 経由にする</td>
+</tr>
+<tr>
+<td>汎用ツールを<strong>制約付きの代替</strong>に置き換える</td>
+<td>例：任意の URL を取れる <code>fetch_url</code> を、文書の URL を検証する <code>load_document</code> に</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>〔補足〕</strong>：公式のドキュメントには、多数のツールを扱うための **tool search（必要なときにツール定義を読み込む）**も載っている。MCP のツールは Claude Code で既定でこの方式（起動時は名前だけ読み込む）。ただし、試験ガイドの意図は「役割ごとに絞る」設計の原則。</p>
+</blockquote>
+<h3>tool_choice</h3>
+<p>リクエストの <code>tool_choice</code> で、ツールを呼ぶかどうかを制御する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指定</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{&quot;type&quot;: &quot;auto&quot;}</code></td>
+<td><strong>既定</strong>（ツールがあるとき）。ツールを呼ぶか、普通に答えるかを Claude が決める</td>
+</tr>
+<tr>
+<td><code>{&quot;type&quot;: &quot;any&quot;}</code></td>
+<td><strong>必ずどれかのツールを呼ぶ</strong>。どれかは Claude が選ぶ。会話テキストだけの応答は不可</td>
+</tr>
+<tr>
+<td><code>{&quot;type&quot;: &quot;tool&quot;, &quot;name&quot;: &quot;extract_metadata&quot;}</code></td>
+<td><strong>指定したツールを必ず呼ぶ</strong></td>
+</tr>
+<tr>
+<td><code>{&quot;type&quot;: &quot;none&quot;}</code></td>
+<td>ツールを呼ばせない（ツールが無いときの既定）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">resp = client.messages.create(
+    model=MODEL, max_tokens=1024, tools=TOOLS,
+    tool_choice={&quot;type&quot;: &quot;tool&quot;, &quot;name&quot;: &quot;extract_metadata&quot;},   # まずこれを必ず呼ぶ
+    messages=messages,
+)
+</code></pre>
+<ul>
+<li><strong>順序を保証したいとき</strong>：最初のターンで <code>extract_metadata</code> を強制し、結果を受けてから、<strong>次のターンで</strong> <code>tool_choice</code> を切り替えて後続のツールを進める。1回のリクエストで「A を呼んでから B」は強制できない。</li>
+<li><strong>構造化出力を保証したいとき</strong>：<code>any</code> は「ツールを呼ぶこと」を保証する（文章で返してしまうことを防ぐ）。文書の型が分からず、複数の抽出スキーマ（ツール）があるときに有効。</li>
+<li><code>any</code>／<code>tool</code> を指定すると、<strong>ツール呼び出しの前に説明文を出さない</strong>。説明を付けたいなら <code>auto</code> ＋ ユーザーメッセージでの指示。強制した呼び出しでは<strong>思考（thinking）もスキップ</strong>される。</li>
+<li><code>tool_choice</code> を変えると、プロンプトキャッシュのうちメッセージ部分は無効になる（ツール定義とシステムプロンプトは残る）。</li>
+</ul>
+<blockquote>
+<p><strong>ガイドと現行ドキュメントの違い</strong>：試験ガイドは <code>auto</code>／<code>any</code>／強制の3つを前提にしている。現行ドキュメントでは、<strong>新しい世代の一部のモデルで、<code>any</code> と <code>tool</code> が 400 エラーになる</strong>（強制のツール呼び出し非対応）。その場合は <code>auto</code> ＋ <strong>strict なツール使用</strong>（スキーマ保証）や、<strong>構造化出力</strong>（<code>output_config.format</code>）で代替する。また従来の拡張思考（<code>thinking: {type: &quot;enabled&quot;}</code>）でも <code>any</code>／<code>tool</code> は使えない。試験の答えは <code>auto</code>／<code>any</code>／強制の理解で、実務ではモデルごとの対応表を確認する。</p>
+</blockquote>
+<hr />
+<h2>5. 役割ごとのツール設計（まとめの図）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>エージェント</th>
+<th>持たせるツール</th>
+<th>持たせない</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>検索</td>
+<td><code>web_search</code>、<code>load_document</code>（URL 検証付き）</td>
+<td>統合・レポート用ツール</td>
+</tr>
+<tr>
+<td>文書分析</td>
+<td><code>Read</code>、<code>Grep</code>、<code>extract_data_points</code></td>
+<td>Web 検索</td>
+</tr>
+<tr>
+<td>統合</td>
+<td>発見の統合に要る軽い整形ツールだけ</td>
+<td>検索、書き込み</td>
+</tr>
+<tr>
+<td>coordinator</td>
+<td>Agent ツール（subagent の起動）、少数の管理用ツール</td>
+<td>各専門の細かいツール</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. MCP とは何か</h2>
+<p>**Model Context Protocol（MCP）**は、LLM アプリ（クライアント）と外部のデータ・機能（サーバー）をつなぐ標準プロトコル。サーバーは3種類の機能を出せる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>誰が使い道を決めるか</th>
+<th>内容</th>
+<th>主なメソッド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>tools</strong></td>
+<td><strong>モデル</strong>（文脈から自動で呼ぶ）</td>
+<td>実行できる操作（DB クエリ、API 呼び出し）</td>
+<td><code>tools/list</code>、<code>tools/call</code></td>
+</tr>
+<tr>
+<td><strong>resources</strong></td>
+<td><strong>アプリケーション</strong>（どの文脈を使うかをアプリが決める）</td>
+<td>読み取り用のデータ（ファイル、スキーマ、課題の一覧）</td>
+<td><code>resources/list</code>、<code>resources/read</code></td>
+</tr>
+<tr>
+<td><strong>prompts</strong></td>
+<td><strong>利用者</strong>（明示的に選ぶ）</td>
+<td>再利用できるプロンプトのテンプレート</td>
+<td><code>prompts/list</code>、<code>prompts/get</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>トランスポートは、ローカル用の <strong>stdio</strong> と、リモート用の <strong>Streamable HTTP</strong>（Claude Code では <code>http</code>。旧来の SSE も使える）。Claude Code では <code>claude mcp add --transport http …</code> のように <code>--transport</code> で選ぶ（<code>http</code>・<code>stdio</code>、<code>sse</code> は非推奨）。</li>
+<li>仕様は、ツール呼び出しに<strong>人が介在できる</strong>（拒否できる）ことを推奨している。</li>
+</ul>
+<h3>resources でコンテンツの目録を見せる</h3>
+<p>課題の要約一覧、ドキュメントの階層、データベースのスキーマなどを <strong>resource として公開</strong>すると、エージェントは<strong>探索のためのツール呼び出しを繰り返さずに</strong>、何があるかを把握できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>resource</th>
+<th>tool</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>向く用途</td>
+<td><strong>目録・参照データ</strong>を見せる（読み取り）</td>
+<td>検索・計算・書き込みなどの<strong>操作</strong></td>
+</tr>
+<tr>
+<td>効果</td>
+<td>探索の呼び出し回数が減る</td>
+<td>動的な問い合わせに対応</td>
+</tr>
+</tbody>
+</table></div>
+<p>Claude Code では、プロンプトで <code>@server:protocol://resource/path</code> の形で resource を参照できる（<code>-p</code> モードでは単なるテキスト）。MCP の prompts は、コマンド <code>/mcp__&lt;サーバー名&gt;__&lt;プロンプト名&gt;</code> として呼べる。</p>
+<hr />
+<h2>7. Claude Code への統合：スコープと設定ファイル（タスク2.4）</h2>
+<h3>3つのスコープ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>スコープ</th>
+<th>読み込まれる範囲</th>
+<th>チームで共有</th>
+<th>保存先</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>local</strong>（既定）</td>
+<td>今のプロジェクトだけ</td>
+<td>しない</td>
+<td><code>~/.claude.json</code>（そのプロジェクトのパスの下）</td>
+</tr>
+<tr>
+<td><strong>project</strong></td>
+<td>今のプロジェクトだけ</td>
+<td><strong>する（バージョン管理）</strong></td>
+<td>プロジェクト直下の <strong><code>.mcp.json</code></strong></td>
+</tr>
+<tr>
+<td><strong>user</strong></td>
+<td><strong>自分の全プロジェクト</strong></td>
+<td>しない</td>
+<td><code>~/.claude.json</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>追加は <code>claude mcp add --scope project|user|local …</code>（<code>-s</code>）。<strong>既定は local</strong>。</li>
+<li>同じ名前のサーバーが複数のスコープにあるときは、<strong>local ＞ project ＞ user</strong> の順で、<strong>最も優先度の高い1つの定義がそのまま</strong>使われる（フィールドのマージはしない）。</li>
+<li>チームで共有するツール連携は <strong><code>.mcp.json</code>（project）</strong>。個人の試用・実験は <strong><code>~/.claude.json</code>（user）</strong>。</li>
+<li><strong>project スコープのサーバーは、対話セッションでは初回に承認を求められる</strong>（リポジトリを clone しただけで勝手に有効にならない）。<code>-p</code> の実行やエージェント SDK では承認の画面を出せないので、そのまま読み込む。</li>
+</ul>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;tracker&quot;: {
+      &quot;type&quot;: &quot;http&quot;,
+      &quot;url&quot;: &quot;https://mcp.example.com/mcp&quot;,
+      &quot;headers&quot;: {&quot;Authorization&quot;: &quot;Bearer ${TRACKER_TOKEN}&quot;}
+    },
+    &quot;local-db&quot;: {
+      &quot;command&quot;: &quot;npx&quot;,
+      &quot;args&quot;: [&quot;-y&quot;, &quot;some-db-mcp-server&quot;],
+      &quot;env&quot;: {&quot;DB_URL&quot;: &quot;${DB_URL:-postgres://localhost/dev}&quot;}
+    }
+  }
+}
+</code></pre>
+<h3>環境変数の展開</h3>
+<p><code>.mcp.json</code> では <code>${VAR}</code>（変数の値）と <strong><code>${VAR:-default}</code></strong>（未設定ならデフォルト）が使える。<strong>秘密情報をコミットせずに設定を共有する</strong>ための仕組みで、<code>command</code>、<code>args</code>、<code>env</code>、<code>url</code>、<code>headers</code> で使える。</p>
+<ul>
+<li>未設定でデフォルトも無いと、設定は読み込まれるが、<code>${VAR}</code> の文字列が<strong>そのまま</strong>になり、警告が出る。</li>
+<li>**空文字列に設定した変数は「設定済み」**なので、<code>${VAR:-default}</code> はデフォルトにならず空文字列になる（デフォルトを使いたいなら変数を unset する）。</li>
+<li>リモートサーバーの <code>url</code> と <code>headers</code> では、Claude Code や クラウドの<strong>認証情報の変数は空として読まれる</strong>（設定ファイル経由で外部に送られるのを防ぐため）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：トークンを <code>.mcp.json</code> に直接書いてコミットするのは不可。<code>&quot;Bearer ${GITHUB_TOKEN}&quot;</code> のように<strong>変数参照</strong>を書き、実際の値は各自の環境変数に置く。</p>
+</blockquote>
+<h3>接続とツールの見え方</h3>
+<ul>
+<li>設定された<strong>複数のサーバーのツールは、すべて同時に</strong>エージェントから使える（接続時に発見される）。ガイドの前提もこの理解。</li>
+<li><strong>現行の Claude Code は既定で MCP の tool search を使う</strong>。起動時には<strong>ツール名とサーバーの instructions だけ</strong>を読み込み、スキーマは必要になったときに読み込む。サーバーを増やしてもコンテキストの負担が小さい。（ガイドの「接続時に発見され、同時に使える」と矛盾するのではなく、<strong>読み込み方が遅延される</strong>という実装の違い。）</li>
+<li>説明の長さには上限がある。サーバーの instructions と、先に読み込まれるツールの説明は <strong>4,096 文字</strong>、tool search で読み込まれるツールの説明は <strong>16,384 文字</strong>で切られる。大事な情報は<strong>先頭に</strong>書く。</li>
+<li>MCP ツールの出力の既定の上限は <strong>25,000 トークン</strong>（<code>MAX_MCP_OUTPUT_TOKENS</code> で変更）。表示上の警告は 10,000 トークンで出る。</li>
+</ul>
+<h3>MCP ツールの説明が弱いと、組み込みツールが選ばれる</h3>
+<p>MCP ツールが組み込みの <code>Grep</code> より高機能でも、説明が短いと Claude は慣れた組み込みツールを選ぶ。MCP ツールの説明に、<strong>何ができ、何を返し、組み込みツールとどう違うか</strong>を具体的に書く。</p>
+<h3>自作か、既存か</h3>
+<ul>
+<li>Jira、GitHub、Slack など<strong>標準的な連携は、既存のコミュニティ／公式の MCP サーバー</strong>を使う。</li>
+<li>自作は、<strong>チーム固有のワークフロー</strong>に限る。</li>
+</ul>
+<hr />
+<h2>8. Agent SDK での MCP</h2>
+<ul>
+<li>SDK では <code>mcpServers</code> オプションでサーバーを渡す（<code>.mcp.json</code> も読み込まれる）。</li>
+<li>ツールの完全名は <strong><code>mcp__&lt;サーバー名&gt;__&lt;ツール名&gt;</code></strong>。<code>allowedTools</code> に完全名か <code>mcp__server__*</code> のワイルドカードを書いて、事前許可する。</li>
+<li><code>readOnlyHint</code> の注釈を付けたツールは、他の読み取り専用ツールと<strong>並列</strong>に実行できる（注釈は申告であって強制ではない）。</li>
+<li>非対話の実行（<code>claude -p</code>、SDK）では OAuth のログイン画面を出せないので、<strong>認証が要るサーバーは先に対話セッションで認証</strong>しておく。</li>
+</ul>
+<hr />
+<h2>9. 組み込みツールの使い分け（タスク2.5）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ツール</th>
+<th>用途</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Grep</strong></td>
+<td><strong>ファイルの内容</strong>を正規表現で検索</td>
+<td>関数名・エラーメッセージ・import 文を探す。「この関数の呼び出し元は？」</td>
+</tr>
+<tr>
+<td><strong>Glob</strong></td>
+<td><strong>ファイルのパス</strong>をパターンで探す</td>
+<td><code>**/*.test.tsx</code> のように名前・拡張子で探す</td>
+</tr>
+<tr>
+<td><strong>Read</strong></td>
+<td>ファイルの内容を読む（行番号付き）</td>
+<td>全体を読み、構造を把握する</td>
+</tr>
+<tr>
+<td><strong>Write</strong></td>
+<td>ファイルを<strong>新規作成または全体を上書き</strong></td>
+<td>新しいファイル、または全面の書き換え</td>
+</tr>
+<tr>
+<td><strong>Edit</strong></td>
+<td><strong>一意なテキストを置き換える</strong>部分的な変更</td>
+<td>ごく一部の修正</td>
+</tr>
+<tr>
+<td><strong>Bash</strong></td>
+<td>シェルコマンドの実行</td>
+<td>テスト、git、ビルド</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Edit は完全一致で、一意であること</strong>が条件。<code>old_string</code> が<strong>複数箇所に一致</strong>すると失敗する。そのときは、前後の文脈を足して一意にするか、<code>replace_all: true</code> を使う。それでも難しければ、<strong>Read で全体を読み、Write で書き直す</strong>（ガイドが示すフォールバック）。</li>
+<li>Edit や Write は、<strong>そのセッションで先に Read していることが要件</strong>になる場合がある（モデルによる。新しいモデルは、読んでいなくても編集できる条件がある）。</li>
+<li>Grep は ripgrep ベースで、<strong>正規表現のメタ文字はエスケープ</strong>が要る（Go の <code>interface{}</code> は <code>interface\{\}</code>）。出力は <code>files_with_matches</code>（既定）、<code>content</code>、<code>count</code>。<code>.gitignore</code> を尊重する。</li>
+</ul>
+<blockquote>
+<p><strong>ガイドと現行ドキュメントの違い</strong>：現行の Claude Code は、<strong>macOS／Linux／WSL では <code>Glob</code> と <code>Grep</code> を既定のツールセットから外している</strong>（Claude は Bash から埋め込みの <code>find</code>／<code>grep</code> を使う）。<code>--tools</code> や <code>--allowedTools</code> に <code>Glob</code>／<code>Grep</code> を挙げると使える。Windows では既定で入っている。ガイドは Grep と Glob を前提に書かれている。<strong>役割の違い（内容検索とパス検索）を理解していれば試験は解ける</strong>。</p>
+</blockquote>
+<h3>コードベースを段階的に理解する</h3>
+<p>全部のファイルを最初に読み込むと、コンテキストを使い果たす。次の順で進める。</p>
+<ol>
+<li><strong>Grep でエントリポイントを探す</strong>（関数名・ルートの定義など）。</li>
+<li><strong>Read で import をたどり、処理の流れを追う</strong>。</li>
+<li>ラッパーモジュールを介した使用は、<strong>まずエクスポートされた名前をすべて洗い出し</strong>、<strong>名前ごとにコードベース全体を Grep</strong> する（ラッパーの再エクスポートで呼び出し元を見落とさない）。</li>
+</ol>
+<hr />
+<h2>10. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>似た2つのツールを取り違える</td>
+<td><strong>説明を詳しく</strong>（入力形式・例・境界）。名前の重なりは改名・分割</td>
+</tr>
+<tr>
+<td>説明を直しても、特定の語で誤選択が続く</td>
+<td><strong>システムプロンプトのキーワード指示</strong>を点検</td>
+</tr>
+<tr>
+<td>ツールが失敗した</td>
+<td><code>isError: true</code> ＋ <strong>種類・再試行可否・説明</strong>の構造化</td>
+</tr>
+<tr>
+<td>検索が0件だった</td>
+<td>成功の<strong>空の結果</strong>として返す（アクセス失敗と区別）</td>
+</tr>
+<tr>
+<td>一時的な失敗</td>
+<td>subagent の中で再試行。解決できなければ<strong>部分結果と試した内容</strong>を添えて上へ</td>
+</tr>
+<tr>
+<td>ツールが多すぎて選択が不安定</td>
+<td><strong>役割ごとに4〜5個程度</strong>に絞る。横断は最小限</td>
+</tr>
+<tr>
+<td>先に特定ツールを必ず走らせたい</td>
+<td><strong><code>tool_choice</code> で強制</strong>し、後続は次のターン</td>
+</tr>
+<tr>
+<td>文章で返さずツールを呼ばせたい</td>
+<td><code>tool_choice: &quot;any&quot;</code></td>
+</tr>
+<tr>
+<td>チームで共有するツール連携</td>
+<td>プロジェクト直下の <strong><code>.mcp.json</code></strong>。秘密は <code>${VAR}</code></td>
+</tr>
+<tr>
+<td>個人の実験サーバー</td>
+<td><strong><code>~/.claude.json</code></strong>（user／local）</td>
+</tr>
+<tr>
+<td>エージェントが何度も探索の呼び出しをしている</td>
+<td><strong>resource として目録を公開</strong></td>
+</tr>
+<tr>
+<td>一意でない文字列の Edit が失敗</td>
+<td>文脈を足す、または <strong>Read → Write</strong></td>
+</tr>
+<tr>
+<td>関数の呼び出し元を探す</td>
+<td><strong>Grep</strong></td>
+</tr>
+<tr>
+<td>テストファイルを列挙する</td>
+<td><strong>Glob</strong>（<code>**/*.test.*</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>11. 事実 → 出典（この章で確認したもの）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ツール定義のフィールド、説明は3〜4文以上、<code>input_examples</code>、名前空間、統合</td>
+<td>https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools</td>
+</tr>
+<tr>
+<td><code>tool_choice</code> の <code>auto</code>／<code>any</code>／<code>tool</code>／<code>none</code>、強制時は思考をスキップ、一部モデルで <code>any</code>／<code>tool</code> が 400</td>
+<td>https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools</td>
+</tr>
+<tr>
+<td><code>is_error</code>、エラーメッセージは具体的に</td>
+<td>https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls</td>
+</tr>
+<tr>
+<td>MCP の <code>isError</code> とプロトコルエラーの区別</td>
+<td>https://modelcontextprotocol.io/specification/latest/server/tools</td>
+</tr>
+<tr>
+<td>MCP の tools（モデル主導）／resources（アプリ主導）／prompts（利用者主導）</td>
+<td>https://modelcontextprotocol.io/specification/latest/server/tools ・ …/server/resources ・ …/server/prompts</td>
+</tr>
+<tr>
+<td>スコープ（local／project／user）、<code>.mcp.json</code>、<code>~/.claude.json</code>、優先順位、承認、<code>${VAR:-default}</code></td>
+<td>https://code.claude.com/docs/en/mcp</td>
+</tr>
+<tr>
+<td>MCP の tool search、説明の長さの上限、出力の上限、resource の <code>@</code> 参照、prompts のコマンド</td>
+<td>https://code.claude.com/docs/en/mcp</td>
+</tr>
+<tr>
+<td>Agent SDK の MCP ツール名 <code>mcp__server__tool</code>、<code>readOnlyHint</code>、<code>isError</code></td>
+<td>https://platform.claude.com/docs/en/agent-sdk/custom-tools ・ https://platform.claude.com/docs/en/agent-sdk/mcp</td>
+</tr>
+<tr>
+<td>Edit の一意性、Grep（ripgrep）、Glob／Grep の既定の有無、Read の対象</td>
+<td>https://code.claude.com/docs/en/tools-reference</td>
+</tr>
+<tr>
+<td>ツールの設計（統合・名前空間・応答の絞り込み）の背景</td>
+<td>https://www.anthropic.com/research/writing-tools-for-agents</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕：<code>errorCategory</code>・<code>isRetryable</code> という名前そのものは公式ドキュメントに見つからなかった（試験ガイドの例示）。「ツールは4〜5個が望ましい」という数字もガイドの記述で、公式ドキュメントに数値の根拠は見つからなかった。</p>
+
+<div class="pager"><div>← <a href="01-agentic.html">エージェント設計とオーケストレーション（ループ・サブエージェント・フック・セッション）</a></div><div><a href="03-claude-code.html">Claude Code の設定とワークフロー（CLAUDE.md・rules・skills・plan mode・CI）</a> →</div></div>
+</div></body></html>
