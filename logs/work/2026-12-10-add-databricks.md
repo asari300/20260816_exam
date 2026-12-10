@@ -95,3 +95,34 @@
 - 検証: `examkit cards --exam databricks-dea` で 250 枚（.apkg 264 KB）、`examkit validate --exam databricks-dea` は **ERROR 0 / WARN 0**。メモリが少ないため全体の `build` は回していない。生成物は削除してコミットしていない。
 - 残したこと: 再解答（`verify/mcq_answers.yaml`・`cloze_answers.yaml`）。以下は理論書の記述のままで、カードの根拠としては公式ページで確認できたものだけを採った。疑わしいカード・未確認の項目は下に残す。
   - S-ING-013（addNewColumns の「失敗してから再起動で進む」挙動）・S-ING-014（救出列に入る「大文字小文字の不一致」）は、取得したページの要約で直接の引用が取れていない。他にも Z-ING の skipChangeCommits は SQL リファレンスで確認済みだが、PLAT の「RESTORE」「DESCRIBE HISTORY」の書式は履歴のページで確認済み。
+
+## 再解答（独立した解き手）と裁定
+
+- 解き手の答えは `verify/cloze_answers.yaml`（125枚）・`verify/mcq_answers.yaml`（125枚）に原文のまま写した。
+- 初回の突合: 穴埋め選択 124/125 一致（不一致 S-JOB-018）、穴埋め 136/139 か所一致（不一致 Z-ING-010 / Z-GOV-012 / Z-GOV-015）。
+- 不一致の判断（すべて a: 原稿を直した。裁定した件は 0）:
+  - S-JOB-018: テーブル更新トリガーの上限は、ファイルイベントが無いと 10、あると 25 で、「最大何個か」は設問として一意でなかった。数字そのものも暗記向きでないので「10個を超えるときに全テーブルで必要なもの＝ファイルイベント」に差し替え。
+  - Z-ING-010: docs は「file notification mode using file events」と書く。設問が「ファイルイベントを使う［空欄］」で、空欄の答えがファイル通知とファイルイベントのどちらも読めた。空欄を「ファイルイベント」に移して一意にした。
+  - Z-GOV-012: 「関数は［空欄］を返し、FALSE を返した行は除外」で TRUE と読めた。「戻り値の型は［空欄］」に直した。
+  - Z-GOV-015: 「ガバナンスタグ」と「タグ」が区別できなかった。「アカウントレベルで定義し、使える値を決めて管理するタグ」と定義を足した。
+- 事前の点検で直したもの（一致していても学習者は1枚だけを見るため）:
+  - Z-JOB-016（スケジュールの最小間隔 10 秒）: 数字だけを問う。docs の「The job scheduler is not intended for low-latency jobs.」を使い、「低遅延向けではない」に差し替え。
+  - Z-JOB-010（タイムアウトの既定 0）: 既定値の暗記なので、「時間内に終わらなかったタスクの状態＝Timed Out」に差し替え。
+  - Z-CICD-012: 設問に `--target` が見えていて答えを印字していた。`[[-t|--target]]` と別名を宣言し、括弧書きを外した。
+  - Z-TRN-014: 現行の名称は temporary view（`@dp.temporary_view`）なので `[[ビュー|一時ビュー]]`。Z-PLAT-008 は `[[インスタンスプール|プール]]`（docs は pools）。
+- 差し替え・書き換えた7枚（回答を消した。新しい解き手が解き直す）: Z-ING-010, Z-GOV-012, Z-GOV-015, Z-JOB-010, Z-JOB-016, Z-CICD-012, S-JOB-018。
+- 確認した事実（すべて docs.databricks.com）:
+  - OpenSharing の改称: docs 本体（/delta-sharing/ と /delta-sharing/share-data-databricks）は OpenSharing とだけ書き、旧称への言及は無い。発表は https://www.databricks.com/blog/delta-sharing-opensharing-what-changed-whats-next に「Delta Sharing has evolved into OpenSharing」「On June 10, 2026, Databricks and the Linux Foundation jointly announced OpenSharing」「existing Delta Sharing clients and integrations remain compatible」とある（「renamed」とは書いていない）。https://www.databricks.com/blog/introducing-opensharing-next-evolution-delta-sharing-agentic-era は 2026-06-16 付で「the next evolution of Delta Sharing」。Z-GOV-016 は旧称を設問に出さず、`[[OpenSharing|Delta Sharing]]` で両方を正答にした（ガイドや既存の連携は旧称のまま）。S-GOV-014 は「旧称 Delta Sharing」を設問に書くが、他の3つ（Federation・Lakeflow Connect・Auto Loader）が方向や用途で明らかに違うので概念でも解ける。
+  - addNewColumns: /ingestion/cloud-object-storage/auto-loader/schema の表に「Stream fails with an UnknownFieldException after Auto Loader adds the new columns to the schema.」「Restarting the stream resumes processing with the updated schema.」。S-ING-013 の根拠を確認。
+  - 救出列: 同ページに「The column is missing from the schema. / Type mismatches. / Case mismatches.」と「JSON blob with the rescued columns and the source file path」。S-ING-014 の根拠を確認。
+  - テーブル更新トリガー: /jobs/trigger-table-update に「A trigger can monitor up to 25 tables」「When file events are disabled, the limit is 10」「To monitor more than 10 tables, file events must be enabled for each monitored table」。
+  - スケジュール: /jobs/scheduled に「minimum interval of 10 seconds」「not intended for low-latency jobs」。
+  - Run if: /jobs/run-if に Upstream failed（All succeeded / At least one succeeded / None failed）・Excluded（At least one failed / All failed）、Excluded は成功扱い・Upstream failed は失敗扱い。Z-JOB-004 は正しい。
+  - 修復実行: /jobs/repair-job-failures に「Repair is supported only with jobs that orchestrate two or more tasks.」「To re-run a failed single-task job, trigger it again with Run now.」。Z-JOB-012 は正しい。
+  - タイムアウト: Jobs API の create に「A value of 0 means no timeout」（既定 0）。/jobs/configure-task に「sets its status to Timed Out」「the timeout applies to each retry」。再試行: 「For most configurations, the default setting does not retry any tasks on task failure.」（S-JOB-006 は正しい）。
+  - バンドル: /dev-tools/bundles/deployment-modes に production は「does not allow overriding any existing cluster definitions」（S-CICD-006 は正しい）。
+  - 検出方式: /ingestion/.../file-detection-modes に「Auto Loader uses directory listing mode by default.」「Databricks recommends file notification mode using file events … for most workloads.」。
+  - SQL ウェアハウス: /compute/sql-warehouse/warehouse-types に Pro は「does not support Intelligent Workload Management」、サーバーレスだけが IWM（S-PLAT-007 は正しい）。
+  - ガバナンスタグ: /data-governance/unity-catalog/abac/core-concepts に「Governed tags are key-value pairs defined at the account level and applied to Unity Catalog securable objects」「Define the governed tag keys and their allowed values …」。
+- 点検して直さなかったもの: Z-PLAT-008, Z-ING-001, Z-ING-009, Z-OPT-007, Z-JOB-015, S-JOB-006, S-OPT-003, S-PLAT-006, S-PLAT-007, S-CICD-006, Z-JOB-004, Z-JOB-012（答えが一意、または別名を宣言済み）。
+- 突合の結果: 書き換えた7枚を除き 穴埋め選択 124/124 一致・穴埋め 133/133 か所一致・裁定済み 0・未解決 0。書き換えた7枚（穴埋め6・選択1）は未解答で、新しい解き手の再解答待ち。`examkit cards` 250枚・`validate` ERROR 0 / WARN 0。理論書は変更なし。
