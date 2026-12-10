@@ -2946,3 +2946,107 @@ formulas:
       - {sym: 'V,V_{1},V_{2}', desc: '端子電圧、使う電圧範囲の上限と下限', unit: 'V'}
     conditions: '電圧は電荷に比例して下がる（二次電池のように電圧が一定ではない）。電圧が半分まで下がると蓄えた 75 % が使える。内部抵抗による損失は無視。'
     note: '例（C=100 F、2.7 V→1.35 V）: 使えるエネルギー 273.4 J（全エネルギー 364.5 J の 75 %）。'
+
+  - id: F-D2-400
+    field: 自動制御・メカトロニクス
+    topic: '伝達関数'
+    name: 'ブロック線図の合成（直列・並列・フィードバック）'
+    latex: 'G=G_{1}G_{2}\ (\text{直列}) \qquad G=G_{1}\pm G_{2}\ (\text{並列}) \qquad \frac{Y}{R}=\frac{G}{1+GH}\ (\text{負帰還}) \qquad \frac{Y}{D}=\frac{G_{2}}{1+G_{1}G_{2}H}\ (\text{外乱 }D\text{ が }G_{1}\text{ の後})'
+    vars:
+      - {sym: 'G,G_{1},G_{2}', desc: '伝達関数（入力から出力へ）', unit: '-'}
+      - {sym: 'H', desc: 'フィードバック経路の伝達関数', unit: '-'}
+      - {sym: 'Y,R,D', desc: '出力、目標値、外乱（ラプラス変換）', unit: '-'}
+    conditions: '初期値 0 のラプラス変換で表した線形時不変の系。分母 1+GH が特性方程式の左辺（1+GH=0 の根が閉ループの極）。正帰還なら 1−GH。一巡伝達関数 L=GH が大きい周波数では Y/R≒1/H。'
+    note: '例（G=K/(s(s+a))、H=1）: Y/R=K/(s²+as+K)。K=100、a=10 なら ω_n=10 rad/s、ζ=0.5。'
+
+  - id: F-D2-401
+    field: 自動制御・メカトロニクス
+    topic: '一次遅れ'
+    name: '一次遅れ要素の応答と周波数特性'
+    latex: 'G(s)=\frac{K}{1+Ts} \qquad y(t)=K\bigl(1-e^{-t/T}\bigr) \qquad \lvert G(j\omega)\rvert=\frac{K}{\sqrt{1+\omega^{2}T^{2}}} \qquad \varphi=-\arctan\omega T'
+    vars:
+      - {sym: 'K', desc: '定常ゲイン', unit: '-'}
+      - {sym: 'T', desc: '時定数（応答が最終値の 63.2 % に達する時間）', unit: 's'}
+      - {sym: '\omega', desc: '角周波数', unit: 'rad/s'}
+      - {sym: '\lvert G\rvert,\varphi', desc: 'ゲインの大きさ、位相（遅れが負）', unit: '-、rad'}
+    conditions: 'ステップ入力（大きさ 1）への応答。折点角周波数 ω=1/T でゲインは K/√2（−3 dB）、位相は −45°。高周波では 1/ω に比例して −20 dB/dec、位相は −90° に近づく。整定時間（誤差 2 %）は約 3.91T。'
+    note: '例（T=0.5 s）: 63.2 % に達する時間 0.5 s、2 % 整定 1.956 s（時間積分）。ω=2 rad/s で −3.01 dB、−45°。ω=10 rad/s で −14.15 dB、−78.7°。'
+
+  - id: F-D2-402
+    field: 自動制御・メカトロニクス
+    topic: '二次遅れ'
+    name: '二次遅れ要素のステップ応答（行き過ぎ量・ピーク時間）'
+    latex: 'G(s)=\frac{\omega_{n}^{2}}{s^{2}+2\zeta\omega_{n}s+\omega_{n}^{2}} \qquad OS=e^{-\pi\zeta/\sqrt{1-\zeta^{2}}} \qquad t_{p}=\frac{\pi}{\omega_{n}\sqrt{1-\zeta^{2}}} \qquad t_{s}\approx\frac{4}{\zeta\omega_{n}}'
+    vars:
+      - {sym: '\omega_{n}', desc: '固有角周波数', unit: 'rad/s'}
+      - {sym: '\zeta', desc: '減衰係数（0＜ζ＜1 で振動、ζ≧1 で振動なし）', unit: '-'}
+      - {sym: 'OS', desc: '行き過ぎ量（最終値に対する比）', unit: '-'}
+      - {sym: 't_{p},t_{s}', desc: '最初のピークの時刻、整定時間（誤差 2 % の目安）', unit: 's'}
+    conditions: '0＜ζ＜1（不足減衰）、ステップ入力、定常ゲイン 1。ζ が大きいと OS は小さく、ζ=0.707 で約 4.3 %、ζ=1 は臨界減衰で行き過ぎなし。整定時間の式は近似（実測は 4/(ζω_n) の前後）。'
+    note: '例（ω_n=10 rad/s、ζ=0.5）: OS=16.3 %、t_p=0.3628 s、t_s≒0.8 s。運動方程式を数値積分して OS=16.30 %、t_p=0.3628 s、2 % 整定 0.808 s、10〜90 % の立上り 0.164 s。'
+
+  - id: F-D2-403
+    field: 自動制御・メカトロニクス
+    topic: '周波数特性'
+    name: '二次遅れ要素の周波数特性（共振）'
+    latex: 'M_{p}=\frac{1}{2\zeta\sqrt{1-\zeta^{2}}} \qquad \omega_{r}=\omega_{n}\sqrt{1-2\zeta^{2}}\ \ (\zeta\lt1/\sqrt{2}) \qquad \lvert G(j\omega_{n})\rvert=\frac{1}{2\zeta},\ \varphi(\omega_{n})=-90^{\circ}'
+    vars:
+      - {sym: 'M_{p}', desc: 'ゲインのピーク値（共振値）', unit: '-'}
+      - {sym: '\omega_{r}', desc: '共振角周波数', unit: 'rad/s'}
+      - {sym: '\omega_{n},\zeta', desc: '固有角周波数、減衰係数', unit: 'rad/s、-'}
+    conditions: '二次遅れの標準形。ζ≧1/√2 ではピークがなく、ゲインは単調に下がる。ζ が小さいほどピークが大きく、行き過ぎ量も大きい（時間応答と対応）。高周波で −40 dB/dec、位相は −180° に近づく。'
+    note: '例（ζ=0.3、ω_n=10 rad/s）: M_p=1.747（4.85 dB）、ω_r=9.055 rad/s、ω_n で位相 −90°（数値で最大を探して一致）。'
+
+  - id: F-D2-404
+    field: 自動制御・メカトロニクス
+    topic: '安定判別'
+    name: '安定判別（ラウスの方法・ゲイン余裕・位相余裕・ナイキスト）'
+    latex: 'a_{3}s^{3}+a_{2}s^{2}+a_{1}s+a_{0}=0:\ \ a_{i}\gt0,\ a_{2}a_{1}\gt a_{3}a_{0} \qquad GM=\frac{1}{\lvert L(j\omega_{p})\rvert},\ \angle L(j\omega_{p})=-180^{\circ} \qquad PM=180^{\circ}+\angle L(j\omega_{c}),\ \lvert L(j\omega_{c})\rvert=1 \qquad Z=N+P'
+    vars:
+      - {sym: 'a_{i}', desc: '特性方程式の係数', unit: '-'}
+      - {sym: 'L', desc: '一巡伝達関数 GH', unit: '-'}
+      - {sym: '\omega_{p},\omega_{c}', desc: '位相が −180° になる角周波数、ゲインが 1（0 dB）になる角周波数', unit: 'rad/s'}
+      - {sym: 'GM,PM', desc: 'ゲイン余裕（倍数、dB なら 20log₁₀ をとる）、位相余裕', unit: '-、°'}
+      - {sym: 'Z,N,P', desc: '閉ループの不安定極の数、ナイキスト軌跡が −1 点を時計回りに回る回数、開ループの不安定極の数', unit: '-'}
+    conditions: '安定とは、閉ループの極がすべて左半面（実部が負）。3次の条件は係数がすべて正で a₂a₁＞a₃a₀。位相余裕とゲイン余裕がともに正なら安定（開ループが安定で、位相が単調に遅れる通常の系）。ナイキストの判別は Z=N+P で、Z=0 が安定。N は時計回りを正とする。'
+    note: '例（L=K/((s+1)(s+2)(s+3))）: 特性方程式 s³+6s²+11s+6+K で、66＞6+K から K＜60。K=59.9、60.1 で最大の実部が −0.0011、+0.0011。L=K/(s(s+1)(s+2)) は K＜6（K=5.9、6.1 で −0.0046、+0.0045）。K=2 で ω_c=0.749、PM=32.6°、ω_p=1.414（√2）、GM=3（9.54 dB）。ナイキストの回数は K=2、5.9、10 で N=0、0、2（右半面の極 0、0、2 と一致）。'
+
+  - id: F-D2-405
+    field: 自動制御・メカトロニクス
+    topic: '定常偏差'
+    name: '定常偏差（位置・速度・加速度定数）'
+    latex: 'e_{ss}=\lim_{s\to0}\frac{sR(s)}{1+L(s)} \qquad K_{p}=\lim_{s\to0}L(s),\ K_{v}=\lim_{s\to0}sL(s),\ K_{a}=\lim_{s\to0}s^{2}L(s) \qquad e_{ss}=\frac{1}{1+K_{p}},\ \frac{1}{K_{v}},\ \frac{1}{K_{a}}'
+    vars:
+      - {sym: 'e_{ss}', desc: '定常偏差（目標値 − 出力 の最終値）', unit: '-'}
+      - {sym: 'L(s)', desc: '一巡伝達関数（H=1 の単位フィードバック）', unit: '-'}
+      - {sym: 'K_{p},K_{v},K_{a}', desc: '位置、速度、加速度定数', unit: '-'}
+      - {sym: 'R(s)', desc: '目標値（ステップ 1/s、ランプ 1/s²、放物線 1/s³）', unit: '-'}
+    conditions: '閉ループが安定であること（不安定なら最終値の定理が使えない）。単位フィードバック。系の型（L の s=0 の極の数）が 0 ならステップに 1/(1+K_p) の偏差、1 ならステップは 0・ランプは 1/K_v、2 ならランプまで 0・放物線は 1/K_a の偏差が残る。'
+    note: '例: L=10/(1+s)（型 0）でステップの偏差 1/11=0.0909。L=20/(s(1+0.1s))（型 1）でランプの偏差 1/20=0.05。L=10(1+s)/s²（型 2）で放物線入力 ½t² に 0.1。閉ループ応答の数値積分で 0.0909、0.04995、0.0993（最終時刻 6 s）。'
+
+  - id: F-D2-406
+    field: 自動制御・メカトロニクス
+    topic: 'PID'
+    name: 'PID 制御'
+    latex: 'u(t)=K_{p}\Bigl[e(t)+\frac{1}{T_{i}}\int e\,\mathrm{d}t+T_{d}\frac{\mathrm{d}e}{\mathrm{d}t}\Bigr] \qquad C(s)=K_{p}\Bigl(1+\frac{1}{T_{i}s}+T_{d}s\Bigr)'
+    vars:
+      - {sym: 'u,e', desc: '操作量、偏差（目標値 − 制御量）', unit: '-'}
+      - {sym: 'K_{p}', desc: '比例ゲイン', unit: '-'}
+      - {sym: 'T_{i}', desc: '積分時間', unit: 's'}
+      - {sym: 'T_{d}', desc: '微分時間', unit: 's'}
+    conditions: 'P は偏差に比例して操作し、ゲインを上げると応答は速くなるが、定常偏差が残り（型 0 の制御対象）、大きすぎると不安定になる。I は偏差を積分するので定常偏差を 0 にするが、位相が遅れて行き過ぎや振動が増える。D は偏差の変化を先取りして減衰を増やすが、雑音を強める。'
+    note: '例（制御対象 1/((s+1)(2s+1))、ステップ目標値）: P（K_p=4）の最終値 0.8（偏差 0.2＝1/(1+4)）。PI（4、積分ゲイン 2）で偏差 0、行き過ぎ 30.5 %。PID（微分ゲイン 2）で偏差 0、行き過ぎ 19.3 %（時間積分）。'
+
+  - id: F-D2-407
+    field: 自動制御・メカトロニクス
+    topic: 'メカトロニクス'
+    name: 'ステッピングモータとエンコーダのパルス計算'
+    latex: '\theta_{s}=\frac{360^{\circ}}{N_{s}} \qquad N=60\,\frac{f_{p}\theta_{s}}{360^{\circ}}=\frac{60f_{p}}{N_{s}} \qquad \theta_{res}=\frac{360^{\circ}}{m\,P_{enc}}'
+    vars:
+      - {sym: '\theta_{s},N_{s}', desc: '1ステップあたりの角度、1回転あたりのステップ数', unit: '°、-'}
+      - {sym: 'f_{p}', desc: '入力パルスの周波数', unit: 'Hz（pulse/s）'}
+      - {sym: 'N', desc: '回転速度', unit: 'min⁻¹'}
+      - {sym: 'P_{enc},m', desc: 'エンコーダの1回転あたりのパルス数（A 相）、カウントの逓倍数（A・B 相の両エッジで 4）', unit: '-'}
+      - {sym: '\theta_{res}', desc: 'エンコーダの角度の分解能', unit: '°'}
+    conditions: 'ステッピングモータは入力パルス数に比例して回転し、負荷が過大か急加速でパルスに追従できないと脱調する（位置の情報が失われる）。エンコーダのインクリメンタル形は A 相と 1/4 周期ずれた B 相のパルスから、回転量と回転方向を得る。'
+    note: '例（1.8°/ステップ）: 200 ステップ/回転、2 000 pps で 600 min⁻¹、90° の移動は 50 パルス、1/8 マイクロステップなら 0.225°。1000 パルス/回転の A・B 相エンコーダを 4 逓倍すると 0.09°、10 kHz のパルスは 600 min⁻¹。'
