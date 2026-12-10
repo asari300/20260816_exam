@@ -1,0 +1,1065 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IDとガバナンスの管理（Microsoft Entra・Azure RBAC・Azure Policy・サブスクリプション） | Microsoft Azure Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ IDとガバナンスの管理（Microsoft Entra・Azure RBAC・Azure Policy・サブスクリプション）</nav>
+<h1>IDとガバナンスの管理（Microsoft Entra・Azure RBAC・Azure Policy・サブスクリプション）</h1>
+<p>この分野は学習ガイドで <strong>20〜25%</strong>（このリポジトリの weight は中央値の 22.5%）。「誰が（Microsoft Entra の ID）」「何を（Azure RBAC のロール）」「どこに（スコープ）」できるかと、「リソースの置き方のルール（Policy・ロック・タグ・管理グループ）」を扱う。プロダクト名は Microsoft の英語表記のまま書く。Microsoft Entra ID は旧称 Azure Active Directory（Azure AD）で、古い資料や設問に旧称が出ても同じものを指す。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>学習ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ユーザーとグループを作成する</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>ユーザーとグループのプロパティを管理する</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>Microsoft Entra ID のライセンスを管理する</td>
+<td>4</td>
+</tr>
+<tr>
+<td>外部ユーザーを管理する</td>
+<td>5</td>
+</tr>
+<tr>
+<td>セルフサービスのパスワードリセット（SSPR）を構成する</td>
+<td>6</td>
+</tr>
+<tr>
+<td>組み込みの Azure ロールを管理する</td>
+<td>7・8</td>
+</tr>
+<tr>
+<td>異なるスコープでロールを割り当てる</td>
+<td>8</td>
+</tr>
+<tr>
+<td>アクセスの割り当てを読み解く</td>
+<td>9</td>
+</tr>
+<tr>
+<td>Azure Policy を実装・管理する</td>
+<td>10</td>
+</tr>
+<tr>
+<td>リソースロックを構成する</td>
+<td>11</td>
+</tr>
+<tr>
+<td>リソースにタグを適用・管理する</td>
+<td>12</td>
+</tr>
+<tr>
+<td>リソースグループを管理する</td>
+<td>13</td>
+</tr>
+<tr>
+<td>サブスクリプションを管理する</td>
+<td>14</td>
+</tr>
+<tr>
+<td>アラート・予算・Azure Advisor の推奨でコストを管理する</td>
+<td>15</td>
+</tr>
+<tr>
+<td>管理グループを構成する</td>
+<td>16</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 全体像：認証・認可・ガバナンスは別の仕組み</h2>
+<p>Azure の管理操作は、次の順で判定される。</p>
+<ol>
+<li><strong>認証</strong>：Microsoft Entra ID が「誰か」を確認する（ユーザー・グループ・サービスプリンシパル・マネージド ID）。</li>
+<li><strong>認可</strong>：<strong>Azure RBAC</strong> が「そのスコープでその操作をしてよいか」を判定する。</li>
+<li><strong>ガバナンス</strong>：<strong>Azure Policy</strong> が「操作の結果が組織のルールに合うか」を判定する。<strong>RBAC で許可されていても Policy で拒否される</strong>ことがある。</li>
+<li><strong>ロック</strong>：<strong>リソースロック</strong>が、RBAC の権限（Owner でも）より優先して削除・変更を止める。</li>
+</ol>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>仕組み</th>
+<th>問いの形</th>
+<th>設定の単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Microsoft Entra ID</td>
+<td>誰か</td>
+<td>テナント</td>
+</tr>
+<tr>
+<td>Azure RBAC</td>
+<td>誰が何をしてよいか</td>
+<td>管理グループ／サブスクリプション／リソースグループ／リソース</td>
+</tr>
+<tr>
+<td>Azure Policy</td>
+<td>リソースの状態は規則に合うか（実行者は問わない）</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>リソースロック</td>
+<td>削除・変更を止める</td>
+<td>サブスクリプション／リソースグループ／リソース（管理グループには付けられない）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：Azure Policy は「リソースの状態」を評価し、<strong>誰が操作したかは関係ない</strong>。「特定のユーザーに操作を許す／許さない」は RBAC の仕事で、「どのリージョンにしか作れない」「このタグが必須」は Policy の仕事。</p>
+</blockquote>
+<hr />
+<h2>2. Microsoft Entra のユーザー（タスク：ユーザーの作成とプロパティの管理）</h2>
+<h3>2.1 ユーザーの種類</h3>
+<p>ユーザーには <strong>UserType</strong>（Member／Guest）があり、さらに「組織内のアカウントか外部のアカウントか」で4通りに分類される（内部メンバー・内部ゲスト・外部メンバー・外部ゲスト）。同期の有無は UserType とは別のプロパティ（ディレクトリ同期されているか）で表す。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラウド専用ユーザー</td>
+<td>Entra ID 上で直接作ったアカウント</td>
+</tr>
+<tr>
+<td>同期されたユーザー</td>
+<td>オンプレミスの Active Directory から Microsoft Entra Connect などで同期したアカウント</td>
+</tr>
+<tr>
+<td>ゲスト（B2B）</td>
+<td>他組織や個人メールのアカウントを招待したもの。既定で UserType は Guest</td>
+</tr>
+</tbody>
+</table></div>
+<h3>2.2 作成に必要なロール</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>必要な Entra ロール（ドキュメントの記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ユーザーを作る</td>
+<td>User Administrator</td>
+</tr>
+<tr>
+<td>外部ユーザーを招待する</td>
+<td>Guest Inviter</td>
+</tr>
+<tr>
+<td>グループを作る</td>
+<td>Groups Administrator または User Administrator</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：ここで挙げたのは <strong>Microsoft Entra ID のロール</strong>で、Azure のリソースに対する RBAC ロール（Owner・Contributor など）とは別物。詳しくは 7 節の比較表。</p>
+</blockquote>
+<h3>2.3 作成のコマンド</h3>
+<pre><code class="language-bash"># Azure CLI：クラウド専用ユーザーを作る
+az ad user create --display-name &quot;Taro Yamada&quot; \
+  --password &quot;&lt;初期パスワード&gt;&quot; \
+  --user-principal-name taro@contoso.com \
+  --force-change-password-next-sign-in true
+</code></pre>
+<pre><code class="language-powershell"># Microsoft Graph PowerShell
+New-MgUser -DisplayName &quot;Taro Yamada&quot; -MailNickname &quot;taro&quot; `
+  -UserPrincipalName &quot;taro@contoso.com&quot; -AccountEnabled `
+  -PasswordProfile @{ Password = &quot;&lt;初期パスワード&gt;&quot; }
+</code></pre>
+<ul>
+<li>削除したユーザーは <strong>30 日間は復元できる</strong>（ドキュメントの記載）。</li>
+<li>プロパティ（部署・役職・場所など）の変更は、ポータルの <strong>Microsoft Entra ID &gt; ユーザー &gt; 該当ユーザー &gt; プロパティ</strong> で行う。<strong>使用場所（Usage location）</strong> はライセンスの割り当てに必要になる（4 節）。</li>
+</ul>
+<hr />
+<h2>3. グループ（タスク：グループの作成とプロパティの管理）</h2>
+<h3>3.1 グループの種類とメンバーシップの種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>軸</th>
+<th>種類</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>グループの種類</td>
+<td><strong>Security</strong>（セキュリティ）</td>
+<td>メンバーにできるのは<strong>ユーザー・デバイス・サービスプリンシパル・グループ（入れ子）</strong></td>
+</tr>
+<tr>
+<td>グループの種類</td>
+<td><strong>Microsoft 365</strong></td>
+<td>メンバーは<strong>ユーザーのみ</strong>。共有メールボックスなどの共同作業用</td>
+</tr>
+<tr>
+<td>メンバーシップの種類</td>
+<td><strong>Assigned</strong>（割り当て）</td>
+<td>管理者が手動でメンバーを入れる</td>
+</tr>
+<tr>
+<td>メンバーシップの種類</td>
+<td><strong>Dynamic User</strong>（動的ユーザー）</td>
+<td>ユーザー属性の規則で自動的に出入りする</td>
+</tr>
+<tr>
+<td>メンバーシップの種類</td>
+<td><strong>Dynamic Device</strong>（動的デバイス）</td>
+<td>デバイス属性の規則で自動的に出入りする</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>グループの種類は作成後に変更できない</strong>。</li>
+<li>動的グループの規則は、ユーザーとデバイスを<strong>混在できない</strong>。動的メンバーシップを使うには、メンバーとなるユーザーごとに <strong>Microsoft Entra ID P1</strong> のライセンスが要る（デバイスにはライセンス不要）。</li>
+<li><strong>ロールを割り当てられるグループ</strong>（role-assignable group）は P1 または P2 が要り、メンバーシップは Assigned 固定。作成者には少なくとも Privileged Role Administrator が必要。</li>
+<li>グループの所有者（owner）にはユーザーのほかサービスプリンシパルもなれる。</li>
+</ul>
+<pre><code class="language-bash">az ad group create --display-name &quot;Helpdesk&quot; --mail-nickname &quot;helpdesk&quot;
+az ad group member add --group &quot;Helpdesk&quot; --member-id &lt;ユーザーのオブジェクトID&gt;
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：「ユーザーの属性（部署＝Sales）で自動的にグループに入れたい」→ <strong>Dynamic User</strong> の Security グループ（P1 以上）。Microsoft 365 グループはデバイスをメンバーにできない。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：Assigned のグループを後から Dynamic に切り替える操作はポータルで可能だが、<strong>Security ↔ Microsoft 365 の種類の変更はできない</strong>。</p>
+</blockquote>
+<hr />
+<h2>4. ライセンス（タスク：Microsoft Entra ID のライセンスを管理する）</h2>
+<h3>4.1 エディション</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>エディション</th>
+<th>位置づけ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Free</td>
+<td>基本的な ID 管理（Microsoft 365 などの加入に付随）</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>動的グループ・条件付きアクセスなど。SSPR のオンプレミス書き戻しにも要る</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>P1 に加えて Identity Protection・Privileged Identity Management など</td>
+</tr>
+<tr>
+<td>Microsoft Entra Suite</td>
+<td>P1 を前提に、ID Governance・Private Access・Internet Access・ID Protection・Verified ID などを含む</td>
+</tr>
+</tbody>
+</table></div>
+<h3>4.2 ライセンスの割り当て</h3>
+<ul>
+<li>ライセンスは<strong>ユーザーに直接</strong>割り当てるか、<strong>グループに割り当てて</strong>メンバーに継承させる（<strong>グループベースのライセンス</strong>）。</li>
+<li>グループベースのライセンスは、セキュリティグループ・メール有効グループ・Microsoft 365 グループで使える。<strong>入れ子のグループは対象外</strong>（第1階層のメンバーだけに付く）。</li>
+<li>ユーザーに<strong>使用場所（Usage location）</strong> が設定されていないと割り当てできない。グループ経由で割り当てるときに使用場所が空のユーザーは、<strong>テナントの場所</strong>を引き継ぐ（ドキュメントの記載）。</li>
+<li>ライセンスの割り当ては Microsoft 365 管理センター（課金 &gt; ライセンス）や Microsoft Entra 管理センターで行う。〔補足：グループベースのライセンスに必要な Entra のエディションは、確認したページに明記が無かった〕</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ライセンスを割り当てたのにサービスが使えない」→ まず<strong>使用場所</strong>の未設定を疑う。</p>
+</blockquote>
+<hr />
+<h2>5. 外部ユーザー（タスク：外部ユーザーを管理する）</h2>
+<p><strong>Microsoft Entra B2B collaboration</strong> で、他組織や個人のメールアドレスの人を<strong>ゲスト</strong>として自分のテナントに招待する。</p>
+<h3>5.1 招待の流れ</h3>
+<ol>
+<li>管理者（Guest Inviter など）が <strong>Microsoft Entra ID &gt; ユーザー &gt; 新しいユーザー &gt; 外部ユーザーを招待</strong> で招待を送る。</li>
+<li>招待した時点でゲストのアカウントはテナントに作られる（資格情報は無い）。招待の状態は <strong>PendingAcceptance</strong>。</li>
+<li>ゲストが招待メールのリンクを開いて<strong>招待を引き換える（redeem）</strong> と、サインインできるようになる。ゲストの ID は、外部の Entra アカウント・Microsoft アカウント・Google・メールのワンタイムパスコードなどで表される。</li>
+<li>ゲストの UPN には <code>#EXT#</code> が入る（例：<code>john_contoso.com#EXT#@fabrikam.onmicrosoft.com</code>）。</li>
+</ol>
+<h3>5.2 外部コラボレーションの設定</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>選択肢・要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ゲストを招待できる人</td>
+<td>「ゲストを含む全員」（既定で最も広い）／メンバーと特定の管理者ロール／特定の管理者ロールのみ（User Administrator・Guest Inviter）／誰も招待できない</td>
+</tr>
+<tr>
+<td>ゲストのアクセス権の水準</td>
+<td>メンバーと同じ／<strong>制限あり（既定）</strong>／自分のオブジェクトのみ</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：ゲストは<strong>既定でディレクトリ情報の閲覧が制限</strong>される。ゲストに Azure のリソースを操作させたいときは、ゲストに <strong>Azure RBAC のロール</strong>を割り当てる（招待しただけでは権限は無い）。</p>
+</blockquote>
+<hr />
+<h2>6. セルフサービスのパスワードリセット SSPR（タスク：SSPR を構成する）</h2>
+<h3>6.1 有効化</h3>
+<p><strong>Microsoft Entra ID &gt; パスワードのリセット &gt; プロパティ</strong> で、SSPR を有効にするユーザーの範囲を <strong>なし／選択済み／すべて</strong> から選ぶ。ポータルで「選択済み」を使うときは<strong>グループを1つ</strong>指定する。設定するには Authentication Policy Administrator などの権限が要る。</p>
+<h3>6.2 認証方法</h3>
+<ul>
+<li>「リセットに必要な方法の数」は <strong>1 または 2</strong>。</li>
+<li>利用できる方法の例（チュートリアルの記載）：モバイルアプリの通知、モバイルアプリのコード、メール、携帯電話。</li>
+<li><strong>管理者アカウントには、既定で「2 つのデータが必要」なポリシー（2 ゲート）</strong> が適用され、セキュリティの質問は使えない。この既定は変更できない。</li>
+</ul>
+<h3>6.3 ライセンスとオンプレミスへの書き戻し</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対象</th>
+<th>要件（ドキュメントの記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラウド専用ユーザーのパスワードの<strong>変更</strong></td>
+<td>Free でも可</td>
+</tr>
+<tr>
+<td>クラウド専用ユーザーのパスワードの<strong>リセット</strong></td>
+<td>Microsoft 365 Business Standard/Premium、または Entra ID P1/P2（Free は不可）</td>
+</tr>
+<tr>
+<td>オンプレミス AD への<strong>パスワード書き戻し</strong></td>
+<td>P1・P2 または Microsoft 365 Business Premium。Microsoft Entra Connect か cloud sync を使う</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>書き戻しは、<strong>送信 443（Service Bus リレー）</strong> を使い、受信のファイアウォール規則は要らない。AD の保護されたグループの管理者は書き戻しでリセットできない。</li>
+<li>Microsoft Entra のパスワードポリシー：<strong>8〜256 文字</strong>、4種類の文字のうち <strong>3種類</strong>以上。ロックアウトは<strong>サインインに 10 回失敗</strong>で発動（ドキュメントの記載）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：SSPR を「選択済み」にして指定できるのは、ポータルでは<strong>グループ1つ</strong>。複数の部署に有効にするなら、それらを含む上位グループを作る。</p>
+</blockquote>
+<hr />
+<h2>7. Microsoft Entra ロール と Azure RBAC ロール（タスク：組み込みの Azure ロールを管理する）</h2>
+<p><strong>最も混乱しやすい対比</strong>。名前が似ているが、守る対象が違う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>Microsoft Entra ロール</th>
+<th>Azure RBAC ロール</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>守る対象</td>
+<td>Entra のリソース（ユーザー・グループ・アプリ登録・ドメインなど）</td>
+<td>Azure のリソース（VM・ストレージ・VNet など）</td>
+</tr>
+<tr>
+<td>例</td>
+<td>Global Administrator・User Administrator・Guest Inviter・Groups Administrator</td>
+<td>Owner・Contributor・Reader・User Access Administrator</td>
+</tr>
+<tr>
+<td>割り当てのスコープ</td>
+<td>テナント全体・管理単位・アプリ登録など</td>
+<td>管理グループ／サブスクリプション／リソースグループ／リソース</td>
+</tr>
+<tr>
+<td>管理場所</td>
+<td>Microsoft Entra ID &gt; ロールと管理者</td>
+<td>各リソースの アクセス制御 (IAM)</td>
+</tr>
+<tr>
+<td>カスタムロール</td>
+<td>作れる（P1 以上）</td>
+<td>作れる（<code>Actions</code>・<code>NotActions</code>・<code>DataActions</code> など）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Entra の Global Administrator は、既定では Azure のサブスクリプションのリソースへの権限を持たない</strong>。Azure 側を操作するには、<strong>アクセスの昇格</strong>（Entra ID &gt; プロパティ &gt; 「Azure リソースのアクセス管理」を<strong>はい</strong>）をして、<strong>ルートスコープ <code>/</code> で User Access Administrator</strong> を得る。昇格はユーザー個別で、サインアウト・サインインし直す。不要になったら<strong>いいえ</strong>に戻す。</li>
+<li>逆に、Azure の Owner は Entra のディレクトリの設定（ユーザー作成など）はできない。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ユーザーを作る権限」は Entra ロール（User Administrator）、「VM を作る権限」は Azure RBAC（Contributor など）。<strong>Azure の Owner だからユーザーを作れる、はない</strong>。</p>
+</blockquote>
+<hr />
+<h2>8. Azure RBAC の基本（タスク：ロールとスコープ）</h2>
+<h3>8.1 基本の4＋1ロール</h3>
+<p>ドキュメントでは「基本ロール」として次の5つが挙げられている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ロール</th>
+<th>できること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Owner</strong></td>
+<td>すべての操作＋<strong>他者へのロール割り当て</strong></td>
+</tr>
+<tr>
+<td><strong>Contributor</strong></td>
+<td>すべての操作。<strong>ロールの割り当てはできない</strong>（Blueprints の割り当て管理・イメージギャラリーの共有もできない）</td>
+</tr>
+<tr>
+<td><strong>Reader</strong></td>
+<td>見るだけ</td>
+</tr>
+<tr>
+<td><strong>User Access Administrator</strong></td>
+<td>アクセス権（ロール割り当て）の管理。自分自身に Owner を付けることもできる</td>
+</tr>
+<tr>
+<td><strong>Role Based Access Control Administrator</strong></td>
+<td>ロール割り当ての管理。ただし Azure Policy など他の手段によるアクセス管理はできない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：Contributor は「ほぼ何でもできる」が、<strong>ロールを割り当てる権限（<code>Microsoft.Authorization/roleAssignments/write</code>）は無い</strong>。「他の人にアクセス権を付けさせたい」→ Owner か User Access Administrator か RBAC Administrator。</p>
+</blockquote>
+<h3>8.2 スコープと継承</h3>
+<pre><code>管理グループ（/providers/Microsoft.Management/managementGroups/&lt;名前&gt;）
+ └─ サブスクリプション（/subscriptions/&lt;ID&gt;）
+     └─ リソースグループ（/subscriptions/&lt;ID&gt;/resourceGroups/&lt;名前&gt;）
+         └─ リソース
+</code></pre>
+<ul>
+<li>上位で割り当てたロールは<strong>下位に継承</strong>される。下位のスコープだけでは取り消せない（上位の割り当てを消す）。</li>
+<li>割り当ては「<strong>プリンシパル（誰に）＋ロール（何を）＋スコープ（どこで）</strong>」の3点組。プリンシパルはユーザー・グループ・サービスプリンシパル・マネージド ID。</li>
+<li>個々のユーザーでなく<strong>グループ</strong>に割り当てると管理が楽になる。</li>
+</ul>
+<h3>8.3 ロール定義の構造</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>フィールド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Actions</code></td>
+<td>許可する管理プレーンの操作</td>
+</tr>
+<tr>
+<td><code>NotActions</code></td>
+<td><code>Actions</code> から<strong>除く</strong>操作</td>
+</tr>
+<tr>
+<td><code>DataActions</code></td>
+<td>許可するデータプレーンの操作（例：blob の読み取り）</td>
+</tr>
+<tr>
+<td><code>NotDataActions</code></td>
+<td><code>DataActions</code> から除く操作</td>
+</tr>
+<tr>
+<td><code>AssignableScopes</code></td>
+<td>このロールを割り当てられるスコープ</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>実効の権限は <strong>Actions − NotActions</strong>。</li>
+<li><strong><code>NotActions</code> は拒否（deny）ではない</strong>。別のロールがその操作を許していれば、許可される。</li>
+<li>カスタムロールの <code>AssignableScopes</code> に指定できる管理グループは <strong>1つだけ</strong>。<code>DataActions</code> を持つカスタムロールは<strong>管理グループのスコープには割り当てられない</strong>。カスタムロールの上限は<strong>テナントあたり 5,000</strong>。</li>
+<li><strong>管理プレーン</strong>（コントロールプレーン）の権限は<strong>データプレーンに継承されない</strong>。サブスクリプションの Reader はストレージアカウントを見られるが、<strong>中のデータ（blob）は読めない</strong>。データには Storage Blob Data Reader などの <code>DataActions</code> を持つロールを別に付ける。</li>
+</ul>
+<h3>8.4 割り当てのコマンド</h3>
+<pre><code class="language-bash"># リソースグループのスコープで Reader を付ける
+az role assignment create \
+  --assignee &quot;taro@contoso.com&quot; \
+  --role &quot;Reader&quot; \
+  --scope &quot;/subscriptions/&lt;サブスクリプションID&gt;/resourceGroups/rg-app&quot;
+</code></pre>
+<pre><code class="language-powershell">New-AzRoleAssignment -SignInName &quot;taro@contoso.com&quot; `
+  -RoleDefinitionName &quot;Reader&quot; -ResourceGroupName &quot;rg-app&quot;
+</code></pre>
+<h3>8.5 拒否の割り当て（deny assignment）</h3>
+<ul>
+<li><strong>直接は作れない</strong>。Azure が作る（例：デプロイメントスタックの保護）。</li>
+<li>ロールの割り当てが許していても<strong>拒否が優先</strong>される。IAM の「拒否の割り当て」タブに出る。</li>
+</ul>
+<hr />
+<h2>9. アクセスの割り当てを読み解く（タスク：アクセスの割り当ての解釈）</h2>
+<h3>9.1 IAM のタブ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>タブ・操作</th>
+<th>わかること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アクセスの確認（Check access）</td>
+<td>特定のユーザー／自分が、そのスコープで持つロールの割り当て（継承分を含む）。拒否の割り当ても表示</td>
+</tr>
+<tr>
+<td>ロールの割り当て</td>
+<td>そのスコープに<strong>直接・継承で</strong>付いている割り当て一覧</td>
+</tr>
+<tr>
+<td>ロール</td>
+<td>使えるロール定義の一覧</td>
+</tr>
+<tr>
+<td>拒否の割り当て</td>
+<td>そのスコープに効く deny assignment</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>アクセスの確認ペインは、そのスコープと<strong>上位から継承した</strong>割り当てを列挙する。<strong>下位のスコープにある割り当ては含まれない</strong>。</li>
+</ul>
+<h3>9.2 CLI で一覧</h3>
+<pre><code class="language-bash">az role assignment list --all --assignee taro@contoso.com
+# --all：現在のサブスクリプションとその配下  /  --include-inherited：親スコープの割り当ても含める
+# --include-groups：グループ経由の割り当ても含める
+</code></pre>
+<h3>9.3 読み解きの手順（例）</h3>
+<p>「ユーザー A が VM を削除できない」ときの確認順：</p>
+<ol>
+<li>A に付いたロール（直接＋所属グループ経由）とスコープ → Contributor 以上が VM の上位スコープにあるか。</li>
+<li><strong>拒否の割り当て</strong>が無いか。</li>
+<li><strong>リソースロック（CanNotDelete）</strong> が VM・リソースグループ・サブスクリプションに付いていないか（11 節）。ロックは Owner でも止める。</li>
+<li><strong>Azure Policy の denyAction</strong> 効果が付いていないか（10 節）。</li>
+</ol>
+<hr />
+<h2>10. Azure Policy（タスク：Azure Policy の実装と管理）</h2>
+<h3>10.1 用語</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ポリシー定義（policy definition）</td>
+<td>条件（if）と効果（then）を書いた規則</td>
+</tr>
+<tr>
+<td>イニシアティブ（initiative／policy set）</td>
+<td>複数のポリシー定義を束ねたもの。CLI では「PolicySet」</td>
+</tr>
+<tr>
+<td>割り当て（assignment）</td>
+<td>定義またはイニシアティブを<strong>スコープに適用</strong>する。除外（<code>notScopes</code>）を指定できる</td>
+</tr>
+<tr>
+<td>除外（exemption）</td>
+<td>特定のリソース／スコープを一時的・例外的に対象外にする。カテゴリは <strong>Waiver</strong>（放棄）と <strong>Mitigated</strong>（別の手段で緩和）。<code>expiresOn</code> を付けられる</td>
+</tr>
+<tr>
+<td>修復タスク（remediation task）</td>
+<td>既存の非準拠リソースに対して DeployIfNotExists／Modify を実行する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>10.2 主な効果（effect）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>効果</th>
+<th>動き</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Deny</strong></td>
+<td>非準拠になる作成・変更を<strong>拒否</strong>する</td>
+</tr>
+<tr>
+<td><strong>Audit</strong></td>
+<td>非準拠を<strong>記録</strong>する（拒否しない）</td>
+</tr>
+<tr>
+<td><strong>Append</strong></td>
+<td>作成・更新時にフィールド（タグなど）を<strong>追加</strong>する</td>
+</tr>
+<tr>
+<td><strong>Modify</strong></td>
+<td>作成・更新時にプロパティやタグを<strong>追加・更新・削除</strong>する（修復タスクで既存分にも適用できる）</td>
+</tr>
+<tr>
+<td><strong>AuditIfNotExists</strong></td>
+<td>関連リソースが無ければ記録する</td>
+</tr>
+<tr>
+<td><strong>DeployIfNotExists</strong></td>
+<td>関連リソースが無ければ<strong>デプロイ</strong>する（例：診断設定を自動で作る）</td>
+</tr>
+<tr>
+<td><strong>DenyAction</strong></td>
+<td>特定の操作（例：削除）を拒否する</td>
+</tr>
+<tr>
+<td><strong>Disabled</strong></td>
+<td>規則を無効にする（テスト用）</td>
+</tr>
+<tr>
+<td><strong>Manual</strong></td>
+<td>手動で準拠状態を証明する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>評価の順は、<strong>Disabled → Append と Modify → Deny → Audit → … → AuditIfNotExists／DeployIfNotExists（リソースプロバイダーが成功を返した後）→ DenyAction は最後</strong>。</li>
+</ul>
+<h3>10.3 評価のタイミング</h3>
+<ul>
+<li>新しい割り当て・更新した割り当て（適用に約5分）。</li>
+<li>リソースの作成・更新（結果が出るまで約15分）。</li>
+<li>サブスクリプションの作成・階層内での移動（約30分）。</li>
+<li>除外の作成・更新・削除。</li>
+<li><strong>標準の評価サイクルは24時間に1回</strong>。オンデマンドのスキャンは <code>az policy state trigger-scan</code>（PowerShell は <code>Start-AzPolicyComplianceScan</code>）。</li>
+</ul>
+<h3>10.4 割り当てと修復</h3>
+<ul>
+<li>割り当ての <code>enforcementMode</code> は <strong>Default</strong>（効果を強制）と <strong>DoNotEnforce</strong>（評価だけして強制しない）。</li>
+<li><strong>DeployIfNotExists と Modify は ID（マネージド ID）が必要</strong>。システム割り当てなら、割り当てにリージョン（location）を指定する。この ID に必要なロールを付与するために <strong>User Access Administrator</strong> 相当の権限が要る。</li>
+<li>修復タスクの既定：対象リソース数 500（最大 50,000）、並列デプロイ 10（1〜30）。新規・更新されたリソースは自動で修復される。</li>
+<li>上限（スコープあたり）：ポリシー定義 500、イニシアティブ定義 200、割り当て 200、除外 1,000、<code>notScopes</code> は割り当てあたり 400。</li>
+</ul>
+<h3>10.5 Policy と RBAC の比較</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>Azure Policy</th>
+<th>Azure RBAC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>判断の対象</td>
+<td><strong>リソースの状態・操作の結果</strong></td>
+<td><strong>誰が何をしてよいか</strong></td>
+</tr>
+<tr>
+<td>実行者の違い</td>
+<td>問わない（Owner でも拒否される）</td>
+<td>問う</td>
+</tr>
+<tr>
+<td>既存リソース</td>
+<td>評価して非準拠にできる（修復も可）</td>
+<td>影響しない</td>
+</tr>
+<tr>
+<td>典型例</td>
+<td>許可リージョンの限定、必須タグ、SKU 制限</td>
+<td>開発者に Contributor を付ける</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash"># 組み込み定義を割り当てる例（許可する場所）
+az policy assignment create --name &quot;allowed-locations&quot; \
+  --display-name &quot;Allowed locations&quot; \
+  --policy &quot;e56962a6-4747-49cd-b67b-bf8b01975c4c&quot; \
+  --params '{&quot;listOfAllowedLocations&quot;:{&quot;value&quot;:[&quot;japaneast&quot;,&quot;japanwest&quot;]}}' \
+  --scope &quot;/subscriptions/&lt;サブスクリプションID&gt;&quot;
+</code></pre>
+<p>〔補足：上の定義 ID は筆者が記憶している「許可される場所」の組み込み定義の ID で、今回ページで確認していない。試験では書式（<code>--policy</code> と <code>--params</code> と <code>--scope</code>）だけ読めればよい〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>既存の</strong>リソースにもタグを付けて直したい」→ Append では既存分は直らない。<strong>Modify（修復タスク）</strong> を使う。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：Policy の割り当てを<strong>除外</strong>したいとき、<code>notScopes</code> は割り当て自体の除外、<strong>exemption</strong> は個別の例外として期限や理由を記録できる別オブジェクト。</p>
+</blockquote>
+<hr />
+<h2>11. リソースロック（タスク：リソースロックの構成）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ロックの種類</th>
+<th>ポータル名</th>
+<th>効果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CanNotDelete</strong></td>
+<td>削除</td>
+<td>読み取り・変更はできるが、<strong>削除はできない</strong></td>
+</tr>
+<tr>
+<td><strong>ReadOnly</strong></td>
+<td>読み取り専用</td>
+<td>読み取りだけ。<strong>変更も削除もできない</strong>（実質、閲覧者の権限になる）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ロールの権限よりロックが優先される（Owner でも削除できない）。ロックを作る・消すには <code>Microsoft.Authorization/locks/*</code> が要り、<strong>Owner と User Access Administrator</strong> が持つ。</li>
+<li><strong>下位に継承</strong>される（後から追加したリソースにも効く）。複数あれば<strong>最も制限の強いロック</strong>が効く。<strong>管理グループには付けられない</strong>。</li>
+<li>ロックは<strong>コントロールプレーンだけ</strong>を止める。データプレーン（blob の読み書きなど）は止まらない。</li>
+<li>ReadOnly の副作用の例：
+<ul>
+<li>ストレージアカウントの ReadOnly は、<strong>キーの一覧取得（POST）を止め</strong>、コントロールプレーンでのコンテナー作成も止める。</li>
+<li>リソースグループの ReadOnly は、VM の<strong>起動・再起動を止める</strong>。</li>
+</ul>
+</li>
+<li>リソースグループの CanNotDelete は、リソースグループごとの削除を止める。<strong>サブスクリプションの「キャンセル」はロックで止められない</strong>。</li>
+</ul>
+<pre><code class="language-bash">az lock create --name LockGroup --lock-type CanNotDelete --resource-group rg-app
+</code></pre>
+<pre><code class="language-powershell">New-AzResourceLock -LockName LockGroup -LockLevel CanNotDelete -ResourceGroupName rg-app
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：「VM を停止・再起動できなくなった」→ 親のリソースグループに <strong>ReadOnly ロック</strong>が付いていないか確認する。ReadOnly は「変更できない」ので、管理操作の一部（起動など）も止まる。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：リソースを<strong>ロックの付いたリソースグループへ移動</strong>するのも、ロックに阻まれる（移動元・移動先・サブスクリプションの ReadOnly が移動を止める。13 節）。</p>
+</blockquote>
+<hr />
+<h2>12. タグ（タスク：タグの適用と管理）</h2>
+<ul>
+<li><strong>名前＝値</strong>のペアで、課金の分類・管理に使う。リソース・リソースグループ・サブスクリプションに付けられる。<strong>管理グループには付けられない</strong>。</li>
+<li>上限：<strong>1つのリソース／リソースグループ／サブスクリプションあたり 50 組</strong>。名前は <strong>512 文字</strong>、値は <strong>256 文字</strong>まで（ストレージアカウントの名前は 128 文字）。名前に使えない文字：<code>&lt;</code> <code>&gt;</code> <code>%</code> <code>&amp;</code> <code>\</code> <code>?</code> <code>/</code>。</li>
+<li><strong>タグ名は大文字小文字を区別しない</strong>（表記は保持される）。<strong>タグの値は区別する</strong>。</li>
+<li><strong>リソースグループやサブスクリプションのタグは、リソースに継承されない</strong>。継承させたいときは、<strong>Azure Policy</strong>（Modify 効果の組み込み定義「リソースグループからタグを継承する（無ければ）」など）を割り当てる。</li>
+<li>Cost Management の<strong>タグの継承</strong>は別の機能で、リソース自体にタグをコピーするのでなく、<strong>使用状況のレコードにサブスクリプション・リソースグループのタグを適用</strong>する（EA・MCA・MPA が対象）。</li>
+</ul>
+<pre><code class="language-bash">az tag update --resource-id /subscriptions/&lt;ID&gt;/resourceGroups/rg-app \
+  --operation Merge --tags Dept=Finance Env=Prod
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>--operation</code></th>
+<th>動き</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Merge</td>
+<td>既存タグを残して追加・更新</td>
+</tr>
+<tr>
+<td>Replace</td>
+<td>既存タグをすべて置き換える</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td>指定したタグを削除</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>az tag create</code> は既存のタグをすべて<strong>置き換える</strong>。タグを追加したいだけなら <code>az tag update --operation Merge</code>。</p>
+</blockquote>
+<hr />
+<h2>13. リソースグループ（タスク：リソースグループの管理）</h2>
+<ul>
+<li>リソースは<strong>ちょうど1つ</strong>のリソースグループに属する。リソースグループを削除すると、<strong>中身のリソースもすべて削除</strong>される。</li>
+<li>リソースグループの<strong>場所</strong>は、メタデータを置くリージョン。<strong>中のリソースは別のリージョンでもよい</strong>。</li>
+<li>〔補足：リソースグループの名前変更は、確認したページに記述が無かった。一般には名前を変えられない〕</li>
+<li><strong>リソースの移動</strong>：リソースグループ間・サブスクリプション間（同じテナント内）で移せる。
+<ul>
+<li>移動中は移動元と移動先のリソースグループが<strong>ロックされる</strong>（新規作成・更新・削除が不可、最大4時間）。既存のリソースの動作は止まらない。</li>
+<li><strong>リソース ID が変わる</strong>。変わらないのは場所（リージョンは移らない）。</li>
+<li><strong>ロールの割り当ては付いてこない</strong>（孤立する）。</li>
+<li>1回の操作は<strong>最大 800 リソース</strong>。<strong>リソースグループ自体は別サブスクリプションへ移せない</strong>。</li>
+<li>移動元・移動先・サブスクリプションに <strong>ReadOnly ロック</strong>があると移動できない。</li>
+<li>必要な権限：移動元で <code>Microsoft.Resources/subscriptions/resourceGroups/moveResources/action</code>、移動先で <code>Microsoft.Resources/subscriptions/resourceGroups/write</code>。</li>
+</ul>
+</li>
+</ul>
+<pre><code class="language-bash">az resource move --destination-group rg-new --ids &lt;リソースID1&gt; &lt;リソースID2&gt;
+# 別のサブスクリプションへ：--destination-subscription-id &lt;ID&gt; を足す
+</code></pre>
+<pre><code class="language-powershell">Move-AzResource -DestinationResourceGroupName rg-new -ResourceId $ids
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：リソースグループを<strong>移動して別リージョンに引っ越す</strong>ことはできない。移動できるのは「所属するリソースグループ（とサブスクリプション）」だけ。リージョンの移動は別の手段（3章の VM の項を参照）。</p>
+</blockquote>
+<hr />
+<h2>14. サブスクリプション（タスク：サブスクリプションの管理）</h2>
+<ul>
+<li>1つのサブスクリプションは、<strong>ちょうど1つの Microsoft Entra テナントを信頼</strong>する。1つのテナントは複数のサブスクリプションから信頼される。</li>
+<li><strong>ディレクトリの変更</strong>：Owner が必要で、アカウントが両方のディレクトリに存在すること。変更すると<strong>Azure のロール割り当てとクラシック管理者のアクセスは失われ</strong>、キーコンテナー・マネージド ID などは再設定が要る。<strong>課金の所有権は変わらない</strong>。</li>
+<li>状態：<strong>Active（Enabled）／Warned／Past Due／Disabled／Expired／Deleted</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状態</th>
+<th>動き（ドキュメントの記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Disabled・Expired</td>
+<td>PUT／PATCH／POST は不可、<strong>GET と DELETE は可</strong>。Disabled は 1〜90 日の間に完全に削除される</td>
+</tr>
+<tr>
+<td>Warned</td>
+<td>GET と DELETE のみで、課金されない</td>
+</tr>
+<tr>
+<td>Past Due</td>
+<td>すべての操作が引き続き可能</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>キャンセル</strong>：課金が即時に止まり、VM は割り当て解除、ストレージは読み取り専用になる。<strong>3 日後に「削除」が可能</strong>になる（パートナー経由は 7 日）。データは 30〜90 日保持され、キャンセルの <strong>90 日後に自動削除</strong>される。90 日以内なら再有効化できる。キャンセルには Owner が必要。</li>
+<li>〔補足：<code>az account set --subscription &lt;ID|名前&gt;</code> で既定のサブスクリプションを切り替える。確認したページには記述が無かった〕</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：サブスクリプションのディレクトリを変えても<strong>課金の所有者は変わらない</strong>。課金の所有権の移管は別の手続き。</p>
+</blockquote>
+<hr />
+<h2>15. コスト管理と Azure Advisor（タスク：アラート・予算・Advisor の推奨）</h2>
+<h3>15.1 予算（Budget）とコストアラート</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容（ドキュメントの記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>スコープ</td>
+<td>管理グループ・サブスクリプション・リソースグループ（EA／MCA では課金スコープも）</td>
+</tr>
+<tr>
+<td>アラートの条件</td>
+<td><strong>実績</strong>または<strong>予測</strong>の支出が、しきい値（予算に対する %）を超えたとき。<strong>最大5つのしきい値と5つのメール</strong></td>
+</tr>
+<tr>
+<td>しきい値の範囲</td>
+<td>0.01〜1000%</td>
+</tr>
+<tr>
+<td>評価の頻度</td>
+<td><strong>24 時間ごと</strong></td>
+</tr>
+<tr>
+<td>動作</td>
+<td><strong>リソースを止めたりしない</strong>（通知と、アクショングループの呼び出しだけ）</td>
+</tr>
+<tr>
+<td>リセット期間</td>
+<td>月次・四半期・年次（または課金月・課金四半期・課金年）</td>
+</tr>
+<tr>
+<td>アクショングループ</td>
+<td><strong>サブスクリプションとリソースグループのスコープでのみ</strong>利用できる</td>
+</tr>
+<tr>
+<td>権限</td>
+<td>Owner は作成・変更・削除でき、Contributor は自分の予算を管理できる</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>コストアラートの種類：<strong>予算アラート</strong>、<strong>クレジットアラート</strong>（Azure 事前購入の 90%・100%。EA のみ）、<strong>部署の支出割当アラート</strong>（EA のみ）。異常（anomaly）アラートは別途作る。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：予算を超えても<strong>リソースは止まらない</strong>。止めたいなら、アクショングループ経由で Automation や Logic Apps から停止処理を自分で実装する。</p>
+</blockquote>
+<h3>15.2 Azure Advisor</h3>
+<ul>
+<li>推奨の分類は5つ：<strong>信頼性（Reliability）・セキュリティ（Security）・パフォーマンス（Performance）・コスト（Cost）・オペレーショナルエクセレンス（Operational excellence）</strong>。</li>
+<li>見るには Owner・Contributor・Reader のいずれかが必要。推奨の状態は <strong>Postponed（延期）・Dismissed（却下）・Completed（完了）</strong>。</li>
+<li><strong>Advisor スコア</strong>：総合スコアと5分類のスコア（%）。総合は5分類の平均。更新は少なくとも1日1回で、対処が反映されるまで<strong>少なくとも 24 時間</strong>かかる。</li>
+<li>コスト分析（Cost analysis）では、<strong>タグでグループ化</strong>して部署別などの費用を見られる。</li>
+</ul>
+<hr />
+<h2>16. 管理グループ（タスク：管理グループの構成）</h2>
+<ul>
+<li><strong>サブスクリプションを束ねる</strong>階層で、RBAC と Azure Policy が<strong>下に継承</strong>される。</li>
+<li>制限：<strong>ディレクトリあたり 10,000</strong>。階層の深さは<strong>ルートとサブスクリプションの階層を除いて 6 レベル</strong>。管理グループ・サブスクリプションの親は<strong>1つ</strong>。</li>
+<li><strong>ルート管理グループ</strong>（表示名「Tenant root group」）の ID は<strong>テナント ID</strong>。移動も削除もできない。<strong>新しいサブスクリプションは既定でここに入る</strong>（既定の管理グループは、ルートの設定で変更できる）。既定では<strong>誰もルート管理グループにアクセス権を持たない</strong>。Global Administrator は 7 節の昇格で得る。</li>
+<li>管理グループを作れるのは、<strong>既定では全ユーザー</strong>。階層の保護（<code>requireAuthorizationForGroupCreation</code>）を有効にすると、ルートで <code>Microsoft.Management/managementGroups/write</code> を持つユーザーだけになる。</li>
+</ul>
+<pre><code class="language-bash"># サブスクリプションを管理グループへ入れる
+az account management-group subscription add --name mg-prod --subscription &lt;サブスクリプションID&gt;
+# 管理グループの親を変更する
+az account management-group update --name mg-prod --parent mg-root-corp
+</code></pre>
+<pre><code class="language-powershell">New-AzManagementGroupSubscription -GroupId mg-prod -SubscriptionId &lt;サブスクリプションID&gt;
+Update-AzManagementGroup -GroupId mg-prod -ParentId &lt;親のID&gt;
+</code></pre>
+<p>〔補足：管理グループの作成は <code>az account management-group create --name &lt;ID&gt; --display-name &lt;名前&gt; --parent &lt;親ID&gt;</code>。<code>update --parent</code> の書式からの類推で、<code>create</code> のページは確認できなかった〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：管理グループに<strong>タグは付けられない</strong>し、<strong>ロックも付けられない</strong>。RBAC と Policy の継承の入れ物と考える。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：6 レベルには<strong>ルートもサブスクリプションも数えない</strong>。「7 階層」と数えて迷わない。</p>
+</blockquote>
+<hr />
+<h2>17. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>部署の属性で自動的にグループへ入れたい</td>
+<td>Dynamic User グループ（Entra ID P1）</td>
+</tr>
+<tr>
+<td>他社の人にリソースを使わせたい</td>
+<td>B2B ゲストを招待し、<strong>Azure RBAC ロール</strong>を割り当てる</td>
+</tr>
+<tr>
+<td>他の人にロールを割り当てさせたい</td>
+<td>Owner・User Access Administrator・RBAC Administrator（Contributor は不可）</td>
+</tr>
+<tr>
+<td>グローバル管理者が Azure のサブスクリプションを操作したい</td>
+<td>アクセスの昇格（ルート <code>/</code> で User Access Administrator）</td>
+</tr>
+<tr>
+<td>許可するリージョンを限定したい</td>
+<td>Azure Policy（Deny／許可される場所）</td>
+</tr>
+<tr>
+<td>既存リソースにタグを付けて直したい</td>
+<td>Policy の Modify と修復タスク</td>
+</tr>
+<tr>
+<td>Owner でも誤削除できないようにしたい</td>
+<td>CanNotDelete ロック</td>
+</tr>
+<tr>
+<td>予算超過を知りたい（止めはしない）</td>
+<td>予算とコストアラート（アクショングループで自動対応）</td>
+</tr>
+<tr>
+<td>複数サブスクリプションに同じ権限・ポリシーを適用したい</td>
+<td>管理グループで割り当てる</td>
+</tr>
+<tr>
+<td>リソースを別のサブスクリプションへ移したい</td>
+<td><code>az resource move</code>（同じテナント内。ロール割り当ては付かない）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>出典（確認した事実の URL）</h2>
+<p>すべて learn.microsoft.com/en-us/ 配下。取得日 2026-12-10。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL（パス）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>旧称 Azure Active Directory（Azure AD）から Microsoft Entra ID への名称変更</td>
+<td>entra/fundamentals/new-name</td>
+</tr>
+<tr>
+<td>ユーザー作成・削除・復元、必要なロール</td>
+<td>entra/fundamentals/how-to-create-delete-users</td>
+</tr>
+<tr>
+<td>ゲストの UserType・UPN・招待の引き換え</td>
+<td>entra/external-id/user-properties</td>
+</tr>
+<tr>
+<td>外部コラボレーションの設定（招待できる人・ゲストの権限）</td>
+<td>entra/external-id/external-collaboration-settings-configure</td>
+</tr>
+<tr>
+<td>グループの種類・メンバーシップ・ロール割り当て可能なグループ</td>
+<td>entra/fundamentals/concept-learn-about-groups ／ entra/fundamentals/how-to-manage-groups</td>
+</tr>
+<tr>
+<td>動的メンバーシップ</td>
+<td>entra/identity/users/groups-dynamic-membership</td>
+</tr>
+<tr>
+<td>エディション</td>
+<td>entra/fundamentals/licensing</td>
+</tr>
+<tr>
+<td>SSPR の有効化・ポリシー・ライセンス・書き戻し</td>
+<td>entra/identity/authentication/tutorial-enable-sspr ／ concept-sspr-policy ／ concept-sspr-licensing ／ concept-sspr-writeback</td>
+</tr>
+<tr>
+<td>基本ロール・アクセスの昇格</td>
+<td>role-based-access-control/rbac-and-directory-admin-roles ／ elevate-access-global-admin</td>
+</tr>
+<tr>
+<td>スコープ・ロール定義・拒否の割り当て・アクセスの確認</td>
+<td>role-based-access-control/scope-overview ／ role-definitions ／ deny-assignments ／ check-access</td>
+</tr>
+<tr>
+<td>割り当ての CLI・PowerShell</td>
+<td>role-based-access-control/role-assignments-cli ／ role-assignments-list-cli ／ role-assignments-powershell</td>
+</tr>
+<tr>
+<td>Azure Policy の効果・評価・割り当て・修復・除外</td>
+<td>governance/policy/concepts/effect-basics ／ assignment-structure ／ remediation-structure ／ exemption-structure ／ governance/policy/how-to/get-compliance-data ／ governance/policy/overview</td>
+</tr>
+<tr>
+<td>リソースロック</td>
+<td>azure-resource-manager/management/lock-resources</td>
+</tr>
+<tr>
+<td>タグ</td>
+<td>azure-resource-manager/management/tag-resources ／ tag-policies ／ cost-management-billing/costs/enable-tag-inheritance</td>
+</tr>
+<tr>
+<td>リソースグループの概要・移動</td>
+<td>azure-resource-manager/management/overview ／ move-resource-group-and-subscription</td>
+</tr>
+<tr>
+<td>サブスクリプションとディレクトリ・状態・キャンセル</td>
+<td>entra/fundamentals/how-subscriptions-associated-directory ／ cost-management-billing/manage/subscription-states ／ cancel-azure-subscription</td>
+</tr>
+<tr>
+<td>予算・コストアラート</td>
+<td>cost-management-billing/costs/tutorial-acm-create-budgets ／ cost-mgt-alerts-monitor-usage-spending</td>
+</tr>
+<tr>
+<td>Azure Advisor</td>
+<td>advisor/advisor-overview ／ advisor/advisor-score</td>
+</tr>
+<tr>
+<td>管理グループ</td>
+<td>governance/management-groups/overview ／ manage ／ how-to/protect-resource-hierarchy</td>
+</tr>
+<tr>
+<td>各種の上限（管理グループ・タグ・ロック・ロール割り当て・Policy）</td>
+<td>azure-resource-manager/management/azure-subscription-service-limits</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-storage.html">ストレージの実装と管理（ストレージアカウント・アクセス制御・Azure Files・Blob）</a> →</div></div>
+</div></body></html>

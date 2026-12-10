@@ -7,14 +7,33 @@ Python は **uv** で管理する。
 
 | 試験 | 場所 | 状態 |
 | --- | --- | --- |
-| [1級管工事施工管理技士 第一次検定](exams/kankoji-1kyu-1ji/) | `exams/kankoji-1kyu-1ji/` | 完成（365問・538枚・検証通過） |
-| [エネルギー管理士 熱分野](exams/energy-kanrishi-netsu/) | `exams/energy-kanrishi-netsu/` | 完成（72問・1002空欄・287枚・検証通過）。全問を再解答して公式正答と全一致 |
-| [基本情報技術者試験 科目A・科目B](exams/kihon-joho/) | `exams/kihon-joho/` | 完成（公開問題104問・622枚・検証通過）。択一・穴埋めを全問解き直して原稿と突合済み |
-| [空気調和・衛生工学会設備士 空調部門](exams/shase-setsubishi-kucho/) | `exams/shase-setsubishi-kucho/` | カード4種（公式・一問一答・択一・穴埋め 1376枚・突合済み）。過去問PDFがスキャン画像で正答表も無いため、正典・解説は作らない |
-| [AWS Certified Solutions Architect - Associate (SAA-C03)](exams/aws-saa/) | `exams/aws-saa/` | 骨組みのみ（過去問なし・`kind: syllabus`。理論・カードは未執筆） |
-| [Google Cloud Associate Cloud Engineer (ACE)](exams/gcp-ace/) | `exams/gcp-ace/` | 理論4章（過去問なし・`kind: syllabus`）。カードは未執筆 |
-| [Databricks Certified Data Engineer Associate](exams/databricks-dea/) | `exams/databricks-dea/` | 理論7章＋カード250枚（穴埋め125・穴埋め選択125）（過去問なし・`kind: syllabus`。2026年8月版の試験ガイド準拠）。再解答待ち |
-| [空気調和・衛生工学会設備士 衛生部門](exams/shase-setsubishi-eisei/) | `exams/shase-setsubishi-eisei/` | カード4種（公式・一問一答・択一・穴埋め 1330枚・突合済み）。同上 |
+| [1級管工事施工管理技士 第一次検定](exams/kankoji-1kyu-1ji/) | `exams/kankoji-1kyu-1ji/` | 完成（365問・776枚・検証通過） |
+| [エネルギー管理士 熱分野](exams/energy-kanrishi-netsu/) | `exams/energy-kanrishi-netsu/` | 完成（72問・1002空欄・567枚・検証通過）。全問を再解答して公式正答と全一致 |
+| [第三種電気主任技術者試験](exams/denken-3shu/) | `exams/denken-3shu/` | 完成（筆記方式4回〔R06下期〜R08上期〕×4科目・小問単位で320項目・理論書20章・解説320項目・599枚・検証通過）。択一130枚は130/130、穴埋め129枚は178/181か所一致（裁定3）、未解決0 |
+| [基本情報技術者試験 科目A・科目B](exams/kihon-joho/) | `exams/kihon-joho/` | 完成（公開問題104問・714枚・検証通過）。択一・穴埋めを全問解き直して原稿と突合済み |
+| [ITパスポート試験](exams/ipa-ip/) | `exams/ipa-ip/` | 完成（公開問題400問〔R05〜R08の4年度×100問〕・理論書23章・解説400問・496枚・検証通過）。択一210枚は210/210、穴埋め215枚は343/344か所（裁定1）、未解決0 |
+| [情報セキュリティマネジメント試験](exams/ipa-sg/) | `exams/ipa-sg/` | 完成（公開問題60問〔R05〜R08の4年度×15問〕・理論書12章・解説60問・239枚・検証通過）。択一101枚は101/101、穴埋め125枚は125/125か所一致、未解決0 |
+| [応用情報技術者試験](exams/ipa-ap/) | `exams/ipa-ap/` | 完成（午前320問〔R06春〜R07秋の4回×80問〕・理論書23章・解説320問・484枚・検証通過）。択一136枚は135/136（裁定1）、穴埋め146枚は197/197か所一致、未解決0 |
+| [データベーススペシャリスト試験](exams/ipa-db/) | `exams/ipa-db/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書11章・解説125問・321枚・検証通過）。択一は125/125、穴埋めは188/189か所（裁定1）、未解決0 |
+| [ネットワークスペシャリスト試験](exams/ipa-nw/) | `exams/ipa-nw/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書11章・解説125問・316枚・検証通過）。択一は125/125、穴埋めは221/221か所一致、未解決0 |
+| [エンベデッドシステムスペシャリスト試験](exams/ipa-es/) | `exams/ipa-es/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書19章・解説125問・346枚・検証通過）。択一は125/125、穴埋めは252/253か所（裁定1）、未解決0 |
+| [情報処理安全確保支援士試験](exams/ipa-sc/) | `exams/ipa-sc/` | 完成（午前Ⅱ125問〔R05秋〜R07秋の5回×25問〕・理論書16章・解説125問・291枚・検証通過）。択一は126/126、穴埋めは274/277か所（裁定3）、未解決0。検証にWARN 1件（V107） |
+| [システムアーキテクト試験](exams/ipa-sa/) | `exams/ipa-sa/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書12章・解説125問・318枚・検証通過）。択一は123/125（裁定2）、穴埋めは286/287か所（裁定1）、未解決0 |
+| [ITストラテジスト試験](exams/ipa-st/) | `exams/ipa-st/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書12章・解説125問・306枚・検証通過）。択一は125/125、穴埋めは256/259か所（裁定3）、未解決0。検証にWARN 1件（V107） |
+| [プロジェクトマネージャ試験](exams/ipa-pm/) | `exams/ipa-pm/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書17章・解説125問・319枚・検証通過）。択一は127/128（裁定1）、穴埋めは236/238か所（裁定2）、未解決0 |
+| [システム監査技術者試験](exams/ipa-au/) | `exams/ipa-au/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書18章・解説125問・286枚・検証通過）。択一は127/130（裁定3）、穴埋めは224/229か所（裁定5）、未解決0 |
+| [ITサービスマネージャ試験](exams/ipa-sm/) | `exams/ipa-sm/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書17章・解説125問・310枚・検証通過）。択一は127/127、穴埋めは201/202か所（裁定1）、未解決0 |
+| [空気調和・衛生工学会設備士 空調部門](exams/shase-setsubishi-kucho/) | `exams/shase-setsubishi-kucho/` | カード4種（公式・一問一答・択一・穴埋め 1485枚・突合済み）。過去問PDFがスキャン画像で正答表も無いため、正典・解説は作らない |
+| [空気調和・衛生工学会設備士 衛生部門](exams/shase-setsubishi-eisei/) | `exams/shase-setsubishi-eisei/` | カード4種（公式・一問一答・択一・穴埋め 1439枚・突合済み）。同上 |
+| [AWS Certified Solutions Architect - Associate (SAA-C03)](exams/aws-saa/) | `exams/aws-saa/` | 完成（過去問なし・`kind: syllabus`・理論書4章・257枚・検証通過）。択一は125/125、穴埋めは150/151か所（裁定1）、未解決0 |
+| [Google Cloud Associate Cloud Engineer (ACE)](exams/gcp-ace/) | `exams/gcp-ace/` | 完成（過去問なし・`kind: syllabus`・理論書4章・251枚・検証通過）。択一は125/125、穴埋めは154/155か所（裁定1）、未解決0 |
+| [Microsoft Azure Administrator (AZ-104)](exams/azure-az104/) | `exams/azure-az104/` | 完成（過去問なし・`kind: syllabus`・理論書5章・250枚・検証通過）。択一は125/125、穴埋めは151/155か所（裁定4）、未解決0 |
+| [Databricks Certified Data Engineer Associate](exams/databricks-dea/) | `exams/databricks-dea/` | 再解答の突合中（過去問なし・`kind: syllabus`・理論書7章・250枚）。択一は124/125、穴埋めは138/139か所、未解決2 |
+
+枚数は `dist/<slug>/COUNTS.md` の合計（公式＋理論＋択一〔穴埋め選択を含む〕＋穴埋め）。
+突合は `reports/<slug>/resolve_report.md` の件数で、「x/y（裁定n）」は y 件中 x 件が一致し、
+残り n 件は再解答の側の誤りと理由を書いて裁定して閉じた（x+n=y）。**未解決の不一致はこの表のどの試験も 0**。
+IPA 高度試験の問題冊子はスキャン画像なので、設問は `manual/` に書き起こして正典にしている（分野もIPAが公表しないため手で割り当て）。午後（記述式）は対象外。
 
 ## 使い方
 
@@ -56,7 +75,7 @@ uv run examkit resolve            # 手順4b: 再解答と原稿を突合
 ```text
 src/examkit/          エンジン。★試験固有の値を一切持たない
 ├── config.py         exam.yaml を読み、パスと規則を1か所で解決する
-├── pdf/              PDFからの本文抽出（extract / glyphfix）
+├── pdf/              PDFからの本文抽出（extract / glyphfix / 正答表の読み anslist・anstable・anscols / 版面 paren・plain）
 ├── anki.py           フィールドHTML・TSV・.apkg
 ├── cloze.py          穴埋めの記法（[[答え]]）と空欄のLaTeX描画
 ├── site.py           生成HTMLの外枠・スタイル・Markdown
@@ -115,16 +134,29 @@ logs/                 作業とセッションの記録
 | `answers` | `choices` | 正答肢が選択肢番号（1〜4）の一覧で公表される |
 |            | `table` | 空欄ごとに「番号・解答・配点」の表で公表される |
 |            | `symbols` | 「問番号｜正解」の2列表で公表される。正答は記号（ア〜）で番号ではない |
+|            | `columns` | 複数科目が1枚の表に横並びで公表される。語の座標で列に振り分ける（`pdf/anscols.py`）。小問 (a)(b) が解答の単位 |
 | `questions` | `text` | 問題PDFにテキスト層があり、設問文を抽出できる |
 |             | `image` | 問題PDFがスキャン画像。設問文は持てず、ページ画像で扱う |
 | `unit` | `question` | 1問1点。選択肢ごとの解説を並べる |
 |        | `blank` | 空欄ごとに配点。正答表を並べ、空欄ごとに解説を付ける |
 | `question_word` | `No.` / `問題` | 問題の呼び方 |
-| `question_layout` | `circle` / `kana` | 設問の版面の作り。`circle`＝【No.n】＋⑴⑵⑶⑷、`kana`＝問n＋ア イ ウ … |
+| `question_layout` | `circle` / `kana` / `paren` | 設問の版面の作り。`circle`＝【No.n】＋⑴⑵⑶⑷、`kana`＝問n＋ア イ ウ …、`paren`＝問n＋(1)〜(5)（B問題は (a)(b) の小問。`pdf/paren.py`） |
 | `choices` | `number` / `kana` | 選択肢の記号。`number`＝1..4、`kana`＝ア..ン |
 
-`questions: image` の試験では「どの問題が何ページか」も機械的には求まらない。
-問題冊子の表紙の目次が唯一の一次情報なので、`manual/pages.yaml` に目視転記する。
+`questions: image` の試験では、設問文はPDFから抽出できない。
+設問と選択肢は `manual/<年度>_<区分>_questions.yaml` に書き起こして正典にする（IPA 各試験。
+公式の正答記号が書き起こした選択肢に存在するかは全問で自動検算する）。
+「どの問題が何ページか」も機械的には求まらないので、表紙の目次を持つ試験は
+`manual/pages.yaml` に目視転記する（`format.cover` を置かない試験は省略できる）。
+分野は出題元が公表しない試験が多く、`manual/fields.yaml` に問ごとに手で割り当てる。
+
+1冊子に複数の区分が載る試験（ITパスポートの分野、情報セキュリティマネジメントの科目A・B）は、
+`sections.<区分>.range`（例 `[1, 12]`）で区分ごとの問番号の範囲を宣言する。エンジンは解答表と設問を
+この範囲で切り分け、表紙の問題数ではなく exam.yaml の `count` を区分の問題数に使う。
+取得先が同じファイルを指す `sources.kinds` は二重に取得しない。
+
+選択問題（「問17と問18のどちらか」）は両方を正典に載せ、exam.yaml の `sections.<区分>.choose`
+（範囲と解答する問数）で宣言する。
 
 `answers: table` の読み取りは、**配点の合計が公表の「配点計」と一致するか**で
 検算できる。`extract-answers` はこれを全問で確認し、合わなければ失敗する。
@@ -186,15 +218,15 @@ cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable inst
 
 詳しい約束は [CLAUDE.md](CLAUDE.md)。運営方針（ログ・レビュー・校正の進め方）は [docs/operations.md](docs/operations.md)。Claude Code では `/start-work` `/finish-work` がこの手順をなぞる。
 
-## 現状と残課題（2026-11-15 時点）
+## 現状と残課題
 
-- 5試験とも `uv run examkit build` が通り、`validate` は ERROR 0。
+- 2026-12-10 時点で `exams/` の22試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
+  2026-11-15 の時点では5試験だった。
 - 2026-11-15 に全体を監査し、指摘を issue #1〜#13 にして直した（作業記録
   `logs/work/2026-11-15-audit-fixes.md`）。主なもの:
   PDF抽出で選択肢の文末が消えていた不具合（管工事84肢）、数式を含む太字が Anki で崩れる不具合、
   `--exam` 指定のビルドで試験一覧が欠ける不具合、問題画像が無くても検証が通る抜け。
 - 未着手:
-  - 1級管工事の穴埋めカード（原稿が未作成。手順は `logs/work/2026-09-03-add-kankoji-cloze.md`）
   - MathJax が試験ごとに複製されている点、古い解説ページが自動で消えない点
 - 2026-11-26 に設備士（空調・衛生）に択一・穴埋めカードを追加し、運営方針を
   `docs/operations.md` に策定した（作業記録 `logs/work/2026-11-26-add-setsubishi-qa.md`）。
