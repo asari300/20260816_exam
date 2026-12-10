@@ -1,0 +1,1169 @@
+# 公式集（単一ソース）。統計検定2級。
+#
+# {{formula:ID}} で理論書へ展開される。latex は区切り記号なしで書き、消費側が $...$ を付ける。
+# < > は生で書かず \lt \gt を使う。
+#
+# 記法の約束（全章共通）
+#   x̄  観測データの平均（実現値）／ X̄ 標本平均（確率変数）。推定・検定の章では区別する。
+#   s² 不偏分散（n−1 で割る。範囲表の「分散（n-1で割る）」に合わせた）／ s_n² n で割る分散。σ² は母分散。
+#   S_xx S_xy は偏差平方和・偏差積和（割る前の和）。
+#   p̂ 標本比率、p 母比率。SE は標準誤差。H0/H1、有意水準 α、第2種の過誤の確率 β（回帰係数は β に添字を付ける）。
+#   上側確率点: z_α t_α(ν) χ²_α(ν) F_α(m,n) は «右側の面積が α になる点»。z_{0.025}=1.960 のように «α が小さいほど大きい値»。
+#   自由度は ν（df）。
+# 数値例と表の値は、Python（numpy・scipy。公式の計算式での再計算と、乱数シミュレーションでの確認）で求めてある。
+
+meta:
+  title: "公式集"
+  note: "統計検定2級は、公式を知っているだけでなく «どの状況でどの式か» を問う。式は仮定（正規母集団・分散既知か未知か・独立か対応ありか）とセットで覚えること。上側確率点の表記（z_α など）は右側の面積が α の点で、教科書によっては逆（下側）の流儀もある。"
+
+constants:
+  - {symbol: "z_{0.05}", name: 標準正規分布の上側5%点（片側）, value: "1.645", unit: "-", note: "P(Z > 1.645) = 0.05。片側5%検定・両側10%の信頼区間の係数。正確には 1.6449"}
+  - {symbol: "z_{0.025}", name: 標準正規分布の上側2.5%点（両側5%）, value: "1.960", unit: "-", note: "P(|Z| > 1.96) = 0.05。95%信頼区間の係数"}
+  - {symbol: "z_{0.01}", name: 標準正規分布の上側1%点, value: "2.326", unit: "-", note: "片側1%検定の臨界値"}
+  - {symbol: "z_{0.005}", name: 標準正規分布の上側0.5%点（両側1%）, value: "2.576", unit: "-", note: "99%信頼区間の係数"}
+  - {symbol: "-", name: 正規分布の範囲の目安, value: "平均±1σ=68.27%、±2σ=95.45%、±3σ=99.73%", unit: "-", note: "±1.96σ がちょうど95.00%。±2σ は目安の95.45%"}
+  - {symbol: "t_{0.025}(\\nu)", name: t分布の上側2.5%点の例, value: "ν=9 で 2.262／ν=24 で 2.064／ν=∞ で 1.960", unit: "-", note: "自由度が小さいほど大きい。ν が大きいと z_{0.025} に近づく"}
+  - {symbol: "\\chi^{2}_{0.05}(\\nu)", name: カイ二乗分布の上側5%点の例, value: "ν=1 で 3.841／ν=2 で 5.991／ν=4 で 9.488", unit: "-", note: "適合度検定・独立性の検定の臨界値"}
+  - {symbol: "F_{0.05}(m,n)", name: F分布の上側5%点の例, value: "F(2,12)=3.89／F(3,20)=3.10／F(1,10)=4.96", unit: "-", note: "F(1,n) の点は t(n) の上側2.5%点の2乗"}
+  - {symbol: "e", name: ネイピア数, value: "2.71828…", unit: "-", note: "ポアソン分布・指数分布・正規分布の式に出る"}
+
+formulas:
+
+  # ================================================================== 1変数データ
+  - id: F-T2-001
+    field: 1変数データ
+    topic: 代表値
+    name: 平均（算術平均）
+    latex: '\bar{x} = \dfrac{1}{n} \sum_{i=1}^{n} x_{i}'
+    vars:
+      - {sym: '\bar{x}', desc: データの平均値, unit: 'x と同じ'}
+      - {sym: 'n', desc: データの個数（標本の大きさ）, unit: '個'}
+      - {sym: 'x_{i}', desc: i 番目のデータの値, unit: 'x の単位'}
+    conditions: 外れ値の影響を受ける。度数分布表からは階級値で近似する。
+    note: 平均からの偏差の和 Σ(x_i − x̄) は常に 0。
+
+  - id: F-T2-002
+    field: 1変数データ
+    topic: 代表値
+    name: 中央値（メジアン）
+    latex: '\mathrm{Me} = \begin{cases} x_{((n+1)/2)} & (n \text{ が奇数}) \\ \dfrac{x_{(n/2)} + x_{(n/2+1)}}{2} & (n \text{ が偶数}) \end{cases}'
+    vars:
+      - {sym: '\mathrm{Me}', desc: 中央値, unit: 'x と同じ'}
+      - {sym: 'x_{(k)}', desc: 小さい方から k 番目の値（順序統計量）, unit: 'x の単位'}
+      - {sym: 'n', desc: データの個数, unit: '個'}
+    conditions: 小さい順に並べてから取る。
+    note: 外れ値に強い。右に裾が長い分布では 最頻値 ＜ 中央値 ＜ 平均 になりやすい。
+
+  - id: F-T2-003
+    field: 1変数データ
+    topic: 代表値
+    name: 度数分布表からの平均
+    latex: '\bar{x} \approx \dfrac{1}{n} \sum_{k=1}^{K} f_{k} m_{k}'
+    vars:
+      - {sym: 'f_{k}', desc: 第 k 階級の度数, unit: '個'}
+      - {sym: 'm_{k}', desc: 第 k 階級の階級値（階級の真ん中）, unit: 'x の単位'}
+      - {sym: 'K', desc: 階級の数, unit: '個'}
+      - {sym: 'n', desc: 度数の合計, unit: '個'}
+    conditions: 階級の中で値が均等という近似。元のデータの平均とは一致しない。
+    note: 分散も同様に Σ f_k (m_k − x̄)² を使う（近似）。
+
+  - id: F-T2-004
+    field: 1変数データ
+    topic: ばらつき
+    name: 偏差平方和
+    latex: 'S_{xx} = \sum_{i=1}^{n} (x_{i} - \bar{x})^{2} = \sum_{i=1}^{n} x_{i}^{2} - n\bar{x}^{2}'
+    vars:
+      - {sym: 'S_{xx}', desc: 偏差平方和（平方和）, unit: 'x の単位の2乗'}
+      - {sym: 'x_{i}', desc: i 番目のデータの値, unit: 'x の単位'}
+      - {sym: '\bar{x}', desc: データの平均, unit: 'x と同じ'}
+      - {sym: 'n', desc: データの個数, unit: '個'}
+    conditions: 右辺の第2形は手計算用。桁落ちに注意。
+    note: 分散・相関係数・回帰の係数はすべてこの S_xx や S_xy から作る。
+
+  - id: F-T2-005
+    field: 1変数データ
+    topic: ばらつき
+    name: 分散と標準偏差（n−1 で割る）
+    latex: 's^{2} = \dfrac{S_{xx}}{n-1} = \dfrac{1}{n-1} \sum_{i=1}^{n} (x_{i} - \bar{x})^{2} \qquad s = \sqrt{s^{2}}'
+    vars:
+      - {sym: 's^{2}', desc: 分散（不偏分散。n−1 で割る）, unit: 'x の単位の2乗'}
+      - {sym: 's', desc: 標準偏差, unit: 'x と同じ'}
+      - {sym: 'S_{xx}', desc: 偏差平方和, unit: 'x の単位の2乗'}
+      - {sym: 'n', desc: データの個数, unit: '個'}
+    conditions: この教材は範囲表の «分散（n-1で割る）» に合わせ、データの分散を n−1 で割る。n で割る流儀もある（次の式）。
+    note: 母分散 σ² の不偏推定量（導出は推定の章）。pandas の var は既定で n−1、numpy の var は既定で n。
+
+  - id: F-T2-006
+    field: 1変数データ
+    topic: ばらつき
+    name: 分散（n で割る流儀）
+    latex: 's_{n}^{2} = \dfrac{S_{xx}}{n} = \dfrac{n-1}{n} s^{2}'
+    vars:
+      - {sym: 's_{n}^{2}', desc: n で割る分散（標本分散・記述統計の分散）, unit: 'x の単位の2乗'}
+      - {sym: 's^{2}', desc: n−1 で割る分散, unit: 'x の単位の2乗'}
+      - {sym: 'n', desc: データの個数, unit: '個'}
+    conditions: 手元のデータだけを記述するとき（3級までの教科書、偏差値の計算）に使われる。
+    note: 問題文に «n で割る» «n−1 で割る» の指定があればそれに従う。n が大きいと差は小さい。
+
+  - id: F-T2-007
+    field: 1変数データ
+    topic: ばらつき
+    name: 範囲と四分位範囲
+    latex: '\text{範囲} = x_{\max} - x_{\min} \qquad \mathrm{IQR} = Q_{3} - Q_{1}'
+    vars:
+      - {sym: 'Q_{1}', desc: 第1四分位数（下位半分の中央値）, unit: 'x と同じ'}
+      - {sym: 'Q_{3}', desc: 第3四分位数（上位半分の中央値）, unit: 'x と同じ'}
+      - {sym: '\mathrm{IQR}', desc: 四分位範囲, unit: 'x と同じ'}
+    conditions: 四分位数の求め方は複数ある。この教材は «中央値で2つに分け、各半分の中央値» を使う（n が奇数のとき中央値は両方に入れない）。
+    note: 他の方法（線形補間、中央値を両側に含める）では値が変わる。問題文の定義に従う。
+
+  - id: F-T2-008
+    field: 1変数データ
+    topic: ばらつき
+    name: 箱ひげ図のはずれ値の基準（1.5×IQR）
+    latex: '\text{はずれ値} \iff x \lt Q_{1} - 1.5\,\mathrm{IQR} \ \text{または}\ x \gt Q_{3} + 1.5\,\mathrm{IQR}'
+    vars:
+      - {sym: 'Q_{1}', desc: 第1四分位数, unit: 'x と同じ'}
+      - {sym: 'Q_{3}', desc: 第3四分位数, unit: 'x と同じ'}
+      - {sym: '\mathrm{IQR}', desc: 四分位範囲, unit: 'x と同じ'}
+    conditions: Tukey の流儀。ひげは «この範囲内の最大・最小の実データ» まで伸ばす。ひげを最大・最小値まで引く流儀もある。
+    note: はずれ値の基準を問う問題では、定義が文中に示される。
+
+  - id: F-T2-009
+    field: 1変数データ
+    topic: 標準化・変換
+    name: 標準化（z 得点）と偏差値
+    latex: 'z_{i} = \dfrac{x_{i} - \bar{x}}{s} \qquad T_{i} = 50 + 10 z_{i}'
+    vars:
+      - {sym: 'z_{i}', desc: 標準化得点（z 得点）, unit: 'なし'}
+      - {sym: 'T_{i}', desc: 偏差値, unit: 'なし'}
+      - {sym: 's', desc: 標準偏差（偏差値では n で割る s_n を使うのが通例）, unit: 'x と同じ'}
+    conditions: 標準化したデータは平均 0・分散 1（同じ除数を使ったとき）。偏差値の標準偏差は除数に n を使えばちょうど 10。
+    note: 標準化は単位を消すので、単位の違う値を比べられる。
+
+  - id: F-T2-010
+    field: 1変数データ
+    topic: 標準化・変換
+    name: 線形変換と平均・分散
+    latex: 'y = a + bx \ \Rightarrow \ \bar{y} = a + b\bar{x},\ \ s_{y}^{2} = b^{2} s_{x}^{2},\ \ s_{y} = |b|\, s_{x}'
+    vars:
+      - {sym: 'a', desc: 定数項（平行移動）, unit: 'y の単位'}
+      - {sym: 'b', desc: 係数（拡大・縮小）, unit: 'y/x'}
+      - {sym: 's_{x}', desc: x の標準偏差, unit: 'x と同じ'}
+      - {sym: 's_{y}', desc: y の標準偏差, unit: 'y と同じ'}
+    conditions: 平行移動 a は分散を変えない。
+    note: 摂氏→華氏のような単位変換で平均・分散がどう動くか。
+
+  - id: F-T2-011
+    field: 1変数データ
+    topic: ばらつき
+    name: 変動係数
+    latex: '\mathrm{CV} = \dfrac{s}{\bar{x}}'
+    vars:
+      - {sym: '\mathrm{CV}', desc: 変動係数（相対的なばらつき）, unit: 'なし'}
+      - {sym: 's', desc: 標準偏差, unit: 'x と同じ'}
+      - {sym: '\bar{x}', desc: 平均, unit: 'x と同じ'}
+    conditions: 比例尺度で平均が正のときに使う。単位の違うデータや平均の大きさが違うデータのばらつきを比べる。
+    note: ％で表すことも多い。
+
+  - id: F-T2-012
+    field: 1変数データ
+    topic: 分布の形
+    name: 歪度（わいど）
+    latex: 'g_{1} = \dfrac{1}{n} \sum_{i=1}^{n} \left( \dfrac{x_{i} - \bar{x}}{s_{n}} \right)^{3}'
+    vars:
+      - {sym: 'g_{1}', desc: 歪度（積率による定義）, unit: 'なし'}
+      - {sym: 's_{n}', desc: n で割った標準偏差, unit: 'x と同じ'}
+      - {sym: 'n', desc: データの個数, unit: '個'}
+    conditions: この教材は «3乗の平均（n で割る）» を採用。表計算ソフトの SKEW など、n/((n−1)(n−2)) を掛けて補正する流儀もある。
+    note: 正なら右に裾が長い。左右対称なら 0。
+
+  - id: F-T2-013
+    field: 1変数データ
+    topic: 分布の形
+    name: 尖度（せんど）
+    latex: 'g_{2} = \dfrac{1}{n} \sum_{i=1}^{n} \left( \dfrac{x_{i} - \bar{x}}{s_{n}} \right)^{4} - 3'
+    vars:
+      - {sym: 'g_{2}', desc: 尖度（正規分布を 0 とする超過尖度）, unit: 'なし'}
+      - {sym: 's_{n}', desc: n で割った標準偏差, unit: 'x と同じ'}
+      - {sym: 'n', desc: データの個数, unit: '個'}
+    conditions: «−3» を引く（超過尖度）。引かない流儀では正規分布が 3。
+    note: 正なら正規分布より裾が重く中央がとがる。
+
+  - id: F-T2-014
+    field: 1変数データ
+    topic: 不平等の指標
+    name: ジニ係数
+    latex: 'G = \dfrac{1}{2 n^{2} \bar{x}} \sum_{i=1}^{n} \sum_{j=1}^{n} |x_{i} - x_{j}| = 1 - 2 \int_{0}^{1} L(p)\, dp'
+    vars:
+      - {sym: 'G', desc: ジニ係数（0 は完全平等、1 に近いほど不平等）, unit: 'なし'}
+      - {sym: 'L(p)', desc: ローレンツ曲線（下位 p の人が全体の何割を持つか）, unit: 'なし'}
+      - {sym: '\bar{x}', desc: 平均, unit: 'x と同じ'}
+      - {sym: 'n', desc: データの個数, unit: '個'}
+    conditions: 値が非負のデータ。n² で割る版。n(n−1) で割って最大値を 1 にそろえる版もある。
+    note: ローレンツ曲線と完全平等線（対角線）で囲まれた面積の2倍が G。
+
+  - id: F-T2-015
+    field: 1変数データ
+    topic: 時系列
+    name: 増減率（成長率）
+    latex: 'g_{t} = \dfrac{y_{t} - y_{t-1}}{y_{t-1}} = \dfrac{y_{t}}{y_{t-1}} - 1'
+    vars:
+      - {sym: 'g_{t}', desc: 時点 t の前期比増減率, unit: 'なし（%で表すことも多い）'}
+      - {sym: 'y_{t}', desc: 時点 t の値, unit: 'y の単位'}
+    conditions: 前期比。前年同期比なら分母を1年前の値にする。
+    note: 100 → 120 → 90 の増減率は +20%、−25%。平均の増減率を算術平均で出さない。
+
+  - id: F-T2-016
+    field: 1変数データ
+    topic: 時系列
+    name: 幾何平均
+    latex: '\bar{x}_{G} = \left( \prod_{i=1}^{n} x_{i} \right)^{1/n} = \exp\!\left( \dfrac{1}{n} \sum_{i=1}^{n} \ln x_{i} \right)'
+    vars:
+      - {sym: '\bar{x}_{G}', desc: 幾何平均, unit: 'x と同じ'}
+      - {sym: 'x_{i}', desc: i 番目の値（正）, unit: 'x の単位'}
+      - {sym: 'n', desc: データの個数, unit: '個'}
+    conditions: すべて正の値。成長率（比）の平均は «1+増減率» の幾何平均で求める。
+    note: 幾何平均 ≦ 算術平均（等号は全部同じ値のとき）。
+
+  - id: F-T2-017
+    field: 1変数データ
+    topic: 時系列
+    name: 指数（基準時＝100）
+    latex: 'I_{t} = \dfrac{y_{t}}{y_{0}} \times 100'
+    vars:
+      - {sym: 'I_{t}', desc: 時点 t の指数, unit: 'なし（基準時＝100）'}
+      - {sym: 'y_{t}', desc: 時点 t の値, unit: 'y の単位'}
+      - {sym: 'y_{0}', desc: 基準時の値, unit: 'y の単位'}
+    conditions: 基準時を変えると指数の値は変わるが、増減の割合の関係は変わらない。
+    note: 指数は単位に依存しないので異なる系列を並べて比べられる。
+
+  - id: F-T2-018
+    field: 1変数データ
+    topic: 時系列
+    name: ラスパイレス指数とパーシェ指数
+    latex: 'L = \dfrac{\sum p_{t} q_{0}}{\sum p_{0} q_{0}} \times 100 \qquad P = \dfrac{\sum p_{t} q_{t}}{\sum p_{0} q_{t}} \times 100'
+    vars:
+      - {sym: 'p_{0},\, p_{t}', desc: 基準時・比較時の価格, unit: '円'}
+      - {sym: 'q_{0},\, q_{t}', desc: 基準時・比較時の数量, unit: '個'}
+      - {sym: 'L', desc: ラスパイレス指数（数量を基準時に固定）, unit: 'なし'}
+      - {sym: 'P', desc: パーシェ指数（数量を比較時に固定）, unit: 'なし'}
+    conditions: 呼び方は教科書で混同されやすい。この教材は «ラスパイレス＝基準時の数量で重み付け» で統一する。範囲表の項目名は «指数化» で、この2指数の名は明記されていない（3級の指数の発展として扱う）。
+    note: フィッシャー指数は √(L×P)。消費者物価指数はラスパイレス型と説明されることが多い。
+
+  - id: F-T2-019
+    field: 1変数データ
+    topic: 時系列
+    name: 移動平均
+    latex: 'M_{t}^{(k)} = \dfrac{1}{k} \sum_{j=-(k-1)/2}^{(k-1)/2} y_{t+j} \quad (k \text{ が奇数})'
+    vars:
+      - {sym: 'M_{t}^{(k)}', desc: 時点 t を中心とする k 項移動平均, unit: 'y の単位'}
+      - {sym: 'k', desc: 平均する項数, unit: '項'}
+      - {sym: 'y_{t}', desc: 時点 t の値, unit: 'y の単位'}
+    conditions: k が奇数なら中心化は自然。k が偶数（例 4 項・12 項）では «2×k 移動平均»（両端の重みを半分にして k+1 項を平均）で中心化するのが一般的。直近 k 項を平均する «後ろ向き» の定義もある。両端は計算できない。
+    note: 周期と同じ項数で移動平均すると季節変動が消え、トレンドが残る。
+
+  - id: F-T2-020
+    field: 1変数データ
+    topic: 時系列
+    name: 自己相関係数（系列相関）
+    latex: 'r_{k} = \dfrac{\sum_{t=1}^{n-k} (y_{t} - \bar{y})(y_{t+k} - \bar{y})}{\sum_{t=1}^{n} (y_{t} - \bar{y})^{2}}'
+    vars:
+      - {sym: 'r_{k}', desc: ラグ k の自己相関係数, unit: 'なし'}
+      - {sym: 'k', desc: ラグ（ずらす時点数）, unit: '期'}
+      - {sym: 'y_{t}', desc: 時点 t の値, unit: 'y の単位'}
+      - {sym: '\bar{y}', desc: 全体の平均, unit: 'y と同じ'}
+      - {sym: 'n', desc: 系列の長さ, unit: '期'}
+    conditions: 分母は全体の平方和（分子は項数が n−k）。この定義が一般的だが、n−k や n で割る等の違いで少し値が変わる流儀もある。
+    note: ラグを横軸に r_k を並べたグラフがコレログラム。周期性があるとその周期で山ができる。
+
+  # ================================================================== 2変数以上のデータ
+  - id: F-T2-021
+    field: 2変数以上のデータ
+    topic: 相関
+    name: 偏差積和と共分散
+    latex: 'S_{xy} = \sum_{i=1}^{n} (x_{i} - \bar{x})(y_{i} - \bar{y}) \qquad s_{xy} = \dfrac{S_{xy}}{n-1}'
+    vars:
+      - {sym: 'S_{xy}', desc: 偏差積和, unit: 'x の単位×y の単位'}
+      - {sym: 's_{xy}', desc: 共分散（n−1 で割る）, unit: 'x の単位×y の単位'}
+      - {sym: 'x_{i},\, y_{i}', desc: i 番目の組の値, unit: '各変数の単位'}
+      - {sym: 'n', desc: 組の数, unit: '個'}
+    conditions: n で割る共分散もある。相関係数では除数が約分されるので結果に影響しない。
+    note: 符号が正なら «x が大きいと y も大きい» 傾向。単位に依存するので強さの比較には相関係数を使う。
+
+  - id: F-T2-022
+    field: 2変数以上のデータ
+    topic: 相関
+    name: ピアソンの積率相関係数
+    latex: 'r = \dfrac{S_{xy}}{\sqrt{S_{xx}\, S_{yy}}} = \dfrac{s_{xy}}{s_{x}\, s_{y}}'
+    vars:
+      - {sym: 'r', desc: 相関係数（−1 以上 1 以下）, unit: 'なし'}
+      - {sym: 'S_{xy}', desc: 偏差積和, unit: 'x の単位×y の単位'}
+      - {sym: 'S_{xx},\, S_{yy}', desc: x・y の偏差平方和, unit: '各単位の2乗'}
+      - {sym: 's_{x},\, s_{y}', desc: x・y の標準偏差, unit: '各変数の単位'}
+    conditions: 直線的な関係の強さだけを測る。分母は S_xx と S_yy の積の平方根（共分散と標準偏差を同じ除数で作れば n や n−1 は約分される）。外れ値に弱い。
+    note: 無相関でも関係がないとは限らない（曲線的な関係）。相関があっても因果とは限らない。
+
+  - id: F-T2-023
+    field: 2変数以上のデータ
+    topic: 相関
+    name: 偏相関係数
+    latex: 'r_{xy \cdot z} = \dfrac{r_{xy} - r_{xz}\, r_{yz}}{\sqrt{(1 - r_{xz}^{2})(1 - r_{yz}^{2})}}'
+    vars:
+      - {sym: 'r_{xy \cdot z}', desc: z の影響を除いた x と y の偏相関係数, unit: 'なし'}
+      - {sym: 'r_{xy},\, r_{xz},\, r_{yz}', desc: 各2変数の相関係数, unit: 'なし'}
+    conditions: 1つの変数 z を一定に保ったときの x と y の直線的関係。みかけの相関（擬似相関）の確認に使う。
+    note: z が共通の原因なら r_xy が大きくても r_xy·z は 0 に近くなる。
+
+  - id: F-T2-024
+    field: 2変数以上のデータ
+    topic: 単回帰
+    name: 最小二乗法による単回帰直線
+    latex: '\hat{\beta}_{1} = \dfrac{S_{xy}}{S_{xx}} = r\,\dfrac{s_{y}}{s_{x}} \qquad \hat{\beta}_{0} = \bar{y} - \hat{\beta}_{1} \bar{x} \qquad \hat{y} = \hat{\beta}_{0} + \hat{\beta}_{1} x'
+    vars:
+      - {sym: '\hat{\beta}_{1}', desc: 回帰係数（傾き）の推定値, unit: 'y/x'}
+      - {sym: '\hat{\beta}_{0}', desc: 切片の推定値, unit: 'y の単位'}
+      - {sym: '\hat{y}', desc: 予測値（回帰直線上の y）, unit: 'y の単位'}
+      - {sym: 'r', desc: 相関係数, unit: 'なし'}
+    conditions: 残差の2乗和 Σ(y_i − ŷ_i)² を最小にする直線。回帰直線は必ず (x̄, ȳ) を通る。x の範囲外への外挿は信頼できない。
+    note: y を x に回帰する直線と x を y に回帰する直線は別物（傾きの積が r²）。
+
+  - id: F-T2-025
+    field: 2変数以上のデータ
+    topic: 単回帰
+    name: 変動の分解と決定係数
+    latex: 'S_{yy} = S_{R} + S_{e}, \quad S_{R} = \sum (\hat{y}_{i} - \bar{y})^{2},\ S_{e} = \sum (y_{i} - \hat{y}_{i})^{2} \qquad R^{2} = \dfrac{S_{R}}{S_{yy}} = 1 - \dfrac{S_{e}}{S_{yy}}'
+    vars:
+      - {sym: 'S_{yy}', desc: 全変動（y の偏差平方和）, unit: 'y の単位の2乗'}
+      - {sym: 'S_{R}', desc: 回帰による変動（説明される変動）, unit: 'y の単位の2乗'}
+      - {sym: 'S_{e}', desc: 残差変動（残差平方和）, unit: 'y の単位の2乗'}
+      - {sym: 'R^{2}', desc: 決定係数, unit: 'なし'}
+    conditions: 切片を含む最小二乗回帰で成り立つ。単回帰では R² = r²。
+    note: R² は «y の変動のうち x で説明できる割合»。説明変数を足すと必ず増える（重回帰では自由度調整済みを使う）。
+
+  - id: F-T2-026
+    field: 2変数以上のデータ
+    topic: 単回帰
+    name: 残差の標準誤差（回帰の標準誤差）
+    latex: 's_{e} = \sqrt{\dfrac{S_{e}}{n-2}}'
+    vars:
+      - {sym: 's_{e}', desc: 残差標準偏差（誤差の標準偏差の推定値）, unit: 'y と同じ'}
+      - {sym: 'S_{e}', desc: 残差平方和, unit: 'y の単位の2乗'}
+      - {sym: 'n', desc: 組の数, unit: '個'}
+    conditions: 単回帰の自由度は n−2（切片と傾きの2つを推定）。重回帰では n−p−1。
+    note: 回帰分析の出力で «Residual standard error» や «標準誤差» と書かれるのがこれ。係数の標準誤差とは別。
+
+  - id: F-T2-027
+    field: 2変数以上のデータ
+    topic: クロス集計
+    name: 行比率・列比率・期待度数
+    latex: '\text{行比率} = \dfrac{f_{ij}}{f_{i\cdot}} \quad \text{列比率} = \dfrac{f_{ij}}{f_{\cdot j}} \quad \text{独立なら}\ \ \dfrac{f_{ij}}{n} \approx \dfrac{f_{i\cdot}}{n}\cdot\dfrac{f_{\cdot j}}{n}'
+    vars:
+      - {sym: 'f_{ij}', desc: i 行 j 列のセルの度数, unit: '個'}
+      - {sym: 'f_{i\cdot}', desc: i 行の合計（行周辺度数）, unit: '個'}
+      - {sym: 'f_{\cdot j}', desc: j 列の合計（列周辺度数）, unit: '個'}
+      - {sym: 'n', desc: 総度数, unit: '個'}
+    conditions: どの方向の比率を見るかで読み取れることが変わる。
+    note: 層別すると全体の傾向と逆になることがある（シンプソンのパラドックス）。
+
+  # ================================================================== 推測のためのデータ収集法
+  - id: F-T2-028
+    field: 推測のためのデータ収集法
+    topic: 標本調査
+    name: 系統抽出の間隔
+    latex: 'k = \dfrac{N}{n}'
+    vars:
+      - {sym: 'k', desc: 抽出間隔（端数は切り上げか切り捨て）, unit: '個'}
+      - {sym: 'N', desc: 母集団（名簿）の大きさ, unit: '個'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+    conditions: 開始点は最初の k 個の中から無作為に選ぶ。名簿の並びに周期性があると偏る。
+    note: 名簿順が無作為に近いなら単純無作為抽出に近い精度。
+
+  - id: F-T2-029
+    field: 推測のためのデータ収集法
+    topic: 標本調査
+    name: 層化抽出の推定量と分散
+    latex: '\bar{x}_{st} = \sum_{h=1}^{H} W_{h} \bar{x}_{h} \qquad \mathrm{V}(\bar{x}_{st}) = \sum_{h=1}^{H} W_{h}^{2} \dfrac{\sigma_{h}^{2}}{n_{h}}'
+    vars:
+      - {sym: 'W_{h}', desc: 第 h 層の母集団割合 N_h/N, unit: 'なし'}
+      - {sym: '\bar{x}_{h}', desc: 第 h 層の標本平均, unit: 'x と同じ'}
+      - {sym: '\sigma_{h}^{2}', desc: 第 h 層の母分散, unit: 'x の単位の2乗'}
+      - {sym: 'n_{h}', desc: 第 h 層の標本の大きさ, unit: '個'}
+      - {sym: 'H', desc: 層の数, unit: '個'}
+    conditions: 層ごとに独立に単純無作為抽出し、有限母集団修正（1−n_h/N_h）は無視した近似式。層内のばらつきが小さく層間の差が大きいほど有利。
+    note: 比例配分は n_h ∝ N_h、ネイマン配分は n_h ∝ N_h σ_h（総費用が同じとき分散を最小にする）。
+
+  - id: F-T2-030
+    field: 推測のためのデータ収集法
+    topic: 標本調査
+    name: 層の割り当て（比例配分・ネイマン配分）
+    latex: '\text{比例配分}: n_{h} = n \dfrac{N_{h}}{N} \qquad \text{ネイマン配分}: n_{h} = n \dfrac{N_{h} \sigma_{h}}{\sum_{l} N_{l} \sigma_{l}}'
+    vars:
+      - {sym: 'n_{h}', desc: 第 h 層に割り当てる標本数, unit: '個'}
+      - {sym: 'N_{h}', desc: 第 h 層の大きさ, unit: '個'}
+      - {sym: '\sigma_{h}', desc: 第 h 層の標準偏差（事前の見積もり）, unit: 'x と同じ'}
+      - {sym: 'n', desc: 標本の大きさの合計, unit: '個'}
+    conditions: 層ごとの調査費用が等しいとする。端数は丸めて合計を n に合わせる。
+    note: ばらつきの大きい層に多く割り当てるのがネイマン配分。
+
+  # ================================================================== 確率
+  - id: F-T2-031
+    field: 確率
+    topic: 確率の基本
+    name: 加法定理と余事象
+    latex: 'P(A \cup B) = P(A) + P(B) - P(A \cap B) \qquad P(A^{c}) = 1 - P(A)'
+    vars:
+      - {sym: 'P(A)', desc: 事象 A の確率, unit: 'なし'}
+      - {sym: 'A \cup B', desc: A または B（和事象）, unit: '-'}
+      - {sym: 'A \cap B', desc: A かつ B（積事象）, unit: '-'}
+      - {sym: 'A^{c}', desc: A の余事象（A でない）, unit: '-'}
+    conditions: 排反（A∩B が空）なら P(A∪B) = P(A) + P(B)。
+    note: «少なくとも1つ» は余事象で 1 − P(1つもない) とすると楽。
+
+  - id: F-T2-032
+    field: 確率
+    topic: 条件付き確率
+    name: 条件付き確率と乗法定理
+    latex: 'P(A \mid B) = \dfrac{P(A \cap B)}{P(B)} \qquad P(A \cap B) = P(A \mid B)\, P(B) = P(B \mid A)\, P(A)'
+    vars:
+      - {sym: 'P(A \mid B)', desc: B が起きたという条件のもとでの A の確率, unit: 'なし'}
+      - {sym: 'P(A \cap B)', desc: A かつ B の確率, unit: 'なし'}
+      - {sym: 'P(B)', desc: B の確率（0 より大）, unit: 'なし'}
+    conditions: P(B) \gt 0。P(A|B) と P(B|A) は一般に等しくない。
+    note: 条件付き確率の «条件» は分母に来る側。
+
+  - id: F-T2-033
+    field: 確率
+    topic: 独立
+    name: 事象の独立
+    latex: 'A,\ B \text{ が独立} \iff P(A \cap B) = P(A)\, P(B) \iff P(A \mid B) = P(A)'
+    vars:
+      - {sym: 'P(A)', desc: A の確率, unit: 'なし'}
+      - {sym: 'P(B)', desc: B の確率, unit: 'なし'}
+    conditions: 排反と独立は別の概念。確率が正の2つの事象が排反なら独立ではない。
+    note: 独立は «片方が起きても他方の確率が変わらない»。
+
+  - id: F-T2-034
+    field: 確率
+    topic: ベイズ
+    name: 全確率の公式とベイズの定理
+    latex: 'P(B) = \sum_{i} P(B \mid A_{i}) P(A_{i}) \qquad P(A_{i} \mid B) = \dfrac{P(B \mid A_{i})\, P(A_{i})}{\sum_{j} P(B \mid A_{j}) P(A_{j})}'
+    vars:
+      - {sym: 'A_{i}', desc: 互いに排反で全体をつくす原因の事象, unit: '-'}
+      - {sym: 'P(A_{i})', desc: 事前確率, unit: 'なし'}
+      - {sym: 'P(B \mid A_{i})', desc: 尤度（原因 A_i のもとで B が起きる確率）, unit: 'なし'}
+      - {sym: 'P(A_{i} \mid B)', desc: 事後確率（B を知った後の A_i の確率）, unit: 'なし'}
+    conditions: A_i は排反かつ網羅的（和が全事象）。
+    note: 検査の陽性的中率は事前確率（有病率）に強く依存する。感度・特異度だけでは決まらない。
+
+  - id: F-T2-035
+    field: 確率
+    topic: 場合の数
+    name: 順列と組合せ
+    latex: '{}_{n}\mathrm{P}_{r} = \dfrac{n!}{(n-r)!} \qquad {}_{n}\mathrm{C}_{r} = \dbinom{n}{r} = \dfrac{n!}{r!\,(n-r)!}'
+    vars:
+      - {sym: 'n', desc: 対象の総数, unit: '個'}
+      - {sym: 'r', desc: 選ぶ個数, unit: '個'}
+    conditions: 順序を区別するなら順列、区別しないなら組合せ。
+    note: 二項分布・超幾何分布の係数に使う。
+
+  # ================================================================== 確率分布
+  - id: F-T2-036
+    field: 確率分布
+    topic: 確率変数
+    name: 期待値と分散
+    latex: 'E(X) = \sum_{x} x\, P(X=x) \ \ \Bigl(\int x f(x)\,dx\Bigr) \qquad \mathrm{V}(X) = E\bigl[(X-\mu)^{2}\bigr] = E(X^{2}) - \{E(X)\}^{2}'
+    vars:
+      - {sym: 'X', desc: 確率変数, unit: '-'}
+      - {sym: '\mu', desc: 期待値 E(X)（母平均）, unit: 'X と同じ'}
+      - {sym: '\mathrm{V}(X)', desc: 分散（σ²）, unit: 'X の単位の2乗'}
+      - {sym: 'f(x)', desc: 確率密度関数（連続型）, unit: '1/X'}
+    conditions: 離散型は和、連続型は積分。
+    note: 標準偏差は √V(X)。データの分散（n−1 で割る）とは別の «確率分布の性質»。
+
+  - id: F-T2-037
+    field: 確率分布
+    topic: 確率変数
+    name: 線形変換・和の期待値と分散
+    latex: 'E(aX+b) = aE(X)+b \quad \mathrm{V}(aX+b) = a^{2}\mathrm{V}(X) \quad E(X+Y) = E(X)+E(Y) \quad \mathrm{V}(X \pm Y) = \mathrm{V}(X) + \mathrm{V}(Y) \pm 2\,\mathrm{Cov}(X,Y)'
+    vars:
+      - {sym: 'a,\, b', desc: 定数, unit: '-'}
+      - {sym: '\mathrm{Cov}(X,Y)', desc: 共分散（偏差の積の期待値）, unit: 'X の単位×Y の単位'}
+    conditions: 期待値の和は独立でなくても成り立つ。分散の和・差の公式の Cov は独立なら 0。
+    note: 差でも分散は «足す»（独立のとき V(X−Y)=V(X)+V(Y)）。
+
+  - id: F-T2-038
+    field: 確率分布
+    topic: 確率変数
+    name: 確率変数の共分散と相関係数
+    latex: '\mathrm{Cov}(X,Y) = E(XY) - E(X)E(Y) \qquad \rho = \dfrac{\mathrm{Cov}(X,Y)}{\sqrt{\mathrm{V}(X)\mathrm{V}(Y)}}'
+    vars:
+      - {sym: '\rho', desc: 母相関係数, unit: 'なし'}
+      - {sym: '\mathrm{Cov}(X,Y)', desc: 共分散, unit: 'X の単位×Y の単位'}
+    conditions: 独立なら Cov = 0（逆は一般に成り立たない）。
+    note: データの相関係数 r は母相関係数 ρ の推定値。
+
+  - id: F-T2-039
+    field: 確率分布
+    topic: 離散分布
+    name: ベルヌーイ分布と二項分布
+    latex: 'P(X=k) = \dbinom{n}{k} p^{k} (1-p)^{n-k} \quad (k=0,\ldots,n) \qquad E(X) = np \quad \mathrm{V}(X) = np(1-p)'
+    vars:
+      - {sym: 'n', desc: 独立な試行の回数（n=1 でベルヌーイ分布）, unit: '回'}
+      - {sym: 'p', desc: 1回の成功確率, unit: 'なし'}
+      - {sym: 'k', desc: 成功回数, unit: '回'}
+    conditions: 試行が独立で、成功確率 p が毎回同じ。復元抽出や、母集団が十分大きい非復元抽出。
+    note: 二項分布 B(n,p) は n 個のベルヌーイ変数の和。
+
+  - id: F-T2-040
+    field: 確率分布
+    topic: 離散分布
+    name: ポアソン分布
+    latex: 'P(X=k) = \dfrac{\lambda^{k} e^{-\lambda}}{k!} \quad (k=0,1,2,\ldots) \qquad E(X) = \mathrm{V}(X) = \lambda'
+    vars:
+      - {sym: '\lambda', desc: 単位あたりの平均発生回数（期待値かつ分散）, unit: '回'}
+      - {sym: 'k', desc: 発生回数, unit: '回'}
+    conditions: まれな事象が独立に一定の割合で起きる。n が大きく p が小さい二項分布の近似（λ=np）。
+    note: 平均＝分散が目印。
+
+  - id: F-T2-041
+    field: 確率分布
+    topic: 離散分布
+    name: 幾何分布
+    latex: 'P(X=k) = (1-p)^{k-1} p \quad (k=1,2,\ldots) \qquad E(X) = \dfrac{1}{p} \quad \mathrm{V}(X) = \dfrac{1-p}{p^{2}}'
+    vars:
+      - {sym: 'p', desc: 1回の成功確率, unit: 'なし'}
+      - {sym: 'k', desc: 初めて成功するまでの試行回数（成功の回を含む）, unit: '回'}
+    conditions: 試行は独立。«失敗の回数» を X とする定義（k=0 から）もある。この教材は成功の回を含む定義。
+    note: 無記憶性 P(X>m+k | X>m) = P(X>k)。
+
+  - id: F-T2-042
+    field: 確率分布
+    topic: 離散分布
+    name: 超幾何分布
+    latex: 'P(X=k) = \dfrac{\dbinom{M}{k}\dbinom{N-M}{n-k}}{\dbinom{N}{n}} \qquad E(X) = n\dfrac{M}{N} \quad \mathrm{V}(X) = n\dfrac{M}{N}\Bigl(1-\dfrac{M}{N}\Bigr)\dfrac{N-n}{N-1}'
+    vars:
+      - {sym: 'N', desc: 母集団の大きさ, unit: '個'}
+      - {sym: 'M', desc: 母集団の中の «当たり» の数, unit: '個'}
+      - {sym: 'n', desc: 非復元で取り出す数, unit: '個'}
+      - {sym: 'k', desc: 取り出したうちの当たりの数, unit: '個'}
+    conditions: 非復元抽出。N が n より十分大きければ二項分布 B(n, M/N) で近似できる。
+    note: 分散は二項分布の分散に (N−n)/(N−1)（有限母集団修正）を掛けた形。
+
+  - id: F-T2-043
+    field: 確率分布
+    topic: 離散分布
+    name: 負の二項分布
+    latex: 'P(X=k) = \dbinom{k-1}{r-1} p^{r} (1-p)^{k-r} \quad (k=r, r+1, \ldots) \qquad E(X) = \dfrac{r}{p} \quad \mathrm{V}(X) = \dfrac{r(1-p)}{p^{2}}'
+    vars:
+      - {sym: 'r', desc: 成功の目標回数, unit: '回'}
+      - {sym: 'p', desc: 1回の成功確率, unit: 'なし'}
+      - {sym: 'k', desc: r 回目の成功が出るまでの試行回数, unit: '回'}
+    conditions: 試行は独立。X を «失敗の回数» とする定義もある（教科書で違う）。この教材は «試行回数» の定義。r=1 で幾何分布。
+    note: 幾何分布を r 個足したもの。
+
+  - id: F-T2-044
+    field: 確率分布
+    topic: 連続分布
+    name: 一様分布
+    latex: 'f(x) = \dfrac{1}{b-a} \quad (a \le x \le b) \qquad E(X) = \dfrac{a+b}{2} \quad \mathrm{V}(X) = \dfrac{(b-a)^{2}}{12}'
+    vars:
+      - {sym: 'a,\, b', desc: 区間の下端・上端, unit: 'X の単位'}
+      - {sym: 'f(x)', desc: 確率密度関数, unit: '1/X'}
+    conditions: 区間外では密度 0。
+    note: 乱数・丸め誤差のモデル。
+
+  - id: F-T2-045
+    field: 確率分布
+    topic: 連続分布
+    name: 指数分布
+    latex: 'f(x) = \lambda e^{-\lambda x} \ (x \ge 0) \qquad P(X \gt x) = e^{-\lambda x} \qquad E(X) = \dfrac{1}{\lambda} \quad \mathrm{V}(X) = \dfrac{1}{\lambda^{2}}'
+    vars:
+      - {sym: '\lambda', desc: 単位時間あたりの発生率, unit: '1/時間'}
+      - {sym: 'x', desc: 次の発生までの待ち時間, unit: '時間'}
+    conditions: ポアソン過程の事象の間隔。無記憶性をもつ。
+    note: 期待値は 1/λ、標準偏差も 1/λ。
+
+  - id: F-T2-046
+    field: 確率分布
+    topic: 連続分布
+    name: 正規分布と標準化
+    latex: 'f(x) = \dfrac{1}{\sqrt{2\pi\sigma^{2}}} \exp\!\Bigl(-\dfrac{(x-\mu)^{2}}{2\sigma^{2}}\Bigr) \qquad Z = \dfrac{X - \mu}{\sigma} \sim N(0,1)'
+    vars:
+      - {sym: '\mu', desc: 平均, unit: 'X と同じ'}
+      - {sym: '\sigma^{2}', desc: 分散, unit: 'X の単位の2乗'}
+      - {sym: 'Z', desc: 標準正規分布に従う確率変数, unit: 'なし'}
+    conditions: 独立な正規変数の和・線形結合は正規分布に従う（平均・分散は期待値・分散の公式）。
+    note: μ±σ に約68%、μ±1.96σ にちょうど95%。
+
+  - id: F-T2-047
+    field: 確率分布
+    topic: 連続分布
+    name: 二変量正規分布
+    latex: '(X,Y) \sim N_{2}(\mu_{X}, \mu_{Y}, \sigma_{X}^{2}, \sigma_{Y}^{2}, \rho) \quad Y \mid X=x \sim N\Bigl(\mu_{Y} + \rho\dfrac{\sigma_{Y}}{\sigma_{X}}(x-\mu_{X}),\ \sigma_{Y}^{2}(1-\rho^{2})\Bigr)'
+    vars:
+      - {sym: '\mu_{X},\, \mu_{Y}', desc: 各変数の平均, unit: '各変数の単位'}
+      - {sym: '\sigma_{X}^{2},\, \sigma_{Y}^{2}', desc: 各変数の分散, unit: '各単位の2乗'}
+      - {sym: '\rho', desc: 母相関係数, unit: 'なし'}
+    conditions: 二変量正規分布に限り «無相関 ⟺ 独立»。周辺分布が正規でも同時分布が二変量正規とは限らない。
+    note: 条件付き期待値が x の1次式になる。これが回帰直線の確率モデル上の意味。
+
+  # ================================================================== 標本分布
+  - id: F-T2-048
+    field: 標本分布
+    topic: 標本平均
+    name: 標本平均の期待値と分散
+    latex: 'E(\bar{X}) = \mu \qquad \mathrm{V}(\bar{X}) = \dfrac{\sigma^{2}}{n} \qquad \mathrm{SE}(\bar{X}) = \dfrac{\sigma}{\sqrt{n}}'
+    vars:
+      - {sym: '\bar{X}', desc: 標本平均（確率変数）, unit: 'X と同じ'}
+      - {sym: '\mu', desc: 母平均, unit: 'X と同じ'}
+      - {sym: '\sigma^{2}', desc: 母分散, unit: 'X の単位の2乗'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+      - {sym: '\mathrm{SE}', desc: 標準誤差（推定量の標準偏差）, unit: 'X と同じ'}
+    conditions: 独立同分布の標本（復元抽出）。母集団が有限で非復元なら次の修正を掛ける。
+    note: 標準偏差 σ は «データ» のばらつき、標準誤差 σ/√n は «標本平均» のばらつき。
+
+  - id: F-T2-049
+    field: 標本分布
+    topic: 標本平均
+    name: 有限母集団修正（非復元抽出）
+    latex: '\mathrm{V}(\bar{X}) = \dfrac{\sigma^{2}}{n} \cdot \dfrac{N-n}{N-1}'
+    vars:
+      - {sym: 'N', desc: 母集団の大きさ, unit: '個'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+      - {sym: '\sigma^{2}', desc: 母分散（N で割る定義）, unit: 'X の単位の2乗'}
+    conditions: 非復元の単純無作為抽出。(N−n)/(N−1) を有限母集団修正係数という。n/N が小さければ（目安 5% 以下）ほぼ 1 で無視できる。
+    note: n=N（全数調査）なら分散 0。
+
+  - id: F-T2-050
+    field: 標本分布
+    topic: 極限定理
+    name: チェビシェフの不等式と大数の法則
+    latex: 'P(|X - \mu| \ge k\sigma) \le \dfrac{1}{k^{2}} \quad (k \gt 0) \qquad \bar{X}_{n} \xrightarrow{P} \mu \ (n \to \infty)'
+    vars:
+      - {sym: 'k', desc: 標準偏差の何倍か, unit: 'なし'}
+      - {sym: '\mu,\, \sigma', desc: 平均・標準偏差（有限）, unit: '-'}
+      - {sym: '\bar{X}_{n}', desc: n 個の標本平均, unit: 'X と同じ'}
+    conditions: 分布の形によらず成り立つ（k=2 で 25% 以下という緩い上限）。大数の法則は分散が有限のとき、チェビシェフの不等式から示せる。
+    note: 大数の法則は «平均が真の値に近づく»。標本の大きさが大きくても各観測値のばらつきは減らない。
+
+  - id: F-T2-051
+    field: 標本分布
+    topic: 極限定理
+    name: 中心極限定理
+    latex: '\dfrac{\bar{X} - \mu}{\sigma/\sqrt{n}} \ \xrightarrow{d}\ N(0,1) \quad (n \to \infty)'
+    vars:
+      - {sym: '\bar{X}', desc: 標本平均, unit: 'X と同じ'}
+      - {sym: '\mu,\, \sigma', desc: 母平均・母標準偏差（有限）, unit: 'X と同じ'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+    conditions: 独立同分布で分散が有限。母集団の分布が何であれ、n が十分大きければ標本平均は近似的に正規分布。歪みが強い母集団ほど必要な n は大きい。
+    note: 母集団が正規分布なら n によらず X̄ は正確に正規分布。
+
+  - id: F-T2-052
+    field: 標本分布
+    topic: 標本比率
+    name: 標本比率の分布
+    latex: '\hat{p} = \dfrac{X}{n}, \quad E(\hat{p}) = p, \quad \mathrm{V}(\hat{p}) = \dfrac{p(1-p)}{n}, \quad \mathrm{SE}(\hat{p}) = \sqrt{\dfrac{p(1-p)}{n}}'
+    vars:
+      - {sym: '\hat{p}', desc: 標本比率, unit: 'なし'}
+      - {sym: 'X', desc: 標本中の該当数（二項分布 B(n,p)）, unit: '個'}
+      - {sym: 'p', desc: 母比率, unit: 'なし'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+    conditions: np と n(1−p) がともに 10 程度以上（目安）で正規分布に近似できる。
+    note: 標準誤差の p は未知なら p̂ で置き換える（推定）か、検定では H0 の p0 を使う。
+
+  - id: F-T2-053
+    field: 標本分布
+    topic: 正規近似
+    name: 二項分布の正規近似（連続修正つき）
+    latex: 'P(X \le k) \approx \Phi\!\left( \dfrac{k + 0.5 - np}{\sqrt{np(1-p)}} \right) \qquad P(X \ge k) \approx 1 - \Phi\!\left( \dfrac{k - 0.5 - np}{\sqrt{np(1-p)}} \right)'
+    vars:
+      - {sym: '\Phi', desc: 標準正規分布の累積分布関数, unit: 'なし'}
+      - {sym: 'n,\, p', desc: 二項分布の試行回数・成功確率, unit: '回, なし'}
+      - {sym: 'k', desc: 整数の境界値, unit: '回'}
+    conditions: np と n(1−p) がともに 5〜10 以上。離散の «棒の幅» を補う ±0.5 が連続修正。n が大きいと効果は小さい。
+    note: P(X = k) ≈ Φ((k+0.5−np)/σ) − Φ((k−0.5−np)/σ)。
+
+  - id: F-T2-054
+    field: 標本分布
+    topic: 標本分布
+    name: t 統計量とその分布
+    latex: 'T = \dfrac{\bar{X} - \mu}{s/\sqrt{n}} \sim t(n-1) \qquad t(\nu) \ \text{の定義}:\ T = \dfrac{Z}{\sqrt{U/\nu}},\ Z \sim N(0,1),\ U \sim \chi^{2}(\nu)'
+    vars:
+      - {sym: 'T', desc: t 統計量, unit: 'なし'}
+      - {sym: 's', desc: 標本の標準偏差（n−1 で割る）, unit: 'X と同じ'}
+      - {sym: '\nu', desc: 自由度（df）, unit: 'なし'}
+      - {sym: 'U', desc: 自由度 ν のカイ二乗変数（Z と独立）, unit: 'なし'}
+    conditions: 母集団が正規分布で、σ が未知のとき正確に成り立つ。母集団が非正規でも n が大きければ近似的に成り立つことが多い。
+    note: t(ν) は 0 を中心に左右対称で、z より裾が重い。ν が大きいと N(0,1) に近づく。分散は ν/(ν−2)（ν \gt 2）。
+
+  - id: F-T2-055
+    field: 標本分布
+    topic: 標本分布
+    name: 標本分散のカイ二乗分布
+    latex: '\dfrac{(n-1)s^{2}}{\sigma^{2}} = \dfrac{S_{xx}}{\sigma^{2}} \sim \chi^{2}(n-1) \qquad E\bigl(\chi^{2}(\nu)\bigr) = \nu,\ \ \mathrm{V}\bigl(\chi^{2}(\nu)\bigr) = 2\nu'
+    vars:
+      - {sym: 's^{2}', desc: 標本の不偏分散, unit: 'X の単位の2乗'}
+      - {sym: '\sigma^{2}', desc: 母分散, unit: 'X の単位の2乗'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+      - {sym: '\nu', desc: 自由度, unit: 'なし'}
+    conditions: 正規母集団。標準正規変数 ν 個の2乗和が χ²(ν)。右に裾が長い非対称な分布で、正規からのずれに敏感。
+    note: このため母分散の区間推定・検定は、母集団の正規性が崩れると t 検定より影響を受けやすい。
+
+  - id: F-T2-056
+    field: 標本分布
+    topic: 標本分布
+    name: F 分布
+    latex: 'F = \dfrac{U/m}{V/n} \sim F(m,n) \qquad \dfrac{s_{1}^{2}/\sigma_{1}^{2}}{s_{2}^{2}/\sigma_{2}^{2}} \sim F(n_{1}-1,\ n_{2}-1) \qquad F_{1-\alpha}(m,n) = \dfrac{1}{F_{\alpha}(n,m)}'
+    vars:
+      - {sym: 'U,\, V', desc: 独立なカイ二乗変数（自由度 m と n）, unit: 'なし'}
+      - {sym: 'm,\, n', desc: 分子・分母の自由度, unit: 'なし'}
+      - {sym: 'F_{\alpha}(m,n)', desc: 上側確率が α の点, unit: 'なし'}
+    conditions: 2つの独立な正規母集団の標本分散の比。表には上側確率点しか載らないことが多く、下側は逆数の関係で求める。
+    note: t(n) の2乗は F(1,n)。分子・分母の自由度の順序を取り違えない。
+
+  # ================================================================== 推定
+  - id: F-T2-057
+    field: 推定
+    topic: 点推定
+    name: 不偏性・一致性・平均二乗誤差
+    latex: '\text{不偏}: E(\hat{\theta}) = \theta \qquad \text{一致}: \hat{\theta}_{n} \xrightarrow{P} \theta \qquad \mathrm{MSE}(\hat{\theta}) = \mathrm{V}(\hat{\theta}) + \bigl\{E(\hat{\theta}) - \theta\bigr\}^{2}'
+    vars:
+      - {sym: '\theta', desc: 母数（推定したい未知の値）, unit: '母数の単位'}
+      - {sym: '\hat{\theta}', desc: 推定量（標本から作る式。確率変数）, unit: '母数と同じ'}
+      - {sym: '\mathrm{MSE}', desc: 平均二乗誤差, unit: '母数の単位の2乗'}
+    conditions: 推定量は式、推定値はそれに観測値を入れた1つの数。X̄ と s²（n−1）は不偏。s_n²（n で割る）は不偏でない（E = (n−1)σ²/n）。
+    note: 不偏でも分散が大きければ当たらない。分散を減らすために少し偏らせた推定量のほうが MSE が小さいこともある〔補足〕。
+
+  - id: F-T2-058
+    field: 推定
+    topic: 母平均の区間推定
+    name: 母平均の信頼区間（母分散既知）
+    latex: '\bar{x} \pm z_{\alpha/2} \dfrac{\sigma}{\sqrt{n}}'
+    vars:
+      - {sym: '\bar{x}', desc: 標本平均, unit: 'x と同じ'}
+      - {sym: 'z_{\alpha/2}', desc: 標準正規分布の上側 α/2 点（95%なら 1.960）, unit: 'なし'}
+      - {sym: '\sigma', desc: 母標準偏差（既知）, unit: 'x と同じ'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+      - {sym: '1-\alpha', desc: 信頼係数（信頼水準）, unit: 'なし'}
+    conditions: 母集団が正規分布、または n が大きい（中心極限定理）。σ が既知という設定は実際にはまれで、理論の出発点。
+    note: 信頼係数 95% は «この方法で区間を作り続けると、約95%が真の μ を含む» という意味。固定した1本の区間に μ が入る確率ではない。
+
+  - id: F-T2-059
+    field: 推定
+    topic: 母平均の区間推定
+    name: 母平均の信頼区間（母分散未知）
+    latex: '\bar{x} \pm t_{\alpha/2}(n-1) \dfrac{s}{\sqrt{n}}'
+    vars:
+      - {sym: 't_{\alpha/2}(n-1)', desc: 自由度 n−1 の t 分布の上側 α/2 点, unit: 'なし'}
+      - {sym: 's', desc: 標本の標準偏差（n−1 で割る）, unit: 'x と同じ'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+    conditions: 正規母集団（n が小さいとき）。n が大きければ t を z で置き換えてもほぼ同じ。
+    note: s/√n が標準誤差の推定値。
+
+  - id: F-T2-060
+    field: 推定
+    topic: 母分散の区間推定
+    name: 母分散の信頼区間
+    latex: '\left[ \dfrac{(n-1)s^{2}}{\chi^{2}_{\alpha/2}(n-1)},\ \ \dfrac{(n-1)s^{2}}{\chi^{2}_{1-\alpha/2}(n-1)} \right]'
+    vars:
+      - {sym: '\chi^{2}_{\alpha/2}(n-1)', desc: 上側 α/2 点（大きい方の点。下限の分母）, unit: 'なし'}
+      - {sym: '\chi^{2}_{1-\alpha/2}(n-1)', desc: 上側 1−α/2 点（小さい方の点。上限の分母）, unit: 'なし'}
+      - {sym: 's^{2}', desc: 不偏分散, unit: 'x の単位の2乗'}
+    conditions: 正規母集団（正規性からのずれに敏感）。区間は s² に対して左右非対称。標準偏差の区間は両端の平方根。
+    note: 大きい点が下限側の分母になる点（分母に大きい値 → 小さい下限）を取り違えない。
+
+  - id: F-T2-061
+    field: 推定
+    topic: 母比率の区間推定
+    name: 母比率の信頼区間（ワルド型）
+    latex: '\hat{p} \pm z_{\alpha/2} \sqrt{\dfrac{\hat{p}(1-\hat{p})}{n}}'
+    vars:
+      - {sym: '\hat{p}', desc: 標本比率, unit: 'なし'}
+      - {sym: 'z_{\alpha/2}', desc: 標準正規分布の上側 α/2 点, unit: 'なし'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+    conditions: n p̂ と n(1−p̂) がともに十分大きい（目安 10 以上）。p̂ が 0 や 1 に近い小標本では被覆率が名目を下回る。
+    note: 標準誤差に p̂ を代入する近似。範囲表の «母比率の区間推定» の標準的な式。
+
+  - id: F-T2-062
+    field: 推定
+    topic: 2母集団の区間推定
+    name: 母平均の差の信頼区間（等分散・プール）
+    latex: '(\bar{x}_{1} - \bar{x}_{2}) \pm t_{\alpha/2}(n_{1}+n_{2}-2) \sqrt{s_{p}^{2}\Bigl(\dfrac{1}{n_{1}}+\dfrac{1}{n_{2}}\Bigr)} \qquad s_{p}^{2} = \dfrac{(n_{1}-1)s_{1}^{2} + (n_{2}-1)s_{2}^{2}}{n_{1}+n_{2}-2}'
+    vars:
+      - {sym: '\bar{x}_{1},\, \bar{x}_{2}', desc: 各群の標本平均, unit: 'x と同じ'}
+      - {sym: 's_{1}^{2},\, s_{2}^{2}', desc: 各群の不偏分散, unit: 'x の単位の2乗'}
+      - {sym: 's_{p}^{2}', desc: プールした分散（併合分散）, unit: 'x の単位の2乗'}
+      - {sym: 'n_{1},\, n_{2}', desc: 各群の標本の大きさ, unit: '個'}
+    conditions: 2群が独立で、母分散が等しいと仮定できる正規母集団。
+    note: 母分散が等しいかは分散比の検定で確かめる方法もあるが、事前検定の連発は推奨されないことが多く、Welch を既定にする流儀が多い〔補足〕。
+
+  - id: F-T2-063
+    field: 推定
+    topic: 2母集団の区間推定
+    name: 母平均の差の信頼区間（等分散を仮定しない・Welch）
+    latex: '(\bar{x}_{1} - \bar{x}_{2}) \pm t_{\alpha/2}(\nu) \sqrt{\dfrac{s_{1}^{2}}{n_{1}} + \dfrac{s_{2}^{2}}{n_{2}}} \qquad \nu = \dfrac{\bigl(s_{1}^{2}/n_{1} + s_{2}^{2}/n_{2}\bigr)^{2}}{\dfrac{(s_{1}^{2}/n_{1})^{2}}{n_{1}-1} + \dfrac{(s_{2}^{2}/n_{2})^{2}}{n_{2}-1}}'
+    vars:
+      - {sym: '\nu', desc: ウェルチ・サタースウェイトの自由度（一般に小数。切り捨てて表を引く）, unit: 'なし'}
+      - {sym: 's_{1}^{2},\, s_{2}^{2}', desc: 各群の不偏分散, unit: 'x の単位の2乗'}
+      - {sym: 'n_{1},\, n_{2}', desc: 各群の標本の大きさ, unit: '個'}
+    conditions: 2群が独立。等分散を仮定しない。自由度は近似。
+    note: 自由度は min(n1,n2)−1 以上、n1+n2−2 以下。
+
+  - id: F-T2-064
+    field: 推定
+    topic: 2母集団の区間推定
+    name: 対応のある2群の平均の差の信頼区間
+    latex: '\bar{d} \pm t_{\alpha/2}(n-1) \dfrac{s_{d}}{\sqrt{n}} \qquad d_{i} = x_{i} - y_{i}'
+    vars:
+      - {sym: 'd_{i}', desc: i 番目の対の差, unit: 'x と同じ'}
+      - {sym: '\bar{d}', desc: 差の標本平均, unit: 'x と同じ'}
+      - {sym: 's_{d}', desc: 差の標準偏差（n−1 で割る）, unit: 'x と同じ'}
+      - {sym: 'n', desc: 対の数, unit: '組'}
+    conditions: 同じ対象の前後などペアが定まっている場合。差が正規分布に従うか n が大きいこと。
+    note: 対応を無視して2群として扱うと、個人差の分だけ区間が広がる。
+
+  - id: F-T2-065
+    field: 推定
+    topic: 2母集団の区間推定
+    name: 母分散の比の信頼区間
+    latex: '\left[ \dfrac{s_{1}^{2}}{s_{2}^{2}} \cdot \dfrac{1}{F_{\alpha/2}(n_{1}-1,\ n_{2}-1)},\ \ \dfrac{s_{1}^{2}}{s_{2}^{2}} \cdot F_{\alpha/2}(n_{2}-1,\ n_{1}-1) \right] \ \ \text{が}\ \ \dfrac{\sigma_{1}^{2}}{\sigma_{2}^{2}}\ \text{の}\ 1-\alpha\ \text{区間}'
+    vars:
+      - {sym: 's_{1}^{2},\, s_{2}^{2}', desc: 各群の不偏分散, unit: 'x の単位の2乗'}
+      - {sym: 'F_{\alpha/2}(m,n)', desc: 自由度 (m, n) の F 分布の上側 α/2 点, unit: 'なし'}
+      - {sym: 'n_{1},\, n_{2}', desc: 各群の標本の大きさ, unit: '個'}
+    conditions: 独立な2つの正規母集団。上限側で分子・分母の自由度が入れ替わる点に注意。
+    note: 区間が 1 を含むかが «分散が等しいと言えるか» の目安。
+
+  - id: F-T2-066
+    field: 推定
+    topic: 2母集団の区間推定
+    name: 母比率の差の信頼区間
+    latex: '(\hat{p}_{1} - \hat{p}_{2}) \pm z_{\alpha/2} \sqrt{\dfrac{\hat{p}_{1}(1-\hat{p}_{1})}{n_{1}} + \dfrac{\hat{p}_{2}(1-\hat{p}_{2})}{n_{2}}}'
+    vars:
+      - {sym: '\hat{p}_{1},\, \hat{p}_{2}', desc: 各群の標本比率, unit: 'なし'}
+      - {sym: 'n_{1},\, n_{2}', desc: 各群の標本の大きさ, unit: '個'}
+    conditions: 2群が独立で、各群の n p̂ と n(1−p̂) が十分大きい。
+    note: 区間が 0 を含まなければ、5%水準で差があるといえる（検定との対応）。
+
+  - id: F-T2-067
+    field: 推定
+    topic: 相関係数の区間推定
+    name: 母相関係数の区間推定（フィッシャーの z 変換）
+    latex: 'z_{r} = \tfrac{1}{2}\ln\dfrac{1+r}{1-r} = \tanh^{-1} r \qquad z_{r} \pm \dfrac{z_{\alpha/2}}{\sqrt{n-3}} \ \to\ \tanh \ \text{で戻す}'
+    vars:
+      - {sym: 'r', desc: 標本相関係数, unit: 'なし'}
+      - {sym: 'z_{r}', desc: フィッシャーの z 変換値（近似的に正規分布）, unit: 'なし'}
+      - {sym: 'n', desc: 組の数, unit: '個'}
+      - {sym: 'z_{\alpha/2}', desc: 標準正規分布の上側 α/2 点, unit: 'なし'}
+    conditions: 二変量正規母集団。r の分布は歪むので変換して正規近似する。区間は r の周りで左右非対称。
+    note: z 変換の記号 z_r は上側確率点 z_α とは別物。
+
+  - id: F-T2-068
+    field: 推定
+    topic: 標本の大きさ
+    name: 必要な標本の大きさ（平均・比率）
+    latex: 'n \ge \left( \dfrac{z_{\alpha/2}\, \sigma}{d} \right)^{2} \qquad n \ge \dfrac{z_{\alpha/2}^{2}\, p(1-p)}{d^{2}} \quad \bigl(p(1-p) \le \tfrac{1}{4}\bigr)'
+    vars:
+      - {sym: 'd', desc: 許容する誤差の幅（信頼区間の半幅）, unit: 'x と同じ（比率はなし）'}
+      - {sym: '\sigma', desc: 母標準偏差の見積もり, unit: 'x と同じ'}
+      - {sym: 'p', desc: 母比率の見積もり（不明なら 0.5）, unit: 'なし'}
+    conditions: 区間の幅は √n に反比例するので、誤差を半分にするには標本の大きさを 4 倍にする。結果は切り上げ。
+    note: 比率は p=0.5 で最大。
+
+  # ================================================================== 仮説検定
+  - id: F-T2-069
+    field: 仮説検定
+    topic: 検定の枠組み
+    name: 有意水準・p 値・棄却の判断
+    latex: 'p\text{値} = P(\text{検定統計量が観測値以上に極端} \mid H_{0}) \qquad p \le \alpha \Rightarrow H_{0}\ \text{を棄却}'
+    vars:
+      - {sym: 'H_{0}', desc: 帰無仮説, unit: '-'}
+      - {sym: 'H_{1}', desc: 対立仮説, unit: '-'}
+      - {sym: '\alpha', desc: 有意水準（第1種の過誤の確率の上限）, unit: 'なし'}
+    conditions: 両側検定の p 値は両側の面積（対称分布では片側の2倍）。有意水準は検定の前に決める。
+    note: p 値は «H0 が真である確率» ではなく、H0 が真だとして今回以上に極端なデータが出る確率。
+
+  - id: F-T2-070
+    field: 仮説検定
+    topic: 検定の枠組み
+    name: 2種類の過誤と検出力
+    latex: '\alpha = P(H_{0}\ \text{を棄却} \mid H_{0}\ \text{が真}) \qquad \beta = P(H_{0}\ \text{を棄却しない} \mid H_{1}\ \text{が真}) \qquad \text{検出力} = 1 - \beta'
+    vars:
+      - {sym: '\alpha', desc: 第1種の過誤の確率（偽陽性）, unit: 'なし'}
+      - {sym: '\beta', desc: 第2種の過誤の確率（偽陰性）, unit: 'なし'}
+      - {sym: '1-\beta', desc: 検出力（本当に差があるとき検出できる確率）, unit: 'なし'}
+    conditions: 同じ標本の大きさで α を小さくすると β は大きくなる。β は «真の差の大きさ» ごとに違う。
+    note: n を増やす・差が大きい・ばらつきが小さい・α を大きくする、のいずれも検出力を上げる。
+
+  - id: F-T2-071
+    field: 仮説検定
+    topic: 1母集団の検定
+    name: 母平均の検定（z 検定・母分散既知）
+    latex: 'Z = \dfrac{\bar{X} - \mu_{0}}{\sigma/\sqrt{n}} \sim N(0,1) \ \ (H_{0}: \mu = \mu_{0})'
+    vars:
+      - {sym: '\mu_{0}', desc: 帰無仮説の母平均, unit: 'X と同じ'}
+      - {sym: '\sigma', desc: 母標準偏差（既知）, unit: 'X と同じ'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+    conditions: 正規母集団または n が大きい。両側検定の棄却域は |Z| ≥ z_{α/2}。
+    note: 信頼区間が μ0 を含むかどうかと両側検定の結論は一致する。
+
+  - id: F-T2-072
+    field: 仮説検定
+    topic: 1母集団の検定
+    name: 母平均の検定（t 検定・母分散未知）
+    latex: 'T = \dfrac{\bar{X} - \mu_{0}}{s/\sqrt{n}} \sim t(n-1) \ \ (H_{0}: \mu = \mu_{0})'
+    vars:
+      - {sym: 's', desc: 標本の標準偏差（n−1 で割る）, unit: 'X と同じ'}
+      - {sym: '\mu_{0}', desc: 帰無仮説の母平均, unit: 'X と同じ'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+    conditions: 正規母集団（小標本のとき）。両側検定の棄却域は |T| ≥ t_{α/2}(n−1)。
+    note: 実務で最もよく使う検定。
+
+  - id: F-T2-073
+    field: 仮説検定
+    topic: 1母集団の検定
+    name: 母分散の検定（カイ二乗検定）
+    latex: '\chi^{2} = \dfrac{(n-1)s^{2}}{\sigma_{0}^{2}} \sim \chi^{2}(n-1) \ \ (H_{0}: \sigma^{2} = \sigma_{0}^{2})'
+    vars:
+      - {sym: '\sigma_{0}^{2}', desc: 帰無仮説の母分散, unit: 'X の単位の2乗'}
+      - {sym: 's^{2}', desc: 不偏分散, unit: 'X の単位の2乗'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+    conditions: 正規母集団。両側検定は χ²_{1−α/2}(n−1) 未満または χ²_{α/2}(n−1) 超で棄却。
+    note: 適合度検定・独立性の検定の «カイ二乗検定» とは別の検定。
+
+  - id: F-T2-074
+    field: 仮説検定
+    topic: 1母集団の検定
+    name: 母比率の検定
+    latex: 'Z = \dfrac{\hat{p} - p_{0}}{\sqrt{p_{0}(1-p_{0})/n}} \approx N(0,1) \ \ (H_{0}: p = p_{0})'
+    vars:
+      - {sym: 'p_{0}', desc: 帰無仮説の母比率, unit: 'なし'}
+      - {sym: '\hat{p}', desc: 標本比率, unit: 'なし'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+    conditions: 標準誤差には H0 の下の p0 を使う（区間推定は p̂）。n p0 と n(1−p0) が十分大きい。
+    note: 小標本では二項分布から直接 p 値を出す（正確検定）。
+
+  - id: F-T2-075
+    field: 仮説検定
+    topic: 2母集団の検定
+    name: 母平均の差の検定（等分散・2標本 t 検定）
+    latex: 'T = \dfrac{\bar{X}_{1} - \bar{X}_{2}}{\sqrt{s_{p}^{2}\bigl(1/n_{1} + 1/n_{2}\bigr)}} \sim t(n_{1}+n_{2}-2) \ \ (H_{0}: \mu_{1} = \mu_{2})'
+    vars:
+      - {sym: 's_{p}^{2}', desc: プールした分散, unit: 'X の単位の2乗'}
+      - {sym: 'n_{1},\, n_{2}', desc: 各群の標本の大きさ, unit: '個'}
+    conditions: 独立な2群の正規母集団、母分散が等しい。
+    note: 分散既知なら z 検定（分母は √(σ1²/n1+σ2²/n2)）。
+
+  - id: F-T2-076
+    field: 仮説検定
+    topic: 2母集団の検定
+    name: 母平均の差の検定（ウェルチの t 検定）
+    latex: 'T = \dfrac{\bar{X}_{1} - \bar{X}_{2}}{\sqrt{s_{1}^{2}/n_{1} + s_{2}^{2}/n_{2}}} \approx t(\nu)'
+    vars:
+      - {sym: '\nu', desc: ウェルチ・サタースウェイトの自由度, unit: 'なし'}
+      - {sym: 's_{1}^{2},\, s_{2}^{2}', desc: 各群の不偏分散, unit: 'x の単位の2乗'}
+    conditions: 独立な2群で、等分散を仮定できない場合。
+    note: 範囲表の «分散未知で等しいとは限らない場合»。自由度は信頼区間の式（推定の章）と同じ。
+
+  - id: F-T2-077
+    field: 仮説検定
+    topic: 2母集団の検定
+    name: 対応のある2群の検定
+    latex: 'T = \dfrac{\bar{d}}{s_{d}/\sqrt{n}} \sim t(n-1) \ \ (H_{0}: \mu_{d} = 0)'
+    vars:
+      - {sym: '\bar{d}', desc: 差の標本平均, unit: 'x と同じ'}
+      - {sym: 's_{d}', desc: 差の標準偏差, unit: 'x と同じ'}
+      - {sym: 'n', desc: 対の数, unit: '組'}
+    conditions: 差が正規分布に従う、または n が大きい。
+    note: 実質は «差の1標本 t 検定»。
+
+  - id: F-T2-078
+    field: 仮説検定
+    topic: 2母集団の検定
+    name: 母分散の比の検定（F 検定）
+    latex: 'F = \dfrac{s_{1}^{2}}{s_{2}^{2}} \sim F(n_{1}-1,\ n_{2}-1) \ \ (H_{0}: \sigma_{1}^{2} = \sigma_{2}^{2})'
+    vars:
+      - {sym: 's_{1}^{2},\, s_{2}^{2}', desc: 各群の不偏分散, unit: 'x の単位の2乗'}
+      - {sym: 'n_{1},\, n_{2}', desc: 各群の標本の大きさ, unit: '個'}
+    conditions: 独立な正規母集団。両側検定では大きい方の分散を分子にして、上側 α/2 点と比べる（その場合 p 値は2倍）。
+    note: 正規性からのずれに敏感。
+
+  - id: F-T2-079
+    field: 仮説検定
+    topic: 2母集団の検定
+    name: 母比率の差の検定
+    latex: 'Z = \dfrac{\hat{p}_{1} - \hat{p}_{2}}{\sqrt{\hat{p}(1-\hat{p})\bigl(1/n_{1} + 1/n_{2}\bigr)}} \approx N(0,1) \qquad \hat{p} = \dfrac{x_{1}+x_{2}}{n_{1}+n_{2}}'
+    vars:
+      - {sym: '\hat{p}', desc: 2群を合わせた比率（H0 の下の共通の p の推定値）, unit: 'なし'}
+      - {sym: 'x_{1},\, x_{2}', desc: 各群の該当数, unit: '個'}
+      - {sym: 'n_{1},\, n_{2}', desc: 各群の標本の大きさ, unit: '個'}
+    conditions: 独立な2群。標準誤差は合併比率（区間推定の式では各群の p̂ を使う）。
+    note: 2×2 表のカイ二乗検定（自由度1）と同値（Z² = χ²）。
+
+  - id: F-T2-080
+    field: 仮説検定
+    topic: 検出力
+    name: 検出力の計算（z 検定・片側）
+    latex: '1 - \beta = P\!\left( Z \gt z_{\alpha} - \dfrac{\delta}{\sigma/\sqrt{n}} \right) = 1 - \Phi\!\left( z_{\alpha} - \dfrac{\delta\sqrt{n}}{\sigma} \right)'
+    vars:
+      - {sym: '\delta', desc: 真の平均と μ0 の差（検出したい差）, unit: 'x と同じ'}
+      - {sym: 'z_{\alpha}', desc: 片側検定の臨界値, unit: 'なし'}
+      - {sym: '\sigma', desc: 母標準偏差, unit: 'x と同じ'}
+      - {sym: 'n', desc: 標本の大きさ, unit: '個'}
+    conditions: σ 既知の片側検定（上側）。両側検定では z_α を z_{α/2} にし、反対側の寄与を無視した近似になる。
+    note: δ√n/σ が大きいほど検出力が高い。
+
+  # ================================================================== カイ二乗検定
+  - id: F-T2-081
+    field: カイ二乗検定
+    topic: 適合度検定
+    name: カイ二乗統計量（適合度・一様な頻度からのずれ）
+    latex: '\chi^{2} = \sum_{i=1}^{k} \dfrac{(O_{i} - E_{i})^{2}}{E_{i}} \sim \chi^{2}(k-1-m) \qquad E_{i} = n\,\pi_{i}'
+    vars:
+      - {sym: 'O_{i}', desc: 観測度数, unit: '個'}
+      - {sym: 'E_{i}', desc: 期待度数（H0 の下の理論度数）, unit: '個'}
+      - {sym: '\pi_{i}', desc: H0 の下のカテゴリ i の確率, unit: 'なし'}
+      - {sym: 'k', desc: カテゴリの数, unit: '個'}
+      - {sym: 'm', desc: 標本から推定した母数の数（確率が完全に指定されていれば 0）, unit: '個'}
+      - {sym: 'n', desc: 総度数, unit: '個'}
+    conditions: 期待度数がどれも 5 以上（目安）。独立な観測。大きいほど «期待からのずれが大きい»。右側だけを棄却域にする。
+    note: 一様な頻度（π_i = 1/k）からのずれの大きさを表す指標として、1変数データの散らばりの項目にも出る。
+
+  - id: F-T2-082
+    field: カイ二乗検定
+    topic: 独立性の検定
+    name: 独立性の検定（期待度数と自由度）
+    latex: 'E_{ij} = \dfrac{f_{i\cdot}\, f_{\cdot j}}{n} \qquad \chi^{2} = \sum_{i,j} \dfrac{(f_{ij} - E_{ij})^{2}}{E_{ij}} \sim \chi^{2}\bigl((r-1)(c-1)\bigr)'
+    vars:
+      - {sym: 'E_{ij}', desc: 独立なら期待される度数, unit: '個'}
+      - {sym: 'f_{ij}', desc: 観測度数, unit: '個'}
+      - {sym: 'r,\, c', desc: 行数・列数, unit: '個'}
+      - {sym: 'n', desc: 総度数, unit: '個'}
+    conditions: 期待度数が小さいセルが多いと近似が悪い。H0 は «2つの変数は独立»。独立性は «関連の強さ» ではなく «関連があるかどうか» の判断。
+    note: n が大きいと小さな関連でも有意になる。関連の強さにはクラメールの連関係数 V=√(χ²/(n·min(r−1,c−1)))。
+
+  - id: F-T2-083
+    field: カイ二乗検定
+    topic: 独立性の検定
+    name: 2×2 表のカイ二乗統計量
+    latex: '\chi^{2} = \dfrac{n(ad - bc)^{2}}{(a+b)(c+d)(a+c)(b+d)} \sim \chi^{2}(1)'
+    vars:
+      - {sym: 'a,\, b,\, c,\, d', desc: 2×2 表の4つのセル（a b／c d）, unit: '個'}
+      - {sym: 'n', desc: 総度数 a+b+c+d, unit: '個'}
+    conditions: すべての期待度数が 5 以上（目安）。連続修正（イェイツ）を使う流儀では |ad−bc| から n/2 を引く。この教材は修正なし。
+    note: 自由度1なので χ² = Z²（母比率の差の検定と同値）。
+
+  # ================================================================== 線形モデル
+  - id: F-T2-084
+    field: 線形モデル
+    topic: 回帰係数の推測
+    name: 単回帰モデルと傾きの標準誤差・検定
+    latex: 'y_{i} = \beta_{0} + \beta_{1} x_{i} + \varepsilon_{i},\ \varepsilon_{i} \sim N(0,\sigma^{2}) \qquad \mathrm{SE}(\hat{\beta}_{1}) = \dfrac{s_{e}}{\sqrt{S_{xx}}} \qquad t = \dfrac{\hat{\beta}_{1} - 0}{\mathrm{SE}(\hat{\beta}_{1})} \sim t(n-2)'
+    vars:
+      - {sym: '\beta_{0},\, \beta_{1}', desc: 母集団の切片・傾き, unit: 'y の単位、y/x'}
+      - {sym: '\varepsilon_{i}', desc: 誤差項（独立・平均 0・等分散 σ²）, unit: 'y と同じ'}
+      - {sym: 's_{e}', desc: 残差の標準誤差, unit: 'y と同じ'}
+      - {sym: 'S_{xx}', desc: x の偏差平方和, unit: 'x の単位の2乗'}
+    conditions: 誤差の独立・等分散・正規性・x と y の関係の直線性。信頼区間は β̂1 ± t_{α/2}(n−2) SE(β̂1)。
+    note: 単回帰では傾きの t 検定の t² が回帰の F 値に等しい。
+
+  - id: F-T2-085
+    field: 線形モデル
+    topic: 回帰係数の推測
+    name: 回帰による予測（平均応答の信頼区間と新しい観測の予測区間）
+    latex: '\hat{y}_{0} \pm t_{\alpha/2}(n-2)\, s_{e} \sqrt{\dfrac{1}{n} + \dfrac{(x_{0}-\bar{x})^{2}}{S_{xx}}} \qquad \hat{y}_{0} \pm t_{\alpha/2}(n-2)\, s_{e} \sqrt{1 + \dfrac{1}{n} + \dfrac{(x_{0}-\bar{x})^{2}}{S_{xx}}}'
+    vars:
+      - {sym: 'x_{0}', desc: 予測したい点の x, unit: 'x と同じ'}
+      - {sym: '\hat{y}_{0}', desc: x0 での予測値, unit: 'y と同じ'}
+      - {sym: 's_{e}', desc: 残差の標準誤差, unit: 'y と同じ'}
+    conditions: 前者は «x0 での y の平均» の区間、後者は «新しく観測する1つの y» の区間で、後者の方が広い（√ の中の 1 の分）。x̄ から離れるほど広がる。
+    note: 範囲外への外挿は区間の式が成り立たないことが多い。
+
+  - id: F-T2-086
+    field: 線形モデル
+    topic: 重回帰
+    name: 重回帰モデルと最小二乗解
+    latex: 'y_{i} = \beta_{0} + \beta_{1}x_{i1} + \cdots + \beta_{p}x_{ip} + \varepsilon_{i} \qquad \hat{\boldsymbol{\beta}} = (X^{\top}X)^{-1}X^{\top}\boldsymbol{y}'
+    vars:
+      - {sym: '\beta_{j}', desc: 偏回帰係数（他の説明変数を一定にしたときの x_j 1単位あたりの y の変化）, unit: 'y/x_j'}
+      - {sym: 'p', desc: 説明変数の数, unit: '個'}
+      - {sym: 'X', desc: 計画行列（先頭列は 1 の列）, unit: '-'}
+      - {sym: '\boldsymbol{y}', desc: 観測値のベクトル, unit: 'y の単位'}
+    conditions: X^T X が逆行列をもつ（説明変数どうしが完全な1次従属でない）こと。多重共線性が強いと係数が不安定。
+    note: 単回帰の係数と重回帰の係数は一般に異なる（相関する変数を足すと変わる）。
+
+  - id: F-T2-087
+    field: 線形モデル
+    topic: 重回帰
+    name: 自由度調整済み決定係数
+    latex: '\bar{R}^{2} = 1 - \dfrac{S_{e}/(n-p-1)}{S_{yy}/(n-1)} = 1 - (1-R^{2})\dfrac{n-1}{n-p-1}'
+    vars:
+      - {sym: '\bar{R}^{2}', desc: 自由度調整済み決定係数, unit: 'なし'}
+      - {sym: 'R^{2}', desc: 決定係数, unit: 'なし'}
+      - {sym: 'p', desc: 説明変数の数, unit: '個'}
+      - {sym: 'n', desc: 観測数, unit: '個'}
+    conditions: 説明変数を足すと R² は必ず増えるが、調整済みは役に立たない変数を足すと下がることがある。調整済みは負になりうる。
+    note: モデルの比較には調整済みを使う（過学習の抑制）。
+
+  - id: F-T2-088
+    field: 線形モデル
+    topic: 重回帰
+    name: 回帰全体の F 検定と偏回帰係数の t 検定
+    latex: 'F = \dfrac{S_{R}/p}{S_{e}/(n-p-1)} \sim F(p,\ n-p-1) \ \ (H_{0}: \beta_{1}=\cdots=\beta_{p}=0) \qquad t_{j} = \dfrac{\hat{\beta}_{j}}{\mathrm{SE}(\hat{\beta}_{j})} \sim t(n-p-1)'
+    vars:
+      - {sym: 'S_{R}', desc: 回帰による変動, unit: 'y の単位の2乗'}
+      - {sym: 'S_{e}', desc: 残差平方和, unit: 'y の単位の2乗'}
+      - {sym: 'p', desc: 説明変数の数, unit: '個'}
+      - {sym: 'n', desc: 観測数, unit: '個'}
+    conditions: F 検定は «全部の係数が 0» の検定で、個々の係数の検定ではない。F が有意でも個々の t が有意でない場合は多重共線性を疑う。
+    note: 分散分析表（変動・自由度・平均平方・F 値）の形で出力される。
+
+  - id: F-T2-089
+    field: 線形モデル
+    topic: 多重共線性
+    name: 分散拡大要因（VIF）
+    latex: '\mathrm{VIF}_{j} = \dfrac{1}{1 - R_{j}^{2}}'
+    vars:
+      - {sym: '\mathrm{VIF}_{j}', desc: 説明変数 x_j の分散拡大要因, unit: 'なし'}
+      - {sym: 'R_{j}^{2}', desc: x_j を他の説明変数で回帰したときの決定係数, unit: 'なし'}
+    conditions: VIF が大きい（目安として 5 や 10 を超える）と共線性が強いとされるが、この目安は経験則。
+    note: x_j の係数の標準誤差が 1/√(1−R_j²) 倍に拡大する。
+
+  - id: F-T2-090
+    field: 線形モデル
+    topic: ダミー変数
+    name: ダミー変数を用いた回帰
+    latex: 'y = \beta_{0} + \beta_{1}x + \beta_{2}d \qquad d = \begin{cases} 1 & (\text{その群}) \\ 0 & (\text{基準群}) \end{cases}'
+    vars:
+      - {sym: 'd', desc: ダミー変数（0/1）, unit: 'なし'}
+      - {sym: '\beta_{2}', desc: 基準群に対する切片の差（x を同じにしたときの群間差）, unit: 'y の単位'}
+    conditions: k 水準のカテゴリはダミー変数を k−1 個作る（k 個全部と切片を入れると完全な共線性になる）。傾きも群で変えるなら x×d の交互作用項を足す。
+    note: ダミーの係数の解釈は «基準群との差»。
+
+  - id: F-T2-091
+    field: 線形モデル
+    topic: 実験計画
+    name: 一元配置分散分析
+    latex: 'S_{T} = S_{A} + S_{e},\ \ S_{A} = \sum_{i=1}^{a} n_{i}(\bar{y}_{i\cdot} - \bar{y}_{\cdot\cdot})^{2},\ \ S_{e} = \sum_{i}\sum_{j}(y_{ij} - \bar{y}_{i\cdot})^{2} \qquad F = \dfrac{S_{A}/(a-1)}{S_{e}/(N-a)} \sim F(a-1,\ N-a)'
+    vars:
+      - {sym: 'S_{A}', desc: 群間（処理）平方和, unit: 'y の単位の2乗'}
+      - {sym: 'S_{e}', desc: 群内（誤差）平方和, unit: 'y の単位の2乗'}
+      - {sym: 'a', desc: 群（水準）の数, unit: '個'}
+      - {sym: 'N', desc: 全観測数, unit: '個'}
+      - {sym: 'n_{i}', desc: 第 i 群の観測数, unit: '個'}
+    conditions: 各群が独立な正規母集団で分散が等しい。H0 は «すべての群の母平均が等しい»。有意でも «どの群が違うか» は分からない（多重比較が必要）。
+    note: a=2 のとき F = t²（等分散の2標本 t 検定と同値）。
+
+  - id: F-T2-092
+    field: 線形モデル
+    topic: 実験計画
+    name: ブロック化を含む二元配置（反復なし）の分解
+    latex: 'S_{T} = S_{A} + S_{B} + S_{e} \qquad F_{A} = \dfrac{S_{A}/(a-1)}{S_{e}/\{(a-1)(b-1)\}}'
+    vars:
+      - {sym: 'S_{B}', desc: ブロック間平方和, unit: 'y の単位の2乗'}
+      - {sym: 'S_{A}', desc: 処理間平方和, unit: 'y の単位の2乗'}
+      - {sym: 'S_{e}', desc: 誤差平方和, unit: 'y の単位の2乗'}
+      - {sym: 'a,\, b', desc: 処理の数・ブロックの数, unit: '個'}
+    conditions: 各ブロックで全処理を1回ずつ割り当てる乱塊法。処理とブロックに交互作用がないと仮定する。
+    note: ブロックのばらつきを誤差から分離できるので、処理の検出力が上がる。
