@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Databricks Intelligence Platform（アーキテクチャ・Delta Lake・Unity Catalog・コンピュートの選択） | Databricks Certified Data Engineer Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ Databricks Intelligence Platform（アーキテクチャ・Delta Lake・Unity Catalog・コンピュートの選択）</nav>
+<h1>Databricks Intelligence Platform（アーキテクチャ・Delta Lake・Unity Catalog・コンピュートの選択）</h1>
+<p>この分野は試験ガイドで <strong>6%</strong>（45問中およそ2〜3問）。配点は小さいが、後の分野（取り込み・Jobs・ガバナンス）の前提になる語彙がここに集まっている。<strong>「何をどのコンピュートで動かすか」の選択問題</strong>が出やすい。プロダクト名は Databricks の現行表記のまま英語で書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.1 プラットフォームの中核（アーキテクチャ）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>1.1 プラットフォームの中核（Delta Lake）</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>1.1 プラットフォームの中核（Unity Catalog）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>1.2 コンピュートサービスの特性・制約・コストの考え方</td>
+<td>5・6・7</td>
+</tr>
+<tr>
+<td>1.2 ワークロードごとに最適なコンピュートを選ぶ</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. アーキテクチャ：コントロールプレーンとコンピュートプレーン</h2>
+<p>Databricks は <strong>コントロールプレーン</strong>と<strong>コンピュートプレーン</strong>に分かれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>置き場所</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コントロールプレーン</td>
+<td><strong>Databricks のアカウント側</strong>（利用者のクラウドアカウントではない）</td>
+<td>Web アプリなどのバックエンドサービス</td>
+</tr>
+<tr>
+<td>クラシックのコンピュートプレーン</td>
+<td><strong>利用者のクラウドアカウント</strong>（各ワークスペースの仮想ネットワーク内）</td>
+<td>クラシックコンピュート（クラスター）が動く。ワークスペースのストレージのバケットも利用者のアカウントに置く</td>
+</tr>
+<tr>
+<td>サーバーレスのコンピュートプレーン</td>
+<td><strong>Databricks のアカウント内</strong>のコンピュート層</td>
+<td>サーバーレスコンピュート・サーバーレス SQL ウェアハウスが動く。ワークスペースと同じリージョンに作られる</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>データはクラウドのオブジェクトストレージ</strong>（S3・ADLS・GCS）に置き、コンピュートとは<strong>分離</strong>されている。コンピュートを止めてもデータは残る。</li>
+<li><strong>ワークスペース</strong>はノートブック・ジョブ・クラスターなどを使う作業環境。Unity Catalog の<strong>メタストア</strong>は複数のワークスペースで共有できる〔補足：1つのメタストアを複数ワークスペースに割り当てられる点は、取得したドキュメントのページでは確認していない〕。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「サーバーレスはコンピュートが<strong>利用者のアカウントの VPC 内</strong>で動く」は誤り。サーバーレスは <strong>Databricks のアカウント側</strong>のコンピュートプレーン。クラシックと Pro SQL ウェアハウスが利用者のアカウント側。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/getting-started/high-level-architecture">https://docs.databricks.com/aws/en/getting-started/high-level-architecture</a></p>
+<hr />
+<h2>2. Delta Lake</h2>
+<p><strong>Delta Lake</strong> は Databricks のテーブルの土台となるストレージレイヤー。<strong>Parquet のデータファイルに、ファイルベースのトランザクションログを加えた</strong>オープンソースの形式で、Databricks では<strong>テーブルの既定の形式</strong>（<code>USING</code> を指定しなければ Delta）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ACID トランザクション</strong></td>
+<td>書き込みは全部成功か全部なし。読み手は途中の状態を見ない</td>
+</tr>
+<tr>
+<td><strong>バッチとストリームの統合</strong></td>
+<td>同じテーブルを Structured Streaming の入力にも出力にもできる</td>
+</tr>
+<tr>
+<td><strong>バージョン履歴（タイムトラベル）</strong></td>
+<td>書き込みのたびに新しいバージョンができ、過去の版を読める・戻せる</td>
+</tr>
+<tr>
+<td><strong>スキーマの強制</strong></td>
+<td>既定では、テーブルのスキーマに合わないデータの書き込みを拒否する</td>
+</tr>
+<tr>
+<td><strong>スキーマの進化</strong></td>
+<td>手動または自動で、データを書き直さずにスキーマを変えられる</td>
+</tr>
+</tbody>
+</table></div>
+<p>出典：<a href="https://docs.databricks.com/aws/en/delta/">https://docs.databricks.com/aws/en/delta/</a></p>
+<h3>スキーマの強制と進化</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>書き込みで<strong>新しい列を追加</strong>したい</td>
+<td>書き込みに <code>.option(&quot;mergeSchema&quot;, &quot;true&quot;)</code> を付ける（バッチ・ストリーム共通）</td>
+</tr>
+<tr>
+<td>スキーマとパーティションを<strong>置き換え</strong>たい（型や名前を変える書き直し）</td>
+<td>上書きで <code>.option(&quot;overwriteSchema&quot;, &quot;true&quot;)</code></td>
+</tr>
+<tr>
+<td>セッション全体で自動的に進化させる</td>
+<td><code>spark.databricks.delta.schema.autoMerge.enabled</code>（旧来の設定。本番では推奨されない。書き込みごとの指定が優先）</td>
+</tr>
+<tr>
+<td>列を追加</td>
+<td><code>ALTER TABLE t ADD COLUMNS (c STRING)</code>（新しい列は NULL 許容が既定）</td>
+</tr>
+<tr>
+<td>列名の変更・列の削除</td>
+<td><strong>カラムマッピング</strong>が前提（メタデータだけの変更）。削除したデータはファイルに残るので、物理削除は <code>REORG TABLE</code> のあと <code>VACUUM</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python"># 新しい列を含む DataFrame を既存の Delta テーブルに追記する
+(df.write.format(&quot;delta&quot;)
+   .mode(&quot;append&quot;)
+   .option(&quot;mergeSchema&quot;, &quot;true&quot;)
+   .saveAsTable(&quot;main.sales.orders&quot;))
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：何も指定せずに列が増えたデータを追記すると<strong>スキーマの強制で失敗する</strong>（黙って列が増えることはない）。進化させたいときは <code>mergeSchema</code> を明示する。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/delta/update-schema">https://docs.databricks.com/aws/en/delta/update-schema</a></p>
+<hr />
+<h2>3. タイムトラベルと復元（Delta の履歴）</h2>
+<pre><code class="language-sql">DESCRIBE HISTORY main.sales.orders;                       -- 書き込み履歴（新しい順）
+SELECT * FROM main.sales.orders VERSION AS OF 5;          -- バージョン指定
+SELECT * FROM main.sales.orders TIMESTAMP AS OF '2026-12-01';  -- 時刻指定
+RESTORE TABLE main.sales.orders TO VERSION AS OF 5;       -- 過去の版に戻す（MODIFY 権限が必要）
+</code></pre>
+<pre><code class="language-python">spark.read.option(&quot;versionAsOf&quot;, 5).table(&quot;main.sales.orders&quot;)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>既定</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>delta.logRetentionDuration</code></td>
+<td><strong>30 日</strong></td>
+<td>テーブル履歴（トランザクションログ）の保持</td>
+</tr>
+<tr>
+<td><code>delta.deletedFileRetentionDuration</code></td>
+<td><strong>7 日</strong></td>
+<td><code>VACUUM</code> が参照されなくなったデータファイルを削除してよい閾値</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>タイムトラベルには<strong>ログとデータファイルの両方</strong>が要る。実質の限界は短い方（既定で 7 日）。</li>
+<li><code>VACUUM</code> で消えたファイルを参照する版には<strong>戻せない</strong>（RESTORE は失敗する）。</li>
+<li><code>RESTORE</code> は<strong>データを変える操作</strong>。ストリームの読み手は戻した行を新しいデータとして再処理し、<strong>重複</strong>が出ることがある。</li>
+<li>公式は「<strong>テーブル履歴を長期バックアップとして使うな</strong>」と述べている。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<code>VACUUM</code> を実行してもタイムトラベルは影響を受けない」は誤り。VACUUM は保持期間を過ぎた古いファイルを消すので、<strong>古い版は読めなくなる</strong>。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/delta/history">https://docs.databricks.com/aws/en/delta/history</a></p>
+<hr />
+<h2>4. Unity Catalog の位置づけ</h2>
+<p><strong>Unity Catalog</strong> は Databricks の<strong>データと AI の統合ガバナンス</strong>。アクセス制御・監査・リネージ（データの系統）を<strong>一か所</strong>で扱う。</p>
+<ul>
+<li>テーブル・ビュー・ボリューム・関数・モデルなどは <code>catalog.schema.object</code> の<strong>3階層の名前空間</strong>で表す。</li>
+<li>ストレージ資格情報・外部ロケーション・接続・共有（share）は、カタログの中ではなく<strong>メタストア直下</strong>のオブジェクト。</li>
+<li>詳しい階層・権限・管理テーブルと外部テーブルの違いは<strong>分野7</strong>で扱う。</li>
+</ul>
+<blockquote>
+<p><strong>「単一の信頼できる情報源」の型</strong>：問題文に「ロールバック」「監査証跡」「AI と BI が同じデータを使う」が並んだら、答えの骨格は <strong>Delta Lake（ACID・タイムトラベル）＋ Unity Catalog（アクセス制御・リネージ）</strong>。手作業のコピーや、ガバナンスの無い生のストレージに寄せた選択肢は外れる。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/data-governance/unity-catalog/">https://docs.databricks.com/aws/en/data-governance/unity-catalog/</a></p>
+<hr />
+<h2>5. コンピュートの全体像</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>誰が管理するか</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>サーバーレスコンピュート</strong>（ノートブック・ジョブ・パイプライン用）</td>
+<td>Databricks</td>
+<td>設定不要・オンデマンド・自動スケール。<strong>バージョンレス</strong>（ランタイムは自動更新）。起動とスケールが速い</td>
+</tr>
+<tr>
+<td><strong>クラシックコンピュート</strong>（クラスター）</td>
+<td>利用者が作成・設定・管理</td>
+<td>ランタイム・ノード種別・台数などを細かく決められる</td>
+</tr>
+<tr>
+<td><strong>SQL ウェアハウス</strong></td>
+<td>サーバーレス／Pro／クラシック</td>
+<td>SQL・BI 向けに最適化</td>
+</tr>
+<tr>
+<td><strong>インスタンスプール</strong></td>
+<td>利用者</td>
+<td>あらかじめ用意したインスタンスの集まり。<strong>頻繁に起動するワークロードの起動時間を短縮</strong>する</td>
+</tr>
+</tbody>
+</table></div>
+<p>クラシックコンピュートは、使い方で次のように呼び分ける。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>all-purpose compute</th>
+<th>job compute</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>用途</td>
+<td>対話的な開発・分析（ノートブック）</td>
+<td><strong>ジョブの実行ごとに作り、終われば終了</strong>する自動処理</td>
+</tr>
+<tr>
+<td>共有</td>
+<td>複数人で使える（共有）</td>
+<td>ジョブの中で使う</td>
+</tr>
+<tr>
+<td>設定の入口</td>
+<td>コンピュートのページ</td>
+<td>ジョブの Compute の設定</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足：all-purpose と job compute の課金単価の差・ジョブクラスターが実行ごとに作られて終了する性質は、取得したドキュメントのページでは確認していない。単価は載せない〕</p>
+<h3>クラシックコンピュートの主な設定</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>アクセスモード</strong></td>
+<td><strong>Standard</strong>（複数人で共有・ユーザー間を分離。Python・SQL・Scala）と <strong>Dedicated</strong>（単一のユーザーまたはグループに割り当て。Python・SQL・Scala・R）。<strong>Auto</strong>（既定）が自動で選ぶ</td>
+</tr>
+<tr>
+<td><strong>自動終了</strong></td>
+<td>アイドルの分数を指定する。その時間使われなければ終了</td>
+</tr>
+<tr>
+<td><strong>オートスケール</strong></td>
+<td>最小・最大ワーカー数を指定。Premium 以上は<strong>最適化されたオートスケール</strong>。スケールダウンまでの待ちは all-purpose 150 秒・job compute 40 秒。<code>spark-submit</code> ジョブでは使えない</td>
+</tr>
+<tr>
+<td><strong>シングルノード</strong></td>
+<td>ドライバーがマスターとワーカーを兼ねる。<strong>ワーカーが無く、後からマルチノードに変更できない</strong></td>
+</tr>
+<tr>
+<td><strong>Photon</strong></td>
+<td>Databricks Runtime 9.1 LTS 以上では<strong>既定で有効</strong></td>
+</tr>
+<tr>
+<td><strong>スポットインスタンス</strong></td>
+<td>チェックボックスで有効化。<strong>ドライバーは常にオンデマンド</strong></td>
+</tr>
+<tr>
+<td><strong>コンピュートポリシー</strong></td>
+<td>ユーザーが設定できる項目を制限する。作成権限が無いユーザーはポリシー経由でのみ作れる</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：オートスケールと <strong>Spark の動的割り当て</strong>（<code>spark.dynamicAllocation.*</code>）は<strong>併用しない</strong>。Databricks のオートスケールを使う。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：マルチノードのコンピュートは<strong>ワーカー 0 台にスケールできない</strong>。0 にしたいならシングルノード（ただし後から変更できない）。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/compute/">https://docs.databricks.com/aws/en/compute/</a> ・ <a href="https://docs.databricks.com/aws/en/compute/configure">https://docs.databricks.com/aws/en/compute/configure</a></p>
+<hr />
+<h2>6. サーバーレスコンピュートの制約</h2>
+<p>サーバーレスは楽だが、できないことがある。試験は「サーバーレスで<strong>使えない</strong>もの」を突く。</p>
+<ul>
+<li><strong>Spark RDD API は使えない</strong>（Spark Connect の API のみ）。R は非対応。Scala はノートブックでは非対応（ジョブの <strong>JAR タスク</strong>は可）。</li>
+<li>使える Spark 設定は<strong>ごく一部</strong>（例：<code>spark.sql.shuffle.partitions</code>〔既定 <code>auto</code>〕、<code>spark.sql.ansi.enabled</code>〔既定 true〕、<code>spark.sql.session.timeZone</code>〔既定 <code>Etc/UTC</code>〕）。</li>
+<li><strong>コンピュートポリシー・インスタンスプール・コンピュートのイベントログ・Databricks Container Services は非対応</strong>。コンピュート単位の init スクリプト・環境変数・ライブラリも非対応。ライブラリは**環境（environment）**で管理する。</li>
+<li>ストリーミングは <code>Trigger.AvailableNow()</code> を使う（<code>Trigger.Once()</code> は非推奨）。<code>Trigger.ProcessingTime()</code> と <code>Trigger.Continuous()</code> は<strong>非対応</strong>で、トリガー未指定（既定）も使えないので指定が要る。</li>
+<li>外部データへのアクセスは <strong>Unity Catalog が前提</strong>。<strong>Spark UI と Spark ログは使えない</strong>（性能の調査は分野6の別の手段になる）。</li>
+<li>ジョブは <strong>7 日を超える実行は終了され、再試行されない</strong>。</li>
+</ul>
+<p>出典：<a href="https://docs.databricks.com/aws/en/compute/serverless/limitations">https://docs.databricks.com/aws/en/compute/serverless/limitations</a> ・ <a href="https://docs.databricks.com/aws/en/spark/conf">https://docs.databricks.com/aws/en/spark/conf</a></p>
+<hr />
+<h2>7. SQL ウェアハウス</h2>
+<p>SQL・BI 用のコンピュート。種類は3つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>サーバーレス</th>
+<th>Pro</th>
+<th>クラシック</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Photon</td>
+<td>あり</td>
+<td>あり</td>
+<td>あり</td>
+</tr>
+<tr>
+<td>Predictive IO</td>
+<td>あり</td>
+<td>あり</td>
+<td><strong>なし</strong></td>
+</tr>
+<tr>
+<td>Intelligent Workload Management</td>
+<td><strong>あり</strong></td>
+<td>なし</td>
+<td>なし</td>
+</tr>
+<tr>
+<td>コンピュートの場所</td>
+<td>Databricks のアカウント</td>
+<td>利用者のアカウント</td>
+<td>利用者のアカウント</td>
+</tr>
+<tr>
+<td>起動時間の目安</td>
+<td><strong>2〜6 秒</strong></td>
+<td>約 4 分</td>
+<td>約 4 分</td>
+</tr>
+<tr>
+<td>オートスケール</td>
+<td>速く上下</td>
+<td>サーバーレスより鈍い</td>
+<td>サーバーレスより鈍い</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>用途の目安：<strong>サーバーレス</strong>＝ETL・BI・探索的分析。<strong>Pro</strong>＝サーバーレスが使えないリージョン、またはフェデレーションやハイブリッド構成のためカスタムネットワークが要るとき。<strong>クラシック</strong>＝エントリーレベルの性能で足りる対話的な探索。</li>
+<li>サーバーレス SQL ウェアハウスは<strong>同時に多数の利用者が対話的に SQL を投げる</strong>用途に向き、起動が速く、需要に応じてだけスケールする。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：SQL ウェアハウスは <strong>SQL 向け</strong>。Python の ETL を動かす場所ではない（それはノートブックやジョブのコンピュート）。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-types">https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-types</a></p>
+<hr />
+<h2>8. ワークロード別のコンピュート選択（判断の型）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ワークロード</th>
+<th>まず疑う答え</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>日中に多数のアナリストが随時 SQL を実行</td>
+<td><strong>サーバーレス SQL ウェアハウス（オートスケール）</strong></td>
+<td>同時利用・高速起動・必要な分だけ拡張</td>
+</tr>
+<tr>
+<td>夜間の定時 ETL</td>
+<td><strong>ジョブ用のコンピュート</strong>（サーバーレスのジョブ、またはジョブごとのクラシック）</td>
+<td>実行のときだけ使い、アイドルの課金を避ける</td>
+</tr>
+<tr>
+<td>開発者がノートブックで試行錯誤</td>
+<td>all-purpose compute、またはサーバーレスのノートブック</td>
+<td>対話的・共有</td>
+</tr>
+<tr>
+<td>起動待ちを短くしたい頻繁なクラシックジョブ</td>
+<td><strong>インスタンスプール</strong></td>
+<td>用意済みのインスタンスから起動</td>
+</tr>
+<tr>
+<td>設定管理をしたくない・起動を速くしたい</td>
+<td><strong>サーバーレスコンピュート</strong></td>
+<td>設定不要・自動管理</td>
+</tr>
+<tr>
+<td>RDD や R・Container Services・細かいランタイム制御が要る</td>
+<td><strong>クラシックコンピュート</strong></td>
+<td>サーバーレスの制約に当たる</td>
+</tr>
+<tr>
+<td>軽い開発・小さなデータ</td>
+<td>シングルノード</td>
+<td>ワーカー不要。<strong>ただし分散処理の検証には向かない</strong></td>
+</tr>
+<tr>
+<td>ユーザーごとの利用を制限したい</td>
+<td><strong>コンピュートポリシー</strong>（クラシック）</td>
+<td>設定項目を絞る</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>コストの見方</strong>（金額は載せない）：クラシックは<strong>クラウド側のインスタンス費用と Databricks の利用料の両方</strong>がかかる構造、サーバーレスはコンピュートの管理を Databricks が行う〔補足：課金単位（DBU）と請求の内訳は、取得したドキュメントのページでは確認していない〕。<strong>使わない時間のコストを減らす</strong>手段は、自動終了・ジョブ用コンピュート・サーバーレスのスケール。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「アドホックな SQL に <strong>job compute</strong>」「同時多数の SQL に<strong>固定台数の all-purpose</strong>」「<strong>シングルノード</strong>で多人数」は、いずれも要件（同時実行・起動・コスト）を満たさない選択肢の典型。</p>
+</blockquote>
+<hr />
+<h2>9. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ロールバック・監査・AI と BI の単一ソース</td>
+<td><strong>Delta Lake（タイムトラベル）＋ Unity Catalog</strong></td>
+</tr>
+<tr>
+<td>データのコンピュートからの分離</td>
+<td>データはクラウドのオブジェクトストレージ、コンピュートは別</td>
+</tr>
+<tr>
+<td>書き込みで列を増やしたい</td>
+<td><code>mergeSchema</code>（指定しないと強制で失敗）</td>
+</tr>
+<tr>
+<td>過去の版に戻したい</td>
+<td><code>RESTORE TABLE ... TO VERSION AS OF</code>（VACUUM 済みの版は不可）</td>
+</tr>
+<tr>
+<td>サーバーレスで動くか？</td>
+<td>RDD・R・Scala ノートブック・<code>Trigger.ProcessingTime</code>・ポリシー・プールは<strong>不可</strong></td>
+</tr>
+<tr>
+<td>多数の同時 SQL 利用者</td>
+<td>サーバーレス SQL ウェアハウス</td>
+</tr>
+<tr>
+<td>頻繁なクラシックジョブの起動を速く</td>
+<td>インスタンスプール</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-ingest.html">データの取り込みとロード（COPY INTO・Auto Loader・Lakeflow Connect・JDBC/REST）</a> →</div></div>
+</div></body></html>
