@@ -4,7 +4,7 @@ from examkit.cloze import accepted, back, front
 from examkit.pdf.extract import is_running_head
 from examkit.pdf.plain import _heading
 from examkit.steps.cards import _supplement, answer_mark, choice_marks
-from examkit.steps.validate import NUM_REF
+from examkit.steps.validate import NUM_REF, yaml_problem
 
 
 def test_running_head():
@@ -115,6 +115,12 @@ def test_check_transcription():
     bad = {"stem": " ", "choices": {"ア": "x", "イ": "y"}, "pages": [9]}
     got = check_transcription(bad, 4, ["エ"], 8)
     assert len(got) == 4, got
+
+
+def test_yaml_problem():
+    assert yaml_problem("steps:\n  a:\n  - what: x\n    calc: 例: y") is not None
+    assert yaml_problem("steps:\n  a: []", {"a"}) is None
+    assert "b" in yaml_problem("steps:\n  b: []", {"a"})
 
 
 if __name__ == "__main__":
