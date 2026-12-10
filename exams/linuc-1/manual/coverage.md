@@ -7,68 +7,68 @@
 
 | 項目 | 内容（コマンド・ファイル） | 理論書 | 節 | カード |
 | --- | --- | --- | --- | --- |
-| 1.01.1 | SSH クライアントでのログインと切断（`ssh -i -p`、`logout` `exit` `^D`） | 01-environment.md | 1・2・3 |  |
-| 1.01.1 | コンソール・シリアルコンソール経由のログインと切断（`login`） | 01-environment.md | 1 |  |
-| 1.01.1 | パスワード認証と秘密鍵（公開鍵）認証の違い | 01-environment.md | 3 |  |
-| 1.01.1 | シャットダウンと再起動（`shutdown` `reboot` `halt` `poweroff` `systemctl reboot/halt/poweroff`） | 01-environment.md | 4・5 |  |
-| 1.01.2 | ディストリビューションの選択 | 01-environment.md | 6 |  |
-| 1.01.2 | UEFI/BIOS の設定でブートメディアの優先順位を変える | 01-environment.md | 7 |  |
-| 1.01.2 | インストーラーで決める項目（GUI/CLI・パッケージグループ・パーティション `/` と swap・言語とタイムゾーン・ネットワーク・ユーザー） | 01-environment.md | 8 |  |
-| 1.01.2 | インストール後の確認（`uname` `lsblk`）、ホスト名（`/etc/hostname` `hostnamectl`） | 01-environment.md | 9・10 |  |
-| 1.01.3 | ディスプレイマネージャ（GDM, SDDM）、Wayland コンポジタ（GNOME, KDE Plasma）、XWayland、環境変数（`WAYLAND_DISPLAY` `DISPLAY`） | 01-environment.md | 11〜15 |  |
-| 1.02.1 | UEFI/BIOS からブート完了までの手順 | 02-boot-process.md | 1 |  |
-| 1.02.1 | ブートターゲット（`multi-user.target` `graphical.target`）の変更（`systemctl get-default` `set-default` `isolate`） | 02-boot-process.md | 2・3 |  |
-| 1.02.1 | サービスやユニットの状態確認（`systemctl status` `is-active` `is-enabled`） | 02-boot-process.md | 4 |  |
-| 1.02.1 | 実行状態の制御（`systemctl start` `stop` `restart`） | 02-boot-process.md | 5 |  |
-| 1.02.1 | 自動起動と無効化（`systemctl enable` `disable` `mask` `unmask`） | 02-boot-process.md | 6 |  |
-| 1.02.2 | フォアグラウンドとバックグラウンド（`&` `bg` `fg` `jobs`） | 02-boot-process.md | 9 |  |
-| 1.02.2 | セッション切断後も継続（`nohup` `tmux`） | 02-boot-process.md | 10 |  |
-| 1.02.2 | プロセスの監視（`top` `ps` `pstree` `uptime`）と検索（`pgrep`） | 02-boot-process.md | 11・12 |  |
-| 1.02.2 | シグナルの送信（`kill` `pkill` `killall`） | 02-boot-process.md | 13 |  |
-| 1.03.1 | ファイル・スペシャルファイル・ディレクトリのアクセス権（`chmod` `ls`） | 03-files.md | 1・2 |  |
-| 1.03.1 | SUID・SGID・スティッキービット | 03-files.md | 3 |  |
-| 1.03.1 | ファイル作成マスク（`umask`） | 03-files.md | 4 |  |
-| 1.03.1 | 所有者・所有グループの変更（`chown` `chgrp`） | 03-files.md | 5 |  |
-| 1.03.2 | メタデータ（iノード番号・サイズ・タイムスタンプ・リンク数・所有者・アクセス権限） | 03-files.md | 6 |  |
-| 1.03.2 | `ls` `file` `touch` `cp` `mv` `rm` `mkdir` `rmdir` `cd` `pwd`、再帰コピー、再帰削除（`rm` `find`） | 03-files.md | 7・8 |  |
-| 1.03.2 | ワイルドカード（ファイル名のパターンマッチ） | 03-files.md | 9 |  |
-| 1.03.2 | `find` による検索と実行 | 03-files.md | 10 |  |
-| 1.03.2 | `tar` `gzip` `gunzip` `bzip2` `xz` | 03-files.md | 11 |  |
-| 1.03.3 | `ln` `ln -s`、`ls -lFi` での識別、コピーとリンクの違い、バージョン切り替えへの利用 | 03-files.md | 12・13 |  |
-| 1.03.4 | `find` `locate`（mlocate, plocate）`updatedb` `/etc/updatedb.conf` `type` `whereis` `which` | 03-files.md | 14 |  |
-| 1.03.4 | FHS の主要ディレクトリ | 03-files.md | 15 |  |
-| 1.04.1 | シェル変数と環境変数（`set` `unset` `export` `env` `echo`）、引用符、コマンド置換 | 04-commands.md | 2・3 |  |
-| 1.04.1 | コマンド履歴（`history` `.bash_history`） | 04-commands.md | 5 |  |
-| 1.04.1 | コマンドの呼び出し（`bash` `pwd` `.` 相対パス・絶対パス） | 04-commands.md | 4 |  |
-| 1.04.1 | マニュアル（`man`） | 04-commands.md | 6 |  |
-| 1.04.2 | `cat` `head` `less` `sed` `sort` `tail` `uniq` `wc` `hexdump` | 04-commands.md | 7 |  |
-| 1.04.3 | リダイレクト（`<` `>` `>>` `2>&1`）、パイプ（`\|`）、`xargs`、`tee` | 04-commands.md | 8 |  |
-| 1.04.4 | 正規表現、`sed` による置換、`grep` `grep -E` `grep -F` | 04-commands.md | 9・10 |  |
-| 1.04.5 | vi（`i` `a` `ESC` `h j k l` `x dd yy p u` `:w :wq :q!` `/ ?`）、`EDITOR` `nano` `emacs` | 04-commands.md | 11・12 |  |
-| 1.05.1 | リポジトリの管理と設定（`/etc/apt/sources.list` `sources.list.d/` `keyrings/`） | 05-packages.md | 2 |  |
-| 1.05.1 | `apt` `apt-get` `apt-cache` `apt-file` による検索・インストール・更新・削除 | 05-packages.md | 3・4 |  |
-| 1.05.1 | `dpkg` でローカルの .deb を扱う、`dpkg-reconfigure` | 05-packages.md | 5・6 |  |
-| 1.05.2 | リポジトリの概念、追加・有効化、設定ファイル（`/etc/dnf/dnf.conf` `/etc/yum.repos.d/` `dnf config-manager` `epel-release`） | 05-packages.md | 8・9 |  |
-| 1.05.2 | `dnf` による検索（ファイル・ライブラリから）・インストール・更新・情報取得 | 05-packages.md | 10 |  |
-| 1.05.2 | `rpm` でローカルの .rpm を扱う、バージョン・状態・依存・整合性・署名の確認 | 05-packages.md | 11・12 |  |
-| 1.05.2 | パッケージとファイルの対応（どのファイルを提供するか、どのパッケージから来たか） | 05-packages.md | 13 |  |
-| 1.06.1 | 周辺機器（カーネルモジュール）の有効・無効（`modprobe` `insmod` `rmmod` `lsmod`） | 06-disks.md | 2 |  |
-| 1.06.1 | 記憶装置の違い（HDD・SSD・光学ストレージ） | 06-disks.md | 3 |  |
-| 1.06.1 | ハードウェア情報の取得（`lsusb` `lspci` `/sys/` `/proc/` `/dev/`） | 06-disks.md | 1・4 |  |
-| 1.06.1 | USB デバイスが認識されてから通知されるまで（sysfs・udev・D-Bus） | 06-disks.md | 5 |  |
-| 1.06.2 | パーティションテーブルの形式（MBR・GPT） | 06-disks.md | 6 |  |
-| 1.06.2 | UEFI と起動に必要なパーティション（ESP） | 06-disks.md | 7 |  |
-| 1.06.2 | `fdisk` `gdisk` `parted` | 06-disks.md | 8 |  |
-| 1.06.2 | 用途に沿った割り当て（`/` `/var` `/home` `/boot` スワップ） | 06-disks.md | 9 |  |
-| 1.06.2 | LVM の基本概念（物理ボリューム・論理ボリューム・動的拡張・縮小） | 06-disks.md | 10 |  |
-| 1.06.3 | ファイルシステムの種類と特徴（ext4・XFS・VFAT・exFAT・Btrfs・tmpfs） | 06-disks.md | 11 |  |
-| 1.06.3 | `mkfs`、スワップ（`fallocate` `dd` `mkswap` `swapon` `swapoff`） | 06-disks.md | 12・13 |  |
-| 1.06.3 | `mount` `umount`、`/etc/fstab`、`df` `du`、`blkid` `lsblk`、UUID とラベル、`/media` | 06-disks.md | 14〜17 |  |
-| 1.07.1 | オープンソースソフトウェア（OSS）の定義 | 07-oss.md | 1 |  |
-| 1.07.1 | コピーレフトとパーミッシブ | 07-oss.md | 2 |  |
-| 1.07.1 | 代表的なライセンス（GPL・LGPL・AGPL・MPL・Apache・BSD・MIT）の特徴 | 07-oss.md | 3〜5 |  |
-| 1.07.1 | ライセンスの違いの判断、ライセンスの確認方法 | 07-oss.md | 6・7 |  |
-| 1.07.1 | ディストリビューションとコミュニティ | 07-oss.md | 8 |  |
+| 1.01.1 | SSH クライアントでのログインと切断（`ssh -i -p`、`logout` `exit` `^D`） | 01-environment.md | 1・2・3 | Z-ENV-001 Z-ENV-002 S-ENV-001 S-ENV-002 |
+| 1.01.1 | コンソール・シリアルコンソール経由のログインと切断（`login`） | 01-environment.md | 1 | Z-ENV-003 |
+| 1.01.1 | パスワード認証と秘密鍵（公開鍵）認証の違い | 01-environment.md | 3 | S-ENV-009 S-ENV-010 |
+| 1.01.1 | シャットダウンと再起動（`shutdown` `reboot` `halt` `poweroff` `systemctl reboot/halt/poweroff`） | 01-environment.md | 4・5 | Z-ENV-004 Z-ENV-005 S-ENV-003 S-ENV-004 |
+| 1.01.2 | ディストリビューションの選択 | 01-environment.md | 6 | S-ENV-011 |
+| 1.01.2 | UEFI/BIOS の設定でブートメディアの優先順位を変える | 01-environment.md | 7 | S-ENV-012 |
+| 1.01.2 | インストーラーで決める項目（GUI/CLI・パッケージグループ・パーティション `/` と swap・言語とタイムゾーン・ネットワーク・ユーザー） | 01-environment.md | 8 | S-ENV-005 |
+| 1.01.2 | インストール後の確認（`uname` `lsblk`）、ホスト名（`/etc/hostname` `hostnamectl`） | 01-environment.md | 9・10 | Z-ENV-006 Z-ENV-007 S-ENV-007 S-ENV-008 |
+| 1.01.3 | ディスプレイマネージャ（GDM, SDDM）、Wayland コンポジタ（GNOME, KDE Plasma）、XWayland、環境変数（`WAYLAND_DISPLAY` `DISPLAY`） | 01-environment.md | 11〜15 | Z-ENV-008 Z-ENV-009 Z-ENV-010 S-ENV-006 |
+| 1.02.1 | UEFI/BIOS からブート完了までの手順 | 02-boot-process.md | 1 | Z-BOOT-007 |
+| 1.02.1 | ブートターゲット（`multi-user.target` `graphical.target`）の変更（`systemctl get-default` `set-default` `isolate`） | 02-boot-process.md | 2・3 | Z-BOOT-001 Z-BOOT-002 |
+| 1.02.1 | サービスやユニットの状態確認（`systemctl status` `is-active` `is-enabled`） | 02-boot-process.md | 4 | S-BOOT-001 |
+| 1.02.1 | 実行状態の制御（`systemctl start` `stop` `restart`） | 02-boot-process.md | 5 | S-BOOT-009 |
+| 1.02.1 | 自動起動と無効化（`systemctl enable` `disable` `mask` `unmask`） | 02-boot-process.md | 6 | Z-BOOT-003 Z-BOOT-004 S-BOOT-002 S-BOOT-003 |
+| 1.02.2 | フォアグラウンドとバックグラウンド（`&` `bg` `fg` `jobs`） | 02-boot-process.md | 9 | Z-BOOT-005 S-BOOT-004 |
+| 1.02.2 | セッション切断後も継続（`nohup` `tmux`） | 02-boot-process.md | 10 | Z-BOOT-006 S-BOOT-006 |
+| 1.02.2 | プロセスの監視（`top` `ps` `pstree` `uptime`）と検索（`pgrep`） | 02-boot-process.md | 11・12 | Z-BOOT-008 |
+| 1.02.2 | シグナルの送信（`kill` `pkill` `killall`） | 02-boot-process.md | 13 | S-BOOT-005 S-BOOT-007 S-BOOT-008 |
+| 1.03.1 | ファイル・スペシャルファイル・ディレクトリのアクセス権（`chmod` `ls`） | 03-files.md | 1・2 | S-FILE-003 S-FILE-015 |
+| 1.03.1 | SUID・SGID・スティッキービット | 03-files.md | 3 | Z-FILE-001 Z-FILE-002 Z-FILE-003 S-FILE-001 S-FILE-002 S-FILE-004 S-FILE-005 |
+| 1.03.1 | ファイル作成マスク（`umask`） | 03-files.md | 4 | Z-FILE-004 S-FILE-006 |
+| 1.03.1 | 所有者・所有グループの変更（`chown` `chgrp`） | 03-files.md | 5 | Z-FILE-005 S-FILE-007 |
+| 1.03.2 | メタデータ（iノード番号・サイズ・タイムスタンプ・リンク数・所有者・アクセス権限） | 03-files.md | 6 | Z-FILE-006 Z-FILE-007 |
+| 1.03.2 | `ls` `file` `touch` `cp` `mv` `rm` `mkdir` `rmdir` `cd` `pwd`、再帰コピー、再帰削除（`rm` `find`） | 03-files.md | 7・8 | S-FILE-014 |
+| 1.03.2 | ワイルドカード（ファイル名のパターンマッチ） | 03-files.md | 9 | S-FILE-008 |
+| 1.03.2 | `find` による検索と実行 | 03-files.md | 10 | Z-FILE-008 Z-FILE-009 S-FILE-009 |
+| 1.03.2 | `tar` `gzip` `gunzip` `bzip2` `xz` | 03-files.md | 11 | Z-FILE-010 Z-FILE-015 S-FILE-010 |
+| 1.03.3 | `ln` `ln -s`、`ls -lFi` での識別、コピーとリンクの違い、バージョン切り替えへの利用 | 03-files.md | 12・13 | S-FILE-011 S-FILE-012 |
+| 1.03.4 | `find` `locate`（mlocate, plocate）`updatedb` `/etc/updatedb.conf` `type` `whereis` `which` | 03-files.md | 14 | Z-FILE-011 Z-FILE-012 S-FILE-013 |
+| 1.03.4 | FHS の主要ディレクトリ | 03-files.md | 15 | Z-FILE-013 Z-FILE-014 |
+| 1.04.1 | シェル変数と環境変数（`set` `unset` `export` `env` `echo`）、引用符、コマンド置換 | 04-commands.md | 2・3 | Z-CMD-001 Z-CMD-002 S-CMD-001 S-CMD-002 |
+| 1.04.1 | コマンド履歴（`history` `.bash_history`） | 04-commands.md | 5 | Z-CMD-005 S-CMD-004 |
+| 1.04.1 | コマンドの呼び出し（`bash` `pwd` `.` 相対パス・絶対パス） | 04-commands.md | 4 | Z-CMD-003 Z-CMD-004 S-CMD-003 |
+| 1.04.1 | マニュアル（`man`） | 04-commands.md | 6 | Z-CMD-006 Z-CMD-007 |
+| 1.04.2 | `cat` `head` `less` `sed` `sort` `tail` `uniq` `wc` `hexdump` | 04-commands.md | 7 | Z-CMD-008 Z-CMD-009 Z-CMD-010 Z-CMD-011 S-CMD-005 S-CMD-006 |
+| 1.04.3 | リダイレクト（`<` `>` `>>` `2>&1`）、パイプ（`\|`）、`xargs`、`tee` | 04-commands.md | 8 | Z-CMD-012 Z-CMD-013 Z-CMD-014 S-CMD-008 S-CMD-009 S-CMD-010 S-CMD-017 |
+| 1.04.4 | 正規表現、`sed` による置換、`grep` `grep -E` `grep -F` | 04-commands.md | 9・10 | Z-CMD-015 Z-CMD-018 S-CMD-007 S-CMD-011 S-CMD-012 S-CMD-013 S-CMD-015 |
+| 1.04.5 | vi（`i` `a` `ESC` `h j k l` `x dd yy p u` `:w :wq :q!` `/ ?`）、`EDITOR` `nano` `emacs` | 04-commands.md | 11・12 | Z-CMD-016 Z-CMD-017 S-CMD-014 S-CMD-016 |
+| 1.05.1 | リポジトリの管理と設定（`/etc/apt/sources.list` `sources.list.d/` `keyrings/`） | 05-packages.md | 2 | Z-PKG-001 S-PKG-001 |
+| 1.05.1 | `apt` `apt-get` `apt-cache` `apt-file` による検索・インストール・更新・削除 | 05-packages.md | 3・4 | S-PKG-002 S-PKG-007 |
+| 1.05.1 | `dpkg` でローカルの .deb を扱う、`dpkg-reconfigure` | 05-packages.md | 5・6 | Z-PKG-002 Z-PKG-007 S-PKG-003 |
+| 1.05.2 | リポジトリの概念、追加・有効化、設定ファイル（`/etc/dnf/dnf.conf` `/etc/yum.repos.d/` `dnf config-manager` `epel-release`） | 05-packages.md | 8・9 | Z-PKG-005 Z-PKG-006 |
+| 1.05.2 | `dnf` による検索（ファイル・ライブラリから）・インストール・更新・情報取得 | 05-packages.md | 10 | Z-PKG-004 |
+| 1.05.2 | `rpm` でローカルの .rpm を扱う、バージョン・状態・依存・整合性・署名の確認 | 05-packages.md | 11・12 | S-PKG-004 S-PKG-005 S-PKG-006 |
+| 1.05.2 | パッケージとファイルの対応（どのファイルを提供するか、どのパッケージから来たか） | 05-packages.md | 13 | Z-PKG-003 Z-PKG-004 |
+| 1.06.1 | 周辺機器（カーネルモジュール）の有効・無効（`modprobe` `insmod` `rmmod` `lsmod`） | 06-disks.md | 2 | Z-DISK-001 |
+| 1.06.1 | 記憶装置の違い（HDD・SSD・光学ストレージ） | 06-disks.md | 3 | Z-DISK-009 |
+| 1.06.1 | ハードウェア情報の取得（`lsusb` `lspci` `/sys/` `/proc/` `/dev/`） | 06-disks.md | 1・4 | Z-DISK-002 |
+| 1.06.1 | USB デバイスが認識されてから通知されるまで（sysfs・udev・D-Bus） | 06-disks.md | 5 | Z-DISK-003 |
+| 1.06.2 | パーティションテーブルの形式（MBR・GPT） | 06-disks.md | 6 | Z-DISK-004 S-DISK-001 S-DISK-010 |
+| 1.06.2 | UEFI と起動に必要なパーティション（ESP） | 06-disks.md | 7 | S-DISK-002 |
+| 1.06.2 | `fdisk` `gdisk` `parted` | 06-disks.md | 8 | S-DISK-003 |
+| 1.06.2 | 用途に沿った割り当て（`/` `/var` `/home` `/boot` スワップ） | 06-disks.md | 9 | Z-DISK-012 |
+| 1.06.2 | LVM の基本概念（物理ボリューム・論理ボリューム・動的拡張・縮小） | 06-disks.md | 10 | Z-DISK-008 S-DISK-009 |
+| 1.06.3 | ファイルシステムの種類と特徴（ext4・XFS・VFAT・exFAT・Btrfs・tmpfs） | 06-disks.md | 11 | Z-DISK-010 S-DISK-011 |
+| 1.06.3 | `mkfs`、スワップ（`fallocate` `dd` `mkswap` `swapon` `swapoff`） | 06-disks.md | 12・13 | Z-DISK-005 Z-DISK-006 S-DISK-004 |
+| 1.06.3 | `mount` `umount`、`/etc/fstab`、`df` `du`、`blkid` `lsblk`、UUID とラベル、`/media` | 06-disks.md | 14〜17 | Z-DISK-007 Z-DISK-011 S-DISK-005 S-DISK-006 S-DISK-007 S-DISK-008 |
+| 1.07.1 | オープンソースソフトウェア（OSS）の定義 | 07-oss.md | 1 | S-OSS-003 |
+| 1.07.1 | コピーレフトとパーミッシブ | 07-oss.md | 2 | Z-OSS-001 |
+| 1.07.1 | 代表的なライセンス（GPL・LGPL・AGPL・MPL・Apache・BSD・MIT）の特徴 | 07-oss.md | 3〜5 | Z-OSS-002 Z-OSS-004 S-OSS-001 S-OSS-002 |
+| 1.07.1 | ライセンスの違いの判断、ライセンスの確認方法 | 07-oss.md | 6・7 | S-OSS-001 S-OSS-003 |
+| 1.07.1 | ディストリビューションとコミュニティ | 07-oss.md | 8 | Z-OSS-003 |
 | 1.08.1 | ログイン／非ログイン／非対話シェルの起動ファイル（`/etc/profile` `/etc/bashrc` `/etc/bash.bashrc` `~/.bash_profile` `~/.bash_login` `~/.profile` `~/.bashrc` `~/.bash_logout`） | 08-shell.md | 1 |  |
 | 1.08.1 | `.` `source`、コマンドリスト（`;` `&&` `\|\|`） | 08-shell.md | 2・3 |  |
 | 1.08.1 | `alias`、`PATH` | 08-shell.md | 4・5 |  |
