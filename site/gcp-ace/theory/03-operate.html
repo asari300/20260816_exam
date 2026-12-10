@@ -1,0 +1,1009 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>クラウドソリューションの安定運用（コンピュート・ストレージ・ネットワークの管理とモニタリング） | Google Cloud Associate Cloud Engineer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ クラウドソリューションの安定運用（コンピュート・ストレージ・ネットワークの管理とモニタリング）</nav>
+<h1>クラウドソリューションの安定運用（コンピュート・ストレージ・ネットワークの管理とモニタリング）</h1>
+<p>この分野は試験ガイドで <strong>約 30%</strong>。作ったものを<strong>動かし続ける</strong>ための操作（接続・更新・拡張・バックアップ・監視）が中心で、<strong>gcloud／kubectl の書式と、画面で何を見るか</strong>が問われる。分野2の製品選択とセットで、「このとき何のコマンド／機能か」を対応づける。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.1 Compute Engine への接続・一覧の確認</td>
+<td>1</td>
+</tr>
+<tr>
+<td>3.1 スナップショットとイメージの作成・表示・削除・スケジュール</td>
+<td>2</td>
+</tr>
+<tr>
+<td>3.1 GKE クラスタの現況（ノード・Pod・Service）・Artifact Registry へのアクセス</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>3.1 ノードプールの追加・編集・削除・自動スケール</td>
+<td>5</td>
+</tr>
+<tr>
+<td>3.1 Kubernetes のリソース（Pod・Service・StatefulSet）・水平／垂直 Pod 自動スケール・Autopilot の Pod リソース要求</td>
+<td>6・7</td>
+</tr>
+<tr>
+<td>3.1 Cloud Run の新バージョンの配備・トラフィック分割・自動スケール</td>
+<td>8</td>
+</tr>
+<tr>
+<td>3.1 GPU／TPU のアタッチ・Agent Runtime への配備・ノートブック・開発環境（Cloud Workstations）</td>
+<td>9</td>
+</tr>
+<tr>
+<td>3.2 Cloud Storage のオブジェクトの管理・保護・ライフサイクル</td>
+<td>10・11</td>
+</tr>
+<tr>
+<td>3.2 データの検索・コストの見積もり・バックアップと復元・ジョブの状態・Database Center・CMEK</td>
+<td>12・13・14・15</td>
+</tr>
+<tr>
+<td>3.3 サブネットの拡張・静的 IP・静的ルート・Cloud DNS と Cloud NAT・ファイアウォール管理</td>
+<td>16〜19</td>
+</tr>
+<tr>
+<td>3.4 アラート・カスタムメトリクス・監査ログ・ログのエクスポートとバケット・ログの閲覧とフィルタ</td>
+<td>20〜24</td>
+</tr>
+<tr>
+<td>3.4 診断ツール・Personalized Service Health・Ops Agent・Managed Service for Prometheus・Gemini Cloud Assist・Active Assist・Cloud Hub</td>
+<td>25〜27</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. Compute Engine への接続と一覧（タスク3.1）</h2>
+<pre><code>gcloud compute instances list
+gcloud compute ssh VM_NAME --zone=ZONE
+</code></pre>
+<ul>
+<li><strong>一覧</strong>：<code>gcloud compute instances list</code>（プロジェクトの VM をゾーン横断で表示）。コンソールの「VM インスタンス」でも同じ。</li>
+<li><strong>接続</strong>：<code>gcloud compute ssh</code> が、鍵の作成・登録を自動で行って SSH する〔補足：コマンド名はリファレンスで確認していない〕。OS Login が有効な VM は、IAM の <code>osLogin</code>／<code>osAdminLogin</code> ロールで入る（分野2・5 節）。</li>
+<li>外部 IP を持たない VM へは、<strong>IAP（Identity-Aware Proxy）経由の TCP 転送</strong>で接続する構成がよく使われる〔補足〕。</li>
+<li>Windows の VM は RDP。ブラウザからの SSH・シリアルコンソール（起動しない VM の調査用）もある〔補足〕。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：外部 IP の無い VM に SSH できないとき、<strong>ファイアウォールの ingress で TCP 22 が許可されているか</strong>と、<strong>接続元</strong>（IAP の範囲など）を確認する。暗黙の ingress は拒否。</p>
+</blockquote>
+<hr />
+<h2>2. スナップショットとイメージ（タスク3.1）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>リソース</th>
+<th>何を保存するか</th>
+<th>主な用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スナップショット</strong></td>
+<td><strong>1つのディスク</strong>の特定時点のバックアップ（<strong>増分</strong>）</td>
+<td>ディスクのバックアップ・別ゾーンや別プロジェクトでのディスク復元</td>
+</tr>
+<tr>
+<td><strong>イメージ</strong></td>
+<td>VM を起動するための<strong>ブートディスクのコピー</strong>（OS とアプリを含む）</td>
+<td><strong>同じ構成の VM を量産</strong>する（インスタンステンプレートが参照）</td>
+</tr>
+<tr>
+<td><strong>マシンイメージ</strong></td>
+<td><strong>VM 全体</strong>（構成・メタデータ・複数ディスク）のバックアップ</td>
+<td>VM を丸ごと複製／復元する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>スナップショットは増分</strong>：2回目以降は変更のあった部分だけを保存する。<strong>スナップショットは既定でグローバルリソース</strong>で、別のリージョンのディスクを作れる。</li>
+<li>保存場所は<strong>マルチリージョン</strong>にすると可用性が最も高く、リージョンにするとデータの置き場所を管理できる。</li>
+<li><strong>スナップショットスケジュール</strong>：定期取得と保持期間（古いものの自動削除）を設定する。ディスクにアタッチして使う。<strong>スケジュールを削除するには、先にディスクから外す</strong>。</li>
+<li><strong>標準スナップショット</strong>は復元が速く、<strong>アーカイブスナップショット</strong>は安価で長期保管向き。アーカイブは<strong>スケジュールでは作れない</strong>。</li>
+<li>ディスク・イメージ・アーカイブスナップショットの<strong>削除は元に戻せない</strong>。</li>
+</ul>
+<pre><code>gcloud compute disks snapshot DISK_NAME --zone=ZONE --snapshot-names=SNAP_NAME
+</code></pre>
+<p>〔補足：コマンドはリファレンスで確認していない〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「スナップショット」はディスク、「マシンイメージ」は VM 丸ごと。<strong>実行中の VM のスナップショットは整合性のため、可能ならアプリを静止するか停止</strong>してから取る〔補足〕。</p>
+</blockquote>
+<hr />
+<h2>3. GKE クラスタの現況を確認する（タスク3.1）</h2>
+<p>まず <code>gcloud container clusters get-credentials CLUSTER --location=LOCATION</code> で接続情報を取得してから、<code>kubectl</code> を使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>見たいもの</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ノード</td>
+<td><code>kubectl get nodes</code></td>
+</tr>
+<tr>
+<td>Pod</td>
+<td><code>kubectl get pods</code>（<code>-n NAMESPACE</code>、全 namespace は <code>-A</code>）</td>
+</tr>
+<tr>
+<td>Service</td>
+<td><code>kubectl get services</code></td>
+</tr>
+<tr>
+<td>詳細・イベント</td>
+<td><code>kubectl describe pod POD_NAME</code></td>
+</tr>
+<tr>
+<td>ログ</td>
+<td><code>kubectl logs POD_NAME</code></td>
+</tr>
+<tr>
+<td>クラスタの一覧</td>
+<td><code>gcloud container clusters list</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>gcloud container clusters list</code> は<strong>クラスタ</strong>（Google Cloud のリソース）、<code>kubectl get nodes</code> は<strong>クラスタ内部</strong>の Kubernetes の状態。</p>
+</blockquote>
+<hr />
+<h2>4. GKE から Artifact Registry へアクセスする（タスク3.1）</h2>
+<ul>
+<li><strong>Artifact Registry</strong>：コンテナイメージ（や言語パッケージ）を保管するレジストリ。GKE が<strong>イメージを pull できるように</strong>する。</li>
+<li>Pull の権限は、<strong>ノードが使うサービスアカウント</strong>に Artifact Registry の読み取り（Artifact Registry Reader）を付けて与える〔補足：ロール名は該当ページで確認していない〕。<strong>同じプロジェクトのレジストリなら既定のノードの権限で足りる</strong>ことが多く、別プロジェクトのレジストリなら明示的な付与が要る〔補足〕。</li>
+<li>ノードのサービスアカウントは、<strong>最小権限の専用サービスアカウント</strong>にすることが推奨される（<code>node-pools create</code> の <code>--service-account</code>）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：Pod が <code>ImagePullBackOff</code> → イメージ名・タグの誤りのほか、<strong>ノードのサービスアカウントにレジストリの読み取り権限が無い</strong>ことを疑う。</p>
+</blockquote>
+<hr />
+<h2>5. ノードプールの管理（タスク3.1）</h2>
+<p><strong>ノードプール</strong>は、同じ構成（マシンタイプ・ディスク）のノードの集まり。Standard クラスタで使う（Autopilot ではノードを管理しない）。</p>
+<pre><code>gcloud container node-pools create POOL_NAME --cluster=CLUSTER --location=LOCATION
+gcloud container node-pools delete POOL_NAME --cluster=CLUSTER --location=LOCATION
+gcloud container clusters resize CLUSTER --node-pool=POOL --num-nodes=N --location=LOCATION
+gcloud container clusters update CLUSTER --enable-autoscaling \
+    --node-pool=POOL --min-nodes=1 --max-nodes=5 --location=LOCATION
+</code></pre>
+<ul>
+<li><strong>追加</strong>：<code>node-pools create</code>。<strong>削除</strong>：<code>node-pools delete</code>（<strong>ノードと動いているワークロードが削除される</strong>）。</li>
+<li><strong>編集</strong>：<code>node-pools update</code> でマシンタイプ・ディスクなどを変えると、<strong>ノードが作り直される</strong>（ノードのアップグレード戦略に従う）。</li>
+<li><strong>サイズ変更</strong>：<code>clusters resize … --num-nodes</code>。<strong>複数ゾーン／リージョンクラスタでは、<code>--num-nodes</code> は「ゾーンあたり」のノード数</strong>。</li>
+<li><strong>自動スケール（クラスタオートスケーラー）</strong>：ノードプールの<strong>最小・最大</strong>の範囲で、負荷に応じてノード数を増減する。<code>--min-nodes</code>／<code>--max-nodes</code> は<strong>ゾーンあたり</strong>で、プール全体の範囲は <code>--total-min-nodes</code>／<code>--total-max-nodes</code>（GKE 1.24 以降）で指定する。<strong>自動スケール中は、min／max の変更では手動でサイズを変えられない</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>Pod の数を増やす（HPA）のと、ノードの数を増やす（クラスタオートスケーラー）のは別の層</strong>。Pod が増えてもノードが足りなければスケジュールできず、ノードの自動スケールが必要。</p>
+</blockquote>
+<hr />
+<h2>6. Kubernetes のリソースの管理（タスク3.1）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>リソース</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Pod</strong></td>
+<td>コンテナの最小の実行単位</td>
+</tr>
+<tr>
+<td><strong>Deployment</strong></td>
+<td>Pod のレプリカ数と更新（ローリングアップデート・ロールバック）。<strong>ステートレス</strong></td>
+</tr>
+<tr>
+<td><strong>Service</strong></td>
+<td>Pod への安定した入口（ClusterIP・NodePort・LoadBalancer）</td>
+</tr>
+<tr>
+<td><strong>StatefulSet</strong></td>
+<td><strong>順序づけられた Pod 名と、Pod ごとの永続ボリューム</strong>を持つ<strong>ステートフル</strong>向け</td>
+</tr>
+<tr>
+<td><strong>ConfigMap／Secret</strong></td>
+<td>設定・機密値の外出し</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>kubectl apply -f manifest.yaml
+kubectl scale deployment NAME --replicas=5
+kubectl rollout status deployment/NAME
+kubectl rollout undo deployment/NAME
+</code></pre>
+<p>〔補足：scale・rollout は標準の kubectl の機能で、今回ドキュメントでは個別に確認していない〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：DB のように Pod ごとに<strong>固定の名前と専用ストレージ</strong>が要る → StatefulSet。Web のようにどの Pod も同じ → Deployment。</p>
+</blockquote>
+<hr />
+<h2>7. Pod の自動スケール（水平・垂直）と Autopilot の要求（タスク3.1）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>HPA（水平）</strong></th>
+<th><strong>VPA（垂直）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何を変えるか</td>
+<td><strong>Pod の数</strong></td>
+<td><strong>Pod の CPU／メモリの要求と上限</strong></td>
+</tr>
+<tr>
+<td>使う指標</td>
+<td>CPU・メモリ・<strong>カスタム／外部メトリクス</strong></td>
+<td>使用量の履歴</td>
+</tr>
+<tr>
+<td>作り方</td>
+<td><code>kubectl autoscale deployment NAME --cpu-percent=50 --min=1 --max=10</code></td>
+<td>VerticalPodAutoscaler リソース（モードを指定）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>HPA</strong>：<code>kubectl autoscale</code> は<strong>平均 CPU 使用率だけ</strong>を対象にする。<strong>CPU 使用率を指標にするには、Pod に CPU の <code>requests</code> が必要</strong>。複数の指標を設定すると、<strong>最も大きいスケールを要求した指標</strong>に合わせる。</li>
+<li><strong>VPA の更新モード</strong>：<strong>Auto／Recreate</strong>（要求の変更で Pod を退避し再作成。<strong>既定</strong>）、<strong>Initial</strong>（Pod の作成時だけ設定）、<strong>Off</strong>（推奨値の算出のみで適用しない）。</li>
+<li><strong>CPU／メモリの指標で HPA と VPA を同時に使うことは、そのままでは勧められない</strong>（衝突する）。カスタム／外部メトリクスの HPA となら併用できる。急な需要の増加には HPA が向く。</li>
+<li><strong>Autopilot の Pod のリソース要求</strong>：<strong>Autopilot は Pod の <code>requests</code> で課金</strong>し、スケジュールの大きさもそれで決まる。要求が小さすぎると性能が出ず、大きすぎるとコストが増える。VPA の推奨値で<strong>適正化</strong>できる。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「負荷で Pod を増減」→ HPA。「Pod 1つの CPU／メモリが足りない・多すぎる」→ VPA。「Pod が足りないのに増えない（CPU 使用率が 0 のまま）」→ <code>requests</code> の未設定を疑う。</p>
+</blockquote>
+<hr />
+<h2>8. Cloud Run の運用（タスク3.1）</h2>
+<h3>新しいバージョンの配備とトラフィック分割</h3>
+<p><strong>設定を変えるたびに新しい revision が作られ、revision は不変</strong>。トラフィックはリビジョン単位で割合を決める。</p>
+<pre><code># 新リビジョンをトラフィックなしで配備（徐々に移したいとき）
+gcloud run deploy SERVICE --image IMAGE --no-traffic
+
+# 割合を指定して分割
+gcloud run services update-traffic SERVICE --to-revisions REV_A=75,REV_B=25
+
+# 最新のリビジョンに100%
+gcloud run services update-traffic SERVICE --to-latest
+
+# ロールバック
+gcloud run services update-traffic SERVICE --to-revisions REVISION=100
+</code></pre>
+<ul>
+<li><strong>タグ付きでテスト</strong>：<code>gcloud run deploy ... --no-traffic --tag TAG</code> で、タグ名を頭に付けた専用 URL（例 <code>https://green---SERVICE-….run.app</code>）で<strong>本番トラフィックなしに検証</strong>できる。割合の移行は <code>update-traffic --to-tags TAG=PERCENT</code>、タグの削除は <code>--remove-tags</code>。</li>
+<li><strong>トラフィックの分割は配備をまたいで残る</strong>。<strong><code>--to-latest</code> で上書き</strong>するまで、新しい配備のたびに最新へ流れるとは限らない。</li>
+<li>トラフィックの変更は<strong>瞬時には反映されない</strong>（処理中のリクエストは新旧どちらにも届きうる）。</li>
+<li><strong>Cloud Run functions／GKE でも</strong>、同様にトラフィックの分割（Cloud Run functions は Cloud Run の機能、GKE はサービスメッシュ／Gateway API 等による分割）で段階的に切り替えられる〔補足：ガイドは3つでの分割パラメータの調整を挙げる。GKE の具体的な方法はここでは扱わない〕。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「新バージョンを1割だけに流して様子を見る」→ <strong><code>--no-traffic</code> で配備 → <code>update-traffic</code> で <code>LATEST=10</code></strong>。配備と同時に全トラフィックが移るのが既定。</p>
+</blockquote>
+<h3>自動スケールの設定</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>最小インスタンス数</strong></td>
+<td>既定 <strong>0</strong>（リクエストが無いと0まで縮退）。<code>gcloud run services update SERVICE --min MIN</code>。<strong>待機インスタンスを常に温めて</strong>コールドスタートを減らす（アイドル時も課金対象になりうる）</td>
+</tr>
+<tr>
+<td><strong>最大インスタンス数</strong></td>
+<td>スケールの上限。<strong>最小があっても、最大が絶対の上限</strong></td>
+</tr>
+<tr>
+<td><strong>同時実行数</strong>（concurrency）</td>
+<td>1インスタンスが同時に処理するリクエスト数。<strong>既定は 80</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>最小インスタンスは<strong>ベストエフォート</strong>で、保証ではない。</li>
+<li>最小インスタンスは<strong>サービス単位の設定を推奨</strong>（リビジョン単位と混在させない）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「初回リクエストが遅い（コールドスタート）」→ <strong>最小インスタンスを 1 以上</strong>。「コストをゼロにしたい」→ 最小 0。両立しない。</p>
+</blockquote>
+<hr />
+<h2>9. GPU／TPU・Agent Runtime・ノートブック・開発環境（タスク3.1）</h2>
+<ul>
+<li><strong>GPU／TPU のアタッチ</strong>：VM では、<strong>対応するマシンタイプ</strong>を選んで GPU を付ける（GPU を付けた VM は、ホストのメンテナンスで<strong>停止</strong>になる〔補足〕）。GKE ではノードプールに GPU／TPU のノードを用意し、Pod が <code>resources.limits</code> で要求する〔補足〕。</li>
+<li><strong>Agent Runtime への配備</strong>：Gemini Enterprise Agent Platform 上の <strong>AI エージェントの実行環境</strong>に、作ったエージェントを配備する（以前の名称は Vertex AI Agent Engine）。</li>
+<li><strong>ノートブックの管理</strong>：<strong>Gemini Enterprise Agent Platform Workbench</strong>（以前の Vertex AI Workbench）と <strong>BigQuery</strong> のノートブック。データ分析・ML の対話的な開発環境。インスタンスの停止／アイドルシャットダウンでコストを抑える〔補足〕。</li>
+<li><strong>開発環境の管理（Cloud Workstations）</strong>：<strong>クラウド上のマネージドな開発環境</strong>（ブラウザ／IDE から使う）。チームで<strong>構成を統一</strong>し、管理者がイメージ・マシンタイプ・ネットワークを管理する〔補足〕。</li>
+</ul>
+<hr />
+<h2>10. Cloud Storage の管理と保護（タスク3.2）</h2>
+<pre><code>gcloud storage buckets create gs://BUCKET --location=LOCATION
+gcloud storage cp LOCAL gs://BUCKET/PATH
+gcloud storage ls gs://BUCKET
+</code></pre>
+<h3>アクセス制御</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>仕組み</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IAM</strong></td>
+<td>バケット／プロジェクト単位。<code>roles/storage.objectViewer</code>（読み取り）・<code>roles/storage.objectAdmin</code> など</td>
+</tr>
+<tr>
+<td><strong>ACL</strong></td>
+<td><strong>オブジェクト単位</strong>の旧来の仕組み</td>
+</tr>
+<tr>
+<td><strong>均一なバケットレベルのアクセス</strong>（uniform bucket-level access）</td>
+<td><strong>ACL を無効にし、IAM だけ</strong>で制御する。<strong>有効にして 90 日連続で経つと、戻せない</strong></td>
+</tr>
+<tr>
+<td><strong>署名付き URL</strong></td>
+<td>認証なしで<strong>期限付き</strong>のアクセスを許す〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>公開の設定は<strong>意図的に</strong>行う。<code>allUsers</code> への付与は公開を意味する。</li>
+<li><strong>オブジェクトのバージョニング</strong>で、上書き・削除された過去の版を残せる。保持ポリシー・バケットロックで、<strong>一定期間の削除禁止</strong>にもできる〔補足〕。</li>
+<li><strong>暗号化</strong>：既定は Google 管理の鍵。要件があれば <strong>CMEK</strong>（15 節）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「IAM だけで一元管理して、オブジェクトごとの ACL は使わせない」→ <strong>均一なバケットレベルのアクセス</strong>。</p>
+</blockquote>
+<hr />
+<h2>11. Cloud Storage のライフサイクル管理（タスク3.2）</h2>
+<p>バケットに<strong>ルール</strong>（条件＋アクション）を設定し、<strong>自動でクラスの変更や削除</strong>を行う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>アクション</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Delete</strong></td>
+<td>オブジェクトを削除</td>
+</tr>
+<tr>
+<td><strong>SetStorageClass</strong></td>
+<td>ストレージクラスを変更（Standard → Nearline → Coldline → Archive の方向）</td>
+</tr>
+<tr>
+<td><strong>AbortIncompleteMultipartUpload</strong></td>
+<td>未完了のマルチパートアップロードを中止</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>主な条件</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>age</code></td>
+<td>作成からの日数</td>
+</tr>
+<tr>
+<td><code>createdBefore</code></td>
+<td>指定日より前に作成</td>
+</tr>
+<tr>
+<td><code>isLive</code></td>
+<td><strong>true＝現行の版</strong>、false＝過去の版</td>
+</tr>
+<tr>
+<td><code>numNewerVersions</code></td>
+<td>新しい版が N 個以上ある（バージョニング時）</td>
+</tr>
+<tr>
+<td><code>matchesStorageClass</code></td>
+<td>指定のクラスのオブジェクト</td>
+</tr>
+<tr>
+<td><code>daysSinceNoncurrentTime</code></td>
+<td>過去の版になってからの日数</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>処理は非同期で、遅れがある</strong>。ライフサイクルの設定変更は<strong>反映まで最大 24 時間</strong>かかることがある。</li>
+<li><strong>クラスの変更は通常、より冷たい方向</strong>（Standard → Nearline など）。<strong>クラスの遷移の正しさは検証されない</strong>ので、設定を読み違えない。</li>
+<li>典型例：<strong>30 日後に Nearline、365 日後に Archive、7 年後に削除</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「3年経ったらファイルを自動で消したい」→ ライフサイクル（<code>age</code>＋<code>Delete</code>）。<strong>古い版だけ消す</strong>なら <code>isLive=false</code>＋日数の条件。</p>
+</blockquote>
+<hr />
+<h2>12. データの検索（クエリ）（タスク3.2）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>製品</th>
+<th>クエリの方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cloud SQL</strong></td>
+<td>標準の SQL クライアント（<code>mysql</code>／<code>psql</code>）、Cloud SQL Studio、<code>gcloud sql connect INSTANCE</code>〔補足〕</td>
+</tr>
+<tr>
+<td><strong>AlloyDB</strong></td>
+<td>PostgreSQL クライアント（AlloyDB Auth Proxy 経由など）〔補足〕</td>
+</tr>
+<tr>
+<td><strong>BigQuery</strong></td>
+<td><strong>標準 SQL</strong>。<code>bq query --use_legacy_sql=false 'SELECT ...'</code> またはコンソール</td>
+</tr>
+<tr>
+<td><strong>Spanner</strong></td>
+<td>GoogleSQL／PostgreSQL 方言の SQL。<code>gcloud spanner databases execute-sql</code> 〔補足〕</td>
+</tr>
+<tr>
+<td><strong>Firestore</strong></td>
+<td>ドキュメントを<strong>コレクション単位</strong>で、フィールドの条件・並べ替えで検索（SQL ではない）〔補足〕</td>
+</tr>
+<tr>
+<td><strong>Bigtable</strong></td>
+<td><strong>行キー</strong>での検索が基本。<code>cbt</code> コマンドラインツール〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：Bigtable は<strong>行キーの設計</strong>が性能を左右する。任意の列での結合・集計は不得意で、分析は BigQuery へ。</p>
+</blockquote>
+<hr />
+<h2>13. データのコストの見積もり（タスク3.2）</h2>
+<ul>
+<li><strong>Cloud Storage</strong>：保管量×クラスの単価に加え、<strong>取得（Nearline 以降）・早期削除・ネットワークの下り</strong>・オペレーション数が影響する。コールドなクラスほど保管は安く、取り出しが高い。</li>
+<li><strong>BigQuery</strong>：<strong>ストレージ</strong>と<strong>クエリ</strong>（処理したバイト数、またはスロットの確保）に分かれる。<strong><code>SELECT *</code> を避け、必要な列だけ</strong>読む。パーティション分割・クラスタリングで読む量を減らす。実行前の<strong>ドライラン</strong>で処理量を見積もれる〔補足〕。</li>
+<li>見積もりのツール：<strong>Google Cloud の料金計算ツール（Pricing Calculator）</strong>。実績は課金のレポートや BigQuery のエクスポートで確認（分野1）。</li>
+<li>本書では<strong>金額・単価は扱わない</strong>（改定されるため）。「何が課金の軸か」だけを押さえる。</li>
+</ul>
+<hr />
+<h2>14. バックアップと復元（タスク3.2）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>製品</th>
+<th>バックアップ・復元の要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cloud SQL</strong></td>
+<td><strong>自動バックアップ</strong>（スケジュール）と<strong>オンデマンド</strong>バックアップ。<strong>ポイントインタイムリカバリ</strong>は自動バックアップとログに基づく。復元先は<strong>新しいインスタンスまたは既存のインスタンス</strong>で、<strong>同じデータベースのバージョン</strong>が必要。<strong>インスタンスを削除すると自動バックアップは徐々に削除される</strong>ので、必要なら<strong>最終バックアップ</strong>（既定の保持は 30 日）やオンデマンドを残す</td>
+</tr>
+<tr>
+<td><strong>Spanner</strong></td>
+<td><strong>バックアップ</strong>（データベースの一貫したコピー）と<strong>ポイントインタイムリカバリ</strong>〔補足〕</td>
+</tr>
+<tr>
+<td><strong>Firestore</strong></td>
+<td><strong>スケジュールバックアップ</strong>・<strong>ポイントインタイムリカバリ</strong>・エクスポート〔補足〕</td>
+</tr>
+<tr>
+<td><strong>AlloyDB</strong></td>
+<td><strong>自動バックアップ</strong>とオンデマンドバックアップ、継続的なバックアップ〔補足〕</td>
+</tr>
+<tr>
+<td><strong>Bigtable</strong></td>
+<td><strong>バックアップ</strong>（テーブル単位）〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>HA（高可用性）はバックアップの代わりにならない</strong>。HA は障害時の自動切替で、<strong>誤削除・誤更新・データ破損は両系に反映</strong>される。復元にはバックアップ／PITR が要る。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：Cloud SQL の削除後、<strong>自動バックアップは残らない</strong>。「消したあとで戻したい」ならオンデマンドか最終バックアップを取っておく。</p>
+</blockquote>
+<hr />
+<h2>15. ジョブの状態・Database Center・CMEK（タスク3.2）</h2>
+<ul>
+<li><strong>ジョブの状態の確認</strong>：<strong>Dataflow</strong>（コンソールのジョブ画面、<code>gcloud dataflow jobs list/describe</code>）と <strong>BigQuery</strong>（ジョブ履歴、<code>bq ls -j</code>、<code>INFORMATION_SCHEMA.JOBS</code>）で、実行中・失敗・処理量・エラーを見る〔補足：コマンド名は確認していない〕。</li>
+<li><strong>Database Center</strong>：<strong>データベース群（フリート）の状態</strong>をまとめて把握し、<strong>問題や推奨事項</strong>を見る管理画面〔補足〕。</li>
+<li><strong>CMEK（顧客管理の暗号鍵）</strong>：</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Google 管理の鍵（既定）</th>
+<th><strong>CMEK</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>管理</td>
+<td>Google。鍵を見ることも管理することもできない</td>
+<td><strong>利用者</strong>が Cloud KMS で鍵を作成・管理</td>
+</tr>
+<tr>
+<td>設定</td>
+<td>不要</td>
+<td>リソースの作成時に <strong>Cloud KMS の鍵を指定</strong>する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>サービスの<strong>サービスエージェント</strong>に <code>roles/cloudkms.cryptoKeyEncrypterDecrypter</code> を鍵に対して付ける。<strong>リソースにアクセスするユーザーに鍵のロールは要らない</strong>。</li>
+<li><strong>鍵を無効化・破棄、またはこのロールを取り消すと、データにアクセスできなくなる</strong>。サービスによっては、無効のまま長く放置すると<strong>永久にデータを失う</strong>ことがある。</li>
+<li>鍵の場所は、<strong>保護するリソースに近い場所</strong>にする（組織ポリシーで場所を制限もできる）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「鍵のローテーションと失効を自社で制御したい」→ CMEK。「何も設定せずに保存時に暗号化したい」→ 既定の暗号化（すでに有効）。</p>
+</blockquote>
+<hr />
+<h2>16. サブネットの IPv4 範囲の拡張（タスク3.3）</h2>
+<pre><code>gcloud compute networks subnets expand-ip-range SUBNET \
+    --region=REGION --prefix-length=20
+</code></pre>
+<ul>
+<li><strong>プライマリ範囲は拡張のみで、縮小・置換はできない</strong>。<code>--prefix-length</code> は<strong>新しい、より小さなマスク長</strong>（例：<code>10.1.2.0/24</code> に <code>20</code> を指定すると <code>10.1.2.0/20</code>）。<strong>元に戻せない</strong>。</li>
+<li>セカンダリ範囲は、<strong>使っているインスタンスが無ければ</strong>削除・置換できる。</li>
+<li><strong>アドレスが足りなくなったとき</strong>の対応が試験の典型。<strong>新しいサブネットを作るより、既存の範囲を広げる</strong>ほうが簡単な場面が多い。ただし<strong>ほかのサブネット・ピアリング先・オンプレと重ならないこと</strong>が前提。</li>
+<li><strong>auto モードから custom モードへの変更は一方向</strong>：<code>gcloud compute networks update NETWORK --switch-to-custom-subnet-mode</code>。</li>
+</ul>
+<hr />
+<h2>17. 静的 IP アドレスの予約（タスク3.3）</h2>
+<ul>
+<li>通常の外部 IP は VM を停止すると<strong>変わる</strong>（エフェメラル）。<strong>固定したいなら静的 IP を予約</strong>する。</li>
+<li>種類：<strong>リージョンの外部</strong>、<strong>グローバルの外部</strong>（グローバル LB 用）、<strong>内部</strong>（サブネットの中の固定アドレス）。</li>
+</ul>
+<pre><code>gcloud compute addresses create NAME --region=REGION          # リージョンの外部
+gcloud compute addresses create NAME --global                  # グローバルの外部
+gcloud compute addresses list --global
+gcloud compute addresses describe NAME --region=REGION
+</code></pre>
+<p>〔補足：<code>create</code> の書式はリファレンスで確認していない。<code>list</code>・<code>describe</code> は確認済み〕</p>
+<ul>
+<li><strong>予約したのに使っていない外部 IP は、使用中より高い料金</strong>がかかる。<strong>予約を解除せず VM から外しただけでも予約は残る</strong>ので、不要になったら**アドレスのリソースを削除（解放）**する。<code>list</code> の状態は <code>RESERVED</code>（未使用）と <code>IN_USE</code>。VM を削除しても静的 IP は自動では解放されない。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「サーバーを再起動しても IP を変えたくない」→ 静的外部 IP。「使っていない予約 IP の請求を止めたい」→ <strong>解放（削除）</strong>。</p>
+</blockquote>
+<hr />
+<h2>18. カスタム静的ルート（タスク3.3）</h2>
+<pre><code>gcloud compute routes create ROUTE_NAME --network=NETWORK \
+    --destination-range=DEST --priority=PRIORITY \
+    --next-hop-gateway=default-internet-gateway
+</code></pre>
+<ul>
+<li><strong>次ホップ</strong>：<code>--next-hop-gateway</code>（インターネットゲートウェイ）・<code>--next-hop-instance</code>（VM。ゾーン指定も）・<code>--next-hop-address</code>（内部 IP）・<code>--next-hop-vpn-tunnel</code>・<code>--next-hop-ilb</code>（内部 LB）。</li>
+<li><strong><code>--tags</code></strong>：ルートを<strong>特定のタグの VM だけ</strong>に限定する。</li>
+<li><strong>システム生成のルート</strong>：新しいネットワークには、<strong>既定ルート</strong>（<code>0.0.0.0/0</code> → インターネットゲートウェイ。<strong>削除・置き換えが可能</strong>）と、<strong>サブネットごとのサブネットルート</strong>（サブネットを削除しない限り<strong>削除できない</strong>）がある。</li>
+<li><strong>優先度</strong>：<strong>0 が最も高く、65535 が最も低い</strong>。経路が競合したら、<strong>宛先の範囲が最も具体的（長い一致）なもの</strong>が優先され、同じなら優先度で決まる〔補足〕。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「VM の外部への通信を、ファイアウォール用の VM（NVA）経由にしたい」→ <strong>次ホップを VM にしたカスタム静的ルート</strong>。</p>
+</blockquote>
+<hr />
+<h2>19. Cloud DNS と Cloud NAT、ファイアウォールの管理（タスク3.3）</h2>
+<h3>Cloud DNS</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ゾーン</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パブリックゾーン</strong></td>
+<td><strong>インターネットに公開</strong>する権威 DNS。パブリックゾーンへの DNS 転送は非対応</td>
+</tr>
+<tr>
+<td><strong>プライベートゾーン</strong></td>
+<td><strong>指定した VPC ネットワークからだけ</strong>名前解決できる。Shared VPC では、ホストプロジェクトに作り、共有ネットワークを承認する</td>
+</tr>
+<tr>
+<td><strong>転送ゾーン</strong></td>
+<td>VM からの名前解決を、<strong>指定したネームサーバー（オンプレなど）へ転送</strong></td>
+</tr>
+<tr>
+<td><strong>ピアリングゾーン</strong></td>
+<td>別の VPC のゾーンの名前解決を利用する〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>レコードの <strong>TTL</strong>で、リゾルバーのキャッシュ時間が決まる（無視するリゾルバーもある）。</li>
+</ul>
+<h3>Cloud NAT</h3>
+<ul>
+<li><strong>外部 IP を持たない VM などが、インターネットへ出る（アウトバウンド）ための NAT</strong>。</li>
+<li><strong>リージョン単位</strong>で作り、<strong>Cloud Router 上に NAT ゲートウェイを構成</strong>する。<strong>外部からの「新規の」着信は許さない</strong>（自分から始めた通信の応答だけ戻る）。</li>
+<li><strong>egress のファイアウォール規則は引き続き効く</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「外部 IP の無い VM がパッケージを取得できない」→ <strong>Cloud NAT を作る</strong>（Cloud Router が要る）。「インターネットからその VM へ接続させたい」→ NAT ではなく、LB か外部 IP か IAP。</p>
+</blockquote>
+<h3>ファイアウォール規則・NGFW ポリシーの管理</h3>
+<ul>
+<li>規則の<strong>追加・更新・削除・ログの有効化</strong>。優先度の整理（広い deny より狭い allow を小さい数値に）。</li>
+<li><strong>ファイアウォール規則のログ</strong>を有効にすると、<strong>どの規則が通した／止めた</strong>かを Cloud Logging で確認できる（22 節）。</li>
+<li><strong>階層型ポリシー</strong>は組織・フォルダの管理者が全プロジェクトに適用でき、<strong>プロジェクト側では外せない</strong>ことがある（上位の規則が先に評価される）〔補足：評価順序の詳細は確認していない〕。</li>
+</ul>
+<hr />
+<h2>20. Cloud Monitoring のアラート（タスク3.4）</h2>
+<p><strong>アラートポリシー</strong>は「<strong>条件</strong>（何が起きたら）＋<strong>通知チャネル</strong>（誰にどう知らせるか）」で作る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>条件の種類</th>
+<th>発火の条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>メトリクスのしきい値</strong></td>
+<td>指標が<strong>しきい値を上回る／下回る</strong>状態が、再テスト期間にわたって続く</td>
+</tr>
+<tr>
+<td><strong>メトリクスの欠落</strong></td>
+<td><strong>時系列にデータが無い</strong>状態が続く（アライメント期間と再テスト期間の<strong>合計が最大 25 時間</strong>）。ホストの停止やエージェント障害の検知に使う</td>
+</tr>
+<tr>
+<td><strong>予測</strong></td>
+<td>予測値がしきい値を超えると見込まれる（予測期間は <strong>1 時間〜7 日</strong>）</td>
+</tr>
+<tr>
+<td><strong>ログベース</strong></td>
+<td><strong>特定のログメッセージ</strong>が出たとき</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>通知チャネル</strong>：メール・Slack など。1つのポリシーに複数設定できる。</li>
+<li>条件が解消すると、アラートは<strong>自動でクローズ</strong>され、クローズの通知が送られる。</li>
+<li>一時的に通知を止めたいときは<strong>スヌーズ</strong>。</li>
+<li>ポリシーを作る前提：<strong>監視対象の指標が出ていること</strong>（VM のメモリ・ディスク使用率は <strong>Ops Agent</strong> が必要。25 節）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「一瞬のスパイクで通知が来すぎる」→ <strong>再テスト（継続）期間を長くする</strong>。「サーバーが落ちて<strong>データが来なくなった</strong>ことを知りたい」→ <strong>メトリクス欠落</strong>。</p>
+</blockquote>
+<hr />
+<h2>21. カスタムメトリクスとログベースメトリクス（タスク3.4）</h2>
+<ul>
+<li><strong>カスタムメトリクス</strong>：アプリケーションが Cloud Monitoring の API や OpenTelemetry で自分の指標（キュー長・注文数など）を送る。Ops Agent は Prometheus や OTLP のメトリクスも取り込める。</li>
+<li><strong>ログベースメトリクス</strong>：<strong>ログから作る指標</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>カウンタ</strong></td>
+<td>フィルタに一致する<strong>ログエントリの数</strong>を数える</td>
+</tr>
+<tr>
+<td><strong>分布</strong></td>
+<td>ログ内の<strong>数値</strong>（レイテンシなど）をヒストグラムに集計する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ユーザー定義のログベースメトリクスは、作成後に届いたログからだけ</strong>計算される（<strong>過去分はさかのぼらない</strong>）。</li>
+<li>結果は Cloud Monitoring のメトリクス（<code>logging.googleapis.com/user/名前</code>）になり、<strong>グラフ化やアラートに使える</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「過去1週間の特定エラーの件数をメトリクスにしたい」→ ログベースメトリクスは<strong>さかのぼらない</strong>。過去分はログのクエリで数える。</p>
+</blockquote>
+<hr />
+<h2>22. 監査ログとその他のログ（タスク3.4）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>監査ログ</th>
+<th>既定</th>
+<th>内容・無効化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>管理アクティビティ</strong>（Admin Activity）</td>
+<td><strong>常に有効</strong></td>
+<td>リソースの構成やメタデータを変える操作。<strong>無効化・除外できない</strong></td>
+</tr>
+<tr>
+<td><strong>データアクセス</strong>（Data Access）</td>
+<td><strong>無効（BigQuery を除く）</strong></td>
+<td>データの読み書き。<strong>量が多いので既定は無効</strong>。必要に応じて有効化し、<code>_Default</code> に保存しない設定もできる</td>
+</tr>
+<tr>
+<td><strong>システムイベント</strong>（System Event）</td>
+<td><strong>常に有効</strong></td>
+<td>Google が行う操作。無効化できない</td>
+</tr>
+<tr>
+<td><strong>ポリシー拒否</strong>（Policy Denied）</td>
+<td>自動で生成</td>
+<td>セキュリティポリシー違反による拒否。無効化できない（除外フィルタで保存対象から外すことは可）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>そのほか、<strong>VPC フローログ</strong>（サブネット単位でネットワークの通信のサンプルを記録）と<strong>ファイアウォールのログ</strong>（規則ごとに有効化）は、<strong>自分で有効にして</strong>使う〔補足：VPC フローログが既定で無効であること、サンプリングの詳細は確認していない〕。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「誰がこのバケットのデータを読んだか知りたい」→ <strong>データアクセス監査ログを有効化</strong>しておく必要がある（既定では記録されない。BigQuery を除く）。「誰が VM を削除したか」→ 管理アクティビティ（常に残る）。</p>
+</blockquote>
+<hr />
+<h2>23. ログのルーティング：ログバケット・シンク・エクスポート（タスク3.4）</h2>
+<ul>
+<li><strong>ログルーター</strong>がログエントリを受け、<strong>シンク</strong>（条件＋宛先）に従って振り分ける。<strong>除外フィルタ</strong>で保存しないログを決められる。</li>
+<li><strong>各プロジェクト・フォルダ・組織には、既定で2つのシンクとバケット</strong>がある。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>_Required</code></th>
+<th><code>_Default</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>入るログ</td>
+<td><strong>監査ログのうち、管理アクティビティ・システムイベント・アクセスの透過性</strong></td>
+<td><strong>それ以外のすべて</strong>（上記を除く）</td>
+</tr>
+<tr>
+<td>保持期間（既定）</td>
+<td><strong>400 日</strong>。<strong>変更できない</strong></td>
+<td><strong>30 日</strong>。プロジェクトのバケットは変更可（1〜3650 日）。フォルダ・組織のものは変更不可</td>
+</tr>
+<tr>
+<td>シンク</td>
+<td><strong>変更も削除もできない</strong></td>
+<td><strong>変更・無効化できる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>バケットのリージョンは作成後に変更できない</strong>。移すなら新しいバケットを作り、シンクを付け替え、古いものを削除する。</li>
+<li><strong>ログバケットのアップグレード（Log Analytics）</strong>：有効にすると <strong>SQL でログを分析</strong>でき、<strong>リンクした BigQuery のデータセット</strong>から BigQuery 側でも参照できる。<strong>アップグレードは取り消せない</strong>。リンクできるのは分析を有効にしたバケットだけで、<strong>1つのバケットにリンクできるデータセットは1つ</strong>。</li>
+</ul>
+<h3>シンクの作成（エクスポート）</h3>
+<pre><code>gcloud logging sinks create SINK_NAME DESTINATION --log-filter='FILTER'
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>宛先</th>
+<th><code>DESTINATION</code> の書式</th>
+<th>シンクの書き込み ID に付けるロール</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cloud Storage</strong></td>
+<td><code>storage.googleapis.com/BUCKET</code></td>
+<td>Storage Object Creator（<code>roles/storage.objectCreator</code>）</td>
+</tr>
+<tr>
+<td><strong>BigQuery</strong></td>
+<td><code>bigquery.googleapis.com/projects/P/datasets/D</code></td>
+<td>BigQuery Data Editor（<code>roles/bigquery.dataEditor</code>）</td>
+</tr>
+<tr>
+<td><strong>Pub/Sub</strong></td>
+<td><code>pubsub.googleapis.com/projects/P/topics/T</code></td>
+<td>Pub/Sub Publisher（<code>roles/pubsub.publisher</code>）</td>
+</tr>
+<tr>
+<td><strong>ログバケット</strong></td>
+<td><code>logging.googleapis.com/projects/P/locations/L/buckets/B</code></td>
+<td>Logs Bucket Writer（<code>roles/logging.bucketWriter</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>書き込み ID（writer identity）</strong>：シンクが宛先に書くためのサービスアカウント。<strong>宛先に対して上記のロールを付与</strong>しないとエクスポートできない（確認は <code>gcloud logging sinks describe</code>）。同じプロジェクトのログバケットには不要。</li>
+<li><code>--log-filter</code> を省略すると<strong>すべてのログ</strong>が対象。除外は <code>--exclusion</code>（シンクあたり最大 50）。</li>
+<li><strong>用途の目安</strong>：<strong>BigQuery＝SQL での分析</strong>、<strong>Cloud Storage＝長期保管（低コスト）</strong>、<strong>Pub/Sub＝外部システム（SIEM・オンプレ）への連携</strong>。「外部システムへのエクスポート」は Pub/Sub 経由が定番。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：シンクを作ったのにエクスポートされない → <strong>書き込み ID に宛先のロールが無い</strong>。「ログを 1 年保管」→ ログバケットの保持期間の設定（<code>_Default</code> は 30 日）か、Cloud Storage へのエクスポート。</p>
+</blockquote>
+<hr />
+<h2>24. ログの閲覧とフィルタ（タスク3.4）</h2>
+<ul>
+<li><strong>ログエクスプローラ</strong>で、<strong>リソースの種類・重大度・時間範囲</strong>で絞り、クエリ（Logging のクエリ言語）を書く。</li>
+<li>クエリの例：<code>resource.type=&quot;gce_instance&quot; AND severity&gt;=ERROR</code>。フィールドを <code>AND</code>／<code>OR</code> で組む。</li>
+<li><strong>個々のログエントリを開くと</strong>、<code>jsonPayload</code>／<code>textPayload</code>・<code>resource</code>・<code>labels</code>・タイムスタンプなどの詳細が見られる。</li>
+<li><strong>ログとトレースの相関</strong>：エントリの <code>trace</code> を使って、同じリクエストのログをまとめて追える〔補足〕。</li>
+<li>コマンド：<code>gcloud logging read 'FILTER' --limit=10</code> 〔補足：書式はリファレンスで確認していない〕。</li>
+</ul>
+<hr />
+<h2>25. 診断ツールと Ops Agent（タスク3.4）</h2>
+<h3>アプリの問題を調べるツール</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ツール</th>
+<th>何がわかるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cloud Trace</strong></td>
+<td><strong>リクエストの遅延</strong>を、サービス間の呼び出しの流れで分解して見る（<strong>どの呼び出しが遅いか</strong>）</td>
+</tr>
+<tr>
+<td><strong>Cloud Profiler</strong></td>
+<td><strong>CPU やメモリを、どの関数が使っているか</strong>を継続的に計測する</td>
+</tr>
+<tr>
+<td><strong>Query Insights</strong>（Cloud SQL など）</td>
+<td><strong>遅い SQL クエリ</strong>の特定と原因の調査</td>
+</tr>
+<tr>
+<td><strong>インデックスアドバイザー</strong></td>
+<td>クエリを速くするための<strong>インデックスの推奨</strong></td>
+</tr>
+<tr>
+<td><strong>Error Reporting</strong>〔補足〕</td>
+<td>アプリのエラーをまとめて通知</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Personalized Service Health</h3>
+<p><strong>自分のプロジェクトに影響する</strong>Google Cloud 側の問題（障害・計画メンテナンス）を見る画面〔補足〕。<strong>全体向けの公開ステータスページと違い、自分のリソースに関連するイベント</strong>を知らせ、通知の連携もできる。</p>
+<h3>Ops Agent</h3>
+<ul>
+<li><strong>Compute Engine の VM から、ログとメトリクスを Google Cloud Observability へ送るエージェント</strong>。公式が <strong>Compute Engine のテレメトリ収集の主要エージェント</strong>と位置づける。</li>
+<li><strong>設定なしで</strong>収集するもの：syslog・messages のログ、<strong>CPU・ディスク・メモリ・ネットワーク・スワップ・プロセス</strong>のホストメトリクス。追加設定で、独自のログファイル・Prometheus・OTLP のメトリクスやトレースも収集する。</li>
+<li><strong>Amazon EC2 やオンプレのマシンには対応しない</strong>。</li>
+<li>導入：VM に Ops Agent をインストールして構成する（コンソールの VM の「可観測性」タブ、または Agent ポリシーで一括）〔補足〕。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：VM の<strong>メモリ使用率</strong>のグラフが出ない → <strong>Ops Agent が未導入</strong>（CPU など、ハイパーバイザー側で見える指標とは別）〔補足：標準メトリクスとの境界はここでは断言しない〕。</p>
+</blockquote>
+<hr />
+<h2>26. Managed Service for Prometheus・Active Assist・Cloud Hub・Gemini Cloud Assist（タスク3.4）</h2>
+<ul>
+<li><strong>Google Cloud Managed Service for Prometheus</strong>：<strong>Prometheus 互換のメトリクス</strong>を、<strong>PromQL</strong> で扱える<strong>マネージドなサービス</strong>〔補足〕。GKE などで、Prometheus を自前運用せずに使う。</li>
+<li><strong>Active Assist</strong>：Google Cloud の**推奨（recommender）と洞察（insight）**を出すツール群。<strong>IAM の過剰な権限の推奨</strong>など、リソース利用の最適化に使う。<strong>一部の推奨は自動適用できるが、人の確認を経てから適用</strong>する（適用前に影響を評価し、ロールバックの手段を持つ）。</li>
+<li><strong>Cloud Hub</strong>：<strong>進行中のイベントとアプリの健全性</strong>をまとめて見る画面〔補足〕。</li>
+<li><strong>Gemini Cloud Assist（Cloud Monitoring 向け）</strong>：自然言語で<strong>指標や問題を調べる</strong>AI 支援〔補足〕。</li>
+</ul>
+<hr />
+<h2>27. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VM を定期的にバックアップ</td>
+<td><strong>スナップショットスケジュール</strong></td>
+</tr>
+<tr>
+<td>同じ構成の VM を量産するテンプレート</td>
+<td><strong>イメージ</strong>（マシンイメージは VM 丸ごと）</td>
+</tr>
+<tr>
+<td>Pod の数を負荷に合わせる</td>
+<td><strong>HPA</strong></td>
+</tr>
+<tr>
+<td>Pod 1つのリソース量を適正化</td>
+<td><strong>VPA</strong>（Off で推奨のみ）</td>
+</tr>
+<tr>
+<td>ノードが足りない</td>
+<td><strong>クラスタオートスケーラー</strong>（ノードプール）</td>
+</tr>
+<tr>
+<td>新バージョンを少しだけ試す（Cloud Run）</td>
+<td><strong><code>--no-traffic</code> 配備 → <code>update-traffic</code></strong></td>
+</tr>
+<tr>
+<td>コールドスタートを減らす</td>
+<td><strong>最小インスタンス ≥ 1</strong></td>
+</tr>
+<tr>
+<td>ACL を使わず IAM で統一</td>
+<td><strong>均一なバケットレベルのアクセス</strong></td>
+</tr>
+<tr>
+<td>古いデータを自動で冷たいクラスへ／削除</td>
+<td><strong>ライフサイクルのルール</strong></td>
+</tr>
+<tr>
+<td>自社で鍵を管理</td>
+<td><strong>CMEK</strong>（Cloud KMS）</td>
+</tr>
+<tr>
+<td>サブネットのアドレスが足りない</td>
+<td><strong><code>expand-ip-range</code></strong>（拡張のみ）</td>
+</tr>
+<tr>
+<td>外部 IP を固定</td>
+<td><strong>静的 IP を予約</strong>（不要なら解放）</td>
+</tr>
+<tr>
+<td>外部 IP の無い VM がインターネットへ出る</td>
+<td><strong>Cloud NAT</strong>（Cloud Router）</td>
+</tr>
+<tr>
+<td>特定ログの件数でアラート</td>
+<td><strong>ログベースメトリクス</strong>＋アラートポリシー</td>
+</tr>
+<tr>
+<td>データが来なくなったことを検知</td>
+<td><strong>メトリクス欠落</strong>の条件</td>
+</tr>
+<tr>
+<td>誰がデータを読んだか</td>
+<td><strong>データアクセス監査ログ</strong>（要有効化）</td>
+</tr>
+<tr>
+<td>ログを SQL で分析</td>
+<td><strong>BigQuery へのシンク</strong>または <strong>Log Analytics</strong></td>
+</tr>
+<tr>
+<td>ログを外部システムへ</td>
+<td><strong>Pub/Sub へのシンク</strong></td>
+</tr>
+<tr>
+<td>ログを長期・安価に保存</td>
+<td><strong>Cloud Storage へのシンク</strong></td>
+</tr>
+<tr>
+<td>リクエストのどこが遅いか</td>
+<td><strong>Cloud Trace</strong></td>
+</tr>
+<tr>
+<td>どの関数が CPU を使うか</td>
+<td><strong>Cloud Profiler</strong></td>
+</tr>
+<tr>
+<td>遅い SQL</td>
+<td><strong>Query Insights</strong>・インデックスアドバイザー</td>
+</tr>
+<tr>
+<td>VM のメモリ・ログを送る</td>
+<td><strong>Ops Agent</strong></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-implement.html">クラウドソリューションの計画と実装（コンピュート・ストレージとデータ・ネットワーク・IaC）</a></div><div><a href="04-access.html">アクセスとセキュリティの構成（IAM・サービスアカウント・ID 連携）</a> →</div></div>
+</div></body></html>

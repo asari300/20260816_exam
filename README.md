@@ -12,6 +12,7 @@ Python は **uv** で管理する。
 | [基本情報技術者試験 科目A・科目B](exams/kihon-joho/) | `exams/kihon-joho/` | 完成（公開問題104問・622枚・検証通過）。択一・穴埋めを全問解き直して原稿と突合済み |
 | [空気調和・衛生工学会設備士 空調部門](exams/shase-setsubishi-kucho/) | `exams/shase-setsubishi-kucho/` | カード4種（公式・一問一答・択一・穴埋め 1376枚・突合済み）。過去問PDFがスキャン画像で正答表も無いため、正典・解説は作らない |
 | [AWS Certified Solutions Architect - Associate (SAA-C03)](exams/aws-saa/) | `exams/aws-saa/` | 骨組みのみ（過去問なし・`kind: syllabus`。理論・カードは未執筆） |
+| [Google Cloud Associate Cloud Engineer (ACE)](exams/gcp-ace/) | `exams/gcp-ace/` | 理論4章（過去問なし・`kind: syllabus`）。カードは未執筆 |
 | [空気調和・衛生工学会設備士 衛生部門](exams/shase-setsubishi-eisei/) | `exams/shase-setsubishi-eisei/` | カード4種（公式・一問一答・択一・穴埋め 1330枚・突合済み）。同上 |
 
 ## 使い方
