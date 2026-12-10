@@ -667,7 +667,7 @@ SELECT attname, attgenerated FROM pg_attribute WHERE attrelid='gen2'::regclass A
 ```
 
 - **生成列は直接書き込めない**。**`STORED`**＝計算結果を保存、**`VIRTUAL`**＝参照時に計算。
-- 〔版〕**生成列は 12 で追加**（12 のリリースノート：stored generated columns、つまり `STORED` のみ）。**18 で `VIRTUAL` が追加され、`STORED` を省くと `VIRTUAL` になった**（18 のリリースノート：«virtual generated columns ... now the default»）。**17 以前では `STORED` が必須**。〔補足：12 での追加と 17 以前の `STORED` 必須は、14 の節の実機で確認する〕
+- 〔版〕**生成列は 12 で追加**（12 のリリースノート：stored generated columns、つまり `STORED` のみ）。**18 で `VIRTUAL` が追加され、`STORED` を省くと `VIRTUAL` になった**（18 のリリースノート：«virtual generated columns ... now the default»）。**17 以前では `STORED` が必須**。（14.25 の実機で `STORED` 無しは構文エラー、`STORED` 付きは成功。15〜17 は未確認）
 
 ---
 

@@ -243,7 +243,7 @@ SELECT current_user, session_user;   （SET ROLE staff のあと）
 - **INHERIT の無いメンバーは、親の権限が «自動では» 使えない**が、**`SET ROLE 親` すれば親として振る舞える**（`SET` オプションがあれば）。`SET ROLE` は **`current_user` だけを変え、`session_user`（ログインしたロール）は変わらない**。**`RESET ROLE`** で戻る。
 - **メンバーでないロールへの `SET ROLE` は拒否**される：`ERROR: permission denied to set role "developer1"`。
 - **`REVOKE 親 FROM メンバー`** でメンバーシップを取り消す。
-- 〔版〕**16 でメンバーシップごとに `INHERIT`／`SET` を指定できるようになり**、`pg_auth_members` に `inherit_option`・`set_option` 列が増えた。**15 以前は `INHERIT` はロールの属性だけで決まり**、メンバーシップごとの指定は無かった。〔補足：16 リリースノートの項目は、実機 14 での列の有無とあわせて 14 の節で確認する〕
+- 〔版〕**16 でメンバーシップごとに `INHERIT`／`SET` を指定できるようになり**、`pg_auth_members` に `inherit_option`・`set_option` 列が増えた。**15 以前は `INHERIT` はロールの属性だけで決まり**、メンバーシップごとの指定は無かった。（14.25 の実機で `pg_auth_members` は 4 列で、`WITH INHERIT` は構文エラー。15 は未確認）
 
 ### 事前定義ロール（実機 19.0 の一覧）
 
