@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>トラブルシューティング・監視・最適化（Jobs の実行履歴・Spark UI・Liquid Clustering・予測最適化） | Databricks Certified Data Engineer Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ トラブルシューティング・監視・最適化（Jobs の実行履歴・Spark UI・Liquid Clustering・予測最適化）</nav>
+<h1>トラブルシューティング・監視・最適化（Jobs の実行履歴・Spark UI・Liquid Clustering・予測最適化）</h1>
+<p>この分野は試験ガイドで <strong>10%</strong>（45問中およそ4〜5問）。<strong>症状から原因を切り分ける</strong>問題が中心：「1つのタスクだけ極端に遅い」→スキュー、「ディスクへの書き出し」→スピル、「Timed Out」→しきい値、など。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6.1 Jobs の実行履歴で、現在の実行時間を過去の基準と比べ性能の傾向を見る</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>6.2 Jobs の UI でステータス・DAG のタスクグラフ・実行時間と失敗率からパイプラインの健全性を監視</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>6.3 Spark UI のステージ指標から、スキュー・シャッフル・ディスクスピルなどのボトルネックを特定</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>6.4 Liquid Clustering と予測最適化の特徴</td>
+<td>5・6・7</td>
+</tr>
+<tr>
+<td>6.5 クラスターの起動失敗・ライブラリの競合・メモリ不足の診断</td>
+<td>8・9・10</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. Jobs の UI で監視する</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>場所</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Jobs &amp; Pipelines の一覧</strong></td>
+<td>各ジョブの作成者・トリガー・<strong>直近5回の結果</strong>。名前・ID・タグ・種類・所有者・Run as で絞り込める</td>
+</tr>
+<tr>
+<td><strong>Runs タブ（全体）</strong></td>
+<td>実行中と最近の実行（<strong>Airflow や Azure Data Factory など外部ツールが起動した実行も</strong>含む）、<strong>終了した実行数のグラフ</strong>、<strong>エラーの種類の上位5件</strong>、<strong>過去 60 日</strong>の一覧</td>
+</tr>
+<tr>
+<td><strong>Runs タブ（1つのジョブ）</strong></td>
+<td><strong>マトリクスビュー</strong>と<strong>リストビュー</strong></td>
+</tr>
+<tr>
+<td><strong>ジョブ実行の詳細</strong></td>
+<td><strong>Graph</strong>（タスクの DAG）・<strong>Timeline</strong>（長いタスクと重なり）・<strong>List</strong></td>
+</tr>
+<tr>
+<td><strong>タスク実行の履歴</strong></td>
+<td>For each は反復の表を**「失敗した反復のみ」**で絞れる</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>マトリクスビュー</strong>：先頭に「実行の合計時間」の行、その下にタスクごとのセル。<strong>緑＝成功、赤＝不成功、ピンク＝スキップ、黄＝再試行待ち、灰＝保留・キャンセル・タイムアウト</strong>。<strong>バーの高さが実行時間</strong>なので、過去の実行と並べて<strong>実行時間の傾向</strong>（基準との比較）を見られる。</p>
+<p><strong>ジョブ実行のステータス</strong>：**末端のタスク（下流の無いタスク）**で決まる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ステータス</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Succeeded</strong></td>
+<td>すべてのタスクが成功</td>
+</tr>
+<tr>
+<td><strong>Succeeded with failures</strong></td>
+<td>一部のタスクは失敗したが、<strong>末端のタスクはすべて成功</strong></td>
+</tr>
+<tr>
+<td><strong>Failed</strong></td>
+<td>末端のタスクが1つ以上失敗</td>
+</tr>
+<tr>
+<td><strong>Skipped</strong></td>
+<td>例：<strong>最大同時実行数</strong>を超えた</td>
+</tr>
+<tr>
+<td><strong>Timed Out</strong></td>
+<td>実行がタイムアウトを超えた</td>
+</tr>
+<tr>
+<td><strong>Canceled</strong></td>
+<td>ユーザー操作などでキャンセル</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>他に Queued・Pending・Running・Canceling。個々のタスクは <strong>Disabled</strong> もある。</li>
+<li>実行時間が設定した期待時間を超えると、マトリクス・リスト・実行の画面に<strong>警告</strong>が出る。</li>
+<li><strong>上流のブロッカー</strong>は、Graph ビューで<strong>どのタスクで止まったか・Upstream failed か</strong>を見て探す。</li>
+<li>Databricks は<strong>実行履歴を 60 日</strong>保持する。長く残すなら<strong>エクスポート</strong>する。</li>
+<li><strong>システムテーブル <code>system.lakeflow</code></strong> のスキーマで、アカウント全体のジョブとタスクの実行記録を照会できる。課金テーブルと結合して<strong>コストを監視</strong>できる。</li>
+<li><strong>サーバーレスのジョブ</strong>は、クエリのメトリクスとパフォーマンスの洞察が加わる。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：ジョブが <strong>Succeeded with failures</strong> なのは「<strong>末端が成功</strong>」しているから。途中のタスクが失敗しても、<strong>下流の末端が成功</strong>していればこの状態。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：実行履歴の保持は <strong>60 日</strong>。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/monitor">https://docs.databricks.com/aws/en/jobs/monitor</a></p>
+<hr />
+<h2>2. 通知・時間のしきい値</h2>
+<ul>
+<li><strong>Run duration</strong> の <strong>Warning</strong>（期待時間）と <strong>Timeout</strong>（打ち切り）を使い分ける。<strong>Warning はイベントを出すだけ</strong>で実行は止めない。<strong>Timeout で状態が Timed Out</strong> になる。</li>
+<li>通知は<strong>タスク単位・ジョブ単位</strong>。遅いジョブの検知には Warning のイベントを通知に使う。</li>
+<li><strong>Timed Out</strong> を直すのは、<strong>タスクのタイムアウトのしきい値</strong>（分野4）。</li>
+</ul>
+<hr />
+<h2>3. Spark UI で調べる</h2>
+<p><strong>Spark UI</strong> は、どのジョブが動き、各<strong>ステージ</strong>にどれだけ時間がかかり、どれだけデータが動き、どこでタスクが失敗したかを示す。コンピュートのページの <strong>Spark UI</strong> から開く。<strong>サーバーレスでは Spark UI と Spark ログは使えない</strong>（分野1）。</p>
+<p><strong>遅いワークロードの調べ方</strong></p>
+<ol>
+<li>ジョブのタイムラインで大きな問題を探す。</li>
+<li><strong>最も長いステージ</strong>を調べる。</li>
+<li><strong>スキュー</strong>や<strong>スピル</strong>を探す。</li>
+<li>最長ステージが <strong>I/O バウンド</strong>か確かめる。</li>
+<li>その他の原因を調べる。</li>
+</ol>
+<p><strong>ステージのページの Summary Metrics</strong></p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>見るところ</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>データスキュー</strong></td>
+<td>タスクの所要時間の <strong>Max</strong> と <strong>75 パーセンタイル</strong>、シャッフル読み取りの <strong>Min/Median/Max</strong></td>
+<td><strong>Max が 75 パーセンタイルより 50% 以上長い</strong>ならスキューの可能性。健全なステージでは両者がほぼ同じ。<strong>1つのタスクだけ極端に遅く、読み取りサイズが突出</strong>していれば典型的なスキュー</td>
+</tr>
+<tr>
+<td><strong>ディスクへのスピル</strong></td>
+<td>ステージの詳細の上部の<strong>スピルの統計</strong></td>
+<td><strong>実行メモリ</strong>（シャッフル・結合・ソート・集約に使う領域）が足りず、データを<strong>メモリからディスクへ書き出した</strong>。統計が無ければスピル無し</td>
+</tr>
+<tr>
+<td><strong>シャッフル</strong></td>
+<td>シャッフル読み書きのサイズ</td>
+<td>ステージ間のデータ移動。<code>spark.sql.shuffle.partitions</code> の設定と、結合・集約の設計が影響</td>
+</tr>
+</tbody>
+</table></div>
+<h3>対処の型</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問題</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スピル</strong></td>
+<td><code>spark.sql.shuffle.partitions = auto</code> にする／処理する<strong>行・列・大きな値</strong>を減らす／<strong>メモリの多いインスタンス</strong>にする（複雑な結合の ETL は<strong>少数の大きなワーカー</strong>）／ストリーミングは入力レートを制限</td>
+</tr>
+<tr>
+<td><strong>スキュー</strong></td>
+<td>まず <strong>AQE が処理しているか</strong>確認（下記）／AQE のしきい値（<code>skewedPartitionFactor</code>・<code>skewedPartitionThresholdInBytes</code>）を調整／<strong>ソルティング</strong>（偏ったキーにランダムな接尾辞を付け、<strong>2段階で集約</strong>）／格納テーブルの配置が原因なら <strong>Liquid Clustering</strong>／偏った書き込みには <code>REBALANCE</code> ヒント（<strong>AQE が必要</strong>）</td>
+</tr>
+<tr>
+<td>スキューでもスピルでもない</td>
+<td><strong>I/O バウンド</strong>を疑う（読み取りが遅い。小さいファイルの多さ・データレイアウト）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>スキューにはクラスターを大きくする</strong>」は効かない。偏った<strong>1つの重いタスク</strong>は台数を増やしても残る。<strong>キーの分散</strong>（ソルティング等）で対処する。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong><code>spark.sql.shuffle.partitions</code> を減らす</strong>」とパーティションが<strong>大きく</strong>なり、スキューもスピルも悪化する。スピルには <strong><code>auto</code></strong>。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/">https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/</a> ・ <a href="https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page">https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page</a></p>
+<hr />
+<h2>4. AQE（適応型クエリ実行）</h2>
+<p><strong>AQE</strong> は実行時の統計で計画を最適化する。Databricks では<strong>既定で有効</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>設定（既定）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ソートマージ結合を<strong>ブロードキャスト結合へ切り替え</strong></td>
+<td><code>spark.databricks.adaptive.autoBroadcastJoinThreshold</code>（<strong>30 MB</strong>）</td>
+</tr>
+<tr>
+<td>小さな<strong>シャッフルパーティションを結合（coalesce）</strong></td>
+<td><code>spark.sql.adaptive.coalescePartitions.enabled</code>（<strong>true</strong>）</td>
+</tr>
+<tr>
+<td><strong>スキュー結合</strong>の処理</td>
+<td><code>spark.sql.adaptive.skewJoin.enabled</code>（<strong>true</strong>）</td>
+</tr>
+<tr>
+<td>空のリレーションの伝播</td>
+<td><code>spark.databricks.adaptive.emptyRelationPropagation.enabled</code>（true）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>スキュー処理の対象は、ソートマージ結合とシャッフルハッシュ結合のみ</strong>。<strong>ブロードキャスト結合や、<code>groupBy</code> の集約は対象外</strong>。</li>
+<li>パーティションがスキューとみなされる条件：<strong>中央値の <code>skewedPartitionFactor</code>（既定 5.0）倍</strong>を超え、かつ <strong><code>skewedPartitionThresholdInBytes</code>（既定 256 MB）</strong> を超えるとき。</li>
+<li>スキュー結合の<strong>ヒント</strong>（<code>SKEW('orders','o_custId')</code>）は<strong>不要</strong>（既定で AQE が処理）で、ページ自体も更新されない旨が書かれている。</li>
+<li><code>spark.sql.shuffle.partitions</code> の既定は <strong>200</strong>。<strong><code>auto</code></strong> で計画と入力サイズから決まる。</li>
+</ul>
+<pre><code class="language-python"># ソルティングの例：偏ったキーに乱数の接尾辞を付けて2段階で集約する
+from pyspark.sql import functions as F
+N = 16
+salted = df.withColumn(&quot;salt&quot;, (F.rand() * N).cast(&quot;int&quot;))
+partial = salted.groupBy(&quot;customer_id&quot;, &quot;salt&quot;).agg(F.sum(&quot;amount&quot;).alias(&quot;s&quot;))
+result  = partial.groupBy(&quot;customer_id&quot;).agg(F.sum(&quot;s&quot;).alias(&quot;total&quot;))
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：AQE のスキュー処理が<strong>効くのは結合</strong>。<strong>集約（<code>groupBy</code>）の偏りには自動では効かない</strong>ので、ソルティングの出番。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/optimizations/aqe">https://docs.databricks.com/aws/en/optimizations/aqe</a> ・ <a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html">https://spark.apache.org/docs/latest/sql-performance-tuning.html</a></p>
+<hr />
+<h2>5. Liquid Clustering</h2>
+<p><strong>Liquid Clustering</strong> は、<strong>パーティションと <code>ZORDER</code> に代わる</strong>データレイアウト手法。<strong>クラスタリングキーを、既存データを書き直さずに変更できる</strong>。</p>
+<pre><code class="language-sql">CREATE TABLE main.sales.events (event_id BIGINT, ts TIMESTAMP, customer_id STRING)
+CLUSTER BY (ts, customer_id);
+
+ALTER TABLE main.sales.events CLUSTER BY (customer_id);     -- キーの変更（データは書き直さない）
+ALTER TABLE main.sales.events CLUSTER BY NONE;              -- 無効化（今後のクラスタリングを止める）
+OPTIMIZE main.sales.events;                                 -- 増分でクラスタリング
+OPTIMIZE main.sales.events FULL;                            -- 全データの再クラスタリング（Runtime 16.0 以上）
+
+CREATE TABLE main.sales.t2 (...) CLUSTER BY AUTO;           -- キーを Databricks が選ぶ（自動 Liquid Clustering）
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象</td>
+<td><strong>Delta テーブル</strong>と管理 Iceberg テーブル。ストリーミングテーブル・マテリアライズドビューにも適用</td>
+</tr>
+<tr>
+<td><strong>互換性</strong></td>
+<td><strong>パーティション（<code>PARTITIONED BY</code>）や <code>ZORDER</code> とは併用できない</strong></td>
+</tr>
+<tr>
+<td>キー</td>
+<td><strong>最大 4 つ</strong>。統計が収集されている列（既定で<strong>先頭 32 列</strong>）。型は日付・タイムスタンプ・文字列・整数・浮動小数点・decimal など。<strong>struct・map・array は不可</strong>（struct の中のフィールドは可）</td>
+</tr>
+<tr>
+<td><strong>増分</strong></td>
+<td><code>OPTIMIZE</code> は<strong>クラスタリングが必要なファイルだけ</strong>書き換える。<strong>初回有効化・キー変更の直後は <code>OPTIMIZE ... FULL</code></strong></td>
+</tr>
+<tr>
+<td>書き込み時のクラスタリング</td>
+<td><code>INSERT INTO</code>・CTAS/RTAS・Parquet からの <code>COPY INTO</code>・append で、<strong>一定のサイズを超える</strong>とき</td>
+</tr>
+<tr>
+<td>自動</td>
+<td><strong><code>CLUSTER BY AUTO</code></strong>（自動 Liquid Clustering）はクエリのワークロードからキーを選ぶ。<strong>予測最適化が前提</strong></td>
+</tr>
+<tr>
+<td>ランタイム</td>
+<td>Delta の GA：<strong>Runtime 15.4 LTS 以上</strong>。<code>OPTIMIZE</code> でのトリガー：13.3 LTS 以上</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>CREATE TABLE ... CLUSTER BY (...) PARTITIONED BY (...)</code> のように<strong>併用はできない</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：キー変更（<code>ALTER TABLE ... CLUSTER BY</code>）は<strong>既存データを書き直さない</strong>。新しいキーで揃えたいなら <code>OPTIMIZE ... FULL</code>。パーティションの変更は<strong>テーブルの書き直し</strong>が要る。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/delta/clustering">https://docs.databricks.com/aws/en/delta/clustering</a> ・ <a href="https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-table-using">https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-table-using</a></p>
+<hr />
+<h2>6. パーティション・Z-order・Liquid Clustering の比較</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>パーティション</th>
+<th><code>OPTIMIZE ... ZORDER BY</code></th>
+<th>Liquid Clustering</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方式</td>
+<td>列の値ごとにディレクトリを分ける</td>
+<td>複数列でファイル内のデータを<strong>並べ替え</strong>て近くに置く（<code>OPTIMIZE</code> の一部）</td>
+<td>クラスタリングキーでデータをまとめる。<strong>増分</strong></td>
+</tr>
+<tr>
+<td>キー変更</td>
+<td><strong>テーブルの書き直し</strong>が必要</td>
+<td>実行のたびに指定できる</td>
+<td><strong><code>ALTER TABLE ... CLUSTER BY</code></strong>（書き直し不要）</td>
+</tr>
+<tr>
+<td>併用</td>
+<td>ZORDER とは併用可</td>
+<td>パーティションと併用可</td>
+<td><strong>どちらとも併用不可</strong></td>
+</tr>
+<tr>
+<td>対象</td>
+<td>—</td>
+<td><strong>Liquid Clustering の無い</strong> Delta テーブルのみ</td>
+<td>Delta・管理 Iceberg</td>
+</tr>
+<tr>
+<td>公式の位置づけ</td>
+<td>—</td>
+<td><strong>Liquid Clustering を推奨</strong>（他のレイアウト手法より）</td>
+<td><strong>推奨</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>OPTIMIZE</code></strong> は小さなファイルを<strong>コンパクション</strong>（ビンパッキング）する。<strong>冪等</strong>：同じデータセットに2回実行しても2回目は<strong>何も変えない</strong>。読み取り側は<strong>スナップショット分離</strong>で、<code>OPTIMIZE</code> はデータを変えないので結果は同じ。</li>
+<li><strong>自動コンパクション</strong>は小さなファイルを自動で結合する。</li>
+<li><code>OPTIMIZE</code> の実行頻度は、まず**毎日（夜間）**から。<strong>管理テーブルは予測最適化に任せられる</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ZORDER と Liquid Clustering を<strong>組み合わせて</strong>さらに速く」は誤り。<strong>ZORDER は Liquid Clustering の無いテーブル用</strong>。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/delta/optimize">https://docs.databricks.com/aws/en/delta/optimize</a> ・ <a href="https://docs.databricks.com/aws/en/delta/clustering">https://docs.databricks.com/aws/en/delta/clustering</a></p>
+<hr />
+<h2>7. 予測最適化（Predictive Optimization）</h2>
+<p><strong>Unity Catalog の管理テーブル</strong>（Delta と Iceberg）の保守を<strong>自動で実行</strong>する機能。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>実行する操作</td>
+<td><strong><code>OPTIMIZE</code>・<code>VACUUM</code>・<code>ANALYZE</code></strong>（全文検索インデックスの <code>REFRESH INDEX</code> も）。<strong><code>OPTIMIZE</code> で Z-order は行わない</strong></td>
+</tr>
+<tr>
+<td>既定</td>
+<td><strong>既定で有効</strong></td>
+</tr>
+<tr>
+<td>対象</td>
+<td><strong>Unity Catalog の管理テーブル</strong>。<strong>外部テーブルと、OpenSharing の受信側テーブルは対象外</strong></td>
+</tr>
+<tr>
+<td>有効化・無効化</td>
+<td>アカウント（アカウントコンソールの Settings &gt; Feature enablement）、<strong><code>ALTER CATALOG / SCHEMA / TABLE ... {ENABLE｜DISABLE｜INHERIT} PREDICTIVE OPTIMIZATION</code></strong>。所有者か <strong>MANAGE</strong> 権限が必要</td>
+</tr>
+<tr>
+<td>コンピュート</td>
+<td>**サーバーレスのコンピュート（ジョブ向け）**で実行。サーバーレスのジョブの SKU で課金</td>
+</tr>
+<tr>
+<td>追跡</td>
+<td><code>system.storage.predictive_optimization_operations_history</code></td>
+</tr>
+<tr>
+<td><code>VACUUM</code> の保持</td>
+<td><code>delta.deletedFileRetentionDuration</code>（既定 <strong>7 日</strong>）に従う</td>
+</tr>
+<tr>
+<td>前提</td>
+<td>Premium プラン以上・対応リージョン・SQL ウェアハウスまたは Runtime 12.2 LTS 以上。<strong>Databricks のコンピュートからのコミットが一度必要</strong></td>
+</tr>
+<tr>
+<td>Liquid Clustering との関係</td>
+<td><strong>自動 Liquid Clustering でキー選択</strong>を行い、<code>OPTIMIZE</code> も自動で回す。<strong>予測最適化を使うなら、スケジュールした <code>OPTIMIZE</code> ジョブは無効にする</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-sql">ALTER TABLE main.sales.events DISABLE PREDICTIVE OPTIMIZATION;
+DESCRIBE TABLE EXTENDED main.sales.events;      -- 'Predictive Optimization' の欄で確認
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：予測最適化は<strong>外部テーブルには効かない</strong>。外部テーブルの保守は自分で <code>OPTIMIZE</code>・<code>VACUUM</code> を回す。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：予測最適化は <code>VACUUM</code> も行うが、<strong>保持期間（7 日）を過ぎたファイル</strong>だけを消す。タイムトラベルで戻したい版を残したいなら保持期間の設定を見直す（分野1）。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/optimizations/predictive-optimization">https://docs.databricks.com/aws/en/optimizations/predictive-optimization</a></p>
+<hr />
+<h2>8. クラスターの起動失敗</h2>
+<p><strong>まず見る場所</strong>：<strong>コンピュートのイベントログ</strong>（起動失敗の最初の手がかり）、<strong>コンピュートのログ</strong>（Spark コンテナのエラー）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状・ログ</th>
+<th>原因の方向</th>
+<th>確かめること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コンピュートが応答しない。ログに <strong><code>Node daemon ping timeout in 600000 ms</code></strong></td>
+<td><strong>ルーティングやファイアウォールが、ノードからコントロールプレーンへの通信を遮断</strong></td>
+<td>ワークスペースのサブネット内のインスタンスから<strong>ポート 443</strong>（Web アプリ・セキュアトンネルのリレー・S3・STS・Kinesis のエンドポイント）への接続。通信できるのに API が失敗するなら<strong>ファイアウォールの SSL インスペクション</strong>を疑う</td>
+</tr>
+<tr>
+<td><strong><code>failed to launch spark container on instance</code></strong></td>
+<td>ノードが<strong>AWS STS に到達できず</strong>、ルートの S3 バケットにアクセスできない（データ流出対策・VPC エンドポイント・ファイアウォールで起こりやすい）</td>
+<td><strong>グローバルな STS エンドポイントを許可</strong>するか<strong>リージョンの STS VPC エンドポイント</strong>を使う。セキュリティグループの不一致も</td>
+</tr>
+<tr>
+<td><strong><code>METASTORE_DOWN</code></strong> イベント</td>
+<td>Web アプリケーションファイアウォール（Squid などのプロキシ）が、コンピュートに必要なサービスを<strong>遮断</strong></td>
+<td>WAF の経由をやめる／許可する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>起動の失敗は、<strong>ネットワークと権限</strong>（クラウド側）の問題が多い。<strong>クラウドのクォータ・インスタンスの在庫・init スクリプトの失敗</strong>などもよくある原因だが、確認したドキュメントのページには含まれていない〔補足：init スクリプトの失敗やクォータ不足による起動失敗は一般的な原因として記述。具体的な終了コードは確認していない〕。</li>
+</ul>
+<p>出典：<a href="https://docs.databricks.com/aws/en/compute/troubleshooting/">https://docs.databricks.com/aws/en/compute/troubleshooting/</a></p>
+<hr />
+<h2>9. ライブラリの競合</h2>
+<ul>
+<li><strong>コンピュート単位（compute-scoped）<strong>のライブラリ：コンピュート上の</strong>すべてのノートブックとジョブ</strong>で使える（Python・JAR・R）。</li>
+<li><strong>ノートブック単位（notebook-scoped）</strong>：<code>%pip install</code> で、<strong>そのノートブックのセッションだけ</strong>（Python・R）。<strong>セッションごとに再インストールが必要</strong>。JAR は不可。</li>
+<li><strong>サーバーレス</strong>や環境で依存関係を管理するコンピュートは、クラスターライブラリではなく**環境（base environment）**を使う。</li>
+</ul>
+<p><strong>同じ名前の <code>import</code> が複数の場所にあるときの優先順位（高い順）</strong></p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>順</th>
+<th>場所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>カレントディレクトリ（Git フォルダのみ）</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Git フォルダのルート（Git フォルダのみ）</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>ノートブック単位</strong>のライブラリ（<code>%pip</code>）</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>コンピュート単位</strong>のライブラリ</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Databricks Runtime 組み込み</strong>のライブラリ</td>
+</tr>
+<tr>
+<td>6</td>
+<td>カレントディレクトリ（Git フォルダの外）</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>sys.path</code> に追加したワークスペースファイル</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>組み込みのバージョンを<strong>上書き</strong>したいなら、必要な版を<strong>ノートブック単位またはコンピュート単位</strong>で入れる。ランタイムが何を同梱するかは、リリースノートの <strong>System Environment</strong> で確認する。</li>
+<li><strong>init スクリプトでのライブラリ導入は推奨されない</strong>（組み込みより先か後かが不定）。</li>
+<li>ライブラリは<strong>ワークスペースファイルか Unity Catalog ボリューム</strong>に置くのが推奨（DBFS ルートは<strong>Runtime 15.1 以降で既定で無効</strong>）。ボリュームからのインストールには <strong>READ VOLUME</strong>（＋ USE CATALOG・USE SCHEMA）。</li>
+<li><strong>Standard アクセスモード</strong>では、Maven 座標や JAR のパスを<strong>許可リスト</strong>に載せる必要がある（<code>MANAGE ALLOWLIST</code> 権限）。</li>
+<li>ライブラリのインストール失敗は、ライブラリのページの**「Diagnose error」**で原因を調べる。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>%pip</code> で入れたライブラリは<strong>他のノートブックには効かず</strong>、セッションが終われば消える。全員で使うなら<strong>コンピュート単位</strong>（または環境）。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/libraries/">https://docs.databricks.com/aws/en/libraries/</a></p>
+<hr />
+<h2>10. メモリ不足（OOM）の切り分け</h2>
+<p>〔補足：この節のうち、JDBC の <code>fetchSize</code> とサーバーレスの制限以外は、取得したドキュメントのページに OOM を専門に扱う記述が無く、Spark の一般的な理解による整理〕</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因の方向</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ドライバー</strong>の OOM</td>
+<td><code>collect()</code>・<code>toPandas()</code>・巨大な結果の取得、<strong>ブロードキャストが大きすぎる</strong>、ドライバー上の Python 処理（REST で大量取得など）</td>
+<td>結果を<strong>ドライバーに集めない</strong>（書き出す・集計してから取る）。ブロードキャスト対象を絞る。ドライバーのノードを大きく</td>
+</tr>
+<tr>
+<td><strong>executor</strong> の OOM</td>
+<td><strong>スキュー</strong>で1パーティションが巨大、パーティション過少、行や列が大きすぎる、シャッフル時の<strong>スピル</strong>多発</td>
+<td><code>spark.sql.shuffle.partitions</code> を <code>auto</code>（または増やす）／<strong>スキュー対処</strong>（4 節）／列・行を削減／<strong>メモリの多いノード</strong></td>
+</tr>
+<tr>
+<td>JDBC 読み取りでの OOM</td>
+<td><strong><code>fetchSize</code> が大きすぎる</strong></td>
+<td><code>fetchSize</code> を下げる（分野2）</td>
+</tr>
+<tr>
+<td>サーバーレス</td>
+<td>PySpark の UDF のサンドボックスは <strong>1 GiB のメモリ上限</strong>（変更不可）。<code>createDataFrame</code> でローカルのデータから作る行の合計は <strong>128 MB 以内</strong></td>
+<td>データを分割する／UDF を避ける</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>メモリの調整</strong>（<code>spark.executor.memory</code>・<code>spark.driver.memory</code>）は<strong>コンピュートの設定／ノードタイプの変更</strong>で行う（分野3）。サーバーレスでは設定自体できない。</li>
+<li>症状から<strong>どのステージ・どのタスクで落ちたか</strong>を <strong>Spark UI</strong> と<strong>コンピュートのログ</strong>で確かめてから対処する。</li>
+</ul>
+<hr />
+<h2>11. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1つのタスクだけ極端に遅い／Max が 75 パーセンタイルの 1.5 倍以上</td>
+<td><strong>データスキュー</strong>（キーの偏り）</td>
+</tr>
+<tr>
+<td>ステージで<strong>スピル</strong>の統計が出る</td>
+<td><strong>実行メモリ不足</strong>。<code>shuffle.partitions = auto</code>・列/行の削減・大きなインスタンス</td>
+</tr>
+<tr>
+<td><code>groupBy</code> の偏り</td>
+<td><strong>ソルティング</strong>（AQE は結合のみ）</td>
+</tr>
+<tr>
+<td>結合のスキュー</td>
+<td><strong>AQE</strong>（既定で有効）。しきい値の調整</td>
+</tr>
+<tr>
+<td><strong>Timed Out</strong></td>
+<td>タスクの<strong>タイムアウトのしきい値</strong></td>
+</tr>
+<tr>
+<td>過去の実行と比べて遅くなった</td>
+<td><strong>実行履歴のマトリクスビュー</strong>で傾向を見る</td>
+</tr>
+<tr>
+<td>キーを変えて配置を最適化したい（書き直しなし）</td>
+<td><strong>Liquid Clustering</strong>（<code>ALTER TABLE ... CLUSTER BY</code>）</td>
+</tr>
+<tr>
+<td>パーティションや Z-order をやめたい</td>
+<td><strong>Liquid Clustering</strong>（併用不可）</td>
+</tr>
+<tr>
+<td>管理テーブルの OPTIMIZE・VACUUM を自動化</td>
+<td><strong>予測最適化</strong>（既定で有効・外部テーブルは対象外）</td>
+</tr>
+<tr>
+<td>クラスターが起動しない（STS・ping timeout）</td>
+<td><strong>ネットワーク・ファイアウォール・VPC エンドポイント</strong>（イベントログから）</td>
+</tr>
+<tr>
+<td><code>%pip</code> した版が使われない／組み込みと衝突</td>
+<td><strong>ライブラリの優先順位</strong>（ノートブック &gt; コンピュート &gt; 組み込み）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-cicd.html">CI/CD の実装（Git フォルダ・Declarative Automation Bundles・Databricks CLI）</a></div><div><a href="07-governance.html">ガバナンスとセキュリティ（Unity Catalog の階層・権限・管理テーブルと外部テーブル・行フィルターと列マスク・ABAC）</a> →</div></div>
+</div></body></html>

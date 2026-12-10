@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code の設定とワークフロー（CLAUDE.md・rules・skills・plan mode・CI） | Claude Certified Architect – Foundations</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ Claude Code の設定とワークフロー（CLAUDE.md・rules・skills・plan mode・CI）</nav>
+<h1>Claude Code の設定とワークフロー（CLAUDE.md・rules・skills・plan mode・CI）</h1>
+<p>この分野は試験ガイドで <strong>20%</strong>。「チームの全員に同じ振る舞いをさせる設定をどこに置くか」「どの作業に plan mode を使うか」「CI でどう動かすか」が問われる。ファイル名・フラグ・フロントマターのキーは英語のまま、正確に覚える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドのタスク（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.1 CLAUDE.md の階層・スコープ・モジュール化（user／project／ディレクトリ、<code>@import</code>、<code>.claude/rules/</code>、<code>/memory</code>）</td>
+<td>1・2・3</td>
+</tr>
+<tr>
+<td>3.2 カスタムスラッシュコマンドと skills（<code>.claude/commands/</code>、<code>.claude/skills/</code>、<code>context: fork</code>、<code>allowed-tools</code>、<code>argument-hint</code>）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>3.3 パス指定の rules で規約を条件付きで読み込む（<code>paths</code> のグロブ）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>3.4 plan mode か直接実行かの判断（Explore subagent を含む）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>3.5 反復的な改善（入出力の例、テスト駆動、interview、問題が相互作用するかどうか）</td>
+<td>7</td>
+</tr>
+<tr>
+<td>3.6 Claude Code を CI/CD に組み込む（<code>-p</code>、<code>--output-format json</code>、<code>--json-schema</code>、独立したレビュー）</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. CLAUDE.md の階層（タスク3.1）</h2>
+<p>CLAUDE.md は、毎セッションの初めに読み込まれる<strong>永続的な指示</strong>のファイル。場所によってスコープと共有範囲が変わる（広い順に読み込まれ、より具体的なものが後に来る）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>スコープ</th>
+<th>場所</th>
+<th>共有</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>管理ポリシー（組織）</td>
+<td>Linux／WSL：<code>/etc/claude-code/CLAUDE.md</code>、macOS：<code>/Library/Application Support/ClaudeCode/CLAUDE.md</code></td>
+<td>組織の全員</td>
+</tr>
+<tr>
+<td><strong>ユーザー</strong></td>
+<td><code>~/.claude/CLAUDE.md</code></td>
+<td><strong>自分だけ</strong>（全プロジェクト）</td>
+</tr>
+<tr>
+<td><strong>プロジェクト</strong></td>
+<td><code>./CLAUDE.md</code> または <code>./.claude/CLAUDE.md</code></td>
+<td><strong>チーム（バージョン管理）</strong></td>
+</tr>
+<tr>
+<td>ローカル</td>
+<td><code>./CLAUDE.local.md</code>（<code>.gitignore</code> に入れる）</td>
+<td>自分だけ（このプロジェクト）</td>
+</tr>
+<tr>
+<td><strong>ディレクトリ（サブディレクトリ）</strong></td>
+<td>下位ディレクトリの <code>CLAUDE.md</code></td>
+<td>チーム（そのディレクトリの作業時に読み込まれる）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>見つかったファイルは<strong>連結</strong>される（上書きではない）。上位のディレクトリから作業ディレクトリへ向かって並び、<strong>作業場所に近い指示が最後に読まれる</strong>。同じディレクトリでは <code>CLAUDE.local.md</code> が <code>CLAUDE.md</code> の後ろに来る。</li>
+<li><strong>サブディレクトリの CLAUDE.md は起動時には読み込まれない</strong>。Claude がそのディレクトリのファイルを読む・書く・編集したときに読み込まれる。</li>
+<li>起動ディレクトリより<strong>上</strong>の階層の CLAUDE.md は起動時に読み込まれる（ファイルシステムのルートは対象外）。</li>
+</ul>
+<blockquote>
+<p><strong>ガイドとの対応</strong>：ガイドは「ユーザー／プロジェクト／ディレクトリ」の3層で説明する。現行ドキュメントには、管理ポリシーと <code>CLAUDE.local.md</code> も載っている。</p>
+</blockquote>
+<h3>ユーザー階層は共有されない</h3>
+<p><code>~/.claude/CLAUDE.md</code> はその人の<strong>ホームにあるだけ</strong>で、バージョン管理されず、チームに届かない。典型的な診断：</p>
+<blockquote>
+<p>新しいメンバーが、チームの規約を Claude に守らせられない → 規約が<strong>個人（ユーザー）階層</strong>に書かれていて、<strong>プロジェクト階層</strong>（<code>.claude/CLAUDE.md</code> か ルートの <code>CLAUDE.md</code>）にない。</p>
+</blockquote>
+<p>対処は、チームで守る指示を<strong>プロジェクトの CLAUDE.md</strong> に移し、バージョン管理に入れること。</p>
+<h3>CLAUDE.md の性質</h3>
+<ul>
+<li>CLAUDE.md は<strong>コンテキスト</strong>であって、強制される設定ではない。確実にブロックしたいなら <strong>PreToolUse フック</strong>を使う。</li>
+<li><strong>簡潔に</strong>（公式の目安は1ファイル 200 行未満）。長いと文脈を食い、守られにくくなる。</li>
+<li><strong>具体的に</strong>。「Format code properly」ではなく「2スペースでインデントする」。検証できる書き方にする。</li>
+<li>コードから読み取れることは書かない。矛盾する指示があると、どちらかが無作為に選ばれうる。</li>
+<li>コンパクション（<code>/compact</code>）後も、プロジェクトのルートの CLAUDE.md は<strong>ディスクから再読み込みされる</strong>。会話の中だけで言った指示は消える。永続させたいなら CLAUDE.md に書く。</li>
+<li>ブロックレベルの HTML コメント（<code>&lt;!-- … --&gt;</code>）は読み込み前に除かれる（人間向けのメモに使える）。</li>
+</ul>
+<hr />
+<h2>2. <code>@import</code> でモジュール化する（3.1）</h2>
+<p>CLAUDE.md の中で <code>@path/to/file</code> と書くと、そのファイルが展開されて<strong>一緒に読み込まれる</strong>。</p>
+<pre><code class="language-markdown"># packages/billing/CLAUDE.md
+このパッケージのコーディング規約:
+@../../docs/standards/typescript.md
+@../../docs/standards/testing.md
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>パス</td>
+<td>相対パスは<strong>そのファイルから</strong>の相対（作業ディレクトリからではない）。絶対パスも可</td>
+</tr>
+<tr>
+<td>再帰</td>
+<td>インポートされたファイルが更にインポートできる。<strong>最大 4 段</strong></td>
+</tr>
+<tr>
+<td>コードブロック内</td>
+<td>無視される。<code>`@README.md`</code> のようにバッククォートで囲むと文字どおりの文章になる</td>
+</tr>
+<tr>
+<td>コスト</td>
+<td><strong>インポートしても文脈の消費は減らない</strong>（一緒に読み込まれるため）。整理のための機能</td>
+</tr>
+</tbody>
+</table></div>
+<p>使い方：パッケージごとの CLAUDE.md から、<strong>そのパッケージの担当者の知識に基づいて</strong>、関係する規約ファイルだけを選んで <code>@import</code> する。全パッケージに全規約を読み込ませない。</p>
+<hr />
+<h2>3. <code>.claude/rules/</code> と <code>/memory</code>（3.1）</h2>
+<h3><code>.claude/rules/</code></h3>
+<p>巨大な1枚の CLAUDE.md の代わりに、<strong>テーマ別のファイル</strong>を <code>.claude/rules/</code> に置ける（<code>testing.md</code>、<code>api-conventions.md</code>、<code>deployment.md</code> など）。<code>.md</code> は再帰的に見つかるので、<code>frontend/</code>・<code>backend/</code> のようなサブディレクトリでも整理できる。</p>
+<ul>
+<li><strong><code>paths</code> フロントマターの無いルールは、起動時に読み込まれ</strong>、<code>.claude/CLAUDE.md</code> と同じ優先度になる。</li>
+<li><code>paths</code> のあるルールは<strong>条件付き</strong>（5章）。</li>
+<li>ユーザー階層のルールも <code>~/.claude/rules/</code> に置ける。これは手元の<strong>すべてのプロジェクト</strong>に効き、リポジトリには入らない（チームには共有されない個人の規約向け）。</li>
+</ul>
+<h3><code>/memory</code> と読み込みの確認</h3>
+<ul>
+<li><code>/memory</code>：CLAUDE.md などのメモリのファイルを開いて編集し、<strong>どのファイルが読み込まれているか</strong>を一覧で確認できる。自動メモリ（auto memory）の切替・閲覧もここ。</li>
+<li><code>/context</code>（<code>/context all</code>）：現在のコンテキストの使用状況と、読み込まれている<strong>メモリファイル</strong>を表示する。</li>
+<li>セッションごとに挙動がばらつくときは、<strong>どのファイルが読み込まれたか</strong>を確認して原因を探る（<code>InstructionsLoaded</code> フックで、読み込まれた CLAUDE.md・rules のログも取れる）。</li>
+<li><strong>自動メモリ</strong>：Claude 自身が書くメモ。<code>~/.claude/projects/&lt;プロジェクト&gt;/memory/</code> に保存され、<code>MEMORY.md</code> の先頭 200 行／25KB が読み込まれる。<strong>CLAUDE.md は人が書く指示、自動メモリは Claude が書く学習内容</strong>。</li>
+</ul>
+<hr />
+<h2>4. カスタムコマンドと skills（タスク3.2）</h2>
+<p><strong>カスタムコマンドは skills に統合された</strong>（現行ドキュメント）。<code>.claude/commands/</code> のファイルは今も動くが、新しく作るなら skill（<code>SKILL.md</code>）が推奨。skill は補助ファイル（スクリプトなど）を持てる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>コマンド（旧形式）</th>
+<th>skill</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>プロジェクト（チーム共有）</td>
+<td><code>.claude/commands/&lt;名前&gt;.md</code></td>
+<td><strong><code>.claude/skills/&lt;名前&gt;/SKILL.md</code></strong></td>
+</tr>
+<tr>
+<td>個人（全プロジェクト）</td>
+<td><code>~/.claude/commands/&lt;名前&gt;.md</code>〔補足〕</td>
+<td><strong><code>~/.claude/skills/&lt;名前&gt;/SKILL.md</code></strong></td>
+</tr>
+<tr>
+<td>呼び出し</td>
+<td><code>/名前</code></td>
+<td><code>/名前</code>（Claude が説明を見て自動で読み込むこともある）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>〔補足〕</strong>：ガイドは <code>~/.claude/commands/</code>（個人）に言及するが、今回確認した現行ドキュメントでは個人用の場所として <code>~/.claude/skills/</code> が示されている。コマンドの個人版の保存場所そのものは、今回の確認範囲では見つからなかった。</p>
+</blockquote>
+<ul>
+<li><strong>プロジェクトの <code>.claude/commands/</code> や <code>.claude/skills/</code> はバージョン管理に入れて、チーム全員が使える</strong>ようにする。</li>
+<li>同名の skill が複数あるとき：<strong>エンタープライズ ＞ 個人 ＞ プロジェクト</strong>の順で勝つ。skill と <code>.claude/commands/</code> の同名は skill が勝つ。</li>
+<li><strong>個人用の派生</strong>を作るなら、<strong>別の名前</strong>で <code>~/.claude/skills/</code> に作る。同名にするとチームの skill を（自分の環境だけとはいえ）置き換えてしまう。</li>
+</ul>
+<h3>SKILL.md のフロントマター</h3>
+<pre><code class="language-markdown">---
+name: analyze-codebase
+description: コードベースの構造を調べ、モジュール間の依存を報告する。大きな探索のときに使う。
+argument-hint: &quot;[ディレクトリ]&quot;
+context: fork
+agent: Explore
+allowed-tools: Read Grep Glob
+---
+$ARGUMENTS 配下を調べ、依存関係を要約してください。
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キー</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>コマンド名。省略するとディレクトリ名</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td><strong>何をするか・いつ使うか</strong>。Claude が自動で読み込むかを決める手がかり（<code>when_to_use</code> を足せる）</td>
+</tr>
+<tr>
+<td><code>argument-hint</code></td>
+<td>引数なしで呼んだときのオートコンプリートに出す<strong>ヒント</strong>（例 <code>[issue-number]</code>）</td>
+</tr>
+<tr>
+<td><code>allowed-tools</code></td>
+<td>この skill の実行中、<strong>確認なしで使えるツール</strong>（許可の事前承認）。空白かカンマ区切り、または YAML リスト</td>
+</tr>
+<tr>
+<td><code>disallowed-tools</code></td>
+<td>この skill の実行中、<strong>使えるツールから外す</strong></td>
+</tr>
+<tr>
+<td><code>context: fork</code></td>
+<td>skill を<strong>隔離された subagent の文脈</strong>で実行する</td>
+</tr>
+<tr>
+<td><code>agent</code></td>
+<td><code>context: fork</code> のときに使う subagent の型</td>
+</tr>
+<tr>
+<td><code>disable-model-invocation: true</code></td>
+<td>Claude が自動で読み込まない（<code>/名前</code> の手動実行のみ）</td>
+</tr>
+<tr>
+<td><code>user-invocable: false</code></td>
+<td><code>/</code> のメニューに出さない（Claude だけが使う背景知識）</td>
+</tr>
+<tr>
+<td><code>paths</code>、<code>model</code>、<code>effort</code>、<code>arguments</code> など</td>
+<td>発動するファイルのグロブ、モデル、努力レベル、名前付き引数</td>
+</tr>
+</tbody>
+</table></div>
+<p>引数は本文中で <code>$ARGUMENTS</code>（全部）、<code>$0</code>・<code>$1</code>（位置）、<code>$名前</code>（<code>arguments:</code> で宣言）として使える。</p>
+<h3><code>context: fork</code> の意味</h3>
+<ul>
+<li>skill の指示を<strong>プロンプトとして新しい subagent に渡し</strong>、その中で動かす。subagent は<strong>会話履歴を見ない</strong>ので、skill の指示は単独で成立している必要がある。</li>
+<li>冗長な出力を出す作業（コードベース全体の分析）や、<strong>試行錯誤の探索</strong>（代案のブレインストーミング）を、<strong>メインの会話を汚さずに</strong>行える。結果だけが戻る。</li>
+<li>名前に反して、これは<strong>会話の fork ではない</strong>（親の履歴を引き継ぐ fork は別の機能）。</li>
+<li>対話では既定でバックグラウンド実行。<code>-p</code> や Agent SDK では結果を待つ。</li>
+</ul>
+<blockquote>
+<p><strong>ガイドと現行ドキュメントの違い（allowed-tools）</strong>：ガイドは <code>allowed-tools</code> を「skill 実行中のツールアクセスを<strong>制限</strong>する（例：ファイル書き込みだけにして破壊的な操作を防ぐ）」と説明する。現行ドキュメントでは、<code>allowed-tools</code> は<strong>確認なしで使えるツールを事前承認する</strong>フィールドで、<strong>リストにないツールも、権限設定のもとで呼べる</strong>。ツールを実際に取り除くのは <code>disallowed-tools</code>（または権限の deny ルール）。試験の答えはガイドに合わせて「<code>allowed-tools</code> でツールを絞る」と理解しつつ、実務ではこの違いを知っておく。</p>
+</blockquote>
+<h3>skill と CLAUDE.md の使い分け</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>CLAUDE.md</th>
+<th>skill</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>読み込み</td>
+<td><strong>常時</strong>（毎セッション、毎リクエストの文脈）</td>
+<td><strong>必要なときだけ</strong>（説明は常時、本文は呼ばれたとき）</td>
+</tr>
+<tr>
+<td>向く内容</td>
+<td><strong>普遍的な基準</strong>（コーディング規約、ビルドコマンド）</td>
+<td><strong>特定タスクの手順</strong>（リリース手順、レビューのやり方）</td>
+</tr>
+</tbody>
+</table></div>
+<p>複数ステップの手順や、一部のコードにしか関係しない内容は、skill か 条件付き rule に移す。</p>
+<hr />
+<h2>5. パス指定の rules（タスク3.3）</h2>
+<p><code>.claude/rules/</code> のファイルの先頭に YAML フロントマターで <strong><code>paths</code></strong> を書くと、<strong>一致するファイルを扱うときだけ</strong>そのルールが読み込まれる。</p>
+<pre><code class="language-markdown">---
+paths:
+  - &quot;terraform/**/*&quot;
+  - &quot;**/*.tf&quot;
+---
+# Terraform の規約
+- モジュールは modules/ に置く。
+- 変数には必ず description を書く。
+</code></pre>
+<pre><code class="language-markdown">---
+paths: [&quot;**/*.sql&quot;, &quot;**/migrations/**&quot;]
+---
+# マイグレーションの規約
+- 1ファイル1変更にし、元に戻す手順も書く。
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パターン</th>
+<th>一致するもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>**/*.ts</code></td>
+<td>どこにある <code>.ts</code> でも</td>
+</tr>
+<tr>
+<td><code>src/**/*</code></td>
+<td><code>src/</code> 以下のすべて</td>
+</tr>
+<tr>
+<td><code>*.md</code></td>
+<td>ベースディレクトリ以下のどこの <code>.md</code> でも</td>
+</tr>
+<tr>
+<td><code>/*.md</code></td>
+<td>ベースディレクトリ直下の <code>.md</code> だけ</td>
+</tr>
+<tr>
+<td><code>src/*.{ts,tsx}</code></td>
+<td>ブレース展開で複数の拡張子</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>パスは<strong>ルールの <code>.claude</code> を含むディレクトリを基準にした相対</strong>（プロジェクトのルール）。</li>
+<li>読み込まれる契機：その場所のファイルに対して Read／Write／Edit をしたとき（単一ファイルの <code>cat</code> や <code>head</code> などの読み取りでも）。<strong>無関係な作業では読み込まれない</strong>ので、文脈とトークンを節約できる。</li>
+<li><code>paths</code> はルールファイルのフロントマターで Claude Code が読む<strong>唯一のフィールド</strong>。<code>paths</code> の値は YAML のリストでも、カンマ区切りの文字列でもよい。</li>
+</ul>
+<h3>パス指定ルールか、サブディレクトリの CLAUDE.md か</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>規約の広がり</th>
+<th>向く方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1つのディレクトリの中に収まる</td>
+<td>そのディレクトリの <code>CLAUDE.md</code></td>
+</tr>
+<tr>
+<td><strong>コードベースのあちこちに散らばる</strong>（SQL のマイグレーションが各サービスの下にある、など）</td>
+<td><strong><code>paths</code> のグロブを持つルール</strong>（<code>**/*.sql</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>ディレクトリの CLAUDE.md は<strong>場所</strong>に紐づくので、散らばったファイル種別には向かない。グロブは<strong>場所に関係なくファイルの種類</strong>で一致する。</p>
+<hr />
+<h2>6. plan mode か直接実行か（タスク3.4）</h2>
+<p><strong>plan mode</strong> は、Claude に<strong>調査して計画を立てさせ、承認を得てから変更に入る</strong>モード。ファイルの編集ツールは、計画の承認まで原則ブロックされる（ただし、調査中に走るシェルコマンドがファイルを変えうる点は注意）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>plan mode</th>
+<th>直接実行</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>向く作業</td>
+<td><strong>大規模な変更、複数の妥当な方針、アーキテクチャ上の判断、複数ファイルの変更</strong></td>
+<td><strong>範囲がはっきりした単純な変更</strong></td>
+</tr>
+<tr>
+<td>例</td>
+<td>複数のサービスをまたぐ認証方式の入れ替え、45 ファイル以上に及ぶライブラリ移行、インフラ要件の違う連携方式の選択</td>
+<td>スタックトレースが明確な1ファイルのバグ修正、関数に日付検証を1つ足す</td>
+</tr>
+<tr>
+<td>利点</td>
+<td>実装の前に探索と設計ができ、<strong>高くつくやり直しを避ける</strong></td>
+<td>余計な計画の手間がない</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>入り方：<code>Shift+Tab</code> で切り替え、1回だけなら <code>/plan</code>、起動時なら <code>claude --permission-mode plan</code>。</li>
+<li>計画の承認プロンプトでは、承認して編集に進む（自動承認／1件ずつ確認）か、「No, keep planning」で計画を続ける。承認すると plan mode を出て編集が始まる。</li>
+<li><strong>組み合わせ</strong>：調査と計画を plan mode で行い、承認後に<strong>直接実行で実装</strong>する（ライブラリ移行を計画 → 計画どおり実行）。</li>
+</ul>
+<h3>Explore subagent</h3>
+<ul>
+<li><strong>Explore</strong> は組み込みの subagent で、<strong>コードベースの検索・理解</strong>用。<strong>Edit・Write・NotebookEdit を除く</strong>ツールを持つ（Bash と MCP は持つ）。</li>
+<li>Claude が、変更を伴わない探索で自動的に使う。<strong>冗長な探索の出力を subagent の中に閉じ込め、要約だけをメインの会話へ返す</strong>ので、多段階の作業でもメインのコンテキストが埋まらない。</li>
+<li>起動時に徹底度（quick／medium／very thorough）が指定される。Explore と Plan は CLAUDE.md を読まずに始まる（速く安く動かすため）。</li>
+<li>公式のベストプラクティス：広いコードベース検索は Explore へ、並列の独立作業、長い出力を隔離したいとき、<strong>書いた経緯を知らないレビュアー</strong>が欲しいとき、ツールを絞ったレビュアーが欲しいときに subagent が効く。コストは主にトークン。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「複数ファイルに及ぶ大きな変更」なのに直接実行に入ると、途中で方針の誤りに気づいて大きなやり直しになる。逆に、1行の修正に plan mode を使うのは過剰。<strong>変更の大きさと、方針の不確かさ</strong>で選ぶ。</p>
+</blockquote>
+<hr />
+<h2>7. 反復的な改善（タスク3.5）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手法</th>
+<th>内容</th>
+<th>向く場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>入出力の具体例</strong></td>
+<td>変換の<strong>入力と期待出力</strong>を <strong>2〜3 個</strong>示す</td>
+<td>文章での説明が人（や Claude）によって<strong>ばらばらに解釈される</strong>とき</td>
+</tr>
+<tr>
+<td><strong>テスト駆動</strong></td>
+<td>期待する振る舞い・エッジケース・性能要件の<strong>テストを先に書き</strong>、失敗を Claude に見せて直させる</td>
+<td>検証できる完了条件があるとき</td>
+</tr>
+<tr>
+<td><strong>interview パターン</strong></td>
+<td><strong>Claude に質問させる</strong>。開発者が考えていなかった設計上の論点（キャッシュの無効化方針、失敗時の動作）を引き出してから実装する</td>
+<td>なじみのない領域、仕様が固まっていないとき</td>
+</tr>
+<tr>
+<td><strong>具体的なテストケース</strong></td>
+<td>例：null を含む入力 → 期待出力、を足す</td>
+<td>エッジケースの扱いを直すとき</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>interview の公式の書き方：「いくつか質問して仕様にまとめて」と頼む。<strong>仕様（SPEC.md）ができたら、新しいセッション</strong>で実装に入る（きれいな文脈と、書かれた完了条件で始められる）。</li>
+</ul>
+<h3>問題をまとめて渡すか、順に直すか</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問題どうしが…</th>
+<th>進め方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>相互作用する</strong>（1つの修正が他に影響する）</td>
+<td><strong>1つのメッセージにまとめて</strong>詳しく渡す</td>
+</tr>
+<tr>
+<td><strong>互いに独立</strong></td>
+<td><strong>順番に</strong>直す</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>〔補足〕</strong>：公式のベストプラクティスには、同じ修正を2回頼んでも直らないなら、<code>/clear</code> して、学んだことを踏まえた新しいプロンプトで始め直す方がよい、という助言もある（失敗した試行が履歴に残り続けるため）。</p>
+</blockquote>
+<hr />
+<h2>8. CI/CD への組み込み（タスク3.6）</h2>
+<h3>非対話モード</h3>
+<p><code>claude -p &quot;&lt;プロンプト&gt;&quot;</code>（<code>--print</code>）は、<strong>対話せずに実行して結果を出力</strong>する。CI で対話の入力待ちで固まるのを防ぐ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>フラグ</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-p</code> / <code>--print</code></td>
+<td>非対話モード。標準入力から読めるので、<code>git diff | claude -p &quot;…&quot;</code> のようにパイプできる</td>
+</tr>
+<tr>
+<td><code>--output-format</code></td>
+<td><code>text</code>（既定）／<code>json</code>／<code>stream-json</code>。<code>json</code> は結果・セッション ID・メタデータを含む</td>
+</tr>
+<tr>
+<td><code>--json-schema '&lt;スキーマ&gt;'</code></td>
+<td><strong>スキーマに合う検証済みの JSON</strong> を得る（<strong>print モードのみ</strong>）。結果の <code>structured_output</code> フィールドに入る</td>
+</tr>
+<tr>
+<td><code>--max-turns</code>・<code>--max-budget-usd</code></td>
+<td>ターン数・予算の上限（print モード）</td>
+</tr>
+<tr>
+<td><code>--allowedTools</code></td>
+<td>確認なしで実行できるツール</td>
+</tr>
+<tr>
+<td><code>--permission-mode</code></td>
+<td>権限モード（<code>plan</code> など。<code>bypassPermissions</code> は隔離した環境だけ）</td>
+</tr>
+<tr>
+<td><code>--bare</code></td>
+<td>CLAUDE.md・フック・skill・MCP などの<strong>自動読み込みを省く</strong>起動の高速化</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">git diff origin/main...HEAD | claude -p \
+  &quot;この差分をレビューし、バグとセキュリティ上の問題だけを指摘して&quot; \
+  --output-format json \
+  --json-schema '{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;findings&quot;:{&quot;type&quot;:&quot;array&quot;,&quot;items&quot;:{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;file&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;line&quot;:{&quot;type&quot;:&quot;integer&quot;},&quot;severity&quot;:{&quot;type&quot;:&quot;string&quot;},&quot;issue&quot;:{&quot;type&quot;:&quot;string&quot;}},&quot;required&quot;:[&quot;file&quot;,&quot;line&quot;,&quot;severity&quot;,&quot;issue&quot;]}}},&quot;required&quot;:[&quot;findings&quot;]}'
+</code></pre>
+<ul>
+<li>出力の <code>structured_output.findings</code> を CI のスクリプトが読み、<strong>PR のインラインコメントとして自動投稿</strong>できる。</li>
+<li><code>claude -p</code> は、通常（<code>--bare</code> なし）は対話セッションと同様に <strong>CLAUDE.md・フック・skills・MCP を自動で読み込む</strong>。<strong>CI 向けのプロジェクト文脈（テストの規約・フィクスチャ・レビュー基準）は CLAUDE.md で与える</strong>のが基本。<code>--bare</code> を付けると CLAUDE.md も読まれなくなるので、その場合は <code>--append-system-prompt-file</code> などで必要な文脈を渡す。</li>
+<li>GitHub では公式のアクション（<code>anthropics/claude-code-action</code>）がある。ワークフローの <code>claude_args</code> で CLI のフラグを渡せる。認証は <code>ANTHROPIC_API_KEY</code>（リポジトリのシークレット）など。</li>
+</ul>
+<h3>レビューは別の（独立した）インスタンスで</h3>
+<p>コードを<strong>生成したのと同じセッション</strong>は、自分の変更をレビューしても効果が低い。生成時の推論の文脈を保持しており、自分の判断を疑いにくい。<strong>新しい文脈の別インスタンス</strong>にレビューさせる。公式のベストプラクティスも、「<strong>書いた経緯を見ていない</strong>別セッションが、独立したレビュアーとして最も簡単」と述べる。</p>
+<blockquote>
+<p><strong>〔補足〕</strong>：公式のベストプラクティスには、「問題を探すレビュアーは、頼まれる以上は必ず何かを見つける」ので、スタイルの指摘などを<strong>対象外にする指示</strong>を残すように、という注意も出ている。</p>
+</blockquote>
+<h3>再実行のときの重複コメントを避ける</h3>
+<p>新しいコミットのあとにレビューを再実行するときは、<strong>前回の指摘（findings）をコンテキストに入れ</strong>、「<strong>新しい問題、またはまだ対処されていない問題だけ</strong>を報告せよ」と指示する。そうしないと同じコメントが PR に重複して付く。</p>
+<h3>テスト生成</h3>
+<ul>
+<li><strong>既存のテストファイルをコンテキストに入れる</strong>。すでにカバーされているシナリオを重複して提案しない。</li>
+<li><strong>テストの基準・価値のあるテストの条件・使えるフィクスチャを CLAUDE.md に書く</strong>。品質が上がり、価値の低いテストが減る。</li>
+</ul>
+<hr />
+<h2>9. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新メンバーに規約が効かない</td>
+<td>規約が **<code>~/.claude/CLAUDE.md</code>（ユーザー階層）**にある → プロジェクト階層へ</td>
+</tr>
+<tr>
+<td>CLAUDE.md が長くなりすぎた</td>
+<td><strong><code>.claude/rules/</code></strong> に分割、または <code>@import</code>（ただし import は文脈を減らさない）</td>
+</tr>
+<tr>
+<td>特定の種類のファイル用の規約がコードベース全体に散らばる</td>
+<td><strong><code>paths: [&quot;**/*.sql&quot;]</code> のようなグロブのルール</strong></td>
+</tr>
+<tr>
+<td>特定のディレクトリだけの規約</td>
+<td>そのディレクトリの CLAUDE.md</td>
+</tr>
+<tr>
+<td>普遍的な基準（常に必要）</td>
+<td>CLAUDE.md</td>
+</tr>
+<tr>
+<td>特定タスクの手順（必要なときだけ）</td>
+<td>skill</td>
+</tr>
+<tr>
+<td>出力が冗長な分析で会話が汚れる</td>
+<td>skill の <strong><code>context: fork</code></strong></td>
+</tr>
+<tr>
+<td>チームに共有するコマンド</td>
+<td><strong><code>.claude/commands/</code> か <code>.claude/skills/</code></strong> をコミット</td>
+</tr>
+<tr>
+<td>自分用の派生</td>
+<td><strong>別名で</strong> <code>~/.claude/skills/</code></td>
+</tr>
+<tr>
+<td>45 ファイルのライブラリ移行</td>
+<td><strong>plan mode</strong>（→ 承認後に実行）</td>
+</tr>
+<tr>
+<td>1ファイルの明確なバグ修正</td>
+<td><strong>直接実行</strong></td>
+</tr>
+<tr>
+<td>探索の冗長な出力でコンテキストが埋まる</td>
+<td><strong>Explore subagent</strong></td>
+</tr>
+<tr>
+<td>説明が解釈ごとにぶれる</td>
+<td><strong>入出力の例を 2〜3 個</strong></td>
+</tr>
+<tr>
+<td>仕様が固まっていない</td>
+<td><strong>interview</strong>（Claude に質問させる）</td>
+</tr>
+<tr>
+<td>修正が互いに影響する</td>
+<td><strong>まとめて1通で</strong></td>
+</tr>
+<tr>
+<td>CI で入力待ちで固まる</td>
+<td><strong><code>-p</code></strong></td>
+</tr>
+<tr>
+<td>CI の指摘を PR にコメントしたい</td>
+<td><strong><code>--output-format json</code> ＋ <code>--json-schema</code></strong> → <code>structured_output</code></td>
+</tr>
+<tr>
+<td>自分が書いたコードを自分でレビュー</td>
+<td><strong>独立した別インスタンス</strong></td>
+</tr>
+<tr>
+<td>再レビューで同じ指摘が重複する</td>
+<td><strong>前回の指摘を渡し、新規／未対応だけ</strong>報告させる</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>10. 事実 → 出典（この章で確認したもの）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CLAUDE.md の場所・読み込み順・連結、<code>CLAUDE.local.md</code>、サブディレクトリは遅延読み込み、<code>@import</code>（最大4段）、200 行の目安、CLAUDE.md は強制ではない</td>
+<td>https://code.claude.com/docs/en/memory</td>
+</tr>
+<tr>
+<td><code>.claude/rules/</code>、<code>paths</code> フロントマター、グロブの表、<code>paths</code> は唯一のフィールド</td>
+<td>https://code.claude.com/docs/en/memory</td>
+</tr>
+<tr>
+<td><code>/memory</code>、<code>/context</code>、<code>/compact</code>、<code>/clear</code>、<code>/plan</code>、<code>/rename</code>、<code>/resume</code></td>
+<td>https://code.claude.com/docs/en/commands</td>
+</tr>
+<tr>
+<td>skills の場所、フロントマター（<code>context</code>・<code>agent</code>・<code>allowed-tools</code>・<code>argument-hint</code>・<code>disallowed-tools</code>・<code>user-invocable</code> ほか）、コマンドが skills に統合、同名の優先順位、<code>context: fork</code></td>
+<td>https://code.claude.com/docs/en/skills</td>
+</tr>
+<tr>
+<td>plan mode の入り方・承認フロー</td>
+<td>https://code.claude.com/docs/en/permission-modes</td>
+</tr>
+<tr>
+<td>Explore subagent のツールと用途</td>
+<td>https://code.claude.com/docs/en/sub-agents</td>
+</tr>
+<tr>
+<td>ベストプラクティス（interview、具体的なプロンプト、独立レビュアー、<code>/clear</code>）</td>
+<td>https://code.claude.com/docs/en/best-practices</td>
+</tr>
+<tr>
+<td><code>-p</code>、<code>--output-format</code>、<code>--json-schema</code>、<code>structured_output</code>、<code>--bare</code>、<code>--max-turns</code></td>
+<td>https://code.claude.com/docs/en/headless ・ https://code.claude.com/docs/en/cli-reference</td>
+</tr>
+<tr>
+<td>GitHub Actions（<code>claude-code-action</code>、<code>claude_args</code>、<code>ANTHROPIC_API_KEY</code>）</td>
+<td>https://code.claude.com/docs/en/github-actions</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕：ガイドの「入出力例は 2〜3 個が効果的」「問題が相互作用するときは1通にまとめる」は試験ガイドの記述で、公式ドキュメントに同じ数値の記述は見つからなかった（interview と具体的なプロンプトの助言は確認できた）。<code>~/.claude/commands/</code>（個人のコマンド）の記載も今回は見つからなかった。</p>
+
+<div class="pager"><div>← <a href="02-tools.html">ツール設計と MCP 連携（説明・エラー応答・ツールの配分・MCP サーバー・組み込みツール）</a></div><div><a href="04-prompting.html">プロンプト設計と構造化出力（明示的な基準・few-shot・スキーマ・検証と再試行・バッチ・複数パスのレビュー）</a> →</div></div>
+</div></body></html>

@@ -111,7 +111,12 @@ def build(exam, year: str, shared, fields_all: dict) -> tuple[dict, list[str]]:
         want_choices = exam.section_choices(section)
         sec_fields = year_fields.get(section, {})
         parsed = parsed_questions(exam, pdf, shared, section)
-        parsed.update({_key(q): q for q in load_manual(exam, year, section).values()})
+        for q in load_manual(exam, year, section).values():
+            # 転記が pages・regions を持たなければ抽出結果のものを引き継ぐ
+            # （表で本文が崩れる問題の本文だけを直し、切り出し画像の範囲は機械の値を使う）。
+            keep = {k: parsed[_key(q)][k] for k in ("pages", "regions")
+                    if _key(q) in parsed and k not in q}
+            parsed[_key(q)] = {**keep, **q}
 
         # 項目（問番号＋小問）は正答表の並びで決める。小問の無い試験では 1..count と同じ。
         ans_sec = {str(k): v for k, v in ans["sections"][section].items()}   # YAML の int キーも文字列に

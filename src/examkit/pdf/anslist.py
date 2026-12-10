@@ -42,6 +42,17 @@ def rows_of(page: pymupdf.Page) -> list[tuple[float, list[tuple[float, str]]]]:
     return [(y, sorted(cells)) for y, cells in sorted(buckets.items())]
 
 
+def merge_label(cells: list[tuple[float, str]]) -> list[tuple[float, str]]:
+    """「問」と「1」が別の語に割れている版面（ITパスポート R05）を「問1」に直す。"""
+    out: list[tuple[float, str]] = []
+    for x0, t in cells:
+        if out and out[-1][1] == "問" and re.fullmatch(r"\d+", t):
+            out[-1] = (out[-1][0], "問" + t)
+        else:
+            out.append((x0, t))
+    return out
+
+
 def read(path, cfg: dict) -> dict[int, str]:
     """{問番号: 正答の記号} を返す。cfg は exam.yaml の format.answer_list。"""
     q_re = re.compile(cfg.get("question", r"^問\s*(\d{1,2})$"))
@@ -52,6 +63,7 @@ def read(path, cfg: dict) -> dict[int, str]:
         out: dict[int, str] = {}
         for page in doc:
             for _y, cells in rows_of(page):
+                cells = merge_label(cells)
                 for i, (_x0, text) in enumerate(cells):
                     m = q_re.match(text)
                     if not m:

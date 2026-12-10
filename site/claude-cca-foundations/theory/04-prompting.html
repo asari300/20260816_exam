@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>プロンプト設計と構造化出力（明示的な基準・few-shot・スキーマ・検証と再試行・バッチ・複数パスのレビュー） | Claude Certified Architect – Foundations</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ プロンプト設計と構造化出力（明示的な基準・few-shot・スキーマ・検証と再試行・バッチ・複数パスのレビュー）</nav>
+<h1>プロンプト設計と構造化出力（明示的な基準・few-shot・スキーマ・検証と再試行・バッチ・複数パスのレビュー）</h1>
+<p>この分野は試験ガイドで <strong>20%</strong>。コードレビューの誤検出（false positive）を減らす、文書から情報を抜き出して<strong>検証に通る JSON</strong> にする、という2つの典型題材で出る。API のフィールド・製品名は英語のまま書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドのタスク（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4.1 明示的な基準で精度を上げ、誤検出を減らすプロンプトを設計する</td>
+<td>1</td>
+</tr>
+<tr>
+<td>4.2 few-shot で出力の一貫性と質を上げる</td>
+<td>2</td>
+</tr>
+<tr>
+<td>4.3 tool use と JSON スキーマで構造化出力を強制する（<code>tool_choice</code>、nullable、enum）</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>4.4 抽出の品質のための検証・再試行・フィードバックのループ</td>
+<td>5</td>
+</tr>
+<tr>
+<td>4.5 効率的なバッチ処理の戦略（Message Batches API）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>4.6 複数インスタンス・複数パスのレビュー設計</td>
+<td>7</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 明示的な基準で精度を上げる（タスク4.1）</h2>
+<h3>曖昧な指示は効かない</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>弱い指示</th>
+<th>強い指示（明示的な基準）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>「コメントが正確か確認して」</td>
+<td>「<strong>コメントが主張する動作が、実際のコードの動作と矛盾するときだけ</strong>指摘する」</td>
+</tr>
+<tr>
+<td>「保守的に」「<strong>確信度が高いものだけ</strong>報告して」</td>
+<td>「<strong>報告するもの</strong>：バグ・セキュリティ上の問題。<strong>報告しないもの</strong>：細かいスタイル、そのコードベースで慣用の書き方」</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>「保守的に」や「確信度の高いものだけ」は、<strong>精度の改善にならない</strong>。モデルの自己申告の確信度は、問題の種類ごとの判断の線引きを与えない。必要なのは、<strong>どのカテゴリを報告し、どれを飛ばすか</strong>の具体的な基準。</li>
+<li>公式の指針も、「<strong>明確で直接的な</strong>指示」を勧める。たとえば「同僚に、予備知識なしでこのプロンプトを読ませて、迷うなら Claude も迷う」という確認方法が書かれている。</li>
+</ul>
+<h3>誤検出が信頼を壊す</h3>
+<p>誤検出の多いカテゴリが1つあると、<strong>正確なカテゴリの指摘まで信用されなくなる</strong>。開発者は指摘を読まなくなる。</p>
+<ul>
+<li>誤検出の多いカテゴリは、<strong>一時的に無効にして信頼を回復</strong>し、その間にそのカテゴリのプロンプトを改善する。</li>
+<li>深刻度（severity）は、<strong>水準ごとに具体的なコード例</strong>を付けて定義する。例を添えると分類がぶれない。</li>
+</ul>
+<pre><code class="language-text">severity の基準:
+- critical: 認証をバイパスできる、データを失う。例: `if (user.role = &quot;admin&quot;)`（代入になっている）
+- major   : 特定の入力で例外になる。例: 空配列に対する `list[0]`
+- minor   : 動作は正しいが読みにくい（レビューでは報告しない）
+</code></pre>
+<blockquote>
+<p><strong>〔補足〕</strong>：公式のベストプラクティスには、「問題を探せと頼まれたレビュアーは必ず何か見つける。<strong>スタイルは対象外</strong>のように、見送る範囲を書かないと、不要な抽象化やありえないケースのテストが増える」とある。</p>
+</blockquote>
+<hr />
+<h2>2. few-shot プロンプト（タスク4.2）</h2>
+<p><strong>few-shot（multishot）<strong>は、入力と望ましい出力の</strong>例を数個</strong>プロンプトに入れる方法。公式ドキュメントは「出力の形式・口調・構造を操る<strong>最も確実な方法の1つ</strong>」とする。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数</td>
+<td>公式の目安は <strong>3〜5 例</strong>。ガイドの練習では、曖昧な場面に絞った <strong>2〜4 例</strong>を挙げる</td>
+</tr>
+<tr>
+<td>構造</td>
+<td><code>&lt;example&gt;</code> タグ（複数なら <code>&lt;examples&gt;</code>）で包み、指示と区別する</td>
+</tr>
+<tr>
+<td>質</td>
+<td>関連性が高く、<strong>多様</strong>で、構造が揃っていること</td>
+</tr>
+</tbody>
+</table></div>
+<h3>few-shot が効く場面</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>場面</th>
+<th>例で示すこと</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>詳細な指示だけでは出力がばらつく</td>
+<td><strong>望ましい出力形式</strong>（場所・問題・深刻度・修正案）をそのまま示す</td>
+</tr>
+<tr>
+<td>曖昧なケース</td>
+<td><strong>なぜ別の妥当な選択肢ではなく、この行動を選んだか</strong>の理由を添えて示す（ツール選択、エスカレーションの要否など）</td>
+</tr>
+<tr>
+<td>誤検出を減らしたい</td>
+<td><strong>許容できるコードパターン</strong>と、<strong>本物の問題</strong>を対比して示す</td>
+</tr>
+<tr>
+<td>文書の構造が多様</td>
+<td>例：引用が本文中にあるものと参考文献一覧にあるもの、方法論が独立の節にあるものと本文に埋め込まれたもの</td>
+</tr>
+<tr>
+<td>必須項目が空（null）で返ってくる</td>
+<td>形式の違う文書から<strong>正しく抽出する例</strong>を足す</td>
+</tr>
+<tr>
+<td>推測で埋めて幻覚する</td>
+<td>非公式な測定値の表記（「約2カップ」）など、<strong>扱いが曖昧な入力の正しい処理</strong>を示す</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>例の目的は、<strong>例に載っている事例だけに一致させる</strong>ことではなく、<strong>新しいパターンにも判断を一般化させる</strong>こと。理由つきの例が効く。</li>
+<li>例が多すぎる、または偏っていると、そのパターンに引きずられる。<strong>多様性</strong>を意識する。</li>
+</ul>
+<hr />
+<h2>3. tool use と JSON スキーマによる構造化出力（タスク4.3）</h2>
+<h3>2つの手段</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>仕組み</th>
+<th>保証</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>tool use ＋ JSON スキーマ</strong>（試験ガイドの中心）</td>
+<td>抽出用のツールを <code>input_schema</code> で定義し、<code>tool_use</code> ブロックの <code>input</code> を結果として読む</td>
+<td>入力がスキーマに従う（<strong><code>strict: true</code></strong> を付けると、文法に基づく生成で<strong>厳密に保証</strong>）</td>
+</tr>
+<tr>
+<td><strong>JSON outputs</strong>（<code>output_config.format</code>、<code>type: &quot;json_schema&quot;</code>）</td>
+<td>応答のテキストが、スキーマに合う JSON になるよう<strong>生成を制約</strong></td>
+<td>構文エラーなし・型と必須項目が保証される</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>ガイドと現行ドキュメントの違い</strong>：ガイドは「スキーマ付きの tool use が、構文エラーをなくす最も確実な方法」と書く。現行の API には、ツール定義の <code>strict: true</code> と、<code>output_config.format</code> の<strong>構造化出力（制約付きデコード）<strong>があり、ツールを介さずに JSON スキーマ準拠の応答を得られる。どちらも「構文エラーを排除する」ことが本質で、<strong>意味の誤りは防がない</strong>（次項）。なお Agent SDK の <code>outputFormat</code>／<code>output_format</code> は、裏で <code>StructuredOutput</code> という内部ツールを使い、不一致なら <code>is_error</code> を返して</strong>自動で再試行</strong>する。</p>
+</blockquote>
+<pre><code class="language-python">tools = [{
+    &quot;name&quot;: &quot;extract_invoice&quot;,
+    &quot;description&quot;: &quot;請求書のテキストから、請求番号・日付・明細・合計を抜き出す。書かれていない項目は null にする。&quot;,
+    &quot;input_schema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: {
+            &quot;invoice_no&quot;: {&quot;type&quot;: &quot;string&quot;},
+            &quot;issued_on&quot;: {&quot;type&quot;: [&quot;string&quot;, &quot;null&quot;], &quot;description&quot;: &quot;YYYY-MM-DD。不明なら null&quot;},
+            &quot;currency&quot;:  {&quot;type&quot;: &quot;string&quot;, &quot;enum&quot;: [&quot;JPY&quot;, &quot;USD&quot;, &quot;EUR&quot;, &quot;other&quot;]},
+            &quot;currency_other&quot;: {&quot;type&quot;: [&quot;string&quot;, &quot;null&quot;], &quot;description&quot;: &quot;currency が other のときの詳細&quot;},
+            &quot;line_items&quot;: {&quot;type&quot;: &quot;array&quot;, &quot;items&quot;: {
+                &quot;type&quot;: &quot;object&quot;,
+                &quot;properties&quot;: {&quot;name&quot;: {&quot;type&quot;: &quot;string&quot;}, &quot;amount&quot;: {&quot;type&quot;: &quot;number&quot;}},
+                &quot;required&quot;: [&quot;name&quot;, &quot;amount&quot;]}},
+            &quot;stated_total&quot;: {&quot;type&quot;: [&quot;number&quot;, &quot;null&quot;]},
+            &quot;calculated_total&quot;: {&quot;type&quot;: &quot;number&quot;},
+            &quot;conflict_detected&quot;: {&quot;type&quot;: &quot;boolean&quot;},
+        },
+        &quot;required&quot;: [&quot;invoice_no&quot;, &quot;currency&quot;, &quot;line_items&quot;, &quot;calculated_total&quot;, &quot;conflict_detected&quot;],
+    },
+}]
+resp = client.messages.create(model=MODEL, max_tokens=2048, tools=tools,
+                              tool_choice={&quot;type&quot;: &quot;tool&quot;, &quot;name&quot;: &quot;extract_invoice&quot;},
+                              messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: doc_text}])
+data = next(b.input for b in resp.content if b.type == &quot;tool_use&quot;)
+</code></pre>
+<h3>構文の保証と、意味の保証は別</h3>
+<ul>
+<li>スキーマに従わせると、<strong>JSON 構文のエラー・型の間違い・必須項目の欠落</strong>はなくなる。</li>
+<li>しかし、<strong>意味の誤り</strong>はなくならない：明細の合計が総額と合わない、値が<strong>別のフィールド</strong>に入る、など。スキーマは「形」を守らせるだけで、「内容が正しい」ことを保証しない（検証は5章）。</li>
+<li>公式ドキュメントの注意：<strong>拒否</strong>（<code>stop_reason: &quot;refusal&quot;</code>）のときは、出力がスキーマに合わないことがある。<strong><code>max_tokens</code> で切れた</strong>ときは、不完全な JSON になりうるので、<code>max_tokens</code> を上げて再試行する。</li>
+</ul>
+<h3>tool_choice の3つの値（再確認）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指定</th>
+<th>意味</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&quot;auto&quot;</code></td>
+<td>ツールを呼ぶか、<strong>テキストで答えるか</strong>をモデルが選ぶ</td>
+<td>普通の会話。<strong>構造化出力の保証にはならない</strong>（文章で返しうる）</td>
+</tr>
+<tr>
+<td><code>&quot;any&quot;</code></td>
+<td><strong>必ずどれかのツール</strong>を呼ぶ（どれかは選べる）</td>
+<td>文書の型が<strong>不明</strong>で、複数の抽出スキーマ（ツール）から選ばせたいとき</td>
+</tr>
+<tr>
+<td><code>{&quot;type&quot;:&quot;tool&quot;,&quot;name&quot;:&quot;…&quot;}</code></td>
+<td><strong>指定したツールを必ず</strong>呼ぶ</td>
+<td>特定の抽出（<code>extract_metadata</code>）を、後続の補強の前に必ず走らせたいとき</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>強制した後の処理は、<strong>後続のターン</strong>で続ける。</li>
+<li>現行ドキュメントでは、一部の新しいモデルで <code>any</code>・<code>tool</code> が使えない（Domain 2 の 4章を参照）。その場合は <code>auto</code> ＋ <code>strict: true</code>、または <code>output_config.format</code> を使う。</li>
+</ul>
+<h3>長い資料の渡し方（公式のベストプラクティス）</h3>
+<p>20K トークン以上の長い資料や、複数の資料を渡すときは、<strong>資料をプロンプトの先頭に置き</strong>、質問・指示・例はその後ろに置く。複数の資料は、各資料を <code>&lt;document&gt;</code> タグで包み、本文を <code>&lt;document_content&gt;</code>、出典などのメタデータを <code>&lt;source&gt;</code> の子タグに入れて構造化する。</p>
+<h3>スキーマ設計</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設計</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原文に無いかもしれない項目は <strong>optional（nullable）</strong> にし、スキーマの <code>required</code> の一覧に入れない</td>
+<td><strong>必須にすると、モデルが値を捏造して埋める</strong>ことがある。「無い」を null で表せるようにする</td>
+</tr>
+<tr>
+<td>拡張されうる分類は <strong>enum に <code>&quot;other&quot;</code> ＋ 詳細の文字列</strong>を足す</td>
+<td>想定外の値を無理に既存のどれかへ押し込まない</td>
+</tr>
+<tr>
+<td>あいまいな場合は <strong><code>&quot;unclear&quot;</code></strong> のような enum 値を用意する</td>
+<td>推測で分類せず、「分からない」を表現できる</td>
+</tr>
+<tr>
+<td>形式の正規化規則を<strong>プロンプト側に併記</strong>する</td>
+<td>元の文書の書式が不揃い（日付の書き方、通貨の記号）でも、出力は揃える</td>
+</tr>
+<tr>
+<td>必須と任意を意識して分ける</td>
+<td>スキーマが複雑すぎると失敗しやすい</td>
+</tr>
+</tbody>
+</table></div>
+<p>公式ドキュメントのスキーマの制約（<code>strict</code>／<code>output_config.format</code> 共通）：</p>
+<ul>
+<li>使える：基本の型（<code>null</code> を含む）、<code>enum</code>／<code>const</code>、<code>anyOf</code>、<code>$ref</code>、<code>required</code>。<strong>オブジェクトは <code>additionalProperties: false</code></strong> が必要。</li>
+<li>使えない：再帰スキーマ、<code>oneOf</code>（<code>anyOf</code> を使う）、<code>not</code>、<code>minimum</code>／<code>maximum</code>／<code>minLength</code> などの数値・文字列の制約、<code>minItems</code> は 0 と 1 のみ。SDK のヘルパーは、使えない制約を説明文に移し、応答を後で検証する。</li>
+<li>任意パラメータとユニオン型が多いと、文法のコンパイルが重くなり、「Schema is too complex」の 400 エラーになりうる。<strong>任意の項目を減らす</strong>のが対策の1つ。</li>
+</ul>
+<hr />
+<h2>4. 例：複数の抽出スキーマから選ばせる</h2>
+<p>文書が請求書・契約書・領収書のどれか分からないとき：</p>
+<ol>
+<li><code>extract_invoice</code>、<code>extract_contract</code>、<code>extract_receipt</code> の3ツールを定義する。</li>
+<li><code>tool_choice: {&quot;type&quot;: &quot;any&quot;}</code>（対応モデル）で、<strong>必ずどれかのツールを呼ぶ</strong>よう強制する（文章での返答を防ぐ）。</li>
+<li>どのツールが呼ばれたかが、<strong>文書の分類</strong>にもなる。</li>
+</ol>
+<p>先に<strong>メタデータの抽出を必ず走らせてから</strong>、型に合った詳細な抽出に進むなら、1回目を <code>tool_choice</code> で強制し、2回目に別のツールを指定する。</p>
+<hr />
+<h2>5. 検証・再試行・フィードバックのループ（タスク4.4）</h2>
+<h3>再試行（retry-with-error-feedback）</h3>
+<p>検証（Pydantic や JSON Schema）が失敗したら、<strong>具体的な検証エラーを添えて</strong>もう一度頼む。</p>
+<pre><code class="language-python">for attempt in range(3):
+    data = extract(doc_text, feedback)
+    errors = validate(data)             # 例: 明細の合計 != 総額、日付の形式が不正
+    if not errors:
+        break
+    feedback = (
+        &quot;前回の抽出に次の問題がありました。原文を見直して直してください。\n&quot;
+        f&quot;問題: {errors}\n前回の抽出: {data}&quot;
+    )
+</code></pre>
+<p>フォローアップに入れるもの：<strong>元の文書・失敗した抽出・具体的な検証エラー</strong>。</p>
+<h3>再試行が効く場合と効かない場合</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>効く（修正可能）</th>
+<th>効かない</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>形式の不一致</strong>（日付の書式、単位）</td>
+<td>必要な情報が<strong>そもそも原文に無い</strong>（別の文書にしか書かれていない）</td>
+</tr>
+<tr>
+<td><strong>構造上の出力ミス</strong>（値が別のフィールドに入った）</td>
+<td>モデルがいくら読み直しても、<strong>与えられていない情報は出せない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「情報が元の文書に無い」のに再試行を重ねるのは無駄。null を許し、<strong>「無い」と報告</strong>する、あるいは外部の文書を<strong>入力に追加</strong>する。</p>
+</blockquote>
+<h3>意味の検証の設計（自己訂正のための項目）</h3>
+<ul>
+<li>抽出時に <strong><code>calculated_total</code></strong>（明細から計算した合計）と <strong><code>stated_total</code></strong>（文書に書かれた合計）を<strong>両方</strong>出させ、<strong>食い違いを検出</strong>する。</li>
+<li>原文が自己矛盾しているときは <strong><code>conflict_detected</code></strong>（真偽値）で示す。</li>
+<li>構文エラーはスキーマで防ぐ。<strong>意味の誤りは、検証ロジックで見つける</strong>。</li>
+</ul>
+<h3>指摘の分析のためのフィールド</h3>
+<p>コードレビューの指摘に <strong><code>detected_pattern</code></strong>（どのコード構造が指摘を引き起こしたか）を持たせる。開発者が指摘を<strong>却下</strong>したとき、却下が集中するパターンを集計し、<strong>系統的に誤検出を減らせる</strong>。</p>
+<hr />
+<h2>6. バッチ処理（タスク4.5）</h2>
+<h3>Message Batches API の事実</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>料金</td>
+<td>標準の <strong>50%</strong></td>
+</tr>
+<tr>
+<td>規模</td>
+<td>1バッチあたり <strong>10万件のリクエスト、または 256MB</strong>（先に達した方）</td>
+</tr>
+<tr>
+<td>処理時間</td>
+<td>ほとんどのバッチは <strong>1時間以内</strong>に終わる。<strong>24時間</strong>を過ぎると期限切れ（<code>expired</code>）。<strong>遅延の保証（SLA）はない</strong></td>
+</tr>
+<tr>
+<td>結果の保管</td>
+<td>作成から <strong>29 日</strong>ダウンロードできる</td>
+</tr>
+<tr>
+<td>リクエストの形</td>
+<td>各リクエストは、結果との対応づけに使う <code>custom_id</code> と、Messages API のパラメータを入れる <strong><code>params</code></strong> を持つ</td>
+</tr>
+<tr>
+<td>突き合わせ</td>
+<td>各リクエストに <strong><code>custom_id</code></strong>（1〜64文字、<code>^[a-zA-Z0-9_-]{1,64}$</code>）。<strong>結果は入力順とは限らない</strong>ので <code>custom_id</code> で対応づける</td>
+</tr>
+<tr>
+<td>状態</td>
+<td><code>processing_status</code> は <code>in_progress</code> → <code>ended</code>（取消中は <code>canceling</code>）</td>
+</tr>
+<tr>
+<td>結果の種類</td>
+<td><code>succeeded</code>／<code>errored</code>／<code>canceled</code>／<code>expired</code>。<code>errored</code>・<code>canceled</code>・<code>expired</code> は<strong>課金されない</strong>（課金されるのは <code>succeeded</code> だけ）</td>
+</tr>
+<tr>
+<td>使えない機能</td>
+<td>ストリーミング（<code>stream: true</code>）など。<code>max_tokens</code> は 1 以上が必要</td>
+</tr>
+<tr>
+<td>対応する機能</td>
+<td>ビジョン、ツール使用、システムメッセージ、複数ターンの会話、拡張思考など、ほとんどのリクエスト</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>バッチ内のツール使用の限界</strong>：1件のリクエストは<strong>独立した1回の呼び出し</strong>。クライアント側のツールを<strong>リクエストの途中で実行して結果を返す</strong>複数ターンのやり取りはバッチの中ではできない（ツールを実行して続きが要るなら、別のリクエストとして出し直す）。〔補足：ガイドの記述。現行ドキュメントはバッチの対象としてツール使用とサーバーツールを挙げ、サーバーツールの反復は API 側で行われるとある〕</li>
+<li>プロンプトキャッシュはバッチでも使えるが、ヒットは<strong>ベストエフォート</strong>。ヒットしやすくするため、<strong>同じ <code>cache_control</code> ブロックをバッチ内のすべてのリクエストに付け</strong>、1時間キャッシュを検討する。</li>
+<li>バッチで使えない Messages API のパラメータに、<code>stream: true</code> がある（結果は1つのファイルで返り、ストリームではない）。</li>
+</ul>
+<h3>バッチか同期か</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ワークフロー</th>
+<th>選ぶ API</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>チャットの応答</strong>（利用者が画面で待っている）</td>
+<td><strong>同期</strong></td>
+<td>結果が出るまで先に進めない。遅延の保証がないバッチは不適</td>
+</tr>
+<tr>
+<td>夜間のレポート、週次の監査、夜間のテスト生成</td>
+<td><strong>バッチ</strong></td>
+<td>待たない・遅延に寛容。<strong>半額</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>SLA からの提出頻度の計算</h3>
+<p>処理に最大 24 時間かかるとき、<strong>提出するまでの待ち時間＋24 時間 ≤ SLA</strong> でなければならない。</p>
+<ul>
+<li>SLA が 30 時間なら、<strong>提出間隔は 6 時間以内</strong>（30 − 24 = 6）が上限。ガイドの例は <strong>4 時間ごと</strong>の提出（余裕を持たせた例）。</li>
+<li>実際には、1時間以内に終わることが多いが、<strong>保証は 24 時間</strong>で計算する。</li>
+</ul>
+<h3>失敗の扱い</h3>
+<ul>
+<li>失敗したものだけを、<strong><code>custom_id</code> で特定して</strong>、<strong>修正を加えて再提出</strong>する（全件をやり直さない）。</li>
+<li>例：文書が長すぎてコンテキストの上限を超えたもの → **分割（チャンク化）**して再提出。</li>
+<li><strong>大量に回す前に、少数のサンプルでプロンプトを磨く</strong>。初回の成功率を上げ、再提出のコストを減らす。</li>
+</ul>
+<pre><code class="language-jsonl">{&quot;custom_id&quot;: &quot;doc-0001&quot;, &quot;params&quot;: {&quot;model&quot;: &quot;MODEL&quot;, &quot;max_tokens&quot;: 1024, &quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;…&quot;}]}}
+</code></pre>
+<hr />
+<h2>7. 複数インスタンス・複数パスのレビュー（タスク4.6）</h2>
+<h3>自己レビューの限界</h3>
+<ul>
+<li>モデルは<strong>生成時の推論の文脈を保持</strong>している。同じセッションに「自分のコードをレビューして」と頼んでも、<strong>自分の判断を疑いにくい</strong>。</li>
+<li><strong>独立した（推論の履歴を持たない）インスタンス</strong>の方が、微妙な問題を見つけやすい。ガイドの立場は、<strong>自己レビューの指示や拡張思考を足すより、独立インスタンスの方が効果的</strong>。</li>
+</ul>
+<h3>複数パス</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パス</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ファイルごとの局所パス</strong></td>
+<td>1ファイルずつ、局所的な問題を見る</td>
+</tr>
+<tr>
+<td><strong>ファイル間の統合パス</strong></td>
+<td>データの流れ・インターフェースの整合など、<strong>ファイルをまたぐ問題</strong>を見る</td>
+</tr>
+</tbody>
+</table></div>
+<p>大きな変更を1回で読ませると、<strong>注意が散り</strong>、深さがばらつき、<strong>矛盾した指摘</strong>が出る（例：同じパターンをあるファイルでは指摘し、別のファイルでは容認する）。</p>
+<h3>検証パスと確信度</h3>
+<ul>
+<li>検証パスで、モデルに<strong>各指摘の確信度を自己申告</strong>させ、<strong>確信度に応じてレビューの経路を振り分ける</strong>（低確信は人へ）。</li>
+<li>ただし、モデルの確信度は<strong>較正が必要</strong>（Domain 5 の 5.5）。そのままでは複雑さの代理指標にならない。</li>
+</ul>
+<hr />
+<h2>8. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>誤検出が多い</td>
+<td><strong>報告する／しないカテゴリを具体的に</strong>書く。「確信度が高いものだけ」は効かない</td>
+</tr>
+<tr>
+<td>特定カテゴリの誤検出が信頼を壊している</td>
+<td>そのカテゴリを<strong>一時的に無効</strong>にして、プロンプトを改善</td>
+</tr>
+<tr>
+<td>深刻度の判定がぶれる</td>
+<td>水準ごとに<strong>具体的なコード例</strong>を付けて定義</td>
+</tr>
+<tr>
+<td>詳細な指示でも出力形式がばらつく</td>
+<td><strong>few-shot</strong>（形式をそのまま示す）</td>
+</tr>
+<tr>
+<td>曖昧なケースでの判断がぶれる</td>
+<td><strong>理由つきの few-shot</strong> を 2〜4 個</td>
+</tr>
+<tr>
+<td>抽出で必須項目が捏造される</td>
+<td>**optional（nullable）**にし、null を許す</td>
+</tr>
+<tr>
+<td>想定外のカテゴリが来る</td>
+<td><strong><code>other</code> ＋ 詳細</strong>、不明は <strong><code>unclear</code></strong></td>
+</tr>
+<tr>
+<td>文章で返してしまう</td>
+<td><strong><code>tool_choice: &quot;any&quot;</code></strong> か、指定ツールの強制</td>
+</tr>
+<tr>
+<td>明細の合計が総額と合わない</td>
+<td>構文では防げない。<strong><code>calculated_total</code> と <code>stated_total</code> を比べる</strong></td>
+</tr>
+<tr>
+<td>検証エラーが出た</td>
+<td><strong>原文・失敗した抽出・具体的なエラー</strong>を添えて再試行</td>
+</tr>
+<tr>
+<td>情報が原文に無い</td>
+<td>再試行は<strong>無効</strong>。null で「無い」と報告</td>
+</tr>
+<tr>
+<td>夜間の大量処理</td>
+<td><strong>Batches API</strong>（50%・最大24時間・<code>custom_id</code>）</td>
+</tr>
+<tr>
+<td>利用者が待つ応答</td>
+<td><strong>同期 API</strong></td>
+</tr>
+<tr>
+<td>バッチの一部が失敗</td>
+<td><strong><code>custom_id</code> で絞って</strong>修正し、<strong>その分だけ</strong>再提出（長すぎるなら分割）</td>
+</tr>
+<tr>
+<td>自分が書いたコードの見落とし</td>
+<td><strong>独立したインスタンス</strong>でレビュー</td>
+</tr>
+<tr>
+<td>大きな変更のレビューが散漫</td>
+<td><strong>ファイル単位＋統合パス</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. 事実 → 出典（この章で確認したもの）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>few-shot は 3〜5 例、<code>&lt;example&gt;</code> タグ、明確で直接的な指示、長い資料は先頭・質問は末尾</td>
+<td>https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices</td>
+</tr>
+<tr>
+<td><code>strict: true</code>（ツール入力のスキーマ保証）、<code>output_config.format</code>（<code>json_schema</code>）、スキーマの制約、<code>refusal</code>／<code>max_tokens</code> の注意、コンパイルの複雑さ</td>
+<td>https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use ・ https://platform.claude.com/docs/en/build-with-claude/structured-outputs</td>
+</tr>
+<tr>
+<td><code>tool_choice</code>（<code>auto</code>／<code>any</code>／<code>tool</code>／<code>none</code>）と一部モデルでの制限</td>
+<td>https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools</td>
+</tr>
+<tr>
+<td>Agent SDK の <code>outputFormat</code>／<code>structured_output</code>、<code>StructuredOutput</code> ツール、<code>error_max_structured_output_retries</code></td>
+<td>https://platform.claude.com/docs/en/agent-sdk/structured-outputs</td>
+</tr>
+<tr>
+<td>Message Batches API：50%、10万件／256MB、24時間、29日、<code>custom_id</code>、結果の種類、順序</td>
+<td>https://platform.claude.com/docs/en/build-with-claude/batch-processing</td>
+</tr>
+<tr>
+<td>独立したレビュー、レビュアーは必ず何か見つける</td>
+<td>https://code.claude.com/docs/en/best-practices</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕：ガイドの「確信度の自己申告は複雑さの代理にならない」「独立インスタンスは拡張思考より効果的」「<code>detected_pattern</code>」「<code>calculated_total</code>／<code>stated_total</code>」「バッチの提出間隔の計算例」は試験ガイドの記述または設計上の例で、公式ドキュメントに同じ記述は見つからなかった。「構文は保証されるが意味は保証されない」は、スキーマが保証する範囲（構文・型・必須）からの帰結。</p>
+
+<div class="pager"><div>← <a href="03-claude-code.html">Claude Code の設定とワークフロー（CLAUDE.md・rules・skills・plan mode・CI）</a></div><div><a href="05-context.html">コンテキスト管理と信頼性（情報の保持・エスカレーション・エラー伝播・探索・人のレビュー・出典の保持）</a> →</div></div>
+</div></body></html>

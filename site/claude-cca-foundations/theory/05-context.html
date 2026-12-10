@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コンテキスト管理と信頼性（情報の保持・エスカレーション・エラー伝播・探索・人のレビュー・出典の保持） | Claude Certified Architect – Foundations</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ コンテキスト管理と信頼性（情報の保持・エスカレーション・エラー伝播・探索・人のレビュー・出典の保持）</nav>
+<h1>コンテキスト管理と信頼性（情報の保持・エスカレーション・エラー伝播・探索・人のレビュー・出典の保持）</h1>
+<p>この分野は試験ガイドで <strong>15%</strong>。ほかの4分野の「運用の側面」を束ねる。<strong>この分野の設計原則の多くは、公式ドキュメントに個別の記述が無く、試験ガイドと Anthropic の技術記事に基づく</strong>。そのため、各節に出典の種類（ドキュメント／記事／ガイドのみ）を明記し、確認できなかった点は〔補足〕とした。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドのタスク（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5.1 長い対話で重要な情報を失わないよう、会話のコンテキストを管理する</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>5.2 エスカレーションと曖昧さの解消の設計</td>
+<td>3</td>
+</tr>
+<tr>
+<td>5.3 マルチエージェントでのエラー伝播の戦略</td>
+<td>4</td>
+</tr>
+<tr>
+<td>5.4 大きなコードベースの探索でのコンテキスト管理</td>
+<td>5</td>
+</tr>
+<tr>
+<td>5.5 人のレビューのワークフローと確信度の較正</td>
+<td>6</td>
+</tr>
+<tr>
+<td>5.6 複数ソースの統合での出典の保持と不確実性の扱い</td>
+<td>7</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 会話のコンテキストを管理する（タスク5.1）</h2>
+<h3>前提：コンテキストは有限で、増えると質が落ちる</h3>
+<ul>
+<li>コンテキストウィンドウは、システムプロンプト・全メッセージ（ツール結果を含む）・ツール定義・<strong>出力</strong>までを数える。</li>
+<li>公式ドキュメントは、トークンが増えるほど**精度と再現率が下がる現象（context rot）**があり、「大きなウィンドウがあれば足りる」とは限らないとする。Anthropic の記事（効果的なコンテキストエンジニアリング）は、コンテキストを「<strong>限りある資源</strong>」として、<strong>必要最小限の高シグナルなトークン</strong>を目指すことを勧める。</li>
+<li>Messages API は<strong>ステートレス</strong>。会話の一貫性を保つには、<strong>毎回、会話の全履歴を送る</strong>。履歴を削って送ると、モデルは前の内容を知らない。</li>
+</ul>
+<h3>段階的な要約の危険</h3>
+<p>古い会話を繰り返し要約していくと、<strong>数値・割合・日付・顧客が述べた期待</strong>が、「注文に関する問い合わせ」のような<strong>曖昧な表現</strong>に溶けてしまう。要約は元の事実を劣化させる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>失われやすいもの</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数値・金額</td>
+<td>「約 12,800 円」→「高額」</td>
+</tr>
+<tr>
+<td>日付・期限</td>
+<td>「3 月 14 日までに」→「近いうちに」</td>
+</tr>
+<tr>
+<td>ステータス・ID</td>
+<td>注文番号、チケット番号</td>
+</tr>
+<tr>
+<td>顧客が口にした期待</td>
+<td>「今週中に返金してほしい」</td>
+</tr>
+</tbody>
+</table></div>
+<h3>対策：「ケースファクト」ブロック</h3>
+<p><strong>取引に関する事実</strong>（金額・日付・注文番号・状況）を、要約の対象外の<strong>独立したブロック</strong>に抜き出し、<strong>毎回のプロンプトに含める</strong>。要約は会話の流れだけに使い、事実は正確な形で持ち越す。</p>
+<pre><code class="language-text">&lt;case_facts&gt;
+customer_id: C-20481 (本人確認済み)
+order: ORD-77310 / 2026-11-02 購入 / 金額 12,800 円 / 状態: 配送済み
+issue_1: 返品希望（理由: サイズ違い）  状態: 調査中
+issue_2: 請求の二重計上の疑い          状態: 未着手
+customer_expectation: 今週中の返金
+&lt;/case_facts&gt;
+</code></pre>
+<ul>
+<li>複数の用件がある対話では、<strong>用件ごとの構造化データ</strong>（注文 ID、金額、状態）を別のコンテキスト層に保つ。</li>
+<li>Claude Code でも同じ原則：<strong>長いセッションでも消えてほしくない指示は CLAUDE.md へ</strong>。会話の中だけの指示は、圧縮（コンパクション）で失われうる。</li>
+</ul>
+<h3>位置の効果（&quot;lost in the middle&quot;）</h3>
+<p>ガイドは、長い入力では<strong>先頭と末尾の情報は確実に処理されるが、中間は見落とされうる</strong>と説明する。</p>
+<ul>
+<li>対策：統合する入力の<strong>先頭に「主要な発見のまとめ」<strong>を置き、詳細な結果には</strong>明示的な見出し</strong>を付けて整理する。</li>
+</ul>
+<blockquote>
+<p><strong>〔補足〕</strong>：「lost in the middle」という用語や中間の見落としの効果そのものは、今回確認した公式ドキュメントには見つからなかった。公式ドキュメントに載っている関連の助言は、<strong>長い資料（20K トークン以上）を先頭に置き、質問は末尾に置く</strong>（質問を末尾に置くと、複雑な複数資料の入力で品質が最大 30% 上がることがあった、というテスト結果）、資料は <code>&lt;document&gt;</code> タグと <code>&lt;source&gt;</code> などのメタデータで構造化する、<strong>先に関連箇所を引用させてから</strong>タスクを実行させる、の3つ。ガイドの対策（先頭にまとめ・見出し）と方向は同じ。</p>
+</blockquote>
+<h3>ツール結果は文脈を食う</h3>
+<p>ツール出力は、関連の薄い情報で<strong>不釣り合いに大量のトークン</strong>を消費する（例：注文の照会が 40 以上のフィールドを返すが、返品の判断に要るのは 5 つ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>必要な項目だけに絞る</strong></td>
+<td>ツールの実装、またはフック（PostToolUse の <code>updatedToolOutput</code>）で、関連するフィールドだけを残してから文脈に入れる</td>
+</tr>
+<tr>
+<td>ページ分割・範囲指定・フィルタ・切り詰め</td>
+<td>大きな応答を返しうるツールには、既定値付きで付ける（Claude Code の既定は、ツール応答 25,000 トークン）</td>
+</tr>
+<tr>
+<td>切り詰めたら<strong>次の手を案内する</strong></td>
+<td>「結果を絞り込むには、もっと具体的な検索語で再検索を」など、トークン効率の良い方法へ誘導する</td>
+</tr>
+<tr>
+<td>応答の詳細度を選べるようにする</td>
+<td><code>response_format</code> の列挙型（詳細／簡潔）を持たせる、など</td>
+</tr>
+</tbody>
+</table></div>
+<h3>上流のエージェントの出力を絞る</h3>
+<p>下流のエージェントの<strong>コンテキストの予算が限られる</strong>とき、上流の（subagent の）出力を、<strong>冗長な本文や推論の過程ではなく、構造化データ</strong>（主要な事実・引用・関連度スコア）にして返させる。</p>
+<p>また、subagent には<strong>メタデータ</strong>（日付・出典の場所・方法論の文脈）を構造化出力に含めさせる。下流の統合が正確になる。</p>
+<h3>サーバー側の機能（現行ドキュメント）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>内容</th>
+<th>状態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>context editing</strong></td>
+<td>古い<strong>ツール結果</strong>（<code>clear_tool_uses_20250919</code>）や <strong>thinking ブロック</strong>を、しきい値を超えたときに履歴から消す</td>
+<td>beta（ベータヘッダー <code>context-management-2025-06-27</code>）</td>
+</tr>
+<tr>
+<td><strong>compaction</strong></td>
+<td>古いターンを、Claude が書く<strong>要約に置き換える</strong>。オンデマンドと、トークンのしきい値で自動の2方式</td>
+<td>beta</td>
+</tr>
+<tr>
+<td><strong>memory tool</strong></td>
+<td>Claude が <code>/memories</code> 配下のファイルに<strong>会話をまたいで</strong>情報を保存・取得する（ファイル操作はアプリ側が実行する）</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>beta の機能は仕様が変わりうる。試験の問いは、これらの名前より<strong>考え方</strong>（古い結果を落とす、要約で事実を溶かさない）が中心。</p>
+<hr />
+<h2>2. 探索中の保存と、Claude Code のコンテキスト（5.1 と 5.4 の接点）</h2>
+<p><code>/context</code> で使用状況を見て、<code>/compact [重点の指示]</code> で手動で要約できる。<strong>自動のコンパクション</strong>もある。</p>
+<ul>
+<li><strong>圧縮後も残るもの</strong>：システムプロンプト、<strong>ルートの CLAUDE.md とパス指定でないルール</strong>（ディスクから再読み込み）。<strong>サブディレクトリの CLAUDE.md とパス指定のルール</strong>は、必要になったとき再び読み込まれる。<strong>会話の中だけの指示は、要約に含まれるかどうか次第</strong>で、失われうる。</li>
+<li>コンパクションの要約への重点は、CLAUDE.md に「要約時に保持するもの」を書いておく、<code>/compact</code> に指示を渡す、<code>PreCompact</code> フックを使う、の3通りで調整できる（<code>PreCompact</code> は全文の退避にも使える）。</li>
+</ul>
+<hr />
+<h2>3. エスカレーションと曖昧さの解消（タスク5.2）</h2>
+<blockquote>
+<p><strong>出典の種類</strong>：この節の原則は試験ガイドの設計原則。公式ドキュメントに個別の記述は見つからなかった。</p>
+</blockquote>
+<h3>エスカレーションする場面</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>トリガー</th>
+<th>扱い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>顧客が人間の担当を明確に求めた</strong></td>
+<td><strong>すぐに</strong>人へ回す。<strong>先に調査や解決を試みない</strong></td>
+</tr>
+<tr>
+<td><strong>ポリシーの例外・空白</strong>（ポリシーが特定の要望に触れていない、あいまい）</td>
+<td>エスカレーション。<strong>複雑だから</strong>ではなく、<strong>ルールが無い・足りない</strong>から</td>
+</tr>
+<tr>
+<td><strong>意味のある進展ができない</strong></td>
+<td>エスカレーション</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>例：ポリシーが「自社サイト内の価格調整」だけを扱っているのに、他社との価格合わせを求められた → <strong>ポリシーが沈黙している</strong>ので、エージェントが創作せず、エスカレーション。</li>
+<li>顧客が<strong>不満を示しているが、解決できる範囲の問題</strong>なら、<strong>不満を認めたうえで解決を提案</strong>する。<strong>顧客が繰り返し人を希望したら</strong>エスカレーションする。</li>
+<li><strong>明示的な要求</strong>（人に代わって）と、<strong>不満の表明</strong>（解決できる問題）は区別する。</li>
+</ul>
+<h3>当てにならない指標</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指標</th>
+<th>なぜ不十分か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>感情（センチメント）に基づくエスカレーション</strong></td>
+<td>怒りの強さは、問題の<strong>複雑さ</strong>や、エージェントの対応可能性と相関しない</td>
+</tr>
+<tr>
+<td><strong>モデルの自己申告の確信度</strong></td>
+<td>実際の難しさの代理指標として信頼できない（過剰に高い確信もありうる）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>設計の方法</h3>
+<ul>
+<li>システムプロンプトに、<strong>明示的なエスカレーションの基準</strong>と、<strong>エスカレーションする例／自力で解決する例を few-shot</strong> で入れる。</li>
+<li><strong>複数の候補がヒットしたとき</strong>（同姓同名の顧客など）：<strong>ヒューリスティックで1つを選ばず</strong>、<strong>追加の識別子（メール、電話番号、注文番号）を尋ねる</strong>。</li>
+</ul>
+<hr />
+<h2>4. エラー伝播（タスク5.3）</h2>
+<blockquote>
+<p><strong>出典の種類</strong>：原則は試験ガイド。<code>isError</code> と <code>is_error</code> の仕組みは公式（Domain 2 の 3章）。</p>
+</blockquote>
+<h3>構造化されたエラーの文脈</h3>
+<p>subagent が失敗したとき、coordinator に返すのは「検索は利用できません」のような<strong>一律の状態</strong>ではなく、<strong>回復の判断に使える文脈</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>失敗の種類</td>
+<td>タイムアウト、権限、サービス停止 など</td>
+</tr>
+<tr>
+<td><strong>試した問い合わせ</strong></td>
+<td>どの検索語・どの対象か</td>
+</tr>
+<tr>
+<td><strong>部分的な結果</strong></td>
+<td>それまでに得られたもの</td>
+</tr>
+<tr>
+<td><strong>代替案</strong></td>
+<td>別の情報源、範囲を絞った再検索 など</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;partial_failure&quot;,
+  &quot;failure_type&quot;: &quot;timeout&quot;,
+  &quot;attempted&quot;: {&quot;source&quot;: &quot;web_search&quot;, &quot;query&quot;: &quot;2025 年の国内の蓄電池の出荷量&quot;},
+  &quot;partial_results&quot;: [{&quot;claim&quot;: &quot;…&quot;, &quot;source&quot;: &quot;https://…&quot;}],
+  &quot;alternatives&quot;: [&quot;業界団体の統計を検索&quot;, &quot;期間を 2024 年に絞って再検索&quot;],
+  &quot;retriable&quot;: true
+}
+</code></pre>
+<h3>アクセスの失敗と、有効な空の結果</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>意味</th>
+<th>返し方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>アクセスの失敗</strong></td>
+<td>調べられなかった（タイムアウト・権限）</td>
+<td><strong>エラー</strong>として返す（再試行の判断が要る）</td>
+</tr>
+<tr>
+<td><strong>有効な空の結果</strong></td>
+<td>調べたが、該当が 0 件</td>
+<td><strong>成功</strong>として返す（「0 件」という事実）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>アンチパターン</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やってはいけないこと</th>
+<th>なぜ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>エラーを握りつぶして、空の結果を成功として返す</strong></td>
+<td>coordinator は「調べたが無かった」と誤解し、<strong>失敗を知らないまま</strong>結論を出す</td>
+</tr>
+<tr>
+<td><strong>1つの失敗でワークフロー全体を止める</strong></td>
+<td>他の subagent の有用な結果まで捨てる</td>
+</tr>
+<tr>
+<td>一律の「エラー」だけを返す</td>
+<td>coordinator が回復の選択をできない</td>
+</tr>
+</tbody>
+</table></div>
+<h3>局所回復と伝播</h3>
+<ul>
+<li>subagent は、<strong>一時的な失敗は自分の中で再試行</strong>して回復する。</li>
+<li><strong>自力で解決できなかったものだけ</strong>を coordinator へ伝播し、<strong>何を試したか・部分的な結果</strong>を添える。</li>
+<li>coordinator は、部分的な結果で<strong>先へ進み</strong>、最終出力に<strong>カバレッジの注記</strong>（どの発見は裏付けが十分で、どの主題は情報源が使えず空白か）を付ける。</li>
+<li>subagent が <code>maxTurns</code> の上限で止まったときは、Agent ツールの結果の出力に <strong><code>partial</code>（未完）の印</strong>が付くので、coordinator は未完の結果と完了した結果を区別できる（1章 3節）。</li>
+</ul>
+<hr />
+<h2>5. 大きなコードベースの探索（タスク5.4）</h2>
+<h3>コンテキストの劣化</h3>
+<p>長いセッションが続くと、モデルは<strong>一貫しない答え</strong>を返し、**最初に見つけた具体的なクラスではなく、「典型的なパターン」**を参照して話すようになる。コンテキストが冗長な探索の結果で埋まった典型的な兆候。</p>
+<h3>対策</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>subagent に探索を任せる</strong></td>
+<td>「テストファイルをすべて探して」「返金処理の依存をたどって」のような<strong>特定の問い</strong>を subagent に調べさせ、<strong>冗長な出力は subagent の中に閉じ込め</strong>、メインには要約だけ返す。メインのエージェントは<strong>全体の調整と高レベルの理解</strong>を保つ</td>
+</tr>
+<tr>
+<td><strong>スクラッチパッドのファイル</strong></td>
+<td>重要な発見（クラス名、依存関係、決定事項）を<strong>ファイルに書き残させ</strong>、後続の質問ではそれを参照する。コンテキストの境界をまたいで発見が残る</td>
+</tr>
+<tr>
+<td><strong>段階ごとに要約して次へ</strong></td>
+<td>ある探索の段階を終えたら、<strong>主要な発見を要約</strong>してから、次の段階の subagent を起動し、<strong>要約を初期コンテキストに注入</strong>する</td>
+</tr>
+<tr>
+<td><strong>クラッシュからの回復</strong></td>
+<td>各エージェントが<strong>状態を既知の場所へ書き出し</strong>（マニフェスト）、coordinator が再開時にマニフェストを読み込み、<strong>エージェントの prompt に注入</strong>する</td>
+</tr>
+<tr>
+<td><strong><code>/compact</code></strong></td>
+<td>コンテキストが冗長な探索の出力で満ちてきたら、手動で要約して使用量を減らす</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Anthropic の記事も、<strong>構造化したノート（agentic memory）をコンテキストの外に保存し、後で読み戻す</strong>方法と、<strong>subagent が深い探索をして、1,000〜2,000 トークン程度の要約だけを返す</strong>方法を、長い作業の対策として挙げている。</li>
+<li>入口は、<strong>まず Grep などで入口を探し、Read で import をたどる</strong>（全部を最初に読まない）という <strong>just-in-time</strong> の考え方。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：コンテキストが膨らんで答えが粗くなっているのに、「より大きなコンテキストウィンドウのモデルに替える」だけでは根本対策にならない。記事も、ウィンドウが大きくても、汚染（context pollution）と関連性の問題は残る、と述べる。</p>
+</blockquote>
+<hr />
+<h2>6. 人のレビューと確信度の較正（タスク5.5）</h2>
+<blockquote>
+<p><strong>出典の種類</strong>：この節の考え方は試験ガイドの設計原則（一般的な品質管理の手法）。公式ドキュメントに個別の記述は見つからなかった。</p>
+</blockquote>
+<h3>全体の精度が隠すもの</h3>
+<p><strong>総合の精度（例：97%）<strong>は、特定の</strong>文書の種類</strong>や<strong>項目</strong>での低い性能を隠しうる。たとえば、請求書では 99%、手書きのメモでは 70%、でも全体の件数の大半が請求書なら、総合は高く見える。</p>
+<ul>
+<li><strong>文書の種類ごと・項目（フィールド）ごと</strong>に精度を測り、<strong>どのセグメントでも安定している</strong>ことを確認してから、人のレビューを減らす（自動化する）。</li>
+</ul>
+<h3>層別ランダムサンプリング</h3>
+<ul>
+<li><strong>高い確信度で通した抽出</strong>からも、<strong>層別（文書の種類・項目ごと）に無作為に抽出</strong>して人が確認し、継続的に<strong>誤り率を測る</strong>。</li>
+<li><strong>新しい誤りのパターン</strong>を発見できる。確信度が高いから見ない、にしない。</li>
+</ul>
+<h3>項目ごとの確信度と較正</h3>
+<ol>
+<li>モデルに、抽出した<strong>項目ごとの確信度</strong>も出力させる。</li>
+<li><strong>ラベル付きの検証セット</strong>で、確信度が実際の正解率と合うかを<strong>較正</strong>する（「確信度 0.9」が実際に 9 割正しいか）。</li>
+<li>較正した<strong>しきい値</strong>で、レビューの振り分けを決める。</li>
+<li><strong>確信度が低い</strong>もの、または<strong>原文が曖昧・矛盾している</strong>ものを、<strong>人のレビューに回す</strong>（限られたレビュアーの時間を優先づけする）。</li>
+</ol>
+<blockquote>
+<p><strong>引っかけ</strong>：モデルの自己申告の確信度を<strong>そのまま</strong>しきい値に使うのは危険。<strong>ラベル付きデータで較正</strong>してから使う（5.2 の「自己申告の確信度は当てにならない」と同じ理由）。</p>
+</blockquote>
+<hr />
+<h2>7. 出典と不確実性の扱い（タスク5.6）</h2>
+<h3>要約で出典が失われる</h3>
+<p>発見を要約や圧縮のステップに通すと、<strong>どの主張がどの出典から来たか</strong>の対応が消えやすい。</p>
+<ul>
+<li>subagent に、<strong>クレーム（主張）と出典の対応を構造化出力</strong>（出典 URL・文書名・関連する抜粋）させる。</li>
+<li>統合の担当は、その<strong>対応を保持したまま、複数の対応をマージ</strong>する。</li>
+</ul>
+<pre><code class="language-json">{&quot;claim&quot;: &quot;2025 年の出荷量は前年比 8% 増&quot;, &quot;evidence&quot;: &quot;…原文の抜粋…&quot;,
+ &quot;source&quot;: {&quot;url&quot;: &quot;https://…&quot;, &quot;doc&quot;: &quot;業界統計&quot;, &quot;page&quot;: 12},
+ &quot;published&quot;: &quot;2026-01&quot;, &quot;method&quot;: &quot;全数調査&quot;}
+</code></pre>
+<blockquote>
+<p><strong>〔補足〕</strong>：Claude の API には、引用を自動で付ける <strong>citations 機能</strong>（<code>document</code> ブロックや <code>search_result</code> ブロック）がある。<code>search_result</code> は <code>source</code>（URL や <code>kb://…</code> のような安定した文字列）・<code>title</code>・<code>content</code> を持ち、引用は応答のテキストに付く。<strong>ただし citations を有効にした文書があるとき、<code>output_config.format</code>（構造化出力）を同時に指定すると 400 エラー</strong>になる（両者は併用できない）。自分で作るクレーム対応の JSON スキーマは、この制約とは別の設計。</p>
+</blockquote>
+<h3>矛盾する統計の扱い</h3>
+<p>信頼できる2つの出典が<strong>異なる数値</strong>を出したとき、<strong>どちらかを恣意的に選ばない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方針</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>両方を残し、出典を明記</strong>する</td>
+<td>値の矛盾を<strong>注記</strong>して、出典の帰属をそのまま保つ</td>
+</tr>
+<tr>
+<td>文書分析は<strong>矛盾する値を含めて完了</strong>する</td>
+<td>注記つきで、<strong>coordinator が調整方法を決めてから</strong>統合へ渡す</td>
+</tr>
+</tbody>
+</table></div>
+<h3>日付を必須にする</h3>
+<p><strong>公表日・データの収集日</strong>を、subagent の構造化出力に含めさせる。数値の違いが、<strong>時点の違い</strong>によるのに、<strong>矛盾</strong>と誤解されるのを防ぐ（2023 年の統計と 2025 年の統計は矛盾ではなく時間の差）。</p>
+<h3>統合レポートの書き方</h3>
+<ul>
+<li>「<strong>確立した知見</strong>」と「<strong>議論のある知見</strong>」の節を<strong>明示的に分け</strong>、元の出典の特徴づけと方法論の文脈を保つ。</li>
+<li><strong>内容の種類に合う形式</strong>で出す：<strong>財務データは表</strong>、<strong>ニュースは文章</strong>、<strong>技術的な発見は構造化されたリスト</strong>。すべてを同じ形式に変換しない。</li>
+<li>カバレッジの注記：どのトピックが十分に裏付けられ、どれが情報源の欠如で空白か（4章）。</li>
+</ul>
+<hr />
+<h2>8. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数値・日付が要約で曖昧になる</td>
+<td><strong>ケースファクト</strong>ブロックを毎回含める</td>
+</tr>
+<tr>
+<td>ツール出力が多すぎて文脈を食う</td>
+<td><strong>関連する項目だけに絞る</strong>（実装側かフック）</td>
+</tr>
+<tr>
+<td>統合入力の中ほどの発見が落ちる</td>
+<td><strong>先頭にまとめ</strong>、詳細には<strong>見出し</strong></td>
+</tr>
+<tr>
+<td>下流の文脈予算が小さい</td>
+<td>上流に<strong>構造化データ</strong>（事実・引用・スコア）で返させる</td>
+</tr>
+<tr>
+<td>顧客が人を希望した</td>
+<td><strong>すぐ</strong>エスカレーション（調査しない）</td>
+</tr>
+<tr>
+<td>ポリシーが沈黙している</td>
+<td>エスカレーション</td>
+</tr>
+<tr>
+<td>顧客が怒っているが、解決できる</td>
+<td>不満を認めて<strong>解決を提案</strong>。繰り返し希望したら人へ</td>
+</tr>
+<tr>
+<td>同姓同名が複数ヒット</td>
+<td><strong>追加の識別子を尋ねる</strong>（推測で選ばない）</td>
+</tr>
+<tr>
+<td>感情・自己申告の確信度でエスカレーション</td>
+<td><strong>不十分</strong>。明示的な基準＋ few-shot</td>
+</tr>
+<tr>
+<td>subagent が失敗した</td>
+<td><strong>失敗の種類・試したこと・部分結果・代替案</strong>を構造化して返す</td>
+</tr>
+<tr>
+<td>検索が 0 件</td>
+<td><strong>成功の空の結果</strong>（失敗と区別）</td>
+</tr>
+<tr>
+<td>一部の失敗</td>
+<td>全体を止めず、<strong>部分結果で進み</strong>、カバレッジの注記</td>
+</tr>
+<tr>
+<td>長い探索で答えが粗くなる</td>
+<td>subagent に委任、スクラッチパッド、<strong><code>/compact</code></strong></td>
+</tr>
+<tr>
+<td>クラッシュからの再開</td>
+<td><strong>マニフェスト</strong>を読み込み、prompt に注入</td>
+</tr>
+<tr>
+<td>総合精度は高いが現場で誤りが多い</td>
+<td><strong>文書の種類・項目ごと</strong>に精度を見る</td>
+</tr>
+<tr>
+<td>自動化の前の確認</td>
+<td><strong>層別ランダムサンプリング</strong>、確信度の<strong>較正</strong></td>
+</tr>
+<tr>
+<td>要約で出典が消える</td>
+<td><strong>クレームと出典の対応</strong>を構造化して保持</td>
+</tr>
+<tr>
+<td>2つの出典が食い違う</td>
+<td><strong>両方を注記</strong>。選ばない。<strong>日付</strong>も付ける</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. 事実 → 出典（この章で確認したもの）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>context rot（トークンが増えると精度・再現率が下がる）、ウィンドウに数えるもの</td>
+<td>https://platform.claude.com/docs/en/build-with-claude/context-windows</td>
+</tr>
+<tr>
+<td>Messages API はステートレス（全履歴を送る）</td>
+<td>https://platform.claude.com/docs/en/build-with-claude/working-with-messages</td>
+</tr>
+<tr>
+<td>長い資料は先頭、質問は末尾（最大 30% の改善）、<code>&lt;document&gt;</code>／<code>&lt;source&gt;</code>、先に引用させる</td>
+<td>https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices</td>
+</tr>
+<tr>
+<td>コンテキストの有限性、コンパクション、ツール結果のクリア、ノート、sub-agent の要約</td>
+<td>https://www.anthropic.com/research/effective-context-engineering-for-ai-agents</td>
+</tr>
+<tr>
+<td>context editing（<code>clear_tool_uses_20250919</code>、ベータヘッダー）</td>
+<td>https://platform.claude.com/docs/en/build-with-claude/context-editing</td>
+</tr>
+<tr>
+<td>compaction（beta）の方式</td>
+<td>https://platform.claude.com/docs/en/build-with-claude/compaction</td>
+</tr>
+<tr>
+<td>memory tool（<code>/memories</code>、クライアント側）</td>
+<td>https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool</td>
+</tr>
+<tr>
+<td><code>/compact</code>、<code>/context</code>、圧縮後に残るもの、<code>PreCompact</code></td>
+<td>https://code.claude.com/docs/en/commands ・ https://code.claude.com/docs/en/context-window ・ https://code.claude.com/docs/en/memory ・ https://code.claude.com/docs/en/hooks</td>
+</tr>
+<tr>
+<td>ツール応答の絞り込み・切り詰め・<code>response_format</code>、Claude Code のツール応答の既定上限</td>
+<td>https://www.anthropic.com/research/writing-tools-for-agents</td>
+</tr>
+<tr>
+<td>citations と <code>search_result</code>、citations と構造化出力は併用不可（400）</td>
+<td>https://platform.claude.com/docs/en/build-with-claude/citations ・ https://platform.claude.com/docs/en/build-with-claude/search-results ・ https://platform.claude.com/docs/en/build-with-claude/structured-outputs</td>
+</tr>
+<tr>
+<td>マルチエージェントの委任・成果物のファイル化・並列化</td>
+<td>https://www.anthropic.com/research/multi-agent-research-system</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕：次の項目は試験ガイドの設計原則で、公式ドキュメントや記事に同じ記述を確認できなかった。<strong>カードの根拠には使わない方がよい</strong>：「lost in the middle」の効果、エスカレーションの3つのトリガーと「センチメント・自己申告の確信度は不十分」、層別ランダムサンプリング、項目ごとの確信度の較正、矛盾する統計の注記の方針、日付の必須化、内容の種類ごとの形式（表・文章・リスト）。</p>
+
+<div class="pager"><div>← <a href="04-prompting.html">プロンプト設計と構造化出力（明示的な基準・few-shot・スキーマ・検証と再試行・バッチ・複数パスのレビュー）</a></div><div></div></div>
+</div></body></html>

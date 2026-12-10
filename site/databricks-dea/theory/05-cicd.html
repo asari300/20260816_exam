@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CI/CD の実装（Git フォルダ・Declarative Automation Bundles・Databricks CLI） | Databricks Certified Data Engineer Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ CI/CD の実装（Git フォルダ・Declarative Automation Bundles・Databricks CLI）</nav>
+<h1>CI/CD の実装（Git フォルダ・Declarative Automation Bundles・Databricks CLI）</h1>
+<p>この分野は試験ガイドで <strong>10%</strong>（45問中およそ4〜5問）。<strong>開発はワークスペースの Git フォルダ、デプロイはバンドル（DAB）＋ CLI</strong>という役割分担が軸。<strong>バンドルの変数・target・CLI コマンドの意味</strong>が問われる。</p>
+<p>名称：<strong>Declarative Automation Bundles</strong>（旧称 <strong>Databricks Asset Bundles</strong>、略して DAB）。<strong>Databricks Git folders</strong>（旧称 <strong>Databricks Repos</strong>）。ジョブは <strong>Lakeflow Jobs</strong>、パイプラインは <strong>Lakeflow Spark Declarative Pipelines</strong>（旧称 Delta Live Tables）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5.1 ワークスペースの UI で Git フォルダを使う（ブランチの作成と切り替え・コミットとプッシュ・プルリクエスト）</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>5.2 バンドルの変数と上書きで、同じコードを dev・test・prod の target へ昇格する環境別設定</td>
+<td>4・5・6</td>
+</tr>
+<tr>
+<td>5.3 バンドルをデプロイして、ジョブ・パイプライン等を dev・test・prod へ昇格する</td>
+<td>3・5・7・8</td>
+</tr>
+<tr>
+<td>5.4 Databricks CLI でバンドルなどを検証・デプロイ・管理する自動 CI/CD</td>
+<td>7・9</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. Databricks Git フォルダ</h2>
+<p><strong>Git フォルダ</strong>は、Git リポジトリをワークスペースに統合する<strong>ビジュアルな Git クライアントと API</strong>。ノートブックとファイルを Git で管理し、共同開発と CI/CD につなぐ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>UI での手順・挙動</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>クローン</strong></td>
+<td><strong>Create &gt; Git folder</strong>。親フォルダへの <strong>CAN MANAGE</strong> と Git の資格情報が必要。<strong>スパースチェックアウト</strong>はクローン時に設定</td>
+</tr>
+<tr>
+<td><strong>ブランチの作成</strong></td>
+<td>Git ダイアログで <strong>Create Branch</strong> → ブランチ名 → <strong>ベースのブランチ</strong>を選ぶ</td>
+</tr>
+<tr>
+<td><strong>ブランチの切り替え</strong></td>
+<td>Git ダイアログのブランチのドロップダウン。<strong>コンフリクトしない未コミットの変更は引き継がれる</strong>。切り替え先に無い資産は<strong>削除されることがあり</strong>、戻すと<strong>新しい ID と URL で再作成</strong>される（取り消せない）</td>
+</tr>
+<tr>
+<td><strong>コミットとプッシュ</strong></td>
+<td>変更を確認し、<strong>コミットメッセージ（必須）<strong>を入力して <strong>Commit &amp; Push</strong>。<code>.py</code> <code>.scala</code> <code>.sql</code> <code>.r</code> のノートブックは</strong>出力が既定で除外</strong>される</td>
+</tr>
+<tr>
+<td><strong>プル</strong></td>
+<td><strong>Pull</strong>。ノートブックとファイルがリモートの版に更新される。<strong>コンフリクトは解決が必要</strong>。プルで<strong>ノートブックの状態がクリアされる</strong></td>
+</tr>
+<tr>
+<td><strong>プルリクエスト</strong></td>
+<td><strong>Git フォルダの UI には無い</strong>。<strong>Git プロバイダーの画面</strong>で作成してマージする。既定ブランチにコミットできないなら、<strong>新しいブランチを作ってプロバイダー側でプルリクエスト</strong></td>
+</tr>
+<tr>
+<td><strong>マージ／リベース</strong></td>
+<td>ケバブメニューから。リベースは<strong>履歴を書き換え</strong>、<code>git push --force</code> が走るので<strong>共同作業者に影響</strong>する</td>
+</tr>
+<tr>
+<td><strong>コンフリクト解決</strong></td>
+<td>マーカーを手で消す／<strong>Keep all current changes</strong>／<strong>Take all incoming changes</strong>／<strong>Abort</strong> → <strong>Mark As Resolved</strong> → <strong>Continue Merge／Rebase</strong></td>
+</tr>
+<tr>
+<td><strong>リセット</strong></td>
+<td><code>git reset --hard</code> ＋ <code>git push --force</code> に相当。<strong>ローカルとリモートの変更が失われる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>スパースチェックアウト</strong>は、一度有効にすると<strong>無効にできない</strong>。除外パターン（<code>!</code>）は非対応。</li>
+<li><code>git stash</code>・<code>git rebase -i</code> のような UI に無い操作は、<strong>Git CLI</strong>（パブリックプレビュー）が必要。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「Databricks の Git フォルダの UI から<strong>プルリクエストを作成</strong>できる」は誤り。<strong>Git プロバイダー側</strong>で作る。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：リベースとリセットは<strong>強制プッシュ</strong>を伴う。共有ブランチでは危険。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/repos/">https://docs.databricks.com/aws/en/repos/</a> ・ <a href="https://docs.databricks.com/aws/en/repos/git-operations-with-repos">https://docs.databricks.com/aws/en/repos/git-operations-with-repos</a></p>
+<hr />
+<h2>2. 開発とデプロイの役割分担</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>層</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Git フォルダ</strong>（開発）</td>
+<td>開発者が<strong>ワークスペースで</strong>書いてテストし、リモートの Git にコミットする</td>
+</tr>
+<tr>
+<td><strong>Git</strong>（ソース管理）</td>
+<td>コードと<strong>バンドルの設定ファイル</strong>をバージョン管理する</td>
+</tr>
+<tr>
+<td><strong>バンドル＋CLI</strong>（デプロイ）</td>
+<td>CI/CD ツール（GitHub Actions・Azure DevOps・Jenkins）が<strong>バンドルをデプロイ</strong>して dev → test → prod に昇格する</td>
+</tr>
+<tr>
+<td><strong>サービスプリンシパル</strong>（自動化の ID）</td>
+<td>CI/CD は<strong>個人ではなくサービスプリンシパル</strong>で認証する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>公式は**バンドルを「CI/CD の推奨アプローチ」**とする。Git フォルダだけで本番を運用すると、<strong>コードだけがバージョン管理され、ジョブやパイプラインの設定は管理されない</strong>（本番の Git フォルダを手動またはマージ時に pull する構成）。</li>
+<li><strong>ジョブを Git ソースで動かす</strong>構成は、<strong>複数環境・ワークスペースをまたぐデプロイには不向き</strong>。</li>
+<li>認証は **OAuth のトークンフェデレーション（ワークロード ID フェデレーション）**が、<strong>Databricks のシークレットを持たずに済む最も安全な方法</strong>とされる。</li>
+<li>テストは <strong>pytest</strong> などで自動化できる。</li>
+</ul>
+<p>出典：<a href="https://docs.databricks.com/aws/en/dev-tools/ci-cd/">https://docs.databricks.com/aws/en/dev-tools/ci-cd/</a></p>
+<hr />
+<h2>3. Declarative Automation Bundles とは</h2>
+<p><strong>バンドル</strong>は、プロジェクトの<strong>ソースファイルと、Databricks のリソースを記述するメタデータ</strong>を1つの単位にして、<strong>構築・テスト・デプロイ</strong>できるようにしたもの。ソース管理・コードレビュー・テスト・CI/CD を、データ・分析・AI のプロジェクトに持ち込む。</p>
+<ul>
+<li>含められるもの：<strong>ジョブ（Lakeflow Jobs）・パイプライン（Lakeflow pipelines）・ダッシュボード・Model Serving エンドポイント・MLflow の実験とモデル</strong>、ノートブックなどのソース、テスト。</li>
+<li>設定は <strong>YAML</strong>。プロジェクトの設定とリソースは <code>databricks.yml</code> と、別のリソース設定ファイルに書く。</li>
+<li><strong>要件</strong>：Databricks CLI <strong>v0.218.0 以降</strong>、<strong>ワークスペースファイルが有効</strong>、CLI から対象ワークスペースへ接続できること（<strong>OAuth の user-to-machine（U2M）<strong>認証を推奨）。バンドルを</strong>ワークスペース内だけ</strong>で使うなら CLI は不要。</li>
+</ul>
+<p>出典：<a href="https://docs.databricks.com/aws/en/dev-tools/bundles/">https://docs.databricks.com/aws/en/dev-tools/bundles/</a></p>
+<hr />
+<h2>4. databricks.yml の構造</h2>
+<p><code>databricks.yml</code> は<strong>バンドルのルートに1つだけ</strong>置く。<strong><code>bundle.name</code> が必須</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>トップレベルのキー</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bundle</code></td>
+<td>バンドル名（必須）・CLI のバージョン・git・デプロイの設定</td>
+</tr>
+<tr>
+<td><code>include</code></td>
+<td>追加で読み込む設定ファイル（リソースファイルなど。glob 可）</td>
+</tr>
+<tr>
+<td><code>resources</code></td>
+<td>デプロイするワークスペースのオブジェクト（jobs・pipelines・dashboards など）</td>
+</tr>
+<tr>
+<td><code>targets</code></td>
+<td><strong>名前付きのデプロイ先（環境）</strong>。トップレベルの設定を上書きする</td>
+</tr>
+<tr>
+<td><code>variables</code></td>
+<td>設定全体で使う<strong>カスタム変数</strong></td>
+</tr>
+<tr>
+<td><code>workspace</code></td>
+<td>ホスト・プロファイル・ルートパスなど</td>
+</tr>
+<tr>
+<td><code>artifacts</code></td>
+<td>成果物のビルド設定</td>
+</tr>
+<tr>
+<td><code>sync</code></td>
+<td>同期するファイルの包含・除外</td>
+</tr>
+<tr>
+<td><code>permissions</code></td>
+<td>リソースの権限</td>
+</tr>
+<tr>
+<td><code>run_as</code></td>
+<td>バンドルを実行するユーザーまたはサービスプリンシパル</td>
+</tr>
+<tr>
+<td><code>scripts</code></td>
+<td>名前付きスクリプト</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>presets</code> はトップレベルではなく <strong>target の中</strong>に置く。</li>
+<li><strong><code>default: true</code> にできる target は1つだけ</strong>。</li>
+<li>target は <code>artifacts</code>・<code>bundle</code>・<code>git</code>・<code>permissions</code>・<code>presets</code>・<code>resources</code>・<code>sync</code>・<code>variables</code>・<code>workspace</code>・<code>run_as</code> を<strong>上書き</strong>できる。</li>
+</ul>
+<pre><code class="language-yaml"># databricks.yml
+bundle:
+  name: sales-pipeline
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: 出力先のカタログ
+    default: dev_catalog
+
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      host: https://&lt;dev-workspace-url&gt;
+  prod:
+    mode: production
+    workspace:
+      host: https://&lt;prod-workspace-url&gt;
+    variables:
+      catalog: prod_catalog
+    run_as:
+      service_principal_name: &lt;application-id&gt;
+</code></pre>
+<pre><code class="language-yaml"># resources/jobs.yml
+resources:
+  jobs:
+    nightly_etl:
+      name: nightly-etl
+      tasks:
+        - task_key: load-data
+          notebook_task:
+            notebook_path: ../src/load.py
+            base_parameters: {catalog: ${var.catalog}}
+</code></pre>
+<p>出典：<a href="https://docs.databricks.com/aws/en/dev-tools/bundles/settings">https://docs.databricks.com/aws/en/dev-tools/bundles/settings</a></p>
+<hr />
+<h2>5. 変数と上書き（環境別の設定）</h2>
+<p><strong>同じコードを dev・test・prod に昇格する</strong>ために、環境で変わる値（カタログ名・ワークスペースのホスト・クラスター ID など）を<strong>変数と target の上書き</strong>で切り替える。</p>
+<ul>
+<li><code>variables</code> に <code>description</code>・<code>default</code> などを書く。型は<strong>既定で文字列</strong>。<strong>複雑な値</strong>（クラスター設定など）は <strong><code>type: complex</code></strong>。</li>
+<li>参照は <strong><code>${var.&lt;name&gt;}</code></strong>。</li>
+<li><strong><code>lookup</code></strong> で、オブジェクト名（クラスター・ウェアハウスなど）から <strong>ID を解決</strong>できる。<strong>一致が0件または複数だと解決に失敗</strong>。</li>
+</ul>
+<p><strong>値の決まる順序（優先順位が高い順）</strong></p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>順</th>
+<th>設定元</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>CLI の <strong><code>--var=&quot;&lt;key&gt;=&lt;value&gt;&quot;</code></strong>（<code>validate</code>・<code>deploy</code>・<code>run</code>）</td>
+</tr>
+<tr>
+<td>2</td>
+<td>環境変数 <strong><code>BUNDLE_VAR_&lt;name&gt;</code></strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>.databricks/bundle/&lt;target&gt;/variable-overrides.json</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>target の中の <code>variables</code></strong></td>
+</tr>
+<tr>
+<td>5</td>
+<td>トップレベルの <strong><code>default</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>CLI は<strong>最初に値を与えた設定元</strong>を採用する。</li>
+<li><strong>バンドルの変数は「デプロイ時」の変数</strong>。<strong>実行ごとに値を変えたい</strong>なら<strong>ジョブのパラメーター</strong>を使う。</li>
+<li>解決後の値は <code>databricks bundle validate --output json</code> で確認できる。</li>
+</ul>
+<p><strong>秘密情報の扱い</strong>：パスワードなどを <code>databricks.yml</code> やノートブックのコードに<strong>書かない</strong>。バンドルの<strong>変数</strong>を宣言し、値は CI/CD のシークレットから<strong>環境変数 <code>BUNDLE_VAR_&lt;name&gt;</code></strong> として渡す（デプロイ時に注入され、ソースにも YAML にも残らない）。ノートブックの実行時にはシークレットスコープ（<code>dbutils.secrets.get</code>）を使う方法もある〔補足：シークレットを <code>BUNDLE_VAR_</code> で渡す具体例はドキュメントの変数のページには無く、変数の優先順位の記述にもとづく説明〕。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>--var</code> が環境変数 <code>BUNDLE_VAR_</code> より<strong>優先</strong>される。CI で環境変数を設定していても、コマンドラインの <code>--var</code> が勝つ。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：秘密情報を YAML に直書きして「隠す」のではなく、<strong>変数を宣言して値を外（環境変数や <code>--var</code>）から渡す</strong>。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/dev-tools/bundles/variables">https://docs.databricks.com/aws/en/dev-tools/bundles/variables</a></p>
+<hr />
+<h2>6. デプロイモード（target の mode）</h2>
+<p><code>mode</code> を設定すると、<code>bundle deploy -t &lt;target&gt;</code> で<strong>既定の動作のまとまり</strong>が適用される。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>development</strong></th>
+<th><strong>production</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>リソース名</td>
+<td><strong><code>[dev &lt;ユーザーの短縮名&gt;]</code> の接頭辞</strong>が付く（ファイル・ノートブック以外）。デプロイ済みのジョブとパイプラインに <strong><code>dev</code> タグ</strong></td>
+<td>接頭辞なし</td>
+</tr>
+<tr>
+<td>パイプライン</td>
+<td><code>development: true</code></td>
+<td><strong><code>development: false</code></strong> であることを検証</td>
+</tr>
+<tr>
+<td>スケジュールとトリガー</td>
+<td><strong>一時停止</strong>される（<code>pause_status: UNPAUSED</code> で解除）</td>
+<td>一時停止されない</td>
+</tr>
+<tr>
+<td>ジョブの同時実行</td>
+<td><strong>有効</strong>（<code>max_concurrent_runs: 1</code> で無効化）</td>
+<td>—</td>
+</tr>
+<tr>
+<td>クラスターの上書き</td>
+<td><code>--cluster-id</code> で<strong>既存クラスター定義を上書きできる</strong></td>
+<td><strong>許可されない</strong></td>
+</tr>
+<tr>
+<td>Git ブランチ</td>
+<td>—</td>
+<td>target の <code>git.branch</code> と<strong>現在のブランチが一致</strong>するか検証（<code>--force</code> で上書き）</td>
+</tr>
+<tr>
+<td><code>run_as</code> と権限</td>
+<td>—</td>
+<td><strong>サービスプリンシパルを推奨</strong>。<code>run_as</code> と <code>permissions</code> が設定されているか検証</td>
+</tr>
+<tr>
+<td>デプロイのロック</td>
+<td><strong>無効</strong>（<code>bundle.deployment.lock.enabled: true</code> で再有効化）</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>プリセット</strong>（<code>name_prefix</code>・<code>pipelines_development</code>・<code>trigger_pause_status</code>・<code>jobs_max_concurrent_runs</code>・<code>tags</code> など）は、<code>mode</code> の既定の動作を<strong>上書き</strong>する。<strong>個別のリソース設定はプリセットより強い</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：development モードでデプロイすると、ジョブの<strong>スケジュールが一時停止</strong>される。「デプロイしたのに動かない」の典型原因。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：本番モードでは<strong>接頭辞は付かない</strong>。接頭辞と一時停止は<strong>開発モードの動作</strong>。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes">https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes</a></p>
+<hr />
+<h2>7. Databricks CLI の bundle コマンド</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>databricks bundle init [TEMPLATE]</code></td>
+<td>テンプレート（既定・独自）からプロジェクトを作る</td>
+</tr>
+<tr>
+<td><code>databricks bundle validate</code></td>
+<td>設定の<strong>検証</strong>（<code>--output json</code> で解決後の値）</td>
+</tr>
+<tr>
+<td><code>databricks bundle deploy</code></td>
+<td>ターゲットのワークスペースへ<strong>デプロイ</strong></td>
+</tr>
+<tr>
+<td><code>databricks bundle run [KEY]</code></td>
+<td>デプロイ済みのジョブ・パイプラインを<strong>実行</strong></td>
+</tr>
+<tr>
+<td><code>databricks bundle destroy</code></td>
+<td>デプロイ済みのリソースを<strong>削除</strong></td>
+</tr>
+<tr>
+<td><code>databricks bundle summary</code></td>
+<td>デプロイ内容の要約</td>
+</tr>
+<tr>
+<td><code>databricks bundle generate {job｜pipeline｜dashboard｜app ...}</code></td>
+<td><strong>既存のワークスペースのリソース</strong>から設定の YAML を生成</td>
+</tr>
+<tr>
+<td><code>databricks bundle deployment bind KEY RESOURCE_ID</code></td>
+<td>既存のリソースを、バンドルのリソースに<strong>紐づける</strong>（同期）</td>
+</tr>
+<tr>
+<td><code>databricks bundle deployment unbind KEY</code></td>
+<td>紐づけの解除</td>
+</tr>
+<tr>
+<td><code>databricks bundle plan</code> ／ <code>open</code> ／ <code>sync</code></td>
+<td>計画の確認／ワークスペースで開く／同期</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>フラグ</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>-t, --target</code></strong></td>
+<td>使う target（グローバル）</td>
+</tr>
+<tr>
+<td><strong><code>--var &quot;k=v&quot;</code></strong></td>
+<td>変数の値（グローバル）</td>
+</tr>
+<tr>
+<td><code>--force</code></td>
+<td><code>deploy</code> の検証を<strong>上書き</strong>（Git ブランチの検証など）</td>
+</tr>
+<tr>
+<td><code>--auto-approve</code></td>
+<td><code>deploy</code>・<code>destroy</code>・<code>deployment bind</code> の<strong>対話の承認を省く</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">databricks bundle validate -t prod
+databricks bundle deploy   -t prod
+databricks bundle run      -t prod nightly_etl
+</code></pre>
+<ul>
+<li><strong><code>-t</code> を省略すると、<code>default: true</code> の target</strong>にデプロイされる。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>bundle deploy</code> は<strong>デプロイ</strong>（リソースを作る・更新する）、<code>bundle run</code> は<strong>実行</strong>。デプロイしただけではジョブは走らない（トリガーやスケジュールが無ければ）。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands">https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands</a></p>
+<hr />
+<h2>8. 昇格の流れ（dev → test → prod）</h2>
+<ol>
+<li>開発者は <strong>Git フォルダ</strong>（または手元）でブランチを切って開発し、<strong>コミット・プッシュ</strong>。Git プロバイダーで<strong>プルリクエスト</strong>を出してレビュー・マージ。</li>
+<li>CI で <strong><code>bundle validate</code></strong>、<strong>pytest</strong> などのテスト。</li>
+<li>開発ブランチは <strong>dev target</strong> へデプロイして動作確認（<code>mode: development</code>）。</li>
+<li>メインブランチへのマージで、CI/CD が <strong>test → prod の target</strong>へ <strong><code>bundle deploy -t ...</code></strong>（サービスプリンシパルで認証）。</li>
+<li><strong>同じコードベース・同じ定義</strong>を、target の変数と上書きだけで環境ごとの値に切り替える。</li>
+</ol>
+<pre><code class="language-yaml"># GitHub Actions の例（骨子）
+- run: databricks bundle validate -t prod
+- run: databricks bundle deploy   -t prod
+  env:
+    DATABRICKS_HOST: ${{ vars.DBX_HOST }}
+    DATABRICKS_CLIENT_ID: ${{ secrets.DBX_CLIENT_ID }}
+    DATABRICKS_CLIENT_SECRET: ${{ secrets.DBX_CLIENT_SECRET }}
+    BUNDLE_VAR_catalog: prod_catalog      # 変数 catalog の値を環境変数で渡す
+</code></pre>
+<p>〔補足：<code>DATABRICKS_HOST</code>・<code>DATABRICKS_CLIENT_ID</code>・<code>DATABRICKS_CLIENT_SECRET</code>（サービスプリンシパルの OAuth M2M）は CLI の標準的な認証の環境変数。今回確認した CLI のページには認証の詳細が無く、別ページ（CLI の認証）への案内のみ〕</p>
+<hr />
+<h2>9. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ETL（ジョブ・パイプライン）を Git でバージョン管理し、複数環境へ昇格</td>
+<td><strong>Declarative Automation Bundles</strong> ＋ CI/CD</td>
+</tr>
+<tr>
+<td>ワークスペース内でブランチを切って編集・コミット</td>
+<td><strong>Git フォルダ</strong>（Create Branch → Commit &amp; Push）</td>
+</tr>
+<tr>
+<td>プルリクエストを作る</td>
+<td><strong>Git プロバイダー</strong>の画面</td>
+</tr>
+<tr>
+<td>環境ごとにカタログ名を変える</td>
+<td><strong>変数</strong>＋ <strong>target の <code>variables</code> の上書き</strong></td>
+</tr>
+<tr>
+<td>パスワードを YAML に書きたくない</td>
+<td><strong>変数＋環境変数 <code>BUNDLE_VAR_&lt;name&gt;</code></strong>（CI のシークレットから）</td>
+</tr>
+<tr>
+<td>設定の誤りを事前に検出</td>
+<td><code>databricks bundle validate</code></td>
+</tr>
+<tr>
+<td>既存のジョブを YAML に起こす</td>
+<td><code>databricks bundle generate job</code></td>
+</tr>
+<tr>
+<td>既存のリソースとバンドルを同期</td>
+<td><code>databricks bundle deployment bind</code></td>
+</tr>
+<tr>
+<td>CI の認証</td>
+<td><strong>サービスプリンシパル</strong>（OAuth フェデレーション／M2M）</td>
+</tr>
+<tr>
+<td>本番へのデプロイを安全に</td>
+<td><code>mode: production</code>（<code>run_as</code>・<code>git.branch</code>・permissions）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-jobs.html">Lakeflow Jobs の活用（タスクグラフ・制御フロー・トリガー）</a></div><div><a href="06-optimize.html">トラブルシューティング・監視・最適化（Jobs の実行履歴・Spark UI・Liquid Clustering・予測最適化）</a> →</div></div>
+</div></body></html>
