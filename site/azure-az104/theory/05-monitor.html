@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>リソースの監視と保守（Azure Monitor・アラート・Network Watcher・Azure Backup・Site Recovery） | Microsoft Azure Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ リソースの監視と保守（Azure Monitor・アラート・Network Watcher・Azure Backup・Site Recovery）</nav>
+<h1>リソースの監視と保守（Azure Monitor・アラート・Network Watcher・Azure Backup・Site Recovery）</h1>
+<p>この分野は学習ガイドで <strong>10〜15%</strong>（このリポジトリの weight は中央値の 12.5%）。出題の中心は「<strong>どのデータをどこに集めるか</strong>（メトリックかログか、診断設定の宛先）」「<strong>アラートの構成要素</strong>（ルール・アクショングループ・処理ルール）」「<strong>Azure Backup と Site Recovery の使い分け</strong>」。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>学習ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Azure Monitor のメトリックを解釈する</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Azure Monitor のログの設定を構成する</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>Azure Monitor のログをクエリ・分析する</td>
+<td>5</td>
+</tr>
+<tr>
+<td>アラートルール・アクショングループ・アラート処理ルールを設定する</td>
+<td>6・7</td>
+</tr>
+<tr>
+<td>Insights（VM・ストレージ・ネットワーク）で監視を構成・解釈する</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Network Watcher と接続モニターを使う</td>
+<td>9</td>
+</tr>
+<tr>
+<td>Recovery Services コンテナーを作成する</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Backup コンテナーを作成する</td>
+<td>10</td>
+</tr>
+<tr>
+<td>バックアップポリシーを作成・構成する</td>
+<td>11</td>
+</tr>
+<tr>
+<td>Azure Backup でバックアップと復元を行う</td>
+<td>12</td>
+</tr>
+<tr>
+<td>Azure リソースに対して Site Recovery を構成する</td>
+<td>14</td>
+</tr>
+<tr>
+<td>Site Recovery でセカンダリリージョンへフェールオーバーする</td>
+<td>14</td>
+</tr>
+<tr>
+<td>バックアップのレポートとアラートを構成・解釈する</td>
+<td>13</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. Azure Monitor の全体像</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>データの種類</th>
+<th>内容</th>
+<th>保存先</th>
+<th>主な用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>メトリック</strong></td>
+<td>数値の<strong>時系列</strong>（1分ごとが基本）。軽量でほぼリアルタイム</td>
+<td>メトリックのデータベース</td>
+<td>グラフ・近い時間のアラート</td>
+</tr>
+<tr>
+<td><strong>ログ</strong></td>
+<td>構造化・非構造化のイベント。<strong>クエリで分析</strong></td>
+<td><strong>Log Analytics ワークスペース</strong></td>
+<td>原因調査・傾向分析</td>
+</tr>
+<tr>
+<td><strong>アクティビティログ</strong></td>
+<td>サブスクリプションの<strong>管理操作</strong>（コントロールプレーン）の記録</td>
+<td>プラットフォーム（90 日）</td>
+<td>「誰がいつ何を変えたか」</td>
+</tr>
+<tr>
+<td><strong>リソースログ</strong></td>
+<td>リソースの<strong>内部の動作</strong>（データプレーンなど）</td>
+<td><strong>診断設定を作って</strong>送る</td>
+<td>詳細な診断</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>プラットフォームのメトリックとアクティビティログは、自動で収集される</strong>。<strong>リソースログは既定では収集されず、診断設定が要る</strong>。</li>
+<li>VM の<strong>ゲスト OS</strong>（内部のメトリック・ログ）には、<strong>Azure Monitor Agent（AMA）</strong> と<strong>データ収集規則（DCR）</strong> が要る。</li>
+</ul>
+<hr />
+<h2>2. メトリック（タスク：メトリックを解釈する）</h2>
+<ul>
+<li><strong>保持期間</strong>：プラットフォームメトリックとカスタムメトリックは <strong>93 日</strong>。1つのメトリックチャートで照会できるのは<strong>最大 30 日分</strong>。</li>
+<li><strong>ディメンション</strong>（名前と値のペア）で分割・フィルターできる。ディメンションの名前と値は<strong>大文字小文字を区別しない</strong>。</li>
+<li><strong>メトリックスエクスプローラー</strong>でグラフを作る。〔補足：集計の種類（Sum・Avg・Min・Max・Count）と「粒度（time granularity）」の設定は、今回のページ調査では確認していない〕</li>
+<li>例：VM の <code>Percentage CPU</code>、ストレージの <code>Transactions</code>・<code>Used capacity</code>。</li>
+<li>近い期間の傾向と<strong>アラート</strong>にはメトリック、<strong>詳細の調査</strong>にはログ、と使い分ける。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：VM の<strong>メモリ使用率</strong>は、ホストが見える<strong>プラットフォームメトリックには含まれない</strong>。ゲスト OS の情報は <strong>AMA ＋ DCR</strong> で収集する。</p>
+</blockquote>
+<hr />
+<h2>3. 診断設定（タスク：ログの設定を構成する）</h2>
+<ul>
+<li><strong>診断設定</strong>で、リソースのリソースログとメトリックを<strong>宛先</strong>へ送る。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>宛先</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Log Analytics ワークスペース</strong></td>
+<td>クエリ・アラート・分析</td>
+</tr>
+<tr>
+<td><strong>ストレージアカウント</strong></td>
+<td>長期保存・アーカイブ</td>
+</tr>
+<tr>
+<td><strong>Event Hubs</strong></td>
+<td>外部システム（SIEM など）への転送</td>
+</tr>
+<tr>
+<td><strong>パートナー ソリューション</strong></td>
+<td>外部の監視ツール</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>1つのリソースに診断設定は最大 5 つ</strong>。1つの設定には、<strong>宛先の種類ごとに1つまで</strong>。</li>
+<li>ストレージアカウントと Event Hubs は、リージョナルなリソースと<strong>同じリージョン</strong>にあること。Premium のストレージアカウントは宛先にできない。</li>
+<li>ログのカテゴリグループ：<code>allLogs</code>・<code>audit</code>。データが流れ始めるまで<strong>約 90 分</strong>かかることがある。</li>
+<li><strong>アクティビティログ</strong>は、診断設定で Log Analytics などに送ると、90 日を超えて保持できる（最大 12 年）。</li>
+</ul>
+<pre><code class="language-bash">az monitor diagnostic-settings create --name diag1 --resource &lt;リソースID&gt; \
+  --workspace &lt;ワークスペースID&gt; \
+  --logs '[{&quot;category&quot;:&quot;AuditEvent&quot;,&quot;enabled&quot;:true}]' \
+  --metrics '[{&quot;category&quot;:&quot;AllMetrics&quot;,&quot;enabled&quot;:true}]'
+# アクティビティログ
+az monitor diagnostic-settings subscription create ...
+</code></pre>
+<h3>3.1 エージェントとデータ収集規則</h3>
+<ul>
+<li><strong>Log Analytics エージェント（MMA／OMS）は 2024-08-31 に廃止</strong>された。後継が <strong>Azure Monitor Agent（AMA）</strong> で、<strong>データ収集規則（DCR）</strong> で何を収集して<strong>どこへ送るか</strong>を定義し、<strong>DCR の関連付け</strong>で VM とひも付ける（Azure Policy で大規模に展開もできる）。</li>
+<li>〔補足：Windows の診断拡張機能（WAD）の廃止日は、今回確認していない〕</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：リソースログを Log Analytics で見たい → <strong>診断設定を作る</strong>のが先。作らなければ、そもそも収集されていない。</p>
+<p><strong>引っかけ</strong>：診断設定の宛先に<strong>ストレージアカウント</strong>を選ぶなら、リソースと<strong>同じリージョン</strong>でないといけない。</p>
+</blockquote>
+<hr />
+<h2>4. Log Analytics ワークスペースと保持期間</h2>
+<ul>
+<li><strong>既定の保持期間は全テーブルで 30 日</strong>（<code>Usage</code> と <code>AzureActivity</code> と Application Insights のテーブルは <strong>90 日</strong>まで無料）。</li>
+<li><strong>対話型の保持（Analytics）は最大 730 日（2 年）</strong>。<strong>合計の保持（長期保持を含む）は最大 12 年（4,383 日）</strong>。</li>
+<li>設定：ワークスペース全体、またはテーブル単位。</li>
+</ul>
+<pre><code class="language-bash">az monitor log-analytics workspace create --resource-group rg-mon --workspace-name law1
+az monitor log-analytics workspace update --resource-group rg-mon --workspace-name law1 --retention-time 90
+az monitor log-analytics workspace table update --resource-group rg-mon --workspace-name law1 \
+  --name Syslog --retention-time 30 --total-retention-time 730
+</code></pre>
+<h3>4.1 テーブルのプラン</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プラン</th>
+<th>要点（ドキュメントの記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Analytics</strong></td>
+<td>完全なアラートと Insights に対応</td>
+</tr>
+<tr>
+<td><strong>Basic</strong></td>
+<td><strong>単純なログ検索アラート</strong>のみ。対話型でクエリできるのは<strong>固定の 30 日</strong></td>
+</tr>
+<tr>
+<td><strong>Auxiliary／Lake</strong></td>
+<td>アラート・エクスポート・復元は無し。クエリは遅い。保持の全期間でクエリ可</td>
+</tr>
+</tbody>
+</table></div>
+<h3>4.2 ワークスペースのアクセスモード</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>見えるもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ワークスペースコンテキスト</strong></td>
+<td>権限のある<strong>ワークスペース内のすべてのテーブル</strong></td>
+</tr>
+<tr>
+<td><strong>リソースコンテキスト</strong></td>
+<td><strong>自分がアクセス権を持つリソースのログだけ</strong>（リソースのメニューの「ログ」から）</td>
+</tr>
+</tbody>
+</table></div>
+<p>アクセス制御の設定は「ワークスペースの権限を要求」または「リソースまたはワークスペースの権限を使用」。</p>
+<hr />
+<h2>5. ログのクエリ（タスク：Kusto 照会言語 KQL）</h2>
+<p><strong>KQL</strong>（Kusto Query Language）は、<strong>テーブル名から始めて <code>|</code> でつなぐ</strong>。</p>
+<pre><code class="language-kusto">Heartbeat
+| where TimeGenerated &gt; ago(1h)
+| summarize count() by Computer
+| order by count_ desc
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算子</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>where</code></td>
+<td>行の絞り込み</td>
+</tr>
+<tr>
+<td><code>project</code></td>
+<td>列の選択</td>
+</tr>
+<tr>
+<td><code>extend</code></td>
+<td>計算列の追加</td>
+</tr>
+<tr>
+<td><code>summarize ... by</code></td>
+<td>集計（<code>count()</code>・<code>avg()</code>・<code>max()</code>・<code>bin()</code> など）</td>
+</tr>
+<tr>
+<td><code>order by</code></td>
+<td>並べ替え</td>
+</tr>
+<tr>
+<td><code>take</code>／<code>limit</code></td>
+<td>件数の制限</td>
+</tr>
+<tr>
+<td><code>render</code></td>
+<td>グラフ化</td>
+</tr>
+<tr>
+<td><code>join</code></td>
+<td>テーブルの結合</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>よく使うテーブル：<code>Heartbeat</code>（エージェントの生存）、<code>Perf</code>（パフォーマンスカウンター）、<code>Syslog</code>・<code>Event</code>（OS ログ）、<code>AzureActivity</code>（アクティビティログ）、<code>AzureDiagnostics</code>・リソース固有のテーブル（診断設定の宛先）。</li>
+<li>〔補足：KQL の演算子の一覧と上のテーブル名は、標準的な知識で、今回のドキュメントページでは確認していない。試験では「<code>where</code> で絞り、<code>summarize</code> で集計する」程度の読解が中心〕</li>
+<li>クエリは <strong>Log Analytics ワークスペースの「ログ」</strong>、またはリソースのメニューの「ログ」から実行する。クエリから<strong>アラートルール</strong>も作れる（6 節）。</li>
+</ul>
+<hr />
+<h2>6. アラート（タスク：アラートルールを設定する）</h2>
+<h3>6.1 アラートの種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>何を見るか</th>
+<th>状態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>メトリックアラート</strong></td>
+<td>メトリックのしきい値（<strong>動的しきい値</strong>も可）</td>
+<td>〔補足：ステートフルかどうかは「自動解決」の設定に依る。ドキュメント間で記述が揺れており、<strong>明示的に設定</strong>する〕</td>
+</tr>
+<tr>
+<td><strong>ログ検索アラート</strong></td>
+<td>ログのクエリ結果</td>
+<td><strong>ステートフルにもステートレスにも</strong>できる</td>
+</tr>
+<tr>
+<td><strong>アクティビティログアラート</strong>（Service Health・Resource Health を含む）</td>
+<td>サブスクリプションの管理操作、サービス正常性</td>
+<td><strong>ステートレス</strong>（自動解決しない）</td>
+</tr>
+<tr>
+<td>スマート検出・Prometheus</td>
+<td>アプリの異常検出・Prometheus のメトリック</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ルールの構成：<strong>スコープ</strong>（対象）＋<strong>条件</strong>（シグナルと閾値）＋<strong>アクション</strong>（アクショングループ）＋<strong>詳細</strong>（<strong>重大度</strong>：0（重大）〜4（詳細）、ルール名）。</li>
+<li><strong>評価の頻度</strong>と<strong>ルックバック（集計期間）</strong>：例「1分ごとに評価し、過去5分を見る」。</li>
+<li><strong>複数リソース</strong>を1ルールで監視できる（<strong>同じ種類・同じリージョン</strong>のリソース。VM のゲストメトリックなどは非対応）。</li>
+<li>上限：メトリックアラートルール 5,000／サブスクリプション、アクティビティログアラートルール 100／サブスクリプション。</li>
+</ul>
+<pre><code class="language-bash">az monitor metrics alert create --name cpu-high --resource-group rg-mon --scopes &lt;VMのリソースID&gt; \
+  --condition &quot;avg Percentage CPU &gt; 90&quot; --window-size 5m --evaluation-frequency 1m \
+  --severity 2 --action &lt;アクショングループのID&gt;
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：アクティビティログアラートは「リソースが<strong>削除された</strong>」「VM が<strong>再起動された</strong>」のような<strong>管理操作</strong>を検知する。CPU のしきい値のような<strong>数値</strong>はメトリックアラート。</p>
+<p><strong>引っかけ</strong>：重大度は <strong>0 が最も重大、4 が最も軽い</strong>。</p>
+</blockquote>
+<hr />
+<h2>7. アクショングループとアラート処理ルール（タスク）</h2>
+<h3>7.1 アクショングループ</h3>
+<p>アラートが発生したときに<strong>誰に通知し、何を実行するか</strong>の再利用可能な定義。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>種類</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>通知</strong></td>
+<td>メール、メール（Azure Resource Manager ロール宛）、<strong>SMS</strong>、Azure アプリのプッシュ、<strong>音声</strong></td>
+</tr>
+<tr>
+<td><strong>アクション</strong></td>
+<td><strong>Automation Runbook</strong>、<strong>Azure Functions</strong>、<strong>Logic Apps</strong>、<strong>Webhook</strong>、<strong>セキュアな Webhook</strong>（Entra ID が要る）、<strong>ITSM</strong>、<strong>Event Hubs</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>1つのアラートルールに最大 5 つ</strong>のアクショングループ（<strong>同時に実行</strong>）。<strong>短い名前は 12 文字まで</strong>。</li>
+<li>アクショングループは<strong>グローバル</strong>なサービス（作成時にグローバル／リージョナルの処理を選ぶ）。<strong>Service Health アラートのアクショングループはグローバル</strong>にする。</li>
+<li>通知の頻度制限（運用）：<strong>SMS は 5 分に 1 回、音声は 5 分に 1 回、メールは 1 アドレスあたり時間に 100 通</strong>（リージョンごと）。Webhook の再試行は最大 5 回。</li>
+</ul>
+<pre><code class="language-bash">az monitor action-group create --name ag-ops --resource-group rg-mon --short-name agops \
+  --action email admin admin@contoso.com
+</code></pre>
+<h3>7.2 アラート処理ルール</h3>
+<ul>
+<li>旧称は<strong>アクションルール</strong>（リソースタイプは <code>Microsoft.AlertsManagement/actionRules</code>）。<strong>アラートが発生した後</strong>の処理を<strong>スコープ単位で一括変更</strong>する。</li>
+<li>できること：<strong>アクショングループを追加</strong>する、<strong>通知を抑制</strong>する（メンテナンス時間帯など）。</li>
+<li>構成：<strong>スコープ</strong>（リソース・リソースグループ・サブスクリプション）＋<strong>フィルター</strong>（AND で結合。重大度など）＋<strong>スケジュール</strong>（常時／期間／繰り返し）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>計画メンテナンスの間だけ</strong>、特定のリソースグループの通知を止めたい。ルールは消したくない」→ <strong>アラート処理ルール</strong>（抑制＋スケジュール）。ルールそのものは「アラートルール」で、処理ルールとは別。</p>
+</blockquote>
+<hr />
+<h2>8. Insights（タスク：VM・ストレージ・ネットワーク）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Insights</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>VM insights</strong></td>
+<td>VM のパフォーマンスと正常性。<strong>AMA ＋ DCR</strong> で構成する（ドキュメントは、<strong>Dependency Agent と Map の機能を 2028-06-30 に廃止</strong>と案内している。新規に導入しない）</td>
+</tr>
+<tr>
+<td><strong>ストレージ insights</strong></td>
+<td>ストレージアカウントの容量・可用性・パフォーマンス・エラー〔補足：今回のページ調査では確認していない〕</td>
+</tr>
+<tr>
+<td><strong>Network Insights</strong></td>
+<td><strong>ネットワークの正常性とメトリック</strong>・<strong>接続</strong>・<strong>トラフィック</strong>の3領域。トポロジビュー</td>
+</tr>
+<tr>
+<td>Container insights／Application Insights</td>
+<td>コンテナー（AKS など）／アプリケーションの監視（ここでは名前だけ）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. Network Watcher と接続モニター（タスク）</h2>
+<p>ネットワークの診断ツール群は 04-network の 6 節にまとめた。ここでは<strong>接続モニター（Connection monitor）</strong> を整理する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容（ドキュメントの記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>検査の種類</td>
+<td><strong>TCP・ICMP・HTTP</strong></td>
+</tr>
+<tr>
+<td>構造</td>
+<td><strong>テストグループ</strong>＝<strong>ソース＋宛先＋テスト構成</strong></td>
+</tr>
+<tr>
+<td>ソースに必要なもの</td>
+<td><strong>Network Watcher 拡張機能</strong>（Azure VM・スケールセット・Azure Arc 対応のオンプレミスのホスト）。<strong>宛先は拡張機能が不要</strong></td>
+</tr>
+<tr>
+<td>上限</td>
+<td>1 つの接続モニターあたり<strong>テストグループ 20</strong>・<strong>テスト構成 20</strong>・<strong>ソースと宛先 各 100</strong>。リージョン・サブスクリプションあたり<strong>接続モニター 100</strong></td>
+</tr>
+<tr>
+<td>旧機能</td>
+<td><strong>接続モニター（クラシック）は廃止され、利用不可</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>接続モニターは「<strong>継続的に</strong>接続性・遅延・損失を測る」。<strong>IP flow verify</strong> や<strong>接続のトラブルシューティング</strong>は「<strong>その場の一回限りの確認</strong>」。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>24 時間、オンプレミスと VM の間の遅延を継続して監視</strong>したい」→ <strong>接続モニター</strong>。「今この瞬間、なぜ届かないか」→ 接続のトラブルシューティング／IP flow verify。</p>
+</blockquote>
+<hr />
+<h2>10. コンテナー：Recovery Services コンテナーと Backup コンテナー（タスク）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th><strong>Recovery Services コンテナー</strong></th>
+<th><strong>Backup コンテナー</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象のワークロード</td>
+<td><strong>Azure VM・VM 内の SQL Server／SAP HANA・Azure Files</strong>、<strong>オンプレミス</strong>（MARS・MABS・DPM）。<strong>Site Recovery</strong> も使う</td>
+<td><strong>Azure Blob・PostgreSQL・Azure Disks・AKS・Cosmos DB</strong> など、新しいワークロード</td>
+</tr>
+<tr>
+<td>ID</td>
+<td>—</td>
+<td>システム割り当て・ユーザー割り当てのマネージド ID</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>コンテナーは、<strong>バックアップするデータソースと同じリージョン</strong>に作る（VM とコンテナーは同じリージョン。同じテナントなら別サブスクリプションも可）。</li>
+<li><strong>ストレージの冗長性</strong>：<strong>GRS（既定）</strong>／LRS／ZRS。<strong>最初のバックアップを構成すると変更できなくなる</strong>。</li>
+<li><strong>クロスリージョン復元（CRR）</strong> には <strong>GRS</strong> が必要。いったん有効にして保護を始めると取り消せず、利用可能になるまで最大 48 時間かかることがある。</li>
+<li><strong>論理的な削除（ソフトデリート）</strong> は<strong>既定で強制</strong>（公開リージョンのすべて、両方のコンテナー）。<strong>既定の保持は追加で 14 日</strong>（最大 180 日まで延長可）。最初の 14 日は課金されない。</li>
+<li><strong>不変（イミュータブル）コンテナー</strong>にもできる（取り消せない構成にもできる）。</li>
+<li><strong>アーカイブ層</strong>：VM では<strong>月次・年次の復旧ポイント</strong>のみ。標準層で 3 か月以上たち、<strong>保持が 6 か月以上残る</strong>もの。ZRS のコンテナーでは未対応。</li>
+</ul>
+<pre><code class="language-bash">az backup vault create --resource-group rg-bk --name rsv1 --location japaneast
+az backup vault backup-properties set --resource-group rg-bk --name rsv1 --backup-storage-redundancy LocallyRedundant
+</code></pre>
+<p>〔補足：<code>backup-properties set</code> の引数の詳細は、今回確認していない（コマンド名のみ確認）。マルチユーザー承認（Resource Guard）の詳細も未確認〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：コンテナーの<strong>ストレージ冗長性は、最初のバックアップの後に変えられない</strong>。GRS 既定のまま、LRS に変えるなら<strong>保護を始める前</strong>。</p>
+<p><strong>引っかけ</strong>：<strong>VM とコンテナーは同じリージョン</strong>でないといけない（バックアップするリソースが別リージョンなら、そのリージョンにコンテナーを作る）。</p>
+</blockquote>
+<hr />
+<h2>11. バックアップポリシー（タスク）</h2>
+<h3>11.1 Azure VM のポリシー</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>Standard ポリシー</th>
+<th>Enhanced ポリシー</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>頻度</td>
+<td><strong>1日1回</strong>（最短 RPO 24 時間）</td>
+<td><strong>時間単位</strong>：4・6・8・12・24 時間ごと（最短 RPO 4 時間）</td>
+</tr>
+<tr>
+<td>インスタントリストアのスナップショット保持</td>
+<td>既定 <strong>2 日</strong>（範囲 1〜5 日。週次ポリシーは 5 日固定）</td>
+<td>既定 <strong>7 日</strong>（範囲 1〜30 日。1日のバックアップ回数が増えると上限は縮む）</td>
+</tr>
+<tr>
+<td>必須の対象</td>
+<td>—</td>
+<td><strong>Ultra Disk・Premium SSD v2</strong>・エージェントレスのクラッシュ整合バックアップ</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>保持</strong>：日次は <strong>7〜9,999 日</strong>（最短 7 日）。年次は最大 99 年。<strong>GFS（日・週・月・年）</strong> の保持を設定できる。既定は<strong>スナップショット層 7 日</strong>、<strong>コンテナー（vault）で 180 日</strong>。Enhanced の既定：日 180・週 12 週・月 60 か月・年 10 年。</li>
+<li>上限：<strong>保護対象あたり復旧ポイント 9,999</strong>、<strong>ポリシーあたり VM は 100 台までがベストプラクティス</strong>。VM 拡張機能のバックアップは<strong>最大1日1回</strong>。</li>
+<li>月次・年次のスケジュールは、VM 拡張機能では直接サポートされない（日次・週次の点を保持して作る）。</li>
+</ul>
+<h3>11.2 仕組み</h3>
+<ul>
+<li><strong>VM 拡張機能</strong>：Windows は <code>VMSnapshot</code>、Linux は <code>VMSnapshotLinux</code>。<strong>最初のバックアップ時</strong>（VM が実行中なら）に自動でインストールされる。</li>
+<li><strong>Windows は VSS</strong> でアプリケーション整合のスナップショットを作る。<strong>停止中の VM は</strong>クラッシュ整合のみ。</li>
+<li><strong>最初のバックアップは完全（フル）、以降は増分</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>1日に複数回</strong>バックアップしたい」→ <strong>Enhanced ポリシー</strong>。Standard は1日1回。</p>
+</blockquote>
+<hr />
+<h2>12. バックアップと復元（タスク）</h2>
+<h3>12.1 バックアップの有効化と実行</h3>
+<pre><code class="language-bash">az backup protection enable-for-vm --resource-group rg-bk --vault-name rsv1 --vm vm1 --policy-name DefaultPolicy
+az backup protection backup-now --resource-group rg-bk --vault-name rsv1 --container-name vm1 --item-name vm1 \
+  --backup-management-type AzureIaaSVM --retain-until 31-12-2027
+az backup job list --resource-group rg-bk --vault-name rsv1 --output table
+</code></pre>
+<ul>
+<li><code>--retain-until</code> の日付の書式は <strong>dd-mm-yyyy</strong>。ポータルのオンデマンドバックアップは既定で 30 日保持。</li>
+<li>保護の停止・コンテナーの削除：<code>az backup protection disable</code>、<code>az backup vault delete</code>。論理的な削除が効く。<strong>Site Recovery の複製アイテムは先に無効化</strong>する。</li>
+</ul>
+<h3>12.2 復元の選択肢（Azure VM）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>復元</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>新しい VM を作成</strong></td>
+<td>新しい VM として復元（同じリージョン）</td>
+</tr>
+<tr>
+<td><strong>ディスクの復元</strong></td>
+<td>ディスクだけをストレージアカウントへ復元 → テンプレートで VM を作る</td>
+</tr>
+<tr>
+<td><strong>既存のディスクを置き換え</strong></td>
+<td>既存の VM のディスクを置き換える（<strong>VM が存在すること</strong>）</td>
+</tr>
+<tr>
+<td><strong>クロスリージョン復元</strong></td>
+<td>セカンダリリージョンへ復元（GRS ＋ CRR。コンテナー層の復旧ポイントから）</td>
+</tr>
+<tr>
+<td>クロスサブスクリプション／クロスゾーン</td>
+<td>別のサブスクリプション／ゾーンへ</td>
+</tr>
+<tr>
+<td><strong>ファイルの回復</strong></td>
+<td>復旧ポイントから<strong>必要なファイルだけ</strong>を取り出す</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">az backup restore restore-disks --resource-group rg-bk --vault-name rsv1 --container-name vm1 --item-name vm1 \
+  --storage-account strestore001 --rp-name &lt;復旧ポイント名&gt; --target-resource-group rg-restore
+</code></pre>
+<p>〔補足：ファイルの回復（スクリプトのダウンロードと実行）、MARS エージェントによるオンプレミスのファイル・フォルダーのバックアップと MABS の詳細は、今回確認していない〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：復元時に「<strong>ディスクの復元</strong>」を選ぶと VM は作られない。ディスクと、VM を作るテンプレートが指定のストレージアカウントに出る。</p>
+</blockquote>
+<hr />
+<h2>13. バックアップのレポートとアラート（タスク）</h2>
+<ul>
+<li><strong>Backup レポート</strong>：<strong>Log Analytics ＋ Azure Monitor ブック</strong>で作る。そのため、<strong>コンテナーの診断設定を Log Analytics ワークスペースに送る</strong>必要がある。ワークスペースは別のリージョン・サブスクリプションでもよい。ワークスペースの既定の保持は 30 日。</li>
+<li><strong>集中管理の画面</strong>：ドキュメントでは、Backup センターと Business Continuity Center は「<strong>Resiliency</strong>」に統合されたと案内している。アラート・ジョブ・セキュリティ・使用状況は、Resiliency と各コンテナーの「概要」に出る。</li>
+<li><strong>組み込みの Azure Monitor アラート</strong>：<strong>バックアップの失敗・復元の失敗・バックアップデータの削除・論理的な削除の無効化</strong>などで<strong>既定で発火</strong>する。<strong>通知の送り先</strong>はアラート処理ルールとアクショングループで構成する。</li>
+<li><strong>クラシックのアラート</strong>は旧方式。<strong>組み込みの Azure Monitor アラートへの移行</strong>が推奨されている。〔補足：クラシックアラートの廃止日は記載が確認できなかった〕</li>
+<li>ジョブの監視：<code>az backup job list</code>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「バックアップのレポートで<strong>空のデータ</strong>になる」→ コンテナーの<strong>診断設定が Log Analytics に送られているか</strong>を確認する。</p>
+</blockquote>
+<hr />
+<h2>14. Azure Site Recovery（タスク：構成とフェールオーバー）</h2>
+<p><strong>Azure Backup は「過去の時点のデータへ戻す」</strong>、<strong>Site Recovery は「障害時に別の場所で業務を継続する」</strong> ための仕組みで、目的が違う（どちらかが他方を置き換えない）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>Azure Backup</th>
+<th>Azure Site Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目的</td>
+<td><strong>データの保護と復元</strong>（誤削除・破損・ランサムウェア）</td>
+<td><strong>災害対策（DR）</strong>。<strong>業務の継続</strong>（RTO・RPO の短縮）</td>
+</tr>
+<tr>
+<td>仕組み</td>
+<td>定期的な<strong>復旧ポイント</strong>を保存</td>
+<td>VM を<strong>継続的に複製</strong>し、障害時に<strong>フェールオーバー</strong></td>
+</tr>
+<tr>
+<td>復旧する先</td>
+<td>同じ場所、または別の場所へ</td>
+<td><strong>セカンダリリージョン／サイトで VM を起動</strong></td>
+</tr>
+<tr>
+<td>典型の質問</td>
+<td>「先週の状態に戻したい」</td>
+<td>「リージョン障害時に 1 時間以内に再開したい」</td>
+</tr>
+</tbody>
+</table></div>
+<h3>14.1 Azure から Azure（Azure VM のリージョン間の複製）</h3>
+<ul>
+<li>複製は<strong>ターゲットリージョン</strong>へ。<strong>Recovery Services コンテナーはソースリージョン以外</strong>に置く（ターゲットリージョンでなければならない、とは書かれていない）。</li>
+<li><strong>Mobility サービス拡張機能</strong>が、複製の有効化時に<strong>自動でインストール</strong>される。ソースリージョンに<strong>キャッシュ用のストレージアカウント</strong>が要る。</li>
+<li><strong>複製ポリシーの既定</strong>：復旧ポイントの保持は <strong>1 日（24 時間）</strong>、<strong>アプリケーション整合スナップショットの頻度は既定で 0 時間（無効）</strong>、<strong>クラッシュ整合の復旧ポイントは 5 分ごと</strong>。</li>
+<li>ターゲットのリソースは、名前に <code>asr</code> の接尾辞が付いて作られる。ネットワークのマッピングは自動で作られる。<strong>複製グループ</strong>で複数 VM の整合性を取れるが、性能に影響する。</li>
+<li>対象：<strong>Azure VM・VMware VM・オンプレミス VM・物理サーバー</strong>など。</li>
+</ul>
+<h3>14.2 フェールオーバーの流れ</h3>
+<ol>
+<li><strong>テスト フェイルオーバー（DR ドリル）</strong>：<strong>本番に影響しない</strong>よう、<strong>非運用のネットワーク</strong>で実施し、終わったら<strong>テスト フェイルオーバーのクリーンアップ</strong>。</li>
+<li><strong>フェールオーバー</strong>：実際の障害時に、復旧ポイントを選んでターゲットで VM を起動。</li>
+<li><strong>確認してコミット（Commit）</strong>：VM を確認してから<strong>コミット</strong>する。</li>
+<li><strong>再保護（Re-protect）</strong>：元のリージョンへ<strong>逆方向に複製</strong>を開始する（フェールバックの準備）。</li>
+<li><strong>フェールバック</strong>：元のリージョンへ戻す。</li>
+</ol>
+<ul>
+<li><strong>復旧計画（Recovery plan）</strong>：複数の VM を<strong>順序</strong>（グループ・手順・スクリプト）付きでまとめて<strong>フェールオーバー</strong>する。〔補足：今回ページ未確認〕</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>ランサムウェアで暗号化された</strong>ので昨日の状態に戻したい」→ <strong>Azure Backup</strong>。Site Recovery は変更を<strong>そのまま複製する</strong>ため、破損もそのまま複製される。</p>
+<p><strong>引っかけ</strong>：フェールオーバー後は「<strong>コミット</strong>」してから<strong>再保護</strong>。コミットすると、ほかの復旧ポイントを選べなくなる。〔補足：コミット後に復旧ポイントが選べなくなる点は一般的な説明で、今回のページでは確認していない〕</p>
+</blockquote>
+<hr />
+<h2>15. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VM の CPU が 90% を超えたら通知</td>
+<td>メトリックアラート＋アクショングループ</td>
+</tr>
+<tr>
+<td>VM が削除されたら通知</td>
+<td>アクティビティログアラート</td>
+</tr>
+<tr>
+<td>ログのクエリ結果で通知</td>
+<td>ログ検索アラート</td>
+</tr>
+<tr>
+<td>リソースログを Log Analytics で分析</td>
+<td>診断設定（宛先：ワークスペース）</td>
+</tr>
+<tr>
+<td>ゲスト OS のパフォーマンス・ログを集める</td>
+<td>AMA ＋ データ収集規則</td>
+</tr>
+<tr>
+<td>メンテナンス中は通知を止めたい</td>
+<td>アラート処理ルール（抑制＋スケジュール）</td>
+</tr>
+<tr>
+<td>継続的な接続性の監視</td>
+<td>接続モニター</td>
+</tr>
+<tr>
+<td>1日に複数回の VM バックアップ</td>
+<td>Enhanced のバックアップポリシー</td>
+</tr>
+<tr>
+<td>別リージョンでの復元</td>
+<td>GRS コンテナー＋クロスリージョン復元</td>
+</tr>
+<tr>
+<td>リージョン障害時に VM を別リージョンで起動</td>
+<td>Site Recovery</td>
+</tr>
+<tr>
+<td>誤削除・破損・ランサムウェアからの復元</td>
+<td>Azure Backup</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>出典（確認した事実の URL）</h2>
+<p>すべて learn.microsoft.com/en-us/azure/ 配下。取得日 2026-12-10。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL（パス）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>データの種類・メトリックの保持（93 日）</td>
+<td>azure-monitor/fundamentals/data-platform ／ azure-monitor/metrics/data-platform-metrics</td>
+</tr>
+<tr>
+<td>アクティビティログ（90 日）</td>
+<td>azure-monitor/platform/activity-log</td>
+</tr>
+<tr>
+<td>診断設定（宛先・5 つまで・制約）</td>
+<td>azure-monitor/data-collection/diagnostic-settings</td>
+</tr>
+<tr>
+<td>Log Analytics エージェントの廃止・AMA と DCR</td>
+<td>azure-monitor/agents/azure-monitor-agent-migration</td>
+</tr>
+<tr>
+<td>ログの保持（30 日・730 日・12 年）・テーブルのプラン</td>
+<td>azure-monitor/logs/data-retention-configure ／ data-platform-logs</td>
+</tr>
+<tr>
+<td>ワークスペースのアクセスモード</td>
+<td>azure-monitor/logs/manage-access</td>
+</tr>
+<tr>
+<td>アラートの種類・作成・処理ルール</td>
+<td>azure-monitor/alerts/alerts-types ／ alerts-overview ／ alerts-create-metric-alert-rule ／ alerts-processing-rules</td>
+</tr>
+<tr>
+<td>アクショングループ</td>
+<td>azure-monitor/alerts/action-groups</td>
+</tr>
+<tr>
+<td>上限（アラート・通知の頻度）</td>
+<td>azure-monitor/service-limits</td>
+</tr>
+<tr>
+<td>重大度と CLI</td>
+<td>cli/azure/monitor/metrics/alert</td>
+</tr>
+<tr>
+<td>VM insights の Dependency Agent 廃止</td>
+<td>azure-monitor/vm/vminsights-dependency-agent-maintenance</td>
+</tr>
+<tr>
+<td>Network Insights・接続モニター・Network Watcher のツール</td>
+<td>network-watcher/network-insights-overview ／ connection-monitor-overview ／ network-watcher-overview</td>
+</tr>
+<tr>
+<td>Recovery Services コンテナーと Backup コンテナー</td>
+<td>backup/backup-azure-recovery-services-vault-overview ／ backup-vault-overview ／ backup-create-rs-vault</td>
+</tr>
+<tr>
+<td>論理的な削除（既定で強制・14 日）・アーカイブ層</td>
+<td>backup/secure-by-default ／ archive-tier-support</td>
+</tr>
+<tr>
+<td>VM のバックアップポリシー・保持・上限・拡張機能・復元</td>
+<td>backup/backup-azure-vms-enhanced-policy ／ backup-instant-restore-capability ／ backup-azure-vm-backup-faq ／ backup-support-matrix-iaas ／ backup-azure-vms-introduction ／ quick-backup-vm-cli ／ tutorial-restore-disk ／ backup-azure-arm-restore-vms</td>
+</tr>
+<tr>
+<td>バックアップのレポートとアラート・Resiliency</td>
+<td>backup/configure-reports ／ backup-azure-monitoring-alerts ／ backup-azure-monitoring-built-in-monitor ／ business-continuity-center/business-continuity-center-overview</td>
+</tr>
+<tr>
+<td>Site Recovery（アーキテクチャ・既定の複製ポリシー・フェールオーバー・DR ドリル）</td>
+<td>site-recovery/site-recovery-overview ／ azure-to-azure-architecture ／ azure-to-azure-tutorial-enable-replication ／ azure-to-azure-tutorial-failover-failback ／ azure-to-azure-tutorial-dr-drill</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-network.html">仮想ネットワークの実装と管理（VNet・NSG・Bastion・エンドポイント・DNS・負荷分散）</a></div><div></div></div>
+</div></body></html>
