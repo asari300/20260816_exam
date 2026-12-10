@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>イテレータ・ジェネレータ・デコレータ | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ イテレータ・ジェネレータ・デコレータ</nav>
+<h1>イテレータ・ジェネレータ・デコレータ</h1>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li><strong>反復可能オブジェクト</strong>（iterable）と<strong>イテレータ</strong>（iterator）の違いを説明し、<code>for</code> 文の裏で起きていることを書き下せる</li>
+<li>ジェネレータが<strong>使い切り</strong>であることと、<strong>遅延評価</strong>であることの意味を、出力で示せる</li>
+<li><code>yield</code> を使ったジェネレータ関数を書き、その動きを追える</li>
+<li>デコレータが <code>f = デコレータ(f)</code> の略記であることを理解し、<code>functools.wraps</code> 付きで書ける</li>
+</ul>
+<hr />
+<h2>1. 反復可能オブジェクトとイテレータ</h2>
+<ul>
+<li><strong>反復可能オブジェクト</strong>（iterable）: <code>for</code> で要素を取り出せるもの。リスト・タプル・文字列・辞書・集合・<code>range</code>・ファイルなど。<code>iter()</code> に渡すと<strong>イテレータ</strong>が得られる。</li>
+<li><strong>イテレータ</strong>（iterator）: <code>next()</code> で<strong>次の要素を1つずつ</strong>返し、尽きると <code>StopIteration</code> を起こすオブジェクト。<strong>自分自身を <code>iter()</code> で返す</strong>。</li>
+</ul>
+<pre><code class="language-python">nums = [10, 20, 30]
+it = iter(nums)
+print(type(it).__name__, next(it), next(it), next(it))
+try:
+    next(it)
+except StopIteration:
+    print(&quot;StopIteration&quot;)
+print(next(it, &quot;既定値&quot;))
+print(iter(it) is it, iter(nums) is nums, iter(nums) is iter(nums))
+</code></pre>
+<pre><code class="language-text">list_iterator 10 20 30
+StopIteration
+既定値
+True False False
+</code></pre>
+<ul>
+<li>リスト自体はイテレータではない（<code>next(nums)</code> は <code>TypeError</code>）。<code>iter(リスト)</code> のたびに<strong>新しいイテレータ</strong>ができ、それぞれが自分の位置を持つ。</li>
+<li>イテレータは<strong>使い切り</strong>。尽きたあとで <code>next</code> しても <code>StopIteration</code> のまま、元には戻らない。<code>next(it, 既定値)</code> は、尽きたとき例外でなく既定値を返す。</li>
+</ul>
+<p><code>for 変数 in 反復可能:</code> は、次の動きを自動で行っている。</p>
+<pre><code class="language-python">def my_for(iterable, body):
+    it = iter(iterable)
+    while True:
+        try:
+            item = next(it)
+        except StopIteration:
+            break
+        body(item)
+
+my_for(&quot;ab&quot;, print)
+for x in range(2):
+    print(x, end=&quot; &quot;)
+print()
+</code></pre>
+<pre><code class="language-text">a
+b
+0 1 
+</code></pre>
+<p>したがって、<code>for</code> に渡せるのは反復可能なもの（<code>iter()</code> に渡せるもの）だけで、整数などは <code>TypeError</code>。リスト・タプル・集合の変換 <code>list()</code> <code>tuple()</code> <code>set()</code> <code>sum()</code> <code>max()</code> <code>in</code> なども、同じ仕組みで反復する。</p>
+<pre><code class="language-python">for bad in (lambda: next([1, 2]), lambda: [x for x in 5]):
+    try:
+        bad()
+    except TypeError as e:
+        print(&quot;TypeError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">TypeError: 'list' object is not an iterator
+TypeError: 'int' object is not iterable
+</code></pre>
+<h3>使い切りの落とし穴</h3>
+<pre><code class="language-python">nums = [1, 2, 3]
+it = iter(nums)
+print(list(it), list(it))
+sq = map(lambda x: x * x, nums)
+print(sum(sq), sum(sq))
+for x in nums:
+    pass
+for x in nums:
+    print(x, end=&quot; &quot;)
+print()
+</code></pre>
+<pre><code class="language-text">[1, 2, 3] []
+14 0
+1 2 3 
+</code></pre>
+<p>リストは何度でも回せるが、<code>iter()</code> で作ったイテレータや、<code>map</code> <code>filter</code> <code>zip</code> <code>enumerate</code> ・ジェネレータが返すものは<strong>一度だけ</strong>。2回目は空になる。複数回使うなら、<code>list()</code> に変換して保存する。</p>
+<h3>自作のイテレータ</h3>
+<p>クラスに <code>__iter__</code>（自分自身を返す）と <code>__next__</code>（次の値を返す。尽きたら <code>StopIteration</code> を起こす）を定義すると、イテレータになる。</p>
+<pre><code class="language-python">class Countdown:
+    def __init__(self, start):
+        self.n = start
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.n &lt;= 0:
+            raise StopIteration
+        self.n -= 1
+        return self.n + 1
+
+c = Countdown(3)
+print(list(c), list(c))
+print([x for x in Countdown(2)])
+
+class Bag:
+    def __init__(self, *items):
+        self.items = items
+    def __iter__(self):
+        return iter(self.items)
+
+b = Bag(1, 2)
+print(list(b), list(b))
+</code></pre>
+<pre><code class="language-text">[3, 2, 1] []
+[2, 1]
+[1, 2] [1, 2]
+</code></pre>
+<ul>
+<li><code>Countdown</code> は<strong>イテレータ</strong>（自分自身が状態を持つ）なので、1度回すと空になる。</li>
+<li><code>Bag</code> は<strong>反復可能オブジェクト</strong>で、<code>__iter__</code> のたびに<strong>新しいイテレータ</strong>を返すから、何度でも回せる。</li>
+</ul>
+<hr />
+<h2>2. ジェネレータ</h2>
+<p><strong>ジェネレータ関数</strong>は、<code>return</code> の代わりに <strong><code>yield</code></strong> で値を1つずつ返す関数だ。呼び出しても本体は動かず、**ジェネレータ（イテレータの一種）**が返ってくる。<code>next</code> されるたびに、前回の <code>yield</code> の次から再開し、次の <code>yield</code> まで進んで止まる。</p>
+<pre><code class="language-python">def count_up(n):
+    print(&quot;開始&quot;)
+    i = 1
+    while i &lt;= n:
+        yield i
+        print(&quot;再開&quot;, i)
+        i += 1
+    print(&quot;終了&quot;)
+
+g = count_up(2)
+print(type(g).__name__)
+print(next(g))
+print(next(g))
+try:
+    next(g)
+except StopIteration:
+    print(&quot;StopIteration&quot;)
+</code></pre>
+<pre><code class="language-text">generator
+開始
+1
+再開 1
+2
+再開 2
+終了
+StopIteration
+</code></pre>
+<ul>
+<li>関数を呼んだ時点では何も出力されない（<code>開始</code> は最初の <code>next</code> で出る）。<strong>ローカル変数も実行位置も、<code>yield</code> の間は保持される</strong>。</li>
+<li>関数が終わる（<code>return</code> または末尾に達する）と <code>StopIteration</code> になる。<strong><code>return 値</code></strong> の値は、<code>StopIteration</code> の <code>value</code> に入る。</li>
+<li>一度に1つずつ作るので、<strong>巨大な（または無限の）列を、メモリに全部置かずに</strong>扱える。これが<strong>遅延評価</strong>。</li>
+</ul>
+<pre><code class="language-python">def naturals():
+    n = 0
+    while True:
+        yield n
+        n += 1
+
+from itertools import islice
+print(list(islice(naturals(), 5)))
+
+def evens(limit):
+    for n in naturals():
+        if n &gt;= limit:
+            return
+        if n % 2 == 0:
+            yield n
+
+print(list(evens(8)), sum(evens(8)))
+g = evens(4)
+print(list(g), list(g))
+</code></pre>
+<pre><code class="language-text">[0, 1, 2, 3, 4]
+[0, 2, 4, 6] 12
+[0, 2] []
+</code></pre>
+<ul>
+<li>無限ジェネレータは、<code>islice</code> などで切り出して使う（<code>list(naturals())</code> は終わらない）。</li>
+<li>ジェネレータも<strong>使い切り</strong>。2回目の <code>list(g)</code> は空リスト。もう一度必要なら、ジェネレータ関数を<strong>呼び直して</strong>新しいジェネレータを作る。</li>
+</ul>
+<p>ジェネレータの本体は、取り出すまで<strong>実行されない</strong>ので、中の例外も取り出したときに初めて起きる。</p>
+<pre><code class="language-python">def risky():
+    print(&quot;本体が動いた&quot;)
+    raise ValueError(&quot;後で起きる&quot;)
+    yield 1
+
+g = risky()
+print(&quot;作っただけ&quot;)
+try:
+    next(g)
+except ValueError as e:
+    print(&quot;ValueError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">作っただけ
+本体が動いた
+ValueError: 後で起きる
+</code></pre>
+<p><strong>ジェネレータ式</strong>は、内包表記（第4章）の <code>[ ]</code> を <code>( )</code>（丸括弧）に替えたもの。要素を遅延して作る。</p>
+<pre><code class="language-python">squares = (x * x for x in range(1, 4))
+print(next(squares), list(squares), list(squares))
+print(sum(x * x for x in range(1000)))
+lst = [x * x for x in range(1000)]
+gen = (x * x for x in range(1000))
+import sys
+print(sys.getsizeof(gen) &lt; sys.getsizeof(lst))
+</code></pre>
+<pre><code class="language-text">1 [4, 9] []
+332833500
+True
+</code></pre>
+<p>ジェネレータ式で<strong>作った時点で評価される</strong>のは、いちばん左の <code>for</code> の反復可能オブジェクトだけ。ほかの式（要素の式・<code>if</code> の条件）は、取り出すたびに評価される。</p>
+<pre><code class="language-python">n = 2
+g = (x * n for x in range(3))
+n = 10
+print(list(g))
+try:
+    (x for x in undefined_name)
+except NameError:
+    print(&quot;作った時点で NameError&quot;)
+</code></pre>
+<pre><code class="language-text">[0, 10, 20]
+作った時点で NameError
+</code></pre>
+<h3>yield from と return</h3>
+<p><code>yield from 反復可能</code> は、別の反復可能オブジェクトの要素を<strong>そのまま順に返す</strong>。</p>
+<pre><code class="language-python">def chain(*its):
+    for it in its:
+        yield from it
+
+def with_result():
+    yield 1
+    return &quot;完了&quot;
+
+print(list(chain([1, 2], &quot;ab&quot;, range(2))))
+g = with_result()
+print(next(g))
+try:
+    next(g)
+except StopIteration as e:
+    print(&quot;value =&quot;, e.value)
+
+def sub():
+    yield &quot;a&quot;
+    return &quot;sub の結果&quot;
+
+def outer():
+    r = yield from sub()
+    yield r
+
+print(list(outer()))
+</code></pre>
+<pre><code class="language-text">[1, 2, 'a', 'b', 0, 1]
+1
+value = 完了
+['a', 'sub の結果']
+</code></pre>
+<p><code>r = yield from sub()</code> は、サブジェネレータの <code>return</code> の値を受け取る。</p>
+<h3>ジェネレータの中の <code>StopIteration</code></h3>
+<pre><code class="language-python">def bad():
+    yield 1
+    raise StopIteration
+
+g = bad()
+next(g)
+try:
+    next(g)
+except RuntimeError as e:
+    print(&quot;RuntimeError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">RuntimeError: generator raised StopIteration
+</code></pre>
+<p>ジェネレータの中で <code>StopIteration</code> を起こすと、自動で <code>RuntimeError</code> に変わる（3.7 以降。PEP 479）。ジェネレータを終わらせるには、<code>return</code> を使う。</p>
+<h3>send（参考）</h3>
+<p><code>g.send(値)</code> は、止まっている <code>yield</code> 式に値を渡して再開する（<code>x = yield</code> と書く）。最初に呼ぶ前に <code>next(g)</code>（または <code>send(None)</code>）が必要。この教材では詳しく扱わない。</p>
+<pre><code class="language-python">def acc():
+    total = 0
+    while True:
+        x = yield total
+        total += x
+
+g = acc()
+next(g)
+print(g.send(5), g.send(10))
+g.close()
+</code></pre>
+<pre><code class="language-text">5 15
+</code></pre>
+<hr />
+<h2>3. デコレータ</h2>
+<p><strong>デコレータ</strong>は、<strong>関数を受け取って、関数を返す関数</strong>で、元の関数に機能を足す。関数定義の前に <code>@名前</code> を書く。</p>
+<pre><code class="language-python">def shout(func):
+    def wrapper(*args, **kwargs):
+        result = func(*args, **kwargs)
+        return result.upper()
+    return wrapper
+
+@shout
+def greet(name):
+    &quot;&quot;&quot;挨拶する。&quot;&quot;&quot;
+    return &quot;hello, &quot; + name
+
+def greet2(name):
+    return &quot;hello, &quot; + name
+greet2 = shout(greet2)
+
+print(greet(&quot;bob&quot;), greet2(&quot;bob&quot;))
+print(greet.__name__, greet.__doc__)
+</code></pre>
+<pre><code class="language-text">HELLO, BOB HELLO, BOB
+wrapper None
+</code></pre>
+<ul>
+<li><code>@shout</code> を付けて <code>def greet</code> と書くのは、<code>greet = shout(greet)</code> と書くのと<strong>同じ</strong>。<code>greet</code> という名前は、返ってきた <code>wrapper</code> に結びつく。</li>
+<li><code>wrapper(*args, **kwargs)</code> で、<strong>どんな引数でも</strong>受けて元の関数に渡せば、デコレータが引数の形に依存しない。</li>
+<li>上の出力のとおり、<strong>名前と docstring が <code>wrapper</code> のものになってしまう</strong>。直すのが <code>functools.wraps</code>。</li>
+</ul>
+<pre><code class="language-python">import functools
+
+def logged(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        print(&quot;呼び出し:&quot;, func.__name__, args, kwargs)
+        return func(*args, **kwargs)
+    return wrapper
+
+@logged
+def add(a, b=0):
+    &quot;&quot;&quot;足し算。&quot;&quot;&quot;
+    return a + b
+
+print(add(1, b=2), add.__name__, add.__doc__, add.__wrapped__(3, 4))
+</code></pre>
+<pre><code class="language-text">呼び出し: add (1,) {'b': 2}
+3 add 足し算。 7
+</code></pre>
+<p><code>@functools.wraps(func)</code> をラッパーに付けると、元の関数の <code>__name__</code> <code>__doc__</code> などが引き継がれ、<code>__wrapped__</code> に元の関数が残る。<strong>デコレータを書くときはいつも付ける</strong>。</p>
+<h3>引数付きのデコレータ</h3>
+<p><code>@repeat(3)</code> のように引数を取るデコレータは、<strong>デコレータを返す関数</strong>（デコレータ工場）として書く。つまり関数が3重になる。</p>
+<pre><code class="language-python">import functools
+
+def repeat(times):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            return [func(*args, **kwargs) for _ in range(times)]
+        return wrapper
+    return decorator
+
+@repeat(3)
+def hello(name):
+    return &quot;hi &quot; + name
+
+print(hello(&quot;x&quot;))
+</code></pre>
+<pre><code class="language-text">['hi x', 'hi x', 'hi x']
+</code></pre>
+<p><code>@repeat(3)</code> は、まず <code>repeat(3)</code> を評価してデコレータを得て、それを <code>hello</code> に適用する（<code>hello = repeat(3)(hello)</code>）。</p>
+<h3>複数のデコレータを重ねる</h3>
+<pre><code class="language-python">def tag(name):
+    def deco(func):
+        def wrapper():
+            return f&quot;&lt;{name}&gt;&quot; + func() + f&quot;&lt;/{name}&gt;&quot;
+        return wrapper
+    return deco
+
+@tag(&quot;b&quot;)
+@tag(&quot;i&quot;)
+def text():
+    return &quot;文&quot;
+
+print(text())
+</code></pre>
+<pre><code class="language-text">&lt;b&gt;&lt;i&gt;文&lt;/i&gt;&lt;/b&gt;
+</code></pre>
+<p><strong>下のデコレータから先に適用</strong>される（<code>text = tag(&quot;b&quot;)(tag(&quot;i&quot;)(text))</code>）。上のものが外側になる。出力は外側の <code>b</code> が最も外。</p>
+<h3>状態を持つデコレータと、標準のデコレータ</h3>
+<pre><code class="language-python">import functools
+
+def count_calls(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        wrapper.calls += 1
+        return func(*args, **kwargs)
+    wrapper.calls = 0
+    return wrapper
+
+@count_calls
+def f():
+    pass
+
+f(); f(); f()
+print(f.calls)
+
+@functools.lru_cache(maxsize=None)
+def fib(n):
+    return n if n &lt; 2 else fib(n - 1) + fib(n - 2)
+
+print(fib(30), fib.cache_info().hits &gt; 0)
+</code></pre>
+<pre><code class="language-text">3
+832040 True
+</code></pre>
+<p>標準ライブラリにも、<code>functools.lru_cache</code>（結果のキャッシュ）、<code>functools.cache</code>（3.9 で追加。上限なし）、クラスの中で使う <code>@staticmethod</code> <code>@classmethod</code> <code>@property</code>（第9章）などのデコレータがある。クラスにも、クラスを受け取って返すデコレータを付けられる（<code>@dataclass</code> など。第9章）。</p>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>リストはイテレータ</td>
+<td>反復可能だが、イテレータではない（<code>next(リスト)</code> は <code>TypeError</code>）。<code>iter()</code> で作る</td>
+</tr>
+<tr>
+<td>ジェネレータを2回使う</td>
+<td><strong>1回で空</strong>。<code>list()</code> に保存するか、関数を呼び直す</td>
+</tr>
+<tr>
+<td><code>map</code> / <code>filter</code> / <code>zip</code> を保存して何度も使う</td>
+<td>イテレータなので1回だけ（<code>sum(sq)</code> の2回目は 0）</td>
+</tr>
+<tr>
+<td>ジェネレータ関数を呼ぶと本体が動く</td>
+<td>動かない。最初の <code>next</code> で動き出す</td>
+</tr>
+<tr>
+<td>例外がすぐ出ると思う</td>
+<td>ジェネレータ内の例外は、<strong>取り出したときに</strong>出る（遅延評価）</td>
+</tr>
+<tr>
+<td><code>return 値</code> がジェネレータの要素になる</td>
+<td>要素ではない。<code>StopIteration.value</code>（<code>yield from</code> の結果）</td>
+</tr>
+<tr>
+<td>ジェネレータ内で <code>raise StopIteration</code></td>
+<td><code>RuntimeError</code> に変わる（3.7 以降）。終わるなら <code>return</code></td>
+</tr>
+<tr>
+<td>デコレータの後で <code>__name__</code> が変わる</td>
+<td><code>functools.wraps</code> を忘れている</td>
+</tr>
+<tr>
+<td><code>@deco(3)</code> と <code>@deco</code> は同じ形</td>
+<td>引数付きは「デコレータを返す関数」の<strong>3重の入れ子</strong></td>
+</tr>
+<tr>
+<td>重ねたデコレータは上から適用</td>
+<td><strong>下から</strong>適用。上のものが外側</td>
+</tr>
+<tr>
+<td>イテレータの <code>__iter__</code> が新しいものを返す</td>
+<td>イテレータは<strong>自分自身</strong>を返す（使い切り）。反復可能オブジェクトは新しいイテレータを返す</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>イテレータ型・ジェネレータ型・<code>iter</code> と <code>next</code> の約束</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#iterator-types">https://docs.python.org/3/library/stdtypes.html#iterator-types</a></td>
+</tr>
+<tr>
+<td><code>iter()</code> <code>next()</code>（既定値の扱い）</td>
+<td><a href="https://docs.python.org/3/library/functions.html#iter">https://docs.python.org/3/library/functions.html#iter</a> ・ <a href="https://docs.python.org/3/library/functions.html#next">https://docs.python.org/3/library/functions.html#next</a></td>
+</tr>
+<tr>
+<td><code>yield</code> 式・ジェネレータ関数・<code>yield from</code>・<code>send</code> <code>close</code></td>
+<td><a href="https://docs.python.org/3/reference/expressions.html#yield-expressions">https://docs.python.org/3/reference/expressions.html#yield-expressions</a></td>
+</tr>
+<tr>
+<td>ジェネレータ内の <code>StopIteration</code> が <code>RuntimeError</code> になる（3.7）</td>
+<td><a href="https://peps.python.org/pep-0479/">https://peps.python.org/pep-0479/</a></td>
+</tr>
+<tr>
+<td>ジェネレータ式</td>
+<td><a href="https://docs.python.org/3/reference/expressions.html#generator-expressions">https://docs.python.org/3/reference/expressions.html#generator-expressions</a></td>
+</tr>
+<tr>
+<td>デコレータの文法（<code>@</code> は関数定義の略記）</td>
+<td><a href="https://docs.python.org/3/reference/compound_stmts.html#function-definitions">https://docs.python.org/3/reference/compound_stmts.html#function-definitions</a></td>
+</tr>
+<tr>
+<td><code>functools.wraps</code> <code>lru_cache</code> <code>cache</code></td>
+<td><a href="https://docs.python.org/3/library/functools.html">https://docs.python.org/3/library/functools.html</a></td>
+</tr>
+<tr>
+<td><code>itertools.islice</code></td>
+<td><a href="https://docs.python.org/3/library/itertools.html#itertools.islice">https://docs.python.org/3/library/itertools.html#itertools.islice</a></td>
+</tr>
+<tr>
+<td>チュートリアル（反復子・ジェネレータ・ジェネレータ式）</td>
+<td><a href="https://docs.python.org/3/tutorial/classes.html#iterators">https://docs.python.org/3/tutorial/classes.html#iterators</a> ・ <a href="https://docs.python.org/3/tutorial/classes.html#generators">https://docs.python.org/3/tutorial/classes.html#generators</a></td>
+</tr>
+<tr>
+<td>用語集（iterable・iterator・generator・decorator）</td>
+<td><a href="https://docs.python.org/3/glossary.html#term-iterable">https://docs.python.org/3/glossary.html#term-iterable</a> ・ <a href="https://docs.python.org/3/glossary.html#term-iterator">https://docs.python.org/3/glossary.html#term-iterator</a> ・ <a href="https://docs.python.org/3/glossary.html#term-decorator">https://docs.python.org/3/glossary.html#term-decorator</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-functions.html">関数（引数・スコープ・クロージャ・lambda）</a></div><div><a href="07-modules.html">モジュール・パッケージ・仮想環境</a> →</div></div>
+</div></body></html>

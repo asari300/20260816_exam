@@ -1,0 +1,1448 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.06 ディスクとファイルシステムの構築（ハードウェア・パーティション・マウント） | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.06 ディスクとファイルシステムの構築（ハードウェア・パーティション・マウント）</nav>
+<h1>1.06 ディスクとファイルシステムの構築</h1>
+<p>101試験の主題1.06（重要度の小計 <strong>9</strong>）。項目は 1.06.1「ハードウェアの基礎知識と設定」（重要度3）、1.06.2「ハードディスクのレイアウトとパーティション」（3）、1.06.3「ファイルシステムの利用とマウント」（3）。
+<strong>「ディスクに何を作るか」を、下から順に積み上げる</strong>流れで覚える。</p>
+<pre><code>ディスク（デバイス） → パーティションテーブル（MBR / GPT） → パーティション（または LVM の論理ボリューム）
+                    → ファイルシステム（mkfs）            → マウント（mount、/etc/fstab）
+</code></pre>
+<p>出力例は Debian 13 のコンテナで取った。ディスクは <strong>イメージファイル</strong>（<code>truncate</code> で作った空のファイル）に対して作業している（実機のディスクを触らずに、<code>fdisk</code> <code>gdisk</code> <code>parted</code> <code>mkfs.*</code> <code>blkid</code> が使えるため）。マウントの例は一部、特別な権限のあるコンテナで取ったもの（節 14 に注記）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.06.1</td>
+<td>周辺機器（カーネルモジュール）の有効・無効（<code>modprobe</code> <code>insmod</code> <code>rmmod</code> <code>lsmod</code>）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>1.06.1</td>
+<td>記憶装置の違い（HDD・SSD・光学ストレージ）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>1.06.1</td>
+<td>ハードウェア情報の取得（<code>lsusb</code> <code>lspci</code> <code>/sys/</code> <code>/proc/</code> <code>/dev/</code>）</td>
+<td>1・4</td>
+</tr>
+<tr>
+<td>1.06.1</td>
+<td>USB デバイスが認識されてから通知されるまで（sysfs・udev・D-Bus）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>1.06.2</td>
+<td>パーティションテーブルの形式（MBR・GPT）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.06.2</td>
+<td>UEFI と起動に必要なパーティション（ESP）</td>
+<td>7</td>
+</tr>
+<tr>
+<td>1.06.2</td>
+<td><code>fdisk</code> <code>gdisk</code> <code>parted</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td>1.06.2</td>
+<td>用途に沿った割り当て（<code>/</code> <code>/var</code> <code>/home</code> <code>/boot</code> スワップ）</td>
+<td>9</td>
+</tr>
+<tr>
+<td>1.06.2</td>
+<td>LVM の基本概念（物理ボリューム・論理ボリューム・動的拡張・縮小）</td>
+<td>10</td>
+</tr>
+<tr>
+<td>1.06.3</td>
+<td>ファイルシステムの種類と特徴（ext4・XFS・VFAT・exFAT・Btrfs・tmpfs）</td>
+<td>11</td>
+</tr>
+<tr>
+<td>1.06.3</td>
+<td><code>mkfs</code>、スワップ（<code>fallocate</code> <code>dd</code> <code>mkswap</code> <code>swapon</code> <code>swapoff</code>）</td>
+<td>12・13</td>
+</tr>
+<tr>
+<td>1.06.3</td>
+<td><code>mount</code> <code>umount</code>、<code>/etc/fstab</code>、<code>df</code> <code>du</code>、<code>blkid</code> <code>lsblk</code>、UUID とラベル、<code>/media</code></td>
+<td>14〜17</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 「すべてがファイル」：<code>/dev</code>、<code>/proc</code>、<code>/sys</code></h2>
+<p>Linux は、<strong>ハードウェアの状態も、カーネルの情報も、ファイルとして見せる</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ディレクトリ</th>
+<th>中身</th>
+<th>実体</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>/dev</code></strong></td>
+<td><strong>デバイスファイル</strong>。<code>/dev/sda</code>（ディスク）、<code>/dev/null</code>、<code>/dev/tty</code> など</td>
+<td><code>udev</code> が起動時と抜き差し時に作る（<code>devtmpfs</code>）</td>
+</tr>
+<tr>
+<td><strong><code>/proc</code></strong></td>
+<td><strong>プロセスとカーネルの情報</strong>。<code>/proc/cpuinfo</code> <code>/proc/meminfo</code> <code>/proc/modules</code> <code>/proc/mounts</code> <code>/proc/swaps</code> <code>/proc/filesystems</code> <code>/proc/partitions</code></td>
+<td><strong>仮想</strong>（ディスク上には無い）</td>
+</tr>
+<tr>
+<td><strong><code>/sys</code></strong></td>
+<td><strong>デバイスとドライバの構造</strong>（<code>sysfs</code>）。<code>/sys/block/</code> <code>/sys/class/</code> <code>/sys/bus/</code></td>
+<td><strong>仮想</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ ls /sys | tr '\n' ' '
+block bus class dev devices firmware fs kernel module power
+$ ls /proc | grep -E '^(cpuinfo|meminfo|modules|partitions|swaps|filesystems|cmdline)$' | tr '\n' ' '
+cmdline cpuinfo filesystems meminfo modules partitions swaps
+$ head -3 /proc/meminfo
+MemTotal:        8132480 kB
+MemFree:          612372 kB
+MemAvailable:    2981272 kB
+$ cat /proc/swaps
+Filename				Type		Size		Used		Priority
+/dev/sdc                                partition	67108864	6179192		-2
+</code></pre>
+<p><code>/dev</code> の <code>ls -l</code> の先頭文字で種類が分かる（<code>c</code> キャラクタ型、<code>b</code> ブロック型）。ディスクやパーティション（<code>/dev/sda1</code>）は <strong>ブロック型</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名前の規則</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/dev/sda</code> <code>/dev/sdb</code></td>
+<td>SCSI/SATA/USB 接続のディスク（検出順に a, b, c）</td>
+</tr>
+<tr>
+<td><code>/dev/sda1</code> <code>/dev/sda2</code></td>
+<td>その <strong>パーティション</strong>（番号）</td>
+</tr>
+<tr>
+<td><code>/dev/nvme0n1</code> / <code>/dev/nvme0n1p1</code></td>
+<td>NVMe SSD（<code>p</code> の後がパーティション番号）</td>
+</tr>
+<tr>
+<td><code>/dev/vda</code></td>
+<td>仮想ディスク（virtio）</td>
+</tr>
+<tr>
+<td><code>/dev/mapper/...</code></td>
+<td>LVM などのデバイスマッパー</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. カーネルモジュール：<code>lsmod</code>、<code>modprobe</code>、<code>insmod</code>、<code>rmmod</code></h2>
+<p><strong>カーネルモジュール</strong>は、必要なときに組み込む <strong>ドライバなどの部品</strong>（<code>.ko</code>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lsmod</code></td>
+<td><strong>読み込み済みのモジュール</strong>の一覧（<code>/proc/modules</code> の整形版）。<code>Used by</code> は依存している数</td>
+</tr>
+<tr>
+<td><code>modprobe モジュール名</code></td>
+<td><strong>依存するモジュールも含めて</strong>自動で読み込む。モジュール名で指定</td>
+</tr>
+<tr>
+<td><code>modprobe -r モジュール名</code></td>
+<td>依存関係を見て <strong>取り外す</strong></td>
+</tr>
+<tr>
+<td><code>insmod ファイル.ko</code></td>
+<td><strong>ファイルを指定して</strong>読み込む。<strong>依存は解決しない</strong></td>
+</tr>
+<tr>
+<td><code>rmmod モジュール名</code></td>
+<td>取り外す</td>
+</tr>
+<tr>
+<td><code>modinfo モジュール名</code></td>
+<td>モジュールの情報（説明・パラメータ・依存）</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>insmod(8)</code> に「<code>insmod</code> は単純なプログラムで、<strong>ふつうは依存関係を扱える <code>modprobe</code> を使う</strong>」とある。<code>modprobe</code> は <code>/lib/modules/$(uname -r)/</code> を探す。</p>
+<pre><code class="language-console">$ lsmod | head -4
+Module                  Size  Used by
+xt_connmark            12288  6
+xt_conntrack           12288  4
+xt_MASQUERADE          16384  0
+$ insmod /nonexistent.ko
+insmod: ERROR: could not load module /nonexistent.ko: No such file or directory
+$ rmmod nosuchmod
+rmmod: ERROR: Module nosuchmod is not currently loaded
+$ modprobe dummy
+modprobe: FATAL: Module dummy not found in directory /lib/modules/6.18.58.1-microsoft-standard-WSL2
+</code></pre>
+<p>最後の例は、このコンテナのカーネル（WSL2）にはモジュールの一式が無いための失敗。実機では <code>/lib/modules/カーネル版/</code> に <code>.ko</code> が並ぶ。</p>
+<p>起動時に読み込ませたいモジュールは <code>/etc/modules-load.d/*.conf</code>、読み込ませたくないモジュール（ブラックリスト）やオプションは <code>/etc/modprobe.d/*.conf</code> に書く。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>モジュールを組み込む・外す操作は root が必要</strong>。<code>lsmod</code> と <code>modinfo</code> は一般ユーザーでも使える。</p>
+<p><strong>引っかけ</strong>：<code>insmod</code> はファイル名（パス）、<code>modprobe</code> と <code>rmmod</code> は <strong>モジュール名</strong>で指定する。<code>modprobe</code> は <code>-</code> と <code>_</code> を区別しない。</p>
+</blockquote>
+<hr />
+<h2>3. 記憶装置の違い</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>仕組み</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>HDD</strong></td>
+<td>回転する円盤と磁気ヘッド</td>
+<td><strong>安い・大容量</strong>。機械的に動くので遅く、衝撃に弱い</td>
+</tr>
+<tr>
+<td><strong>SSD</strong></td>
+<td>フラッシュメモリ</td>
+<td><strong>速い・静か</strong>。書き込み回数に寿命がある。<code>fstrim</code> で未使用領域をディスクに伝える</td>
+</tr>
+<tr>
+<td><strong>光学ストレージ</strong></td>
+<td>CD・DVD・Blu-ray</td>
+<td>読み取りが中心。<strong>インストールメディア</strong>に使う。<code>/dev/sr0</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>ディスクが回転式かは、<code>/sys/block/デバイス/queue/rotational</code>（回転式なら <code>1</code>、SSD は <code>0</code>）で確認できる。</p>
+<hr />
+<h2>4. ハードウェア情報を取る：<code>lspci</code>、<code>lsusb</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+<th>主なオプション</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>lspci</code></strong></td>
+<td><strong>PCI</strong>（内蔵カード・NIC・GPU・ストレージコントローラ）の一覧</td>
+<td><code>-k</code> 使用中のドライバ、<code>-v</code> 詳細、<code>-nn</code> ID も数値で</td>
+</tr>
+<tr>
+<td><strong><code>lsusb</code></strong></td>
+<td><strong>USB</strong> デバイスの一覧</td>
+<td><code>-t</code> ツリー表示、<code>-v</code> 詳細</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ lspci | head -3
+069d:00:00.0 System peripheral: Red Hat, Inc. Virtio 1.0 file system (rev 01)
+5582:00:00.0 SCSI storage controller: Red Hat, Inc. Virtio 1.0 console (rev 01)
+b925:00:00.0 3D controller: Microsoft Corporation Basic Render Driver
+</code></pre>
+<p>上は WSL2 の仮想環境の出力（形式の例）。実機では <code>00:02.0 VGA compatible controller: Intel ...</code> のように「バス:スロット.機能　種類: 製品名」が並ぶ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>追加の情報源</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/proc/cpuinfo</code></td>
+<td>CPU の情報</td>
+</tr>
+<tr>
+<td><code>/proc/meminfo</code></td>
+<td>メモリの情報</td>
+</tr>
+<tr>
+<td><code>lscpu</code></td>
+<td>CPU の整理された情報</td>
+</tr>
+<tr>
+<td><code>lsblk</code></td>
+<td>ブロックデバイス（ディスク）の構成</td>
+</tr>
+<tr>
+<td><code>dmesg</code></td>
+<td>カーネルのメッセージ（デバイスを認識した記録など）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. USB を挿してから使えるまで：sysfs、udev、D-Bus</h2>
+<p>USB メモリを挿したあとの流れ（概略）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>順</th>
+<th>担当</th>
+<th>何が起きるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>カーネル</strong></td>
+<td>デバイスを検出し、ドライバを紐づけて、<strong><code>/sys</code> にデバイスの情報（sysfs）を作る</strong></td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>カーネル → udev</strong></td>
+<td><strong>uevent（イベント）</strong> をユーザー空間のデーモン（<code>systemd-udevd</code>）に送る</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>udev</strong></td>
+<td>ルール（<code>/usr/lib/udev/rules.d/</code> と <code>/etc/udev/rules.d/</code>）に従って、<strong><code>/dev</code> にデバイスファイルを作り</strong>、権限・名前（シンボリックリンク）を整える</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>D-Bus</strong></td>
+<td>システムやデスクトップのほかのプログラムに <strong>「デバイスが追加された」と通知</strong>する。デスクトップ環境が受け取って自動マウントなどを行う</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>udev(7)</code> に「udev は、<strong>デバイスイベントをシステムソフトウェアに供給し、デバイスノードの権限を管理し、<code>/dev</code> にシンボリックリンクを作る</strong>。カーネルは検出順で予測できない名前を付けるが、udev が意味のある名前を付ける」とある。</p>
+<pre><code class="language-console">$ udevadm info --query=property --name=/dev/null | head -4
+DEVPATH=/devices/virtual/mem/null
+DEVNAME=/dev/null
+DEVMODE=0666
+MAJOR=1
+$ ls /usr/lib/udev/rules.d | head -3
+50-firmware.rules
+50-udev-default.rules
+</code></pre>
+<p><strong>D-Bus</strong> は、プロセス同士がメッセージをやり取りするための仕組み（システムバスとセッションバス）。<code>busctl --system list</code>（実機で確認）で、systemd や logind がバスに登録されているのが見える。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>/dev</code> のデバイスファイルは <strong>udev が作る</strong>（手で <code>mknod</code> で作るのは古いやり方）。自分のルールを足すなら <code>/etc/udev/rules.d/</code>（<code>/usr/lib/udev/rules.d/</code> はパッケージのもの）。</p>
+</blockquote>
+<hr />
+<h2>6. パーティションテーブルの形式：MBR と GPT</h2>
+<p>ディスクを <strong>領域（パーティション）に分ける</strong>ための、先頭にある管理情報が <strong>パーティションテーブル</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>MBR</strong>（DOS 形式）</th>
+<th><strong>GPT</strong>（GUID パーティションテーブル）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>登場</td>
+<td>古い（BIOS 時代）</td>
+<td>新しい（UEFI と組み合わせる）</td>
+</tr>
+<tr>
+<td><strong>パーティション数</strong></td>
+<td><strong>基本パーティション最大4つ</strong>（それ以上は <strong>拡張パーティション</strong>の中に <strong>論理パーティション</strong>）</td>
+<td><strong>既定で128</strong>（それ以上も可能）</td>
+</tr>
+<tr>
+<td>ディスク容量の上限</td>
+<td><strong>2 TiB</strong>（32ビットのセクタ番号 × 512バイト）</td>
+<td>8 ZiB 級（実質無制限。64ビットのセクタ番号から計算）</td>
+</tr>
+<tr>
+<td>識別</td>
+<td>パーティションごとの <strong>タイプ ID</strong>（<code>83</code> Linux、<code>82</code> swap、<code>ef</code> ESP、<code>8e</code> LVM）</td>
+<td><strong>GUID</strong>（ディスクとパーティションそれぞれ）と名前</td>
+</tr>
+<tr>
+<td>保護</td>
+<td>無し</td>
+<td><strong>先頭と末尾の2か所</strong>に同じテーブルを持つ（バックアップ）</td>
+</tr>
+<tr>
+<td>起動</td>
+<td>BIOS（MBR のブートコード）</td>
+<td>UEFI（ESP）。BIOS でも使えるが特別な設定が要る</td>
+</tr>
+</tbody>
+</table></div>
+<p>実際の出力。MBR では、4つの基本パーティションの枠があり、<strong>拡張パーティション</strong>の中に論理パーティション（番号 5〜）が作られる。</p>
+<pre><code class="language-console">$ fdisk -l mbr.img
+Disklabel type: dos
+Disk identifier: 0xbc1eb36b
+
+Device     Boot  Start    End Sectors Size Id Type
+mbr.img1          2048 104447  102400  50M 83 Linux
+mbr.img2        104448 206847  102400  50M 82 Linux swap / Solaris
+mbr.img3        206848 409599  202752  99M  5 Extended
+mbr.img5        208896 249855   40960  20M 83 Linux
+</code></pre>
+<p>3番目が <code>Extended</code>（<code>Id 5</code>）で、その内側に論理パーティション <code>mbr.img5</code> がある（<strong>論理は 5 番から</strong>）。基本パーティションが3つ埋まった状態で、4つ目の枠を拡張に使って論理を作った。</p>
+<p>GPT では、パーティションの種類が名前で出る。</p>
+<pre><code class="language-console">$ fdisk -l gpt.img
+Disklabel type: gpt
+Disk identifier: 36BDBE28-2312-4DFB-95B5-043D36131827
+
+Device      Start    End Sectors Size Type
+gpt.img1     2048 133119  131072  64M EFI System
+gpt.img2   133120 264191  131072  64M Linux swap
+gpt.img3   264192 407551  143360  70M Linux filesystem
+</code></pre>
+<p><code>Disk identifier</code> が <strong>GUID</strong>（<code>36BDBE28-...</code>）の形になっているのが GPT。GPT の各パーティションのタイプも GUID で、<code>sfdisk -d</code> で見える。</p>
+<pre><code class="language-console">$ sfdisk -d gpt.img
+label: gpt
+label-id: 36BDBE28-2312-4DFB-95B5-043D36131827
+...
+gpt.img1 : start=        2048, size=      131072, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=...
+gpt.img3 : start=      264192, size=      143360, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=...
+</code></pre>
+<p><code>C12A7328-...</code> が <strong>EFI System（ESP）</strong>、<code>0FC63DAF-...</code> が <strong>Linux filesystem</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：MBR で <strong>論理パーティションを作るには、先に拡張パーティションが要る</strong>。拡張自体はデータを持たない入れ物。</p>
+<p><strong>引っかけ</strong>：2 TiB を超えるディスクは <strong>GPT</strong>。MBR のままでは 2 TiB を超える部分を使えない。</p>
+</blockquote>
+<hr />
+<h2>7. UEFI と ESP</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>BIOS</th>
+<th><strong>UEFI</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>起動の入口</td>
+<td>ディスク先頭の MBR のブートコード</td>
+<td><strong>ESP（EFI System Partition）</strong> の中にある <strong>EFI アプリケーション</strong>（<code>.efi</code>）</td>
+</tr>
+<tr>
+<td>パーティション形式</td>
+<td>MBR が多い</td>
+<td><strong>GPT</strong> が多い</td>
+</tr>
+<tr>
+<td>設定の保存</td>
+<td>ほぼ無し</td>
+<td><strong>NVRAM に起動項目</strong>を持つ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ESP は UEFI が読む専用のパーティション</strong>で、<strong>FAT32（VFAT）</strong> で作り、ブートローダー（<code>.efi</code>）を置く。GPT では <code>EFI System</code>（<code>ef00</code>）のタイプを付け、通常 <code>/boot/efi</code> にマウントされる。<code>parted</code> では <code>esp</code> フラグ（<code>boot</code> と同義）で示される。</p>
+<pre><code class="language-console">$ parted -s p.img mklabel gpt mkpart ESP fat32 1MiB 33MiB set 1 esp on mkpart root ext4 33MiB 100%
+$ parted -s p.img print
+Partition Table: gpt
+Number  Start   End     Size    File system  Name  Flags
+ 1      1049kB  34.6MB  33.6MB               ESP   boot, esp
+ 2      34.6MB  105MB   70.2MB               root
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：UEFI でインストールするとき、<strong>ESP が無いと起動できない</strong>。ESP は <strong>FAT32 でフォーマット</strong>する（ext4 ではない）。</p>
+</blockquote>
+<hr />
+<h2>8. パーティション管理ツール：<code>fdisk</code>、<code>gdisk</code>、<code>parted</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>対応する形式</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>fdisk</code></strong></td>
+<td><strong>MBR と GPT</strong>（<code>fdisk(8)</code> に「GPT, MBR, Sun, SGI and BSD partition tables を理解する」）</td>
+<td><strong>対話式</strong>。<strong><code>w</code> で書き込むまで変更は反映されない</strong></td>
+</tr>
+<tr>
+<td><strong><code>gdisk</code></strong></td>
+<td><strong>GPT</strong> 専用（MBR を GPT に変換もできる）</td>
+<td><code>fdisk</code> に近い対話式</td>
+</tr>
+<tr>
+<td><strong><code>parted</code></strong></td>
+<td>MBR・GPT 両方</td>
+<td><strong>コマンドを与えて即時に書き込む</strong>（<code>-s</code> で非対話）。サイズ変更・コピーもできる</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>fdisk</code> の主なコマンド。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キー</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>m</code></td>
+<td>ヘルプ</td>
+</tr>
+<tr>
+<td><code>p</code></td>
+<td>現在のテーブルを表示</td>
+</tr>
+<tr>
+<td><code>n</code></td>
+<td>新しいパーティションを作る</td>
+</tr>
+<tr>
+<td><code>d</code></td>
+<td>削除</td>
+</tr>
+<tr>
+<td><code>t</code></td>
+<td><strong>タイプ（ID）を変える</strong></td>
+</tr>
+<tr>
+<td><code>o</code> / <code>g</code></td>
+<td><strong>MBR（DOS）の空のテーブル</strong>を作る / <strong>GPT の空のテーブル</strong>を作る</td>
+</tr>
+<tr>
+<td><strong><code>w</code></strong></td>
+<td><strong>書き込んで終了</strong></td>
+</tr>
+<tr>
+<td><code>q</code></td>
+<td><strong>書き込まずに終了</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>fdisk</code> は <strong><code>w</code> を押すまで何も書かれない</strong>。やり直したいなら <code>q</code>。<code>parted</code> はコマンドを実行した瞬間に書かれる。</p>
+<pre><code class="language-console">$ truncate -s 200M mbr.img
+$ printf 'o\nn\np\n1\n\n+50M\nn\np\n2\n\n+50M\nt\n2\n82\nn\ne\n3\n\n\nn\n\n+20M\np\nw\n' | fdisk mbr.img
+...
+Created a new partition 3 of type 'Extended' and of size 99 MiB.
+Adding logical partition 5
+Created a new partition 5 of type 'Linux' and of size 20 MiB.
+...
+The partition table has been altered.
+$ gdisk -l gpt.img
+Number  Start (sector)    End (sector)  Size       Code  Name
+   1            2048          133119   64.0 MiB    EF00
+   2          133120          264191   64.0 MiB    8200
+   3          264192          407551   70.0 MiB    8300
+$ parted -s p.img rm 2
+$ parted -s p.img print | tail -3
+Number  Start   End     Size    File system  Name  Flags
+ 1      1049kB  34.6MB  33.6MB               ESP   boot, esp
+</code></pre>
+<p><code>gdisk</code> のタイプコード：<code>EF00</code> ESP、<code>8200</code> Linux swap、<code>8300</code> Linux ファイルシステム、<code>8E00</code> Linux LVM。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>パーティションを作っただけではファイルシステムは作られない</strong>。次に <code>mkfs</code>（節 12）が要る。<code>parted</code> の <code>mkpart ... ext4</code> に書くファイルシステム名は <strong>目印</strong>で、実際には <code>mkfs</code> しない。</p>
+<p><strong>引っかけ</strong>：実行中のシステムでパーティションテーブルを変えたあと、カーネルが最新に気づかないことがある。<code>partprobe</code> で再読み込みさせる（再起動でも可）。</p>
+</blockquote>
+<hr />
+<h2>9. 用途に沿ったパーティションの割り当て</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>マウントポイント</th>
+<th>役割</th>
+<th>分ける理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>/</code>（ルート）</strong></td>
+<td>OS の本体。<strong>必須</strong></td>
+<td>－</td>
+</tr>
+<tr>
+<td><strong><code>/boot</code></strong></td>
+<td>カーネル・initramfs・ブートローダー</td>
+<td><strong>ブートローダーが読める単純なファイルシステム</strong>に置く。暗号化や LVM を <code>/</code> に使う場合に別にする（UEFI では ESP が <code>/boot/efi</code>）</td>
+</tr>
+<tr>
+<td><strong><code>/home</code></strong></td>
+<td>ユーザーのデータ</td>
+<td><strong>OS を入れ直してもデータを残せる</strong>。ユーザーが容量を使い切って OS を止めることを避ける</td>
+</tr>
+<tr>
+<td><strong><code>/var</code></strong></td>
+<td>ログ・メール・DB・キャッシュ（増え続ける）</td>
+<td><strong>ログが膨張して <code>/</code> を埋め尽くす</strong>のを防ぐ。サーバーで分ける</td>
+</tr>
+<tr>
+<td><strong>スワップ</strong></td>
+<td>物理メモリが足りないときの退避先</td>
+<td>パーティションまたはファイル。メモリ量・用途で決める</td>
+</tr>
+<tr>
+<td><code>/tmp</code></td>
+<td>一時ファイル</td>
+<td><code>tmpfs</code> にすることもある</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>スワップ領域には <code>mount</code> しない</strong>（マウントポイントが無い）。<code>swapon</code> で有効化する。ファイルシステムではなく、<strong>スワップ領域の形式</strong>で初期化する（<code>mkswap</code>）。</p>
+</blockquote>
+<hr />
+<h2>10. LVM（論理ボリュームマネージャ）の基本</h2>
+<p>ディスクのパーティションを直接使うと、<strong>サイズの変更が難しい</strong>。LVM は、複数のディスクを <strong>«容量の池»にまとめて、そこから自由な大きさで切り出す</strong>仕組み。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>略称</th>
+<th>意味</th>
+<th>作るコマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>物理ボリューム</strong>（Physical Volume）</td>
+<td>PV</td>
+<td>LVM が使う <strong>ディスクまたはパーティション</strong></td>
+<td><code>pvcreate /dev/sdb1</code></td>
+</tr>
+<tr>
+<td><strong>ボリュームグループ</strong>（Volume Group）</td>
+<td>VG</td>
+<td><strong>1つ以上の PV を束ねた容量の池</strong></td>
+<td><code>vgcreate vg0 /dev/sdb1 /dev/sdc1</code></td>
+</tr>
+<tr>
+<td><strong>論理ボリューム</strong>（Logical Volume）</td>
+<td>LV</td>
+<td>VG から切り出した <strong>仮想的なパーティション</strong>。ここに <code>mkfs</code> する</td>
+<td><code>lvcreate -L 10G -n data vg0</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>lvm(8)</code> に「LV は、システムやアプリケーションが使える仮想のブロックデバイスで、データは VG 内の1つ以上の PV に格納される」とある。LV は <code>/dev/vg0/data</code> や <code>/dev/mapper/vg0-data</code> として見える。</p>
+<p><strong>動的な拡張・縮小</strong>が LVM の特長。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>コマンド</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LV を拡張</strong></td>
+<td><code>lvextend -L +5G /dev/vg0/data</code></td>
+<td><strong>ファイルシステムも広げる必要がある</strong>（<code>-r</code>（<code>--resizefs</code>）を付ければ同時に行う）</td>
+</tr>
+<tr>
+<td>ファイルシステムの拡張</td>
+<td>ext4：<code>resize2fs</code>、XFS：<code>xfs_growfs</code></td>
+<td>ext4 は <strong>マウント中でも拡張可</strong></td>
+</tr>
+<tr>
+<td><strong>LV を縮小</strong></td>
+<td><code>lvreduce</code></td>
+<td><strong>先にファイルシステムを縮小</strong>してから LV を縮める。<strong>XFS は縮小できない</strong>（<code>xfs_growfs</code> は拡張専用）</td>
+</tr>
+<tr>
+<td>VG に PV を追加</td>
+<td><code>vgextend vg0 /dev/sdd1</code></td>
+<td>空きを増やす</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>resize2fs(8)</code> に「ext2/3/4 は、マウントしていないときは <strong>拡大も縮小も</strong>、マウント中は <strong>拡大だけ</strong>（カーネルとファイルシステムが対応していれば）」とある。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>縮小は順序が大事</strong>。「ファイルシステムを縮める → LV を縮める」。逆にするとデータが壊れる。拡張は逆で「LV を広げる → ファイルシステムを広げる」。</p>
+<p><strong>引っかけ</strong>：<code>pvcreate</code> <code>vgcreate</code> <code>lvcreate</code> は <strong>作る順序</strong>もこのとおり（PV → VG → LV）。この教材の検証環境では LVM を実際には動かせない（ブロックデバイスが使えない）ので、<code>lvm(8)</code> <code>lvextend(8)</code> <code>resize2fs(8)</code> <code>xfs_growfs(8)</code> の説明に基づく。</p>
+</blockquote>
+<hr />
+<h2>11. ファイルシステムの種類と特徴</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>特徴</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ext4</strong></td>
+<td><strong>ジャーナリング</strong>（異常終了後の復旧が速い）。Linux で最も一般的。拡張・（オフラインでの）縮小が可能</td>
+<td>Debian 系の既定、汎用</td>
+</tr>
+<tr>
+<td><strong>XFS</strong></td>
+<td><strong>ジャーナリング</strong>。<strong>大容量・高並列に強い</strong>。<strong>拡張のみ（縮小不可）</strong></td>
+<td><strong>RHEL 系のインストーラーの既定</strong></td>
+</tr>
+<tr>
+<td><strong>Btrfs</strong></td>
+<td><strong>コピーオンライト</strong>。<strong>スナップショット・サブボリューム・データのチェックサム</strong>・複数デバイス</td>
+<td>スナップショットが欲しい用途</td>
+</tr>
+<tr>
+<td><strong>VFAT</strong>（FAT32）</td>
+<td><strong>Windows 互換</strong>。<strong>パーミッションの概念が無い</strong>。<strong>ESP に使う</strong>。1ファイル 4 GiB までの制限</td>
+<td><strong>UEFI の ESP</strong>、小型のリムーバブルメディア</td>
+</tr>
+<tr>
+<td><strong>exFAT</strong></td>
+<td>FAT32 を拡張。<strong>大きなファイルも扱える</strong>。パーミッションは無い</td>
+<td>大容量の USB メモリ・SD カード</td>
+</tr>
+<tr>
+<td><strong>tmpfs</strong></td>
+<td><strong>メモリ上</strong>に作るファイルシステム。<strong>再起動で消える</strong>。高速</td>
+<td><code>/tmp</code>、<code>/run</code>、<code>/dev/shm</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>tmpfs(5)</code> に「tmpfs は、<strong>内容が仮想メモリに置かれる</strong>ファイルシステムで、ファイルアクセスは極めて速い」とある。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>VFAT や exFAT には Linux のパーミッション・所有者が無い</strong>。<code>chmod</code> <code>chown</code> は効かない（マウントオプションで見かけを決める）。</p>
+<p><strong>引っかけ</strong>：「ジャーナリング」は、<strong>書き込みを先に記録（ジャーナル）してから反映する</strong>ことで、突然の停電でも整合性を保つ仕組み。<strong>データを守るバックアップの代わりではない</strong>。</p>
+</blockquote>
+<hr />
+<h2>12. ファイルシステムを作る：<code>mkfs</code></h2>
+<p><code>mkfs [-t 種類] デバイス</code> が共通の入口で、実体は <strong><code>mkfs.ext4</code> <code>mkfs.xfs</code> <code>mkfs.vfat</code> <code>mkfs.btrfs</code> <code>mkfs.exfat</code></strong> など種類ごとのコマンド。</p>
+<pre><code class="language-console">$ ls /usr/sbin/mkfs*
+/usr/sbin/mkfs        /usr/sbin/mkfs.ext2   /usr/sbin/mkfs.msdos  /usr/sbin/mkfs.xfs
+/usr/sbin/mkfs.btrfs  /usr/sbin/mkfs.ext3   /usr/sbin/mkfs.vfat
+/usr/sbin/mkfs.exfat  /usr/sbin/mkfs.ext4   /usr/sbin/mkfs.fat
+$ ls -l /usr/sbin/mkfs.ext4
+lrwxrwxrwx 1 root root 6 Jul 12 18:11 /usr/sbin/mkfs.ext4 -&gt; mke2fs
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ファイルシステム</th>
+<th>コマンドとラベルの指定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ext4</td>
+<td><code>mkfs.ext4 -L ラベル デバイス</code>（<code>mke2fs -t ext4</code> と同じ）</td>
+</tr>
+<tr>
+<td>XFS</td>
+<td><code>mkfs.xfs -L ラベル デバイス</code>（<strong>既存のファイルシステムがあると <code>-f</code> が要る</strong>）</td>
+</tr>
+<tr>
+<td>Btrfs</td>
+<td><code>mkfs.btrfs -L ラベル デバイス</code></td>
+</tr>
+<tr>
+<td>VFAT</td>
+<td><code>mkfs.vfat -n ラベル デバイス</code></td>
+</tr>
+<tr>
+<td>exFAT</td>
+<td><code>mkfs.exfat -L ラベル デバイス</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>作ったあとは <strong><code>blkid</code></strong> で確認できる。</p>
+<pre><code class="language-console">$ mkfs.ext4 -q -L data ext4.img; mkfs.xfs -q -L data xfs.img; mkfs.vfat -n DATA vfat.img
+$ blkid ext4.img xfs.img vfat.img exfat.img
+ext4.img: LABEL=&quot;data&quot; UUID=&quot;2f8d9683-bdaa-404c-bb6b-62fc5f49272e&quot; BLOCK_SIZE=&quot;1024&quot; TYPE=&quot;ext4&quot;
+xfs.img: LABEL=&quot;data&quot; UUID=&quot;521c4d4a-d167-4200-b111-069869c19070&quot; BLOCK_SIZE=&quot;512&quot; TYPE=&quot;xfs&quot;
+vfat.img: SEC_TYPE=&quot;msdos&quot; LABEL_FATBOOT=&quot;DATA&quot; LABEL=&quot;DATA&quot; UUID=&quot;EB38-696F&quot; BLOCK_SIZE=&quot;512&quot; TYPE=&quot;vfat&quot;
+exfat.img: LABEL=&quot;DATA&quot; UUID=&quot;7F1A-BEB3&quot; BLOCK_SIZE=&quot;512&quot; TYPE=&quot;exfat&quot;
+</code></pre>
+<p><strong>ext4 / XFS / Btrfs の UUID は長い形式（8-4-4-4-12）、VFAT / exFAT は短い形式（<code>EB38-696F</code>）</strong>。</p>
+<pre><code class="language-console">$ mkfs.ext4 -q ext4.img; mkfs.xfs ext4.img
+mkfs.xfs: ext4.img appears to contain an existing filesystem (ext4).
+mkfs.xfs: Use the -f option to force overwrite.
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>mkfs</code> <strong>だけ</strong>（<code>-t</code> を付けない）の既定は <strong>ext2</strong>（<code>mkfs(8)</code> に「デフォルトのファイルシステムの種類（現在は ext2）」とある）。ext4 にしたいなら <code>mkfs.ext4</code> か <code>mkfs -t ext4</code>。</p>
+<p><strong>引っかけ</strong>：<code>mkfs</code> は <strong>デバイスの中身を消す</strong>。対象を間違えるとデータを失う。事前に <code>lsblk</code> <code>blkid</code> で確認する。</p>
+</blockquote>
+<hr />
+<h2>13. スワップ：<code>mkswap</code>、<code>swapon</code>、<code>swapoff</code>、<code>fallocate</code>、<code>dd</code></h2>
+<p>スワップ領域は <strong>パーティション</strong>でも <strong>ファイル</strong>でも作れる。手順は <strong>「領域を用意する → <code>mkswap</code> → <code>swapon</code>」</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手順</th>
+<th>パーティションの場合</th>
+<th>ファイルの場合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>領域を用意</td>
+<td><code>fdisk</code> でパーティション（タイプ <code>82</code> / <code>Linux swap</code>）</td>
+<td><strong><code>fallocate -l 1G /swapfile</code></strong>（または <code>dd if=/dev/zero of=/swapfile bs=1M count=1024</code>）</td>
+</tr>
+<tr>
+<td>権限</td>
+<td>－</td>
+<td><strong><code>chmod 600 /swapfile</code></strong>（所有者のみ）</td>
+</tr>
+<tr>
+<td>初期化</td>
+<td><code>mkswap /dev/sdb2</code></td>
+<td><code>mkswap /swapfile</code></td>
+</tr>
+<tr>
+<td>有効化</td>
+<td><code>swapon /dev/sdb2</code></td>
+<td><code>swapon /swapfile</code></td>
+</tr>
+<tr>
+<td>無効化</td>
+<td><code>swapoff /dev/sdb2</code></td>
+<td><code>swapoff /swapfile</code></td>
+</tr>
+<tr>
+<td>確認</td>
+<td><code>swapon --show</code>、<code>free</code>、<code>/proc/swaps</code></td>
+<td>同じ</td>
+</tr>
+<tr>
+<td>起動時に有効化</td>
+<td><code>/etc/fstab</code> に書く</td>
+<td>同じ</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ dd if=/dev/zero of=swapfile bs=1M count=64 status=none
+$ chmod 600 swapfile
+$ mkswap swapfile
+Setting up swapspace version 1, size = 64 MiB (67104768 bytes)
+no label, UUID=c8086af0-6e12-4c79-b5cc-bdeba6c7308a
+$ blkid swapfile
+swapfile: UUID=&quot;c8086af0-6e12-4c79-b5cc-bdeba6c7308a&quot; TYPE=&quot;swap&quot;
+$ fallocate -l 64M swapfile2; chmod 600 swapfile2; mkswap swapfile2 | head -1
+Setting up swapspace version 1, size = 64 MiB (67104768 bytes)
+</code></pre>
+<p><code>dd</code> と <code>fallocate</code> の違い。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>dd if=/dev/zero ...</code></th>
+<th><code>fallocate -l サイズ</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>動作</td>
+<td><strong>実際にゼロを書き込む</strong>（時間がかかる）</td>
+<td><strong>領域を一括で確保</strong>する（即座に終わる）</td>
+</tr>
+<tr>
+<td>穴あきファイル</td>
+<td>できない</td>
+<td>できない</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>cp</code> や <code>truncate</code> で作った穴あき（sparse）ファイルは、<code>swapon</code> に拒否される</strong>（<code>swapon(8)</code> に「Files with holes ... will be rejected by swapon」）。</p>
+<pre><code class="language-console">$ ls -ls z.img z2.img | awk '{print $1,$6,$10}'
+3072 3145728 z.img
+0 3145728 z2.img
+</code></pre>
+<p><code>dd</code> で書いた <code>z.img</code> はディスクを 3072 KiB 使い、<code>seek</code> だけで作った <code>z2.img</code> は <strong>サイズは同じ 3 MiB でディスク使用量が 0</strong>（穴あき）。</p>
+<p><code>swapon</code> と <code>swapoff</code> は <strong>root の権限が必要</strong>。権限の無い環境では次のように失敗する（検証用コンテナでの実出力）。</p>
+<pre><code class="language-console">$ swapon swapfile2
+swapon: /tmp/l6/swapfile2: swapon failed: Operation not permitted
+$ chmod 644 swapfile2; swapon swapfile2
+swapon: /tmp/l6/swapfile2: insecure permissions 0644, 0600 suggested.
+</code></pre>
+<p><strong><code>0600</code> 以外の権限だとスワップファイルは警告される</strong>（<code>insecure permissions 0644, 0600 suggested</code>）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>スワップファイルの権限は <code>600</code></strong>。他人に読まれると、メモリの内容（パスワードなど）が漏れる。</p>
+<p><strong>引っかけ</strong>：<code>swapon</code> は <strong>ファイルシステムではなく、スワップ領域の初期化後</strong>に使う。<code>mkfs</code> ではなく <strong><code>mkswap</code></strong>。</p>
+</blockquote>
+<hr />
+<h2>14. マウントとアンマウント：<code>mount</code>、<code>umount</code></h2>
+<p><strong>マウント</strong>は、<strong>ファイルシステムをディレクトリ（マウントポイント）に接続する</strong>操作。接続すると、そのディレクトリの下がファイルシステムの中身になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mount</code></td>
+<td><strong>現在のマウントの一覧</strong>（引数なし）</td>
+</tr>
+<tr>
+<td><code>mount デバイス ディレクトリ</code></td>
+<td>マウント。種類は自動判別（<code>-t 種類</code> で指定可）</td>
+</tr>
+<tr>
+<td><code>mount -o オプション デバイス ディレクトリ</code></td>
+<td>オプション付き</td>
+</tr>
+<tr>
+<td><code>mount -o remount,ro ディレクトリ</code></td>
+<td><strong>マウントしたまま</strong>オプションを変える（読み取り専用に変更など）</td>
+</tr>
+<tr>
+<td><code>mount --bind 元 先</code></td>
+<td><strong>ディレクトリを別の場所にも見せる</strong>（バインドマウント）</td>
+</tr>
+<tr>
+<td><code>mount UUID=... ディレクトリ</code> / <code>mount LABEL=... ディレクトリ</code></td>
+<td>UUID やラベルで指定</td>
+</tr>
+<tr>
+<td><code>mount -a</code></td>
+<td><code>/etc/fstab</code> の <strong>すべて</strong>（<code>noauto</code> を除く）をマウント</td>
+</tr>
+<tr>
+<td><code>umount ディレクトリ（またはデバイス）</code></td>
+<td><strong>アンマウント</strong></td>
+</tr>
+<tr>
+<td><code>findmnt</code></td>
+<td>マウントを <strong>ツリーで</strong>表示</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>-o</code> のオプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ro</code> / <code>rw</code></td>
+<td>読み取り専用 / 読み書き</td>
+</tr>
+<tr>
+<td><code>noexec</code></td>
+<td>実行ファイルの実行を禁止</td>
+</tr>
+<tr>
+<td><code>nosuid</code></td>
+<td>SUID を無効にする</td>
+</tr>
+<tr>
+<td><code>loop</code></td>
+<td><strong>ファイルをブロックデバイスとして</strong>マウント（ISO イメージなど）</td>
+</tr>
+<tr>
+<td><code>noatime</code> <code>relatime</code></td>
+<td>アクセス時刻の更新方法</td>
+</tr>
+<tr>
+<td><code>defaults</code></td>
+<td>標準の組み合わせ（<code>rw,suid,dev,exec,auto,nouser,async</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>メモリ上の <code>tmpfs</code> でマウントの一連の流れを示す（検証用コンテナで取得。権限は節末の注記）。</p>
+<pre><code class="language-console"># mount -t tmpfs -o size=8m,mode=755 tmpfs /mnt/t1
+# df -h /mnt/t1 | tail -1
+tmpfs           8.0M  4.0K  8.0M   1% /mnt/t1
+# findmnt /mnt/t1
+TARGET  SOURCE FSTYPE OPTIONS
+/mnt/t1 tmpfs  tmpfs  rw,relatime,size=8192k,mode=755,uid=1000,gid=1000
+# mount --bind /mnt/t1 /mnt/t2; ls /mnt/t2
+f
+# mount -o remount,ro /mnt/t1
+# touch /mnt/t1/h
+touch: cannot touch '/mnt/t1/h': Read-only file system
+# umount /mnt/t1; umount /mnt/t2
+</code></pre>
+<p><code>remount,ro</code> したあとの書き込みは <code>Read-only file system</code> で拒否された。</p>
+<p><strong>アンマウントできない原因は大半が「使用中」</strong>（<code>target is busy</code>）。そのディレクトリを <strong>カレントにしているシェル</strong>や、<strong>開いているプロセス</strong>がいる。<code>lsof</code> や <code>fuser</code>（1.12.2）で調べる。</p>
+<blockquote>
+<p><strong>注記（検証環境）</strong>：上の <code>mount</code> の実行は、<strong>マウントに必要な権限（<code>CAP_SYS_ADMIN</code>）を与えたコンテナ</strong>で行った。ブロックデバイスやループデバイスは使えないので、<strong>ext4 などのイメージを実際にマウントする出力は取れていない</strong>（<code>mount -o loop</code> は <code>failed to setup loop device</code>）。ext4 などのマウントの書式は <code>mount(8)</code> による。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：マウントすると、<strong>そのディレクトリに元からあったファイルは見えなくなる</strong>（消えるのではなく隠れる。アンマウントすると戻る）。</p>
+<p><strong>引っかけ</strong>：<code>umount</code> のスペルは <strong><code>umount</code></strong>（<code>unmount</code> ではない）。</p>
+<p><strong>引っかけ</strong>：<code>mount</code> は <strong>再起動で消える</strong>。永続化は <code>/etc/fstab</code>。</p>
+</blockquote>
+<hr />
+<h2>15. 起動時のマウントを決める：<code>/etc/fstab</code></h2>
+<p>システム起動時に <strong>何をどこにどうマウントするか</strong>は <code>/etc/fstab</code>（テキスト）に書く。<strong>1行1エントリ、6つのフィールド</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>フィールド</th>
+<th>内容</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>デバイス</td>
+<td><code>UUID=...</code>、<code>LABEL=...</code>、<code>/dev/sda2</code>、LV など</td>
+<td><code>UUID=2f8d9683-...</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>マウントポイント</td>
+<td>ディレクトリ。スワップは <code>none</code> か <code>swap</code></td>
+<td><code>/home</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>種類</td>
+<td><code>ext4</code> <code>xfs</code> <code>vfat</code> <code>swap</code> <code>tmpfs</code> など</td>
+<td><code>ext4</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>オプション</td>
+<td><code>defaults</code>、<code>noauto</code>、<code>nofail</code>、<code>ro</code> など（カンマ区切り）</td>
+<td><code>defaults,noatime</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>dump</strong></td>
+<td><code>dump(8)</code> でバックアップ対象にするか（0 か 1）。ほぼ <strong>0</strong></td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>fsck の順序</strong></td>
+<td><strong><code>/</code> は 1、他は 2、チェックしない場合は 0</strong></td>
+<td><code>2</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code># &lt;デバイス&gt;                               &lt;マウントポイント&gt; &lt;種類&gt; &lt;オプション&gt; &lt;dump&gt; &lt;fsck&gt;
+UUID=2f8d9683-bdaa-404c-bb6b-62fc5f49272e  /                  ext4   defaults      0      1
+UUID=EB38-696F                             /boot/efi          vfat   umask=0077    0      1
+UUID=c8086af0-6e12-4c79-b5cc-bdeba6c7308a  none               swap   sw            0      0
+/dev/vg0/data                              /data              xfs    defaults      0      0
+</code></pre>
+<p>（設定ファイルの書式の例。UUID は本章の実験で作ったもの）</p>
+<p><code>fstab(5)</code> による各フィールドの説明：第6フィールドは「<code>fsck(8)</code> がブート時にチェックする順序を決める。<strong>ルートファイルシステムは 1、ほかは 2</strong>。省略すると 0（チェックしない）」。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>defaults</code></td>
+<td>標準の組み合わせ</td>
+</tr>
+<tr>
+<td><strong><code>noauto</code></strong></td>
+<td><strong>起動時に自動でマウントしない</strong>（<code>mount -a</code> でも対象外。<strong>明示的に <code>mount</code> したときだけ</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>nofail</code></strong></td>
+<td><strong>デバイスが無くてもエラーにしない</strong>（外付けディスクなどで、起動が止まらないように）</td>
+</tr>
+<tr>
+<td><strong><code>user</code></strong></td>
+<td><strong>一般ユーザーがマウントできる</strong>。マウントした本人だけがアンマウントできる（<code>noexec,nosuid,nodev</code> も暗黙に付く）</td>
+</tr>
+<tr>
+<td><strong><code>users</code></strong></td>
+<td><strong>誰でも</strong>マウントとアンマウントができる</td>
+</tr>
+<tr>
+<td><code>ro</code></td>
+<td>読み取り専用</td>
+</tr>
+<tr>
+<td><code>x-systemd.automount</code></td>
+<td>アクセスされたときにマウント</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>mount(8)</code> に、<code>user</code> は「一般ユーザーがマウントできる。マウントしたユーザー名が記録され、同じユーザーがアンマウントできる」、<code>users</code> は「誰でもマウント・アンマウントできる」、<code>noauto</code> は「明示的にしかマウントされない（<code>-a</code> では対象外）」、<code>nofail</code> は「デバイスが存在しなくてもエラーを報告しない」とある。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：デバイス名（<code>/dev/sdb1</code>）は <strong>接続順で変わる</strong>ことがある。<strong>UUID かラベルで書く</strong>のが安全。</p>
+<p><strong>引っかけ</strong>：<strong><code>/etc/fstab</code> を誤ると起動に失敗する</strong>（緊急モードに落ちる）。編集したら <strong><code>mount -a</code> で先に試す</strong>（問題があればその場でエラーが出る）。外付けの任意接続は <code>nofail</code> を付ける。</p>
+<p><strong>引っかけ</strong>：<code>fstab</code> の第6フィールドの <code>0</code> は <strong>チェックしない</strong>。ルートは <code>1</code>。</p>
+</blockquote>
+<hr />
+<h2>16. 使用状況を調べる：<code>df</code>、<code>du</code>、<code>lsblk</code>、<code>blkid</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>調べるもの</th>
+<th>主なオプション</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>df</code></strong></td>
+<td><strong>ファイルシステムごとの容量</strong>（全体・使用中・空き・使用率・マウント先）</td>
+<td><code>-h</code> 人が読む単位、<code>-T</code> 種類も、<code>-i</code> <strong>iノードの使用状況</strong></td>
+</tr>
+<tr>
+<td><strong><code>du</code></strong></td>
+<td><strong>ディレクトリ（ファイル）が使っている量</strong></td>
+<td><code>-h</code> 人が読む単位、<code>-s</code> 合計だけ、<code>--max-depth=N</code> 深さ、<code>--apparent-size</code> 見かけのサイズ、<code>-c</code>/<code>--total</code> 合計の行を足す、<code>-x</code> 別のファイルシステムを数えない</td>
+</tr>
+<tr>
+<td><code>lsblk</code></td>
+<td>ブロックデバイスの構成（ツリー）</td>
+<td><code>-f</code> ファイルシステム情報、<code>-o NAME,SIZE,UUID...</code></td>
+</tr>
+<tr>
+<td><code>blkid</code></td>
+<td>デバイスの <strong>UUID・ラベル・種類</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ df -hT /tmp | head -3
+Filesystem     Type   Size  Used Avail Use% Mounted on
+tmpfs          tmpfs  3.9G  144M  3.8G   4% /tmp
+$ df -i /tmp | head -2
+Filesystem      Inodes IUsed   IFree IUse% Mounted on
+tmpfs          1016560   155 1016405    1% /tmp
+$ du -sh /usr/bin
+67M	/usr/bin
+$ du -h --max-depth=1 /etc 2&gt;/dev/null | sort -h | tail -3
+624K	/etc/ssh
+664K	/etc/ssl
+3.0M	/etc
+$ du -sh /tmp/l6/ext4.img; du -sh --apparent-size /tmp/l6/ext4.img
+452K	/tmp/l6/ext4.img
+300M	/tmp/l6/ext4.img
+</code></pre>
+<p><code>df</code> は <strong>ファイルシステム側の集計</strong>、<code>du</code> は <strong>ファイルを実際に数えて足した値</strong>で、一致しないことがある（開いたまま削除されたファイルは <code>df</code> には効くが <code>du</code> には出ない）。</p>
+<p>最後の例は、**同じファイルでも <code>du</code> の既定は実際に使っているディスク量（452K）、<code>--apparent-size</code> は見かけのサイズ（300M）**になる。<code>truncate</code> で作ったイメージは穴あきなので、2つの値が大きく違う。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>df</code> の空きが十分でもファイルを作れない</strong>ことがある。<strong>iノードが枯渇</strong>している場合で、<code>df -i</code> で確認する。小さなファイルを大量に作るディレクトリで起きる。</p>
+<p><strong>引っかけ</strong>：<code>df</code> は <strong>ファイルシステム</strong>単位、<code>du</code> は <strong>ディレクトリ</strong>単位。「どのディレクトリが容量を食っているか」は <code>du -h --max-depth=1 | sort -h</code>。</p>
+</blockquote>
+<hr />
+<h2>17. UUID とラベル、リムーバブルメディア：<code>/media</code></h2>
+<p>デバイス名（<code>/dev/sdb1</code>）は接続順で変わりうる。<strong>ファイルシステムそのものに付く識別子</strong>で指定すると確実。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>識別子</th>
+<th>内容</th>
+<th>確認</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>UUID</strong></td>
+<td>ファイルシステムの作成時に付く<strong>一意の ID</strong></td>
+<td><code>blkid</code>、<code>lsblk -f</code>、<code>/dev/disk/by-uuid/</code></td>
+</tr>
+<tr>
+<td><strong>ラベル</strong></td>
+<td>人が付ける名前</td>
+<td><code>blkid</code>、<code>/dev/disk/by-label/</code>。変更は <code>e2label</code>（ext）、<code>xfs_admin -L</code>（XFS）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ blkid ext4.img
+ext4.img: LABEL=&quot;data&quot; UUID=&quot;2f8d9683-bdaa-404c-bb6b-62fc5f49272e&quot; BLOCK_SIZE=&quot;1024&quot; TYPE=&quot;ext4&quot;
+</code></pre>
+<p><code>mount UUID=2f8d9683-... /data</code>、<code>mount LABEL=data /data</code>、<code>/etc/fstab</code> の第1フィールドにも使える。</p>
+<p><strong>リムーバブルメディア</strong>（USB メモリ・SD・DVD）は、デスクトップ環境では <strong>自動マウント</strong>される（<code>/media/ユーザー名/ラベル</code> など）。サーバー（CLI）で <strong>一般ユーザーが手でマウントできるようにする</strong>には、<code>/etc/fstab</code> に <strong><code>user</code></strong>（または <code>users</code>）と <strong><code>noauto</code></strong> を付けた行を足す。</p>
+<pre><code>/dev/sdb1   /media/usb   vfat   noauto,user,umask=0000   0   0
+</code></pre>
+<p>（書式の例）これで一般ユーザーが <code>mount /media/usb</code> でき、<code>umount /media/usb</code> もできる。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>/media</code> は «リムーバブルメディアの自動マウント先»、<code>/mnt</code> は «管理者の一時的なマウント先»</strong>（FHS、1.03.4）。</p>
+<p><strong>引っかけ</strong>：<strong>ラベルは重複しうる</strong>（同じラベルのデバイスが2つあると、どちらが選ばれるか不定）。UUID は一意。</p>
+</blockquote>
+<hr />
+<h2>18. Debian 系と RPM 系の違い（この章）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>Debian 系</th>
+<th>RPM 系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ファイルシステムの既定（インストーラー）</td>
+<td><strong>ext4</strong>（Debian のインストーラーの既定。この環境では確認していない）</td>
+<td><strong>XFS</strong>（AlmaLinux 10 のインストーラー Anaconda の設定ファイル <code>/etc/anaconda/profile.d/rhel.conf</code> に <code>file_system_type = xfs</code>。実機。RHEL 本体の文書は未確認）</td>
+</tr>
+<tr>
+<td>パーティションツール</td>
+<td><code>fdisk</code> <code>gdisk</code> <code>parted</code>（<code>gdisk</code> は別パッケージ）</td>
+<td><code>fdisk</code> <code>parted</code>。<strong>AlmaLinux 10 の BaseOS・AppStream・CRB・Extras のどれにも <code>gdisk</code>（<code>gptfdisk</code>）は無かった</strong>（実機：<code>dnf provides '*/sbin/gdisk'</code>、<code>dnf repoquery gdisk gptfdisk</code>、<code>dnf search gptfdisk gdisk</code> がすべて <code>No matches found</code>）。<strong>RPM 系で GPT を扱うなら <code>parted</code> か <code>fdisk</code></strong>（<code>fdisk</code> は GPT 対応）</td>
+</tr>
+<tr>
+<td><code>lsblk</code> <code>blkid</code> <code>mount</code> <code>df</code> <code>du</code> <code>mkswap</code> <code>swapon</code></td>
+<td>同じ（util-linux）</td>
+<td>同じ</td>
+</tr>
+<tr>
+<td>LVM</td>
+<td><code>lvm2</code></td>
+<td><code>lvm2</code>（RHEL 系のインストーラーは既定で LVM を使うことが多い）</td>
+</tr>
+<tr>
+<td><code>/etc/fstab</code></td>
+<td>同じ書式</td>
+<td>同じ書式</td>
+</tr>
+<tr>
+<td>最小インストールの <code>fstab</code></td>
+<td>コンテナでは空に近い（<code># UNCONFIGURED FSTAB FOR BASE SYSTEM</code>）</td>
+<td>コンテナでは存在しない</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>19. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ドライバを依存込みで入れたい</td>
+<td><code>modprobe</code>（<code>insmod</code> は依存を解決しない）</td>
+</tr>
+<tr>
+<td>2 TiB を超えるディスク</td>
+<td>GPT</td>
+</tr>
+<tr>
+<td>基本パーティションを5つ以上</td>
+<td>MBR なら <strong>拡張＋論理</strong>、または GPT</td>
+</tr>
+<tr>
+<td>UEFI で起動する</td>
+<td>ESP（FAT32）が要る</td>
+</tr>
+<tr>
+<td>パーティションを作ったのに使えない</td>
+<td><code>mkfs</code> をしていない</td>
+</tr>
+<tr>
+<td><code>fdisk</code> の変更を取り消したい</td>
+<td><code>w</code> の前に <code>q</code></td>
+</tr>
+<tr>
+<td>スワップファイルを作る</td>
+<td><code>fallocate</code> → <code>chmod 600</code> → <code>mkswap</code> → <code>swapon</code></td>
+</tr>
+<tr>
+<td>LV を縮小</td>
+<td>ファイルシステム → LV の順（XFS は縮小不可）</td>
+</tr>
+<tr>
+<td><code>/home</code> の容量不足</td>
+<td>別パーティション・LVM で拡張</td>
+</tr>
+<tr>
+<td>起動時に自動でマウント</td>
+<td><code>/etc/fstab</code></td>
+</tr>
+<tr>
+<td>外付けが無くても起動させたい</td>
+<td><code>nofail</code></td>
+</tr>
+<tr>
+<td>一般ユーザーにマウントを許す</td>
+<td><code>user</code>（<code>noauto</code> と併用）</td>
+</tr>
+<tr>
+<td>空きがあるのに作れない</td>
+<td><code>df -i</code>（iノード枯渇）</td>
+</tr>
+<tr>
+<td>UUID を調べる</td>
+<td><code>blkid</code> / <code>lsblk -f</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（101-500）のみで問われる点（カードにしない）</h2>
+<ul>
+<li><strong>ファイルシステムの整合性の維持</strong>：<code>fsck</code>、<code>e2fsck</code>、<code>tune2fs</code>、<code>xfs_repair</code>、<code>xfs_fsr</code>、<code>xfs_db</code>、<code>mke2fs</code>（LinuC 11.0 の 1.06 には項目が無い）。</li>
+<li><strong>ブートマネージャのインストール</strong>（GRUB の <code>grub-install</code>、<code>/boot/grub/grub.cfg</code>）。</li>
+<li><strong>ファイルシステムのチェック順序</strong>（<code>fstab</code> の第6フィールド）は LinuC でも読めればよいが、<code>fsck</code> のコマンド操作は LPIC 側。</li>
+<li><strong><code>ldd</code> <code>ldconfig</code></strong>（共有ライブラリ）は 1.05 の〔補足〕。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/proc</code> と <code>/sys</code> は仮想で、<code>/proc/cpuinfo</code> <code>meminfo</code> <code>modules</code> <code>partitions</code> <code>swaps</code> <code>filesystems</code> がある</td>
+<td>実出力（Debian 13 コンテナ）。<code>proc(5)</code>、<code>sysfs(5)</code></td>
+</tr>
+<tr>
+<td><code>insmod</code> は依存を解決せず、通常は <code>modprobe</code> を使う</td>
+<td><code>insmod(8)</code>（<code>Most users will want to use modprobe instead, which is more clever and can handle module dependencies</code>）、<code>modprobe(8)</code></td>
+</tr>
+<tr>
+<td><code>lsmod</code> <code>insmod</code> <code>rmmod</code> <code>modprobe</code> のエラー出力</td>
+<td>実出力（WSL2 カーネルのコンテナ。モジュールが無いため <code>modprobe</code> は失敗）</td>
+</tr>
+<tr>
+<td><code>lspci</code> <code>lsusb</code> の <code>-k</code> <code>-nn</code> <code>-t</code> <code>-v</code></td>
+<td><code>lspci(8)</code>、<code>lsusb(8)</code></td>
+</tr>
+<tr>
+<td>udev が <code>/dev</code> を作り、権限とシンボリックリンクを整える。カーネルの名前は予測できない</td>
+<td><code>udev(7)</code></td>
+</tr>
+<tr>
+<td>MBR の基本パーティション4つ、拡張・論理の構造、GPT の GUID</td>
+<td><code>fdisk -l</code> と <code>sfdisk -d</code> の実出力。<code>fdisk(8)</code></td>
+</tr>
+<tr>
+<td>MBR の容量上限 2 TiB</td>
+<td>32ビットのセクタ番号 × 512 バイト = 2^32 × 512 = 2 TiB（計算）。<strong>この環境では実機での確認は無し</strong></td>
+</tr>
+<tr>
+<td><code>fdisk</code> は GPT/MBR/Sun/SGI/BSD を理解する。<code>w</code> で書き込む</td>
+<td><code>fdisk(8)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>gdisk</code> は GPT の編集ツールで MBR から GPT に変換できる</td>
+<td><code>gdisk(8)</code></td>
+</tr>
+<tr>
+<td><code>parted</code> は MBR と GPT を扱い、<code>-s</code> でコマンドを即時実行する</td>
+<td><code>parted(8)</code>、実出力（<code>parted -s p.img ...</code>）</td>
+</tr>
+<tr>
+<td>ESP は GPT で <code>EFI System</code>（<code>C12A7328-...</code>、<code>gdisk</code> では <code>EF00</code>）、<code>parted</code> では <code>boot, esp</code> フラグ</td>
+<td><code>sfdisk -d</code>・<code>gdisk -l</code>・<code>parted print</code> の実出力</td>
+</tr>
+<tr>
+<td>LVM の PV・VG・LV の関係</td>
+<td><code>lvm(8)</code>（<code>Physical Volume (PV)</code>、<code>Volume Group</code>、<code>Logical Volume (LV)</code>）</td>
+</tr>
+<tr>
+<td><code>lvextend -r</code>（<code>--resizefs</code>）、ext2/3/4 は縮小・拡大とも可（マウント中は拡大のみ）、<code>xfs_growfs</code> は拡張専用</td>
+<td><code>lvextend(8)</code>、<code>resize2fs(8)</code>、<code>xfs_growfs(8)</code>（<code>xfs_growfs expands an existing XFS filesystem</code>）。<strong>LVM の実行はこの環境では不可。man ページによる</strong></td>
+</tr>
+<tr>
+<td>ext4・XFS・Btrfs・VFAT・exFAT の mkfs とラベル・UUID 形式</td>
+<td><code>mkfs.ext4 / mkfs.xfs / mkfs.btrfs / mkfs.vfat / mkfs.exfat</code> と <code>blkid</code> の実出力</td>
+</tr>
+<tr>
+<td>XFS が RHEL 系の既定</td>
+<td>AlmaLinux 10 の <code>anaconda-core</code> パッケージ（40.22.3.57）の <code>/etc/anaconda/profile.d/rhel.conf</code> の <code>file_system_type = xfs</code>（実出力。AlmaLinux は RHEL の再構築で、<strong>Red Hat の公式文書は 403 で取得できず未確認</strong>）</td>
+</tr>
+<tr>
+<td>ext4 が Debian 系の既定、FAT32 の 4 GiB 制限、Btrfs のスナップショット</td>
+<td>一般的な記載。<strong>この環境では確認していない（インストーラーを動かしていない）</strong></td>
+</tr>
+<tr>
+<td>AlmaLinux 10 のリポジトリに <code>gdisk</code> が無い</td>
+<td>実出力（<code>dnf repolist --all</code> で BaseOS・AppStream・CRB・Extras が有効な状態で検索。2026-12-11）</td>
+</tr>
+<tr>
+<td>tmpfs はメモリ上のファイルシステム</td>
+<td><code>tmpfs(5)</code>（<code>contents reside in virtual memory</code>）</td>
+</tr>
+<tr>
+<td><code>mkfs</code> の既定は ext2</td>
+<td><code>mkfs(8)</code>（<code>default filesystem type (currently ext2) is used</code>）、<code>mkfs(8)</code> の SYNOPSIS</td>
+</tr>
+<tr>
+<td><code>mkswap</code> は領域を初期化し、権限は 0600 が推奨。穴あきファイルは <code>swapon</code> に拒否される</td>
+<td><code>mkswap(8)</code>、<code>swapon(8)</code>（Files with holes）、実出力（<code>insecure permissions 0644, 0600 suggested</code>）</td>
+</tr>
+<tr>
+<td><code>swapon</code> は権限が無いと失敗する</td>
+<td>実出力（<code>swapon failed: Operation not permitted</code>）</td>
+</tr>
+<tr>
+<td><code>dd</code> はゼロを書き、<code>seek</code> だけだと穴あきになる（<code>ls -s</code> のブロック数が 0）</td>
+<td>実出力（<code>z.img</code> 3072 と <code>z2.img</code> 0）</td>
+</tr>
+<tr>
+<td><code>tmpfs</code> のマウント・<code>--bind</code>・<code>remount,ro</code> の動作</td>
+<td>実出力。<strong><code>CAP_SYS_ADMIN</code> を与えたコンテナで取得した</strong>（権限が無いコンテナでは実行不可）。<code>mount(8)</code></td>
+</tr>
+<tr>
+<td><code>mount -o loop</code> は検証環境で失敗する</td>
+<td>実出力（<code>failed to setup loop device for ext4.img</code>）。ext4 のイメージのマウントは <strong>実行できていない</strong></td>
+</tr>
+<tr>
+<td><code>fstab</code> の6フィールド、fsck の順序（ルートは 1、他は 2、省略は 0）</td>
+<td><code>fstab(5)</code></td>
+</tr>
+<tr>
+<td><code>user</code> <code>users</code> <code>noauto</code> <code>nofail</code> の意味</td>
+<td><code>mount(8)</code> のファイルシステム独立のマウントオプション</td>
+</tr>
+<tr>
+<td><code>df -i</code> は iノードの使用状況、<code>du --apparent-size</code> は見かけのサイズ</td>
+<td><code>df(1)</code>、<code>du(1)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>blkid</code> は UUID・ラベル・種類を表示する。<code>lsblk</code> の利用を推奨</td>
+<td><code>blkid(8)</code></td>
+</tr>
+<tr>
+<td>GPT の既定のパーティション数 128</td>
+<td><code>gdisk(8)</code>（<code>The default partition table size is 128 entries</code>）。<code>fdisk(8)</code> にも「パーティション数は多くのツールで 128 に制限される」とある</td>
+</tr>
+<tr>
+<td>GPT の 8 ZiB 級の上限</td>
+<td>64 ビットのセクタ番号 × 512 バイトからの<strong>計算</strong>（(2^{64} \times 512) バイト = 8 ZiB）。<strong>UEFI 仕様書の記載は未確認</strong>（試験では「実質無制限」の程度で足りる）</td>
+</tr>
+<tr>
+<td>リムーバブルメディアの自動マウント先（<code>/media/ユーザー名/ラベル</code>）、SSD の <code>fstrim</code>、HDD/SSD の一般的な特徴</td>
+<td>一般的な説明。<code>fstrim(8)</code> の存在のみ確認。<strong>自動マウントの挙動はデスクトップ環境に依存し、この環境では確認していない</strong></td>
+</tr>
+<tr>
+<td>〔再確認 2026-12-11〕<code>mkfs</code> の既定 ext2、<code>mount</code> の <code>user</code> <code>users</code> は <code>noexec,nosuid,nodev</code> を伴う・<code>noauto</code> は <code>-a</code> の対象外・<code>nofail</code>・<code>defaults</code> の中身、<code>fstab</code> の第5・第6フィールド、<code>lvextend -r</code>、<code>resize2fs</code> の拡大と縮小の条件、<code>xfs_growfs</code> は拡張専用、<code>mkfs.xfs -f</code>、<code>modprobe</code> は <code>-</code> と <code>_</code> を区別しない、<code>fdisk</code> の <code>o</code> <code>g</code> <code>t</code> <code>w</code> <code>q</code></td>
+<td>Debian 13 の man ページと <code>fdisk</code> の実行。誤りは見つからなかった（FAT32 の 4 GiB は「4 GiB 未満」が正確だが未確認のまま）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-packages.html">1.05 リポジトリとパッケージ管理（apt・dpkg と dnf・rpm）</a></div><div><a href="07-oss.html">1.07 オープンソースの文化（オープンソースの定義とライセンス）</a> →</div></div>
+</div></body></html>

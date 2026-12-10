@@ -1,0 +1,1442 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.03 ファイル・ディレクトリの操作と管理（パーミッション・基本操作・リンク・FHS） | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.03 ファイル・ディレクトリの操作と管理（パーミッション・基本操作・リンク・FHS）</nav>
+<h1>1.03 ファイル・ディレクトリの操作と管理</h1>
+<p>101試験の主題1.03（重要度の小計 <strong>13</strong>）。項目は 1.03.1「ファイルの所有者とパーミッション」（重要度4）、1.03.2「基本的なファイル管理の実行」（<strong>5</strong>）、1.03.3「ハードリンクとシンボリックリンク」（2）、1.03.4「ファイルの配置と検索」（2）。
+毎日使う基本操作なので、「知っている」では足りず <strong>オプションごとの結果を予想できる</strong>ことが目標。出力例はこの教材用に実行して取ったもの（ユーザー名などは置き換え済み。<code>alice</code> <code>bob</code> は検証用ユーザー）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.03.1</td>
+<td>ファイル・スペシャルファイル・ディレクトリのアクセス権（<code>chmod</code> <code>ls</code>）</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>1.03.1</td>
+<td>SUID・SGID・スティッキービット</td>
+<td>3</td>
+</tr>
+<tr>
+<td>1.03.1</td>
+<td>ファイル作成マスク（<code>umask</code>）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>1.03.1</td>
+<td>所有者・所有グループの変更（<code>chown</code> <code>chgrp</code>）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>1.03.2</td>
+<td>メタデータ（iノード番号・サイズ・タイムスタンプ・リンク数・所有者・アクセス権限）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.03.2</td>
+<td><code>ls</code> <code>file</code> <code>touch</code> <code>cp</code> <code>mv</code> <code>rm</code> <code>mkdir</code> <code>rmdir</code> <code>cd</code> <code>pwd</code>、再帰コピー、再帰削除（<code>rm</code> <code>find</code>）</td>
+<td>7・8</td>
+</tr>
+<tr>
+<td>1.03.2</td>
+<td>ワイルドカード（ファイル名のパターンマッチ）</td>
+<td>9</td>
+</tr>
+<tr>
+<td>1.03.2</td>
+<td><code>find</code> による検索と実行</td>
+<td>10</td>
+</tr>
+<tr>
+<td>1.03.2</td>
+<td><code>tar</code> <code>gzip</code> <code>gunzip</code> <code>bzip2</code> <code>xz</code></td>
+<td>11</td>
+</tr>
+<tr>
+<td>1.03.3</td>
+<td><code>ln</code> <code>ln -s</code>、<code>ls -lFi</code> での識別、コピーとリンクの違い、バージョン切り替えへの利用</td>
+<td>12・13</td>
+</tr>
+<tr>
+<td>1.03.4</td>
+<td><code>find</code> <code>locate</code>（mlocate, plocate）<code>updatedb</code> <code>/etc/updatedb.conf</code> <code>type</code> <code>whereis</code> <code>which</code></td>
+<td>14</td>
+</tr>
+<tr>
+<td>1.03.4</td>
+<td>FHS の主要ディレクトリ</td>
+<td>15</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. パーミッションの読み方</h2>
+<p><code>ls -l</code> の先頭の10文字が <strong>種類（1文字）＋権限（3文字×3組）</strong>。</p>
+<pre><code class="language-console">$ ls -l
+-rw-r--r-- 1 root root  6 Dec 10 13:46 a.txt
+drwxr-xr-x 2 root root 40 Dec 10 13:46 dir1
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>位置</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1文字目</td>
+<td>種類。<code>-</code> 通常ファイル、<code>d</code> ディレクトリ、<code>l</code> シンボリックリンク、<code>c</code> キャラクタ型デバイス、<code>b</code> ブロック型デバイス、<code>s</code> ソケット、<code>p</code> 名前付きパイプ</td>
+</tr>
+<tr>
+<td>2〜4文字目</td>
+<td><strong>所有者（user, u）</strong> の <code>r</code> <code>w</code> <code>x</code></td>
+</tr>
+<tr>
+<td>5〜7文字目</td>
+<td><strong>所有グループ（group, g）</strong> の <code>r</code> <code>w</code> <code>x</code></td>
+</tr>
+<tr>
+<td>8〜10文字目</td>
+<td><strong>それ以外（other, o）</strong> の <code>r</code> <code>w</code> <code>x</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>file</code> コマンドは <strong>中身を見て種類を判定する</strong>（拡張子は見ない）。</p>
+<pre><code class="language-console">$ file a.txt dir1 /dev/null /usr/bin/passwd
+a.txt:           ASCII text
+dir1:            directory
+/dev/null:       character special (1/3)
+/usr/bin/passwd: setuid ELF 64-bit LSB pie executable, x86-64, ...
+</code></pre>
+<p>スペシャルファイル（デバイスファイル）は <code>/dev</code> にあり、<code>c</code> や <code>b</code> で始まる（<code>/dev/null</code> は <code>c</code>）。</p>
+<h3>通常ファイルとディレクトリで意味が違う</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>権限</th>
+<th>通常ファイル</th>
+<th>ディレクトリ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>r</code></td>
+<td>中身を読める</td>
+<td><strong>名前の一覧を取れる</strong>（<code>ls</code>）</td>
+</tr>
+<tr>
+<td><code>w</code></td>
+<td>中身を書き換えられる</td>
+<td><strong>中のファイルを作る・消す・名前を変える</strong>（<code>x</code> も必要）</td>
+</tr>
+<tr>
+<td><code>x</code></td>
+<td>プログラムとして実行できる</td>
+<td><strong>中に入れる・中のファイルにたどり着ける</strong>（<code>cd</code>、パス名の通過）</td>
+</tr>
+</tbody>
+</table></div>
+<p>ディレクトリでの <code>r</code> と <code>x</code> の違いを、ほかのユーザー（<code>alice</code>）で確かめた。</p>
+<pre><code class="language-console"># chmod 711 dp        # other は x のみ
+$ ls /tmp/l3e/dp
+ls: cannot open directory '/tmp/l3e/dp': Permission denied
+$ cat /tmp/l3e/dp/file          # 名前を知っていれば読める（ファイル自体の権限が許せば）
+$ chmod 744 dp        # other は r のみ
+$ ls /tmp/l3e/dp
+file
+$ ls -l /tmp/l3e/dp
+ls: cannot access '/tmp/l3e/dp/file': Permission denied
+total 0
+-????????? ? ? ? ?            ? file
+</code></pre>
+<p><code>r</code> だけでは名前の一覧しか見えず、<strong>属性（<code>ls -l</code>）も中身も取れない</strong>。逆に <code>x</code> だけなら一覧は取れないが、名前を知っていればたどり着ける。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：ファイルを <strong>削除できるかは、ファイルの権限ではなく、そのファイルを含むディレクトリの <code>w</code> と <code>x</code></strong> で決まる。読み取り専用（<code>r--</code>）のファイルでも、親ディレクトリに書き込めれば <code>rm</code> できる。逆に、自分の所有ファイルでも、親ディレクトリに書けなければ消せない。</p>
+<p><strong>引っかけ</strong>：root（管理者）は、権限が <code>000</code> のファイルでも読める（実機でも確認）。パーミッションは一般ユーザーを制限する仕組みで、root には効かない。</p>
+</blockquote>
+<hr />
+<h2>2. <code>chmod</code>：権限を変える</h2>
+<p>2通りの書き方がある。</p>
+<h3>数値（8進数）</h3>
+<p><code>r=4</code>、<code>w=2</code>、<code>x=1</code> を足して、所有者・グループ・その他の3桁で書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>数値</th>
+<th>意味</th>
+<th><code>ls -l</code> 表記</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>644</code></td>
+<td>所有者 <code>rw</code>、他は <code>r</code></td>
+<td><code>-rw-r--r--</code></td>
+</tr>
+<tr>
+<td><code>600</code></td>
+<td>所有者のみ <code>rw</code></td>
+<td><code>-rw-------</code></td>
+</tr>
+<tr>
+<td><code>755</code></td>
+<td>所有者 <code>rwx</code>、他は <code>r-x</code></td>
+<td><code>-rwxr-xr-x</code></td>
+</tr>
+<tr>
+<td><code>750</code></td>
+<td>所有者 <code>rwx</code>、グループ <code>r-x</code>、他なし</td>
+<td><code>-rwxr-x---</code></td>
+</tr>
+<tr>
+<td><code>777</code></td>
+<td>全員 <code>rwx</code></td>
+<td><code>-rwxrwxrwx</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3>記号</h3>
+<p><code>chmod [ugoa][+-=][rwxXst]</code>。対象は <code>u</code>（所有者）<code>g</code>（グループ）<code>o</code>（その他）<code>a</code>（全員）、操作は <code>+</code>（追加）<code>-</code>（削除）<code>=</code>（そのとおりに設定）。</p>
+<pre><code class="language-console">$ chmod 640 a.txt;            ls -l a.txt
+-rw-r----- 1 root root 6 Dec 10 13:46 a.txt
+$ chmod u+x,g-r,o+r a.txt;    ls -l a.txt
+-rwx---r-- 1 root root 6 Dec 10 13:46 a.txt
+$ chmod a=r a.txt;            ls -l a.txt
+-r--r--r-- 1 root root 6 Dec 10 13:46 a.txt
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-R</code></td>
+<td>ディレクトリ以下を再帰的に変える</td>
+</tr>
+<tr>
+<td><code>X</code>（大文字）</td>
+<td><strong>ディレクトリか、すでに誰かに実行権があるファイルにだけ</strong> <code>x</code> を付ける</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>-R</code> と <code>X</code> の組み合わせは、<strong>ファイルには <code>x</code> を付けず、ディレクトリだけに付ける</strong>ときの定番。</p>
+<pre><code class="language-console">$ chmod -R 600 t              # ディレクトリも 600 になって入れなくなる
+$ chmod -R u+rwX t
+$ ls -lR t
+t:
+drwx------ 2 root root 60 Dec 10 14:06 d
+-rw------- 1 root root  0 Dec 10 14:06 f
+t/d:
+-rw------- 1 root root 0 Dec 10 14:06 g
+</code></pre>
+<p>権限を変えられるのは <strong>ファイルの所有者と root だけ</strong>。</p>
+<hr />
+<h2>3. SUID・SGID・スティッキービット</h2>
+<p>通常の3桁の前に <strong>4桁目</strong>を付けて指定する特殊な権限。<code>ls -l</code> では <code>x</code> の位置に現れる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名前</th>
+<th>数値</th>
+<th>記号</th>
+<th><code>ls -l</code> の表示</th>
+<th>効果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SUID</strong></td>
+<td>4</td>
+<td><code>u+s</code></td>
+<td>所有者の <code>x</code> の位置が <code>s</code></td>
+<td><strong>実行ファイル</strong>を、<strong>実行した人ではなくファイルの所有者の権限</strong>で動かす</td>
+</tr>
+<tr>
+<td><strong>SGID</strong></td>
+<td>2</td>
+<td><code>g+s</code></td>
+<td>グループの <code>x</code> の位置が <code>s</code></td>
+<td>実行ファイル：<strong>所有グループ</strong>の権限で動かす。<strong>ディレクトリ：中に作ったファイルが、そのディレクトリのグループを引き継ぐ</strong></td>
+</tr>
+<tr>
+<td><strong>スティッキービット</strong></td>
+<td>1</td>
+<td><code>+t</code></td>
+<td>その他の <code>x</code> の位置が <code>t</code></td>
+<td><strong>ディレクトリ</strong>で、中のファイルを <strong>ファイルの所有者（またはディレクトリの所有者・root）しか消せない・名前を変えられない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>実機で確かめた表示。</p>
+<pre><code class="language-console">$ chmod 4755 s1; chmod 2755 s2; chmod 1777 s3; chmod 4644 old.txt
+$ ls -l s1 s2 s3 old.txt
+-rwsr-xr-x 1 root root 0 Dec 10 13:46 s1
+-rwxr-sr-x 1 root root 0 Dec 10 13:46 s2
+-rwxrwxrwt 1 root root 0 Dec 10 13:46 s3
+-rwSr--r-- 1 root root 0 Jan  2  2025 old.txt
+$ ls -ld /tmp /usr/bin/passwd
+drwxrwxrwt 9 root root  240 Dec 10 13:46 /tmp
+-rwsr-xr-x 1 root root 118168 Nov 17 10:10 /usr/bin/passwd
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：大文字の <code>S</code> や <code>T</code> は、<strong>元の <code>x</code> が無い状態でビットだけが立っている</strong>（意味をなさない設定）。<code>old.txt</code> は <code>-rwSr--r--</code>（所有者に実行権が無いのに SUID）。小文字は <code>x</code> も立っている。</p>
+<p><strong>引っかけ</strong>：<code>passwd</code> に SUID が付いているのは、一般ユーザーが自分のパスワードを変えるとき、<strong>root 所有の <code>/etc/shadow</code> を書き換えられる</strong>ようにするため。<code>/tmp</code> に <code>t</code> が付いているのは、全員が書き込める場所で <strong>他人のファイルを消されないため</strong>。</p>
+</blockquote>
+<h3>SGID ディレクトリの効果</h3>
+<p>グループ <code>dev</code> のディレクトリ <code>shared</code> に SGID を付けると、<code>alice</code> が作ったファイルのグループが <strong><code>alice</code> ではなく <code>dev</code></strong> になる。</p>
+<pre><code class="language-console"># chgrp dev shared; chmod 2775 shared
+$ ls -ld shared
+drwxrwsr-x 2 root dev 40 Dec 10 14:06 shared
+$ su alice -c 'touch shared/f1; mkdir shared/sub'
+$ ls -l shared
+-rw-rw-r-- 1 alice dev  0 Dec 10 14:06 f1
+drwxrwsr-x 2 alice dev 40 Dec 10 14:06 sub
+</code></pre>
+<p>SGID なしの同じ構成（<code>plain</code>）では、<code>alice</code> が作ったファイルのグループは <code>alice</code>（<code>-rw-rw-r-- 1 alice alice</code>）になる。<strong>共有フォルダを作る定番の設定</strong>。サブディレクトリにも SGID が引き継がれる点も確認できる。</p>
+<p>スティッキービットの効果（<code>tdir</code> は <code>1777</code>、<code>ownerfile</code> の所有者は <code>alice</code>）。</p>
+<pre><code class="language-console"># su bob -c &quot;rm -f tdir/ownerfile&quot;
+rm: cannot remove 'tdir/ownerfile': Operation not permitted
+</code></pre>
+<p><code>o+w</code> だけで <code>t</code> が無いディレクトリ（<code>wdir</code>）では、同じ操作を <code>bob</code> ができてしまった（<code>rm</code> は成功）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：GNU の <code>chmod</code> は、<strong>ディレクトリでは、数値で指定しても SUID/SGID を自動では消さない</strong>。<code>chmod 1770</code> を <code>2770</code> のディレクトリに実行しても SGID は残り、<code>drwxrwsr-T</code> のようになる（実機で確認）。消すなら <code>chmod g-s</code>、または <code>chmod 00755</code> のように先頭に 0 を足す（<code>chmod(1)</code>）。</p>
+</blockquote>
+<hr />
+<h2>4. <code>umask</code>：新規ファイルの権限を決める</h2>
+<p>新しく作るファイルは <strong>最大でも 666（<code>rw-rw-rw-</code>）</strong>、ディレクトリは <strong>777</strong>。ここから <strong><code>umask</code> のビットを引いた</strong>（マスクした）値になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>umask</code></th>
+<th>ファイル</th>
+<th>ディレクトリ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>022</code></td>
+<td><code>644</code>（<code>rw-r--r--</code>）</td>
+<td><code>755</code>（<code>rwxr-xr-x</code>）</td>
+</tr>
+<tr>
+<td><code>077</code></td>
+<td><code>600</code>（<code>rw-------</code>）</td>
+<td><code>700</code>（<code>rwx------</code>）</td>
+</tr>
+<tr>
+<td><code>002</code></td>
+<td><code>664</code>（<code>rw-rw-r--</code>）</td>
+<td><code>775</code>（<code>rwxrwxr-x</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ umask
+0022
+$ touch u1; mkdir ud; ls -ld u1 ud
+-rw-r--r-- 1 root root  0 Dec 10 13:46 u1
+drwxr-xr-x 2 root root 40 Dec 10 13:46 ud
+$ (umask 077; touch u2; mkdir ud2; ls -ld u2 ud2)
+-rw------- 1 root root  0 Dec 10 13:46 u2
+drwx------ 2 root root 40 Dec 10 13:46 ud2
+$ umask -S
+u=rwx,g=rx,o=rx
+</code></pre>
+<p><code>umask -S</code> は、<strong>許可されるビット</strong>を記号で表示する（引く値ではなく残る値）。<code>umask</code> 自体は <strong>シェルのプロセスごとの設定</strong>で、サブシェル <code>( ... )</code> の中で変えても外には影響しない。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>umask</code> は <strong>引き算に見えるが、正しくはビットのマスク</strong>。<code>umask 022</code> で通常ファイルが <code>755</code> にならない理由は、ファイルは <strong>実行権（x）が最初から付かない</strong>（元が 666 だから）。</p>
+<p><strong>補足</strong>：Debian では一般ユーザーの <code>umask</code> が <code>0002</code>（実機で確認。<code>USERGROUPS_ENAB yes</code> により、ユーザー名と同じ名前のグループを持つユーザーは <code>002</code>）、root は <code>0022</code>。ディストリビューションの設定による。</p>
+</blockquote>
+<hr />
+<h2>5. 所有者・所有グループを変える：<code>chown</code>、<code>chgrp</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>chown ユーザー ファイル</code></td>
+<td>所有者だけ変更</td>
+</tr>
+<tr>
+<td><code>chown ユーザー:グループ ファイル</code></td>
+<td>所有者と所有グループを同時に変更（<code>.</code> 区切りも可だが <code>:</code> が標準）</td>
+</tr>
+<tr>
+<td><code>chown :グループ ファイル</code></td>
+<td>グループだけ変更</td>
+</tr>
+<tr>
+<td><code>chgrp グループ ファイル</code></td>
+<td>グループだけ変更</td>
+</tr>
+<tr>
+<td><code>-R</code></td>
+<td>ディレクトリ以下を再帰的に変更</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># chown alice:dev a.txt;  ls -l a.txt
+-r--r--r-- 1 alice dev 6 Dec 10 13:46 a.txt
+# chgrp bob a.txt;        ls -l a.txt
+-r--r--r-- 1 alice bob 6 Dec 10 13:46 a.txt
+# chown :dev a.txt; chown bob a.txt;  ls -l a.txt
+-r--r--r-- 1 bob dev 6 Dec 10 13:46 a.txt
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>変更できる人</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>chown</code>（所有者の変更）は root のみ</strong></td>
+</tr>
+<tr>
+<td><code>chgrp</code>（グループの変更）は、<strong>所有者かつ、変更先のグループのメンバー</strong>であれば一般ユーザーも可</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. ファイルのメタデータ</h2>
+<p>ファイルの名前と中身以外に、iノード（inode）という管理情報にまとめて持っている。<code>stat</code> で全部見える。</p>
+<pre><code class="language-console">$ stat a.txt
+  File: a.txt
+  Size: 6         	Blocks: 8          IO Block: 4096   regular file
+Device: 0,99	Inode: 45          Links: 1
+Access: (0644/-rw-r--r--)  Uid: (    0/    root)   Gid: (    0/    root)
+Access: &lt;時刻&gt;
+Modify: &lt;時刻&gt;
+Change: &lt;時刻&gt;
+ Birth: &lt;時刻&gt;
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>メタデータ</th>
+<th>内容</th>
+<th><code>ls</code> での見方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>iノード番号</strong></td>
+<td>ファイルシステム内での識別番号</td>
+<td><code>ls -i</code></td>
+</tr>
+<tr>
+<td>サイズ</td>
+<td>バイト数</td>
+<td><code>ls -l</code> の5列目、<code>ls -lh</code> で人が読む単位</td>
+</tr>
+<tr>
+<td><strong>タイムスタンプ</strong></td>
+<td>3種類（下表）</td>
+<td><code>ls -l</code>（既定は mtime）、<code>ls -lu</code>（atime）、<code>ls -lc</code>（ctime）</td>
+</tr>
+<tr>
+<td><strong>リンク数</strong></td>
+<td>このiノードを指す名前の数</td>
+<td><code>ls -l</code> の2列目</td>
+</tr>
+<tr>
+<td>所有者・所有グループ</td>
+<td>ファイルの持ち主</td>
+<td><code>ls -l</code> の3・4列目</td>
+</tr>
+<tr>
+<td>アクセス権限</td>
+<td><code>rwx</code> と特殊ビット</td>
+<td><code>ls -l</code> の1列目</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>時刻</th>
+<th>名前</th>
+<th>更新されるとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>atime</td>
+<td>アクセス時刻</td>
+<td>読んだとき</td>
+</tr>
+<tr>
+<td><strong>mtime</strong></td>
+<td>変更時刻（<code>ls -l</code> の既定）</td>
+<td><strong>中身を書き換えたとき</strong></td>
+</tr>
+<tr>
+<td><strong>ctime</strong></td>
+<td>iノード変更時刻</td>
+<td><strong>メタデータ（権限・所有者・リンク数）を変えたとき、中身を変えたとき</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>ファイル名はメタデータではない</strong>。名前はディレクトリが持つ «名前→iノード番号» の対応表（ディレクトリエントリ）に入っている。だから <code>mv</code>（同じファイルシステム内）はiノードを変えず、リンクを張り替えるだけ。</p>
+<p><strong>引っかけ</strong>：ctime は «作成時刻» ではない。<code>chmod</code> でも更新される。作成時刻は <code>Birth</code>（ファイルシステムによっては取れない）。</p>
+</blockquote>
+<hr />
+<h2>7. 基本操作：<code>ls</code> <code>touch</code> <code>cp</code> <code>mv</code> <code>rm</code> <code>mkdir</code> <code>rmdir</code> <code>cd</code> <code>pwd</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>主なオプション</th>
+<th>注意点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ls</code></td>
+<td><code>-l</code> 詳細、<code>-a</code> 隠しファイルも（<code>.</code> <code>..</code> も）、<code>-A</code> <code>.</code> <code>..</code> を除く、<code>-h</code> 人が読むサイズ、<code>-t</code> 更新が新しい順、<code>-r</code> 逆順、<code>-S</code> サイズ順、<code>-d</code> ディレクトリ自体を表示、<code>-R</code> 再帰、<code>-F</code> 種類を記号で表示（<code>/</code> <code>*</code> <code>@</code>）、<code>-i</code> iノード番号</td>
+<td><code>ls -ltr</code> は «更新が古い順＝一番下が最新»</td>
+</tr>
+<tr>
+<td><code>touch</code></td>
+<td><code>-t 202501020304</code> 時刻を指定、<code>-d '3 days ago'</code></td>
+<td><strong>存在しなければ空のファイルを作る</strong>。存在すれば更新時刻だけ変える</td>
+</tr>
+<tr>
+<td><code>cp</code></td>
+<td><code>-r</code>（<code>-R</code>）再帰、<code>-a</code> 属性も保つ再帰コピー、<code>-p</code> 所有者・時刻などを保つ、<code>-i</code> 上書き前に確認、<code>-v</code>、<code>-f</code> 強制、<code>-l</code> コピーの代わりにハードリンクを作る</td>
+<td><strong>ディレクトリは <code>-r</code> が無いと省略される</strong></td>
+</tr>
+<tr>
+<td><code>mv</code></td>
+<td><code>-i</code> 確認、<code>-n</code> 上書きしない</td>
+<td>同じファイルシステム内なら名前の付け替えだけで一瞬。<strong>名前変更も移動も同じコマンド</strong></td>
+</tr>
+<tr>
+<td><code>rm</code></td>
+<td><code>-r</code> 再帰、<code>-f</code> 確認しない・無くてもエラーにしない、<code>-i</code> 確認</td>
+<td><strong>ゴミ箱は無い</strong>。ディレクトリは <code>-r</code> が要る</td>
+</tr>
+<tr>
+<td><code>mkdir</code></td>
+<td><code>-p</code> 途中のディレクトリも作る</td>
+<td><code>-p</code> は既存でもエラーにしない</td>
+</tr>
+<tr>
+<td><code>rmdir</code></td>
+<td><code>-p</code> 親も順に消す</td>
+<td><strong>空のディレクトリしか消せない</strong></td>
+</tr>
+<tr>
+<td><code>cd</code></td>
+<td><code>cd</code> ＝ホームへ、<code>cd -</code> ＝直前のディレクトリへ</td>
+<td>シェルの組み込みコマンド</td>
+</tr>
+<tr>
+<td><code>pwd</code></td>
+<td><code>-P</code> 実体のパス（リンクをたどる）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ cp src dstfail
+cp: -r not specified; omitting directory 'src'
+$ cp -r src dst
+$ cp -a src dsta
+$ rmdir dst
+rmdir: failed to remove 'dst': Directory not empty
+$ rm -r dst
+$ rm dsta/d1
+rm: cannot remove 'dsta/d1': Is a directory
+$ mkdir -p a/b/c; rmdir -p a/b/c
+</code></pre>
+<p><code>-a</code> は <code>-dR --preserve=all</code> と同じ意味（<code>cp(1)</code>）で、<strong>シンボリックリンクをリンクのままコピー</strong>し、所有者・時刻・権限も保つ。バックアップのコピーには <code>-a</code>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>rm -r ディレクトリ</code> はその下をすべて消す。<strong><code>rm -rf /</code> 系の操作は取り返しがつかない</strong>。ワイルドカードと組み合わせる前に <code>ls</code> で同じパターンを確かめる。</p>
+<p><strong>引っかけ</strong>：<code>cp</code> と <code>mv</code> で、コピー先が <strong>既存のディレクトリ</strong>なら «その中に入れる»、<strong>存在しない名前</strong>なら «その名前で作る»（<code>cp -r src dst</code> は <code>dst</code> が無ければ <code>dst</code> ができ、あれば <code>dst/src</code> になる）。</p>
+</blockquote>
+<hr />
+<h2>8. 再帰削除とパターンでの削除</h2>
+<p>再帰的な削除は <code>rm -r</code>。<strong>条件に合うものだけ</strong>消すときは <code>find</code> が安全（実行前に <code>-print</code> で確かめる）。</p>
+<pre><code class="language-console">$ find d1 -name &quot;*.log&quot; -delete
+</code></pre>
+<p><code>-delete</code> は <strong>条件より後ろ</strong>に書く。<code>find(1)</code> に「<code>-delete</code> を最初に置くと、全部消そうとする」と警告がある。</p>
+<hr />
+<h2>9. ワイルドカード（グロブ）</h2>
+<p>ファイル名のパターンは <strong>シェルが展開する</strong>（コマンドに渡る前に）。正規表現（1.04.4）とは別物で、記号の意味も違う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パターン</th>
+<th>一致するもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>*</code></td>
+<td>任意の文字列（空も）。<strong>先頭が <code>.</code> のファイルには一致しない</strong></td>
+</tr>
+<tr>
+<td><code>?</code></td>
+<td>任意の1文字</td>
+</tr>
+<tr>
+<td><code>[abc]</code></td>
+<td><code>a</code> <code>b</code> <code>c</code> のどれか1文字</td>
+</tr>
+<tr>
+<td><code>[a-c]</code></td>
+<td>範囲</td>
+</tr>
+<tr>
+<td><code>[!abc]</code>（<code>[^abc]</code>）</td>
+<td>それ以外の1文字</td>
+</tr>
+<tr>
+<td><code>{a,b}</code></td>
+<td>ブレース展開。<strong>ワイルドカードではなくシェルの機能</strong>で、ファイルが存在しなくても展開される</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ ls
+A1.txt  a1.txt  a10.txt  a2.txt  ab.log  b1.txt  my file.txt
+$ echo *.txt
+A1.txt a1.txt a10.txt a2.txt b1.txt my file.txt
+$ echo a?.txt
+a1.txt a2.txt
+$ echo a[!1].txt
+a2.txt
+$ echo [a-b]*.log
+ab.log
+$ echo {a,b}1.txt
+a1.txt b1.txt
+$ echo &quot;*.txt&quot;
+*.txt
+$ echo ???.txt
+a10.txt
+</code></pre>
+<p>ダブルクォートかシングルクォートで囲むか <code>\</code> を付けると展開されない（<code>echo &quot;*.txt&quot;</code>）。<code>echo *</code> が <strong><code>.hidden</code> を出さない</strong>のも確認できた。Bash 5.2 では <code>echo .*</code> が <code>.</code> と <code>..</code> を含めず <code>.hidden</code> だけを返す（<code>globskipdots</code> が既定で有効）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>*.txt</code> が一致しないとき、bash は <strong>パターンの文字列をそのまま</strong>コマンドに渡す（<code>ls *.xyz</code> → <code>ls: cannot access '*.xyz'</code>）。「ファイルが無い」ではなく «パターンが展開できなかった» という挙動。</p>
+<p><strong>引っかけ</strong>：ファイル名を並べた順（ロケール）が環境で違う。<code>C</code> ロケールは大文字が先（<code>A1.txt</code> が <code>a1.txt</code> より前）で、<code>en_US</code> や <code>ja_JP</code> では大文字小文字を混ぜて並べる。</p>
+</blockquote>
+<hr />
+<h2>10. <code>find</code>：条件で探して処理する</h2>
+<p>書式は <code>find 探す場所 [条件...] [アクション]</code>。アクションを省略すると <code>-print</code>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>条件</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-name 'パターン'</code></td>
+<td>ファイル名（<strong>パスではなく名前</strong>）。大文字小文字を区別。ワイルドカードは <strong>クォートして <code>find</code> に渡す</strong></td>
+</tr>
+<tr>
+<td><code>-iname</code></td>
+<td>大文字小文字を区別しない</td>
+</tr>
+<tr>
+<td><code>-type f</code> / <code>d</code> / <code>l</code></td>
+<td>通常ファイル / ディレクトリ / シンボリックリンク</td>
+</tr>
+<tr>
+<td><code>-size +100k</code> / <code>-1M</code></td>
+<td>サイズ（<code>+</code> より大きい、<code>-</code> より小さい）。単位 <code>c</code> <code>k</code> <code>M</code> <code>G</code></td>
+</tr>
+<tr>
+<td><code>-mtime -1</code> / <code>+2</code></td>
+<td>更新が <strong>1日以内</strong> / <strong>2日より前</strong>（日数は切り捨て）</td>
+</tr>
+<tr>
+<td><code>-newer ファイル</code></td>
+<td>そのファイルより新しい</td>
+</tr>
+<tr>
+<td><code>-perm 644</code> / <code>-perm -4000</code></td>
+<td>権限が <strong>ちょうど</strong> 644 / <strong>SUID が立っている</strong>（<code>-</code> は «すべてのビットを含む»）</td>
+</tr>
+<tr>
+<td><code>-user ユーザー</code> <code>-group グループ</code></td>
+<td>所有者・グループ</td>
+</tr>
+<tr>
+<td><code>-maxdepth N</code></td>
+<td>探す深さの上限（<code>-name</code> などより前に書く）</td>
+</tr>
+<tr>
+<td><code>!</code> <code>-o</code> <code>\( \)</code></td>
+<td>否定・OR・まとめ（括弧は <code>\</code> が要る）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>アクション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-print</code></td>
+<td>表示（既定）</td>
+</tr>
+<tr>
+<td><code>-ls</code></td>
+<td><code>ls -l</code> 風に表示</td>
+</tr>
+<tr>
+<td><code>-exec コマンド {} \;</code></td>
+<td><strong>見つけたものを1件ずつ</strong>コマンドに渡す。<code>{}</code> が見つけたパス</td>
+</tr>
+<tr>
+<td><code>-exec コマンド {} +</code></td>
+<td><strong>まとめて</strong>1回のコマンドに渡す（<code>xargs</code> に近く効率がよい）</td>
+</tr>
+<tr>
+<td><code>-ok コマンド {} \;</code></td>
+<td>実行前に確認する</td>
+</tr>
+<tr>
+<td><code>-delete</code></td>
+<td>削除する</td>
+</tr>
+<tr>
+<td><code>-print0</code></td>
+<td>区切りを NUL にする。<code>xargs -0</code> と組み合わせ、<strong>空白を含む名前でも壊れない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ find d1 -name &quot;*.txt&quot;
+d1/f.txt
+d1/d2/g.txt
+$ find d1 -type d
+d1
+d1/d2
+$ find d1 -name &quot;*.txt&quot; -exec wc -c {} \;
+2 d1/f.txt
+2 d1/d2/g.txt
+$ find d1 -name &quot;*.txt&quot; -exec ls -l {} +
+-rw-r--r-- 1 root root 2 Dec 10 13:47 d1/d2/g.txt
+-rw-r--r-- 1 root root 2 Dec 10 13:47 d1/f.txt
+$ find d1 -maxdepth 1
+d1
+d1/f.txt
+d1/d2
+$ find . -maxdepth 1 -name &quot;*.txt&quot; -print0 | xargs -0 ls -l
+-rw-r--r-- 1 root root 0 Dec 10 13:47 ./sp ace.txt
+$ find d1 -type f \( -name &quot;*.txt&quot; -o -name old \) | sort
+d1/d2/g.txt
+d1/f.txt
+d1/old
+$ find /usr/bin -perm -4000 -type f | head -3      # SUID が付いたファイル
+/usr/bin/chfn
+/usr/bin/su
+/usr/bin/gpasswd
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>-name &quot;*.TXT&quot;</code> は大文字小文字を区別するので <code>.txt</code> に当たらない。<code>-iname</code> は区別しない。</p>
+<p><strong>引っかけ</strong>：<code>find . -name *.txt</code>（クォート無し）は、<strong>カレントに <code>.txt</code> があると、シェルが先に展開してしまって</strong>意図と違う結果になる。<code>-name '*.txt'</code> とクォートする。</p>
+<p><strong>引っかけ</strong>：<code>-mtime +2</code> は「2日より前」ではなく <strong>「3日以上前」</strong>（48時間の端数を切り捨てた日数が 2 より大きい）。<code>-mtime 2</code> は «ちょうど2日前（48〜72時間）»。</p>
+</blockquote>
+<hr />
+<h2>11. アーカイブと圧縮：<code>tar</code>、<code>gzip</code>、<code>gunzip</code>、<code>bzip2</code>、<code>xz</code></h2>
+<p><strong>アーカイブ</strong>（複数のファイルを1つにまとめる）と <strong>圧縮</strong>（サイズを小さくする）は別の操作。<code>tar</code> はまとめる側で、圧縮は <code>-z</code>（gzip）<code>-j</code>（bzip2）<code>-J</code>（xz）で一緒に行える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>tar</code> のオプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-c</code></td>
+<td>作る（create）</td>
+</tr>
+<tr>
+<td><code>-x</code></td>
+<td>取り出す（extract）</td>
+</tr>
+<tr>
+<td><code>-t</code></td>
+<td>中身を一覧する（list）</td>
+</tr>
+<tr>
+<td><code>-f ファイル</code></td>
+<td><strong>アーカイブのファイル名</strong>（<strong>後ろに続けて書く</strong>）。<code>-</code> は標準入出力</td>
+</tr>
+<tr>
+<td><code>-v</code></td>
+<td>処理したファイルを表示</td>
+</tr>
+<tr>
+<td><code>-z</code> / <code>-j</code> / <code>-J</code></td>
+<td>gzip / bzip2 / xz で圧縮・展開</td>
+</tr>
+<tr>
+<td><code>-C ディレクトリ</code></td>
+<td>そのディレクトリに移ってから処理</td>
+</tr>
+<tr>
+<td><code>--strip-components=N</code></td>
+<td>取り出すとき先頭の N 階層を落とす</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ tar czf a.tar.gz src
+$ tar tzf a.tar.gz
+src/
+src/link
+src/f1.txt
+src/d1/
+src/d1/d2/
+src/d1/d2/f3.txt
+$ mkdir x; tar xzf a.tar.gz -C x; ls x
+src
+$ tar xf a.tar.xz -C x --strip-components=1; ls x
+d1  f1.txt  link  src
+$ tar czf rel.tgz -C src d1; tar tzf rel.tgz
+d1/
+d1/d2/
+d1/d2/f3.txt
+</code></pre>
+<p>最近の GNU <code>tar</code> は、<strong>展開時は圧縮形式を自動判別</strong>するので <code>tar xf</code> だけで足りる。ただし <strong>作るときは圧縮方式のオプションが要る</strong>。絶対パスを指定して作ると、<strong>作る時点で</strong>先頭の <code>/</code> が取り除かれ（<code>tar: Removing leading '/' from member names</code>）、アーカイブの中の名前は相対パスになる（安全のため。実機で確認）。</p>
+<p>単体の圧縮コマンド。同じ入力（1〜20000 の連番、106 KiB）で比べた。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>展開</th>
+<th>拡張子</th>
+<th style="text-align:right">サイズ（バイト）</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gzip</code></td>
+<td><code>gunzip</code>（<code>gzip -d</code>）、<code>zcat</code></td>
+<td><code>.gz</code></td>
+<td style="text-align:right">45,012</td>
+<td>速い。標準的</td>
+</tr>
+<tr>
+<td><code>bzip2</code></td>
+<td><code>bunzip2</code>（<code>bzip2 -d</code>）、<code>bzcat</code></td>
+<td><code>.bz2</code></td>
+<td style="text-align:right">25,147</td>
+<td>gzip より小さいが遅い</td>
+</tr>
+<tr>
+<td><code>xz</code></td>
+<td><code>unxz</code>（<code>xz -d</code>）、<code>xzcat</code></td>
+<td><code>.xz</code></td>
+<td style="text-align:right">4,956</td>
+<td><strong>最も小さい</strong>が遅い</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ gzip -k big.txt; bzip2 -k big.txt; xz -k big.txt
+$ ls -l big.txt* | awk '{print $5, $9}'
+108894 big.txt
+25147 big.txt.bz2
+45012 big.txt.gz
+4956 big.txt.xz
+</code></pre>
+<p><code>-k</code>（keep）を付けないと、<strong>元のファイルは圧縮後に消える</strong>。<code>gunzip</code> も既定では <code>.gz</code> を消して元に戻す。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>tar</code> の <code>-f</code> の直後はアーカイブ名。ハイフン付きで <code>tar -czf a.tar.gz src</code> は正しいが、<code>tar -cfz a.tar.gz src</code> と書くと <code>-f</code> に <code>z</code> が渡って、<strong><code>z</code> というファイルにアーカイブを書いてしまう</strong>（<code>a.tar.gz</code> と <code>src</code> は入力のファイル名として扱われ、<code>a.tar.gz</code> が無ければエラー。実機で確認）。ハイフン無しの旧式 <code>tar cfz a.tar.gz src</code> は、<code>f</code> の引数を後ろの語から取るので正常に動く（実機で確認）。</p>
+<p><strong>引っかけ</strong>：<code>tar</code> は <strong>アーカイブ（まとめる）、<code>gzip</code> は圧縮</strong>。<code>.tar.gz</code>（<code>.tgz</code>）は「tar でまとめて gzip で圧縮した」という二重の拡張子。<code>file</code> コマンドで中身の形式が判別できる（<code>gzip compressed data</code>、<code>bzip2 compressed data</code>、<code>XZ compressed data</code>）。</p>
+</blockquote>
+<hr />
+<h2>12. ハードリンクとシンボリックリンク</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>ハードリンク</strong></th>
+<th><strong>シンボリックリンク（ソフトリンク）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作り方</td>
+<td><code>ln 元 新</code></td>
+<td><code>ln -s 元 新</code></td>
+</tr>
+<tr>
+<td>実体</td>
+<td><strong>同じ iノードを指す別名</strong>。どちらも «本物»</td>
+<td><strong>パス名を書いた小さな別ファイル</strong>（独自のiノードを持つ）</td>
+</tr>
+<tr>
+<td><code>ls -l</code></td>
+<td>通常ファイルに見える。<strong>リンク数が増える</strong></td>
+<td>先頭が <code>l</code>、<code>新 -&gt; 元</code> と表示</td>
+</tr>
+<tr>
+<td>元を消すと</td>
+<td><strong>もう片方でそのまま使える</strong>（リンク数が減るだけ）</td>
+<td><strong>リンク切れ（dangling）</strong>。参照先が無くなる</td>
+</tr>
+<tr>
+<td>ディレクトリに作れるか</td>
+<td><strong>不可</strong>（<code>hard link not allowed for directory</code>）</td>
+<td>可</td>
+</tr>
+<tr>
+<td>ファイルシステムをまたげるか</td>
+<td><strong>不可</strong>（同じファイルシステム内のみ）</td>
+<td>可</td>
+</tr>
+<tr>
+<td>相対パス</td>
+<td>－</td>
+<td>リンク自身の置き場所からの相対（絶対パスも可）</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機の出力。</p>
+<pre><code class="language-console">$ echo data &gt; orig.txt; ln orig.txt hard.txt; ln -s orig.txt soft.txt; mkdir d; ln -s d dlink
+$ ls -li
+127 drwxr-xr-x 2 root root 40 Dec 10 13:47 d
+128 lrwxrwxrwx 1 root root  1 Dec 10 13:47 dlink -&gt; d
+125 -rw-r--r-- 2 root root  5 Dec 10 13:47 hard.txt
+125 -rw-r--r-- 2 root root  5 Dec 10 13:47 orig.txt
+126 lrwxrwxrwx 1 root root  8 Dec 10 13:47 soft.txt -&gt; orig.txt
+</code></pre>
+<p><code>hard.txt</code> と <code>orig.txt</code> は <strong>iノード番号が同じ（125）で、リンク数が2</strong>。<code>soft.txt</code> は別のiノード（126）で、サイズ 8 は <strong>«orig.txt» という文字数</strong>。<code>ls -F</code> を付けると種類を表す記号が名前の後ろに付く（ディレクトリは <code>/</code>、実行ファイルは <code>*</code>、シンボリックリンクは <code>@</code>）。<code>ls -lF</code> ではリンクの先が <code>-&gt;</code> で示され、リンク先がディレクトリなら <code>dlink -&gt; d/</code> のように先の名前に <code>/</code> が付く（実機で確認）。</p>
+<p>元を消した結果。</p>
+<pre><code class="language-console">$ rm orig.txt
+$ cat hard.txt
+data
+more
+$ cat soft.txt
+cat: soft.txt: No such file or directory
+$ ls -l soft.txt
+lrwxrwxrwx 1 root root 8 Dec 10 13:47 soft.txt -&gt; orig.txt
+$ ln d d2
+ln: d: hard link not allowed for directory
+</code></pre>
+<p>ハードリンクは «名前がもう1つ増えた» だけで、<strong>どれが元かの区別が無い</strong>。リンク先を調べるには <code>readlink</code>（<code>-f</code> で最終的な絶対パス）、同じ実体を探すには <code>find . -samefile ファイル</code> か <code>find . -inum 番号</code>。</p>
+<h3>コピーとの違い</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>コピー（<code>cp</code>）</th>
+<th>ハードリンク</th>
+<th>シンボリックリンク</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>iノード</td>
+<td><strong>新しい</strong>（別の実体）</td>
+<td>同じ</td>
+<td>新しい（リンク自身）</td>
+</tr>
+<tr>
+<td>中身を書き換えたとき</td>
+<td>元には影響しない</td>
+<td><strong>全員に見える</strong></td>
+<td>元に書き込む</td>
+</tr>
+<tr>
+<td>ディスクの消費</td>
+<td>中身の分だけ増える</td>
+<td>ほぼ増えない</td>
+<td>ほぼ増えない</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ cp hard.txt copy.txt; ls -li hard.txt copy.txt
+136 -rw-r--r-- 1 root root 10 Dec 10 13:47 copy.txt
+125 -rw-r--r-- 1 root root 10 Dec 10 13:47 hard.txt
+</code></pre>
+<hr />
+<h2>13. リンクの使いどころ：バージョンや構成の切り替え</h2>
+<p>アプリを <code>app-1.0</code> と <code>app-2.0</code> のように別ディレクトリに入れておき、<strong><code>current</code> というシンボリックリンクを張り替える</strong>と、利用側は常に <code>current</code> を見るだけで切り替えられる。戻すのもリンクを張り替えるだけ。</p>
+<pre><code class="language-console">$ ln -s app-1.0 current
+$ ls -l current
+lrwxrwxrwx 1 root root 7 Dec 10 13:47 current -&gt; app-1.0
+$ ln -sfn app-2.0 current
+$ ls -l current
+lrwxrwxrwx 1 root root 7 Dec 10 13:47 current -&gt; app-2.0
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-s</code></td>
+<td>シンボリックリンクにする</td>
+</tr>
+<tr>
+<td><code>-f</code></td>
+<td>すでにあるリンク先を <strong>上書き</strong>する</td>
+</tr>
+<tr>
+<td><code>-n</code></td>
+<td>リンク先がディレクトリへのシンボリックリンクでも、<strong>その中ではなくリンク自体</strong>を置き換える</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>-n</code> を付けないと、<code>current</code> がディレクトリへのリンクであるとき、<code>ln -sf app-2.0 current</code> は <code>app-1.0/app-2.0</code> というリンクを <strong>中に作ってしまう</strong>。実際のディストリビューションでも、<code>/etc/alternatives/</code>（Debian の <code>update-alternatives</code>）がこの仕組みで <code>vi</code> や <code>editor</code> の実体を切り替えている。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：シンボリックリンクの相対パスは <strong>リンクの置き場所を基準</strong>に解決される（実行したときのカレントディレクトリではない）。<code>ln -s ../x rel.link</code> のリンクは、<code>rel.link</code> のあるディレクトリの1つ上の <code>x</code> を指す。</p>
+</blockquote>
+<hr />
+<h2>14. コマンドとファイルを探す：<code>type</code>、<code>which</code>、<code>whereis</code>、<code>locate</code>、<code>updatedb</code>、<code>find</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>何を探すか</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type コマンド</code></td>
+<td><strong>シェルが解釈する種類</strong>（エイリアス・組み込み・関数・ファイル）</td>
+<td>シェルの組み込みコマンド。<code>-a</code> で全候補、<code>-t</code> で種類名</td>
+</tr>
+<tr>
+<td><code>which コマンド</code></td>
+<td><code>PATH</code> 上の <strong>実行ファイルの場所</strong></td>
+<td>エイリアスや組み込みは出ない（ディストリビューションにより挙動が違う）</td>
+</tr>
+<tr>
+<td><code>whereis コマンド</code></td>
+<td>実行ファイル・man ページ・ソースの場所</td>
+<td><code>-b</code> バイナリだけ</td>
+</tr>
+<tr>
+<td><code>locate パターン</code></td>
+<td><strong>事前に作ったデータベース</strong>からファイル名で検索</td>
+<td>速いが、<strong>データベースが古いと結果もずれる</strong></td>
+</tr>
+<tr>
+<td><code>find</code></td>
+<td><strong>その場でディレクトリをたどって</strong>探す</td>
+<td>最新だが遅い。条件が豊富</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ type ls cd echo
+ls is hashed (/usr/bin/ls)
+cd is a shell builtin
+echo is a shell builtin
+$ type -a echo
+echo is a shell builtin
+echo is /usr/bin/echo
+echo is /bin/echo
+$ type -t ls cd         # ここでは alias ll も定義済み
+file
+builtin
+$ which ls bash
+/usr/bin/ls
+/usr/bin/bash
+$ whereis ls
+ls: /usr/bin/ls /usr/share/man/man1/ls.1.gz
+$ alias ll='ls -l'; type ll
+ll is aliased to `ls -l'
+</code></pre>
+<p><code>ls is hashed</code> は、<strong>一度探した結果をシェルが覚えている</strong>（ハッシュ表）という意味。</p>
+<h3><code>locate</code> と <code>updatedb</code></h3>
+<p><code>locate</code> のデータベースは <strong><code>updatedb</code></strong> が作る（通常は毎日 cron か systemd タイマーが実行）。Debian・RHEL 系とも、現在の実装は <strong>plocate</strong>（以前は mlocate）。</p>
+<pre><code class="language-console">$ touch /srv/lab/unique_name_for_lab.txt
+$ locate unique_name_for_lab          # updatedb 前は見つからない
+$ updatedb
+$ locate unique_name_for_lab
+/srv/lab/unique_name_for_lab.txt
+$ rm /srv/lab/unique_name_for_lab.txt
+$ locate unique_name_for_lab          # 消したのにまだ出る
+/srv/lab/unique_name_for_lab.txt
+$ locate -e unique_name_for_lab       # -e: いま存在するものだけ
+$ locate -c passwd                    # -c: 件数
+99
+$ locate -i UNIQUE                    # -i: 大文字小文字を区別しない
+</code></pre>
+<p><strong>消したファイルも <code>updatedb</code> するまで <code>locate</code> に出る</strong>。<code>-e</code> を付けると実在するものだけになる。</p>
+<p><code>updatedb</code> が <strong>どこを索引にするか</strong>は <code>/etc/updatedb.conf</code> で決める。</p>
+<pre><code class="language-console">$ cat /etc/updatedb.conf
+PRUNE_BIND_MOUNTS=&quot;yes&quot;
+# PRUNENAMES=&quot;.git .bzr .hg .svn&quot;
+PRUNEPATHS=&quot;/tmp /var/spool /media /var/lib/os-prober /var/lib/ceph /home/.ecryptfs /var/lib/schroot&quot;
+PRUNEFS=&quot;NFS afs autofs binfmt_misc ... tmpfs ... udev udf usbfs&quot;
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PRUNEPATHS</code></td>
+<td><strong>索引に入れないディレクトリ</strong>（<code>/tmp</code> や <code>/media</code> など）</td>
+</tr>
+<tr>
+<td><code>PRUNEFS</code></td>
+<td>索引に入れないファイルシステムの種類（<code>nfs</code> <code>tmpfs</code> <code>proc</code> など）</td>
+</tr>
+<tr>
+<td><code>PRUNENAMES</code></td>
+<td>索引に入れないディレクトリ名（<code>.git</code> など）</td>
+</tr>
+<tr>
+<td><code>PRUNE_BIND_MOUNTS</code></td>
+<td>バインドマウントを除くか</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>/tmp</code> は <code>PRUNEPATHS</code> に入っているので、<code>/tmp</code> に作ったファイルは <code>updatedb</code> しても <code>locate</code> で見つからない</strong>（実際に最初の実験で見つからなかった）。見つからないときは <code>find</code> を使う。</p>
+<p><strong>引っかけ</strong>：<code>locate</code> は <strong>ファイル名のパターンで部分一致</strong>する（<code>locate passwd</code> は <code>/etc/passwd</code> も <code>passwd.5.gz</code> も出す）。完全一致で絞るなら <code>-b '\passwd'</code> のようにベースネームを <code>\</code> 付きで指定する。</p>
+</blockquote>
+<p>mlocate と plocate の関係。<strong><code>locate</code> コマンドは <code>update-alternatives</code> の仕組みでどちらかに向く</strong>（Debian では <code>/usr/bin/locate -&gt; /etc/alternatives/locate -&gt; /usr/bin/plocate</code>）。<code>plocate</code> は <code>mlocate</code> と引数の互換性が高く、データベースの形式が別で、大幅に速い。</p>
+<hr />
+<h2>15. FHS（ファイルシステム階層標準）の主要ディレクトリ</h2>
+<p>FHS は、<strong>どのファイルをどこに置くか</strong>の取り決め。<code>/</code> の直下は次のとおり。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ディレクトリ</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/bin</code> <code>/sbin</code> <code>/lib</code> <code>/lib64</code></td>
+<td>基本コマンドとライブラリ。<strong>現在の主要ディストリビューションでは <code>/usr/bin</code> などへのシンボリックリンク</strong>（<code>/bin -&gt; usr/bin</code>）</td>
+</tr>
+<tr>
+<td><code>/boot</code></td>
+<td>カーネルと initramfs、ブートローダーの設定</td>
+</tr>
+<tr>
+<td><code>/dev</code></td>
+<td>デバイスファイル</td>
+</tr>
+<tr>
+<td><code>/etc</code></td>
+<td><strong>システムの設定ファイル</strong>（テキスト）</td>
+</tr>
+<tr>
+<td><code>/home</code></td>
+<td>一般ユーザーのホームディレクトリ</td>
+</tr>
+<tr>
+<td><code>/root</code></td>
+<td>root のホーム</td>
+</tr>
+<tr>
+<td><code>/media</code></td>
+<td><strong>リムーバブルメディア（USB・光学）の自動マウント先</strong></td>
+</tr>
+<tr>
+<td><code>/mnt</code></td>
+<td>管理者が一時的にマウントする場所</td>
+</tr>
+<tr>
+<td><code>/opt</code></td>
+<td>追加の大きなアプリケーションパッケージ</td>
+</tr>
+<tr>
+<td><code>/proc</code></td>
+<td>プロセスとカーネルの情報（仮想）</td>
+</tr>
+<tr>
+<td><code>/sys</code></td>
+<td>デバイスとドライバの情報（sysfs、仮想）</td>
+</tr>
+<tr>
+<td><code>/run</code></td>
+<td>実行時の一時データ（PID ファイル、ソケット）。再起動で消える</td>
+</tr>
+<tr>
+<td><code>/srv</code></td>
+<td><strong>サイトが提供するデータ</strong>（Web・FTP など）</td>
+</tr>
+<tr>
+<td><code>/tmp</code></td>
+<td>一時ファイル（再起動やクリーンアップで消えることがある）</td>
+</tr>
+<tr>
+<td><code>/usr</code></td>
+<td><strong>共有の読み取り専用データ</strong>（コマンド・ライブラリ・ドキュメント）。<code>/usr/bin</code> <code>/usr/sbin</code> <code>/usr/lib</code> <code>/usr/share</code> <code>/usr/local</code></td>
+</tr>
+<tr>
+<td><code>/usr/local</code></td>
+<td><strong>管理者が手でインストールしたもの</strong>（パッケージ管理の外）</td>
+</tr>
+<tr>
+<td><code>/var</code></td>
+<td><strong>変化するデータ</strong>。<code>/var/log</code>（ログ）、<code>/var/spool</code>（待ち行列）、<code>/var/lib</code>（状態）、<code>/var/cache</code>、<code>/var/tmp</code>（再起動後も残る一時ファイル）</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機の <code>/</code>。</p>
+<pre><code class="language-console">$ ls -l / | awk '{print $1, $9, $10, $11}'
+lrwxrwxrwx bin -&gt; usr/bin
+drwxr-xr-x boot
+...
+lrwxrwxrwx lib -&gt; usr/lib
+lrwxrwxrwx lib64 -&gt; usr/lib64
+...
+lrwxrwxrwx sbin -&gt; usr/sbin
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>/tmp</code> と <code>/var/tmp</code> の違いは <strong>再起動後に残るか</strong>（<code>/var/tmp</code> は残す）。<code>/run</code> は再起動で消える。</p>
+<p><strong>引っかけ</strong>：<code>/media</code> は <strong>自動マウントされるリムーバブル</strong>、<code>/mnt</code> は <strong>管理者が手で一時的にマウントする場所</strong>。1.06.3 の「リムーバブルメディアを一般ユーザーがマウントできるように設定」は <code>/media</code> 側の話。</p>
+<p><strong>引っかけ（実務）</strong>：<code>/bin</code> が <code>/usr/bin</code> へのシンボリックリンクの環境では、<strong><code>dpkg -S /bin/ls</code> のような旧パスでの問い合わせが当たらない</strong>（<code>dpkg-query: no path found matching pattern /bin/ls</code>）。<code>/usr/bin/ls</code> で問い合わせる。</p>
+</blockquote>
+<h3>Debian 系と RPM 系の違い（この章の範囲）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>Debian 系</th>
+<th>RPM 系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>locate</code></td>
+<td>plocate（<code>apt install plocate</code>。<code>mlocate</code> から移行済み）</td>
+<td>plocate（<code>dnf install plocate</code>）。AlmaLinux 10 のコンテナイメージには入っていなかった</td>
+</tr>
+<tr>
+<td>新規ユーザーの <code>umask</code></td>
+<td><code>USERGROUPS_ENAB yes</code> で、ユーザー私用グループを持つ一般ユーザーは <code>002</code>（実機で確認）</td>
+<td><code>/etc/login.defs</code> の <code>UMASK 022</code>（AlmaLinux 10 で確認）。設定により変わる</td>
+</tr>
+<tr>
+<td><code>/bin</code> <code>/sbin</code> <code>/lib</code></td>
+<td><code>/usr</code> へのリンク（Debian 13）</td>
+<td>同様（AlmaLinux 10）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>16. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ファイルを消せない（権限は足りているのに）</td>
+<td><strong>親ディレクトリの <code>w</code> <code>x</code></strong>、スティッキービット</td>
+</tr>
+<tr>
+<td>共有ディレクトリで新規ファイルのグループを揃えたい</td>
+<td>ディレクトリに <strong>SGID</strong>（<code>chmod g+s</code>）</td>
+</tr>
+<tr>
+<td>他人のファイルを消されたくない共有ディレクトリ</td>
+<td><strong>スティッキービット</strong>（<code>chmod +t</code>、<code>1777</code>）</td>
+</tr>
+<tr>
+<td><code>ls -l</code> に <code>S</code> や <code>T</code></td>
+<td>実行権が無いのにビットだけ立っている</td>
+</tr>
+<tr>
+<td>新規ファイルを自分専用にしたい</td>
+<td><code>umask 077</code></td>
+</tr>
+<tr>
+<td>ディレクトリだけに <code>x</code> を付けたい</td>
+<td><code>chmod -R u+rwX</code></td>
+</tr>
+<tr>
+<td>元のファイルを消しても残したい</td>
+<td><strong>ハードリンク</strong>かコピー</td>
+</tr>
+<tr>
+<td>バージョンを切り替える</td>
+<td><code>ln -sfn 新 current</code>（シンボリックリンク）</td>
+</tr>
+<tr>
+<td>ディレクトリやパーティションをまたいで参照</td>
+<td><strong>シンボリックリンク</strong></td>
+</tr>
+<tr>
+<td>ファイルが <code>locate</code> で見つからない</td>
+<td><code>updatedb</code> が古い、<code>/tmp</code> など <code>PRUNEPATHS</code> に入っている → <code>find</code></td>
+</tr>
+<tr>
+<td>空白を含む名前を一括処理</td>
+<td><code>find ... -print0 | xargs -0</code></td>
+</tr>
+<tr>
+<td><code>cp</code> でディレクトリがコピーされない</td>
+<td><code>-r</code>（属性も保つなら <code>-a</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（101-500）のみで問われる点（カードにしない）</h2>
+<ul>
+<li><strong><code>cpio</code></strong>（アーカイブ作成・展開）。LinuC の 1.03.2 は <code>tar</code> だけを挙げる。</li>
+<li><strong><code>bunzip2</code> <code>unxz</code></strong> の名前そのもの（LinuC は <code>gunzip</code> の名前だけを挙げる）。</li>
+<li><strong><code>md5sum</code> <code>sha256sum</code></strong>（LPIC は 103.2 のテキスト処理に含める。LinuC では 1.09.4 のファイル転送後の整合性確認）。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ls -l</code> の先頭文字（<code>-</code> <code>d</code> <code>l</code> <code>c</code> <code>b</code> <code>s</code> <code>p</code>）と権限の読み方</td>
+<td><code>ls(1)</code>（info coreutils の ls、<code>-l</code>）。実出力（Debian 13）</td>
+</tr>
+<tr>
+<td>ディレクトリの <code>r</code> は一覧、<code>x</code> は通過。<code>r</code> のみでは属性も取れない</td>
+<td>実出力（<code>chmod 711</code> / <code>744</code> の <code>dp</code>、ユーザー <code>alice</code> での <code>ls</code> <code>ls -l</code> <code>cat</code>）。<code>chmod(1)</code></td>
+</tr>
+<tr>
+<td>root は権限 <code>000</code> のファイルを読める</td>
+<td>実出力（<code>cat mine</code> が root で成功）</td>
+</tr>
+<tr>
+<td>8進数のビット（r=4 w=2 x=1）、記号の <code>X</code> はディレクトリにだけ <code>x</code> を付ける</td>
+<td><code>chmod(1)</code>、実出力</td>
+</tr>
+<tr>
+<td>ディレクトリでは数値指定でも SUID/SGID は保たれる。消すには <code>00755</code> や <code>g-s</code></td>
+<td><code>chmod(1)</code>（<code>For directories chmod preserves set-user-ID and set-group-ID bits unless you explicitly specify otherwise ... requires an additional leading zero</code>）。実出力（<code>2770</code> → <code>1770</code> で <code>drwxrwsr-T</code>）</td>
+</tr>
+<tr>
+<td>SUID は実行時の権限が所有者、SGID ディレクトリで新規ファイルがグループを継承、スティッキーで削除制限</td>
+<td><code>chmod(1)</code>、実出力（<code>shared</code>、<code>tdir</code>）</td>
+</tr>
+<tr>
+<td>大文字 <code>S</code> <code>T</code> は実行ビットが無い状態</td>
+<td><code>ls(1)</code>、実出力（<code>-rwSr--r--</code>）</td>
+</tr>
+<tr>
+<td><code>umask</code> は新規ファイルの権限からビットを除く。Debian の一般ユーザーは <code>0002</code>（<code>USERGROUPS_ENAB yes</code>）、root は <code>0022</code></td>
+<td><code>umask</code> は bash の組み込み（<code>bash(1)</code>）、<code>/etc/login.defs</code>（Debian 13）の実出力</td>
+</tr>
+<tr>
+<td>AlmaLinux 10 の <code>UMASK 022</code>（<code>/etc/login.defs</code>）</td>
+<td>AlmaLinux 10 コンテナで読み取り</td>
+</tr>
+<tr>
+<td><code>chown</code> は root のみ、<code>chgrp</code> は所有者かつメンバー</td>
+<td><code>chown(1)</code>、<code>chgrp(1)</code></td>
+</tr>
+<tr>
+<td><code>stat</code> の出力項目（Inode、Links、Access/Modify/Change/Birth）</td>
+<td><code>stat(1)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>cp -a</code> は <code>-dR --preserve=all</code>。<code>-l</code> はハードリンク、<code>-p</code> は属性だけ（再帰しない）</td>
+<td><code>cp(1)</code>、実出力（<code>cp -p src dstfail</code> も <code>-r not specified; omitting directory 'src'</code>）</td>
+</tr>
+<tr>
+<td><code>rm</code> <code>rmdir</code> <code>mkdir -p</code> の挙動</td>
+<td>実出力（Debian 13、coreutils）</td>
+</tr>
+<tr>
+<td>bash 5.2 で <code>echo .*</code> が <code>.</code> <code>..</code> を含まない</td>
+<td>実出力（<code>echo .*</code> が <code>.hidden</code> のみ）。<code>bash(1)</code> の <code>globskipdots</code></td>
+</tr>
+<tr>
+<td><code>find</code> の <code>-delete</code> は条件の後ろ。<code>-exec {} \;</code> と <code>{} +</code> の違い、<code>-print0</code> と <code>xargs -0</code></td>
+<td><code>find(1)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>tar -cfz</code> は <code>z</code> というファイルに書く（<code>-f</code> の引数が同じ語の <code>z</code>）。ハイフン無しの <code>tar cfz a.tar.gz src</code> は動く。絶対パスの先頭 <code>/</code> は作成時に外れる</td>
+<td>実出力（Debian 13、tar 1.35）。初稿は「展開時に外れる」「<code>tar cfz</code> は誤り」と書いていたのを直した</td>
+</tr>
+<tr>
+<td><code>tar</code> のオプション、圧縮サイズの比較（gzip 45,012・bzip2 25,147・xz 4,956）</td>
+<td><code>tar(1)</code>、<code>gzip(1)</code>、<code>bzip2(1)</code>、<code>xz(1)</code>、実出力</td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：既定の圧縮レベルで、gzip &lt; bzip2 &lt; xz の順に圧縮率が高く、時間もかかる（約 28 MB の文書の連結：gzip 22,608,945 バイト・0.72 秒、bzip2 21,730,088 バイト・2.44 秒、xz 18,187,860 バイト・8.10 秒。AlmaLinux 10 の <code>seq 1 200000</code> では 428,478／255,637／47,560 バイト）</td>
+<td>実出力（Debian 13 と AlmaLinux 10、<code>date +%s.%N</code> で測定。1 回ずつの計測で、傾向を見るもの）</td>
+</tr>
+<tr>
+<td>ハードリンクはディレクトリに作れない、iノードが同じでリンク数が増える、元を消しても残る</td>
+<td>実出力（<code>ln: d: hard link not allowed for directory</code>、<code>ls -li</code>）。<code>ln(1)</code></td>
+</tr>
+<tr>
+<td><code>ln -sfn</code> でディレクトリへのシンボリックリンクを張り替える</td>
+<td><code>ln(1)</code>（<code>-n</code>, <code>--no-dereference</code>）、実出力</td>
+</tr>
+<tr>
+<td><code>type</code> はシェルの組み込み、<code>which</code> は PATH 上、<code>whereis</code> は man も出す</td>
+<td><code>bash(1)</code>（<code>type</code>）、<code>which(1)</code>、<code>whereis(1)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>updatedb</code> で <code>locate</code> の索引が更新される。削除後も残る。<code>-e</code> で実在のみ。<code>/tmp</code> は PRUNEPATHS に入っていて索引されない</td>
+<td><code>plocate(1)</code>、<code>updatedb.conf(5)</code>（<code>if /tmp is in PRUNEPATHS, locate(1) will not show any files stored in /tmp</code>）、実出力（Debian 13、plocate）</td>
+</tr>
+<tr>
+<td><code>locate</code> は plocate に切り替わる（alternatives）</td>
+<td><code>ls -l /usr/bin/locate /etc/alternatives/locate</code> の実出力</td>
+</tr>
+<tr>
+<td>FHS の各ディレクトリの役割（<code>/srv</code> はサイトのデータ、<code>/opt</code> は追加パッケージ、<code>/media</code> など）</td>
+<td><code>hier(7)</code></td>
+</tr>
+<tr>
+<td><code>/bin</code> <code>/sbin</code> <code>/lib</code> が <code>/usr</code> へのシンボリックリンク</td>
+<td><code>ls -l /</code> の実出力（Debian 13、AlmaLinux 10）</td>
+</tr>
+<tr>
+<td><code>dpkg -S /bin/ls</code> が当たらない</td>
+<td>実出力（<code>dpkg-query: no path found matching pattern /bin/ls</code>）。<code>dpkg-query(1)</code></td>
+</tr>
+<tr>
+<td>〔再確認 2026-12-11〕<code>find -mtime</code> の 0・1・2・+1・+2、<code>tar cfz</code> と <code>tar -cfz</code>、絶対パスの先頭 <code>/</code>、<code>tar xf</code> の自動判別（xz・bzip2）、<code>cp -a</code> はリンクをリンクのまま、<code>chmod</code> の <code>1770</code> と <code>00755</code>、<code>umask 027</code>、<code>ln -sf</code> と <code>-sfn</code>、<code>find -size +100k</code> <code>-perm -4000</code>、<code>chown</code> の権限、<code>chgrp</code> は所有者かつ所属グループだけ、スティッキー、SGID ディレクトリ、読み取り専用ファイルの削除は親ディレクトリの権限、root は <code>000</code> を読める</td>
+<td>Debian 13 の使い捨てコンテナでの実行（ユーザー alice・bob を作って実行）。誤りは「<code>tar</code> の先頭 <code>/</code> は展開時に外れる」（作成時）と「<code>tar cfz</code> は誤り」（ハイフン無しなら動く）の2件</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-boot-process.html">1.02 システムの起動とプロセス管理（起動の流れ・systemd・ジョブとシグナル）</a></div><div><a href="04-commands.html">1.04 GNUとUnixのコマンド（コマンドライン・フィルタ・リダイレクト・正規表現・vi）</a> →</div></div>
+</div></body></html>

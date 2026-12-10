@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>実行モデル・字句・型と演算子 | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 実行モデル・字句・型と演算子</nav>
+<h1>実行モデル・字句・型と演算子</h1>
+<p>この教材の例は、すべて公式の Docker イメージ（<code>python:3.10-slim</code> から <code>python:3.15-slim</code>）で実行し、出力を貼った。<strong>版で結果が変わる所は版を書く</strong>。何も書いていない例は 3.10 から 3.15 まで同じ出力になることを確かめてある。最新の安定版は 3.15（公式ドキュメントは 3.15.3）。</p>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li>「言語の約束」と「CPython という実装の都合」を区別して説明できる</li>
+<li>代入が「値のコピー」ではなく「名前を値に結びつけること」だと理解し、<code>is</code> と <code>==</code> を使い分けられる</li>
+<li>整数の割り算・剰余・丸め・浮動小数点の誤差の結果を、実行せずに言える</li>
+<li><code>and</code> <code>or</code> <code>not</code> の戻り値、連鎖比較、演算子の優先順位から式の値を追える</li>
+</ul>
+<hr />
+<h2>1. Python プログラムはどう動くか</h2>
+<p><strong>言語としての Python</strong> と、それを動かす <strong>処理系</strong> は別のものだ。言語の仕様は公式の言語リファレンスに書かれ、いちばん広く使われる処理系が <strong>CPython</strong>（C で書かれた公式の実装）だ。ほかに PyPy などがある。この教材は、仕様に書かれた振る舞いと、CPython だけの都合を区別して書く。</p>
+<pre><code class="language-python">import sys
+print(sys.implementation.name)
+print(sys.version_info &gt;= (3, 10))
+</code></pre>
+<pre><code class="language-text">cpython
+True
+</code></pre>
+<p>CPython はソースを読み込んで <strong>バイトコード</strong> にコンパイルし、それを <strong>仮想マシン</strong> が実行する。「インタープリタ型」と言っても、1行ずつ解釈するわけではない。バイトコードの形式は版ごとに変わる<strong>実装の都合</strong>で、言語の約束ではない。</p>
+<p>実行のしかたは大きく4つある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>書き方</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>スクリプト</td>
+<td><code>python file.py</code></td>
+<td>プログラムを動かす</td>
+</tr>
+<tr>
+<td>1行</td>
+<td><code>python -c &quot;コード&quot;</code></td>
+<td>ちょっと試す・シェルから使う</td>
+</tr>
+<tr>
+<td>モジュール</td>
+<td><code>python -m モジュール名</code></td>
+<td>標準ライブラリやインストール済みの道具を呼ぶ（<code>-m venv</code>、<code>-m unittest</code> など）</td>
+</tr>
+<tr>
+<td>対話モード</td>
+<td>引数なしの <code>python</code></td>
+<td>式を打つとその値がすぐ表示される</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-sh">python -c &quot;print(6 * 7)&quot;
+python -m json.tool --help | head -n 1
+</code></pre>
+<pre><code class="language-text">42
+usage: python -m json.tool [-h] [--sort-keys] [--no-ensure-ascii]
+</code></pre>
+<p><code>python -c</code> の引数は、1つの文字列としてそのままプログラムになる。<code>python -m 名前</code> は、モジュールの検索パス（第7章）から名前を探して、スクリプトとして実行する。</p>
+<hr />
+<h2>2. 文・式・インデント・キーワード</h2>
+<ul>
+<li><strong>式</strong>は値を持つもの（<code>1 + 2</code>、<code>len(s)</code>）。<strong>文</strong>は値を持たず、動作を表す（代入、<code>if</code>、<code>def</code>、<code>import</code>）。</li>
+<li>式は、そのまま1つの文にもなる（<code>print(&quot;a&quot;)</code> は式文）。</li>
+<li><strong>ブロック</strong>（<code>if</code> や <code>def</code> の中身）は <strong>インデント</strong> で表す。<code>{}</code> は使わない。同じブロックの行は同じ深さにそろえる。</li>
+</ul>
+<pre><code class="language-python">for src in [&quot;if True:\nprint(1)&quot;, &quot;if True:\n    x = 1\n  y = 2&quot;, &quot;x = 1\n    y = 2&quot;]:
+    try:
+        compile(src, &quot;t&quot;, &quot;exec&quot;)
+    except SyntaxError as e:
+        print(type(e).__name__, &quot;-&quot;, e.msg)
+</code></pre>
+<pre><code class="language-text">IndentationError - expected an indented block after 'if' statement on line 1
+IndentationError - unindent does not match any outer indentation level
+IndentationError - unexpected indent
+</code></pre>
+<p>インデントの誤りは <strong>構文エラー</strong>（<code>IndentationError</code> は <code>SyntaxError</code> の子クラス）で、<strong>実行前に</strong>見つかる。インデントの幅は同じブロックの中でそろっていればよく、4スペースが標準の流儀だ。タブとスペースを混ぜて、タブの幅の取り方しだいで深さが変わってしまう書き方をすると <code>TabError</code> になる（混ぜないのが無難）。</p>
+<p><strong>行継続</strong>は、括弧の中なら自然に次の行へ続けられる。括弧が無いときは行末に <code>\</code> を置く。</p>
+<pre><code class="language-python">total = (1 +
+         2 +
+         3)
+long = 1 + \
+       2
+print(total, long)
+</code></pre>
+<pre><code class="language-text">6 3
+</code></pre>
+<p><strong>識別子</strong>（変数・関数・クラスなどの名前）は、英字・数字・<code>_</code> を使い、数字で始められない。Unicode の文字も使えるが、一般には英数字を勧める。大文字と小文字は区別される。<strong>キーワード</strong>（予約語）は名前に使えない。</p>
+<pre><code class="language-python">import keyword
+for name in [&quot;abc&quot;, &quot;_x&quot;, &quot;1a&quot;, &quot;変数&quot;, &quot;class&quot;, &quot;my-var&quot;]:
+    print(name, name.isidentifier(), keyword.iskeyword(name))
+print(len(keyword.kwlist) &gt; 30)
+</code></pre>
+<pre><code class="language-text">abc True False
+_x True False
+1a False False
+変数 True False
+class True True
+my-var False False
+True
+</code></pre>
+<p><code>isidentifier()</code> が <code>True</code> でも、<code>class</code> のようなキーワードなら名前に使えない（<code>keyword.iskeyword</code>）。</p>
+<p><code>match</code> <code>case</code> <code>_</code> などは<strong>ソフトキーワード</strong>で、特定の文脈（<code>match</code> 文など）でだけキーワードとして働き、それ以外では普通の名前として使える。一覧は版によって増える。</p>
+<pre><code class="language-python">import keyword
+print(keyword.softkwlist)
+</code></pre>
+<pre><code class="language-text">['_', 'case', 'match']
+</code></pre>
+<pre><code class="language-python">import keyword
+print(keyword.softkwlist)
+</code></pre>
+<pre><code class="language-text">['_', 'case', 'match', 'type']
+</code></pre>
+<pre><code class="language-python">import keyword
+print(keyword.softkwlist)
+</code></pre>
+<pre><code class="language-text">['_', 'case', 'lazy', 'match', 'type']
+</code></pre>
+<p>3.12 で <code>type</code>（<code>type</code> 文。第12章）が、3.15 で <code>lazy</code>（遅延インポート。PEP 810）が加わった。つまり <code>type = 5</code> や <code>match = 1</code> と書いても動く。組み込み関数の名前（<code>list</code>、<code>str</code>、<code>max</code>、<code>id</code> など）はキーワードではないので代入で上書きできてしまう（第5章の「落としやすい点」）。</p>
+<pre><code class="language-python">type = 5
+match = 1
+print(type + match)
+del type
+print(type(3))
+</code></pre>
+<pre><code class="language-text">6
+&lt;class 'int'&gt;
+</code></pre>
+<p><strong>コメント</strong>は <code>#</code> から行末まで。文字列の中の <code>#</code> はコメントではない。</p>
+<hr />
+<h2>3. リテラル</h2>
+<p><strong>リテラル</strong>はソースにそのまま書いた値だ。</p>
+<pre><code class="language-python">print(1_000_000, 0b1010, 0o17, 0xFF)
+print(3.14, .5, 1e3, 2.5e-3)
+print('単引用符', &quot;二重引用符&quot;, &quot;&quot;&quot;三重引用符は
+複数行を書ける&quot;&quot;&quot;)
+print(True, False, None)
+print(type(10), type(10.0), type(&quot;10&quot;), type(True), type(None))
+</code></pre>
+<pre><code class="language-text">1000000 10 15 255
+3.14 0.5 1000.0 0.0025
+単引用符 二重引用符 三重引用符は
+複数行を書ける
+True False None
+&lt;class 'int'&gt; &lt;class 'float'&gt; &lt;class 'str'&gt; &lt;class 'bool'&gt; &lt;class 'NoneType'&gt;
+</code></pre>
+<ul>
+<li>整数は <code>1_000_000</code> のように <strong><code>_</code> で桁を区切れる</strong>（読みやすさのためだけ）。<code>0b</code> 2進、<code>0o</code> 8進、<code>0x</code> 16進。<strong>整数の大きさに上限はない</strong>（メモリの許す限り。下の例）。</li>
+<li>10進の数で小数点か <code>e</code> を含むもの（<code>3.14</code> <code>1e3</code>）は <code>float</code>（浮動小数点数。倍精度）。<code>0xE1</code> のような16進は <code>e</code> を含んでも <code>int</code>。</li>
+<li>文字列は <code>'...'</code> でも <code>&quot;...&quot;</code> でもよく、中に引用符を含めたいときは反対の引用符で囲む。三重引用符は改行を含められる。エスケープは <code>\n</code>（改行）、<code>\t</code>（タブ）、<code>\\</code>（バックスラッシュ）、<code>\'</code>、<code>\&quot;</code>。</li>
+<li><code>True</code> <code>False</code> は <code>bool</code>、<code>None</code> は「値が無い」ことを表す唯一の値（型は <code>NoneType</code>）。</li>
+</ul>
+<pre><code class="language-python">n = 10 ** 5000
+print(n.bit_length())
+try:
+    str(n)
+except ValueError as e:
+    print(&quot;ValueError:&quot;, &quot;Exceeds the limit&quot; in str(e))
+import sys
+sys.set_int_max_str_digits(0)
+print(len(str(n)))
+</code></pre>
+<pre><code class="language-text">16610
+ValueError: True
+5001
+</code></pre>
+<p>整数そのものは桁数に上限がないが、<strong>10進数の文字列との相互変換には、CPython が上限（既定は 4300 桁）を設けている</strong>（巨大な数を文字列に変換させる攻撃への対策。3.11 で入り、3.10 の後のパッチ版にも取り込まれた）。2進・8進・16進の変換には上限が無い。これは CPython の実装上の約束で、言語の仕様ではない。</p>
+<pre><code class="language-python">print(&quot;it's&quot;, 'say &quot;hi&quot;', 'it\'s', &quot;a\tb\\c&quot;)
+print(r&quot;C:\new\table&quot;)
+print(len(&quot;a\nb&quot;), len(r&quot;a\nb&quot;))
+</code></pre>
+<pre><code class="language-text">it's say &quot;hi&quot; it's a	b\c
+C:\new\table
+3 4
+</code></pre>
+<p>先頭に <code>r</code> を付けた <strong>raw 文字列</strong>は、バックスラッシュをそのまま文字として扱う（正規表現やパスで使う。第3章）。</p>
+<hr />
+<h2>4. 変数は「名前」で、代入は「束縛」</h2>
+<p>Python の変数は、箱に値を入れるのではなく、<strong>名前を値（オブジェクト）に結びつける</strong> ものだ。代入 <code>a = b</code> は、<code>b</code> が指しているオブジェクトに <code>a</code> という名前も付けるだけで、コピーは作らない。</p>
+<pre><code class="language-python">a = [1, 2, 3]
+b = a
+b.append(4)
+print(a, b, a is b)
+
+c = [1, 2, 3, 4]
+print(a == c, a is c)
+</code></pre>
+<pre><code class="language-text">[1, 2, 3, 4] [1, 2, 3, 4] True
+True False
+</code></pre>
+<ul>
+<li><code>==</code> は <strong>値が等しいか</strong>、<code>is</code> は <strong>同じオブジェクトか</strong>（同一性）を調べる。</li>
+<li>同じ可変オブジェクトに2つの名前が付いていると（<strong>エイリアス</strong>）、片方を変えるともう片方にも見える。コピーが必要なら明示する（第4章）。</li>
+<li>整数・文字列・タプルのような<strong>不変</strong>オブジェクトは、中身を変えられない。<code>x += 1</code> は、<code>x</code> を新しい値に付け替える。</li>
+</ul>
+<pre><code class="language-python">x = 10
+y = x
+x += 1
+print(x, y)
+a, b = 1, 2
+a, b = b, a
+print(a, b)
+first, *rest = [10, 20, 30]
+print(first, rest)
+p = q = []
+print(p is q)
+</code></pre>
+<pre><code class="language-text">11 10
+2 1
+10 [20, 30]
+True
+</code></pre>
+<ul>
+<li><code>a, b = b, a</code> の入れ替えは、右辺を先に全部評価してから束縛するので成り立つ。</li>
+<li><code>p = q = []</code> は、<strong>同じ</strong>空リストに2つの名前を付ける。「それぞれ別のリスト」ではない。</li>
+<li>名前は <code>del x</code> で消せる。存在しない名前を参照すると <code>NameError</code>。</li>
+</ul>
+<p><code>is</code> を整数や文字列の比較に使ってはいけない。同じ値のオブジェクトが同一かどうかは、<strong>言語が保証していない</strong>。</p>
+<pre><code class="language-python">x = int(&quot;256&quot;)
+y = int(&quot;256&quot;)
+print(x == y, x is y)
+x = int(&quot;100000&quot;)
+y = int(&quot;100000&quot;)
+print(x == y, x is y)
+</code></pre>
+<pre><code class="language-text">True True
+True False
+</code></pre>
+<p>CPython は小さな整数（-5 から 256）を使い回すので、上の1つ目は同一になる。これは <strong>CPython の実装の都合</strong>（小整数キャッシュ）で、言語の保証ではない。文字列の「インターン」（同じ内容の文字列を共有すること）も同じ種類の実装の都合だ。<strong>値の比較は <code>==</code></strong>、<code>is</code> を使うのは <code>x is None</code> のような<strong>シングルトン</strong>との比較だけにする。整数・文字列などのリテラルとの <code>is</code> は、コンパイル時に <code>SyntaxWarning</code> が出る（<code>None</code> <code>True</code> <code>False</code> <code>...</code> との比較は出ない）。警告の文面は版で違い、3.11 までは «with a literal»、3.12 からは «with 'int' literal» のように型名が入る。</p>
+<pre><code class="language-python">import warnings
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter(&quot;always&quot;)
+    compile(&quot;x = 1\nprint(x is 1)&quot;, &quot;t&quot;, &quot;exec&quot;)
+print(w[0].category.__name__, w[0].message)
+</code></pre>
+<pre><code class="language-text">SyntaxWarning &quot;is&quot; with a literal. Did you mean &quot;==&quot;?
+</code></pre>
+<pre><code class="language-python">import warnings
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter(&quot;always&quot;)
+    compile(&quot;x = 1\nprint(x is 1)&quot;, &quot;t&quot;, &quot;exec&quot;)
+print(w[0].category.__name__, w[0].message)
+</code></pre>
+<pre><code class="language-text">SyntaxWarning &quot;is&quot; with 'int' literal. Did you mean &quot;==&quot;?
+</code></pre>
+<hr />
+<h2>5. 型と型変換</h2>
+<p>Python は <strong>動的型付け</strong>で、型は名前ではなく<strong>値（オブジェクト）が持つ</strong>。名前には後から別の型の値を結びつけられる。ただし<strong>強い型付け</strong>でもあり、暗黙に型を変換しすぎない。</p>
+<pre><code class="language-python">v = 5
+print(type(v).__name__)
+v = &quot;five&quot;
+print(type(v).__name__)
+try:
+    print(&quot;5&quot; + 5)
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+print(&quot;5&quot; * 3, [0] * 3, &quot;5&quot; + str(5), int(&quot;5&quot;) + 5)
+</code></pre>
+<pre><code class="language-text">int
+str
+TypeError: can only concatenate str (not &quot;int&quot;) to str
+555 [0, 0, 0] 55 10
+</code></pre>
+<ul>
+<li><code>+</code> は数値どうしなら加算、文字列どうしなら連結。<strong>文字列と数値を <code>+</code> で混ぜると <code>TypeError</code></strong>。<code>*</code> は「文字列やリストの繰り返し」にも使える。</li>
+<li>型の確認には <code>isinstance(値, 型)</code> を使う。<code>type(x) == int</code> は、サブクラスを区別してしまう。</li>
+</ul>
+<pre><code class="language-python">print(isinstance(True, int), True + True, issubclass(bool, int))
+print(isinstance(3, (int, float)), type(True) is bool)
+</code></pre>
+<pre><code class="language-text">True 2 True
+True True
+</code></pre>
+<p><strong><code>bool</code> は <code>int</code> のサブクラス</strong>で、<code>True</code> は 1、<code>False</code> は 0 として計算にも使える。</p>
+<p><strong>型変換</strong>は、型の名前を関数のように呼ぶ。</p>
+<pre><code class="language-python">print(int(&quot;42&quot;), int(&quot; 42 &quot;), int(&quot;1_000&quot;), int(3.9), int(-3.9))
+print(float(&quot;1e3&quot;), float(3), str(3.0), str(True))
+print(int(&quot;ff&quot;, 16), int(&quot;0x1f&quot;, 0), int(True))
+for s in [&quot;3.5&quot;, &quot;abc&quot;, &quot;&quot;]:
+    try:
+        int(s)
+    except ValueError as e:
+        print(&quot;ValueError:&quot;, e)
+print(bool(0), bool(0.0), bool(&quot;&quot;), bool([]), bool(None), bool(&quot;0&quot;), bool(&quot;False&quot;))
+</code></pre>
+<pre><code class="language-text">42 42 1000 3 -3
+1000.0 3.0 3.0 True
+255 31 1
+ValueError: invalid literal for int() with base 10: '3.5'
+ValueError: invalid literal for int() with base 10: 'abc'
+ValueError: invalid literal for int() with base 10: ''
+False False False False False True True
+</code></pre>
+<ul>
+<li><code>int(小数)</code> は <strong>0 に向かって切り捨てる</strong>（<code>-3.9</code> は <code>-3</code>）。四捨五入ではない。</li>
+<li><code>int(&quot;3.5&quot;)</code> のように、小数の書かれた文字列は <code>ValueError</code>。<code>int(float(&quot;3.5&quot;))</code> と二段にする。</li>
+<li><strong>偽として扱われる値</strong>（偽値）は、<code>False</code>・<code>None</code>・数の 0（<code>0</code> <code>0.0</code>）・空のもの（<code>&quot;&quot;</code> <code>[]</code> <code>()</code> <code>{}</code> <code>set()</code>）。それ以外は真。文字列 <code>&quot;0&quot;</code> や <code>&quot;False&quot;</code> は空でないので<strong>真</strong>。</li>
+</ul>
+<p><strong><code>input()</code> は常に文字列を返す</strong>。数として使うなら変換する。</p>
+<pre><code class="language-python">import io, sys
+sys.stdin = io.StringIO(&quot;20\n22\n&quot;)
+a = input(&quot;1つ目: &quot;)
+b = input(&quot;2つ目: &quot;)
+print(repr(a), a + b, int(a) + int(b))
+</code></pre>
+<pre><code class="language-text">1つ目: 2つ目: '20' 2022 42
+</code></pre>
+<p>プロンプトの文字列は標準出力に出るので、出力の1行目に <code>1つ目: 2つ目: </code> が続いている。文字列どうしの <code>+</code> は連結なので <code>'2022'</code>、数に変換してから足すと <code>42</code>。</p>
+<p><code>print()</code> は、<code>sep</code>（区切り。既定は空白）と <code>end</code>（末尾。既定は改行）をキーワード引数で変えられる。</p>
+<pre><code class="language-python">print(1, 2, 3, sep=&quot;-&quot;, end=&quot;!\n&quot;)
+print(&quot;a&quot;, &quot;b&quot;, sep=&quot;&quot;)
+</code></pre>
+<pre><code class="language-text">1-2-3!
+ab
+</code></pre>
+<hr />
+<h2>6. 演算子</h2>
+<h3>算術演算子</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算子</th>
+<th>意味</th>
+<th>例</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>+</code> <code>-</code> <code>*</code></td>
+<td>加減乗</td>
+<td><code>3 * 4</code></td>
+<td><code>12</code></td>
+</tr>
+<tr>
+<td><code>/</code></td>
+<td><strong>真の除算</strong>（<code>int</code> <code>float</code> どうしなら常に <code>float</code>）</td>
+<td><code>7 / 2</code></td>
+<td><code>3.5</code></td>
+</tr>
+<tr>
+<td><code>//</code></td>
+<td><strong>切り下げ除算</strong>（床関数）</td>
+<td><code>7 // 2</code></td>
+<td><code>3</code></td>
+</tr>
+<tr>
+<td><code>%</code></td>
+<td>剰余</td>
+<td><code>7 % 3</code></td>
+<td><code>1</code></td>
+</tr>
+<tr>
+<td><code>**</code></td>
+<td>べき乗</td>
+<td><code>2 ** 10</code></td>
+<td><code>1024</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">print(7 / 2, 4 / 2, 7 // 2, 7 % 3, 2 ** 10)
+print(-7 // 2, -7 % 3, 7 // -2, 7 % -3)
+print(divmod(-7, 2), int(-7 / 2))
+print(7.5 // 2, 7.5 % 2)
+print(2 ** -1, 2 ** 100)
+print(-2 ** 2, (-2) ** 2, 2 ** 3 ** 2)
+try:
+    1 / 0
+except ZeroDivisionError as e:
+    print(&quot;ZeroDivisionError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">3.5 2.0 3 1 1024
+-4 2 -4 -2
+(-4, 1) -3
+3.0 1.5
+0.5 1267650600228229401496703205376
+-4 4 512
+ZeroDivisionError: division by zero
+</code></pre>
+<ul>
+<li><code>/</code> は割り切れても <code>float</code>（<code>4 / 2</code> は <code>2.0</code>）。</li>
+<li><strong><code>//</code> は負の無限大の方向に丸める</strong>（<code>-7 // 2</code> は <code>-4</code>。<code>-3</code> ではない）。<strong>剰余 <code>%</code> の符号は右辺（割る数）と同じ</strong>になる。整数なら <code>a == (a // b) * b + a % b</code> がいつでも成り立つ（<code>float</code> では誤差があり、等しいとは限らない）。C 言語や Java のように 0 に向かって丸めるのとは違う。0 に向けたいなら <code>int(-7 / 2)</code> のように <code>int()</code> を通す。</li>
+<li>0 での除算・剰余は <code>ZeroDivisionError</code>（<code>//</code> と <code>%</code> でも）。</li>
+<li><code>**</code> は右結合（<code>2 ** 3 ** 2</code> は <code>2 ** (3 ** 2)</code> で <code>512</code>）。単項マイナスより<strong>強く</strong>結びつくので、<code>-2 ** 2</code> は <code>-(2 ** 2)</code> で <code>-4</code>。</li>
+<li>整数の <code>**</code> に負の指数を使うと <code>float</code> になる。</li>
+</ul>
+<h3>浮動小数点数の誤差</h3>
+<p><code>float</code> は2進数で値を持つので、<strong>多くの小数は正確に表せない</strong>（0.1 は無限に続く2進小数になる）。</p>
+<pre><code class="language-python">print(0.1 + 0.2, 0.1 + 0.2 == 0.3)
+print(round(0.1 + 0.2, 10) == 0.3)
+import math
+print(math.isclose(0.1 + 0.2, 0.3))
+from decimal import Decimal
+print(Decimal(&quot;0.1&quot;) + Decimal(&quot;0.2&quot;))
+print(round(2.5), round(3.5), round(-2.5), round(2.675, 2), round(1234, -2))
+print(f&quot;{2.5:.0f}&quot;, f&quot;{0.125:.2f}&quot;)
+</code></pre>
+<pre><code class="language-text">0.30000000000000004 False
+True
+True
+0.3
+2 4 -2 2.67 1200
+2 0.12
+</code></pre>
+<ul>
+<li>等しいかは <code>==</code> でなく <code>math.isclose()</code> で調べる。金額のように正確な10進数が要るときは <code>decimal</code> を使う（第11章）。</li>
+<li><strong><code>round()</code> は「偶数への丸め」（銀行丸め）</strong>: <code>round(2.5)</code> は <code>2</code>、<code>round(3.5)</code> は <code>4</code>。小数の桁指定では、2進表現の誤差のため <code>round(2.675, 2)</code> が <code>2.67</code>（2.68 ではない）になる。第2引数に負の数を渡すと、整数の桁（<code>round(1234, -2)</code> は <code>1200</code>）を丸める。</li>
+<li>書式指定 <code>f&quot;{2.5:.0f}&quot;</code> も、ちょうど中間の値は偶数側に丸める（<code>0.125</code> は2進で正確に表せるので <code>0.12</code>）。</li>
+<li>整数の結果が欲しいときは <code>int()</code>（切り捨て）、<code>round()</code>（偶数丸め）、<code>math.floor</code> / <code>math.ceil</code> / <code>math.trunc</code>（第11章）を使い分ける。</li>
+</ul>
+<h3>比較・論理演算子</h3>
+<p>比較演算子は <code>==</code> <code>!=</code> <code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code>、そして <code>is</code> <code>is not</code> <code>in</code> <code>not in</code>。結果は <code>bool</code>。</p>
+<p><strong>比較は連鎖できる</strong>。<code>a &lt; b &lt; c</code> は <code>a &lt; b and b &lt; c</code> と同じで、<code>b</code> は<strong>一度だけ</strong>評価される。</p>
+<pre><code class="language-python">x = 5
+print(1 &lt; x &lt; 10, 1 &lt; x &gt; 3, 3 == 3.0 == 3)
+print(1 &lt; 3 &gt; 2, 1 == 1 &lt; 2)
+print(not 1 == 2, not (1 == 2))
+</code></pre>
+<pre><code class="language-text">True True True
+True True
+True True
+</code></pre>
+<p><strong><code>and</code> <code>or</code> は短絡評価</strong>で、<strong>真偽値ではなく、決め手になったオペランドそのもの</strong>を返す。</p>
+<pre><code class="language-python">print(0 or &quot;既定値&quot;, &quot;&quot; or [] or None, 5 and 7, 0 and 1 / 0)
+print(&quot;a&quot; and &quot;b&quot;, None and &quot;b&quot;, [] or [1])
+print(True or False and False, (True or False) and False)
+print(not &quot;abc&quot;, not &quot;&quot;)
+</code></pre>
+<pre><code class="language-text">既定値 None 7 0
+b None [1]
+True False
+False True
+</code></pre>
+<ul>
+<li><code>a or b</code> は、<code>a</code> が真なら <code>a</code>、そうでなければ <code>b</code>。<strong><code>x or 既定値</code></strong> は定番の書き方だが、<code>x</code> が <code>0</code> や空文字のときも既定値になるので注意。</li>
+<li><code>and</code> は <code>or</code> より優先順位が高い。<code>not</code> は比較より低い（<code>not 1 == 2</code> は <code>not (1 == 2)</code>）。</li>
+<li><code>and</code> <code>or</code> <code>not</code> のうち、結果がいつも <code>bool</code> になるのは <code>not</code> だけ。</li>
+</ul>
+<h3>優先順位（強い順）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>強さ</th>
+<th>演算子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>強</td>
+<td><code>(...)</code>、添字・属性・呼び出し <code>x[i]</code> <code>x.a</code> <code>f()</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>**</code></td>
+</tr>
+<tr>
+<td></td>
+<td>単項 <code>+x</code> <code>-x</code> <code>~x</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>*</code> <code>/</code> <code>//</code> <code>%</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>+</code> <code>-</code></td>
+</tr>
+<tr>
+<td></td>
+<td>シフト <code>&lt;&lt;</code> <code>&gt;&gt;</code>、ビット <code>&amp;</code> → <code>^</code> → 縦棒（OR）</td>
+</tr>
+<tr>
+<td></td>
+<td>比較・<code>in</code>・<code>is</code>（連鎖できる）</td>
+</tr>
+<tr>
+<td></td>
+<td><code>not</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>and</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>or</code></td>
+</tr>
+<tr>
+<td></td>
+<td>条件式 <code>A if C else B</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>lambda</code></td>
+</tr>
+<tr>
+<td>弱</td>
+<td>代入式 <code>:=</code>（第2章）</td>
+</tr>
+</tbody>
+</table></div>
+<p>迷ったら括弧を付ける。<strong>単項演算子</strong>は1つのオペランドをとる（<code>-x</code>、<code>not x</code>）。<strong>二項演算子</strong>は2つをとる（<code>x - y</code>）。同じ強さの算術演算子は、<code>**</code> を除いて左から結合する（<code>**</code> と条件式は右から。比較は連鎖する）。</p>
+<h3>複合代入</h3>
+<p><code>x += 1</code> のように、演算と代入を合わせた形がある（<code>-=</code> <code>*=</code> <code>/=</code> <code>//=</code> <code>%=</code> <code>**=</code> など）。</p>
+<pre><code class="language-python">n = 10
+n += 5
+n //= 4
+n **= 2
+print(n)
+s = &quot;ab&quot;
+s *= 3
+print(s)
+</code></pre>
+<pre><code class="language-text">9
+ababab
+</code></pre>
+<p>文字列やリストに対する <code>+=</code> は、リストでは<strong>その場で変更</strong>し、文字列（不変）では新しいオブジェクトに付け替える。この違いは第4章でもう一度出てくる。</p>
+<h3>ビット演算（参考）</h3>
+<p><code>&amp;</code>（AND）、<code>|</code>（OR）、<code>^</code>（XOR）、<code>~</code>（反転）、<code>&lt;&lt;</code> <code>&gt;&gt;</code>（シフト）は整数のビットを扱う。</p>
+<pre><code class="language-python">print(0b1100 &amp; 0b1010, 0b1100 | 0b1010, 0b1100 ^ 0b1010, 1 &lt;&lt; 4, 255 &gt;&gt; 4)
+print(bin(10), hex(255), oct(8))
+</code></pre>
+<pre><code class="language-text">8 14 6 16 15
+0b1010 0xff 0o10
+</code></pre>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a = b</code> は値のコピー</td>
+<td>同じオブジェクトに名前が2つ付くだけ。可変オブジェクトは片方の変更が両方に見える</td>
+</tr>
+<tr>
+<td><code>is</code> で値を比べる</td>
+<td><code>==</code> が値、<code>is</code> は同一性。小整数キャッシュや文字列のインターンは CPython の実装の都合</td>
+</tr>
+<tr>
+<td><code>-7 // 2 == -3</code></td>
+<td><code>-4</code>（切り下げ）。<code>%</code> の符号は右辺と同じなので <code>-7 % 3</code> は <code>2</code></td>
+</tr>
+<tr>
+<td><code>7 / 2 == 3</code></td>
+<td><code>3.5</code>。<code>/</code> は常に <code>float</code></td>
+</tr>
+<tr>
+<td><code>0.1 + 0.2 == 0.3</code></td>
+<td><code>False</code>。<code>math.isclose</code> か <code>decimal</code></td>
+</tr>
+<tr>
+<td><code>round(2.5) == 3</code></td>
+<td><code>2</code>（偶数丸め）。<code>round(2.675, 2)</code> は <code>2.67</code></td>
+</tr>
+<tr>
+<td><code>int(-3.9) == -4</code></td>
+<td><code>-3</code>（0 に向かう）。<code>math.floor</code> なら <code>-4</code></td>
+</tr>
+<tr>
+<td><code>-2 ** 2 == 4</code></td>
+<td><code>-4</code>。<code>**</code> は単項マイナスより強い</td>
+</tr>
+<tr>
+<td><code>a &lt; b &lt; c</code> は <code>(a &lt; b) &lt; c</code></td>
+<td><code>a &lt; b and b &lt; c</code>。<code>1 &lt; 3 &gt; 2</code> も <code>True</code></td>
+</tr>
+<tr>
+<td><code>x or 既定値</code> で 0 も有効値</td>
+<td><code>0</code> や <code>&quot;&quot;</code> も偽。<code>x if x is not None else 既定値</code> を使う</td>
+</tr>
+<tr>
+<td><code>input()</code> が数を返す</td>
+<td><strong>文字列</strong>。<code>int()</code> や <code>float()</code> で変換する</td>
+</tr>
+<tr>
+<td><code>bool(&quot;False&quot;)</code> は偽</td>
+<td>空でない文字列は<strong>真</strong></td>
+</tr>
+<tr>
+<td><code>p = q = []</code> は別々のリスト</td>
+<td>同じリスト</td>
+</tr>
+<tr>
+<td><code>print</code> の返す値</td>
+<td><code>None</code>。<code>x = print(1)</code> の <code>x</code> は <code>None</code></td>
+</tr>
+<tr>
+<td>組み込み名の上書き</td>
+<td><code>list = [1]</code> の後は <code>list(...)</code> が呼べなくなる。キーワードでないので警告もない</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>字句構造（インデント・行継続・識別子・キーワード・ソフトキーワード・リテラル）</td>
+<td><a href="https://docs.python.org/3/reference/lexical_analysis.html">https://docs.python.org/3/reference/lexical_analysis.html</a></td>
+</tr>
+<tr>
+<td>実行モデル（名前の束縛・スコープ・名前解決）</td>
+<td><a href="https://docs.python.org/3/reference/executionmodel.html">https://docs.python.org/3/reference/executionmodel.html</a></td>
+</tr>
+<tr>
+<td>データモデル（オブジェクトの同一性・型・値・不変と可変）</td>
+<td><a href="https://docs.python.org/3/reference/datamodel.html">https://docs.python.org/3/reference/datamodel.html</a></td>
+</tr>
+<tr>
+<td>式（算術・比較の連鎖・ブール演算・優先順位・値の比較）</td>
+<td><a href="https://docs.python.org/3/reference/expressions.html">https://docs.python.org/3/reference/expressions.html</a></td>
+</tr>
+<tr>
+<td>組み込み型（数値型・真偽値の判定・<code>int</code> <code>float</code> の演算）</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html">https://docs.python.org/3/library/stdtypes.html</a></td>
+</tr>
+<tr>
+<td>組み込み関数（<code>round</code> <code>divmod</code> <code>int</code> <code>isinstance</code> <code>input</code> <code>print</code>）</td>
+<td><a href="https://docs.python.org/3/library/functions.html">https://docs.python.org/3/library/functions.html</a></td>
+</tr>
+<tr>
+<td>浮動小数点数の誤差の説明（チュートリアル）</td>
+<td><a href="https://docs.python.org/3/tutorial/floatingpoint.html">https://docs.python.org/3/tutorial/floatingpoint.html</a></td>
+</tr>
+<tr>
+<td>電卓としての Python（チュートリアル 数値・文字列・リスト）</td>
+<td><a href="https://docs.python.org/3/tutorial/introduction.html">https://docs.python.org/3/tutorial/introduction.html</a></td>
+</tr>
+<tr>
+<td>インタープリタの起動方法（<code>-c</code> <code>-m</code>）</td>
+<td><a href="https://docs.python.org/3/using/cmdline.html">https://docs.python.org/3/using/cmdline.html</a></td>
+</tr>
+<tr>
+<td><code>keyword</code> モジュール</td>
+<td><a href="https://docs.python.org/3/library/keyword.html">https://docs.python.org/3/library/keyword.html</a></td>
+</tr>
+<tr>
+<td>3.12 で <code>type</code> がソフトキーワードに（<code>type</code> 文）</td>
+<td><a href="https://peps.python.org/pep-0695/">https://peps.python.org/pep-0695/</a></td>
+</tr>
+<tr>
+<td>3.15 で <code>lazy</code> がソフトキーワードに（遅延インポート）</td>
+<td><a href="https://peps.python.org/pep-0810/">https://peps.python.org/pep-0810/</a></td>
+</tr>
+<tr>
+<td>10進数の文字列との変換の桁数の上限（CPython）</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#int-max-str-digits">https://docs.python.org/3/library/stdtypes.html#int-max-str-digits</a></td>
+</tr>
+<tr>
+<td>バイトコード・CPython の用語</td>
+<td><a href="https://docs.python.org/3/glossary.html#term-bytecode">https://docs.python.org/3/glossary.html#term-bytecode</a> ・ <a href="https://docs.python.org/3/glossary.html#term-CPython">https://docs.python.org/3/glossary.html#term-CPython</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-control.html">制御構造</a> →</div></div>
+</div></body></html>

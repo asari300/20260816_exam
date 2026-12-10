@@ -22,7 +22,7 @@ from .. import calc, cloze, symbols
 MATH_INLINE = re.compile(r"\\\(|\\\)")
 MATH_BLOCK = re.compile(r"\\\[|\\\]")
 ALLOWED_TAGS = {"br", "b", "i", "u", "sub", "sup", "span", "div",
-                "ul", "ol", "li", "table", "tr", "td", "th", "img", "code", "hr"}
+                "ul", "ol", "li", "table", "tr", "td", "th", "img", "code", "hr", "pre"}
 
 
 # letter 形式の択一で、解説が選択肢を番号で呼んでいるもの。出典〔R7 問Ⅰ(2)〕は除く。
