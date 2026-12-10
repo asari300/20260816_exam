@@ -1,0 +1,1290 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.05 リポジトリとパッケージ管理（apt・dpkg と dnf・rpm） | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.05 リポジトリとパッケージ管理（apt・dpkg と dnf・rpm）</nav>
+<h1>1.05 リポジトリとパッケージ管理</h1>
+<p>101試験の主題1.05（重要度の小計 <strong>6</strong>）。項目は 1.05.1「Debian系パッケージ管理」（重要度3）と 1.05.2「RPM系パッケージ管理」（3）。
+<strong>2系統を左右に並べて覚える</strong>のが近道。どちらも「<strong>高レベルのツール</strong>（リポジトリから依存関係ごと解決する）」と「<strong>低レベルのツール</strong>（手元のパッケージファイル1つを扱う）」の2段構えで、役割が対応する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Debian 系（Debian、Ubuntu）</th>
+<th>RPM 系（RHEL、AlmaLinux、Rocky、Fedora）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>パッケージ形式</td>
+<td><code>.deb</code></td>
+<td><code>.rpm</code></td>
+</tr>
+<tr>
+<td><strong>高レベル</strong>（リポジトリ・依存関係）</td>
+<td><strong><code>apt</code></strong>、<code>apt-get</code>、<code>apt-cache</code>、<code>apt-file</code></td>
+<td><strong><code>dnf</code></strong>（旧 <code>yum</code>）</td>
+</tr>
+<tr>
+<td><strong>低レベル</strong>（ローカルのファイル）</td>
+<td><strong><code>dpkg</code></strong></td>
+<td><strong><code>rpm</code></strong></td>
+</tr>
+<tr>
+<td>リポジトリの設定</td>
+<td><code>/etc/apt/sources.list</code>、<code>/etc/apt/sources.list.d/</code></td>
+<td><code>/etc/yum.repos.d/</code>、<code>/etc/dnf/dnf.conf</code></td>
+</tr>
+<tr>
+<td>署名鍵の置き場</td>
+<td><code>/etc/apt/keyrings/</code>（管理者が置く鍵）</td>
+<td><code>/etc/pki/rpm-gpg/</code>（<code>rpm --import</code> で取り込む）</td>
+</tr>
+</tbody>
+</table></div>
+<p>出力例は Debian 13（apt 3.0.4、dpkg）と AlmaLinux 10（dnf 4.20.0、rpm 4.19.1.1）で取った。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.05.1</td>
+<td>リポジトリの管理と設定（<code>/etc/apt/sources.list</code> <code>sources.list.d/</code> <code>keyrings/</code>）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>1.05.1</td>
+<td><code>apt</code> <code>apt-get</code> <code>apt-cache</code> <code>apt-file</code> による検索・インストール・更新・削除</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>1.05.1</td>
+<td><code>dpkg</code> でローカルの .deb を扱う、<code>dpkg-reconfigure</code></td>
+<td>5・6</td>
+</tr>
+<tr>
+<td>1.05.2</td>
+<td>リポジトリの概念、追加・有効化、設定ファイル（<code>/etc/dnf/dnf.conf</code> <code>/etc/yum.repos.d/</code> <code>dnf config-manager</code> <code>epel-release</code>）</td>
+<td>8・9</td>
+</tr>
+<tr>
+<td>1.05.2</td>
+<td><code>dnf</code> による検索（ファイル・ライブラリから）・インストール・更新・情報取得</td>
+<td>10</td>
+</tr>
+<tr>
+<td>1.05.2</td>
+<td><code>rpm</code> でローカルの .rpm を扱う、バージョン・状態・依存・整合性・署名の確認</td>
+<td>11・12</td>
+</tr>
+<tr>
+<td>1.05.2</td>
+<td>パッケージとファイルの対応（どのファイルを提供するか、どのパッケージから来たか）</td>
+<td>13</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. なぜ2段構えなのか</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>高レベル</th>
+<th>低レベル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>入力</td>
+<td>パッケージ <strong>名</strong></td>
+<td>パッケージの <strong>ファイル</strong>（.deb / .rpm）またはインストール済みデータベース</td>
+</tr>
+<tr>
+<td>仕事</td>
+<td>リポジトリから <strong>ダウンロード</strong>し、<strong>依存するパッケージも自動で</strong>入れる</td>
+<td><strong>そのファイル1つ</strong>を展開・登録する。<strong>依存関係は解決しない</strong></td>
+</tr>
+<tr>
+<td>失敗例</td>
+<td>－</td>
+<td>依存パッケージが足りないとエラーになる（<code>dependency problems</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機で、依存が足りない .deb を <code>dpkg -i</code> で入れると次のようになり、<code>apt-get -f install</code> で依存を補って完了する。</p>
+<pre><code class="language-console"># dpkg -i gdb_*.deb
+dpkg: error processing package gdb (--install):
+ dependency problems - leaving unconfigured
+Errors were encountered while processing:
+ gdb
+# apt-get -f install -y
+Setting up gdb (16.3-1) ...
+</code></pre>
+<hr />
+<h2>2. Debian 系のリポジトリ設定</h2>
+<p>リポジトリは <strong>«どこから（URL）・どの版（スイート）・どの区画（コンポーネント）のパッケージを取るか»</strong> を書いた設定。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>場所</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/etc/apt/sources.list</code></td>
+<td>1行1リポジトリの <strong>従来形式</strong>（<code>deb URL スイート コンポーネント</code>）</td>
+</tr>
+<tr>
+<td><code>/etc/apt/sources.list.d/</code></td>
+<td>リポジトリごとの設定ファイル。<code>.list</code>（従来形式）または <strong><code>.sources</code>（deb822 形式）</strong></td>
+</tr>
+<tr>
+<td><code>/etc/apt/keyrings/</code></td>
+<td><strong>管理者が置く署名鍵</strong>（サードパーティのリポジトリ用）</td>
+</tr>
+<tr>
+<td><code>/usr/share/keyrings/</code></td>
+<td><strong>パッケージが置く署名鍵</strong>（Debian 自身の鍵など）</td>
+</tr>
+</tbody>
+</table></div>
+<p>Debian 13 の最小インストールでは、<code>/etc/apt/sources.list</code> は無く、<strong>deb822 形式の <code>debian.sources</code></strong> が使われている（実機で確認）。</p>
+<pre><code class="language-console"># ls /etc/apt/sources.list.d/
+debian.sources
+# cat /etc/apt/sources.list.d/debian.sources
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: stable stable-updates
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
+
+Types: deb
+URIs: http://deb.debian.org/debian-security
+Suites: stable-security
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Types: deb</code></td>
+<td>バイナリパッケージ（<code>deb-src</code> はソース）</td>
+</tr>
+<tr>
+<td><code>URIs</code></td>
+<td>リポジトリの URL</td>
+</tr>
+<tr>
+<td><code>Suites</code></td>
+<td>配布の名前（<code>stable</code> や <code>trixie</code>）。<code>-updates</code> <code>-security</code> の別枠もある</td>
+</tr>
+<tr>
+<td><code>Components</code></td>
+<td><code>main</code>（Debian の自由なソフトウェア）、<code>contrib</code>、<code>non-free</code>、<code>non-free-firmware</code></td>
+</tr>
+<tr>
+<td><strong><code>Signed-By</code></strong></td>
+<td><strong>このリポジトリの署名検証に使う鍵ファイル</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>サードパーティのリポジトリを足すときは、公開鍵を <code>/etc/apt/keyrings/</code> に置き、設定の <code>Signed-By</code>（従来形式なら <code>[signed-by=...]</code>）でそのリポジトリだけに鍵を結びつけるのが現在の流儀。<code>sources.list(5)</code> に「推奨の鍵の置き場所は、パッケージが管理するものは <code>/usr/share/keyrings</code>、システム管理者が管理するものは <code>/etc/apt/keyrings</code>」と書かれている。</p>
+<blockquote>
+<p><strong>引っかけ（旧来のやり方との違い）</strong>：昔は <code>apt-key add</code> で <strong>全リポジトリ共通の鍵束</strong>に追加していたが、1つの鍵を全リポジトリに信用させてしまうため廃れ、<strong>Debian 13（apt 3.0.4）には <code>apt-key</code> コマンド自体が無い</strong>（<code>which apt-key</code> が何も返さず、man ページも無い。実機で確認）。現在は <strong>鍵を <code>/etc/apt/keyrings/</code> に置き、<code>Signed-By</code> で結びつける</strong>。</p>
+</blockquote>
+<p>設定を変えたら <strong><code>apt update</code></strong> でパッケージの一覧（索引）を取り直す。<strong><code>apt install</code> の前に <code>apt update</code></strong>。</p>
+<hr />
+<h2>3. <code>apt</code> と <code>apt-get</code>、<code>apt-cache</code>、<code>apt-file</code> の使い分け</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>apt</code></strong></td>
+<td><strong>対話的に使うための統合コマンド</strong>。進捗バーやパッケージの色分けがある。普段はこれ</td>
+</tr>
+<tr>
+<td><strong><code>apt-get</code></strong></td>
+<td><strong>スクリプト向け</strong>の安定したインターフェース。出力の形式が変わりにくい</td>
+</tr>
+<tr>
+<td><strong><code>apt-cache</code></strong></td>
+<td><strong>ローカルにある索引の検索と表示</strong>（ネットワークには出ない）</td>
+</tr>
+<tr>
+<td><strong><code>apt-file</code></strong></td>
+<td><strong>ファイル名からパッケージを探す</strong>（まだ入れていないパッケージも対象）。初回に <code>apt-file update</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th><code>apt</code></th>
+<th><code>apt-get</code> / <code>apt-cache</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>索引の更新</td>
+<td><code>apt update</code></td>
+<td><code>apt-get update</code></td>
+</tr>
+<tr>
+<td>インストール</td>
+<td><code>apt install パッケージ</code></td>
+<td><code>apt-get install パッケージ</code></td>
+</tr>
+<tr>
+<td>更新（全体）</td>
+<td><code>apt upgrade</code></td>
+<td><code>apt-get upgrade</code></td>
+</tr>
+<tr>
+<td>更新（削除も許す）</td>
+<td><code>apt full-upgrade</code></td>
+<td><code>apt-get dist-upgrade</code></td>
+</tr>
+<tr>
+<td>削除（設定は残す）</td>
+<td><code>apt remove</code></td>
+<td><code>apt-get remove</code></td>
+</tr>
+<tr>
+<td>削除（設定も消す）</td>
+<td><code>apt purge</code></td>
+<td><code>apt-get purge</code></td>
+</tr>
+<tr>
+<td>不要な依存の削除</td>
+<td><code>apt autoremove</code></td>
+<td><code>apt-get autoremove</code></td>
+</tr>
+<tr>
+<td>ダウンロード済みの .deb（キャッシュ）の削除</td>
+<td><code>apt clean</code></td>
+<td><code>apt-get clean</code></td>
+</tr>
+<tr>
+<td>検索</td>
+<td><code>apt search キーワード</code></td>
+<td><code>apt-cache search キーワード</code></td>
+</tr>
+<tr>
+<td>情報</td>
+<td><code>apt show パッケージ</code></td>
+<td><code>apt-cache show パッケージ</code></td>
+</tr>
+<tr>
+<td>依存関係</td>
+<td>－</td>
+<td><code>apt-cache depends パッケージ</code>、<code>apt-cache rdepends パッケージ</code>（逆依存）</td>
+</tr>
+<tr>
+<td>候補バージョンとリポジトリ</td>
+<td><code>apt policy</code>（<code>apt-cache policy</code>）</td>
+<td><code>apt-cache policy パッケージ</code></td>
+</tr>
+<tr>
+<td>ダウンロードだけ</td>
+<td>－</td>
+<td><code>apt-get download パッケージ</code></td>
+</tr>
+<tr>
+<td>ファイル名から探す</td>
+<td>－</td>
+<td><code>apt-file search ファイル名</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>upgrade</code> と <code>full-upgrade</code> の差は、<code>apt(8)</code> に「<code>full-upgrade</code> は <code>upgrade</code> と同じ処理に加え、<strong>システム全体を更新するために必要なら、インストール済みのパッケージを削除する</strong>」とある。<code>upgrade</code> は <strong>既存のパッケージを削除しない</strong>。</p>
+<pre><code class="language-console"># apt-cache search '^tree$'
+tree - displays an indented directory tree, in color
+# apt-cache policy tree
+tree:
+  Installed: (none)
+  Candidate: 2.2.1-1
+  Version table:
+     2.2.1-1 500
+        500 http://deb.debian.org/debian stable/main amd64 Packages
+# apt-get -s install tree           # -s: 実際には入れずに結果を予測する
+The following NEW packages will be installed:
+  tree
+0 upgraded, 1 newly installed, 0 to remove and 1 not upgraded.
+# apt-cache depends tree
+tree
+  Depends: libc6
+# apt-file search bin/htop
+htop: /usr/bin/htop
+</code></pre>
+<p><code>apt-cache policy</code> の <code>Installed</code> と <code>Candidate</code>（候補）の違いに注意。<code>500</code> は優先度。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>apt-cache</code> は <strong>ネットワークに出ず、手元の索引だけ</strong>を見る。<code>apt update</code> をしていなければ古いままで、新しいパッケージは見つからない。</p>
+<p><strong>引っかけ</strong>：<strong><code>apt remove</code> は設定ファイルを残す</strong>。<code>apt purge</code> で消える。「再インストールしたら昔の設定が復活した」の原因。</p>
+</blockquote>
+<hr />
+<h2>4. 削除の違いを実機で見る</h2>
+<p><code>at</code> パッケージ（設定ファイル <code>/etc/at.deny</code> を持つ）で、<code>remove</code> と <code>purge</code> の違いを確かめた。</p>
+<pre><code class="language-console"># dpkg -L at | grep etc
+/etc
+/etc/at.deny
+# apt-get remove -y at
+Removing at (3.2.5-2.2) ...
+# dpkg -l at | tail -1
+rc  at             3.2.5-2.2    amd64        Delayed job execution and batch processing
+# ls -l /etc/at.deny
+-rw-r----- 1 root daemon 144 May  4  2025 /etc/at.deny
+# apt-get purge -y at
+Purging configuration files for at (3.2.5-2.2) ...
+# dpkg -l at
+dpkg-query: no packages found matching at
+# ls /etc/at.deny
+ls: cannot access '/etc/at.deny': No such file or directory
+</code></pre>
+<p><code>dpkg -l</code> の先頭2文字が <strong>状態</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>先頭の表示</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ii</code></td>
+<td><strong>インストール済み</strong>（希望：install、状態：installed）</td>
+</tr>
+<tr>
+<td><strong><code>rc</code></strong></td>
+<td><strong>削除済みだが設定ファイルが残っている</strong>（remove した後）</td>
+</tr>
+<tr>
+<td><code>un</code></td>
+<td>未インストール（知られているが入っていない）</td>
+</tr>
+<tr>
+<td><code>hi</code></td>
+<td>保留（hold）されてインストール済み</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. <code>dpkg</code>：ローカルの .deb を扱う</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dpkg -i ファイル.deb</code></td>
+<td><strong>インストール</strong>（依存が足りないとエラー）</td>
+</tr>
+<tr>
+<td><code>dpkg -r パッケージ</code></td>
+<td>削除（設定は残す）</td>
+</tr>
+<tr>
+<td><code>dpkg -P パッケージ</code></td>
+<td>完全に削除（設定も消す。purge）</td>
+</tr>
+<tr>
+<td><code>dpkg -l [パターン]</code></td>
+<td>インストール済みの <strong>一覧</strong>（状態つき）</td>
+</tr>
+<tr>
+<td><code>dpkg -L パッケージ</code></td>
+<td>そのパッケージが <strong>インストールしたファイルの一覧</strong></td>
+</tr>
+<tr>
+<td><strong><code>dpkg -S パス</code></strong></td>
+<td><strong>そのファイルがどのパッケージのものか</strong></td>
+</tr>
+<tr>
+<td><code>dpkg -s パッケージ</code></td>
+<td><strong>状態と詳細</strong>（バージョン・依存・説明）。<code>Status: install ok installed</code></td>
+</tr>
+<tr>
+<td><code>dpkg -I ファイル.deb</code>（<code>--info</code>）</td>
+<td><strong>.deb の中身の制御情報</strong>（インストール前の確認）</td>
+</tr>
+<tr>
+<td><code>dpkg -c ファイル.deb</code></td>
+<td>.deb に含まれるファイルの一覧</td>
+</tr>
+<tr>
+<td><code>dpkg -V [パッケージ]</code></td>
+<td><strong>インストール後に改変されていないか</strong>を検証</td>
+</tr>
+<tr>
+<td><code>dpkg --configure -a</code></td>
+<td>途中で止まった設定を完了させる</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># dpkg -S /usr/bin/tree
+tree: /usr/bin/tree
+# dpkg -s tree
+Package: tree
+Status: install ok installed
+Version: 2.2.1-1
+Depends: libc6 (&gt;= 2.38)
+...
+# dpkg -I tree_2.2.1-1_amd64.deb
+ new Debian package, version 2.0.
+ Package: tree
+ Version: 2.2.1-1
+ Depends: libc6 (&gt;= 2.38)
+# dpkg -c tree_2.2.1-1_amd64.deb
+drwxr-xr-x root/root         0 2024-11-26 20:06 ./usr/bin/
+-rwxr-xr-x root/root     93744 2024-11-26 20:06 ./usr/bin/tree
+# apt-get download tree
+# dpkg -i tree_2.2.1-1_amd64.deb
+Setting up tree (2.2.1-1) ...
+</code></pre>
+<p><code>dpkg -V</code> は <strong>インストール時に記録されたファイルのチェックサムと比べる</strong>。改変すると、<code>rpm -V</code> と同じ形式で変更点が出る。</p>
+<pre><code class="language-console"># dpkg -V tree
+(出力なし。rc=0)
+# echo x &gt;&gt; /usr/bin/tree
+# dpkg -V tree
+??5??????   /usr/bin/tree
+</code></pre>
+<p><code>5</code> は <strong>MD5 チェックサムの不一致</strong>。<code>dpkg(1)</code> に「現在機能する検査は md5sum だけで、整合性の確認であってセキュリティ検証ではない」とある。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：現在の Debian（<code>/bin</code> が <code>/usr/bin</code> へのリンク）では、<code>dpkg -S /bin/ls</code> が <strong>当たらない</strong>（<code>no path found matching pattern /bin/ls</code>）。<code>/usr/bin/ls</code> で調べる。</p>
+<p><strong>引っかけ</strong>：<code>dpkg -l</code> が出すのは <strong>インストール済み（と削除済みで設定が残るもの）</strong> で、<strong>リポジトリにある未インストールのパッケージは出ない</strong>。それは <code>apt-cache search</code> / <code>apt search</code>。</p>
+</blockquote>
+<hr />
+<h2>6. <code>dpkg-reconfigure</code>：インストール済みパッケージを再設定する</h2>
+<p>パッケージのインストール時に出た <strong>設定の質問（debconf）</strong> を、もう一度やり直す。タイムゾーン（<code>tzdata</code>）、ロケール（<code>locales</code>）、キーボードなどに使う。</p>
+<pre><code class="language-console"># dpkg-reconfigure tzdata
+Current default time zone: 'Etc/UTC'
+Local time is now:      Thu Dec 10 13:52:10 UTC 2026.
+Universal Time is now:  Thu Dec 10 13:52:10 UTC 2026.
+</code></pre>
+<p>対話画面が出るので、通常は端末で実行する（上は事前に回答を <code>debconf-set-selections</code> で与えた非対話の実行）。<strong>RPM 系に同じ仕組みは無い</strong>（設定は個別のファイルを編集する）。</p>
+<hr />
+<h2>7. 保留（hold）と自動インストール</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>更新されないよう保留</td>
+<td><code>apt-mark hold パッケージ</code></td>
+</tr>
+<tr>
+<td>保留の確認</td>
+<td><code>apt-mark showhold</code></td>
+</tr>
+<tr>
+<td>保留の解除</td>
+<td><code>apt-mark unhold パッケージ</code></td>
+</tr>
+<tr>
+<td>依存で入ったパッケージの印を付ける</td>
+<td><code>apt-mark auto</code> / <code>manual</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>autoremove</code> は <strong>「依存関係で自動的に入って、もう誰からも必要とされていない」パッケージ</strong>を消す。手動で入れたものは消えない。</p>
+<hr />
+<h2>8. RPM 系のリポジトリ設定</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>場所</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>/etc/yum.repos.d/*.repo</code></strong></td>
+<td><strong>リポジトリの定義</strong>（1ファイルに複数可）</td>
+</tr>
+<tr>
+<td><strong><code>/etc/dnf/dnf.conf</code></strong></td>
+<td><strong>dnf 全体の設定</strong>（<code>gpgcheck</code>、<code>installonly_limit</code> など）</td>
+</tr>
+<tr>
+<td><code>/etc/pki/rpm-gpg/</code></td>
+<td><strong>署名の公開鍵</strong>の置き場所</td>
+</tr>
+</tbody>
+</table></div>
+<p>AlmaLinux 10 の実際の設定。</p>
+<pre><code class="language-console"># cat /etc/dnf/dnf.conf
+[main]
+gpgcheck=1
+installonly_limit=3
+clean_requirements_on_remove=True
+best=True
+skip_if_unavailable=False
+# head -12 /etc/yum.repos.d/almalinux-baseos.repo
+[baseos]
+name=AlmaLinux $releasever - BaseOS
+mirrorlist=https://mirrors.almalinux.org/mirrorlist/$releasever/baseos
+# baseurl=https://repo.almalinux.org/almalinux/$releasever/BaseOS/$basearch/os/
+enabled=1
+gpgcheck=1
+countme=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-10
+metadata_expire=86400
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[baseos]</code></td>
+<td><strong>リポジトリID</strong>（<code>dnf repolist</code> に出る名前）</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>表示名</td>
+</tr>
+<tr>
+<td><code>mirrorlist</code> / <code>baseurl</code></td>
+<td>リポジトリの場所（ミラー一覧の URL か、直接の URL）</td>
+</tr>
+<tr>
+<td><strong><code>enabled=1</code></strong></td>
+<td>有効（<code>0</code> で無効）</td>
+</tr>
+<tr>
+<td><strong><code>gpgcheck=1</code></strong></td>
+<td><strong>パッケージの署名を検証する</strong>（<code>0</code> は検証しない＝避ける）</td>
+</tr>
+<tr>
+<td><code>gpgkey</code></td>
+<td>検証に使う公開鍵</td>
+</tr>
+<tr>
+<td><code>$releasever</code> <code>$basearch</code></td>
+<td>版・アーキテクチャに置き換わる変数</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>yum</code> は <code>dnf</code> の別名</strong>に変わった。AlmaLinux 10 では <code>/usr/bin/yum -&gt; dnf-3</code> の <strong>シンボリックリンク</strong>（実機で確認）。設定ファイルの置き場所が <code>/etc/yum.repos.d/</code> のまま残っているのは、この互換のため。Version 11.0 の項目は <code>dnf</code> で、<code>yum</code> は書かれていない。</p>
+</blockquote>
+<hr />
+<h2>9. リポジトリの確認・追加・有効化：<code>dnf config-manager</code>、EPEL</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dnf repolist</code></td>
+<td><strong>有効な</strong>リポジトリの一覧</td>
+</tr>
+<tr>
+<td><code>dnf repolist --all</code></td>
+<td><strong>無効なものも含めて</strong>一覧（状態つき）</td>
+</tr>
+<tr>
+<td><code>dnf config-manager --add-repo URL</code></td>
+<td><code>.repo</code> ファイルを <code>/etc/yum.repos.d/</code> に <strong>追加</strong></td>
+</tr>
+<tr>
+<td><code>dnf config-manager --set-enabled リポジトリID</code></td>
+<td><strong>有効化</strong></td>
+</tr>
+<tr>
+<td><code>dnf config-manager --set-disabled リポジトリID</code></td>
+<td><strong>無効化</strong></td>
+</tr>
+<tr>
+<td><code>dnf --enablerepo=ID ...</code></td>
+<td><strong>その1回だけ</strong>有効にして実行</td>
+</tr>
+<tr>
+<td><code>dnf --disablerepo=ID ...</code></td>
+<td>その1回だけ無効にして実行</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>dnf config-manager</code> は <code>dnf-plugins-core</code> パッケージのプラグイン</strong>。<code>dnf repoquery --whatprovides 'dnf-command(config-manager)'</code> の答えは <code>dnf-plugins-core</code>（AlmaLinux 10.3 実機）。なお実体の <code>.py</code> は依存の <code>python3-dnf-plugins-core</code> に入っており、AlmaLinux 10 の最小イメージでは <code>dnf-plugins-core</code> 本体は未導入でも <code>dnf config-manager</code> は動く。ディストリビューションによっては <code>dnf install dnf-plugins-core</code> が要る。</p>
+<pre><code class="language-console"># dnf config-manager --add-repo file:///work/demo.repo
+Adding repo from: file:///work/demo.repo
+# ls /etc/yum.repos.d | grep demo
+demo.repo
+# dnf repolist --all | grep -i demo
+demo                       Demo repo                                    enabled
+# dnf config-manager --set-disabled demo
+# dnf repolist --all | grep -i demo
+demo                       Demo repo                                    disabled
+# dnf config-manager --set-disabled crb
+# dnf repolist --all | grep -i &quot;^crb &quot;
+crb                        AlmaLinux 10 - CRB                           disabled
+# dnf config-manager --set-enabled crb
+</code></pre>
+<p><code>--add-repo</code> で追加した設定は <strong><code>/etc/yum.repos.d/</code> に <code>.repo</code> ファイルとして保存</strong>され、有効・無効の切り替えはそのファイルの <code>enabled=</code> の値を書き換える。</p>
+<h3>EPEL</h3>
+<p><strong>EPEL</strong>（Extra Packages for Enterprise Linux）は、<strong>RHEL 系の標準リポジトリに無いパッケージ</strong>を提供する、Fedora プロジェクトのリポジトリ。<code>epel-release</code> を入れると、リポジトリの定義と鍵が入る。</p>
+<pre><code class="language-console"># dnf -y install epel-release
+# rpm -q epel-release
+epel-release-10-9.el10.noarch
+# ls /etc/yum.repos.d | grep -i epel
+epel-testing.repo
+epel.repo
+# ls /etc/pki/rpm-gpg | grep -i epel
+RPM-GPG-KEY-EPEL-10
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：EPEL は <strong>ディストリビューションの公式の標準リポジトリではない</strong>ので、EPEL のパッケージは別枠（コミュニティ）。AlmaLinux 10 の <code>crb</code>（CodeReady Builder）は <strong>標準リポジトリの一部だが既定では無効</strong>になっている場合があり、EPEL の依存で必要になるときがある（本環境の <code>crb</code> は最初から <code>enabled</code> だった）。</p>
+</blockquote>
+<hr />
+<h2>10. <code>dnf</code> の操作</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>検索</td>
+<td><code>dnf search キーワード</code></td>
+</tr>
+<tr>
+<td>情報</td>
+<td><code>dnf info パッケージ</code></td>
+</tr>
+<tr>
+<td>インストール</td>
+<td><code>dnf install パッケージ</code>（ローカルの .rpm も <code>dnf install ./foo.rpm</code> で依存込みで入る）</td>
+</tr>
+<tr>
+<td>削除</td>
+<td><code>dnf remove パッケージ</code></td>
+</tr>
+<tr>
+<td>更新（全体 / 1つ）</td>
+<td><code>dnf upgrade</code>（<code>update</code>）/ <code>dnf upgrade パッケージ</code></td>
+</tr>
+<tr>
+<td>更新の有無を確認</td>
+<td><code>dnf check-update</code>（<strong>更新があると終了コード 100</strong>）</td>
+</tr>
+<tr>
+<td>再インストール</td>
+<td><code>dnf reinstall パッケージ</code></td>
+</tr>
+<tr>
+<td>インストール済みの一覧</td>
+<td><code>dnf list installed</code></td>
+</tr>
+<tr>
+<td><strong>ファイル・ライブラリからパッケージを探す</strong></td>
+<td><strong><code>dnf provides ファイル名</code></strong>（<code>dnf whatprovides</code>）</td>
+</tr>
+<tr>
+<td>パッケージの中身のファイル一覧（未インストールでも）</td>
+<td><code>dnf repoquery -l パッケージ</code></td>
+</tr>
+<tr>
+<td>グループ</td>
+<td><code>dnf group list</code> / <code>dnf group install &quot;グループ名&quot;</code> / <code>dnf group info &quot;グループ名&quot;</code></td>
+</tr>
+<tr>
+<td>履歴</td>
+<td><code>dnf history</code>（取り消しは <code>dnf history undo ID</code>）</td>
+</tr>
+<tr>
+<td>キャッシュ</td>
+<td><code>dnf clean all</code>、<code>dnf makecache</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># dnf info tree
+Available Packages
+Name         : tree
+Version      : 2.1.0
+Release      : 8.el10
+Architecture : x86_64
+Repository   : baseos
+Summary      : File system tree viewer
+# dnf provides /usr/bin/tree
+tree-2.1.0-8.el10.x86_64 : File system tree viewer
+Repo        : baseos
+Matched from:
+Filename    : /usr/bin/tree
+# dnf provides '*bin/ss'
+iproute-7.0.0-2.el10.x86_64 : Advanced IP routing and network device configuration tools
+Other       : *bin/ss
+# dnf provides 'libssl.so.3()(64bit)'
+openssl-libs-1:3.5.9-1.el10_3.alma.1.x86_64 : A general purpose cryptography library with TLS implementation
+# dnf repoquery -l tree
+/usr/bin/tree
+/usr/lib/.build-id
+...
+# dnf install -y tree
+Installed:
+  tree-2.1.0-8.el10.x86_64
+Complete!
+# dnf history
+ID     | Command line             | Date and time    | Action(s)      | Altered
+    10 | -y remove tree           | 2026-12-10 14:03 | Removed        |    1
+     9 | -y install tree          | 2026-12-10 14:03 | Install        |    1
+# dnf check-update; echo $?
+...（更新があるパッケージの一覧）
+100
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>dnf provides</code> は、<strong>ワイルドカードを含むときはクォート</strong>する（シェルに展開されないように）。<code>libssl.so.3()(64bit)</code> のように <strong>ライブラリの名前と、<code>()(64bit)</code> の形式</strong>で指定する。<strong>「このファイル（コマンド）を入れるにはどのパッケージか」は <code>dnf provides</code></strong>（<code>apt-file search</code> に相当）。</p>
+<p><strong>引っかけ</strong>：<code>dnf group install</code> のグループ名には空白があるので、ダブルクォートで囲む（<code>&quot;Development Tools&quot;</code>）。</p>
+</blockquote>
+<hr />
+<h2>11. <code>rpm</code>：ローカルの .rpm とインストール済みデータベース</h2>
+<p><code>rpm</code> は <strong>問い合わせ（<code>-q</code>）</strong>、<strong>インストール・更新・削除</strong>、<strong>検証（<code>-V</code>、<code>-K</code>）</strong> の3系統。</p>
+<h3>問い合わせ（Query）</h3>
+<p><code>rpm -q</code> が基本で、後ろに <strong>何を問い合わせるか</strong>の記号を付ける。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rpm -q パッケージ</code></td>
+<td><strong>インストールされているか</strong>（バージョン）。無ければ <code>package ... is not installed</code></td>
+</tr>
+<tr>
+<td><code>rpm -qa</code></td>
+<td>インストール済みの <strong>全パッケージ</strong>の一覧。<code>--last</code> で新しい順</td>
+</tr>
+<tr>
+<td><code>rpm -qi パッケージ</code></td>
+<td><strong>詳細情報</strong>（バージョン・インストール日・署名など）</td>
+</tr>
+<tr>
+<td><code>rpm -ql パッケージ</code></td>
+<td><strong>含まれるファイルの一覧</strong></td>
+</tr>
+<tr>
+<td><strong><code>rpm -qf ファイル</code></strong></td>
+<td><strong>そのファイルを提供したパッケージ</strong></td>
+</tr>
+<tr>
+<td><code>rpm -qR パッケージ</code></td>
+<td><strong>依存している</strong>もの（Requires）</td>
+</tr>
+<tr>
+<td><code>rpm -qc パッケージ</code> / <code>-qd パッケージ</code></td>
+<td><strong>設定ファイル</strong>だけ / <strong>ドキュメント</strong>だけ</td>
+</tr>
+<tr>
+<td><code>rpm -q --whatprovides ファイル</code></td>
+<td>その機能やファイルを提供するインストール済みパッケージ</td>
+</tr>
+<tr>
+<td><code>rpm -qp ファイル.rpm</code></td>
+<td><strong>インストール前の .rpm ファイル</strong>を問い合わせる（<code>-qpi</code> <code>-qpl</code> <code>-qpR</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># rpm -q tree
+tree-2.1.0-8.el10.x86_64
+# rpm -qf /usr/bin/tree
+tree-2.1.0-8.el10.x86_64
+# rpm -qf /etc/passwd
+setup-2.14.5-7.el10.noarch
+# rpm -ql tree | head -3
+/usr/bin/tree
+/usr/lib/.build-id
+/usr/lib/.build-id/10
+# rpm -qR tree
+setup-2.14.5-7.el10.noarch
+libc.so.6()(64bit)
+...
+# rpm -qc bash
+/etc/skel/.bash_logout
+/etc/skel/.bash_profile
+/etc/skel/.bashrc
+# rpm -qa --last | head -3
+tree-2.1.0-8.el10.x86_64                      Thu Dec 10 14:03:58 2026
+epel-release-10-9.el10.noarch                 Thu Dec 10 13:54:47 2026
+dnf-plugins-core-4.7.0-12.el10.noarch         Thu Dec 10 13:54:44 2026
+# rpm -qpi tree-*.rpm | head -3        # 入れる前の .rpm を調べる
+Name        : tree
+Version     : 2.1.0
+Release     : 8.el10
+</code></pre>
+<h3>インストール・更新・削除</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rpm -ivh ファイル.rpm</code></td>
+<td><strong>インストール</strong>（<code>-i</code> install、<code>-v</code> 詳細、<code>-h</code> 進捗の <code>#</code>）。<strong>依存は解決しない</strong></td>
+</tr>
+<tr>
+<td><code>rpm -Uvh ファイル.rpm</code></td>
+<td><strong>更新（入っていなければインストール）</strong></td>
+</tr>
+<tr>
+<td><code>rpm -Fvh ファイル.rpm</code></td>
+<td><strong>入っているものだけ更新</strong>（freshen）</td>
+</tr>
+<tr>
+<td><code>rpm --reinstall ファイル.rpm</code></td>
+<td>同じバージョンを入れ直す（<code>dnf reinstall</code> に当たる）</td>
+</tr>
+<tr>
+<td><code>rpm -e パッケージ</code></td>
+<td><strong>削除</strong>（erase）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># rpm -ivh tree-*.rpm
+Preparing...                          ########################################
+Updating / installing...
+tree-2.1.0-8.el10                     ########################################
+# rpm -Uvh tree-*.rpm
+	package tree-2.1.0-8.el10.x86_64 is already installed
+# rpm -e tree; rpm -q tree
+package tree is not installed
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>rpm -U</code> は新しいバージョンに上げる</strong>。同じバージョンをもう一度 <code>-U</code> しても入れ直されず、<code>already installed</code> となる（実機で確認）。</p>
+<p><strong>引っかけ</strong>：<code>rpm -i</code>（install）と <code>rpm -U</code>（upgrade）の違い。<code>-i</code> は <strong>古いバージョンを残したまま</strong>新しいものを追加しようとして競合する。ふつうは <strong><code>-U</code></strong> を使う（カーネルのように複数バージョンを並べて入れたいものだけ <code>-i</code>）。</p>
+</blockquote>
+<hr />
+<h2>12. 整合性と署名の確認：<code>rpm -V</code>、<code>rpm -K</code></h2>
+<h3>インストール後の整合性：<code>rpm -V</code></h3>
+<p><strong>インストール時に記録された状態と、今のファイルを比べる</strong>。変更があったファイルだけ、<strong>属性コードと種類</strong>を出す。</p>
+<pre><code class="language-console"># rpm -V tree; echo &quot;rc=$?&quot;
+rc=0
+# touch /usr/bin/tree
+# rpm -V tree
+.......T.    /usr/bin/tree
+</code></pre>
+<p><code>.......T.</code> は <strong>9桁の記号で、変更された項目だけ文字になる</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>位置</th>
+<th>文字</th>
+<th>変更された項目</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>S</code></td>
+<td>サイズ</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>M</code></td>
+<td><strong>モード</strong>（パーミッション）</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>5</code></td>
+<td><strong>MD5/ダイジェスト</strong>（内容）</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>D</code></td>
+<td>デバイス</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>L</code></td>
+<td>リンク先</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>U</code></td>
+<td>所有者</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>G</code></td>
+<td>グループ</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong><code>T</code></strong></td>
+<td><strong>更新時刻</strong>（mtime）</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>P</code></td>
+<td>ケーパビリティ</td>
+</tr>
+</tbody>
+</table></div>
+<p>上の例は <strong><code>T</code> だけ</strong>＝更新時刻だけが違う（<code>touch</code> したため）。行末の <code>c</code> は設定ファイル。</p>
+<h3>署名の確認：<code>rpm -K</code>（<code>--checksig</code>）</h3>
+<p><strong>パッケージ自体が改ざんされていないか、署名が正しいか</strong>を調べる。</p>
+<pre><code class="language-console"># rpm -K tree-*.rpm
+tree-2.1.0-8.el10.x86_64.rpm: digests signatures OK
+# rpm --checksig tree-*.rpm
+tree-2.1.0-8.el10.x86_64.rpm: digests signatures OK
+</code></pre>
+<p>署名を検証するには、<strong>公開鍵が RPM のデータベースに取り込まれている</strong>必要がある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rpm --import 鍵ファイル</code></td>
+<td><strong>公開鍵を取り込む</strong>（<code>/etc/pki/rpm-gpg/RPM-GPG-KEY-...</code>）</td>
+</tr>
+<tr>
+<td><code>rpm -qa 'gpg-pubkey*'</code></td>
+<td><strong>取り込み済みの公開鍵</strong>（<code>gpg-pubkey-...</code> という名前のパッケージとして見える）</td>
+</tr>
+<tr>
+<td><code>rpm -K ファイル</code></td>
+<td>署名・ダイジェストの検証</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># rpm -qa gpg-pubkey*
+gpg-pubkey-c2a1e572-668fe8ef
+# ls /etc/pki/rpm-gpg
+RPM-GPG-KEY-AlmaLinux-10
+RPM-GPG-KEY-EPEL-10
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>rpm -V</code> は <strong>インストール済みの状態</strong>、<code>rpm -K</code> は <strong>パッケージファイルの署名</strong>。対象が違う。</p>
+<p><strong>引っかけ</strong>：<code>rpm -V</code> で何も出なければ <strong>変更なし</strong>。<strong>出力が無い＝正常</strong>。</p>
+<p><strong>対応</strong>：Debian 側の <code>dpkg -V</code> は <code>rpm -V</code> と同じ形式の出力（<code>??5??????</code>）。署名の検証は apt が <strong>リポジトリの索引</strong>（<code>Release</code> ファイル）の署名で行い、個別の .deb の署名は検証しない。</p>
+</blockquote>
+<hr />
+<h2>13. パッケージとファイルの対応（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>知りたいこと</th>
+<th>Debian 系</th>
+<th>RPM 系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>このパッケージが提供するファイル</strong>（入っている）</td>
+<td><code>dpkg -L パッケージ</code></td>
+<td><code>rpm -ql パッケージ</code></td>
+</tr>
+<tr>
+<td><strong>このパッケージが提供するファイル</strong>（未インストール）</td>
+<td><code>apt-file list パッケージ</code></td>
+<td><code>dnf repoquery -l パッケージ</code></td>
+</tr>
+<tr>
+<td><strong>このファイルはどのパッケージのもの</strong>（入っている）</td>
+<td><code>dpkg -S ファイル</code></td>
+<td><code>rpm -qf ファイル</code></td>
+</tr>
+<tr>
+<td><strong>このファイルを入れるにはどのパッケージ</strong>（未インストール）</td>
+<td><code>apt-file search ファイル</code></td>
+<td><code>dnf provides ファイル</code></td>
+</tr>
+<tr>
+<td>バージョンと状態</td>
+<td><code>dpkg -s パッケージ</code> / <code>dpkg -l</code></td>
+<td><code>rpm -q</code> / <code>rpm -qi</code></td>
+</tr>
+<tr>
+<td>依存関係</td>
+<td><code>apt-cache depends パッケージ</code></td>
+<td><code>rpm -qR パッケージ</code></td>
+</tr>
+<tr>
+<td>逆依存（これを必要とするもの）</td>
+<td><code>apt-cache rdepends パッケージ</code></td>
+<td><code>rpm -q --whatrequires パッケージ</code>（入っているもの）</td>
+</tr>
+<tr>
+<td>整合性</td>
+<td><code>dpkg -V</code></td>
+<td><code>rpm -V</code></td>
+</tr>
+<tr>
+<td>署名</td>
+<td>（リポジトリ単位で検証）</td>
+<td><code>rpm -K</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>14. Version 11.0 で変わった点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>旧来</th>
+<th>11.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>yum</code> / <code>yumdownloader</code></td>
+<td><strong><code>dnf</code></strong></td>
+</tr>
+<tr>
+<td><code>/etc/yum.conf</code></td>
+<td><strong><code>/etc/dnf/dnf.conf</code></strong></td>
+</tr>
+<tr>
+<td><code>apt-key add</code></td>
+<td><strong><code>/etc/apt/keyrings/</code></strong>＋<code>Signed-By</code>（<code>apt-key</code> 自体が無い）</td>
+</tr>
+<tr>
+<td><code>apt-get</code>／<code>apt-cache</code> が中心</td>
+<td><strong><code>apt</code></strong> を日常用、<code>apt-get</code> はスクリプト用（<code>apt-get</code> <code>apt-cache</code> <code>apt-file</code> も範囲に残る）</td>
+</tr>
+<tr>
+<td><code>sources.list</code> の1行形式</td>
+<td><strong><code>.sources</code>（deb822）</strong> の併用</td>
+</tr>
+<tr>
+<td>リポジトリ追加の例</td>
+<td><strong><code>dnf config-manager</code>、<code>epel-release</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>依存ごと入れたい</td>
+<td><code>apt install</code> / <code>dnf install</code></td>
+</tr>
+<tr>
+<td>手元の .deb／.rpm を入れたい（依存が無い）</td>
+<td><code>dpkg -i</code> / <code>rpm -ivh</code></td>
+</tr>
+<tr>
+<td><code>dpkg -i</code> で依存エラー</td>
+<td><code>apt-get -f install</code></td>
+</tr>
+<tr>
+<td>設定まで消したい</td>
+<td><code>apt purge</code> / <code>dpkg -P</code></td>
+</tr>
+<tr>
+<td><code>rc</code> と表示される</td>
+<td>削除済みで設定が残っている</td>
+</tr>
+<tr>
+<td>ファイルを提供するパッケージ（入っている）</td>
+<td><code>dpkg -S</code> / <code>rpm -qf</code></td>
+</tr>
+<tr>
+<td>ファイルを提供するパッケージ（未インストール）</td>
+<td><code>apt-file search</code> / <code>dnf provides</code></td>
+</tr>
+<tr>
+<td>改ざん確認</td>
+<td><code>dpkg -V</code> / <code>rpm -V</code>（署名は <code>rpm -K</code>）</td>
+</tr>
+<tr>
+<td>リポジトリを一時的に無効にしたい</td>
+<td><code>dnf config-manager --set-disabled</code></td>
+</tr>
+<tr>
+<td>標準に無いソフト（RHEL 系）</td>
+<td><code>epel-release</code></td>
+</tr>
+<tr>
+<td>署名を検証できない</td>
+<td><code>rpm --import</code> で鍵を取り込む</td>
+</tr>
+<tr>
+<td>更新するが削除はしてほしくない</td>
+<td><code>apt upgrade</code>（<code>full-upgrade</code> は削除もする）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（101-500）のみで問われる点（カードにしない）</h2>
+<ul>
+<li><strong>共有ライブラリの管理</strong>：<code>ldd</code>、<code>ldconfig</code>、<code>/etc/ld.so.conf</code>、<code>LD_LIBRARY_PATH</code>。LinuC 11.0 の 1.05 には項目が無い。</li>
+<li><strong><code>rpm2cpio</code></strong>（.rpm から中身を取り出す）、<strong><code>zypper</code></strong>（SUSE 系のパッケージ管理）、<code>/etc/yum.conf</code>（LinuC は <code>dnf.conf</code>）。</li>
+<li><strong>ブートマネージャのインストール</strong>（<code>grub-install</code>、<code>grub-mkconfig</code>）。起動の項目（1.02）の〔補足〕と同じ扱い。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Debian 13 は <code>/etc/apt/sources.list</code> が無く、deb822 形式の <code>debian.sources</code> を使う</td>
+<td><code>/etc/apt/sources.list.d/debian.sources</code> の実出力（Debian 13）。<code>sources.list(5)</code></td>
+</tr>
+<tr>
+<td>鍵の推奨の置き場所は、パッケージ管理が <code>/usr/share/keyrings</code>、管理者が <code>/etc/apt/keyrings</code></td>
+<td><code>sources.list(5)</code>（<code>The recommended locations for keyrings are /usr/share/keyrings ... /etc/apt/keyrings</code>）</td>
+</tr>
+<tr>
+<td><code>full-upgrade</code> は必要なら既存パッケージを削除する</td>
+<td><code>apt(8)</code></td>
+</tr>
+<tr>
+<td><code>apt-get remove</code> は設定ファイルを残す</td>
+<td><code>apt-get(8)</code>（<code>removing a package leaves its configuration files on the system</code>）。実出力（<code>rc  at ...</code>、<code>/etc/at.deny</code> が残る）</td>
+</tr>
+<tr>
+<td><code>purge</code> で設定ファイルも消える</td>
+<td>実出力（<code>Purging configuration files for at</code>、<code>/etc/at.deny</code> が消えた）</td>
+</tr>
+<tr>
+<td><code>dpkg -l</code> の <code>ii</code> <code>rc</code></td>
+<td><code>dpkg-query(1)</code>（<code>-l</code> の状態表記）、実出力</td>
+</tr>
+<tr>
+<td><code>dpkg -i</code> は依存を解決せず <code>apt-get -f install</code> で補う</td>
+<td>実出力（<code>gdb</code> で <code>dependency problems</code>）</td>
+</tr>
+<tr>
+<td><code>dpkg -V</code> は md5sum だけを比較し、整合性の確認でありセキュリティ検証ではない</td>
+<td><code>dpkg(1)</code>、実出力（<code>??5??????</code>）</td>
+</tr>
+<tr>
+<td><code>dpkg -S /bin/ls</code> が当たらない（merged-/usr）</td>
+<td>実出力（<code>dpkg-query: no path found matching pattern /bin/ls</code>）、<code>dpkg -S /usr/bin/ls</code> は成功</td>
+</tr>
+<tr>
+<td><code>dpkg-reconfigure tzdata</code> でタイムゾーンの再設定</td>
+<td>実出力（非対話モード）。<code>dpkg-reconfigure(8)</code></td>
+</tr>
+<tr>
+<td><code>apt-file search</code> はファイル名からパッケージを探す</td>
+<td><code>apt-file(1)</code>、実出力（<code>htop: /usr/bin/htop</code>）</td>
+</tr>
+<tr>
+<td><code>apt-mark hold</code> <code>showhold</code> <code>unhold</code></td>
+<td>実出力、<code>apt-mark(8)</code></td>
+</tr>
+<tr>
+<td><code>yum</code> は <code>dnf-3</code> へのシンボリックリンク（AlmaLinux 10）</td>
+<td><code>ls -l /usr/bin/yum</code> の実出力（<code>/usr/bin/yum -&gt; dnf-3</code>）</td>
+</tr>
+<tr>
+<td>dnf のバージョンは 4.20.0、rpm は 4.19.1.1</td>
+<td><code>dnf --version</code>、<code>rpm --version</code>（AlmaLinux 10.3）</td>
+</tr>
+<tr>
+<td><code>/etc/dnf/dnf.conf</code> と <code>/etc/yum.repos.d/*.repo</code> の内容、<code>enabled</code> <code>gpgcheck</code> <code>gpgkey</code></td>
+<td>実出力（AlmaLinux 10）。<code>dnf.conf(5)</code></td>
+</tr>
+<tr>
+<td><code>dnf config-manager</code> は <code>dnf-plugins-core</code> のプラグイン。<code>--add-repo</code> <code>--set-enabled</code> <code>--set-disabled</code></td>
+<td>実出力（AlmaLinux 10.3、再確認 2026-12-11）：<code>dnf repoquery --whatprovides 'dnf-command(config-manager)'</code> が <code>dnf-plugins-core-4.7.0-12.el10</code>、<code>rpm -qf</code> で実体は <code>python3-dnf-plugins-core</code>（最小イメージに導入済み、<code>dnf-plugins-core</code> 本体は未導入）</td>
+</tr>
+<tr>
+<td><code>epel-release</code> で <code>epel.repo</code> と鍵（<code>RPM-GPG-KEY-EPEL-10</code>）が入る</td>
+<td>実出力（AlmaLinux 10）</td>
+</tr>
+<tr>
+<td><code>dnf provides</code> はファイル・ライブラリ（<code>libssl.so.3()(64bit)</code>）から探す</td>
+<td><code>dnf(8)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>dnf check-update</code> は更新があると終了コード 100</td>
+<td>実出力（<code>check-update rc=100</code>）。<code>dnf(8)</code></td>
+</tr>
+<tr>
+<td><code>rpm -q</code> の各オプション（<code>-qa -qi -ql -qf -qR -qc -qd -qp</code>）</td>
+<td><code>rpm(8)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>rpm -V</code> の出力形式（<code>.......T.</code> の <code>T</code> は更新時刻の差）</td>
+<td><code>rpm(8)</code> の VERIFY OPTIONS、実出力</td>
+</tr>
+<tr>
+<td><code>rpm -K</code> / <code>--checksig</code> が <code>digests signatures OK</code>。公開鍵は <code>gpg-pubkey-...</code> として登録</td>
+<td>実出力（<code>rpm -K</code>、<code>rpm -qa gpg-pubkey*</code>）、<code>rpm(8)</code></td>
+</tr>
+<tr>
+<td><code>rpm -Uvh</code> は同じバージョンを再度入れない</td>
+<td>実出力（<code>package tree-2.1.0-8.el10.x86_64 is already installed</code>）</td>
+</tr>
+<tr>
+<td>AlmaLinux 10 のコンテナでは <code>crb</code> が最初から <code>enabled</code> だった</td>
+<td><code>dnf repolist --all</code> の実出力</td>
+</tr>
+<tr>
+<td>Debian 13 に <code>apt-key</code> が無い</td>
+<td><code>which apt-key</code>、<code>man -w apt-key</code> の実出力（何も返らない／<code>No manual entry</code>）</td>
+</tr>
+<tr>
+<td><code>rpm -q --whatrequires</code> で逆依存を調べる</td>
+<td><code>rpm(8)</code>（実機では未実行）</td>
+</tr>
+<tr>
+<td>〔再確認 2026-12-11〕<code>dpkg</code> の <code>-i -r -P -V --configure</code>、<code>apt upgrade</code> は削除しない・<code>full-upgrade</code> は削除もする、Debian 13 の <code>sources.list</code> 無し・<code>apt-key</code> 無し、AlmaLinux 10 の <code>rpm -F</code> <code>-U</code> の man の記述、<code>rpm -V</code> の <code>M</code> <code>U</code> <code>G</code> <code>S</code> <code>5</code> <code>T</code>（<code>chmod</code> <code>chown</code> <code>chgrp</code> と追記で実験）、<code>rpm -K</code> が <code>digests signatures OK</code>、<code>dnf check-update</code> が 100、<code>dnf provides</code> が <code>*bin/ss</code> と <code>/usr/bin/tree</code> で当たる、<code>yum -&gt; dnf-3</code></td>
+<td>Debian 13 と AlmaLinux 10.3 の man ページと実行結果。誤りは見つからなかった</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-commands.html">1.04 GNUとUnixのコマンド（コマンドライン・フィルタ・リダイレクト・正規表現・vi）</a></div><div><a href="06-disks.html">1.06 ディスクとファイルシステムの構築（ハードウェア・パーティション・マウント）</a> →</div></div>
+</div></body></html>
