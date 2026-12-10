@@ -60,7 +60,7 @@ cards:
   importance: B
   topics:
   - 予約された識別子
-  text: '`_` の直後に大文字を置く形、または `_` を [[2]] 個重ねる形で始まる名前は、すべての用途で予約されている。'
+  text: '`_` の直後に大文字を置く形、または `_` を（算用数字で）[[2]] 個重ねる形で始まる名前は、すべての用途で予約されている。'
 - id: Z-BLD-009
   field: プログラムの構造とビルド
   importance: B
@@ -73,21 +73,21 @@ cards:
   importance: B
   topics:
   - 暗黙の関数宣言
-  text: 宣言の無い関数をそのまま呼ぶ「暗黙の関数宣言」は、規格 [[C99]] で廃止された。
+  text: 宣言の無い関数をそのまま呼ぶ「暗黙の関数宣言」を規格から外した版は、`C` の後ろに西暦の下2桁を続けて書くと [[C99]] である。
 - id: Z-BLD-011
   field: プログラムの構造とビルド
   importance: B
   topics:
   - '#elifdef'
   - C23
-  text: C23 で、`#else` と `#ifdef` を1つにまとめた条件付きコンパイルの指令は [[#elifdef]] である。
+  text: C23 で、`#else` と `#ifdef` を1つにまとめた条件付きコンパイルの指令は `#[[elifdef]]` である。
 - id: Z-BLD-012
   field: プログラムの構造とビルド
   importance: B
   topics:
   - '#embed'
   - C23
-  text: C23 で、ファイルの内容を整数の並びとして初期化子に取り込む前処理指令は [[#embed]] である。
+  text: C23 で、ファイルの内容を整数の並びとして初期化子に取り込む前処理指令は `#[[embed]]` である。
 - id: Z-TYP-001
   field: 型と値
   importance: A
@@ -139,15 +139,16 @@ cards:
   field: 型と値
   importance: A
   topics:
-  - NaN
-  - isnan
-  text: NaN は自分自身とも等しくないので、NaN かどうかの判定には `<math.h>` の [[isnan]] を使う。
+  - DBL_EPSILON
+  - 浮動小数点の誤差
+  text: '`<float.h>` の [[DBL_EPSILON]] は、1.0 と、1.0 より大きい次の `double` との差を表す。'
 - id: Z-TYP-009
   field: 型と値
   importance: A
   topics:
-  - 浮動小数点から整数への変換
-  text: '`(int)-2.7` の値は [[-2]] である（小数部を捨てる）。'
+  - 浮動小数点から整数
+  - 範囲外
+  text: '`double` の値を `int` に変換するとき、整数部分が `int` で表せないと [[未定義動作]] になる。'
 - id: Z-TYP-010
   field: 型と値
   importance: A
@@ -186,8 +187,9 @@ cards:
   field: 演算子と式
   importance: A
   topics:
-  - 剰余の符号
-  text: 整数の剰余の符号は [[被除数|割られる数]] の符号と同じで、`-7 % 2` は -1 になる。
+  - ゼロ除算
+  - 整数の除算
+  text: 整数の `x / 0` や `x % 0` は、実行時にシグナルで止まる処理系が多いが、規格の上では [[未定義動作]] である。
 - id: Z-EXP-003
   field: 演算子と式
   importance: A
@@ -226,7 +228,7 @@ cards:
   topics:
   - ビット演算
   - 複合代入
-  text: ビットを立てるのは `flags [[|=]] mask`、消すのは `flags [[&=]] ~mask`、反転するのは `flags [[^=]] mask` である。
+  text: ビットを立てるのは `flags |= mask`、消すのは `flags [[&=]] ~mask`、反転するのは `flags [[^=]] mask` である。
 - id: Z-EXP-009
   field: 演算子と式
   importance: B
@@ -266,14 +268,15 @@ cards:
   importance: A
   topics:
   - switch
-  - fallthrough
-  text: '`switch` で `case` の末尾に [[break]] が無いと、次の `case` に続けて実行される。'
+  - 整数型
+  text: '`switch` の式は [[整数型|整数]] でなければならず、`double` や文字列は使えない。'
 - id: Z-CTL-004
   field: 制御構造
   importance: A
   topics:
   - do-while
-  text: 本体を最低1回は実行してから条件を調べるループは、キーワード [[do]] で始まる。
+  - セミコロン
+  text: '`do { … } while (条件)` は、最後の `)` のあとに、文を終える記号 [[;]] を置く。省くとコンパイルエラーになる。'
 - id: Z-CTL-005
   field: 制御構造
   importance: B
@@ -285,9 +288,10 @@ cards:
   field: 制御構造
   importance: A
   topics:
-  - 逆順ループ
   - size_t
-  text: '`size_t` の変数で配列を逆順に回すとき、`for (size_t i = n; i[[--]] > 0; )` と書くと、`i` は n - 1 から 0 までを取って安全に止まる。'
+  - 符号なし
+  - 巻き戻り
+  text: '`size_t i = 0;` のあとに `i--;` を実行すると、符号なしなので 0 を下回らず巻き戻り、`i` は `<stdint.h>` のマクロ [[SIZE_MAX]] に等しくなる。'
 - id: Z-CTL-007
   field: 制御構造
   importance: B
@@ -418,7 +422,7 @@ cards:
   topics:
   - 文字列の比較
   - strcmp
-  text: 文字列の中身が等しいかは `strcmp(a, b) == 0` で調べる。`a == b` は、2つの [[アドレス]] を比べている。
+  text: 文字列の中身が等しいかは `[[strcmp]](a, b) == 0` で調べる。`a == b` は、中身ではなく、2つの先頭の位置を比べているだけである。
 - id: Z-ARR-007
   field: 配列と文字列
   importance: A
@@ -431,8 +435,8 @@ cards:
   importance: B
   topics:
   - strtol
-  - end
-  text: '`strtol(s, &end, 10)` で数字が1つも無かったとき、`end` は `end == [[s]]` を満たす（入力の先頭のまま）。'
+  - errno
+  text: '`strtol` の結果が `long` に収まらないとき、`errno` に設定される値を表すマクロは [[ERANGE]] である。'
 - id: Z-ARR-009
   field: 配列と文字列
   importance: B
@@ -472,7 +476,7 @@ cards:
   topics:
   - ポインタ算術
   - 範囲
-  text: ポインタ算術が定義されているのは、同じ配列の要素と、その最後の要素の [[1つ後ろ]] までである。
+  text: ポインタ算術が定義されているのは、同じ配列の要素と、その最後の要素から（算用数字で）[[1]] 個後ろの位置までである。
 - id: Z-PTR-005
   field: ポインタ
   importance: A
@@ -572,8 +576,8 @@ cards:
   importance: A
   topics:
   - realloc
-  - リーク
-  text: '`p = realloc(p, n);` と直接書くと、失敗したときに元の領域を指すものが無くなって [[リーク|メモリリーク]] する。'
+  - 失敗への備え
+  text: '`p = realloc(p, n);` の失敗に備えるには、戻り値をいったん別のポインタ `tmp` に受け、[[NULL]] でないと確かめてから `p` に代入する。'
 - id: Z-MEM-006
   field: 動的メモリ
   importance: A
@@ -585,7 +589,7 @@ cards:
   importance: A
   topics:
   - 解放後の使用
-  text: '`free` した領域を読み書きする誤りを [[解放後の使用|use after free]] という。'
+  text: '`free` した領域を読み書きする誤りを [[解放後の使用|解放後使用|use after free]] という。'
 - id: Z-MEM-008
   field: 動的メモリ
   importance: B
@@ -645,7 +649,7 @@ cards:
   importance: A
   topics:
   - 柔軟な配列メンバー
-  text: 構造体の最後のメンバーとして、要素数を省いて書ける配列を [[柔軟な配列メンバー|フレキシブル配列メンバー]] という。
+  text: 構造体の最後のメンバーとして、要素数を省いて書ける配列を [[柔軟な配列メンバー|柔軟な配列メンバ|フレキシブル配列メンバー]] という。
 - id: Z-STC-006
   field: 構造体・共用体・列挙・typedef
   importance: A
@@ -718,8 +722,8 @@ cards:
   importance: A
   topics:
   - extern
-  - 宣言と定義
-  text: 他のファイルの変数を使うとき、ヘッダには [[extern]] を付けた宣言を書き、定義は1つの `.c` に置く。
+  - 定義
+  text: 変数の宣言に `extern` を付けても、初期化子を書くと、それは宣言ではなく [[定義]] になる。
 - id: Z-LNK-005
   field: 記憶域期間・結合・スコープ・ヘッダ
   importance: A
@@ -744,8 +748,9 @@ cards:
   field: 記憶域期間・結合・スコープ・ヘッダ
   importance: B
   topics:
-  - 翻訳単位
-  text: プリプロセッサが `#include` を展開した、コンパイルの単位を [[翻訳単位]] という。
+  - 外部結合
+  - 関数
+  text: 関数をファイルスコープで宣言するとき、`static` を付けなければ、翻訳単位をまたいで同じ名前を指す [[外部結合]] になる。
 - id: Z-IO-001
   field: 標準入出力とファイル
   importance: A
@@ -798,9 +803,9 @@ cards:
   field: 標準入出力とファイル
   importance: A
   topics:
-  - 標準エラー出力
-  - stderr
-  text: エラーメッセージは、標準出力ではなく [[stderr]] に出す。バッファされず、リダイレクトの影響も受けにくい。
+  - fopen
+  - errno
+  text: '`fopen` に失敗したとき、失敗の理由を表す番号は、`<errno.h>` の [[errno]] に入る。'
 - id: Z-IO-009
   field: 標準入出力とファイル
   importance: A
@@ -848,7 +853,7 @@ cards:
   topics:
   - 処理系定義
   - 未規定
-  text: 複数の選択肢のうち、処理系が選んで文書化しなければならない動作を [[処理系定義]] といい、文書化が要らないものを [[未規定動作|未規定]] という。
+  text: 複数の選択肢のうち、処理系が選んで文書化しなければならない動作を [[処理系定義動作|処理系定義]] といい、文書化が要らないものを [[未規定動作|未規定]] という。
 - id: Z-UB-003
   field: 未定義動作と安全な書き方
   importance: A
@@ -865,9 +870,9 @@ cards:
   field: 未定義動作と安全な書き方
   importance: A
   topics:
-  - 順序点
+  - シーケンス点
   - 式の副作用
-  text: '`&&` `||` `?:` と、関数呼び出しの前後には、副作用の完了が保証される [[順序点]] がある。'
+  text: '`&&` `||` `?:` と、関数呼び出しの前後には、副作用の完了が保証される [[シーケンス点|シーケンスポイント|順序点]] がある。'
 - id: Z-UB-006
   field: 未定義動作と安全な書き方
   importance: B
