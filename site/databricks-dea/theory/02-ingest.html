@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データの取り込みとロード（COPY INTO・Auto Loader・Lakeflow Connect・JDBC/REST） | Databricks Certified Data Engineer Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データの取り込みとロード（COPY INTO・Auto Loader・Lakeflow Connect・JDBC/REST）</nav>
+<h1>データの取り込みとロード（COPY INTO・Auto Loader・Lakeflow Connect・JDBC/REST）</h1>
+<p>この分野は試験ガイドで <strong>21%</strong>（45問中およそ9〜10問）。**「どの取り込み方式を選ぶか」**と、<strong>COPY INTO と Auto Loader の細かい挙動</strong>（冪等性・スキーマ進化・ファイルの検出方法）が中心。プロダクト名は Databricks の現行表記のまま英語で書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2.1 バッチ・ストリーミング・増分の取り込みパターンと、ローカルファイル・Lakeflow Connect の標準／マネージドコネクタからの取り込み</td>
+<td>1・2・6・7</td>
+</tr>
+<tr>
+<td>2.2 COPY INTO でクラウドストレージから Unity Catalog のテーブルへ増分ロード</td>
+<td>3</td>
+</tr>
+<tr>
+<td>2.3 Auto Loader（スキーマの強制と進化・ディレクトリリスト／ファイル通知）で Unity Catalog のテーブルへロード</td>
+<td>4・5</td>
+</tr>
+<tr>
+<td>2.4 Lakeflow Connect で企業のデータソースから Unity Catalog のテーブルへ取り込む</td>
+<td>6</td>
+</tr>
+<tr>
+<td>2.5 ノートブックから JDBC/ODBC や REST クライアントで取り込む（Lakeflow Jobs で定期実行）</td>
+<td>8</td>
+</tr>
+<tr>
+<td>2.6 Auto Loader・Lakeflow Connect・パートナー・その他の方式の優先順位づけ</td>
+<td>9</td>
+</tr>
+<tr>
+<td>2.7 半構造化・非構造化データ（JSON・ネスト）を Delta テーブルへ</td>
+<td>10</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 取り込みパターン：バッチ・ストリーミング・増分</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パターン</th>
+<th>意味</th>
+<th>代表的な手段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>バッチ</strong></td>
+<td>決まったタイミングで、ある時点のデータをまとめて読む</td>
+<td><code>spark.read</code>、<code>COPY INTO</code>、<code>Trigger.AvailableNow</code> の Auto Loader</td>
+</tr>
+<tr>
+<td><strong>増分</strong></td>
+<td>前回以降の<strong>新しいデータだけ</strong>を読む（状態は覚えておく）</td>
+<td><code>COPY INTO</code>・Auto Loader・Lakeflow Connect</td>
+</tr>
+<tr>
+<td><strong>ストリーミング</strong></td>
+<td>継続的に届くデータを低遅延で読む</td>
+<td>Structured Streaming、Kafka などのストリーミングコネクタ</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>増分とストリーミングは別の概念</strong>。Auto Loader は Structured Streaming のソースだが、<code>Trigger.AvailableNow</code> で動かせば<strong>増分のバッチ</strong>として使える（起動して未処理分を処理し、終了する）。</li>
+<li>Lakeflow Connect は増分の読み書きで効率よく取り込む。初回は全量、以降は<strong>変更分だけ</strong>を取り込む（可能な場合）。</li>
+</ul>
+<p>出典：<a href="https://docs.databricks.com/aws/en/ingestion/overview">https://docs.databricks.com/aws/en/ingestion/overview</a></p>
+<hr />
+<h2>2. 取り込み方式の全体像</h2>
+<p>Databricks は「<strong>最もマネージドな層から始める</strong>」ことを勧める。その層が対象ソースに対応していなければ、一段下の層へ進む。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>層</th>
+<th>例</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Lakeflow Connect のマネージドコネクタ</strong></td>
+<td>Salesforce・Workday・HubSpot・Jira・SQL Server・MySQL・PostgreSQL・Oracle・Google Drive・SharePoint・Apache Kafka・RabbitMQ ほか</td>
+<td>認証・CDC・再試行・スキーマ進化まで任せられる。設定中心</td>
+</tr>
+<tr>
+<td><strong>Lakeflow Connect の標準コネクタ</strong>〔補足：下記〕</td>
+<td>クラウドオブジェクトストレージ（Auto Loader）・Apache Kafka</td>
+<td>取り込みパイプラインを<strong>より細かくカスタマイズ</strong>できる。Structured Streaming／パイプライン／Databricks SQL の3段階</td>
+</tr>
+<tr>
+<td><strong>コミュニティコネクタ・カスタムコネクタ</strong></td>
+<td>オープンソース／自作</td>
+<td>マネージドコネクタの無いソース向け。<strong>コミュニティ製は Databricks の SLA の対象外</strong></td>
+</tr>
+<tr>
+<td><strong>取り込みパートナー</strong></td>
+<td>検証済みの外部ツール</td>
+<td>Partner Connect からも利用できるものがある</td>
+</tr>
+<tr>
+<td><strong>自作（DIY）</strong></td>
+<td>Python・Java・dlt・Airbyte・Debezium など</td>
+<td>何でも書けるが自分で運用する</td>
+</tr>
+<tr>
+<td><strong>「コピーしない」選択肢</strong></td>
+<td>Lakehouse Federation（外部ソースをその場で参照）・OpenSharing（共有）</td>
+<td>取り込みではなく<strong>参照</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足：「標準コネクタ」（standard connectors）という呼び方は試験ガイドが使うもの。取得したドキュメントでは、クラウドオブジェクトストレージ（Auto Loader）と Kafka を、マネージドコネクタよりカスタマイズ性の高い選択肢として並べている。ここではその整理で扱う〕</p>
+<p><strong>ローカルファイルの取り込み</strong>は、<strong>データの追加 UI</strong>（ファイルのアップロードからテーブルを作成・変更）を使う。ローカルのネットワーク上のファイル・ボリュームにアップロードしたファイル・インターネットからダウンロードしたファイルを入れられる。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：Lakehouse Federation や OpenSharing は<strong>データをコピーしない</strong>。「取り込み」の問いに対して、性能や低遅延が重要な大量データなら、<strong>両方に対応するソースでも Lakeflow Connect が推奨される</strong>（Federation は読み取り専用で、外部ソースへクエリを押し下げる）。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/ingestion/overview">https://docs.databricks.com/aws/en/ingestion/overview</a> ・ <a href="https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/">https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/</a> ・ <a href="https://docs.databricks.com/aws/en/query-federation/">https://docs.databricks.com/aws/en/query-federation/</a></p>
+<hr />
+<h2>3. COPY INTO</h2>
+<p><strong>既存の Delta テーブルへ</strong>、ファイルの場所から<strong>増分で</strong>ロードする SQL コマンド。<strong>再試行可能で冪等</strong>：すでに読み込んだファイルは<strong>スキップ</strong>されるので、同じコマンドを再実行しても新しいファイルだけが入る（既定で exactly-once のファイル処理）。</p>
+<pre><code class="language-sql">-- ターゲットは先に作っておく（空のテーブルでスキーマ推論させる方法もある）
+CREATE TABLE IF NOT EXISTS main.bronze.orders;
+
+COPY INTO main.bronze.orders
+FROM 's3://my-bucket/landing/orders/'
+FILEFORMAT = JSON
+FORMAT_OPTIONS ('multiLine' = 'true')
+COPY_OPTIONS ('mergeSchema' = 'true');
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象</td>
+<td><strong>既存の Delta テーブル</strong>（一時指定やオプション指定のあるテーブルは不可）</td>
+</tr>
+<tr>
+<td><code>FILEFORMAT</code></td>
+<td><code>CSV</code> <code>JSON</code> <code>AVRO</code> <code>ORC</code> <code>PARQUET</code> <code>TEXT</code> <code>BINARYFILE</code></td>
+</tr>
+<tr>
+<td>ソース</td>
+<td>S3・ADLS・GCS・Unity Catalog ボリューム。管理者によるデータアクセスの設定が前提</td>
+</tr>
+<tr>
+<td><code>FILES = (...)</code></td>
+<td>ファイル名を<strong>最大 1,000 個</strong>まで列挙。<code>PATTERN</code> とは併用不可</td>
+</tr>
+<tr>
+<td><code>PATTERN = '...'</code></td>
+<td>glob パターン（<code>*</code> <code>?</code> <code>[a-z]</code> <code>{ab,cd}</code>）。<code>FILES</code> とは併用不可</td>
+</tr>
+<tr>
+<td><code>COPY_OPTIONS ('force' = 'true')</code></td>
+<td><strong>冪等性を無効化</strong>し、読み込み済みのファイルも再ロードする（既定 <code>false</code>）</td>
+</tr>
+<tr>
+<td><code>COPY_OPTIONS ('mergeSchema' = 'true')</code></td>
+<td>入力に合わせてテーブルのスキーマを進化させる（既定 <code>false</code>）</td>
+</tr>
+<tr>
+<td><code>VALIDATE</code></td>
+<td>データを書かずに、パース・スキーマの整合・NULL 制約などを検査する</td>
+</tr>
+<tr>
+<td><code>BY POSITION</code></td>
+<td>列を<strong>位置で</strong>対応づける。ヘッダー無しの CSV のみ</td>
+</tr>
+<tr>
+<td><code>SELECT</code> 付き</td>
+<td>ロード前に変換できる（<code>GROUP BY</code> は不可。全体集計のみ）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>並行して同じテーブルに実行するなら<strong>別々のファイル集合</strong>にする。重なると<strong>トランザクション競合</strong>。<strong>1回に多数のファイル</strong>を渡す方が、1ファイルずつ多数のコマンドを並行するより速い。</li>
+<li>〔補足：<strong>非常に大きなディレクトリ</strong>では Auto Loader が推奨される、という記述は COPY INTO のページでは確認できなかった〕SQL ユーザー向けには<strong>ストリーミングテーブル</strong>が、より拡張性と堅牢性のある選択肢として勧められている。</li>
+<li>削除ベクトルが有効なワークスペース設定だと、COPY INTO が対象テーブルで削除ベクトルを有効にしうる。<strong>有効になると Databricks Runtime 11.3 LTS 以下ではそのテーブルを読めない</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：COPY INTO が「ファイル名で重複を判定」するのは<strong>読み込み済みファイルのスキップ</strong>であって、<strong>行の重複排除ではない</strong>。同じ内容でも別のファイルなら二重に入る。〔補足：中身を更新して同名で置き直したファイルがスキップされるかどうかは、COPY INTO のページでは確認できなかった。ページにあるのは「読み込み済みのファイルはスキップされる」まで〕</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>FILES</code> と <code>PATTERN</code> は<strong>同時に指定できない</strong>。<code>force</code> は「新しいファイルを強制的に読む」のではなく「読み込み済みでも<strong>もう一度読む</strong>」。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into">https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into</a> ・ <a href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/">https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/</a></p>
+<hr />
+<h2>4. Auto Loader の基本</h2>
+<p><strong>Auto Loader</strong> は、Structured Streaming のソース <code>cloudFiles</code>。入力ディレクトリに<strong>新しく届いたファイルを自動で検出</strong>して処理する（既存のファイルも処理できる）。S3・ADLS・GCS・Unity Catalog ボリュームなどに対応。</p>
+<pre><code class="language-python">df = (spark.readStream
+      .format(&quot;cloudFiles&quot;)
+      .option(&quot;cloudFiles.format&quot;, &quot;json&quot;)
+      .option(&quot;cloudFiles.schemaLocation&quot;, &quot;/Volumes/main/bronze/chk/orders_schema&quot;)
+      .load(&quot;/Volumes/main/landing/orders/&quot;))
+
+(df.writeStream
+   .option(&quot;checkpointLocation&quot;, &quot;/Volumes/main/bronze/chk/orders&quot;)
+   .trigger(availableNow=True)          # 増分バッチ：溜まっている分を処理して終了
+   .toTable(&quot;main.bronze.orders&quot;))
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>状態の保存</td>
+<td>検出したファイルの情報を<strong>チェックポイント</strong>の RocksDB に保存。障害後はそこから再開</td>
+</tr>
+<tr>
+<td>保証</td>
+<td>Delta Lake へ書くとき <strong>exactly-once</strong>（各ファイルは1回だけ取り込まれる）。<strong>ファイルの検出順・処理順は保証されない</strong></td>
+</tr>
+<tr>
+<td>規模</td>
+<td>数十億のファイルを効率よく検出でき、1時間に数百万ファイルのほぼリアルタイム取り込みに対応。コストは<strong>取り込んだファイル数</strong>に比例し、ディレクトリ数には比例しない</td>
+</tr>
+<tr>
+<td>1回のマイクロバッチ</td>
+<td>既定で<strong>最大 1,000 ファイル</strong>（<code>cloudFiles.maxFilesPerTrigger</code>）。ファイル数の上限は<strong>厳格</strong>、バイト数（<code>maxBytesPerTrigger</code>）は<strong>緩い上限</strong></td>
+</tr>
+<tr>
+<td>Lakeflow の宣言型パイプライン内</td>
+<td>スキーマとチェックポイントの場所は<strong>自動管理</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>Trigger.AvailableNow</code></strong>：クエリ開始<strong>時点までに届いたファイル</strong>をすべて処理して終了する。開始後に届いたファイルは<strong>次の実行</strong>まで待つ。Lakeflow Jobs のバッチ実行向け。</li>
+<li><strong><code>Trigger.ProcessingTime</code></strong>（継続的に動かす）：ポーリングし続ける。ディレクトリリストモードだと毎回ディレクトリ全体を再リストするので<strong>コストが高い</strong>。低遅延が要るなら<strong>ファイルイベント</strong>を使う。</li>
+<li><strong>チェックポイントの場所には、クラウドのオブジェクトのライフサイクルポリシー（自動削除）を付けない</strong>。消えるとステートが壊れ、ストリームを<strong>最初からやり直す</strong>必要が出る。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：Auto Loader の exactly-once は<strong>チェックポイントが保たれている</strong>ことが前提。チェックポイントを消す・別の場所にする・ライフサイクルで消えると、<strong>同じファイルを再度取り込む</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：Auto Loader の <code>cloudFiles.maxFilesPerTrigger</code> の既定は <strong>1,000</strong>。COPY INTO の <code>FILES</code> の上限 1,000 と数字が同じなので取り違えない（前者は1バッチの処理量、後者は列挙できるファイル名の数）。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/">https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/</a> ・ <a href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production">https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production</a></p>
+<hr />
+<h2>5. Auto Loader：ファイルの検出方式とスキーマ</h2>
+<h3>5.1 ディレクトリリスト vs ファイル通知</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>ディレクトリリスト</th>
+<th>ファイル通知（ファイルイベント）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>既定か</td>
+<td><strong>はい</strong>（既定）</td>
+<td>いいえ</td>
+</tr>
+<tr>
+<td>検出方法</td>
+<td>入力ディレクトリを<strong>一覧して</strong>新しいファイルを探す</td>
+<td>利用者のクラウドアカウントの通知・キューサービスが<strong>ファイルイベントを購読</strong>する</td>
+</tr>
+<tr>
+<td>権限</td>
+<td>クラウドストレージのデータへのアクセスだけ</td>
+<td>外部ロケーションでファイルイベントを有効にしていれば、ストリーム設定時に追加の権限は不要</td>
+</tr>
+<tr>
+<td>効率</td>
+<td>辞書順を利用して API 呼び出しを減らす（Runtime 9.1 以降）</td>
+<td><strong>より高性能で拡張性が高い</strong>。ほとんどのワークロードで推奨（ディレクトリリストからの移行も）</td>
+</tr>
+<tr>
+<td>注意</td>
+<td>継続実行だと毎回リストして割高</td>
+<td>S3・ADLS・GCS が対象（ファイルイベント利用は Runtime 14.3 LTS 以上）。Azure Blob は非対応</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>2つの方式は、ストリームの再起動をまたいで<strong>切り替えても exactly-once のまま</strong>。</li>
+<li>どちらの方式でも、<strong>ファイルの処理順は保証されない</strong>。</li>
+</ul>
+<h3>5.2 スキーマ推論と進化</h3>
+<p><code>cloudFiles.schemaLocation</code> を指定すると、推論したスキーマがその下の <code>_schemas</code> ディレクトリに保存され、<strong>スキーマの推論と進化</strong>が有効になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>推論のサンプル</td>
+<td>最初の読み取りで<strong>最大 50 GB または 1,000 ファイル</strong>のどちらか先に達した方</td>
+</tr>
+<tr>
+<td><code>cloudFiles.inferColumnTypes</code></td>
+<td><strong>既定はオフ</strong>。オフだと JSON・CSV・XML は（ネスト内も）<strong>すべて文字列</strong>として推論。<code>true</code> で型を推論。Parquet・Avro は常にファイル内の型</td>
+</tr>
+<tr>
+<td><code>cloudFiles.schemaHints</code></td>
+<td>スキーマ<strong>未指定のとき</strong>のみ。<code>&quot;date DATE, user_info.dob DATE&quot;</code> のように SQL 風に列の型を指定</td>
+</tr>
+<tr>
+<td><code>rescuedDataColumn</code></td>
+<td>救出列の名前を変える（既定は <code>_rescued_data</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>cloudFiles.schemaEvolutionMode</code></strong>（既定は、スキーマ<strong>未指定なら <code>addNewColumns</code></strong>、<strong>指定済みなら <code>none</code></strong>）</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>新しい列が来たとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>addNewColumns</code></td>
+<td>新しい列を<strong>スキーマに追加したうえで、ストリームを <code>UnknownFieldException</code> で失敗</strong>させる。<strong>再起動すれば処理が進む</strong>。既存列の型は変えない</td>
+</tr>
+<tr>
+<td><code>rescue</code></td>
+<td>スキーマを<strong>進化させず</strong>、失敗もしない。新しい列は <code>_rescued_data</code> に入る</td>
+</tr>
+<tr>
+<td><code>failOnNewColumns</code></td>
+<td>ストリームが失敗し、<strong>スキーマを更新するか問題のファイルを取り除く</strong>まで止まる。自動で更新しない</td>
+</tr>
+<tr>
+<td><code>none</code></td>
+<td>スキーマ変更なし。新しい列は<strong>無視</strong>され、<code>rescuedDataColumn</code> を設定しない限り救出もされない。失敗もしない</td>
+</tr>
+<tr>
+<td><code>addNewColumnsWithTypeWidening</code></td>
+<td><code>addNewColumns</code> に加え、対応する型の拡張（int→long など）を行う。Runtime 16.4 以上・パブリックプレビュー</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>addNewColumns</code> は<strong>スキーマを指定した場合は使えない</strong>（スキーマヒントとして渡すなら可）。</li>
+<li><code>addNewColumns</code> は、失敗の前に<strong>最新のマイクロバッチからスキーマを推論</strong>し、新しい列を<strong>末尾</strong>に追加して保存する。<strong>自動で再起動させるには Lakeflow Jobs で動かす</strong>のが推奨。</li>
+<li><strong><code>_rescued_data</code></strong> は、スキーマに合わないデータ（スキーマに無い列・型の不一致・大文字小文字の不一致）を <strong>JSON</strong> として入れる列で、<strong>ソースのファイルパス</strong>も記録する。</li>
+</ul>
+<pre><code class="language-python">(spark.readStream.format(&quot;cloudFiles&quot;)
+   .option(&quot;cloudFiles.format&quot;, &quot;csv&quot;)
+   .option(&quot;cloudFiles.schemaLocation&quot;, chk)
+   .option(&quot;cloudFiles.inferColumnTypes&quot;, &quot;true&quot;)
+   .option(&quot;cloudFiles.schemaEvolutionMode&quot;, &quot;rescue&quot;)   # 失敗させず救出列に逃がす
+   .load(src))
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>addNewColumns</code>（既定）では、<strong>最初に新しい列が来た回はストリームが失敗する</strong>のが正常動作。「失敗したから壊れた」ではない。<strong>再起動で進む</strong>。止めたくないなら <code>rescue</code>、<strong>検知して人が判断</strong>したいなら <code>failOnNewColumns</code>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：「CSV を <code>inferColumnTypes</code> 無しで読んだら数値列が <code>int</code> になる」は誤り。<strong>既定ではすべて文字列</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：Delta テーブルへの<strong>書き込み側</strong>のスキーマ進化は別物（<code>mergeSchema</code>、分野1）。Auto Loader の <code>schemaEvolutionMode</code> は<strong>読み取り側</strong>の設定。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema">https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema</a> ・ <a href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-detection-modes">https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-detection-modes</a></p>
+<hr />
+<h2>6. Lakeflow Connect</h2>
+<p><strong>Lakeflow Connect</strong> は取り込みの総称で、<strong>マネージドコネクタ</strong>（SaaS・データベース・ファイル・ストリーミング）と<strong>標準コネクタ</strong>（本章 2 節の〔補足〕）がある。マネージドコネクタは、取り込みパイプラインを<strong>Unity Catalog が管理し、サーバーレスコンピュートで動かす</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コネクタの種類</th>
+<th>例</th>
+<th>構成</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SaaS</td>
+<td>Salesforce・HubSpot・Jira・Workday</td>
+<td>接続（connection）＋取り込みパイプライン＋宛先テーブル</td>
+</tr>
+<tr>
+<td>データベース（CDC）</td>
+<td>MySQL・PostgreSQL・SQL Server・Oracle</td>
+<td>上に加え、<strong>取り込みゲートウェイ</strong>とステージング用ストレージで継続的な変更キャプチャ</td>
+</tr>
+<tr>
+<td>クエリベース</td>
+<td>データベースを直接クエリ（CDC なし）</td>
+<td>ゲートウェイもステージングも<strong>不要</strong>。スケジュールでクエリする</td>
+</tr>
+<tr>
+<td>ファイル</td>
+<td>Google Drive・SharePoint・クラウドオブジェクトストレージ</td>
+<td>接続＋パイプライン</td>
+</tr>
+<tr>
+<td>ストリーミング</td>
+<td>Apache Kafka・RabbitMQ</td>
+<td>継続的に取り込む</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>接続（connection）は Unity Catalog の securable オブジェクト</strong>で、ソースの認証情報を保持する。資格情報は Unity Catalog の<strong>シークレットを参照</strong>できる。</li>
+<li>取り込みパイプラインの宛先は<strong>ストリーミングテーブル</strong>。<strong>初回の全量取り込みの後は、前回からの変更分だけ</strong>を取り込む（可能な場合）。</li>
+<li><strong>スケジュールを追加するたびに Job が作られ</strong>、取り込みパイプラインがその1タスクになる。タスクを足すこともできる。</li>
+<li>作成は <strong>Catalog Explorer の UI</strong>・<strong>ノートブック・Databricks CLI・Declarative Automation Bundles</strong>（プログラム）。ブラウザでの OAuth のみ対応のコネクタはプログラムでは作れない。</li>
+<li>ゲートウェイは<strong>継続タスクとして独自の Job で動く</strong>。クラウドのデータベースへは <strong>Private Link</strong> で接続できる。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：ゲートウェイが要るのは<strong>データベース（CDC）コネクタ</strong>。SaaS・ファイル・<strong>クエリベース</strong>には要らない。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：マネージドコネクタの宛先は<strong>ストリーミングテーブル</strong>。パイプラインの既定のコンピュートは<strong>サーバーレス</strong>（「必須」とは書かれていない）。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/">https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/</a></p>
+<hr />
+<h2>7. ストリーミングテーブルで取り込む（宣言型パイプライン）</h2>
+<p>SQL で取り込みたいときの<strong>マネージドな選択肢</strong>。</p>
+<pre><code class="language-sql">CREATE OR REFRESH STREAMING TABLE main.bronze.orders
+AS SELECT * FROM STREAM read_files(
+     '/Volumes/main/landing/orders/',
+     format =&gt; 'json');
+</code></pre>
+<ul>
+<li><code>STREAM</code> が付くと、<strong>更新ごとに新しいデータだけ</strong>を読む。<code>read_files</code> はファイル取り込み用の関数。</li>
+<li>ストリーミングテーブルは<strong>追記のみ</strong>のソースを前提にする。ソースに更新・削除があると、<code>skipChangeCommits</code> を指定しない限りエラー。</li>
+<li>詳しくは分野3（ストリーミングテーブル vs マテリアライズドビュー vs ビュー）。</li>
+</ul>
+<p>出典：<a href="https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-create-streaming-table">https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-create-streaming-table</a></p>
+<hr />
+<h2>8. JDBC/ODBC と REST クライアント</h2>
+<p>マネージドコネクタが無いソースは、<strong>ノートブックにコードを書いて</strong>クラウドストレージ（または直接 Unity Catalog のテーブル）へ着地させ、<strong>Lakeflow Jobs で定期実行</strong>するのが典型。</p>
+<pre><code class="language-python">user = dbutils.secrets.get(scope=&quot;jdbc&quot;, key=&quot;username&quot;)   # 資格情報はシークレットに
+pwd  = dbutils.secrets.get(scope=&quot;jdbc&quot;, key=&quot;password&quot;)
+
+df = (spark.read.format(&quot;jdbc&quot;)
+      .option(&quot;url&quot;, &quot;&lt;jdbc-url&gt;&quot;)
+      .option(&quot;dbtable&quot;, &quot;orders&quot;)
+      .option(&quot;user&quot;, user).option(&quot;password&quot;, pwd)
+      .option(&quot;partitionColumn&quot;, &quot;order_id&quot;)   # 数値で偏りの少ない列
+      .option(&quot;lowerBound&quot;, &quot;1&quot;).option(&quot;upperBound&quot;, &quot;1000000&quot;)
+      .option(&quot;numPartitions&quot;, 8)              # 並列読み取り（executor のコア数程度）
+      .option(&quot;fetchSize&quot;, &quot;100&quot;)
+      .load())
+df.write.mode(&quot;append&quot;).saveAsTable(&quot;main.bronze.orders&quot;)
+</code></pre>
+<ul>
+<li><strong>パーティション指定が無い JDBC 読み取りは、JDBC ドライバーが1スレッド</strong>でクエリする（Spark のドライバーではなく、JDBC ドライバー）。<code>partitionColumn</code>・<code>lowerBound</code>・<code>upperBound</code>・<code>numPartitions</code> で並列化する。<code>numPartitions</code> を <strong>50 以上</strong>にしないよう注意（ソースを圧迫）。</li>
+<li><code>fetchSize</code> が<strong>小さすぎる</strong>と往復が増えて遅く、<strong>大きすぎる</strong>とメモリ不足になりうる。</li>
+<li><strong>資格情報はコードや URL に書かず、シークレット</strong>（<code>dbutils.secrets.get</code>）を使う。</li>
+<li>クエリの押し下げは <code>dbtable</code> にサブクエリを渡す：<code>&quot;(select * from t where ...) as alias&quot;</code>。</li>
+<li>ソースが <strong>Lakehouse Federation に対応していれば、そちらを推奨</strong>（ドキュメントはこの JDBC の記述を「公式には推奨・検証していない」実験的なページとして扱っている）。</li>
+<li><strong>REST API</strong> からは、<code>requests</code> などの HTTP クライアントで取得し、JSON を DataFrame にして書く。<strong>ドライバー上で動く</strong>ので、大量データの並列取得には向かない〔補足：REST の具体的な書き方・ページング処理はドキュメントのページで確認していない〕。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：JDBC で <code>numPartitions</code> だけを指定して <code>partitionColumn</code> を指定しない設定は、期待する並列読み取りにならない。<strong>4つ（列・下限・上限・分割数）はセット</strong>で考える。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/connect/external-systems/jdbc">https://docs.databricks.com/aws/en/connect/external-systems/jdbc</a></p>
+<hr />
+<h2>9. 取り込み方式の選び方（優先順位づけ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Salesforce・Workday などの SaaS、SQL Server などのデータベースを継続的に取り込む</td>
+<td><strong>Lakeflow Connect のマネージドコネクタ</strong></td>
+</tr>
+<tr>
+<td>クラウドストレージに<strong>絶え間なく届くファイル</strong>（数が多い）</td>
+<td><strong>Auto Loader</strong>（ファイル通知）。SQL だけなら<strong>ストリーミングテーブル</strong></td>
+</tr>
+<tr>
+<td>クラウドストレージの<strong>少量・単発・SQL だけで足りる</strong>増分ロード</td>
+<td><strong>COPY INTO</strong>（冪等で簡単）</td>
+</tr>
+<tr>
+<td>ファイルが<strong>非常に多い</strong>／スキーマ進化を細かく制御したい</td>
+<td><strong>Auto Loader</strong></td>
+</tr>
+<tr>
+<td>Kafka などのメッセージバス</td>
+<td>Structured Streaming／パイプライン／SQL の Kafka ソース、または Kafka のマネージドコネクタ</td>
+</tr>
+<tr>
+<td>ネイティブコネクタの無い REST API・独自ソース</td>
+<td>ノートブックで取得して着地 → <strong>Auto Loader</strong> で取り込み（Lakeflow Jobs で定期実行）</td>
+</tr>
+<tr>
+<td>検証済みの外部ツールを使いたい</td>
+<td><strong>取り込みパートナー</strong></td>
+</tr>
+<tr>
+<td>コピーせず参照だけしたい（低頻度・小規模）</td>
+<td><strong>Lakehouse Federation</strong></td>
+</tr>
+<tr>
+<td>高ボリューム・低遅延が要る</td>
+<td>Federation より <strong>Lakeflow Connect</strong></td>
+</tr>
+<tr>
+<td>取り込み先のガバナンス</td>
+<td>いずれも <strong>Unity Catalog のテーブル／ボリューム</strong>へ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>判断の軸</strong>：データ量・頻度（バッチ／継続）・データの種類（ファイル・DB・SaaS）・ガバナンス（Unity Catalog で管理）。<strong>ネイティブのコネクタがあれば、それが最も簡単</strong>。無いソースは「取り出して、Auto Loader で取り込む」。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：COPY INTO と Auto Loader は<strong>どちらも増分でファイルを取り込む</strong>が、<strong>スケール（ファイル数）と進化の制御</strong>で分ける。COPY INTO は SQL 一発で冪等。SQL ユーザーにはストリーミングテーブルも勧められている（大きなディレクトリで Auto Loader を推奨する記述は、COPY INTO のページでは確認できなかった）。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/ingestion/overview">https://docs.databricks.com/aws/en/ingestion/overview</a> ・ <a href="https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/">https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/</a></p>
+<hr />
+<h2>10. 半構造化・非構造化データ</h2>
+<ul>
+<li><strong>JSON・ネストしたデータ</strong>は、Auto Loader／COPY INTO／Lakeflow Connect で <strong>Unity Catalog の Delta テーブル</strong>に入れる。</li>
+<li>JSON をそのままのスキーマで取り込むと、<strong>ネストは struct・array・map の列</strong>になる（<code>inferColumnTypes</code> が <code>true</code> のとき）。<strong>オフなら文字列</strong>のまま。</li>
+<li>ブロンズ層では、<strong>ほとんどの列を文字列・VARIANT・バイナリのまま保存</strong>し、スキーマ変更に備えるのが定石（分野3の medallion）。</li>
+<li><strong>構造化されていないファイル</strong>（画像・音声・動画・PDF）は、<strong>Unity Catalog ボリューム</strong>に置く（テーブルにはしない）。取り込み前のステージングにも使う。</li>
+</ul>
+<pre><code class="language-sql">-- ボリューム上の JSON を読む（SQL）
+SELECT * FROM read_files('/Volumes/main/landing/events/', format =&gt; 'json');
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：ボリュームは<strong>パスベース</strong>で、ボリューム内のファイルを<strong>テーブルとして登録することはできない</strong>。テーブルにするなら、読み込んで Delta テーブルに書く。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/volumes/">https://docs.databricks.com/aws/en/volumes/</a> ・ <a href="https://docs.databricks.com/aws/en/lakehouse/medallion">https://docs.databricks.com/aws/en/lakehouse/medallion</a></p>
+<hr />
+<h2>11. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>読み込み済みのファイルを<strong>もう一度</strong>読みたい</td>
+<td>COPY INTO の <code>force</code></td>
+</tr>
+<tr>
+<td>再実行しても二重取り込みにしたくない</td>
+<td>COPY INTO（既定の冪等）／Auto Loader（チェックポイント）</td>
+</tr>
+<tr>
+<td>取り込みが新しい列で止まった（既定の Auto Loader）</td>
+<td><strong>再起動</strong>で進む（<code>addNewColumns</code>）。止めたくないなら <code>rescue</code></td>
+</tr>
+<tr>
+<td>スキーマに合わないデータを捨てずに残したい</td>
+<td><code>_rescued_data</code>（<code>rescue</code> または既定の救出列）</td>
+</tr>
+<tr>
+<td>CSV の数値が文字列になる</td>
+<td><code>cloudFiles.inferColumnTypes</code> を <code>true</code> に</td>
+</tr>
+<tr>
+<td>Auto Loader を低コストに定期バッチ実行</td>
+<td><code>Trigger.AvailableNow</code> を Lakeflow Jobs で</td>
+</tr>
+<tr>
+<td>低遅延・大量ファイルの検出</td>
+<td><strong>ファイル通知</strong>（ファイルイベント）</td>
+</tr>
+<tr>
+<td>チェックポイントの置き場所</td>
+<td><strong>ライフサイクルポリシーの無い</strong>場所</td>
+</tr>
+<tr>
+<td>DB の CDC を継続取り込み</td>
+<td>マネージドコネクタ（<strong>ゲートウェイ</strong>あり）</td>
+</tr>
+<tr>
+<td>JDBC を並列に読む</td>
+<td><code>partitionColumn</code>・<code>lowerBound</code>・<code>upperBound</code>・<code>numPartitions</code></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-platform.html">Databricks Intelligence Platform（アーキテクチャ・Delta Lake・Unity Catalog・コンピュートの選択）</a></div><div><a href="03-transform.html">データの変換とモデリング（メダリオン・PySpark/SQL の変換・ゴールド層のオブジェクト・データ品質）</a> →</div></div>
+</div></body></html>
