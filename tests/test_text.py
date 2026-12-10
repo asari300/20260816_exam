@@ -298,6 +298,18 @@ def test_scope_own():
     assert "シラバス" not in own.catalog_label and "シラバス" in std.catalog_label
 
 
+def test_code_block():
+    """行頭の ``` で挟んだ範囲は字下げと `**` を保つ。囲みが無ければ従来どおり（連続する空白は1つ）。"""
+    src = "出力は [[]] である。\n```\ndef f(*a, **k):\n    return a < k\n```\n以上"
+    html = to_anki_html(src)
+    assert '<pre class="code">def f(*a, **k):<br>    return a &lt; k</pre>' in html
+    assert "<b>" not in html and html.endswith("</pre>以上")
+    assert to_anki_html("a    b\n  c") == "a b<br> c"
+    # 裏面の答えは、コードの中でも <b> になる
+    from examkit.cloze import back
+    assert "<b>x</b>" in to_anki_html(back("```\nprint([[x]])\n```"))
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
