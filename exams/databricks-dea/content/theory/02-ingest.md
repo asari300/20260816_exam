@@ -88,10 +88,10 @@ COPY_OPTIONS ('mergeSchema' = 'true');
 | `SELECT` 付き | ロード前に変換できる（`GROUP BY` は不可。全体集計のみ） |
 
 - 並行して同じテーブルに実行するなら**別々のファイル集合**にする。重なると**トランザクション競合**。**1回に多数のファイル**を渡す方が、1ファイルずつ多数のコマンドを並行するより速い。
-- **非常に大きなディレクトリ**では Auto Loader が推奨される。SQL ユーザー向けには**ストリーミングテーブル**が、より拡張性と堅牢性のある選択肢として勧められている。
+- 〔補足：**非常に大きなディレクトリ**では Auto Loader が推奨される、という記述は COPY INTO のページでは確認できなかった〕SQL ユーザー向けには**ストリーミングテーブル**が、より拡張性と堅牢性のある選択肢として勧められている。
 - 削除ベクトルが有効なワークスペース設定だと、COPY INTO が対象テーブルで削除ベクトルを有効にしうる。**有効になると Databricks Runtime 11.3 LTS 以下ではそのテーブルを読めない**。
 
-> **引っかけ**：COPY INTO が「ファイル名で重複を判定」するのは**読み込み済みファイルのスキップ**であって、**行の重複排除ではない**。同じ内容でも別のファイルなら二重に入る。逆に、**中身を更新して同名で置き直した**ファイルも、スキップされる（「変更されていても」読み込み済みとして扱う）。
+> **引っかけ**：COPY INTO が「ファイル名で重複を判定」するのは**読み込み済みファイルのスキップ**であって、**行の重複排除ではない**。同じ内容でも別のファイルなら二重に入る。〔補足：中身を更新して同名で置き直したファイルがスキップされるかどうかは、COPY INTO のページでは確認できなかった。ページにあるのは「読み込み済みのファイルはスキップされる」まで〕
 
 > **引っかけ**：`FILES` と `PATTERN` は**同時に指定できない**。`force` は「新しいファイルを強制的に読む」のではなく「読み込み済みでも**もう一度読む**」。
 
@@ -260,7 +260,7 @@ df = (spark.read.format("jdbc")
 df.write.mode("append").saveAsTable("main.bronze.orders")
 ```
 
-- **パーティション指定が無い JDBC 読み取りは、ドライバー1スレッド**で読む。`partitionColumn`・`lowerBound`・`upperBound`・`numPartitions` で並列化する。`numPartitions` を **50 以上**にしないよう注意（ソースを圧迫）。
+- **パーティション指定が無い JDBC 読み取りは、JDBC ドライバーが1スレッド**でクエリする（Spark のドライバーではなく、JDBC ドライバー）。`partitionColumn`・`lowerBound`・`upperBound`・`numPartitions` で並列化する。`numPartitions` を **50 以上**にしないよう注意（ソースを圧迫）。
 - `fetchSize` が**小さすぎる**と往復が増えて遅く、**大きすぎる**とメモリ不足になりうる。
 - **資格情報はコードや URL に書かず、シークレット**（`dbutils.secrets.get`）を使う。
 - クエリの押し下げは `dbtable` にサブクエリを渡す：`"(select * from t where ...) as alias"`。
@@ -290,7 +290,7 @@ df.write.mode("append").saveAsTable("main.bronze.orders")
 
 **判断の軸**：データ量・頻度（バッチ／継続）・データの種類（ファイル・DB・SaaS）・ガバナンス（Unity Catalog で管理）。**ネイティブのコネクタがあれば、それが最も簡単**。無いソースは「取り出して、Auto Loader で取り込む」。
 
-> **引っかけ**：COPY INTO と Auto Loader は**どちらも増分でファイルを取り込む**が、**スケール（ファイル数）と進化の制御**で分ける。COPY INTO は SQL 一発で冪等、ただし非常に大きなディレクトリでは Auto Loader が推奨される。
+> **引っかけ**：COPY INTO と Auto Loader は**どちらも増分でファイルを取り込む**が、**スケール（ファイル数）と進化の制御**で分ける。COPY INTO は SQL 一発で冪等。SQL ユーザーにはストリーミングテーブルも勧められている（大きなディレクトリで Auto Loader を推奨する記述は、COPY INTO のページでは確認できなかった）。
 
 出典：<https://docs.databricks.com/aws/en/ingestion/overview> ・ <https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/>
 

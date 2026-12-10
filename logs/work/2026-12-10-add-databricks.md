@@ -1,7 +1,7 @@
 # add-databricks
 
 - 日付: 2026-12-10 / ブランチ: feature/add-databricks / 対象の試験: `databricks-dea`（Databricks Certified Data Engineer Associate）
-- 依頼: 公式の試験ガイドをシラバスとして、`kind: syllabus` の試験を1つ追加する（exam.yaml・取得設定・理論7章）。カードと再解答は別作業。
+- 依頼: 公式の試験ガイドをシラバスとして、`kind: syllabus` の試験を1つ追加する（exam.yaml・取得設定・理論7章）。カードは続けて追加（下の「カード執筆」）。再解答は別作業。
 
 ## 決めたこと
 
@@ -62,3 +62,36 @@
 - 〔補足〕の項目（all-purpose／job compute の課金の違い・REST 取り込みの書き方・タスク再試行の API 項目名と既定値・
   Delta の CHECK 制約・`CREATE POLICY` の構文・OOM の一般論・ABAC の細部）は、カードの根拠にしない。必要なら公式ページで確認してから昇格させる。
 - 理論書の全体を公式ドキュメントと突き合わせる校閲はしていない（取得・要約した範囲のみ）。
+
+## カード執筆（穴埋め125・穴埋め選択125）
+
+- 日付: 2026-12-10。`content/cards/cloze_cards.yaml`（Z-<分野>-NNN）と `mcq_cards.yaml`（S-<分野>-NNN）。分野の記号は PLAT/ING/TRN/JOB/CICD/OPT/GOV。
+- 配分（weight に比例）:
+
+| 分野 | weight | 穴埋め | 穴埋め選択 |
+| --- | ---: | ---: | ---: |
+| PLAT | 6% | 8 | 7 |
+| ING | 21% | 26 | 26 |
+| TRN | 22% | 27 | 28 |
+| JOB | 16% | 20 | 20 |
+| CICD | 10% | 12 | 13 |
+| OPT | 10% | 13 | 12 |
+| GOV | 15% | 19 | 19 |
+
+- 決めたこと
+  - **事実の根拠**: 理論書の〔補足〕でない記述だけを使い、数値・既定値・オプション名・構文は docs.databricks.com の該当ページを WebFetch で一つずつ確認してから採った。確認できなかったものはカードにしない
+    （例: COPY INTO の「同名で置き直したファイルのスキップ」・Auto Loader の cloudFiles.useManagedFileEvents などの設定名・Quartz の先頭が秒であること・ABAC のテーブル所有者による上書き不可・CLUSTER BY AUTO / CLUSTER BY NONE の構文）。
+  - **PySpark の DataFrame API**（`unionByName`・`dropDuplicates`・`summary`・`row_number`・`F.broadcast` など）は、docs.databricks.com では挙動を確認できなかったのでカードにしない。
+    代わりに確認できた SQL 側（UNION ALL・LEFT ANTI JOIN・BROADCAST ヒントの優先順位・explode_outer・approx_count_distinct・count の NULL の扱い）で出した。
+  - **公式ガイドの例題10問**（スキューと ソルティング／Delta＋UC／監査ログ／サーバーレス SQL ウェアハウス／バンドルの昇格／BUNDLE_VAR_／列マスク／UNSET MANAGED／Timed Out／ファイル到着）は一度だけ読み、設例も選択肢も写さない。
+    同じ論点の事実（ソルティングの2段階・AQE が結合のみ・ファイル到着の場所の条件・ALL_UPDATED など）は、別の設例か穴埋めの単独の事実として出した。UNSET MANAGED・SET EXTERNAL・DENY は扱っていない（ガイドとドキュメントの食い違い）。
+  - **ブロードキャストの閾値の数値**（10 MB / 30 MB）は Apache Spark と Databricks で違うのでカードにしていない。shuffle.partitions の既定は「Apache Spark では 200、サーバーレスでは auto」と書き分けた。
+  - 旧称: OpenSharing（旧 Delta Sharing）は穴埋めで `[[OpenSharing|Delta Sharing]]`、AUTO CDC は `[[AUTO CDC|APPLY CHANGES]]`、冪等性は `[[冪等性|冪等]]`。
+  - 正答位置は穴埋め選択125枚で A=32 / B=31 / C=31 / D=31。数値の選択肢は昇順。解説は選択肢を内容で指す。
+- 理論書の修正（誤りというより「ページで確認できない」記述の格下げ）:
+  - 02-ingest: COPY INTO で「同名で置き直したファイルもスキップ」「非常に大きなディレクトリでは Auto Loader が推奨」を〔補足〕に。JDBC の「ドライバー1スレッド」を「JDBC ドライバーが1スレッド」に（Spark のドライバーではない）。
+  - 03-transform: ストリーミングテーブルの更新は「所有者のみ」と書かれた節と「所有者または REFRESH 権限」の節が公式ページ内で食い違うことを注記。
+  - 07-governance: ABAC のポリシーが「テーブルの所有者に上書き・削除されない」は ABAC のページで確認できなかったので〔補足〕に。
+- 検証: `examkit cards --exam databricks-dea` で 250 枚（.apkg 264 KB）、`examkit validate --exam databricks-dea` は **ERROR 0 / WARN 0**。メモリが少ないため全体の `build` は回していない。生成物は削除してコミットしていない。
+- 残したこと: 再解答（`verify/mcq_answers.yaml`・`cloze_answers.yaml`）。以下は理論書の記述のままで、カードの根拠としては公式ページで確認できたものだけを採った。疑わしいカード・未確認の項目は下に残す。
+  - S-ING-013（addNewColumns の「失敗してから再起動で進む」挙動）・S-ING-014（救出列に入る「大文字小文字の不一致」）は、取得したページの要約で直接の引用が取れていない。他にも Z-ING の skipChangeCommits は SQL リファレンスで確認済みだが、PLAT の「RESTORE」「DESCRIBE HISTORY」の書式は履歴のページで確認済み。
