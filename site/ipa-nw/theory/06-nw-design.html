@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>トラフィック理論・性能・音声品質・ネットワーク管理 | ネットワークスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ トラフィック理論・性能・音声品質・ネットワーク管理</nav>
+<h1>トラフィック理論・性能・音声品質・ネットワーク管理</h1>
+<p>5年で<strong>11問</strong>。<strong>計算問題が多い</strong>が、手順は決まっている。単位（ビットとオクテット、秒と分と時間）をそろえ、<strong>式を立てて素直に計算</strong>すれば解ける。この章の式は<a href="00-formulas.md">公式集</a>にもまとめてある。</p>
+<hr />
+<h2>1. 呼量とアーラン（R07-01・R04-01・R06-03）</h2>
+<p><strong>呼</strong>＝通信の要求（電話の1回の発信）。<strong>保留時間</strong>＝1つの呼が回線を占有する時間。</p>
+<blockquote>
+<p><strong>呼量（アーラン）</strong>　<code>F-NW-006</code></p>
+<div class="math-block">\[ A = \lambda \times h \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>呼量</td>
+<td>アーラン</td>
+</tr>
+<tr>
+<td>\(\lambda\)</td>
+<td>単位時間あたりの呼の発生数</td>
+<td>回/秒</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>平均回線保留時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: λ と h の時間の単位をそろえる。</p>
+<p><strong>ポイント</strong>: R07-AM2-01・R04-AM2-01：180台が3分（180秒）に1回、保留80秒。λ=180÷180=1回/秒なので A=1×80=80アーラン。R06-AM2-03：60回/時×120秒÷3600=2アーラン。</p>
+</blockquote>
+<p><strong>1アーラン</strong>＝1本の回線を<strong>連続して使い続ける</strong>呼量。<strong>呼量＝回線が占有されている平均本数</strong>とも言える。</p>
+<p><strong>R07-01・R04-01（同じ問題）</strong>：180台の電話機、1台当たり<strong>3分に1回</strong>の発着呼、平均回線保留時間<strong>80秒</strong>。</p>
+<ul>
+<li>1台の呼の発生率＝1回÷180秒。180台で 180÷180 = <strong>1回/秒</strong>。</li>
+<li>呼量＝1回/秒×80秒＝<strong>80アーラン</strong>（エ）。</li>
+<li>別の見方：1台が使う割合＝80秒÷180秒＝4/9。180台×4/9＝80。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「3分に1回」を<strong>3分＝180秒に直す</strong>（分と秒を混ぜない）。選択肢の4・12・45は、単位換算のミスで出てくる値。</p>
+</blockquote>
+<h3>呼損率と回線数（R06-03）</h3>
+<p><strong>呼損率</strong>＝呼が回線不足で<strong>拒否される確率</strong>。回線数 c・呼量 A のとき、即時式（<strong>アーランB式</strong>）で決まる。</p>
+<blockquote>
+<p><strong>呼損率（アーランB式）</strong>　<code>F-NW-007</code></p>
+<div class="math-block">\[ P_{b} = \dfrac{A^{c} / c!}{\sum_{k=0}^{c} A^{k} / k!} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{b}\)</td>
+<td>呼損率（呼が拒否される確率）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>呼量</td>
+<td>アーラン</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>回線数</td>
+<td>本</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>和の添字（0〜c）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 即時式（待たせず捨てる）で、呼の到着がポアソン分布・保留時間が指数分布。</p>
+<p><strong>ポイント</strong>: 午前Ⅱでは式を使わず、問題に付く即時式完全群負荷表（呼損率ごとに、回線数ごとの許容呼量を並べた表）を引く。加わる呼量が表の値以下になる最小の回線数が答え。R06-AM2-03 は A=2 で、4回線の許容呼量 2.045 ≧ 2 なので4回線。</p>
+</blockquote>
+<p><strong>R06-03</strong>：1時間当たり<strong>平均60回</strong>、平均保留<strong>120秒</strong>、呼損率0.1。</p>
+<ol>
+<li>呼量＝(60÷3,600秒)×120秒＝<strong>2アーラン</strong>。</li>
+<li>表（呼損率0.1の列）は «その回線数で呼損率が0.1になる呼量»。<strong>加わる呼量が表の値以下</strong>ならその回線数で足りる。</li>
+<li>3回線は1.271（＜2）で不足、<strong>4回線は2.045（≧2）で足りる</strong> → <strong>最低4回線</strong>（イ）。</li>
+</ol>
+<h3>回線の多重度と最大フロー（R03-04）</h3>
+<p>地点間の「同時に使える論理回線の多重度」が与えられ、<strong>X→Yに同時に使える最大数</strong>を問う問題は、<strong>最大フロー最小カット定理</strong>で解く。</p>
+<blockquote>
+<p><strong>最大フローと最小カット</strong>　<code>F-NW-008</code></p>
+<div class="math-block">\[ f_{\max} = \min_{S} \sum_{u \in S,\; v \notin S} c(u,v) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{\max}\)</td>
+<td>始点から終点へ同時に流せる最大量（最大多重度）</td>
+<td>回線</td>
+</tr>
+<tr>
+<td>\(S\)</td>
+<td>始点を含み終点を含まない点の集合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(c(u,v)\)</td>
+<td>点 u から点 v へ向かう辺の容量（多重度）</td>
+<td>回線</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 辺の向きは «S の内側から外側» だけを数える（無向なら両端の片方が S の内側にある辺）。</p>
+<p><strong>ポイント</strong>: R03-AM2-04：始点Xを含む集合 S={X,A} で切ると、外へ出る辺は X-B 4、X-C 3、A-D 1、A-B 2 で合計10。これより小さい切り方がないので最大10。«入口の合計・出口の合計» だけでは小さい方を取り損ねる。</p>
+</blockquote>
+<p><strong>やり方</strong>：Xを含みYを含まない集合Sを作り、<strong>Sから外へ出る辺の多重度の合計</strong>を求める。<strong>最小のものが答え</strong>（グラフが小さければ総当たりで構わない）。Xの出口の合計（4+4+3=11）やYの入口の合計（3+3+6=12）だけで答えると、途中に細い部分があるときに外れる。</p>
+<p><strong>R03-04</strong>：S={X, A}で切ると、外へ出る辺は X-B（4）・X-C（3）・A-D（1）・A-B（2）＝<strong>10</strong>。これより小さい切り方がないので、最大フローは<strong>10</strong>（ウ）。</p>
+<hr />
+<h2>2. 伝送時間・スループット・遅延</h2>
+<blockquote>
+<p><strong>データの伝送時間</strong>　<code>F-NW-001</code></p>
+<div class="math-block">\[ T = \dfrac{L}{B \times u} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>伝送時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>送るデータ量（ビット）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(u\)</td>
+<td>回線利用率（実効的に使える割合）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: データ量をオクテットで与えられたら×8でビットにする。ヘッダ・誤り再送を無視した理想値。</p>
+<p><strong>ポイント</strong>: 実効スループットは B×u。利用率 u が与えられない問題は u=1 として L÷B。単位をそろえてから割る（1,500オクテット=12,000ビット、100Mbit/s なら 0.12ms）。</p>
+</blockquote>
+<blockquote>
+<p><strong>実効スループットと回線利用率</strong>　<code>F-NW-002</code></p>
+<div class="math-block">\[ S = B \times u,\qquad u = \dfrac{S}{B} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S\)</td>
+<td>実効スループット（実際に流れる通信速度）</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(u\)</td>
+<td>回線利用率（実効的に使える割合）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 回線利用率は «観測した通信量 ÷ 回線が運べる量»。M/M/1 の利用率 ρ（F-NW-010）も同じ考え方で、1に近づくと待ち時間が急増する。</p>
+</blockquote>
+<ul>
+<li>回線速度の「k・M・G」は<strong>10の累乗</strong>（1Mbit/s＝10^6 bit/s）。データ量にはKB・MBに1,024を使うかどうか指示がある。</li>
+<li><strong>1オクテット＝8ビット</strong>を忘れない。</li>
+</ul>
+<h3>遅延の種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>遅延</th>
+<th>内容</th>
+<th>式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>伝送遅延</strong>（送出時間）</td>
+<td>データを回線に送り出す時間</td>
+<td>データ量÷回線速度</td>
+</tr>
+<tr>
+<td><strong>伝搬遅延</strong></td>
+<td>信号が距離を進む時間</td>
+<td>距離÷伝搬速度（約5μs/km）</td>
+</tr>
+<tr>
+<td>処理遅延</td>
+<td>ルータなどでの処理</td>
+<td></td>
+</tr>
+<tr>
+<td>待ち遅延（キューイング遅延）</td>
+<td>混雑時の待ち</td>
+<td>M/M/1など</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>伝搬遅延</strong>　<code>F-NW-003</code></p>
+<div class="math-block">\[ T_{prop} = \dfrac{d}{v} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{prop}\)</td>
+<td>伝搬遅延</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(d\)</td>
+<td>伝送距離</td>
+<td>m</td>
+</tr>
+<tr>
+<td>\(v\)</td>
+<td>信号の伝搬速度（約2×10^8）</td>
+<td>m/s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 遅延は «伝送遅延 L÷B» ＋ «伝搬遅延 d÷v» ＋処理遅延＋待ち遅延。長距離ではデータ量を増やしても伝搬遅延は変わらない（RTT は縮まらない）。</p>
+</blockquote>
+<h3>TCPのスループットの上限</h3>
+<blockquote>
+<p><strong>TCPスループットの上限（ウィンドウ÷RTT）</strong>　<code>F-NW-004</code></p>
+<div class="math-block">\[ S \le \dfrac{W}{T_{RTT}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S\)</td>
+<td>実効スループット（実際に流れる通信速度）</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(W\)</td>
+<td>ウィンドウサイズ（確認応答を待たずに送れるデータ量）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(T_{RTT}\)</td>
+<td>往復遅延時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ウィンドウが回線を満たしきれないときの上限。回線速度 B を超えることはない。</p>
+<p><strong>ポイント</strong>: 帯域が広くてもRTTが大きい（衛星・国際回線）とウィンドウ÷RTTで頭打ちになる。W を広げる（ウィンドウスケール）か RTT を縮める。</p>
+</blockquote>
+<blockquote>
+<p><strong>帯域遅延積</strong>　<code>F-NW-005</code></p>
+<div class="math-block">\[ D = B \times T_{RTT} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(D\)</td>
+<td>帯域遅延積（回線上に «飛んでいる» データ量）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(T_{RTT}\)</td>
+<td>往復遅延時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: ウィンドウサイズが D 以上ないと回線を使い切れない。100Mbit/s・RTT 20ms なら D は 2Mビット（250kオクテット）。</p>
+</blockquote>
+<p><strong>帯域遅延積</strong>は «回線に載っているデータの量»。<strong>回線を使い切るにはウィンドウサイズ≧帯域遅延積</strong>が必要。広帯域・長距離ではウィンドウスケール（ウィンドウサイズの拡張）を使う。</p>
+<hr />
+<h2>3. ビット誤り率と電文の誤り（R07-03・R05-06）</h2>
+<p><strong>ビット誤り率</strong>＝送ったビットのうち誤るビットの割合。**パリティ・チェックサム・CRC（FCS）**で誤りを検出し、<strong>ARQ</strong>（再送）で回復する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ARQ方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ストップアンドウェイト</td>
+<td>1つ送るたびに確認応答を待つ。効率が低い</td>
+</tr>
+<tr>
+<td><strong>ゴーバックN</strong></td>
+<td>誤ったフレーム以降をすべて再送</td>
+</tr>
+<tr>
+<td><strong>選択再送</strong></td>
+<td>誤ったフレームだけを再送</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>ビット誤り率と電文の誤り率</strong>　<code>F-NW-009</code></p>
+<div class="math-block">\[ P_{m} = 1 - (1 - p)^{n} \approx n \times p \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{m}\)</td>
+<td>1電文に1ビット以上の誤りが入る確率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>平均ビット誤り率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>電文の長さ（ビット）</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 近似 n×p は n×p が1よりずっと小さいとき。誤りが各ビットに独立に起こるとする。</p>
+<p><strong>ポイント</strong>: R07-AM2-03・R05-AM2-06：100バイト=800ビット、p=1×10^-5 なので P_m≒0.008。200,000バイト÷100バイト=2,000電文なので、誤り電文は 2,000×0.008=16個。«バイトをビットに直す» のを忘れると桁が8倍ずれる。</p>
+</blockquote>
+<p><strong>R07-03・R05-06（同じ問題）</strong>：BER 1×10^-5、200,000バイトを100バイトずつの電文で送信。</p>
+<ol>
+<li>電文数＝200,000÷100＝<strong>2,000電文</strong>。</li>
+<li>1電文のビット数＝100×8＝<strong>800ビット</strong>。</li>
+<li>1電文に誤りが入る確率≒800×10^-5＝<strong>0.008</strong>。</li>
+<li>誤り電文の数＝2,000×0.008＝<strong>16個</strong>（エ）。</li>
+</ol>
+<blockquote>
+<p><strong>検算の別の道</strong>：全体のビット数 200,000×8＝1.6×10^6ビット。誤りビット数＝1.6×10^6×10^-5＝<strong>16ビット</strong>。1電文に誤りが2か所以上入る確率は小さいので、<strong>誤りビット数≒誤り電文数＝16</strong>。</p>
+</blockquote>
+<hr />
+<h2>4. 待ち行列（M/M/1）（R03-23）</h2>
+<p><strong>M/M/1</strong>：到着が<strong>ポアソン分布</strong>（M）、サービス時間が<strong>指数分布</strong>（M）、窓口が<strong>1つ</strong>。</p>
+<blockquote>
+<p><strong>M/M/1 の利用率</strong>　<code>F-NW-010</code></p>
+<div class="math-block">\[ \rho = \lambda \times T_{s} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（窓口が塞がっている割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\lambda\)</td>
+<td>平均到着率</td>
+<td>件/秒</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 到着がポアソン分布、サービス時間が指数分布、窓口1つ、待ち行列は無限。ρ ＜ 1 でなければ定常にならない。</p>
+<p><strong>ポイント</strong>: R03-AM2-23：1時間に平均6個＝λ=1/600件/秒。7,500バイト÷50バイト/秒＝Ts=150秒。ρ=150÷600=0.25。</p>
+</blockquote>
+<blockquote>
+<p><strong>M/M/1 の平均応答時間（システム内滞在時間）</strong>　<code>F-NW-011</code></p>
+<div class="math-block">\[ T = \dfrac{T_{s}}{1 - \rho} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>平均応答時間（待ち時間＋サービス時間）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（窓口が塞がっている割合）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R03-AM2-23：Ts=150秒、ρ=0.25 なので T=150÷(1−0.25)=200秒。«プリント要求後プリントが終了するまで» はサービス時間でなく待ち時間を含む応答時間を問うている。</p>
+</blockquote>
+<blockquote>
+<p><strong>M/M/1 の平均待ち時間</strong>　<code>F-NW-012</code></p>
+<div class="math-block">\[ T_{w} = \dfrac{\rho}{1 - \rho} \times T_{s} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{w}\)</td>
+<td>平均待ち時間（サービスを受ける前に待つ時間）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（窓口が塞がっている割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: T = T_w + T_s の関係。上の例では T_w=200−150=50秒（ρ÷(1−ρ)×Ts = 0.25÷0.75×150 = 50）。ρ=0.5 で待ち時間は Ts と同じ、ρ=0.9 では Ts の9倍。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>量</th>
+<th>式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>利用率 ρ</td>
+<td>λ×Ts</td>
+</tr>
+<tr>
+<td>平均待ち時間 Tw</td>
+<td>ρ÷(1−ρ)×Ts</td>
+</tr>
+<tr>
+<td><strong>平均応答時間</strong> T（待ち＋サービス）</td>
+<td>Ts÷(1−ρ) ＝ Tw＋Ts</td>
+</tr>
+<tr>
+<td>平均滞留人数</td>
+<td>ρ÷(1−ρ)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R03-23</strong>：1時間当たり平均6個のファイル（λ＝6÷3,600＝1/600件/秒）、ファイルの大きさ平均7,500バイト、印字50バイト/秒。</p>
+<ol>
+<li>サービス時間 Ts＝7,500÷50＝<strong>150秒</strong>。</li>
+<li>利用率 ρ＝(1/600)×150＝<strong>0.25</strong>。</li>
+<li><strong>プリント要求後、プリントが終了するまでの時間</strong>＝待ち＋サービス＝Ts÷(1−ρ)＝150÷0.75＝<strong>200秒</strong>（ウ）。</li>
+</ol>
+<blockquote>
+<p><strong>引っかけ</strong>：ア150は «サービス時間だけ»。待ち時間だけなら 200−150＝50秒。<strong>問われているのが待ち時間か応答時間か</strong>を見る。ρが1に近づくと待ち時間は急激に増える（ρ＝0.9で待ち時間はTsの9倍）。</p>
+</blockquote>
+<hr />
+<h2>5. 音声品質とVoIP（R06-02・R06-15・R04-15）</h2>
+<h3>音声の符号化とペイロード（R06-02）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>符号化</th>
+<th>速度</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>G.711</strong>（PCM）</td>
+<td>64kbit/s</td>
+<td>8kHz×8ビット</td>
+</tr>
+<tr>
+<td><strong>G.729</strong>（<strong>CS-ACELP</strong>）</td>
+<td><strong>8kbit/s</strong></td>
+<td>10msのフレーム。圧縮率が高い</td>
+</tr>
+<tr>
+<td>G.723.1</td>
+<td>5.3・6.3kbit/s</td>
+<td>30msフレーム</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>音声ペイロード長</strong>　<code>F-NW-013</code></p>
+<div class="math-block">\[ P = \dfrac{R_{c} \times T_{pkt}}{8} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>1パケットの音声ペイロード長</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(R_{c}\)</td>
+<td>音声の符号化速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(T_{pkt}\)</td>
+<td>パケットを生成する周期</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06-AM2-02：G.729（CS-ACELP）は 8kbit/s。周期20ms なら 8,000×0.02=160ビット=20オクテット。G.711（64kbit/s）の20msなら160オクテット。</p>
+</blockquote>
+<p><strong>R06-02</strong>：CS-ACELP（G.729）の<strong>8kbit/s</strong>で、パケット生成周期が<strong>20ミリ秒</strong>。ペイロード＝8,000bit/s×0.02秒＝<strong>160ビット＝20オクテット</strong>（ア）。160（イ）はG.711の20ms分、200・1,000は桁の間違い。</p>
+<p>IP電話では、このペイロードに <strong>RTP（12）＋UDP（8）＋IP（20）＝40オクテット</strong>のヘッダが付く。G.729・20msでは<strong>ヘッダのほうがペイロードの2倍大きい</strong>ので、実際の帯域は 8kbit/s よりずっと大きい（IP層で約24kbit/s）。</p>
+<h3>品質の指標（R06-15・R04-15）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指標</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MOS値</strong></td>
+<td>人による<strong>主観評価</strong>（1〜5）。5が最良</td>
+</tr>
+<tr>
+<td><strong>R値</strong>（ITU-T G.107 Eモデル）</td>
+<td><strong>ノイズ・エコー・遅延・符号化の歪みなどから計算で求める</strong>客観指標。0〜100。<strong>80以上</strong>で高品質</td>
+</tr>
+<tr>
+<td><strong>ジッタ</strong></td>
+<td>遅延の<strong>揺らぎ</strong>。<strong>ジッタバッファ</strong>で吸収する</td>
+</tr>
+<tr>
+<td><strong>パケット損失率</strong></td>
+<td>損失の割合</td>
+</tr>
+<tr>
+<td>遅延</td>
+<td>片道<strong>150ms以内</strong>が目安（ITU-T G.114）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06-15・R04-15</strong>：<strong>ノイズ・エコー・遅延などから算出される</strong>のは <strong>R値</strong>（イ）。MOSは主観評価、ジッタは遅延の揺らぎ、パケット損失率は損失の割合で、いずれも «複数の要因から算出» した指標ではない。</p>
+<hr />
+<h2>6. QoS（品質制御）（R03-06）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式・制御</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ベストエフォート</strong></td>
+<td><strong>品質を保証しない</strong>。空いている分だけ最善を尽くす（インターネットの基本）</td>
+</tr>
+<tr>
+<td><strong>優先制御</strong>（PQ・WFQなど）</td>
+<td><strong>フレームの種類・宛先・DSCPに応じて優先度を変えて中継</strong>する</td>
+</tr>
+<tr>
+<td><strong>DiffServ</strong></td>
+<td>IPヘッダの<strong>DSCP</strong>で<strong>クラス分け</strong>して優先制御（EF・AFなど）。フロー単位の状態は持たない</td>
+</tr>
+<tr>
+<td><strong>IntServ</strong>（RSVP）</td>
+<td><strong>フロー単位に資源を予約</strong>する。大規模には向かない</td>
+</tr>
+<tr>
+<td><strong>アドミッション制御</strong></td>
+<td><strong>通信を始める前に、帯域などのリソースを要求・確保し、確保の状況に応じて通信を許可・拒否する</strong>（呼受付制御）</td>
+</tr>
+<tr>
+<td><strong>ポリシング</strong></td>
+<td><strong>入力トラフィックが規定された最大速度を超えていないかを監視し、超過分を破棄する、または優先度を下げる</strong>（マーキング）。<strong>超えたら捨てる</strong></td>
+</tr>
+<tr>
+<td><strong>シェーピング</strong></td>
+<td><strong>パケットの送出間隔を調整して、規定の最大速度を超えないよう平準化</strong>する。バッファに<strong>溜めて遅らせる</strong>ので損失は出にくいが遅延が増える</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R03-06）：<strong>ポリシングとシェーピングの説明が入れ替わっている</strong>選択肢が出る。<strong>ポリシング＝監視して超過を捨てる／下げる</strong>、<strong>シェーピング＝間隔を調整して平準化</strong>。エの「優先度を変えて中継」は<strong>優先制御</strong>で、ベストエフォートではない。</p>
+</blockquote>
+<p><strong>トークンバケット</strong>は、トークンが溜まる速度で平均速度を、バケツの大きさでバースト（瞬間的な超過）を制限する。ポリシング・シェーピングの実装に使う。</p>
+<p><strong>IEEE 802.1p</strong>（VLANタグのPCP 3ビット）は、L2での優先度。<strong>RED/ECN</strong>は輻輳の兆候を先に通知してキューあふれを防ぐ。</p>
+<hr />
+<h2>7. ネットワークの管理（R04-14）</h2>
+<h3>SNMP</h3>
+<p>**管理する側（マネージャ）<strong>が</strong>管理される機器（エージェント）**から情報を取得・設定する。UDP 161（問合せ）、<strong>162（Trap）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MIB</strong>（管理情報ベース）</td>
+<td>エージェントが持つ<strong>管理情報の定義</strong>。<strong>OID</strong>でツリー状に識別</td>
+</tr>
+<tr>
+<td>GetRequest・GetNextRequest・SetRequest</td>
+<td>取得・次の項目の取得・設定（GetBulkはv2c以降）</td>
+</tr>
+<tr>
+<td><strong>Trap</strong></td>
+<td>エージェントが<strong>異常などのイベントを自発的にマネージャへ通知</strong>する</td>
+</tr>
+<tr>
+<td>バージョン</td>
+<td>v1・v2cは**コミュニティ名（平文）**で認証。<strong>v3</strong>は認証・暗号化（USM）あり</td>
+</tr>
+</tbody>
+</table></div>
+<h3>RMON（Remote Network Monitoring）（R04-14）</h3>
+<p><strong>測定対象の回線・ポートなどを流れるパケットをキャプチャ・解析（統計）し、その結果をSNMPで管理装置へ送る</strong>仕組み。MIBの一種（RMON-MIB）として定義され、統計・履歴・アラーム・ホストごとの使用量などのグループを持つ。<strong>ネットワークのトラフィック管理</strong>に使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MIB</td>
+<td>管理情報の<strong>定義</strong>そのもの</td>
+</tr>
+<tr>
+<td><strong>RMON</strong></td>
+<td><strong>パケットを収集・解析してSNMPで送る</strong>（答え）</td>
+</tr>
+<tr>
+<td>SMTP</td>
+<td>メール送信プロトコル</td>
+</tr>
+<tr>
+<td>Trap</td>
+<td><strong>異常時の通知</strong>（キャプチャ・解析ではない）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>その他の運用管理</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>NetFlow・sFlow・IPFIX</strong></td>
+<td><strong>フロー単位</strong>のトラフィック統計を収集して分析する</td>
+</tr>
+<tr>
+<td><strong>ポートミラーリング</strong>・タップ</td>
+<td>スイッチを流れる通信を<strong>コピーして</strong>分析装置に渡す</td>
+</tr>
+<tr>
+<td><strong>syslog</strong>（UDP 514）</td>
+<td>機器のログを集中管理</td>
+</tr>
+<tr>
+<td>ping・traceroute</td>
+<td>到達性・経路の確認（ICMP）</td>
+</tr>
+<tr>
+<td>NTP</td>
+<td>時刻同期</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-nw-transport-app.html">TCP・UDP・アプリケーション層プロトコル</a></div><div><a href="07-security.html">セキュリティ</a> →</div></div>
+</div></body></html>

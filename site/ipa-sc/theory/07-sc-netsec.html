@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ネットワークセキュリティ | 情報処理安全確保支援士試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ネットワークセキュリティ</nav>
+<h1>ネットワークセキュリティ</h1>
+<p>5年で<strong>6問</strong>（TLS 1.3 の暗号スイート・SSH・IPS・DTLS・CASB・CSPM）。ネットワーク分野の問題（DMZのFW設定・IPsec・802.1X・Enhanced Open など）は<a href="10-sc-network.md">ネットワークの章</a>。</p>
+<hr />
+<h2>1. TLS（R05A-02）</h2>
+<p><strong>トランスポート層の上</strong>で、<strong>通信の暗号化・サーバ認証（任意でクライアント認証）・改ざん検出</strong>を行う（SSLの後継）。HTTPS（443）・SMTPS・IMAPS・FTPSなどで使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>バージョン</td>
+<td><strong>TLS 1.0/1.1は廃止</strong>。<strong>TLS 1.2・TLS 1.3</strong>を使う（SSL 2.0/3.0も使わない）</td>
+</tr>
+<tr>
+<td><strong>サーバ証明書</strong></td>
+<td>**サーバのFQDN（CN／SAN）**を含む。<strong>IPアドレスの組込みは必須ではない</strong></td>
+</tr>
+<tr>
+<td><strong>クライアント認証</strong></td>
+<td><strong>任意</strong>（相互TLS）。ICカードに格納したクライアント証明書も使える</td>
+</tr>
+<tr>
+<td>鍵交換</td>
+<td><strong>ECDHE／DHE</strong>（前方秘匿性）。<strong>サーバの署名</strong>で鍵交換を認証</td>
+</tr>
+</tbody>
+</table></div>
+<h3>TLS 1.3 の特徴（R05A-02）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>変更点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ハンドシェイク</td>
+<td><strong>1往復（1-RTT）</strong>。ServerHello 以降を暗号化（証明書も暗号化される）</td>
+</tr>
+<tr>
+<td><strong>暗号スイート</strong></td>
+<td><strong>AEAD</strong>（認証付き暗号：AES-GCM・ChaCha20-Poly1305・AES-CCM）**とハッシュアルゴリズム（HKDF用のSHA-256／SHA-384）**の組みだけで構成される。例：<code>TLS_AES_128_GCM_SHA256</code></td>
+</tr>
+<tr>
+<td>鍵交換・署名</td>
+<td><strong>暗号スイートとは別の拡張</strong>（supported_groups・signature_algorithms）で<strong>ネゴシエーション</strong>。<strong>スイート名に鍵交換が含まれない</strong>（TLS 1.2 では <code>ECDHE-RSA-AES128-GCM-SHA256</code> のように含んでいた）</td>
+</tr>
+<tr>
+<td><strong>前方秘匿性</strong></td>
+<td><strong>ECDHE・DHEだけ</strong>。<strong>RSA鍵交換・静的DH は廃止</strong></td>
+</tr>
+<tr>
+<td>廃止</td>
+<td><strong>CBCモード・RC4・3DES・SHA-1・圧縮・再ネゴシエーション・MD5</strong>。<strong>AES-CBC は継続利用できない</strong>（R05A-02 のイは誤り）</td>
+</tr>
+<tr>
+<td><strong>0-RTT</strong>（early data）</td>
+<td>再接続で<strong>最初のデータを即送信</strong>できるが、<strong>リプレイ攻撃を受けうる</strong>（冪等な要求だけ）</td>
+</tr>
+<tr>
+<td>規格</td>
+<td><strong>IETF の RFC 8446</strong>。<strong>Wi-Fi アライアンスの規格ではない</strong>（ウは誤り）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05A-02 の答え</strong>：ア <strong>AEAD とハッシュアルゴリズムの組みで構成</strong>。エ（サーバとクライアントが別々に暗号アルゴリズムを選択）は誤りで、<strong>クライアントが提案した暗号スイートから、サーバが1つを選び、通信の両方向で同じものを使う</strong>。</p>
+<p><strong>TLS 1.2 の暗号スイート</strong>＝**鍵交換＋認証（署名）＋共通鍵暗号＋MAC（ハッシュ）**の4要素。</p>
+<h3>HTTPS を強化する仕組み</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>仕組み</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>HSTS</strong></td>
+<td>ブラウザに<strong>HTTPSだけで接続</strong>させる（<a href="04-sc-web.md">Webの章</a>）</td>
+</tr>
+<tr>
+<td><strong>証明書の失効確認</strong></td>
+<td>CRL・OCSP・OCSPステープリング（<a href="02-sc-pki.md">PKIの章</a>）</td>
+</tr>
+<tr>
+<td><strong>証明書ピンニング</strong>（HPKP は廃止）</td>
+<td>想定する証明書や公開鍵以外を拒否</td>
+</tr>
+<tr>
+<td><strong>ALPN</strong></td>
+<td>TLSのハンドシェイク中にHTTP/2・HTTP/3を選択</td>
+</tr>
+</tbody>
+</table></div>
+<h3>DTLS（R06A-15）</h3>
+<p><strong>TLS を UDP 上で動かせるようにした</strong>プロトコル（<strong>Datagram TLS</strong>。RFC 6347／DTLS 1.3 は RFC 9147）。<strong>UDPのペイロードデータの暗号化</strong>を可能にする。<strong>パケットの欠落・順序入替え・重複</strong>に耐える仕組みを備える。WebRTC・VoIP・IoT（CoAP）・VPN（OpenVPN の一部）などで使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア IPパケットの暗号化</td>
+<td><strong>IPsec</strong></td>
+</tr>
+<tr>
+<td>イ PPPのチャレンジレスポンス認証機能をイーサネット上で提供</td>
+<td><strong>PPPoE上のCHAP</strong>／802.1X（EAP）の類</td>
+</tr>
+<tr>
+<td>ウ TCPのペイロードの暗号強度をTLSよりも強化</td>
+<td><strong>強化はしていない</strong>。DTLSは<strong>TLSをUDP上で使うためのもの</strong></td>
+</tr>
+<tr>
+<td><strong>エ UDPのペイロードデータの暗号化</strong></td>
+<td><strong>DTLS</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. SSH</h2>
+<p><strong>暗号化・サーバ認証・利用者認証</strong>を備え、<strong>遠隔ログイン・ファイル転送（SFTP/SCP）・ポート転送</strong>ができる（TCP 22）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>サーバ認証</td>
+<td><strong>ホスト鍵</strong>（初回接続時に<strong>フィンガープリント</strong>を確認。<code>known_hosts</code>）</td>
+</tr>
+<tr>
+<td>利用者認証</td>
+<td><strong>公開鍵認証</strong>（推奨）・パスワード</td>
+</tr>
+<tr>
+<td>対策</td>
+<td><strong>rootログイン禁止</strong>・パスワード認証の無効化・<strong>鍵の管理</strong>・ポート制限</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. IPsec（R06A-18）</h2>
+<p>**ネットワーク層（IP層）**で、<strong>パケットの暗号化・認証・改ざん検出</strong>を行う。IPv4・IPv6のどちらでも使え、<strong>VPN（拠点間・リモートアクセス）の基盤</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AH</strong>（Authentication Header）</td>
+<td><strong>認証・完全性だけ</strong>（暗号化しない）。IPプロトコル番号<strong>51</strong>。<strong>NAT越えできない</strong>（アドレスも認証対象）</td>
+</tr>
+<tr>
+<td><strong>ESP</strong>（Encapsulating Security Payload）</td>
+<td><strong>暗号化＋認証</strong>。IPプロトコル番号<strong>50</strong>。<strong>実際にはESPを使う</strong></td>
+</tr>
+<tr>
+<td><strong>IKE</strong>（Internet Key Exchange）</td>
+<td><strong>鍵交換とSA（セキュリティアソシエーション）の確立</strong>。<strong>UDP 500</strong>（NAT越えは<strong>UDP 4500</strong>）。<strong>IKEv2</strong> が現在の標準。認証方式には<strong>事前共有鍵</strong>・<strong>証明書</strong>・EAP</td>
+</tr>
+<tr>
+<td><strong>SA</strong></td>
+<td>通信の<strong>方向ごとに1つ</strong>。<strong>SPI</strong>で識別</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>内容</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>トランスポートモード</strong></td>
+<td><strong>元のIPヘッダを保持</strong>し、<strong>ペイロードだけ</strong>を保護</td>
+<td>ホスト間</td>
+</tr>
+<tr>
+<td><strong>トンネルモード</strong></td>
+<td><strong>元のIPパケット全体を保護</strong>し、<strong>新しいIPヘッダでカプセル化</strong></td>
+<td><strong>VPN（拠点間）</strong>。<strong>ネットワーク層のパケット（IPパケット）をIPパケットでカプセル化</strong>（<strong>R06A-18 の正解ア IPsec</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-18 の整理</strong>：<strong>IPsec のトンネルモード</strong>は <strong>IP パケットを IP パケットでカプセル化</strong>（レイヤ3のトンネリング）。<strong>L2TP・PPTP は PPP フレーム（レイヤ2）をカプセル化</strong>する。<strong>RSTP</strong>は<strong>ループ防止のスパニングツリー</strong>でトンネリングではない。</p>
+<hr />
+<h2>4. VPN</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IPsec VPN</strong></td>
+<td><strong>IP層</strong>で保護</td>
+<td>拠点間・リモートアクセス。クライアントソフトが要る</td>
+</tr>
+<tr>
+<td><strong>SSL-VPN（TLS VPN）</strong></td>
+<td><strong>TLS</strong>で保護</td>
+<td><strong>ブラウザ</strong>でも使える。<strong>443</strong>でFWを通りやすい</td>
+</tr>
+<tr>
+<td><strong>L2TP/IPsec</strong></td>
+<td><strong>L2TP</strong>でトンネル、<strong>IPsec</strong>で暗号化</td>
+<td>L2TP自体は<strong>暗号化しない</strong></td>
+</tr>
+<tr>
+<td><strong>PPTP</strong></td>
+<td>PPP のトンネル</td>
+<td><strong>暗号が弱く、使わない</strong></td>
+</tr>
+<tr>
+<td><strong>WireGuard</strong></td>
+<td>UDP上の軽量VPN。Curve25519・ChaCha20-Poly1305</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>IP-VPN・広域イーサネット</strong></td>
+<td>通信事業者の<strong>閉域網</strong></td>
+<td><strong>暗号化はされない</strong>（事業者を信頼する）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>インターネットVPN</strong>（暗号化）と<strong>閉域網</strong>（事業者の網）を区別する。</p>
+<hr />
+<h2>5. ファイアウォール・IDS/IPS・DMZ（R06A-13）</h2>
+<h3>ファイアウォール（FW）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>検査対象</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パケットフィルタリング型</strong></td>
+<td><strong>IPアドレス・ポート番号・プロトコル（L3/L4）</strong></td>
+<td>高速。<strong>1つずつ独立して判定</strong>（戻りの通信にもルールが要る）</td>
+</tr>
+<tr>
+<td><strong>ステートフルインスペクション型</strong></td>
+<td><strong>接続の状態を管理</strong>し、<strong>戻りの通信を自動で許可</strong></td>
+<td><strong>内部→外部の要求に対する応答</strong>を許可するルールを書かなくてよい</td>
+</tr>
+<tr>
+<td><strong>アプリケーションゲートウェイ（プロキシ）型</strong></td>
+<td><strong>アプリケーション層</strong>まで検査</td>
+<td>通信を<strong>終端して中継</strong>するので、<strong>内部のアドレスを隠せる</strong>が遅い</td>
+</tr>
+<tr>
+<td><strong>次世代FW（NGFW）</strong></td>
+<td><strong>アプリケーションの識別</strong>・ユーザー識別・IPS・SSL復号</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ルール設定の原則</strong>：<strong>必要な通信だけを許可</strong>する（<strong>デフォルト拒否</strong>）。通信の<strong>方向・サービス・状態</strong>を考える。</p>
+<h3>DMZ（非武装地帯）</h3>
+<p><strong>外部に公開するサーバ（Web・メール・DNS）<strong>を、<strong>インターネットと内部ネットワークの間に置いた別セグメント</strong>。<strong>DMZが侵害されても内部へ広げない</strong>。<strong>DBサーバ</strong>のような重要な情報は</strong>内部ネットワーク</strong>に置き、<strong>Webサーバから内部のDBへの通信だけを許可</strong>する。具体的なルール変更の問題は<a href="10-sc-network.md">ネットワークの章</a>。</p>
+<h3>IDS と IPS（R06A-13）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>動作</th>
+<th>配置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IDS</strong>（侵入検知）</td>
+<td><strong>検知して通知</strong>する（遮断はしない）</td>
+<td><strong>ミラーポート（SPAN）・ネットワークタップ</strong>から<strong>経路外</strong>でパケットをコピーして監視（<strong>パッシブ</strong>）</td>
+</tr>
+<tr>
+<td><strong>IPS</strong>（侵入防止）</td>
+<td><strong>検知して遮断</strong>する</td>
+<td>**通信経路上（インライン）**に置き、<strong>通信が必ず通過</strong>する。<strong>故障すると通信が止まる</strong>（バイパス機構・冗長化）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>検知方式</th>
+<th>内容</th>
+<th>長所・短所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>シグネチャ型</strong>（<strong>ミスユースディテクション</strong>）</td>
+<td>**既知の攻撃の特徴（パターン）**と合致したら不正と判断</td>
+<td>誤検知が少ない。<strong>未知の攻撃に弱い</strong></td>
+</tr>
+<tr>
+<td><strong>アノマリ型</strong>（<strong>異常検知</strong>）</td>
+<td><strong>通常時の通信を定義し、そこから外れたもの</strong>を不正と判断</td>
+<td><strong>未知の攻撃</strong>も検知できる。<strong>誤検知（フォールスポジティブ）が増えやすい</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-13 の答え</strong>：エ <strong>インライン（通信経路上に設置）で、通常時の通信を定義し、そこから外れた通信を不正と判断して遮断する</strong>＝<strong>インラインモードのアノマリ型IPS</strong>。ア・イは<strong>経路外（ミラーポート）</strong>＝<strong>IDSの形</strong>（遮断できない）。ア・ウは**「異常な通信を定義して合致したものを不正」**＝<strong>シグネチャ型</strong>。</p>
+<blockquote>
+<p><strong>解き方</strong>：<strong>① 設置が「通信を通過させる経路上」ならインライン</strong>／<strong>「ミラーポート」なら経路外</strong>。<strong>② 「通常時を定義して外れたものを不正」ならアノマリ型</strong>／<strong>「異常（攻撃）を定義して合致したものを不正」ならシグネチャ型</strong>。2つの軸を別々に判定する。</p>
+</blockquote>
+<hr />
+<h2>6. ゼロトラストとクラウドの対策（R06H-11・R07A-15）</h2>
+<p><strong>ゼロトラスト</strong>：<strong>ネットワークの内側だから安全という前提を捨て</strong>、<strong>すべての利用者・デバイス・接続元を信頼できないものとして扱い</strong>、<strong>重要な情報資産やシステムへのアクセスのたびに正当性や安全性を検証する</strong>考え方（NIST SP 800-207）。<strong>「決して信頼せず、常に検証する」</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ID・多要素認証</strong></td>
+<td>利用者の確実な認証</td>
+</tr>
+<tr>
+<td><strong>デバイスの状態確認</strong>（EDR・MDM）</td>
+<td>端末が安全か</td>
+</tr>
+<tr>
+<td><strong>最小権限・マイクロセグメンテーション</strong></td>
+<td>アクセス範囲の最小化・横展開の抑止</td>
+</tr>
+<tr>
+<td><strong>継続的な評価</strong></td>
+<td>アクセスの文脈（時間・場所・振る舞い）を常に評価</td>
+</tr>
+<tr>
+<td><strong>SASE</strong>（Secure Access Service Edge）</td>
+<td><strong>ネットワーク（SD-WAN）とセキュリティ（SWG・CASB・ZTNA・FW）をクラウドで統合</strong></td>
+</tr>
+<tr>
+<td><strong>ZTNA</strong></td>
+<td><strong>VPNに代わり</strong>、<strong>アプリケーション単位で接続を許可</strong></td>
+</tr>
+<tr>
+<td>SWG（Secure Web Gateway）</td>
+<td>Webアクセスの検査・URLフィルタ</td>
+</tr>
+</tbody>
+</table></div>
+<h3>クラウド向けの対策</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>機能</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CASB</strong>（Cloud Access Security Broker）</td>
+<td><strong>利用者とクラウドサービスの間</strong>に入り、<strong>クラウドの利用状況を可視化</strong>する。<strong>許可を得ずにクラウドサービスを利用している者（シャドーIT）を特定</strong>、データ漏えい対策（DLP）・暗号化・脅威防御を行う</td>
+<td><strong>R06H-11 の正解イ</strong></td>
+</tr>
+<tr>
+<td><strong>CSPM</strong>（Cloud Security Posture Management）</td>
+<td><strong>クラウドサービスの設定を継続的に監視し、不適切な設定（公開ストレージ・過剰な権限など）を検知</strong>する</td>
+<td><strong>R07A-15 の正解イ</strong></td>
+</tr>
+<tr>
+<td><strong>CWPP</strong></td>
+<td>クラウド上のワークロード（VM・コンテナ）の保護</td>
+<td>R07A-15 のア（ファイルを監視しマルウェア検知）に近い</td>
+</tr>
+<tr>
+<td><strong>CIEM</strong></td>
+<td>クラウドの権限管理</td>
+<td></td>
+</tr>
+<tr>
+<td>DLP</td>
+<td>機密情報の持出しを検知・防止</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06H-11 の整理</strong>：CASB を<strong>利用するのはクラウドサービスの利用者（カスタマ）の管理者</strong>。<strong>脆弱性診断（ア）</strong>・<strong>DDoS対策（ウ）</strong>・**入退室管理（エ）**は CASB の機能ではない。<strong>クラウドサービスプロバイダ</strong>の物理セキュリティはクラウド事業者の責任。</p>
+<p><strong>共有責任モデル</strong>：<strong>IaaS</strong>では<strong>OS・ミドルウェア・アプリ・データ・設定</strong>が利用者の責任、<strong>SaaS</strong>では<strong>データ・アカウント・設定</strong>が利用者の責任。<strong>設定ミスが最大の原因</strong>なので CSPM が重要。</p>
+
+<div class="pager"><div>← <a href="06-sc-dns-mail.html">DNSとメールのセキュリティ</a></div><div><a href="08-sc-mgmt.html">セキュリティ管理</a> →</div></div>
+</div></body></html>

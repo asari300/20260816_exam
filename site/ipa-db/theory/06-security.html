@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>セキュリティ | データベーススペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ セキュリティ</nav>
+<h1>セキュリティ</h1>
+<p>5年で<strong>15問</strong>（毎年3問）。出題は「<strong>暗号・認証の仕組み</strong>」「<strong>攻撃手法の名称と説明の対応</strong>」「<strong>対策技術・運用手順</strong>」の3群で、用語の対応づけが中心。データベースを守る観点（アクセス制御・SQLインジェクション・暗号化・監査）は午前Ⅰや午後で問われるので、最後にまとめて押さえる。</p>
+<hr />
+<h2>1. 情報セキュリティの基本</h2>
+<p><strong>CIA</strong>：<strong>機密性</strong>（許可された者だけが利用）・<strong>完全性</strong>（改ざんされず正確）・<strong>可用性</strong>（必要なときに使える）。ほかに<strong>真正性</strong>・<strong>責任追跡性</strong>・<strong>否認防止</strong>・<strong>信頼性</strong>を加える。</p>
+<hr />
+<h2>2. 暗号技術</h2>
+<h3>共通鍵暗号と公開鍵暗号</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>鍵</th>
+<th>特徴</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>共通鍵暗号</strong></td>
+<td>暗号化と復号に<strong>同じ鍵</strong></td>
+<td>高速。<strong>鍵の配送</strong>が課題。n人が相互に使うと n(n−1)/2 個の鍵</td>
+<td><strong>AES</strong>・3DES</td>
+</tr>
+<tr>
+<td><strong>公開鍵暗号</strong></td>
+<td><strong>公開鍵と秘密鍵のペア</strong></td>
+<td>低速。鍵の配送が楽。n人で 2n 個</td>
+<td><strong>RSA</strong>・楕円曲線暗号(ECC)</td>
+</tr>
+<tr>
+<td><strong>ハイブリッド</strong></td>
+<td>公開鍵で<strong>共通鍵を配送</strong>し、本文を共通鍵で暗号化</td>
+<td>TLS・S/MIME など実用の基本</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>AES</strong>（R04-AM2-19）：NIST が制定した共通鍵ブロック暗号。<strong>ブロック長は128ビット</strong>、<strong>鍵長は128・192・256ビットから選択</strong>する。「256ビット未満で任意」「ブロック長より32ビット長い／短い」は誤り。</p>
+<h3>デジタル署名（R07-AM2-20）</h3>
+<p>メッセージの**完全性と送信者の真正性（否認防止）**を保証する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手順</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作成（送信者）</td>
+<td>メッセージの**ハッシュ値（メッセージダイジェスト）**を求め、<strong>送信者の秘密鍵</strong>で暗号化 → 署名</td>
+</tr>
+<tr>
+<td>検証（受信者）</td>
+<td>署名を<strong>送信者の公開鍵</strong>で復号してハッシュ値を取り出し、受信メッセージのハッシュ値と<strong>比較</strong>する</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>検証に使う鍵は「送信者の公開鍵」</strong>。受信者が検証するので、受信者の鍵ではない。署名の作成に使うのは送信者の秘密鍵。</p>
+<blockquote>
+<p><strong>対比</strong>：<strong>暗号化</strong>は「受信者の公開鍵で暗号化 → 受信者の秘密鍵で復号」（機密性）、<strong>署名</strong>は「送信者の秘密鍵で署名 → 送信者の公開鍵で検証」（真正性・完全性）。</p>
+</blockquote>
+<p><strong>PKI</strong>：<strong>認証局（CA）<strong>が、公開鍵と所有者を結びつける</strong>デジタル証明書</strong>に署名する。証明書の失効は<strong>CRL</strong>・<strong>OCSP</strong>で確認する。</p>
+<h3>ハッシュ関数と性質</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>性質</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>一方向性</strong>（原像計算困難性）</td>
+<td>ハッシュ値から元のデータを求められない</td>
+</tr>
+<tr>
+<td><strong>第二原像計算困難性</strong></td>
+<td>あるデータと<strong>同じハッシュ値を持つ別のデータ</strong>を求められない</td>
+</tr>
+<tr>
+<td><strong>衝突発見困難性</strong>（強衝突耐性）</td>
+<td>同じハッシュ値を持つ<strong>2つのデータの組</strong>を見つけられない</td>
+</tr>
+</tbody>
+</table></div>
+<h3>前方秘匿性（フォワードシークレシー）（R07-AM2-21）</h3>
+<p><strong>長期の秘密鍵が漏えいしても、過去の通信の暗号文を復号できない</strong>性質（PFS）。セッションごとに**使い捨ての鍵（一時鍵）**を鍵交換（<strong>DHE・ECDHE</strong>）で作り、秘密鍵はその鍵交換の認証にだけ使う。TLS では ECDHE 系の暗号スイートがこれを満たす。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：一方向性（ハッシュの性質）、第二原像計算困難性（ハッシュの性質）、等価安全性（鍵長の異なる方式で安全性が同等）はいずれも別の概念。</p>
+</blockquote>
+<h3>鍵長と総当たり（R06-AM2-19）</h3>
+<p>文字の種類を c、桁数を n とすると組合せは c^n 通り。</p>
+<blockquote>
+<p><strong>パスワードの総数</strong>　<code>F-SEC-001</code></p>
+<div class="math-block">\[ N = c^{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N\)</td>
+<td>パスワードの総数</td>
+<td>通り</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>使える文字の種類の数</td>
+<td>種類</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>桁数（決まった長さ）</td>
+<td>桁</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 桁数が決まっていて、各桁が独立に選べるとき。</p>
+<p><strong>ポイント</strong>: 数字だけ16桁は 10^16 通り。文字種が増えると、少ない桁数で追い越す。</p>
+</blockquote>
+<blockquote>
+<p><strong>10^L を超えるのに必要な桁数</strong>　<code>F-SEC-002</code></p>
+<div class="math-block">\[ c^{n} \gt 10^{L} \iff n \gt \dfrac{L}{\log_{10} c} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(c\)</td>
+<td>使える文字の種類の数</td>
+<td>種類</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>桁数</td>
+<td>桁</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>比較対象の総数 10^L の指数</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: n は整数なので、右辺を切り上げて（右辺が整数のときは +1）答える。</p>
+<p><strong>ポイント</strong>: R06-AM2-19 は c=95、L=16、log₁₀95=1.98 なので 16÷1.98≈8.08 → 9桁。8桁だと 95^8=10^15.84 で 10^16 に届かない。</p>
+</blockquote>
+<hr />
+<h2>3. 攻撃手法</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>攻撃</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>サイドチャネル攻撃</strong>（R07-AM2-19）</td>
+<td>暗号処理中の<strong>消費電力・処理時間・電磁波・音</strong>などの<strong>物理的な副次情報</strong>を測定して、<strong>装置内部の秘密情報（鍵）を推定</strong>する。電力解析・タイミング攻撃など</td>
+</tr>
+<tr>
+<td><strong>キーロガー</strong></td>
+<td>キー入力を記録するマルウェア・装置</td>
+</tr>
+<tr>
+<td><strong>スミッシング</strong></td>
+<td><strong>SMS</strong>で偽のメッセージを送り、偽サイトに誘導する（フィッシングのSMS版）</td>
+</tr>
+<tr>
+<td><strong>中間者攻撃</strong>（MITM）</td>
+<td>通信の途中に割り込んで盗聴・改ざん</td>
+</tr>
+<tr>
+<td><strong>DoS / DDoS</strong></td>
+<td>大量のリクエストで資源を枯渇させる／多数の端末から</td>
+</tr>
+<tr>
+<td><strong>DRDoS</strong>（R05-AM2-19）</td>
+<td><strong>反射型</strong>。<strong>送信元IPアドレスを攻撃対象に偽装</strong>したリクエストを、<strong>多数のオープンリゾルバ（DNSなど）に送り</strong>、その<strong>応答（増幅された大量のレスポンス）が攻撃対象に集中</strong>する</td>
+</tr>
+<tr>
+<td><strong>SQLインジェクション</strong></td>
+<td>入力値にSQLを紛れ込ませ、<strong>意図しないSQLを実行</strong>させる</td>
+</tr>
+<tr>
+<td><strong>クロスサイトスクリプティング</strong>（XSS）</td>
+<td>悪意あるスクリプトを他の利用者のブラウザで実行させる</td>
+</tr>
+<tr>
+<td><strong>ブルートフォース</strong></td>
+<td>総当たりでパスワードを試す</td>
+</tr>
+<tr>
+<td><strong>エクスプロイトコード</strong>（R05-AM2-21）</td>
+<td><strong>ソフトウェアやハードウェアの脆弱性を検査または攻撃するために作成されたプログラム</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R05-AM2-19）：DRDoS は **«踏み台（反射サーバ）に偽装リクエストを送らせ、応答が標的に届く»**のが特徴。単にボットネットから直接大量送信するのはDDoS、ブルートフォースによるログイン試行は別の攻撃。</p>
+</blockquote>
+<hr />
+<h2>4. 対策技術</h2>
+<h3>迷惑メールとメール認証（R06-AM2-20・R03-AM2-20）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ベイジアンフィルタ</strong></td>
+<td>利用者が振り分けた迷惑メールと正規メールから<strong>特徴（単語の出現確率）を学習</strong>し、<strong>統計的に</strong>迷惑メールかを判定する</td>
+</tr>
+<tr>
+<td><strong>ホワイトリスト</strong></td>
+<td>信頼できる送信元を登録し、それ以外を迷惑メールとみなす</td>
+</tr>
+<tr>
+<td><strong>SPF／DKIM／DMARC</strong>（送信ドメイン認証）</td>
+<td>送信元サーバ・署名の<strong>正当性を検証</strong></td>
+</tr>
+<tr>
+<td><strong>DNSBL</strong>（RBL）</td>
+<td>第三者中継を許すサーバなど<strong>迷惑メールの発信元を登録したデータベース</strong>を参照する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ファイアウォールとIPsec</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パケットフィルタリング型FW</strong>（R03-AM2-21）</td>
+<td>**送信元・宛先のIPアドレスとポート番号（とプロトコル）**で通過を判断する。URLやPOSTデータ、アプリ層の内容は見ない（WAFやプロキシ型の役割）</td>
+</tr>
+<tr>
+<td><strong>IPsec</strong>（R04-AM2-21）</td>
+<td>**ネットワーク層（IP層）**で暗号化・認証を行う。IPv6でもIPv4でも使える。<strong>AH</strong>（認証）、<strong>ESP</strong>（暗号化と認証）。ほかに <strong>TLS</strong>（トランスポート層）、<strong>SSH</strong>（アプリケーション層）、<strong>PPP</strong>（データリンク層）</td>
+</tr>
+<tr>
+<td><strong>WAF</strong></td>
+<td>Webアプリへの攻撃（SQLインジェクション・XSS）を検知・遮断</td>
+</tr>
+<tr>
+<td><strong>IDS / IPS</strong></td>
+<td>侵入の検知／検知して防御</td>
+</tr>
+</tbody>
+</table></div>
+<h3>DLP（Data Loss Prevention）（R04-AM2-20）</h3>
+<p><strong>特定の重要情報を監視して、利用者によるコピー・送信などの挙動を検知し、ブロックする</strong>。情報漏えいの防止が目的で、バックアップ（データの保全）や消去証明書の発行、被害額の算定とは別の機能。</p>
+<h3>インシデント対応（R05-AM2-20・R03-AM2-19）</h3>
+<p>JPCERT/CC の「インシデントハンドリングマニュアル」の流れ：</p>
+<p><strong>検知／連絡受付 → トリアージ（優先順位づけ）→ インシデントレスポンス（対応）→ 報告・情報公開</strong></p>
+<p>先に<strong>検知・受付</strong>し、次に<strong>トリアージ</strong>で優先順位と対応方針を決めてから、実際の<strong>対応</strong>に入る。</p>
+<hr />
+<h2>5. データベースのセキュリティ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>アクセス制御</strong></td>
+<td><code>GRANT</code> / <code>REVOKE</code>、<strong>ロール</strong>で権限を束ねる。<strong>最小権限の原則</strong>。ビューで列・行を限定する</td>
+</tr>
+<tr>
+<td><strong>認証と暗号化</strong></td>
+<td>通信路の暗号化（TLS）、**透過的データ暗号化（TDE）**でディスク上のデータを暗号化、列単位の暗号化</td>
+</tr>
+<tr>
+<td><strong>監査ログ</strong></td>
+<td>誰が・いつ・どのデータにアクセスしたかを記録。<strong>特権ユーザの操作</strong>も対象</td>
+</tr>
+<tr>
+<td><strong>SQLインジェクション対策</strong></td>
+<td><strong>プレースホルダ（バインド変数）</strong>、入力値の検証、最小権限のDBアカウント、エラーメッセージの非表示</td>
+</tr>
+<tr>
+<td><strong>データマスキング・匿名化</strong></td>
+<td>本番データを開発・分析に使うときに個人を特定できなくする（仮名化・一般化・乱数化）</td>
+</tr>
+<tr>
+<td><strong>バックアップの保護</strong></td>
+<td>バックアップも暗号化し、保管場所のアクセスを制限する</td>
+</tr>
+<tr>
+<td><strong>職務分離</strong></td>
+<td>DBA・開発者・監査者の権限を分ける</td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>15問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>インシデントハンドリングの順序のうち，JPCERT コーディネーションセンター“インシデ…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>迷惑メールの検知手法であるベイジアンフィルタの説明はどれか。…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>パケットフィルタリング型ファイアウォールが，通信パケットの通過を許可するかどうかを判断す…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>NIST が制定した，AES における鍵長の条件はどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>DLP (Data Loss Prevention) の機能はどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>PC からサーバに対し，IPv6 を利用した通信を行う場合，ネットワーク層で暗号化を行う…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>DRDoS（Distributed Reflection Denial of Servi…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>インシデントハンドリングの順序のうち，JPCERT コーディネーションセンター“インシデ…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>情報セキュリティにおけるエクスプロイトコードに該当するものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>システムで利用できるパスワードの仕様を，数字 16 桁から，英数字記号及び空白文字（計 …</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>迷惑メールの検知手法であるベイジアンフィルターの説明はどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>ブロックチェーンに関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>暗号化処理時における暗号化装置の消費電力を測定するなどして，当該装置内部の秘密情報を推定…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>メッセージに RSA 方式のデジタル署名を付与して 2 者間で送受信する。そのときに使用…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>秘密鍵が漏えいした場合であっても，過去に通信した暗号文を復号することができないという暗号…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-db-physical.html">物理設計・分散データベース・分析基盤</a></div><div><a href="07-system.html">システム構成要素</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>テスト・レビュー・品質確認 | システムアーキテクト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ テスト・レビュー・品質確認</nav>
+<h1>テスト・レビュー・品質確認</h1>
+<p>システム開発技術のテスト分野。<strong>網羅基準の強さの順</strong>と、<strong>テスト技法の名前と中身の対応</strong>が問われる。サイクロマティック複雑度は計算で出る（令和7年度）。</p>
+<hr />
+<h2>1. テストの分類</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>設計の根拠</strong></td>
+<td><strong>ブラックボックステスト</strong></td>
+<td><strong>内部構造を見ず、仕様（入力と期待出力）</strong> からテストケースを作る</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>ホワイトボックステスト</strong></td>
+<td><strong>内部構造（命令・分岐）</strong> に着目してテストケースを作る</td>
+</tr>
+<tr>
+<td><strong>工程</strong></td>
+<td>単体テスト → 結合テスト → システムテスト → 受入れテスト</td>
+<td>V字モデルの右側。左側の設計工程と対応する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>V字モデルの対応（共通フレーム2013・R03-09）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>テスト</th>
+<th>評価の根拠（対応する設計）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ソフトウェア詳細設計</td>
+<td>ソフトウェアユニットテスト</td>
+</tr>
+<tr>
+<td>ソフトウェア方式設計</td>
+<td>ソフトウェア結合テスト</td>
+</tr>
+<tr>
+<td>ソフトウェア要件定義</td>
+<td><strong>ソフトウェア適格性確認テスト</strong></td>
+</tr>
+<tr>
+<td>システム方式設計</td>
+<td>システム結合テスト</td>
+</tr>
+<tr>
+<td><strong>システム要件定義</strong></td>
+<td><strong>システム適格性確認テスト</strong>（<strong>R03-09の答え</strong>）</td>
+</tr>
+<tr>
+<td>利害関係者ニーズ・要件</td>
+<td>受入れテスト</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. ブラックボックステストの技法</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>同値分割</strong></td>
+<td>入力を <strong>「同じ結果になるグループ（同値クラス）」</strong> に分け、<strong>各クラスから代表値を1つ</strong>選ぶ。有効同値クラスと無効同値クラスに分ける</td>
+</tr>
+<tr>
+<td><strong>境界値分析</strong></td>
+<td><strong>同値クラスの境界とその前後</strong>（境界の上と下）の値を選ぶ。<strong>バグは境界に集まりやすい</strong></td>
+</tr>
+<tr>
+<td><strong>デシジョンテーブル</strong>（決定表）</td>
+<td><strong>条件の組合せ</strong>と <strong>動作（結果）</strong> を表にして、組合せの漏れ・矛盾を防ぐ</td>
+</tr>
+<tr>
+<td><strong>原因結果グラフ</strong></td>
+<td>入力条件（原因）と出力（結果）の論理関係を図にして、デシジョンテーブルを作る</td>
+</tr>
+<tr>
+<td><strong>状態遷移テスト</strong></td>
+<td>状態遷移図から <strong>状態と遷移を網羅</strong> するケースを作る</td>
+</tr>
+<tr>
+<td>ペアワイズ法（オールペア法）</td>
+<td>2因子の組合せを漏れなく含む最小のケースの集合を作る</td>
+</tr>
+<tr>
+<td><strong>ユースケーステスト</strong></td>
+<td>ユースケース（利用者から見た機能の流れ）に沿ってテストする</td>
+</tr>
+<tr>
+<td><strong>ドメイン分析テスト</strong></td>
+<td>入力ドメイン（領域）の境界を分析してテストする（同値分割・境界値分析を一般化）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>R04-08 の例の読み分け（探索的テスト以外はどれにあたるか）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>技法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：過去の経験に基づいてデータパターンを推測し、テストケースを <strong>事前に作成</strong></td>
+<td><strong>エラー推測</strong>（経験に基づくテスト設計）</td>
+</tr>
+<tr>
+<td>イ：数量の範囲の <strong>中央の値</strong></td>
+<td><strong>同値分割</strong>（各同値クラスの代表値）</td>
+</tr>
+<tr>
+<td>ウ：新組織の <strong>有効開始日とその前日</strong></td>
+<td><strong>境界値分析</strong></td>
+</tr>
+<tr>
+<td><strong>エ：幾つかの代表的な入力値の組合せをテストし、その結果に基づいて次のテストケースを作成して繰り返す</strong></td>
+<td><strong>探索的テスト</strong>（<strong>R04-08の答え</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. ホワイトボックステストと網羅基準</h2>
+<p>制御の流れ（分岐）に着目して、<strong>どこまで通したか</strong>を網羅率で測る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>網羅基準</th>
+<th>内容</th>
+<th>強さ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>命令網羅</strong>（C0・ステートメント網羅）</td>
+<td><strong>全ての命令を1回以上実行</strong>する</td>
+<td>最も弱い</td>
+</tr>
+<tr>
+<td><strong>判定条件網羅</strong>（C1・分岐網羅）</td>
+<td><strong>各判定の真と偽を、それぞれ1回以上</strong>実行する</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>条件網羅</strong></td>
+<td><strong>判定の中の個々の条件の真と偽</strong>を、それぞれ1回以上実行する</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>判定条件・条件網羅</strong>（条件判定網羅）</td>
+<td>判定条件網羅と条件網羅を <strong>同時に</strong> 満たす</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>複数条件網羅</strong>（MC網羅）</td>
+<td><strong>個々の条件の真偽の全ての組合せ</strong>を実行する</td>
+<td>最も強い（2^n通り）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>網羅率（カバレッジ）</strong>　<code>F-SA-003</code></p>
+<div class="math-block">\[ C = \dfrac{\text{テストで通過・実行した項目数}}{\text{対象の全項目数}} \times 100 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C\)</td>
+<td>網羅率</td>
+<td>%</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 項目は、命令網羅（C0）なら命令（ステートメント）、判定条件網羅（C1）なら判定の真偽の分岐、条件網羅なら個々の条件の真偽。</p>
+<p><strong>ポイント</strong>: 強さは 複数条件網羅 ＞ 判定条件網羅（分岐網羅）／条件網羅 ＞ 命令網羅。R03-07：判定が1つなら «真になる入力» と «偽になる入力» の2ケースで判定条件網羅になる。</p>
+</blockquote>
+<h3>判定条件網羅のテストケース（R03-07）</h3>
+<p>流れ図：処理1 → 判定「<strong>A ＞ 6 or B = 0</strong>」。真のとき処理2を実行、偽のとき処理2を飛ばす。</p>
+<p>判定条件網羅は <strong>判定全体の真と偽をそれぞれ1回</strong> 通せばよい。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>(A, B)</th>
+<th>判定「A＞6 or B=0」</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア（答え）</strong></td>
+<td>(1, 1) → 偽、(7, 1) → 真</td>
+<td>偽・真の両方</td>
+<td><strong>成立</strong></td>
+</tr>
+<tr>
+<td>イ</td>
+<td>(4, 0) → 真、(8, 1) → 真</td>
+<td>真だけ</td>
+<td>偽がない</td>
+</tr>
+<tr>
+<td>ウ</td>
+<td>(4, 1) → 偽、(6, 1) → 偽（6は6を超えない）</td>
+<td>偽だけ</td>
+<td>真がない</td>
+</tr>
+<tr>
+<td>エ</td>
+<td>(7, 1) → 真、(1, 0) → 真</td>
+<td>真だけ</td>
+<td>偽がない</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>引っかけ</strong>：「A＞6」は A=6 のとき <strong>偽</strong>。条件を1つずつ評価し、or は <strong>どちらかが真なら真</strong>。</p>
+<h3>サイクロマティック複雑度（R07-08）</h3>
+<p>プログラムの <strong>構造的な複雑さ</strong>を測る McCabe の尺度。制御フローグラフの <strong>独立な経路の数</strong>に等しく、<strong>テストケースの数の目安</strong>になる。</p>
+<blockquote>
+<p><strong>サイクロマティック複雑度（グラフ）</strong>　<code>F-SA-001</code></p>
+<div class="math-block">\[ V(G) = e - n + 2 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V(G)\)</td>
+<td>サイクロマティック複雑度（McCabe）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(e\)</td>
+<td>制御フローグラフのエッジ（辺）の個数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>制御フローグラフのノード（節点）の個数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 連結した1つの制御フローグラフ（入口・出口が1つ）。</p>
+<p><strong>ポイント</strong>: R07-08：ノード5・エッジ7なら 7−5+2=4。複雑度は «互いに独立な経路の数» で、テストケースの最小数の目安になる。問題文が式を指定していることが多いので、数え間違いに注意（有向エッジを1本ずつ数える）。</p>
+</blockquote>
+<blockquote>
+<p><strong>サイクロマティック複雑度（判定数）</strong>　<code>F-SA-002</code></p>
+<div class="math-block">\[ V(G) = \text{判定（分岐）の数} + 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V(G)\)</td>
+<td>サイクロマティック複雑度</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 多分岐（case）は «分岐先の数−1» 個の判定として数える。条件が複合（and/or）のときは個々の条件を1つの判定と数える流儀もあるので、問題文の指示に従う。</p>
+<p><strong>ポイント</strong>: if が3つなら複雑度は4。グラフを描かずに数えられる速算。</p>
+</blockquote>
+<p><strong>R07-08 の計算</strong>：ノード A〜E の <strong>5個</strong>、エッジ A→B・A→C・B→E・B→C・C→E・C→D・D→E の <strong>7本</strong> なので、V = 7 − 5 + 2 = <strong>4</strong>（イ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>複雑度の目安</th>
+<th>評価</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1〜10</td>
+<td>単純で問題が少ない</td>
+</tr>
+<tr>
+<td>11〜20</td>
+<td>やや複雑</td>
+</tr>
+<tr>
+<td>21以上</td>
+<td>複雑でテスト・保守が困難。分割を検討</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. テスト充足度の評価（R07-07・R05-07）</h2>
+<h3>ミューテーションテスト（変異テスト・R07-07）</h3>
+<p><strong>プログラムに軽微な変更（例：a+b＞1 を a+b＞0 にする）を加えた «変異プログラム» を多数作り、テストセットがその違いを検出できるかを調べる</strong>手法。<strong>テストセットそのものの検出能力</strong>を評価する（テスト対象のバグを探すのではない）。</p>
+<blockquote>
+<p><strong>ミューテーションスコア（テストセットの有効性）</strong>　<code>F-SA-004</code></p>
+<div class="math-block">\[ E = \dfrac{N}{m} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(E\)</td>
+<td>テストセットの有効性の指標（ミューテーションスコア）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>元のプログラムと異なる結果になった（検出できた）変異プログラムの数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(m\)</td>
+<td>作成した変異プログラム（ミュータント）の総数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07-07。プログラムに軽微な変更を入れ、テストセットがその変更を «検出できる» 割合を測る。1に近いほどテストセットの検出能力が高い。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい用語（R07-07の誤答）</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>探索的テスト</strong></td>
+<td><strong>テスト設計と実行を同時に進め、結果から次のテストを考える</strong>（経験・直観を使う）</td>
+</tr>
+<tr>
+<td><strong>ドメイン分析テスト</strong></td>
+<td>入力領域の境界から値を選ぶ</td>
+</tr>
+<tr>
+<td><strong>ユースケーステスト</strong></td>
+<td>ユースケースの流れに沿って実施する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>AIのテスト：チューリングテスト（R05-07）</h3>
+<p><strong>判定者が、システムと人間を相手にチャットし、どちらがシステムでどちらが人間かを知らされずに判別できるか</strong>を調べる。<strong>AIが人間らしく応答できるか</strong>を測る古典的なテスト。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>チューリングテスト</strong></td>
+<td>機械が人間と区別できない応答をするかを判定する（<strong>R05-07の答え</strong>）</td>
+</tr>
+<tr>
+<td><strong>ファジング</strong></td>
+<td><strong>ランダム・不正なデータを大量に入力して脆弱性を探す</strong>セキュリティテスト</td>
+</tr>
+<tr>
+<td><strong>ロードテスト</strong></td>
+<td><strong>負荷をかけて性能・耐久性を確認する</strong></td>
+</tr>
+<tr>
+<td>実験計画法</td>
+<td>要因と結果の関係を少ない実験で調べる統計手法</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. 静的解析とデバッグ・テストの支援（R07-06・R06-06）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ツール・技法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>静的解析ツール</strong></td>
+<td><strong>プログラムを実行せずに、ソースを分析してエラーの有無などを調べる</strong>（R07-06の答え）。コーディング規約違反・未使用変数・バグの兆候を検出</td>
+</tr>
+<tr>
+<td>テストカバレッジ分析ツール</td>
+<td><strong>テストでどれだけ網羅したか</strong>を測る（実行して計測するので動的）</td>
+</tr>
+<tr>
+<td><strong>テストベッド</strong></td>
+<td><strong>テスト対象を動かす環境</strong>（ドライバ・スタブ・テストデータをそろえた環境）</td>
+</tr>
+<tr>
+<td><strong>メトリクス計測ツール</strong></td>
+<td><strong>ソースの行数・複雑度などを測定</strong>する</td>
+</tr>
+<tr>
+<td><strong>アサーションチェック</strong></td>
+<td><strong>プログラムに、実行中の特定の時点で成立すべき変数間の関係や条件を論理式で埋め込み、正当性を検証する</strong>（R06-06の答え）</td>
+</tr>
+<tr>
+<td>コード追跡</td>
+<td>プログラムの実行経路を追跡する</td>
+</tr>
+<tr>
+<td>スナップショットダンプ</td>
+<td>実行中の特定時点のメモリ内容を出力する</td>
+</tr>
+<tr>
+<td>デバッガ</td>
+<td>ソースを表示しながら実行・中断・変数の表示を行いバグの発見を支援する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ドライバとスタブ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ドライバ</strong>（上位の代役）</td>
+<td>下位モジュールを呼び出すテスト用の <strong>上位モジュール</strong></td>
+</tr>
+<tr>
+<td><strong>スタブ</strong>（下位の代役）</td>
+<td>上位モジュールから呼ばれるテスト用の <strong>下位モジュール</strong></td>
+</tr>
+<tr>
+<td><strong>トップダウンテスト</strong></td>
+<td>上位から順に結合する。<strong>スタブ</strong>が必要</td>
+</tr>
+<tr>
+<td><strong>ボトムアップテスト</strong></td>
+<td>下位から順に結合する。<strong>ドライバ</strong>が必要</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. レビュー技法（R03-03・R05-10）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>インスペクション</strong></td>
+<td><strong>モデレータ（司会）</strong> が主催する <strong>公式なレビュー</strong>。誤りの発見が第一目的で、役割と手順が決まっている（R03-03のエ）</td>
+</tr>
+<tr>
+<td><strong>ウォークスルー</strong></td>
+<td><strong>作成者（プログラマ）が主催</strong>し、複数の関係者が集まって <strong>ソースを追跡し、誤りを探す</strong>（<strong>R03-03の答え</strong>）。インスペクションより非公式</td>
+</tr>
+<tr>
+<td><strong>パスアラウンド</strong></td>
+<td>レビュー対象を <strong>回覧</strong>して意見を集める</td>
+</tr>
+<tr>
+<td><strong>ペアプログラミング</strong></td>
+<td><strong>2人が1台のPCを共有</strong>し、**ドライバ（タイピング）とナビゲータ（指摘・助言）**に分かれてコードを書く（<strong>R05-10の答え</strong>。XPのプラクティス）</td>
+</tr>
+<tr>
+<td>デスクチェック</td>
+<td>作成者とは別の人が机上でデバッグする（R03-03のア）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. 試験の「引っかけ」まとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>引っかけ</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>命令網羅で分岐を網羅した気になる</td>
+<td>命令網羅は分岐の <strong>偽側を通らなくても</strong> 満たせる。分岐網羅は命令網羅より強い</td>
+</tr>
+<tr>
+<td>A＞6 の境界でA=6を「真」と数える</td>
+<td><strong>6は6を超えない</strong>ので偽</td>
+</tr>
+<tr>
+<td>テストカバレッジ分析ツール＝ソースを見て誤りを探す</td>
+<td>それは <strong>静的解析ツール</strong>。カバレッジは実行して網羅率を測る</td>
+</tr>
+<tr>
+<td>ミューテーションテストはプログラムのバグを探す</td>
+<td><strong>テストセットの検出能力</strong>を測る</td>
+</tr>
+<tr>
+<td>探索的テスト＝ケースを事前に全部作る</td>
+<td><strong>実行しながら次のケースを考える</strong>。事前作成はエラー推測などの技法</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-sa-sekkei.html">設計（モジュール・オブジェクト指向・デザインパターン・アーキテクチャ）</a></div><div><a href="04-sa-kaihatsu-kanri.html">開発手法・プロセス・品質（ソフトウェア開発管理技術）</a> →</div></div>
+</div></body></html>

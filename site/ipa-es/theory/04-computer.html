@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コンピュータ構成要素（CPUとパイプライン） | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ コンピュータ構成要素（CPUとパイプライン）</nav>
+<h1>コンピュータ構成要素（CPUとパイプライン）</h1>
+<p>5年で <strong>20問</strong>（毎年3〜6問）。<strong>パイプライン関連が5年で4問</strong>（R07-01 と R05-03 は同一問題）。計算はパイプラインの所要時間・MIPS・アムダールの法則・ヒット率で、いずれも手を動かせば解ける。前半（この章）は <strong>CPU・命令・パイプライン・並列処理</strong>、後半（<a href="05-memory-io.md">メモリと入出力</a>）は <strong>記憶階層・キャッシュ・DRAM/SRAM/フラッシュ・ストレージ・DMA</strong> を扱う。</p>
+<h2>出題の地図（令和3〜7年度・コンピュータ構成要素20問）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th style="text-align:right">問数</th>
+<th>代表的な出題（年度-問番号）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>パイプライン（所要時間・ハザード対策・投機実行）</td>
+<td style="text-align:right">4</td>
+<td>所要時間 R07-01・R05-03／投機実行 R07-02／アウトオブオーダー R03-01</td>
+</tr>
+<tr>
+<td>CPU の基本・命令（PC・エンディアン・MIPS）</td>
+<td style="text-align:right">3</td>
+<td>命令アドレスレジスタ R03-02／ビッグエンディアン R05-04／MIPS R05-02</td>
+</tr>
+<tr>
+<td>マルチコア・並列・CPU 方式（big.LITTLE・特権・RISC-V・スヌープ・アムダール）</td>
+<td style="text-align:right">5</td>
+<td>特権レベル R06-01／big.LITTLE R05-01／RISC-V R05-21／スヌープ R04-01／アムダール R04-07</td>
+</tr>
+<tr>
+<td>メモリ・ストレージ・キャッシュ（次章）</td>
+<td style="text-align:right">8</td>
+<td>FeRAM R07-03／DRAM R07-09／NVMe R06-02／キャッシュ R06-03／局所参照性 R05-07／HDD R04-04／eMMC R04-09／インタリーブ R03-03</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. CPU の構成と命令の実行</h2>
+<h3>主な要素</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>命令アドレスレジスタ</strong>（<strong>プログラムカウンタ PC</strong>）</td>
+<td><strong>次に実行する命令のアドレス</strong>を保持する</td>
+</tr>
+<tr>
+<td><strong>命令レジスタ IR</strong></td>
+<td>取り出した命令そのものを保持し、デコーダに渡す</td>
+</tr>
+<tr>
+<td><strong>汎用レジスタ</strong></td>
+<td>演算の入力・結果の一時保存</td>
+</tr>
+<tr>
+<td><strong>ALU</strong>（演算論理装置）</td>
+<td>加減算・論理演算</td>
+</tr>
+<tr>
+<td><strong>ステータスレジスタ（フラグ）</strong></td>
+<td>ゼロ・桁上げ・負・オーバーフロー。条件分岐が参照</td>
+</tr>
+<tr>
+<td><strong>スタックポインタ SP</strong></td>
+<td>スタックの先頭を指す。サブルーチン呼出し・割込みで使う</td>
+</tr>
+</tbody>
+</table></div>
+<h3>命令サイクル</h3>
+<p><strong>フェッチ（命令取出し）→ デコード → 実行 → （メモリアクセス）→ ライトバック（結果書込み）</strong>。PC は命令を取り出すたびに<strong>命令長だけ進む</strong>。</p>
+<h3>命令アドレスレジスタ（R03-AM2-02）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記述</th>
+<th>正誤</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>条件分岐命令を実行すると、命令アドレスレジスタの内容が書き換えられることがある</strong></td>
+<td><strong>○（ア）</strong> 分岐が成立すると分岐先のアドレスが PC に入る</td>
+</tr>
+<tr>
+<td>転送命令では、転送元・転送先・バイト数をすべて命令アドレスレジスタにセットしてから転送する</td>
+<td>× 汎用レジスタ・DMA コントローラのレジスタの使い方</td>
+</tr>
+<tr>
+<td>分岐命令の実行前に PC が命令バッファに保存され、実行後に復帰する</td>
+<td>×（サブルーチン呼出しで<strong>戻り番地をスタックに退避</strong>するのが近い。分岐命令一般では戻さない）</td>
+</tr>
+<tr>
+<td>命令アドレスレジスタで示された番地の主記憶には、<strong>実行すべき命令のアドレス</strong>が格納されている</td>
+<td>× <strong>命令そのもの</strong>が格納されている</td>
+</tr>
+</tbody>
+</table></div>
+<h3>アドレッシングモード</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>実効アドレス</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>即値</strong></td>
+<td>オペランドそのものが命令に入っている</td>
+</tr>
+<tr>
+<td><strong>直接</strong></td>
+<td>命令中のアドレスがそのまま実効アドレス</td>
+</tr>
+<tr>
+<td><strong>間接</strong></td>
+<td>命令中のアドレスの番地に、実効アドレスが入っている</td>
+</tr>
+<tr>
+<td><strong>レジスタ間接</strong></td>
+<td>レジスタの値が実効アドレス</td>
+</tr>
+<tr>
+<td><strong>インデックス修飾</strong></td>
+<td>命令中のアドレス + インデックスレジスタ（配列の添字）</td>
+</tr>
+<tr>
+<td><strong>ベース修飾</strong></td>
+<td>ベースレジスタ + 命令中の値（プログラムの再配置）</td>
+</tr>
+<tr>
+<td><strong>相対（PC 相対）</strong></td>
+<td>PC + 命令中の値（分岐。位置独立コード）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>エンディアン（R05-AM2-04）</h3>
+<p><strong>多バイトのデータをメモリに並べる順序</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>例：16 進 0x1234 を 1000 番地に置く</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ビッグエンディアン</strong></td>
+<td><strong>上位バイトを若い番地</strong>に置く（人間が読む順）</td>
+<td>1000 = 12、1001 = 34</td>
+</tr>
+<tr>
+<td><strong>リトルエンディアン</strong></td>
+<td><strong>下位バイトを若い番地</strong>に置く（x86・多くの Arm）</td>
+<td>1000 = 34、1001 = 12</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>解き方</strong>（R05-AM2-04）：ビッグエンディアンの CPU が、1000 番地から 2 バイトを 16 ビットレジスタにロードする。1000 番地 = 00（上位）、1001 番地 = 01（下位）→ レジスタ = <strong>0001</strong>（ア）。リトルエンディアンなら 0100（ウ）。<strong>1000 から読むのであって、0FFF や 0FFE は関係ない</strong>（引っかけ）。</p>
+</blockquote>
+<p>ネットワークのバイト順は<strong>ビッグエンディアン（ネットワークバイトオーダー）</strong>。リトルエンディアンの機器との通信では変換が必要。</p>
+<hr />
+<h2>2. CPU の性能</h2>
+<blockquote>
+<p><strong>CPU 実行時間</strong>　<code>F-ES-031</code></p>
+<div class="math-block">\[ t_{cpu} = \dfrac{N \times CPI}{f_{clk}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{cpu}\)</td>
+<td>プログラムの CPU 実行時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>実行する命令数</td>
+<td>命令</td>
+</tr>
+<tr>
+<td>\(CPI\)</td>
+<td>1命令あたりの平均クロック数</td>
+<td>クロック/命令</td>
+</tr>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 命令の種類で CPI が違うときは、頻度で重み付けした平均 CPI を使う。</p>
+<p><strong>ポイント</strong>: 性能向上は、命令数を減らす（コンパイラ・命令セット）、CPI を下げる（パイプライン・キャッシュ）、クロックを上げる（微細化）の3方向。</p>
+</blockquote>
+<h3>MIPS と命令ミックス（R05-AM2-02）</h3>
+<p><strong>MIPS</strong>（Million Instructions Per Second）= 1 秒間に実行できる命令の数（百万単位）。<strong>命令ごとに実行時間と出現頻度が違う</strong>ときは、<strong>頻度で重みづけした平均</strong>を求める（命令ミックス）。</p>
+<blockquote>
+<p><strong>命令ミックスと MIPS</strong>　<code>F-ES-032</code></p>
+<div class="math-block">\[ t_{avg} = \sum_{i} p_{i} \, t_{i},\quad \mathrm{MIPS} = \dfrac{1000}{t_{avg}[\mathrm{ns}]} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{avg}\)</td>
+<td>平均命令実行時間</td>
+<td>ns</td>
+</tr>
+<tr>
+<td>\(p_{i}\)</td>
+<td>命令種別 i の出現頻度（割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(t_{i}\)</td>
+<td>命令種別 i の実行時間</td>
+<td>ns</td>
+</tr>
+<tr>
+<td>\(i\)</td>
+<td>命令種別の番号</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 頻度の合計が1（100%）。</p>
+<p><strong>ポイント</strong>: R05-AM2-02：10×0.5 + 40×0.3 + 40×0.2 = 25 ns → 1,000 ÷ 25 = 40 MIPS（ウ）。ns のまま 1/25 を取ると 0.04 G 命令/秒 = 40 M 命令/秒。</p>
+</blockquote>
+<blockquote>
+<p><strong>解き方</strong>（R05-AM2-02）：整数演算 10 ns × 50% = 5、移動 40 ns × 30% = 12、分岐 40 ns × 20% = 8。合計 <strong>25 ns</strong> / 命令 → 1,000 ÷ 25 = <strong>40 MIPS</strong>（ウ）。選択肢の 90 は 10+40+40（足しただけ）、11 はその 90 ns の逆数（1,000÷90）、25 は平均命令時間そのまま（逆数を取り忘れ）。<strong>最後は逆数。ns の逆数は G（10^9）なので 1/25 ns = 0.04 G = 40 M</strong>。</p>
+</blockquote>
+<h3>性能向上の要素</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要因</th>
+<th>手段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クロック周波数 ↑</td>
+<td>微細化・パイプラインの深段化。発熱・消費電力の増加で頭打ち</td>
+</tr>
+<tr>
+<td><strong>CPI ↓</strong></td>
+<td>パイプライン・スーパースカラ・キャッシュ・分岐予測</td>
+</tr>
+<tr>
+<td>命令数 ↓</td>
+<td>コンパイラ最適化・SIMD（1命令で複数データ）</td>
+</tr>
+<tr>
+<td>並列化</td>
+<td>マルチコア（次節）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>RISC と CISC</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>RISC</th>
+<th>CISC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>命令セット</td>
+<td>少数・<strong>固定長</strong>・単純</td>
+<td>多数・可変長・複雑</td>
+</tr>
+<tr>
+<td>メモリアクセス</td>
+<td><strong>ロード/ストア命令だけ</strong>。演算はレジスタ間</td>
+<td>演算命令がメモリを直接オペランドにできる</td>
+</tr>
+<tr>
+<td>パイプライン</td>
+<td>効率が高い（1命令/クロックを狙いやすい）</td>
+<td>複雑</td>
+</tr>
+<tr>
+<td>例</td>
+<td><strong>Arm・RISC-V・MIPS</strong></td>
+<td>x86</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. パイプライン処理</h2>
+<p>命令の実行を <strong>ステージ（フェッチ・デコード・実行・メモリ・ライトバック）に分け、複数の命令を重ねて</strong>実行する。1つの命令の所要時間は変わらないが、<strong>スループット（単位時間に完了する命令数）が上がる</strong>。</p>
+<h3>所要時間（R07-AM2-01・R05-AM2-03）</h3>
+<blockquote>
+<p><strong>パイプラインの所要時間</strong>　<code>F-ES-030</code></p>
+<div class="math-block">\[ t = (N + D_{p} - 1) \times P_{c} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t\)</td>
+<td>N 命令の実行に要する時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>命令数</td>
+<td>命令</td>
+</tr>
+<tr>
+<td>\(D_{p}\)</td>
+<td>パイプラインの段数（深さ）</td>
+<td>段</td>
+</tr>
+<tr>
+<td>\(P_{c}\)</td>
+<td>パイプラインピッチ（1ステージの時間）</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ハザード（分岐・データ依存・資源競合）による停止は考えない。パイプラインは1本。</p>
+<p><strong>ポイント</strong>: 最初の命令が完了するのに D×P、以降は P ごとに1命令ずつ完了するので D + (N−1) ピッチ（R07-AM2-01・R05-AM2-03、イ）。N が大きいと 1 命令あたり P に近づく。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>：4 ステージ・100 命令なら <strong>(100 + 4 − 1) = 103 ピッチ</strong>（逐次なら 400 ピッチ）。ア (I + D) × P は «1ステージ余計»、ウ (I × D) + P・エ (I × D − 1) + P はパイプラインが無いかのように I × D を使う誤り。<strong>最初の命令に D、残りの I − 1 命令に1ピッチずつ</strong>と数える。</p>
+</blockquote>
+<h3>パイプラインハザード</h3>
+<p><strong>パイプラインの流れが止まる原因</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ハザード</th>
+<th>原因</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>データハザード</strong></td>
+<td>前の命令の結果がまだ書き込まれていないのに、後続の命令が読もうとする（RAW）</td>
+<td><strong>フォワーディング（バイパス）</strong>：演算結果を演算器に直接渡す／<strong>命令の並べ替え（アウトオブオーダー）</strong>／ストール</td>
+</tr>
+<tr>
+<td><strong>制御ハザード（分岐ハザード）</strong></td>
+<td>分岐先が決まる前に、次の命令を取り込んでしまう</td>
+<td><strong>分岐予測</strong>／<strong>遅延分岐</strong>（分岐命令の次の命令を必ず実行）／<strong>投機実行</strong></td>
+</tr>
+<tr>
+<td><strong>構造ハザード（資源競合）</strong></td>
+<td>複数の命令が同じ資源（メモリ・レジスタポート）を同時に使う</td>
+<td>資源を増やす（命令キャッシュとデータキャッシュの分離＝ハーバード）／<strong>レジスタを前半で書込み・後半で読出し</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>ハザード対策（R03-AM2-01・R07-AM2-02）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>アウトオブオーダー実行</strong></td>
+<td>命令を<strong>プログラムの順序によらず</strong>、<strong>オペランドがそろった命令から</strong>先に実行する。待たされている命令が、後続の実行を妨げないようにする。<strong>結果は元の順序で確定（リタイア）</strong></td>
+</tr>
+<tr>
+<td><strong>投機実行</strong></td>
+<td><strong>分岐条件の結果が決まる前に、分岐先を予測して命令を実行する</strong>。当たれば時間を節約、外れれば結果を捨てる（R07-AM2-02 の正解 ウ）</td>
+</tr>
+<tr>
+<td><strong>分岐予測</strong></td>
+<td>分岐する・しないを予測。<strong>分岐履歴（分岐予測テーブル）</strong> で、ループなどは当たりやすい</td>
+</tr>
+<tr>
+<td><strong>遅延分岐</strong></td>
+<td>分岐命令の直後の命令（遅延スロット）を<strong>分岐の成否にかかわらず実行</strong>する。コンパイラが有用な命令を入れる</td>
+</tr>
+<tr>
+<td><strong>フォワーディング（バイパス）</strong></td>
+<td>前の命令の演算結果が<strong>レジスタに書き込まれる前に、演算器へ直接</strong>渡す</td>
+</tr>
+<tr>
+<td><strong>レジスタリネーミング</strong></td>
+<td>論理レジスタを物理レジスタに割り当て直し、<strong>名前の依存（WAR・WAW）を解消</strong>して、アウトオブオーダーを可能にする</td>
+</tr>
+<tr>
+<td><strong>スーパースカラ</strong></td>
+<td>同時に複数の命令を発行・実行できる（複数のパイプライン）。<strong>ハードウェアが依存関係を調べる</strong></td>
+</tr>
+<tr>
+<td><strong>VLIW</strong></td>
+<td>並列実行可能な命令を<strong>コンパイラが</strong>1つの長い命令語に詰める</td>
+</tr>
+<tr>
+<td><strong>SIMD</strong></td>
+<td>1命令で複数のデータに同じ演算を行う（画像・信号処理）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>R03-AM2-01 の整理</strong>（アウトオブオーダ実行方式を用いたものはどれか）：</p>
+<ul>
+<li>ア：<strong>データがそろっていない命令の後ろで待たず、データがそろった後続の命令を先に実行</strong> → <strong>アウトオブオーダー</strong>（正解）</li>
+<li>イ：分岐の確率が高い方を先読みして実行 → 分岐予測・投機実行</li>
+<li>ウ：演算結果を演算器に直接入力 → フォワーディング（バイパス）</li>
+<li>エ：クロックサイクルの前半に書込み、後半に読出し → レジスタファイルの書込み・読出しの競合回避（構造ハザード対策）</li>
+</ul>
+</blockquote>
+<blockquote>
+<p><strong>R07-AM2-02 の整理</strong>（分岐条件の結果が決まる前に、分岐先を予測して命令を実行する）：<strong>投機実行</strong>（ウ）。アウトオブオーダー（ア）は命令の順序の入れ替え、遅延分岐（イ）は分岐の次の命令を必ず実行、レジスタリネーミング（エ）は名前の衝突解消。</p>
+</blockquote>
+<hr />
+<h2>4. マルチコアと並列処理</h2>
+<h3>マルチプロセッサの種類（システム構成要素の章と併読）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>密結合マルチプロセッサ（SMP）</strong></td>
+<td>同種のプロセッサが<strong>主記憶を共有</strong>する。OS が1つで、負荷を各 CPU に割り振る</td>
+</tr>
+<tr>
+<td><strong>疎結合マルチプロセッサ</strong></td>
+<td>各プロセッサが<strong>自分の主記憶</strong>をもち、通信で連携（クラスタ）</td>
+</tr>
+<tr>
+<td><strong>非対称（AMP）</strong></td>
+<td>コアごとに別の OS・役割を割り当てる。組込みで <strong>リアルタイム OS 用コア + Linux 用コア</strong> のように使う</td>
+</tr>
+</tbody>
+</table></div>
+<h3>アムダールの法則（R04-AM2-07）</h3>
+<blockquote>
+<p><strong>アムダールの法則</strong>　<code>F-ES-035</code></p>
+<div class="math-block">\[ S = \dfrac{1}{(1 - p) + \dfrac{p}{n}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S\)</td>
+<td>性能向上比（1プロセッサに対する倍率）</td>
+<td>倍</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>並列化できる部分の割合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>プロセッサ数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 並列化できない部分は1プロセッサで実行する。</p>
+<p><strong>ポイント</strong>: n を無限大にしても S は 1/(1−p) を超えない。p = 0.5 なら上限2倍（R04-AM2-07、ウ）。性能向上比は p に比例も反比例もしない。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>プロセッサ数が一定なら、性能向上比は並列化可能部の割合に<strong>比例</strong></td>
+<td>× 式は p の1次式ではない</td>
+</tr>
+<tr>
+<td>プロセッサ数を増やすと、性能向上比は並列化可能部の割合に<strong>反比例</strong></td>
+<td>×</td>
+</tr>
+<tr>
+<td><strong>並列化可能部の割合が 0.5 なら、プロセッサ数をいくら増やしても性能向上比は 2 を超えない</strong></td>
+<td><strong>○（ウ）</strong> n → ∞ で 1/(1 − 0.5) = 2</td>
+</tr>
+<tr>
+<td>並列化可能部 0.9 以上なら、性能向上比はプロセッサ数の半分以上</td>
+<td>× n = 100 なら S = 1/(0.1 + 0.009) ≒ 9.2。50 以上ではない</td>
+</tr>
+</tbody>
+</table></div>
+<h3>big.LITTLE（R05-AM2-01）</h3>
+<p><strong>消費電力が小さく処理能力が低いコア（LITTLE）と、消費電力が大きく処理能力が高いコア（big）を1つのチップに組み合わせ</strong>、負荷に応じて使い分けて<strong>性能と消費電力を両立</strong>させる Arm のマルチコア技術（イ）。スマートフォンなどの低消費電力化の定番。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>取り違えやすいもの</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ストレージをメモリのように使う</td>
+<td><strong>仮想メモリ</strong></td>
+</tr>
+<tr>
+<td>低速で安い大容量と高速で高価な小容量の組合せ</td>
+<td><strong>階層メモリ（記憶階層）</strong></td>
+</tr>
+<tr>
+<td>ビッグエンディアンとリトルエンディアンの切替え</td>
+<td><strong>バイエンディアン</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>キャッシュコヒーレンシとスヌープ（R04-AM2-01）</h3>
+<p>マルチコアでは<strong>各コアのキャッシュに同じアドレスのコピー</strong>があり、一方が書き換えると他方が古くなる。この<strong>一貫性（コヒーレンシ）</strong> を保つ仕組みが必要。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スヌープ方式</strong></td>
+<td><strong>共有バスを介して</strong>、各コアのキャッシュが<strong>他のコアのキャッシュの更新状態を監視（スヌープ）</strong> し、一貫性を保つ。<strong>MESI プロトコル</strong>（Modified・Exclusive・Shared・Invalid）。コア数が少ないとき向き</td>
+</tr>
+<tr>
+<td><strong>ディレクトリ方式</strong></td>
+<td><strong>全てのキャッシュブロックの状態を一元管理するディレクトリ</strong>で管理。コア数が多い大規模向き</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R04-AM2-01：正解 イ）：ア = 独立のメモリ空間 → コヒーレンシの問題自体が起きない（共有しない）。ウ = ディレクトリ方式。エ = 1つのキャッシュを共有 → 共有キャッシュ（L2 や L3 など）。</p>
+</blockquote>
+<hr />
+<h2>5. 特権レベルと CPU 命令セット</h2>
+<h3>Arm の例外レベル EL0〜EL3（R06-AM2-01）</h3>
+<p>ソフトウェアがアクセスできる<strong>ハードウェア資源・メモリの範囲を制限</strong>するための <strong>特権レベル</strong>。数字が大きいほど特権が高い。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レベル</th>
+<th>割り当てるソフトウェア</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>EL0</strong></td>
+<td><strong>ユーザーアプリケーション</strong></td>
+<td>特権なし</td>
+</tr>
+<tr>
+<td><strong>EL1</strong></td>
+<td><strong>OS（Linux カーネルなど）</strong></td>
+<td>OS が資源を管理</td>
+</tr>
+<tr>
+<td><strong>EL2</strong></td>
+<td><strong>ハイパーバイザー</strong></td>
+<td>仮想化。複数の OS を管理</td>
+</tr>
+<tr>
+<td><strong>EL3</strong></td>
+<td><strong>ファームウェア／セキュアモニタ</strong></td>
+<td>セキュア世界と非セキュア世界の切替え（TrustZone）。最も高い特権</td>
+</tr>
+</tbody>
+</table></div>
+<p>アプリ（最下位）→ OS → ハイパーバイザー → セキュアモニタの順。<strong>«アプリが最低、一番信頼できるものが最高»</strong> と覚える（R06-AM2-01 の正解 イ）。x86 のリング 0〜3（0 がカーネル・3 がユーザ）とは<strong>数字の向きが逆</strong>なので注意。</p>
+<h3>Arm TrustZone</h3>
+<p>CPU を<strong>セキュア世界（Secure World）と非セキュア世界（Normal World）</strong> に分け、セキュアな処理（鍵・認証・DRM）を隔離して実行する。→ <a href="10-security.md">セキュリティ</a> の TEE。</p>
+<h3>RISC-V（R05-AM2-21）</h3>
+<p><strong>RISC-V</strong>：<strong>オープン標準として提供されている命令セットアーキテクチャ（ISA）</strong>（ア）。<strong>ライセンス料が不要</strong>で、誰でも自由に実装・拡張できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>取り違えやすいもの</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>学術研究は無償だが商用は安価なライセンス</td>
+<td>× 商用でもライセンス料が不要（仕様が <strong>オープン</strong>）</td>
+</tr>
+<tr>
+<td>機器制御に特化した産業用組込みコントローラ</td>
+<td>× <strong>PLC</strong></td>
+</tr>
+<tr>
+<td>ソフト IP として有償ライセンスされているプロセッサ</td>
+<td>× <strong>Arm のコア</strong>（有償ライセンス）。RISC-V は ISA 仕様であって、プロセッサ実装は無償のものも有償のものもある</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ISA</strong> は «ソフトウェアから見えるハードの仕様»。RISC-V の拡張は <strong>モジュール式</strong>（基本整数 I、乗除算 M、アトミック A、浮動小数点 F・D、圧縮 C など）で、用途に合わせて選ぶ。</li>
+</ul>
+<hr />
+<h2>6. この章のまとめ</h2>
+<ol>
+<li><strong>パイプライン</strong>：所要時間 (I + D − 1) × P。ハザード3種と対策（投機実行・アウトオブオーダー・遅延分岐・フォワーディング）を<strong>1行で区別</strong>する。</li>
+<li><strong>MIPS</strong>：頻度で重みづけした平均命令時間の<strong>逆数</strong>。</li>
+<li><strong>アムダール</strong>：並列化できない部分が上限を決める。</li>
+<li><strong>エンディアン</strong>：上位バイトが若い番地 = ビッグ。</li>
+<li><strong>特権レベル</strong>：EL0 アプリ → EL1 OS → EL2 ハイパーバイザー → EL3 セキュアモニタ。</li>
+</ol>
+<blockquote>
+<p>次章：<a href="05-memory-io.md">メモリと入出力</a></p>
+</blockquote>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>20問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-01.html">午前Ⅱ 問1</a></td>
+<td>必須</td>
+<td>パイプラインハザード対策に関する記述のうち，アウトオブオーダ実行方式を用いたものはどれか…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-02.html">午前Ⅱ 問2</a></td>
+<td>必須</td>
+<td>命令アドレスレジスタ (プログラムカウンタ) に関する記述として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-03.html">午前Ⅱ 問3</a></td>
+<td>必須</td>
+<td>メモリインタリーブの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-01.html">午前Ⅱ 問1</a></td>
+<td>必須</td>
+<td>マルチコアプロセッサで用いられるスヌープキャッシュの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-04.html">午前Ⅱ 問4</a></td>
+<td>必須</td>
+<td>回転数が 4,200 回/分で，平均位置決め時間が 5 ミリ秒の磁気ディスク装置がある。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-07.html">午前Ⅱ 問7</a></td>
+<td>必須</td>
+<td>マルチプロセッサによる並列処理において，1 プロセッサのときに対する性能向上比はアムダー…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-09.html">午前Ⅱ 問9</a></td>
+<td>必須</td>
+<td>携帯機器に搭載されている補助記憶装置である eMMC の説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-01.html">午前Ⅱ 問1</a></td>
+<td>必須</td>
+<td>big.LITTLE テクノロジの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-02.html">午前Ⅱ 問2</a></td>
+<td>必須</td>
+<td>表に示す命令ミックスによるコンピュータの処理性能は何 MIPS か。</td>
+</tr>
+</tbody>
+</table></div>
+<p>｜ 命令種別 ｜… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-03.html">午前Ⅱ 問3</a> | 必須 | パイプラインの深さを D，パイプラインピッチを P 秒とすると，I 個の命令をパイプライ… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-04.html">午前Ⅱ 問4</a> | 必須 | ビッグエンディアン方式を採用している CPU が，表のようにデータが格納された主記憶の … |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-07.html">午前Ⅱ 問7</a> | 必須 | プログラムの局所参照性に関する記述のうち，適切なものはどれか。… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-21.html">午前Ⅱ 問21</a> | 必須 | RISC-V の説明として，適切なものはどれか。… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-01.html">午前Ⅱ 問1</a> | 必須 | 各ソフトウェアモジュールからアクセスできるハードウェアリソースやメモリ領域の範囲を適切に… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-02.html">午前Ⅱ 問2</a> | 必須 | NVMe の特徴として，適切なものはどれか。… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-03.html">午前Ⅱ 問3</a> | 必須 | L1 と L2 の 2 段のキャッシュをもつプロセッサにおいて，あるプログラムを実行した… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-01.html">午前Ⅱ 問1</a> | 必須 | パイプラインの深さを D，パイプラインピッチを P 秒とすると，I 個の命令をパイプライ… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-02.html">午前Ⅱ 問2</a> | 必須 | パイプラインの性能を向上させるための技法の一つで，分岐条件の結果が決定する前に，分岐先を… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-03.html">午前Ⅱ 問3</a> | 必須 | FeRAM の説明として，適切なものはどれか。… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-09.html">午前Ⅱ 問9</a> | 必須 | SRAM と比較した場合の DRAM の特徴はどれか。… |</p>
+
+<div class="pager"><div>← <a href="03-hw-device.html">センサ・アクチュエータ・電源・LSI</a></div><div><a href="05-memory-io.html">メモリ・キャッシュ・ストレージと入出力</a> →</div></div>
+</div></body></html>

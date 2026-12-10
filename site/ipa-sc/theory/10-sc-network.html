@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ネットワーク | 情報処理安全確保支援士試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ネットワーク</nav>
+<h1>ネットワーク</h1>
+<p>セキュリティ分野の午前Ⅱでは、<strong>ネットワークの基礎がセキュリティの前提</strong>として<strong>毎回4問程度</strong>（5年で19問）出る。深い知識ではなく、<strong>TCP/IPの基本プロトコル・LANの基礎・ネットワーク構成の読み取り</strong>。セキュリティ寄りのもの（802.1X・OP25B・IPsec）は、<a href="03-sc-auth.md">認証</a>・<a href="06-sc-dns-mail.md">DNSとメール</a>・<a href="07-sc-netsec.md">ネットワークセキュリティ</a>の章にも書いてある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th style="text-align:right">問数</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FWルール・DMZの構成変更</td>
+<td style="text-align:right">1</td>
+<td>R05A-17</td>
+</tr>
+<tr>
+<td>IPアドレス・サブネット・マルチキャスト・DHCP/ARP</td>
+<td style="text-align:right">3</td>
+<td>R05A-18・R05A-19・R05A-20</td>
+</tr>
+<tr>
+<td>802.1X・RADIUS・無線LAN</td>
+<td style="text-align:right">3</td>
+<td>R06A-17・R07A-17・R06H-12</td>
+</tr>
+<tr>
+<td>IPsec・ICMP・TCP・タップ</td>
+<td style="text-align:right">4</td>
+<td>R06A-18・R06A-19・R06A-20・R06H-18</td>
+</tr>
+<tr>
+<td>メール・HTTP・Web技術</td>
+<td style="text-align:right">5</td>
+<td>R06H-19・R07H-17・R07H-20・R07A-18・R07A-20</td>
+</tr>
+<tr>
+<td>ルーティング・LAN</td>
+<td style="text-align:right">3</td>
+<td>R07A-19・R07H-18・R07H-19</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. FWルールの設計・DMZ（R05A-17）</h2>
+<p><strong>ステートフルインスペクション型のFW</strong>は、<strong>通信の開始側を許可</strong>すれば<strong>戻りの通信は自動で許可</strong>される。したがって、**ルールは「どこからどこへ、どのサービスの通信を始めてよいか」**だけを書く。</p>
+<p><strong>R05A-17（DBサーバをDMZから内部ネットワークへ移動）</strong></p>
+<p>条件：①WebAPサーバはインターネットにHTTPSで公開　②WebAPサーバだけがDBサーバにODBCで接続　③SSHは運用管理PCだけが各サーバへ　④必要な通信だけ許可。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>通信</th>
+<th>変更前（DB が DMZ）</th>
+<th>変更後（DB が内部）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>インターネット → WebAP（HTTPS）</td>
+<td>FWで許可</td>
+<td><strong>変わらない</strong>（ア・エは不要）</td>
+</tr>
+<tr>
+<td>WebAP → DB（ODBC）</td>
+<td><strong>同じDMZのL2SW内</strong>なのでFWを通らない</td>
+<td><strong>DMZ→内部になり、FWを通る</strong> → <strong>ODBCの許可ルールを追加</strong>する必要</td>
+</tr>
+<tr>
+<td>運用管理PC（内部）→ DB（SSH）</td>
+<td>内部→DMZなのでFWを通り<strong>許可が必要</strong></td>
+<td><strong>同じ内部ネットワーク</strong>（L3SW配下）になるので<strong>FWを通らない</strong> → <strong>このルールは不要＝削除</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>答え：イ 削除（送信元 運用管理PC・宛先 変更前のDBサーバ・SSH・許可）</strong>。ウは「WebAP→DBの<strong>SSH</strong>」で、WebAPサーバからDBへの接続は<strong>ODBC</strong>（SSHは運用管理PCだけ）なので誤り。エは「インターネット→WebAPへ ODBC」で不要かつ危険。</p>
+<blockquote>
+<p><strong>解き方</strong>：<strong>変更前後で、通信が FW を「通るか通らないか」を1本ずつ確認</strong>する。<strong>同じセグメントに入った通信はFWを通らなくなる（ルール削除）</strong>／<strong>別のセグメントに分かれた通信はFWを通るようになる（ルール追加）</strong>。</p>
+</blockquote>
+<hr />
+<h2>2. IPアドレス</h2>
+<h3>サブネット分割（R05A-18）</h3>
+<blockquote>
+<p><strong>サブネットのホスト数</strong>　<code>F-SC-012</code></p>
+<div class="math-block">\[ H = 2^{h} - 2 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(H\)</td>
+<td>ホストに割り当てられるアドレスの数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>ホスト部のビット数（32－プレフィックス長）</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ホスト部が全部0（ネットワークアドレス）と全部1（ブロードキャストアドレス）の2つは使えない。</p>
+<p><strong>ポイント</strong>: R05-18：50ノードずつ4分割。50を収められるのは h=6（62ホスト）、4分割にはネットワーク部を2ビット借りる。プレフィックス /26、マスクは 255.255.255.192。</p>
+</blockquote>
+<blockquote>
+<p><strong>サブネット分割数</strong>　<code>F-SC-013</code></p>
+<div class="math-block">\[ S = 2^{b} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S\)</td>
+<td>分割できるサブネットの数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(b\)</td>
+<td>ホスト部から借りたビット数</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: クラスC（/24）から2ビット借りる → 4サブネット・/26。借りるビットが増えると1つあたりのホスト数は半分ずつになる。</p>
+</blockquote>
+<p><strong>R05A-18</strong>：クラスCを、<strong>50ノードずつ収納できる4つのサブネット</strong>に分割。</p>
+<ol>
+<li>50ノードを収めるには、ホスト部が <strong>6ビット</strong>（2⁶−2＝<strong>62</strong>）必要（5ビットだと30）。</li>
+<li>クラスCのホスト部は8ビットなので、<strong>2ビット借りて 4つのサブネット</strong>（2²=4）。</li>
+<li>ネットワーク部は 24+2＝<strong>26ビット（/26）</strong>。マスクは <strong>255.255.255.192</strong>（192＝11000000₂）。</li>
+</ol>
+<p><strong>答え：エ 255.255.255.192</strong>。ア（255.255.255.0）は分割なし、ウ（.128）は2分割（各126ホスト）。<strong>イの 255.255.255.64 はマスクとして成立しない</strong>（1のビットが連続しない）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プレフィックス</th>
+<th>マスク</th>
+<th style="text-align:right">ホスト数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>/24</td>
+<td>255.255.255.0</td>
+<td style="text-align:right">254</td>
+</tr>
+<tr>
+<td>/25</td>
+<td>255.255.255.128</td>
+<td style="text-align:right">126</td>
+</tr>
+<tr>
+<td><strong>/26</strong></td>
+<td><strong>255.255.255.192</strong></td>
+<td style="text-align:right"><strong>62</strong></td>
+</tr>
+<tr>
+<td>/27</td>
+<td>255.255.255.224</td>
+<td style="text-align:right">30</td>
+</tr>
+<tr>
+<td>/28</td>
+<td>255.255.255.240</td>
+<td style="text-align:right">14</td>
+</tr>
+<tr>
+<td>/30</td>
+<td>255.255.255.252</td>
+<td style="text-align:right">2</td>
+</tr>
+</tbody>
+</table></div>
+<h3>特別なアドレス（R05A-19）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>アドレス</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>224.0.0.0〜239.255.255.255</strong></td>
+<td><strong>マルチキャスト</strong>（クラスD）。<strong>複数ノードのグループへ一度に送る</strong>宛先</td>
+</tr>
+<tr>
+<td><strong>239.0.0.0/8</strong></td>
+<td>組織内で使うマルチキャスト（管理スコープ）</td>
+</tr>
+<tr>
+<td>10.0.0.0/8・172.16.0.0/12・192.168.0.0/16</td>
+<td><strong>プライベートアドレス</strong></td>
+</tr>
+<tr>
+<td>127.0.0.0/8</td>
+<td><strong>ループバック</strong></td>
+</tr>
+<tr>
+<td>169.254.0.0/16</td>
+<td><strong>リンクローカル</strong>（DHCP が得られないときの自動設定）</td>
+</tr>
+<tr>
+<td>255.255.255.255</td>
+<td>限定ブロードキャスト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05A-19 の答え：エ 239.0.1.1</strong>（マルチキャスト）。ア・ウはプライベート、イは<strong>ループバック</strong>。</p>
+<h3>DHCP と重複アドレスの確認（R05A-20）</h3>
+<p>DHCPの流れ：<strong>DISCOVER → OFFER → REQUEST → ACK</strong>。クライアントは、<strong>配布されたIPv4アドレスが他のホストに使われていないか、ARPで確認する</strong>ことが推奨される。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プロトコル</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ARP</strong></td>
+<td><strong>IPアドレスからMACアドレス</strong>を求める。<strong>ARPプローブ（送信元を0.0.0.0にして、自分に割り当てられたアドレスを問い合わせる）に応答があれば重複</strong>と判断して<strong>DHCPDECLINE</strong>を送る（<strong>R05A-20 の正解ア</strong>）</td>
+</tr>
+<tr>
+<td>RARP</td>
+<td>MACアドレスからIPアドレスを求める（<strong>廃止</strong>。DHCP が代替）</td>
+</tr>
+<tr>
+<td>ICMP</td>
+<td>到達性の確認・エラー通知（ping は使えるが、<strong>同一LAN内のアドレス重複の確認</strong>はARP）</td>
+</tr>
+<tr>
+<td>DNS</td>
+<td>名前解決</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ARPスプーフィング</strong>：偽のARP応答でARPキャッシュを汚染し、通信を中継・盗聴する（<strong>対策</strong>：<strong>DAI</strong>・静的ARP・L2での保護）。</p>
+<hr />
+<h2>3. 802.1X・RADIUS・無線LAN（R06A-17・R07A-17・R06H-12）</h2>
+<h3>IEEE 802.1X（R07A-17）</h3>
+<p><strong>ポート（アクセスポイント／スイッチのポート）に接続する機器を、EAPを使って認証する枠組み</strong>。認証に成功するまでは認証用のフレーム（<strong>EAPOL</strong>）以外を通さない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>役割</th>
+<th>実装する機器</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>サプリカント</strong></td>
+<td><strong>接続する PC（クライアント）</strong></td>
+</tr>
+<tr>
+<td><strong>オーセンティケータ</strong></td>
+<td><strong>アクセスポイント（有線ではスイッチ）</strong>。<strong>RADIUSクライアントの機能も持つ</strong></td>
+</tr>
+<tr>
+<td><strong>認証サーバ</strong></td>
+<td><strong>RADIUSサーバ</strong>（利用者の認証情報を管理）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-17 の答え：イ アクセスポイントに 802.1X のオーセンティケータを実装し、RADIUSクライアントの機能をもたせる</strong>。<strong>認証情報を管理するサーバ1台に、複数のAP</strong>が接続する構成。ア（PC に RADIUS クライアント）・ウ（AP をサプリカント／RADIUSサーバ）・エ（サーバをオーセンティケータ）は誤り。</p>
+<p><strong>R07A-17 の答え：ア アクセスポイントがEAPを使用してクライアントを認証する枠組み</strong>。誤りの選択肢：イ（セッションごとのパスワード生成）は <strong>WPA/WPA2 の鍵管理</strong>、ウは <strong>WPS</strong>、エは <strong>CSMA/CD</strong>（有線イーサネット。<strong>無線LANは CSMA/CA</strong>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>EAP方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>EAP-TLS</strong></td>
+<td><strong>サーバ証明書とクライアント証明書</strong>による相互認証（最も安全だが配布が大変）</td>
+</tr>
+<tr>
+<td><strong>PEAP</strong></td>
+<td><strong>サーバ証明書でTLSトンネルを作り</strong>、その中で ID・パスワード（MS-CHAPv2）を送る</td>
+</tr>
+<tr>
+<td><strong>EAP-TTLS</strong></td>
+<td>PEAP と同様のトンネル型</td>
+</tr>
+</tbody>
+</table></div>
+<h3>無線LANのセキュリティ（R06H-12）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>規格</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>WEP</strong></td>
+<td><strong>危殆化</strong>（解読される）。使わない</td>
+</tr>
+<tr>
+<td><strong>WPA/WPA2</strong></td>
+<td><strong>TKIP</strong>／<strong>AES-CCMP</strong>。<strong>WPA2-Personal は事前共有鍵（PSK）</strong>、<strong>WPA2-Enterprise は 802.1X</strong></td>
+</tr>
+<tr>
+<td><strong>WPA3-Personal</strong></td>
+<td><strong>SAE</strong>（Simultaneous Authentication of Equals）による<strong>パスワード認証</strong>。<strong>オフライン辞書攻撃に強い</strong>・<strong>前方秘匿性</strong></td>
+</tr>
+<tr>
+<td><strong>WPA3-Enterprise</strong></td>
+<td>802.1X。<strong>192ビットのセキュリティモード</strong>あり</td>
+</tr>
+<tr>
+<td><strong>Enhanced Open</strong>（<strong>OWE</strong>：Opportunistic Wireless Encryption）</td>
+<td><strong>パスワードを入力せず（認証なしで）接続でき、端末とアクセスポイントとの通信が暗号化される</strong>。<strong>公衆無線LAN</strong>向け</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06H-12 の答え：エ 端末でのパスワードの入力なしに、端末とアクセスポイントとの通信の暗号化が可能となる仕様</strong>（Enhanced Open）。ア・イは<strong>パスワード入力を要する</strong>もの（WPA2/3-Personal）。ウ（パスワード入力なしの<strong>接続</strong>）は、従来の<strong>オープン（暗号化なし）<strong>でも可能だったので</strong>新規の規定ではない</strong>。</p>
+<blockquote>
+<p><strong>限界</strong>：Enhanced Open は<strong>暗号化のみで、AP の正当性は認証しない</strong>（なりすましAP＝<strong>イビルツイン</strong>には無力）。</p>
+</blockquote>
+<hr />
+<h2>4. IPsec・ICMP・TCP・タップ</h2>
+<h3>IPsec・L2TP（R06A-18）</h3>
+<p><strong>IPsec のトンネルモード</strong>が<strong>ネットワーク層（IP）のパケットをIPパケットでカプセル化</strong>する。<strong>L2TP・PPTP は PPP（データリンク層）のフレーム</strong>をカプセル化。<strong>RSTP はループ防止</strong>。詳しくは<a href="07-sc-netsec.md">ネットワークセキュリティ</a>。</p>
+<h3>ICMP（R06A-19）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>タイプ</th>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 / 8</td>
+<td><strong>Echo Reply / Echo Request</strong></td>
+<td>ping</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Destination Unreachable</strong></td>
+<td><strong>宛先に到達できない</strong>（コード：ネットワーク/ホスト/ポート到達不能、<strong>5＝ソースルート失敗</strong>）</td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td><strong>Redirect</strong></td>
+<td><strong>ルータが、より最適なルータを送信元に通知して、経路の変更を要請する</strong></td>
+</tr>
+<tr>
+<td><strong>11</strong></td>
+<td><strong>Time Exceeded</strong></td>
+<td><strong>TTLが0</strong>になった（コード0）／<strong>フラグメントの再組立てがタイムアウト</strong>した（コード1）</td>
+</tr>
+<tr>
+<td>12</td>
+<td><strong>Parameter Problem</strong></td>
+<td>IPヘッダのパラメータが不正</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-19 の答え：イ Redirect</strong>。ア（ソースルート失敗→Echo Reply）は誤りで <strong>Destination Unreachable</strong>。ウ（再組立てのタイムアウト→Parameter Problem）は誤りで <strong>Time Exceeded</strong>。エ（TTL が 0→Destination Unreachable）は誤りで <strong>Time Exceeded</strong>。<strong>traceroute</strong> は TTL を 1 から増やし、<strong>Time Exceeded</strong> の応答で経路を知る。</p>
+<h3>TCPヘッダとIPヘッダ（R06H-18）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ヘッダ</th>
+<th>含まれる情報</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TCPヘッダ</strong></td>
+<td><strong>送信元ポート番号・宛先ポート番号</strong>・シーケンス番号・確認応答番号・データオフセット・<strong>制御フラグ（SYN・ACK・FIN・RST・PSH・URG）</strong>・ウィンドウサイズ・チェックサム</td>
+</tr>
+<tr>
+<td><strong>IPヘッダ</strong></td>
+<td><strong>送信元IPアドレス・宛先IPアドレス</strong>・<strong>TTL（生存時間）</strong>・<strong>プロトコル番号</strong>（TCP=6・UDP=17・ICMP=1）・フラグメント情報</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06H-18 の答え：ア 宛先ポート番号</strong>。イ（送信元IPアドレス）・ウ（TTL）・エ（プロトコル番号）は<strong>IPヘッダ</strong>。</p>
+<h3>ネットワークタップ（R06A-20）</h3>
+<p><strong>光ファイバの信号を光学的に分岐させて、そのコピーを取り出す装置</strong>。<strong>通信経路上に挟むだけ</strong>で、<strong>通信に影響を与えず</strong>に<strong>セキュリティ装置（IDS・フォレンジック）で監視</strong>できる。<strong>ミラーポート</strong>（L2スイッチの機能）は<strong>スイッチが負荷で一部を落とす</strong>ことがあるが、TAPは<strong>全パケットを漏れなく</strong>取得できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア ネットワークタップ</strong></td>
+<td><strong>信号を光学的に分岐</strong>して取り出す（正解）</td>
+</tr>
+<tr>
+<td>イ 波長分割多重装置（WDM）</td>
+<td><strong>波長の違う光を1本の光ファイバに多重</strong>する</td>
+</tr>
+<tr>
+<td>ウ ルータ</td>
+<td>L3の中継</td>
+</tr>
+<tr>
+<td>エ L2スイッチ</td>
+<td><strong>ミラーポート</strong>でコピーできるが、<strong>光学的に分岐する装置ではない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. HTTP・Web技術（R07A-18・R07A-20・R07H-20）</h2>
+<h3>HTTPのリクエストとレスポンス</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>部分</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>リクエスト行</strong></td>
+<td><strong>メソッド・URL（クエリ文字列を含む）・バージョン</strong></td>
+</tr>
+<tr>
+<td><strong>ヘッダ</strong></td>
+<td>Host・Cookie・Content-Type など</td>
+</tr>
+<tr>
+<td><strong>メッセージボディ</strong></td>
+<td><strong>POST などで送るデータ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07H-20（HTMLフォームのデータはどこに入るか）</strong>：<strong>GET</strong> は<strong>リクエスト行（URLの末尾の <code>?</code> 以降のクエリ文字列）</strong>、<strong>POST</strong> は<strong>メッセージボディ</strong>。<strong>答え：イ</strong>。</p>
+<blockquote>
+<p><strong>セキュリティ上の注意</strong>：<strong>GET のURL は、履歴・Referer・ログ・プロキシに残る</strong>ので、<strong>パスワード・機密情報はPOSTで送る</strong>（さらにHTTPSで暗号化）。</p>
+</blockquote>
+<h3>ステータスコード（R07A-20）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>範囲</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1xx</strong></td>
+<td><strong>情報</strong>（処理を継続中）</td>
+<td>100 Continue</td>
+</tr>
+<tr>
+<td><strong>2xx</strong></td>
+<td><strong>成功</strong>（正常に受信され、処理が完了した）</td>
+<td>200 OK・201 Created・204 No Content</td>
+</tr>
+<tr>
+<td><strong>3xx</strong></td>
+<td><strong>リダイレクト</strong>（完了するために<strong>更なる動作</strong>が必要）</td>
+<td>301 Moved Permanently・302 Found・304 Not Modified</td>
+</tr>
+<tr>
+<td><strong>4xx</strong></td>
+<td><strong>クライアントエラー</strong>（リクエスト内容に不備）</td>
+<td>400・<strong>401 Unauthorized</strong>・<strong>403 Forbidden</strong>・404 Not Found</td>
+</tr>
+<tr>
+<td><strong>5xx</strong></td>
+<td><strong>サーバエラー</strong>（サーバ側で発生）</td>
+<td>500・502・503 Service Unavailable</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07A-20 の答え：ウ（300番台はリダイレクトなど更なる動作が必要）</strong>。ア（100番台がサーバエラー）・イ（200番台がリクエスト不備）・エ（400番台が正常完了）は、いずれも<strong>番台の意味を入れ替え</strong>ている。</p>
+<h3>Ajax（R07A-18）</h3>
+<p><strong>Ajax（Asynchronous JavaScript + XML）</strong>：<strong>JavaScript などで、ブラウザに組み込まれたサーバとの非同期通信機能（<code>XMLHttpRequest</code>・<code>fetch</code>）を使って、ページ全体を再読込せずに画面の一部を更新する</strong>技術。<strong>地図の高速なスクロール</strong>や<strong>キーボード入力に合わせた検索候補の逐次表示</strong>を実現する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア Ajax</strong></td>
+<td><strong>非同期通信</strong></td>
+</tr>
+<tr>
+<td>イ CSS</td>
+<td>見た目の記述</td>
+</tr>
+<tr>
+<td>ウ DOM</td>
+<td>HTML文書をプログラムから操作する API</td>
+</tr>
+<tr>
+<td>エ SAX</td>
+<td>XML の<strong>イベント駆動型パーサ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>セキュリティ</strong>：Ajax は<strong>同一オリジンポリシー</strong>の制約を受ける。<strong>他のオリジンへの通信は CORS</strong> で許可する。</p>
+<hr />
+<h2>6. ルーティング・LAN（R07A-19・R07H-18・R07H-19）</h2>
+<h3>RIP-2 と OSPF（R07A-19）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>RIP-2</th>
+<th>OSPF</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方式</td>
+<td><strong>距離ベクトル型</strong>（ホップ数。最大15）</td>
+<td><strong>リンクステート型</strong>（コスト）</td>
+</tr>
+<tr>
+<td><strong>VLSM（可変長サブネットマスク）</strong></td>
+<td><strong>対応</strong>（RIP-1 は非対応）</td>
+<td><strong>対応</strong></td>
+</tr>
+<tr>
+<td><strong>更新</strong></td>
+<td><strong>30秒ごと</strong>に全経路を送信</td>
+<td><strong>変化があったとき</strong>に送信（LSAを flooding）</td>
+</tr>
+<tr>
+<td><strong>マルチキャスト</strong></td>
+<td><strong>224.0.0.9</strong></td>
+<td><strong>224.0.0.5/224.0.0.6</strong></td>
+</tr>
+<tr>
+<td><strong>リンク状態のデータベース（LSDB）</strong></td>
+<td><strong>持たない</strong></td>
+<td><strong>持つ</strong>（OSPF だけの特徴）</td>
+</tr>
+<tr>
+<td>トランスポート</td>
+<td>UDP 520</td>
+<td><strong>IPプロトコル番号89</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07A-19 の答え：イ リンク状態のデータベースを使用している</strong>（OSPFだけ）。ア（VLSM）・ウ（マルチキャスト）は<strong>どちらも</strong>当てはまり、エ（30秒ごとに更新）は<strong>RIPの特徴</strong>。</p>
+<h3>コリジョンとブロードキャスト（R07H-18）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>装置</th>
+<th>コリジョンドメイン</th>
+<th>ブロードキャストドメイン</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>リピータ・ハブ</td>
+<td>分割しない</td>
+<td>分割しない</td>
+</tr>
+<tr>
+<td><strong>L2スイッチ・ブリッジ</strong></td>
+<td><strong>分割する</strong></td>
+<td><strong>分割しない</strong>（VLANで分割可）</td>
+</tr>
+<tr>
+<td><strong>ルータ</strong></td>
+<td><strong>分割する（伝搬しない）</strong></td>
+<td><strong>分割する（ブロードキャストを中継しない）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07H-18 の答え：ア コリジョンは伝搬しない・ブロードキャストフレームは中継しない</strong>。</p>
+<h3>スパニングツリー（R07H-19）</h3>
+<p><strong>STP（IEEE 802.1D）・RSTP（802.1w）</strong>：<strong>複数のブリッジ（スイッチ）が BPDU を交換し、ループを検出して一部のポートを論理的にブロックし、障害時は迂回ルートに切り替える</strong>。<strong>L2のループ（ブロードキャストストーム）を防ぐ</strong>。<strong>答え：エ</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア MACアドレスを見てフレームを廃棄／中継</td>
+<td><strong>フィルタリング・フォワーディング</strong>（スイッチの基本機能）</td>
+</tr>
+<tr>
+<td>イ 一定時間通信がない MAC を消去</td>
+<td><strong>エージング</strong></td>
+</tr>
+<tr>
+<td>ウ 経路が複数ある場合に負荷を分散</td>
+<td><strong>リンクアグリゲーション・ECMP</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和5〜7年度（春期・秋期。令和5年度は秋期のみ） 午前Ⅱで <strong>19問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和5年度秋期（2023年度秋期）</td>
+<td><a href="../explanations/R05A/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>セキュリティ対策として，次の条件の下でデータベース（DB）サーバを DMZ から内部ネッ…</td>
+</tr>
+<tr>
+<td>令和5年度秋期（2023年度秋期）</td>
+<td><a href="../explanations/R05A/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>クラス C のネットワークを，50 ノードずつ収納できる四つのサブネットに分割した場合の…</td>
+</tr>
+<tr>
+<td>令和5年度秋期（2023年度秋期）</td>
+<td><a href="../explanations/R05A/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>複数ノードから成るグループにマルチキャストでデータを送るときに，宛先として使用できる I…</td>
+</tr>
+<tr>
+<td>令和5年度秋期（2023年度秋期）</td>
+<td><a href="../explanations/R05A/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>DHCP のクライアントが，サーバから配布された IPv4 アドレスを，クライアント自身…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>利用者認証情報を管理するサーバ 1 台と複数のアクセスポイントで構成された無線 LAN …</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>ネットワーク層のパケットを対象として IP パケットでカプセル化し，トンネリングを行える…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>IPv4 における ICMP のメッセージに関する説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>ネットワーク機器間の光ファイバを使った通信を分岐させてネットワーク上のトラフィックを取り…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM2-12.html">午前Ⅱ 問12</a></td>
+<td>必須</td>
+<td>不特定多数の利用者に無料で開放されている公衆無線 LAN サービスのアクセスポイントと端…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>TCP ヘッダーに含まれる情報はどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>TCP のサブミッションポート（ポート番号 587）の説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>無線 LAN で使用される規格 IEEE 802.1X が規定しているものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>JavaScript などのスクリプト言語を使って，Web ブラウザに組み込まれているサ…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>二つのルーティングプロトコル RIP-2 と OSPF とを比較したとき，OSPF だけ…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>HTTP のステータスコードに関する説明のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>ISP が，OP25B を導入する目的の一つはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>イーサネットにおいて，ルータで接続された二つのセグメント間でのコリジョンの伝搬と，宛先 …</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>スパニングツリープロトコルの機能を説明したものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>Web ページ内の HTML フォームに入力されたデータが Web サーバに送られる際に…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="09-sc-vuln-ops.html">脆弱性管理・脅威情報・インシデント対応</a></div><div><a href="11-sc-kaihatsu.html">システム開発技術</a> →</div></div>
+</div></body></html>

@@ -167,11 +167,15 @@ def build(exam, year: str, shared, fields_all: dict) -> tuple[dict, list[str]]:
 # --------------------------------------------------------------------------- image
 
 def load_pages(exam) -> dict[str, dict[str, list[dict]]]:
-    """`manual/pages.yaml`（表紙の目次の目視転記）を読む。"""
+    """`manual/pages.yaml`（表紙の目次の目視転記）を読む。無ければ空。
+
+    空のときは問ごとの掲載ページが不明になり、build_image がその問を ERROR にする。
+    設問を転記する試験は `manual/<年>_<区分>_questions.yaml` の各問が pages を持つので、
+    このファイルは要らない。
+    """
     path = exam.manual_dir / "pages.yaml"
     if not path.exists():
-        raise SystemExit(f"{exam.rel(path)} が無い。"
-                         "問題冊子の表紙の目次を転記すること（format.questions: image）。")
+        return {}
     return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("years") or {}
 
 
@@ -187,49 +191,125 @@ def page_index(exam, year: str, section: str, groups: list[dict]) -> dict[int, d
     return out
 
 
-def build_image(exam, year: str, pages_all: dict) -> tuple[dict, list[str]]:
+def check_transcription(q: dict, want_choices: int | None, answers: list,
+                        n_pdf_pages: int) -> list[str]:
+    """目視転記した1問の形を検査する（純粋関数）。問題の無い転記は空リスト。
+
+    選択肢の記号は «正答が実在するか» の検算に使うので、正答が選択肢に無ければ
+    転記ミス（選択肢の取り違え・欠落）として捕まえる。
+    """
+    errs: list[str] = []
+    choices = q.get("choices") or {}
+    if not str(q.get("stem") or "").strip():
+        errs.append("設問文が空")
+    if want_choices is None:
+        if len(choices) < 2:
+            errs.append(f"選択肢が {len(choices)} 個")
+    elif len(choices) != want_choices:
+        errs.append(f"選択肢が {len(choices)} 個 (期待 {want_choices})")
+    if any(not str(v).strip() for v in choices.values()):
+        errs.append("空の選択肢がある")
+    for a in answers:
+        if str(a) not in {str(k) for k in choices}:
+            errs.append(f"正答 {a} が選択肢に無い")
+    pages = q.get("pages") or []
+    if not pages:
+        errs.append("pages（0起点のページ索引）が無い")
+    over = [p for p in pages if not 0 <= int(p) < n_pdf_pages]
+    if over:
+        errs.append(f"PDFに無いページを指している {over} (PDF {n_pdf_pages}ページ)")
+    return errs
+
+
+def build_image(exam, year: str, pages_all: dict, fields_all: dict | None = None
+                ) -> tuple[dict, list[str]]:
     ans = yaml.safe_load((exam.answers_dir / f"{year}.yaml").read_text(encoding="utf-8"))
     structure = ans["structure"]
     errs: list[str] = []
     out_questions: list[dict] = []
+    year_fields = (fields_all or {}).get(year, {})
+    blank_unit = exam.unit == "blank"
 
     for section in exam.sections:
         pdf = exam.pdf_path(year, section)
+        label = exam.section_label(section)
         with pymupdf.open(pdf) as doc:
             n_pdf_pages = doc.page_count
         groups = (pages_all.get(year) or {}).get(section) or []
-        if not groups:
-            errs.append(f"{year} {exam.section_label(section)}: manual/pages.yaml に記載が無い")
         idx = page_index(exam, year, section, groups)
+        transcribed = load_manual(exam, year, section)
+        if blank_unit and not groups:
+            errs.append(f"{year} {label}: manual/pages.yaml に記載が無い")
+        if not blank_unit and not transcribed:
+            errs.append(f"{year} {label}: 設問の転記が無い "
+                        f"(manual/{year}_{section}_questions.yaml)")
+        sec_fields = year_fields.get(section, {})
 
         for no_s, rec in sorted(ans["sections"][section].items(), key=lambda kv: int(kv[0])):
             no = int(no_s)
             blk = block_for(section, no, structure)
-            place = idx.get(no)
-            if place is None:
-                errs.append(f"{year} {exam.section_label(section)} 問題{no}: 掲載ページが不明")
-                place = {"pages": [], "shared_with": []}
-            over = [p for p in place["pages"] if p >= n_pdf_pages]
-            if over:
-                errs.append(f"{year} {exam.section_label(section)} 問題{no}: "
-                            f"PDFに無いページを指している {over} (PDF {n_pdf_pages}ページ)")
+            where = f"{year} {label} 問題{no}"
+            field = exam.field_for(section, no, structure, manual=sec_fields)
 
+            if blank_unit:
+                place = idx.get(no)
+                if place is None:
+                    errs.append(f"{where}: 掲載ページが不明")
+                    place = {"pages": [], "shared_with": []}
+                over = [p for p in place["pages"] if p >= n_pdf_pages]
+                if over:
+                    errs.append(f"{where}: PDFに無いページを指している "
+                                f"{over} (PDF {n_pdf_pages}ページ)")
+                out_questions.append({
+                    "id": f"{year}-{section}-{no:02d}",
+                    "year": year, "section": section, "no": no,
+                    "field": field,
+                    "mode": rec.get("mode") or blk["mode"],
+                    "applied": bool(blk.get("applied")),
+                    "points": rec.get("points"),
+                    "n_blanks": len(rec.get("blanks", [])),
+                    "blanks": rec.get("blanks", []),
+                    "pages": place["pages"],
+                    "shares_pages_with": place["shared_with"],
+                    "source_pdf": pdf.name,
+                    # 設問文はPDFに無い。持っていないことを正典に明示しておく。
+                    "stem": "", "choices": {}, "answers": [], "accepted": [],
+                    "n_required": 0,
+                    "text_quality": "image-only",
+                })
+                continue
+
+            # 1問1答（記号など）。設問文はスキャンから目視転記したものを使う。
+            t = transcribed.get(no)
+            if t is None:
+                if transcribed:  # ファイルはあるのに この問だけ無い
+                    errs.append(f"{where}: 転記が無い")
+                continue
+            answers = rec.get("answers", [])
+            accepted = rec.get("accepted", answers)
+            for e in check_transcription(t, exam.section_choices(section), accepted,
+                                         n_pdf_pages):
+                errs.append(f"{where}: {e}")
+            if not field:
+                errs.append(f"{where}: 分野が未割り当て")
+            pages = [int(p) for p in t.get("pages") or []]
             out_questions.append({
                 "id": f"{year}-{section}-{no:02d}",
                 "year": year, "section": section, "no": no,
-                "field": exam.field_for(section, no, structure),
-                "mode": rec.get("mode") or blk["mode"],
+                "field": field,
+                "mode": blk["mode"],
                 "applied": bool(blk.get("applied")),
-                "points": rec["points"],
-                "n_blanks": len(rec["blanks"]),
-                "blanks": rec["blanks"],
-                "pages": place["pages"],
-                "shares_pages_with": place["shared_with"],
+                "answers": answers,
+                "accepted": accepted,
+                "n_required": rec.get("n_required", 1),
+                "note": rec.get("note"),
+                "pages": pages,
+                "regions": [],
+                "has_figure": bool(t.get("has_figure", False)),
+                "stem": str(t.get("stem") or ""),
+                "choices": {str(k): str(v) for k, v in (t.get("choices") or {}).items()},
                 "source_pdf": pdf.name,
-                # 設問文はPDFに無い。持っていないことを正典に明示しておく。
-                "stem": "", "choices": {}, "answers": [], "accepted": [],
-                "n_required": 0,
-                "text_quality": "image-only",
+                "text_quality": "transcribed",
             })
 
     return {"year": year, "structure": structure, "questions": out_questions}, errs
@@ -258,17 +338,20 @@ def main(exam) -> int:
     total = 0
 
     for year in exam.years:
-        rec, errs = (build_image(exam, year, pages_all) if image_mode
+        rec, errs = (build_image(exam, year, pages_all, fields_all) if image_mode
                      else build(exam, year, shared, fields_all))
         all_errs += errs
         (exam.questions_dir / f"{year}.json").write_text(
             json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
         n = len(rec["questions"])
         total += n
-        if image_mode:
+        if image_mode and exam.unit == "blank":
             blanks = sum(q["n_blanks"] for q in rec["questions"])
             pgs = sum(len(q["pages"]) for q in rec["questions"])
             print(f"  {'OK ' if not errs else 'NG '}{year}: {n}問  空欄{blanks}  参照ページ{pgs}")
+        elif image_mode:
+            pgs = sum(len(q["pages"]) for q in rec["questions"])
+            print(f"  {'OK ' if not errs else 'NG '}{year}: 転記済み{n}問  参照ページ{pgs}")
         else:
             figs = sum(1 for q in rec["questions"] if q["has_figure"])
             susp = sum(1 for q in rec["questions"] if q["text_quality"] != "clean")

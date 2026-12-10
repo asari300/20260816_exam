@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>アルゴリズムとデータ表現（ハッシュ・計算量・ビット演算） | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ アルゴリズムとデータ表現（ハッシュ・計算量・ビット演算）</nav>
+<h1>アルゴリズムとデータ表現（ハッシュ・計算量・ビット演算）</h1>
+<p>5年で <strong>1問</strong>（R03-10：ハッシュ表の探索時間）。出題は少ないが、<strong>計算量の読み方</strong>と、**組込みで毎日使うデータ表現（補数・ビット演算）**は他分野の計算（レジスタ・I2C・マスク）の土台になるので、基本を1か所にまとめる。</p>
+<hr />
+<h2>1. 探索と計算量</h2>
+<blockquote>
+<p><strong>探索の計算量</strong>　<code>F-ES-070</code></p>
+<div class="math-block">\[ O(1)\ (\text{ハッシュ}),\quad O(\log n)\ (\text{二分探索}),\quad O(n)\ (\text{線形探索}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(O\)</td>
+<td>オーダ（計算量の増加の速さ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>データ件数</td>
+<td>件</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ハッシュは衝突が起きない理想条件。衝突があると最悪 O(n)。</p>
+<p><strong>ポイント</strong>: R03-AM2-10：ハッシュ値が重ならなければ探索時間はデータ件数によらず一定（水平な直線、エ）。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>探索</th>
+<th>前提</th>
+<th>計算量</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>線形探索</strong></td>
+<td>なし</td>
+<td><strong>O(n)</strong></td>
+<td>先頭から順に。単純</td>
+</tr>
+<tr>
+<td><strong>二分探索</strong></td>
+<td><strong>整列済み</strong>の配列</td>
+<td><strong>O(log n)</strong></td>
+<td>範囲を半分ずつ絞る。挿入・削除が重い</td>
+</tr>
+<tr>
+<td><strong>ハッシュ探索</strong></td>
+<td>ハッシュ関数</td>
+<td><strong>O(1)</strong>（理想）</td>
+<td><strong>キーからハッシュ値を計算して、格納位置を直接求める</strong></td>
+</tr>
+<tr>
+<td><strong>二分探索木</strong></td>
+<td></td>
+<td>平均 O(log n)、偏ると O(n)</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>平衡木（B 木・AVL 木）</strong></td>
+<td></td>
+<td>O(log n)</td>
+<td>最悪も保証</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ハッシュ表の探索時間（R03-AM2-10）</h3>
+<blockquote>
+<p><strong>R03-AM2-10 の解き方</strong>：グラフの縦軸は <strong>「データ1個あたりの探索時間」</strong>、横軸は <strong>表の中のデータの個数</strong>。<strong>複数のデータが同じハッシュ値になることはない（衝突なし）</strong> という条件なので、<strong>キーを計算して直接位置を求める = データの個数に関係なく、探索時間は一定</strong>。→ <strong>水平な直線</strong>（エ）。
+線形探索なら右上がりの直線（イ）、二分探索なら緩やかに増える上に凸の曲線（ウ）、指数的に増える曲線（ア）は非現実的。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>衝突の対処</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>チェイン法</strong></td>
+<td>同じハッシュ値のデータを<strong>リスト</strong>でつなぐ</td>
+</tr>
+<tr>
+<td><strong>オープンアドレス法</strong></td>
+<td>衝突したら<strong>別の空き位置</strong>を探す（線形探査・2 重ハッシュ）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>負荷率（データ数 ÷ 表の大きさ）が大きくなると衝突が増えて遅くなる</strong>。</p>
+<hr />
+<h2>2. データ構造</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構造</th>
+<th>操作</th>
+<th>組込みでの例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スタック（LIFO）</strong></td>
+<td>push・pop。<strong>後に入れたものを先に出す</strong></td>
+<td><strong>関数呼出し・割込みの退避</strong></td>
+</tr>
+<tr>
+<td><strong>キュー（FIFO）</strong></td>
+<td>enqueue・dequeue。<strong>先に入れたものを先に出す</strong></td>
+<td><strong>メッセージキュー・タスクの待ち行列</strong></td>
+</tr>
+<tr>
+<td><strong>リングバッファ（循環バッファ）</strong></td>
+<td><strong>固定長の配列を環状に使うキュー</strong>。書込み位置と読出し位置の2つのポインタ</td>
+<td><strong>UART の受信・センサデータの蓄積</strong>（ISR が書き、タスクが読む。動的確保なし）</td>
+</tr>
+<tr>
+<td><strong>連結リスト</strong></td>
+<td>ポインタでつなぐ。挿入・削除が速い</td>
+<td>RTOS の待ち行列</td>
+</tr>
+<tr>
+<td><strong>ヒープ（優先度付きキュー）</strong></td>
+<td><strong>最小（最大）要素を O(log n) で取り出す</strong></td>
+<td>タイマキュー・スケジューラ</td>
+</tr>
+<tr>
+<td><strong>木</strong></td>
+<td>階層構造</td>
+<td>ファイルシステム・構文木</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ソート</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>平均</th>
+<th>最悪</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>バブル・選択・挿入</td>
+<td>O(n²)</td>
+<td>O(n²)</td>
+<td>単純。挿入ソートはほぼ整列済みなら速い</td>
+</tr>
+<tr>
+<td><strong>クイックソート</strong></td>
+<td>O(n log n)</td>
+<td>O(n²)</td>
+<td>実用的に最速。再帰（スタックに注意）</td>
+</tr>
+<tr>
+<td><strong>マージソート</strong></td>
+<td>O(n log n)</td>
+<td>O(n log n)</td>
+<td><strong>安定</strong>。作業領域が要る</td>
+</tr>
+<tr>
+<td><strong>ヒープソート</strong></td>
+<td>O(n log n)</td>
+<td>O(n log n)</td>
+<td>作業領域が不要</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. 組込みで押さえるデータ表現</h2>
+<h3>2 進数・補数・16 進数</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表現</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>2 の補数</strong></td>
+<td><strong>負数の表現</strong>。<strong>ビットを反転して 1 を足す</strong>。n ビットで −2^(n−1) 〜 2^(n−1) − 1。<strong>8 ビットなら −128〜127</strong>。0xFF は符号付きなら −1</td>
+</tr>
+<tr>
+<td><strong>符号なし</strong></td>
+<td>0〜2^n − 1。8 ビットなら 0〜255</td>
+</tr>
+<tr>
+<td><strong>オーバーフロー</strong></td>
+<td>結果が範囲を超える。<strong>符号付きのオーバーフローは C では未定義動作</strong></td>
+</tr>
+<tr>
+<td><strong>16 進</strong></td>
+<td>4 ビット = 1 桁。0xFF = 1111 1111</td>
+</tr>
+<tr>
+<td><strong>ビット位置</strong></td>
+<td>LSB（最下位）= ビット 0、MSB = ビット 7（8 ビット）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ビット演算</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>C の式</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ビットを立てる（1 にする）</strong></td>
+<td><code>reg |= (1 &lt;&lt; n)</code></td>
+<td>出力を ON にする</td>
+</tr>
+<tr>
+<td><strong>ビットを落とす（0 にする）</strong></td>
+<td><code>reg &amp;= ~(1 &lt;&lt; n)</code></td>
+<td>出力を OFF にする</td>
+</tr>
+<tr>
+<td><strong>ビットを反転</strong></td>
+<td><code>reg ^= (1 &lt;&lt; n)</code></td>
+<td>LED のトグル</td>
+</tr>
+<tr>
+<td><strong>ビットを調べる</strong></td>
+<td><code>(reg &gt;&gt; n) &amp; 1</code></td>
+<td>スイッチの読取り</td>
+</tr>
+<tr>
+<td><strong>マスク</strong></td>
+<td><code>reg &amp; 0x0F</code></td>
+<td>下位 4 ビットを取り出す</td>
+</tr>
+<tr>
+<td><strong>シフト</strong></td>
+<td><code>x &lt;&lt; 1</code> は ×2、<code>x &gt;&gt; 1</code> は ÷2（符号なし）</td>
+<td>掛け算・割り算の代わり、I2C のアドレス（前章）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>固定小数点と浮動小数点</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>組込みでの扱い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>固定小数点（Q 形式）</strong></td>
+<td><strong>整数に固定のスケール（2^k）を掛けて小数を表す</strong>。例：Q15 = 16 ビットで 1 を 2^15 とする</td>
+<td>FPU の無いマイコンで<strong>高速・小サイズ</strong>。加算は整数と同じ、乗算の後に<strong>シフトで桁合わせ</strong></td>
+</tr>
+<tr>
+<td><strong>浮動小数点（IEEE 754）</strong></td>
+<td><strong>符号・指数部・仮数部</strong>。単精度（float）= 32 ビット、倍精度（double）= 64 ビット</td>
+<td><strong>丸め誤差</strong>がある（0.1 は正確に表せない）。FPU の有無で速度が大きく違う</td>
+</tr>
+</tbody>
+</table></div>
+<h3>組込み C の注意</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>volatile</strong></td>
+<td><strong>割込み・ハードウェアが変更する変数</strong>（ステータスレジスタ）に付けて、<strong>コンパイラの最適化によるレジスタへの保持・読出し省略を防ぐ</strong></td>
+</tr>
+<tr>
+<td><strong>型のサイズ</strong></td>
+<td><code>int</code> のサイズは環境で違う。<code>stdint.h</code> の <strong><code>uint8_t</code>・<code>int32_t</code></strong> などで<strong>明示</strong></td>
+</tr>
+<tr>
+<td><strong>符号の混在</strong></td>
+<td>符号付きと符号なしの比較・演算は暗黙変換で<strong>予期せぬ結果</strong></td>
+</tr>
+<tr>
+<td><strong>エンディアン</strong></td>
+<td>構造体・通信データのバイト順（<a href="04-computer.md">CPU の章</a>）</td>
+</tr>
+<tr>
+<td><strong>構造体のパディング</strong></td>
+<td>メンバ境界の調整で<strong>サイズが予想より大きくなる</strong>。通信フレームでは <code>packed</code>・明示的なシリアライズ</td>
+</tr>
+<tr>
+<td><strong>再入可能</strong></td>
+<td>ISR とタスクで共有する関数は<strong>グローバル・静的変数を避ける</strong>（<a href="07-software.md">ソフトウェアの章</a>）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. この章のまとめ</h2>
+<ol>
+<li><strong>ハッシュ（衝突なし）= 探索時間はデータ件数によらず一定 O(1)</strong>／線形 O(n)／二分 O(log n)。</li>
+<li><strong>リングバッファ</strong> = 組込みの定番（固定長・動的確保なし）。</li>
+<li><strong>2 の補数 = 反転 + 1</strong>。ビット操作は <code>|=</code>・<code>&amp;= ~</code>・<code>^=</code>。</li>
+<li><strong>volatile</strong> = ハードウェア・割込みが変える変数。</li>
+</ol>
+<blockquote>
+<p>前章：<a href="13-kaihatsu-kanri.md">ソフトウェア開発管理技術</a></p>
+</blockquote>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>1問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-10.html">午前Ⅱ 問10</a></td>
+<td>必須</td>
+<td>ハッシュ表の理論的な探索時間を示すグラフはどれか。ここで，複数のデータが同じハッシュ値に…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="13-kaihatsu-kanri.html">ソフトウェア開発管理技術（再利用・プロダクトライン・保守・開発環境）</a></div><div><a href="15-system-senryaku.html">システム戦略（SCM・ERP・生産管理）</a> →</div></div>
+</div></body></html>

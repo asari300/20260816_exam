@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>センサ・アクチュエータ・電源・LSI | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ センサ・アクチュエータ・電源・LSI</nav>
+<h1>センサ・アクチュエータ・電源・LSI</h1>
+<p>組込みシステムは <strong>入力（センサ）→ 処理（マイコン）→ 出力（アクチュエータ）</strong> の流れで成り立つ。この章はその両端と、電源、そして搭載する LSI の作り方を扱う。5年で <strong>IMU 2問、ハプティック 2問、DC モータ PWM 1問、低消費電力 1問、ファウンドリー 1問</strong>が出ている。</p>
+<hr />
+<h2>1. センサ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>測るもの</th>
+<th>センサ</th>
+<th>原理・特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>距離（近距離）</td>
+<td><strong>超音波センサ</strong>（音波の往復時間）</td>
+<td>自動ドア・ロボットの障害物検知。物体の材質を選ばないが、角度に弱い</td>
+</tr>
+<tr>
+<td>距離</td>
+<td><strong>赤外線測距（PSD）・LiDAR・ToF</strong></td>
+<td>光の反射位置・往復時間</td>
+</tr>
+<tr>
+<td>加速度</td>
+<td><strong>加速度センサ</strong>（MEMS）</td>
+<td>静止時は重力加速度を測るので <strong>傾き</strong>が分かる。振動・衝撃・歩数</td>
+</tr>
+<tr>
+<td>角速度</td>
+<td><strong>ジャイロセンサ</strong></td>
+<td>回転の速さ（°/s）。積分して角度にする。ドリフト（誤差の蓄積）がある</td>
+</tr>
+<tr>
+<td>地磁気</td>
+<td><strong>地磁気センサ（電子コンパス）</strong></td>
+<td>方位。ジャイロのドリフトを補正</td>
+</tr>
+<tr>
+<td>温度</td>
+<td><strong>サーミスタ・熱電対・白金測温抵抗体・IC 温度センサ</strong></td>
+<td>サーミスタは抵抗変化。分圧して A/D</td>
+</tr>
+<tr>
+<td>照度</td>
+<td><strong>フォトダイオード・CdS</strong></td>
+<td>明るさ</td>
+</tr>
+<tr>
+<td>圧力・力</td>
+<td><strong>ひずみゲージ・ロードセル・圧電素子</strong></td>
+<td>握る力・重さ。ブリッジ回路で検出</td>
+</tr>
+<tr>
+<td>電流</td>
+<td><strong>シャント抵抗・ホール素子</strong></td>
+<td><strong>電流を測る</strong>（モータ駆動の過電流検知など）</td>
+</tr>
+<tr>
+<td>回転</td>
+<td><strong>ロータリエンコーダ・ホール素子・レゾルバ</strong></td>
+<td>モータの回転数・位置</td>
+</tr>
+<tr>
+<td>心拍・指紋</td>
+<td><strong>光電容積脈波・指紋センサ</strong>（<strong>バイオセンサ</strong>）</td>
+<td>生体情報</td>
+</tr>
+<tr>
+<td>位置（画面）</td>
+<td><strong>タッチパネル・マウス・ポインティングデバイス</strong></td>
+<td>座標入力</td>
+</tr>
+</tbody>
+</table></div>
+<h3>IMU（慣性計測装置）（R05-AM2-24・R06-AM2-24）</h3>
+<p><strong>IMU（Inertial Measurement Unit）= 加速度センサ + ジャイロセンサ（+ 地磁気センサ）</strong> を組み合わせ、物体の<strong>姿勢・向き・傾き・動き</strong>を測る。9軸 IMU = 加速度3軸 + 角速度3軸 + 地磁気3軸。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用途</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ドローンの姿勢制御</strong>（R06-AM2-24）</td>
+<td>加速度・角速度を測って機体の傾きを補正し、飛行を安定させる</td>
+</tr>
+<tr>
+<td><strong>ヘッドマウントディスプレイ</strong>（R05-AM2-24）</td>
+<td>頭の向きと傾きを検出して映像を追従させる</td>
+</tr>
+<tr>
+<td>スマートフォン・ゲームコントローラ・歩数計・自動車の姿勢</td>
+<td>画面の回転・動きの検出</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R05-AM2-24・R06-AM2-24）：他の選択肢は別のセンサの用途にすり替えてある。</p>
+<ul>
+<li>「対象物との距離を測定」＝超音波・赤外線測距。</li>
+<li>「モーターの回転数を検出するために<strong>電流</strong>を測定」＝電流センサ（回転数ならエンコーダ・ホール素子）。</li>
+<li>「ロボットアームの握る力」＝圧力・力覚センサ。</li>
+<li>「カメラで物体の存在を検出」＝画像センサ。
+正解は <strong>「加速度・角速度を測定して向き・傾き・姿勢を検出」</strong>。</li>
+</ul>
+</blockquote>
+<h3>MEMS</h3>
+<p><strong>MEMS（Micro Electro Mechanical Systems）</strong>：シリコンの微細加工で機械要素（振動子・可動電極）とセンサ回路を1チップにしたもの。加速度センサ・ジャイロ・圧力センサ・マイク・インクジェットヘッドなど。小型・低消費電力・量産で安い。</p>
+<h3>センサの信号処理</h3>
+<ol>
+<li><strong>センサ出力</strong>（微小な電圧・抵抗変化）→ <strong>増幅</strong>（オペアンプ）→ <strong>ローパスフィルタ</strong>（エイリアシング防止）→ <strong>A/D 変換</strong> → マイコン。</li>
+<li>センサの種類によっては<strong>ディジタル出力</strong>（I2C・SPI）を持ち、その場合 A/D は内蔵。前章の I2C がそのまま使われる。</li>
+<li><strong>センサフュージョン</strong>：加速度・ジャイロ・地磁気を <strong>カルマンフィルタ・相補フィルタ</strong>で合成して、ドリフトとノイズの弱点を補う。</li>
+</ol>
+<hr />
+<h2>2. インタフェースデバイス・ヒューマンインタフェース</h2>
+<h3>ハプティックデバイス（R04-AM2-06・R07-AM2-04）</h3>
+<p><strong>ハプティック（haptic = 触覚の）デバイス</strong>は、<strong>人に力・振動・動きを与えて皮膚感覚（触覚）にフィードバックを与える</strong>デバイス。スマートフォンの振動（バイブレーション）、ゲームコントローラの振動、タッチパネルを押したときの «クリック感» 、手術支援ロボットの力覚提示などに使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢の言い換え</th>
+<th>実際のデバイス</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>画面上の位置の変化や座標を入力する</td>
+<td><strong>ポインティングデバイス</strong>（マウス・タッチパッド）</td>
+</tr>
+<tr>
+<td>心拍・指紋などのバイオ情報を取得する</td>
+<td><strong>バイオセンサ</strong></td>
+</tr>
+<tr>
+<td><strong>力・振動・動きを与えて皮膚感覚にフィードバック</strong></td>
+<td><strong>ハプティックデバイス（正解）</strong></td>
+</tr>
+<tr>
+<td>人の動きを加速度で計測する</td>
+<td><strong>加速度センサ（モーションセンサ）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>ポイント</strong>：ハプティックは<strong>出力側</strong>（人への提示）。入力（センサ）でなく出力（アクチュエータ）。駆動には<strong>偏心モータ（ERM）・リニア共振アクチュエータ（LRA）・圧電素子</strong>を使う。</p>
+</blockquote>
+<hr />
+<h2>3. アクチュエータ</h2>
+<h3>モータの種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>制御</th>
+<th>特徴・用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DC モータ</strong>（ブラシ付）</td>
+<td>電圧・<strong>PWM のデューティ比で回転数</strong>を制御。H ブリッジで正逆転</td>
+<td>安価。ブラシが摩耗。玩具・小型機器</td>
+</tr>
+<tr>
+<td><strong>BLDC</strong>（ブラシレス DC）</td>
+<td>電子的な転流（ホールセンサ）で駆動</td>
+<td>長寿命・高効率。ドローン・ファン・ HDD</td>
+</tr>
+<tr>
+<td><strong>ステッピングモータ</strong></td>
+<td><strong>パルス数で回転角、パルス周波数で回転速度</strong>を決める（<strong>オープンループ</strong>で位置決め）</td>
+<td>プリンタ・3D プリンタ。脱調すると位置がずれる</td>
+</tr>
+<tr>
+<td><strong>サーボモータ</strong></td>
+<td><strong>目標位置と現在位置のフィードバック</strong>（エンコーダ・ポテンショメータ）で制御。<strong>RC サーボは PWM のパルス幅（1〜2 ms、周期 20 ms）で角度</strong>を指示</td>
+<td>ロボットの関節・産業用ロボット</td>
+</tr>
+</tbody>
+</table></div>
+<h3>DC モータの PWM 制御（R05-AM2-10）</h3>
+<p>モータに電源を ON/OFF しながら加える。<strong>パルスのデューティ比を変えると平均電圧が変わり、回転数が変わる</strong>。</p>
+<blockquote>
+<p><strong>PWM のデューティ比と平均電圧</strong>　<code>F-ES-013</code></p>
+<div class="math-block">\[ D = \dfrac{t_{on}}{T},\quad V_{avg} = D \times V_{cc} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(D\)</td>
+<td>デューティ比（0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(t_{on}\)</td>
+<td>1周期のうち High の時間（パルス幅）</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(T\)</td>
+<td>PWM の周期</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(V_{avg}\)</td>
+<td>平均電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{cc}\)</td>
+<td>電源電圧</td>
+<td>V</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 周期 T は一定のまま、パルス幅だけを変える。</p>
+<p><strong>ポイント</strong>: DC モーターの回転数や LED の明るさはデューティ比で制御する（R05-AM2-10）。周期やパルス数で回転角を決めるのは誤り（回転角はステッピングモータやサーボのパルス数・パルス幅）。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実際の制御</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>パルス周期で<strong>回転角</strong>を制御（ア）</td>
+<td>×。周期は一定のまま使う</td>
+</tr>
+<tr>
+<td>パルス数で<strong>回転角</strong>を制御（イ）</td>
+<td>ステッピングモータ</td>
+</tr>
+<tr>
+<td>パルス数で<strong>回転数</strong>を制御（ウ）</td>
+<td>×（ステッピングならパルス周波数）</td>
+</tr>
+<tr>
+<td><strong>パルスのデューティ比で回転数を制御</strong>（エ）</td>
+<td><strong>DC モータの PWM 制御（正解）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>PWM の周波数は、可聴域（約 20 kHz）以上にするとモータの «うなり» が聞こえない。</li>
+<li>モータは<strong>誘導性負荷</strong>。OFF のときの逆起電力から回路を守る<strong>フライホイールダイオード</strong>（還流ダイオード）が必要。</li>
+<li>大電流の駆動は<strong>パワー MOSFET・H ブリッジ・モータドライバ IC</strong>を使い、マイコンのポートから直接駆動しない。</li>
+<li><strong>フォトカプラ</strong>で駆動回路と制御回路の GND を絶縁するとノイズ対策になる（前章）。</li>
+</ul>
+<h3>そのほかのアクチュエータ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>電磁式</td>
+<td>ソレノイド・リレー（機械式接点・<strong>SSR は半導体</strong>で無接点）</td>
+</tr>
+<tr>
+<td>圧電</td>
+<td>ピエゾ素子・超音波モータ</td>
+</tr>
+<tr>
+<td>空気圧・油圧</td>
+<td>シリンダ（大出力）</td>
+</tr>
+<tr>
+<td>表示・発音</td>
+<td>LED・ブザー・スピーカ・ディスプレイ</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. 電源と電池</h2>
+<h3>電源回路</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>リニアレギュレータ（LDO）</strong></td>
+<td>入力と出力の電圧差を<strong>熱として捨てて</strong>安定化</td>
+<td>回路が簡単・ノイズが小さい。<strong>効率が低い</strong>（入出力電圧差が大きいほど悪い）</td>
+</tr>
+<tr>
+<td><strong>スイッチングレギュレータ（DC-DC）</strong></td>
+<td>トランジスタを高速に ON/OFF して、コイル・コンデンサで平滑</td>
+<td><strong>高効率</strong>（85〜95%）。降圧・昇圧・昇降圧ができる。スイッチングノイズが出る</td>
+</tr>
+<tr>
+<td><strong>AC アダプタ</strong></td>
+<td>商用電源を DC に変換</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>電源 IC/PMIC</strong></td>
+<td>複数の電圧（コア・I/O・アナログ）の電源シーケンスを管理</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3>電池</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>電圧</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>一次電池</strong>（アルカリ・マンガン・リチウム）</td>
+<td>1.5V／3V</td>
+<td>充電不可。**ボタン電池（CR2032 等）**はリチウムの一次電池で 3V・自己放電が少なく、RTC のバックアップに使う</td>
+</tr>
+<tr>
+<td><strong>ニッケル水素</strong></td>
+<td>1.2V</td>
+<td>充電可。メモリ効果は小さい。繰返し寿命が長い</td>
+</tr>
+<tr>
+<td><strong>リチウムイオン</strong></td>
+<td>3.6〜3.7V（満充電 4.2V）</td>
+<td>高エネルギー密度。<strong>過充電・過放電・過電流の保護回路</strong>が必須。定電流・定電圧（CC-CV）で充電</td>
+</tr>
+<tr>
+<td><strong>電気二重層キャパシタ</strong></td>
+<td>—</td>
+<td>急速充放電・長寿命・大電流。電池の代わり/バックアップ</td>
+</tr>
+<tr>
+<td><strong>エナジーハーベスティング</strong>（環境発電）</td>
+<td>—</td>
+<td>太陽光・振動・熱・電波から微小な電力を得て、センサノードを無電池で動かす</td>
+</tr>
+</tbody>
+</table></div>
+<p>電池の<strong>直列</strong>は電圧が足し算（容量は変わらず）、<strong>並列</strong>は容量が足し算（電圧は変わらず）。</p>
+<h3>電池寿命の計算</h3>
+<blockquote>
+<p><strong>電池の使用可能時間</strong>　<code>F-ES-015</code></p>
+<div class="math-block">\[ t_{life} = \dfrac{Q}{I_{avg}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{life}\)</td>
+<td>使用可能時間</td>
+<td>h</td>
+</tr>
+<tr>
+<td>\(Q\)</td>
+<td>電池容量</td>
+<td>mAh</td>
+</tr>
+<tr>
+<td>\(I_{avg}\)</td>
+<td>平均消費電流</td>
+<td>mA</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 放電特性・自己放電・電圧低下による容量低下は無視した理想値。</p>
+<p><strong>ポイント</strong>: センサノードのように «間欠動作で大半はスリープ» のときは、平均電流を次式で求めて入れる。</p>
+</blockquote>
+<blockquote>
+<p><strong>間欠動作の平均電流</strong>　<code>F-ES-016</code></p>
+<div class="math-block">\[ I_{avg} = \dfrac{I_{act} \, t_{act} + I_{slp} \, t_{slp}}{t_{act} + t_{slp}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(I_{avg}\)</td>
+<td>平均消費電流</td>
+<td>mA</td>
+</tr>
+<tr>
+<td>\(I_{act}\)</td>
+<td>動作時の消費電流</td>
+<td>mA</td>
+</tr>
+<tr>
+<td>\(t_{act}\)</td>
+<td>動作時間（1周期あたり）</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(I_{slp}\)</td>
+<td>スリープ時の消費電流</td>
+<td>mA</td>
+</tr>
+<tr>
+<td>\(t_{slp}\)</td>
+<td>スリープ時間（1周期あたり）</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 動作とスリープを一定周期で繰り返す。</p>
+<p><strong>ポイント</strong>: 動作時間の割合（デューティ）を小さくし、スリープ電流を µA 級にすることが電池寿命の決め手。</p>
+</blockquote>
+<blockquote>
+<p><strong>例</strong>：動作 20 mA を 0.1 s、スリープ 5 µA（= 0.005 mA）を 9.9 s の周期の平均電流は (20×0.1 + 0.005×9.9) ÷ 10 ≒ <strong>0.205 mA</strong>。1,000 mAh の電池なら 約 4,900 時間 ≒ <strong>約 200 日</strong>。<strong>スリープ電流とデューティが効く</strong>。</p>
+</blockquote>
+<hr />
+<h2>5. 低消費電力化技術（R03-AM2-14）</h2>
+<p>CMOS の消費電力は <strong>動的（スイッチング）消費電力</strong> と <strong>静的（リーク）消費電力</strong>の和。</p>
+<blockquote>
+<p><strong>CMOS の動的消費電力</strong>　<code>F-ES-014</code></p>
+<div class="math-block">\[ P_{dyn} = \alpha \, C_{L} \, V_{dd}^{2} \, f_{clk} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{dyn}\)</td>
+<td>動的消費電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(\alpha\)</td>
+<td>スイッチング確率（活性化率）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(C_{L}\)</td>
+<td>負荷容量</td>
+<td>F</td>
+</tr>
+<tr>
+<td>\(V_{dd}\)</td>
+<td>電源電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: リーク電流による静的消費電力は別に加わる。</p>
+<p><strong>ポイント</strong>: 電源電圧の2乗・周波数に比例。DVFS は電圧と周波数を下げ、クロックゲーティングは不要ブロックのクロックを止めて α を下げる。パワーゲーティングはリーク電流も削る（R03-AM2-14）。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>内容</th>
+<th>減らせるもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>クロックゲーティング</strong></td>
+<td><strong>不要なブロックへのクロック供給を止める</strong>（レジスタのクロックが動的消費電力の主因の1つ）</td>
+<td><strong>動的</strong>消費電力</td>
+</tr>
+<tr>
+<td><strong>パワーゲーティング</strong></td>
+<td>不要なブロックの<strong>電源そのものを遮断</strong>する</td>
+<td>動的 + <strong>リーク電流</strong>（静的）の両方</td>
+</tr>
+<tr>
+<td><strong>DVFS</strong>（動的電圧周波数制御）</td>
+<td>負荷に応じて<strong>電圧と周波数を下げる</strong>（電圧の2乗で効く）</td>
+<td>動的</td>
+</tr>
+<tr>
+<td><strong>スリープ・ストップ・スタンバイ・ディープスリープ</strong></td>
+<td>段階的に停止する範囲を広げる省電力モード。復帰時間とのトレードオフ</td>
+<td>全体</td>
+</tr>
+<tr>
+<td><strong>big.LITTLE</strong></td>
+<td>高性能コアと低消費電力コアを使い分ける（コンピュータ構成要素の章）</td>
+<td>全体</td>
+</tr>
+<tr>
+<td><strong>しきい値電圧 Vth</strong></td>
+<td><strong>高い Vth のトランジスタはリークが小さい</strong>が、動作が遅い。低 Vth は高速だがリーク大</td>
+<td>静的</td>
+</tr>
+<tr>
+<td><strong>間欠動作</strong></td>
+<td>必要なときだけ起動してすぐ寝る</td>
+<td>全体</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R03-AM2-14）：他の選択肢はどれも逆や不完全。</p>
+<ul>
+<li>「しきい値電圧を<strong>低く</strong>すると回路は遅くなるがリークが抑えられる」× → <strong>低くすると速いがリークが増える</strong>。</li>
+<li>「消費電力は電源電圧の2乗に<strong>反比例</strong>するので電圧を高くする」× → <strong>比例</strong>。電圧を下げる。</li>
+<li>「パワーゲーティングはダイナミック消費電力は減るが、<strong>リークは抑えられない</strong>」× → <strong>リークも抑えられる</strong>。</li>
+<li><strong>正解</strong>：クロックの供給を止める（クロックゲーティング）は動的消費電力を減らす。</li>
+</ul>
+</blockquote>
+<hr />
+<h2>6. LSI とプログラマブルデバイス</h2>
+<h3>LSI の種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ASIC</strong>（特定用途向け IC）</td>
+<td>用途専用に設計・製造</td>
+<td>初期費用（NRE）が高いが、量産すると<strong>単価が安く</strong>高性能・低消費電力</td>
+</tr>
+<tr>
+<td><strong>ASSP</strong></td>
+<td>特定分野向けの汎用品（例：画像処理用、モータ制御用）</td>
+<td>複数の機器メーカーが同じ品を使う</td>
+</tr>
+<tr>
+<td><strong>FPGA</strong>（Field Programmable Gate Array）</td>
+<td><strong>現場で論理回路を書き換えられる</strong>LSI。<strong>LUT</strong>（ルックアップテーブル）+ 配線 + フリップフロップのアレイ</td>
+<td>開発が速い・修正できる・少量生産向き。ASIC より単価は高く、消費電力も大きい。<strong>HDL（Verilog・VHDL）</strong> で記述</td>
+</tr>
+<tr>
+<td><strong>CPLD</strong></td>
+<td>小規模のプログラマブルロジック（不揮発）</td>
+<td>起動が速い。グルーロジック</td>
+</tr>
+<tr>
+<td><strong>SoC</strong></td>
+<td>CPU・メモリ・周辺を1チップに</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>SoC FPGA</strong></td>
+<td>FPGA に CPU コアを内蔵</td>
+<td>ソフトとハードの協調設計</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>FPGA の設定（コンフィグレーション）データは<strong>揮発性（SRAM 型）が多く</strong>、電源投入のたびに外付けフラッシュから読み込む。フラッシュ型・アンチヒューズ型は不揮発。</li>
+<li><strong>ハードウェア記述言語（HDL）</strong> で RTL を書き、<strong>論理合成 → 配置配線 → タイミング検証</strong>の流れ。</li>
+<li><strong>IP コア</strong>（再利用可能な回路部品）：CPU コア（Arm・RISC-V）・メモリコントローラ・USB コントローラなどをライセンスして使う。</li>
+</ul>
+<h3>LSI 開発の分業（R07-AM2-21）</h3>
+<p>半導体産業は<strong>設計</strong>と<strong>製造</strong>で分業が進んでいる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ファウンドリー</strong></td>
+<td><strong>半導体の製造を受託</strong>する企業（工場をもつ）。TSMC など。設計はしない</td>
+</tr>
+<tr>
+<td><strong>ファブレス</strong></td>
+<td><strong>工場（fab）をもたず、設計だけ</strong>を行うメーカー。製造は外部のファウンドリーに委託</td>
+</tr>
+<tr>
+<td><strong>デザインハウス</strong></td>
+<td><strong>LSI の設計（の一部または全部）を受託</strong>する企業</td>
+</tr>
+<tr>
+<td><strong>IP プロバイダ</strong></td>
+<td><strong>IP コア（設計資産）をライセンス提供</strong>する企業（Arm など）</td>
+</tr>
+<tr>
+<td><strong>IDM</strong>（垂直統合型）</td>
+<td>設計から製造まで自社で行うメーカー</td>
+</tr>
+<tr>
+<td><strong>OSAT</strong></td>
+<td>組立て・テストの外部委託</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>解き方</strong>（R07-AM2-21）：<strong>自社で LSI 設計、製造は外部へ委託</strong>したい。<strong>委託先 = 製造を請け負う = ファウンドリー</strong>（ウ）。「ファブレスメーカー」は自社の立場（設計だけして製造は委託する側）であって、委託先ではない。デザインハウスは設計の委託先、IP プロバイダは設計部品の提供元。</p>
+</blockquote>
+<h3>半導体 IP のライセンス（R05-AM2-20）</h3>
+<p>IP のライセンス契約が「製品設計に必要不可欠な範囲だけ」を許諾するとき、<strong>許諾範囲外の行為が使用許諾違反になりうる</strong>。契約が許していない行為は、ライセンスの範囲を確認する。この問題の詳細は「法務」の章で扱う。</p>
+<hr />
+<h2>7. この章のまとめ</h2>
+<ol>
+<li><strong>センサ</strong>：IMU = 加速度 + ジャイロ（+ 地磁気）。距離・電流・力は別のセンサ。</li>
+<li><strong>アクチュエータ</strong>：DC モータは <strong>PWM デューティ比 → 回転数</strong>。ステッピングは <strong>パルス数 → 回転角</strong>。</li>
+<li><strong>電源</strong>：リニア（低ノイズ・低効率）／スイッチング（高効率）。電池寿命は<strong>平均電流</strong>で決まる。</li>
+<li><strong>低消費電力</strong>：クロックゲーティング（動的）／パワーゲーティング（動的 + リーク）／DVFS（電圧の2乗）。</li>
+<li><strong>LSI</strong>：ASIC 対 FPGA、<strong>ファウンドリー = 製造受託・ファブレス = 製造を持たない・デザインハウス = 設計受託</strong>。</li>
+</ol>
+<blockquote>
+<p>前章：<a href="02-hw-circuit.md">デジタル回路とアナログ回路</a></p>
+</blockquote>
+
+<div class="pager"><div>← <a href="02-hw-circuit.html">デジタル回路とアナログ回路</a></div><div><a href="04-computer.html">コンピュータ構成要素（CPUとパイプライン）</a> →</div></div>
+</div></body></html>

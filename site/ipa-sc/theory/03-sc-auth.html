@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>認証・認可・SSO | 情報処理安全確保支援士試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 認証・認可・SSO</nav>
+<h1>認証・認可・SSO</h1>
+<p>5年で<strong>14問</strong>（OAuth 2.0 が3回、SAML が3回、SSO・パスキー・AAA・802.1X・トランザクション署名・認証デバイス・Identity Proofing・Pass the Hash が各1回）。<strong>認証（本人確認）と認可（権限付与）の区別</strong>、<strong>認証プロトコルの名前と役割の対応</strong>が中心。</p>
+<hr />
+<h2>1. 認証の基礎</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>知識</strong>（Something you know）</td>
+<td>本人だけが知っている</td>
+<td>パスワード・PIN・秘密の質問</td>
+</tr>
+<tr>
+<td><strong>所有</strong>（Something you have）</td>
+<td>本人だけが持っている</td>
+<td>ICカード・スマートフォン・ワンタイムパスワード機器・FIDO認証器</td>
+</tr>
+<tr>
+<td><strong>生体</strong>（Something you are）</td>
+<td>本人の身体的・行動的特徴</td>
+<td>指紋・静脈・虹彩・顔</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>多要素認証（MFA）<strong>は</strong>異なる種類の要素を2つ以上</strong>組み合わせる。<strong>同じ種類（パスワード＋秘密の質問）は多要素ではない</strong>（多段階認証にすぎない）。</p>
+<blockquote>
+<p><strong>パスワードの総当たり（全探索）の試行回数</strong>　<code>F-SC-003</code></p>
+<div class="math-block">\[ N = c^{L} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N\)</td>
+<td>パスワードの総数（総当たりで最大に必要な試行回数）</td>
+<td>通り</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>使う文字の種類数</td>
+<td>種類</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>パスワードの長さ</td>
+<td>文字</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 長さが固定で、各桁がすべての文字から独立に選べるとする。</p>
+<p><strong>ポイント</strong>: 数字だけ（c=10）の6桁は 10^6＝100万通り、英大小文字＋数字（c=62）の8桁は約 2.2×10^14 通り。長さを1文字増やすと総数は c 倍。平均では N/2 回で当たる。</p>
+</blockquote>
+<h3>パスワードへの攻撃と対策</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>攻撃</th>
+<th>内容</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>総当たり（ブルートフォース）</strong></td>
+<td>あらゆる組合せを試す</td>
+<td>ロックアウト・長いパスワード・遅延</td>
+</tr>
+<tr>
+<td><strong>辞書攻撃</strong></td>
+<td>辞書の単語や人名を試す</td>
+<td>推測されやすい語を禁止</td>
+</tr>
+<tr>
+<td><strong>リバースブルートフォース</strong></td>
+<td><strong>パスワードを固定し、利用者IDを変えながら</strong>試す。1つのIDへの失敗回数が増えず、ロックされにくい</td>
+<td>多数のIDにまたがる検知・多要素認証</td>
+</tr>
+<tr>
+<td><strong>パスワードリスト攻撃</strong></td>
+<td><strong>他のサービスから漏れたID・パスワードの組</strong>を使い回して試す</td>
+<td><strong>多要素認証</strong>・使い回しの禁止・ログインの異常検知</td>
+</tr>
+<tr>
+<td><strong>パスワードスプレー</strong></td>
+<td>少数の推測されやすいパスワードを多数のIDに試す</td>
+<td>同上</td>
+</tr>
+<tr>
+<td><strong>フィッシング</strong></td>
+<td>偽サイトで入力させる</td>
+<td><strong>FIDO（オリジン検証）</strong>・URLの確認教育</td>
+</tr>
+<tr>
+<td><strong>Pass the Hash</strong>（R07A-02）</td>
+<td><strong>パスワードのハッシュ値そのもの</strong>を認証に使う（下記）</td>
+<td>NTLMの無効化・管理者権限の分離</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>パスワードのエントロピー（強度のビット数）</strong>　<code>F-SC-004</code></p>
+<div class="math-block">\[ H = L \log_{2} c \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(H\)</td>
+<td>エントロピー（推測の難しさ）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>パスワードの長さ</td>
+<td>文字</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>使う文字の種類数</td>
+<td>種類</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 文字を一様乱数で選んだ場合。人が覚えやすく作ったパスワードは、この値より大幅に弱い。</p>
+<p><strong>ポイント</strong>: 総数 N の対数（H＝log2 N）。1ビット増えると総当たりの手間が2倍。英数字62種で8文字なら約47.6ビット。</p>
+</blockquote>
+<h3>Pass the Hash（R07A-02）</h3>
+<p>Windowsの NTLM認証などは、<strong>平文パスワードではなく、そのハッシュ値で認証が成立する</strong>。攻撃者はメモリ（LSASS）などから<strong>ハッシュ値を盗み</strong>、<strong>パスワードを知らなくても</strong>そのハッシュで他の機器にログインする（<strong>横展開</strong>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>実際の攻撃</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア ハッシュから導出した<strong>平文</strong>でログイン</td>
+<td>ハッシュを解読する<strong>辞書攻撃・レインボーテーブル</strong>（Pass the Hash は解読しない）</td>
+</tr>
+<tr>
+<td>ウ パスワードを固定し ID を変えてハッシュ化して試す</td>
+<td><strong>リバースブルートフォース</strong></td>
+</tr>
+<tr>
+<td>エ <strong>ハッシュ化されずに保存された平文</strong>でログイン</td>
+<td>平文パスワードの漏えい</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>答え</strong>：イ <strong>パスワードのハッシュ値だけでログインできる仕組みを悪用してログインする</strong>。対策は <strong>NTLM認証の無効化（Kerberosへ）</strong>・特権IDの使い回し禁止・管理者の端末分離・Credential Guard など。Kerberosの類似攻撃に <strong>Pass the Ticket</strong>・<strong>Golden Ticket</strong>・<strong>Kerberoasting</strong>。</p>
+<hr />
+<h2>2. 認証デバイスと生体認証（R07A-10）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>デバイス</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>虹彩認証</strong></td>
+<td><strong>成人の虹彩パターンは経年変化がほとんどなく</strong>、登録情報の更新はほぼ不要（R07A-10 の正解イ）。精度が高い</td>
+</tr>
+<tr>
+<td>指紋（<strong>光学式</strong>）</td>
+<td>外光や指の汚れ・乾燥の影響を受ける</td>
+</tr>
+<tr>
+<td>指紋（<strong>静電容量式</strong>）</td>
+<td><strong>指との間の静電容量の差</strong>で読み取る。<strong>LED照明のような光には影響されにくい</strong>（ウは誤り）</td>
+</tr>
+<tr>
+<td>静脈（指・手のひら）</td>
+<td>体内の情報で偽造しにくい</td>
+</tr>
+<tr>
+<td>顔</td>
+<td>画像による。写真・マスクによるなりすまし対策（生体検知）が要る</td>
+</tr>
+<tr>
+<td><strong>接触型ICカード</strong></td>
+<td><strong>カードの端子（接点）<strong>で</strong>リーダから給電・通信</strong>する。<strong>コイルの誘導起電力で給電するのは非接触型</strong>（エは誤り）</td>
+</tr>
+<tr>
+<td>デジタル証明書をUSBメモリに格納</td>
+<td><strong>PCのMACアドレスを証明書に組み込む必要はない</strong>（アは誤り）。持ち運べるので、どのPCでも使える</td>
+</tr>
+</tbody>
+</table></div>
+<h3>生体認証の誤り率</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指標</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>FRR</strong>（本人拒否率）</td>
+<td><strong>本人なのに拒否</strong>してしまう割合（使いにくさ）</td>
+</tr>
+<tr>
+<td><strong>FAR</strong>（他人受入率）</td>
+<td><strong>他人を本人と誤認</strong>してしまう割合（セキュリティ上の危険）</td>
+</tr>
+<tr>
+<td><strong>EER</strong></td>
+<td>FARとFRRが等しくなる点（精度の比較に使う）</td>
+</tr>
+</tbody>
+</table></div>
+<p>しきい値を厳しくすると FAR は減るが FRR は増える。<strong>生体情報は変更できない</strong>ため、漏えい時の影響が大きく、<strong>テンプレート（特徴量）を暗号化して端末内で照合</strong>する設計が望ましい。</p>
+<h3>トランザクション署名（R05A-07）</h3>
+<p><strong>MITB</strong>（Man-in-the-Browser）攻撃は、<strong>利用者のブラウザ内にマルウェアが入り</strong>、通信の途中で<strong>振込先などの取引内容を書き換える</strong>。ログイン時の認証やSSLでは防げない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>トランザクション署名（トランザクション認証）</strong></td>
+<td>利用者が<strong>別のデバイス</strong>（トークン・スマートフォン）に<strong>振込先口座番号などの取引情報を入力</strong>し、<strong>表示された値</strong>（取引内容を鍵にして計算したワンタイムな値）を<strong>サーバに送る</strong>。取引内容が書き換えられれば値が一致せず、不正な送金を検出できる</td>
+</tr>
+<tr>
+<td>ワンタイムパスワード（ログイン用・送金用をメールで送る）</td>
+<td><strong>取引内容と無関係</strong>なので、MITBで取引内容が書き換えられても気付けない</td>
+</tr>
+<tr>
+<td>電子証明書でのログイン</td>
+<td>ログインの認証には有効だが、ログイン後の取引の書換えは防げない</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05A-07 の答え</strong>：ウ <strong>取引情報を別デバイスに入力して表示された値を送信する</strong>。</p>
+<h3>本人確認（NIST SP 800-63・R07A-11）</h3>
+<p>**NIST SP 800-63（デジタルアイデンティティガイドライン）**は、デジタル認証を3つに分ける。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>内容</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Identity Proofing</strong>（身元確認）</td>
+<td><strong>登録時に、実在する本人であること（身元）を確認する</strong></td>
+<td><strong>利用者本人と写真付き身分証との照合</strong>（R07A-11 の正解ア）・住所確認</td>
+</tr>
+<tr>
+<td><strong>Authentication</strong>（認証）</td>
+<td><strong>ログイン時に、登録済みの人であることを確認する</strong></td>
+<td>ID・パスワードの照合（エ）・多要素認証</td>
+</tr>
+<tr>
+<td><strong>Federation</strong></td>
+<td><strong>認証結果を他のシステムに連携</strong>する</td>
+<td>SAML・OIDC</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>3つの保証レベル</strong>：<strong>IAL</strong>（身元確認の強さ）・<strong>AAL</strong>（認証の強さ）・<strong>FAL</strong>（連携の強さ）。800-63-3 は2017年、2025年に <strong>800-63-4</strong> へ改訂された（要点は同じ）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>（R07A-11）：イ（ID の重複確認）は身元確認ではない。ウ（ログイン時にメールを送り本人に確認させる）・エ（ID・パスワードの照合）は <strong>Authentication</strong>。<strong>«登録するとき» に «実在する本人» を確認するのが Identity Proofing</strong>。</p>
+</blockquote>
+<hr />
+<h2>3. FIDO・パスキー（R06A-07）</h2>
+<p><strong>FIDO（Fast IDentity Online）</strong>：<strong>パスワードに依存しない</strong>認証の標準（FIDO Alliance）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>仕様</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>FIDO2</strong></td>
+<td><strong>WebAuthn</strong>（W3C。ブラウザ/サーバとのAPI）＋<strong>CTAP2</strong>（認証器とブラウザ/端末の通信）</td>
+</tr>
+<tr>
+<td><strong>認証器</strong>（Authenticator）</td>
+<td><strong>端末内蔵</strong>（スマートフォンの生体認証・Windows Hello）または<strong>外付け</strong>（USBセキュリティキー）。<strong>秘密鍵を保持</strong></td>
+</tr>
+<tr>
+<td><strong>パスキー</strong></td>
+<td><strong>FIDO資格情報</strong>をクラウドで同期し、複数端末で使えるようにしたもの。<strong>パスワードを使わず、フィッシングに強い</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>仕組み</strong>：登録時に認証器が<strong>鍵ペアを生成し、公開鍵だけをサーバ（RP）に登録</strong>する。認証時はサーバが<strong>チャレンジ</strong>を送り、利用者が<strong>認証器をロック解除</strong>（生体・PIN）すると、<strong>認証器が秘密鍵でチャレンジに署名</strong>して返す。サーバは公開鍵で検証。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>性質</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>生体情報は端末の外に出ない</strong></td>
+<td><strong>生体情報は認証器（端末）の内部だけで照合</strong>し、<strong>Webブラウザ・Webサーバ・IdPのどれにも送られない</strong>（R06A-07 の正解ア「いずれも受信しない」）</td>
+</tr>
+<tr>
+<td><strong>フィッシング耐性</strong></td>
+<td>資格情報は<strong>オリジン（ドメイン）に紐づく</strong>ので、偽サイトでは署名できない</td>
+</tr>
+<tr>
+<td>サーバ漏えいに強い</td>
+<td>サーバには<strong>公開鍵</strong>しかない。盗まれても認証に使えない</td>
+</tr>
+<tr>
+<td><strong>同じ資格情報を使い回さない</strong></td>
+<td>サービスごとに別の鍵ペア</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>（R06A-07）：IdPがパスキー認証をサポートしていても、<strong>IdP（サーバ）は生体情報を受け取らない</strong>。受け取るのは <strong>«署名済みのチャレンジ（認証アサーション）»</strong>。</p>
+</blockquote>
+<hr />
+<h2>4. シングルサインオン（SSO）（R06A-08・R07H-02）</h2>
+<p><strong>一度の認証で複数のサービスを利用</strong>できるようにする。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>仕組み</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>エージェント方式</strong></td>
+<td><strong>各Webサーバに導入したエージェント</strong>が認証サーバと連携して利用者を認証し、<strong>Cookie</strong>で認証済みを示す（R07H-02 のイ）</td>
+<td><strong>対象サーバへのモジュール導入</strong>が必要。Webサーバごとに構成が違う</td>
+</tr>
+<tr>
+<td><strong>リバースプロキシ方式</strong></td>
+<td><strong>リバースプロキシ</strong>で認証し、<strong>認証済みの通信だけ</strong>を各サーバに中継する（R07H-02 のエ）</td>
+<td>対象サーバの改修が不要。<strong>すべてのトラフィックがプロキシに集中</strong>する（R06A-08 の正解エ）。単一障害点・性能に注意</td>
+</tr>
+<tr>
+<td><strong>代理認証方式</strong></td>
+<td><strong>クライアントPCのエージェント</strong>が、<strong>対象システムのログイン画面を監視し、IDとパスワードを代行入力</strong>する（R06A-08 のイ）</td>
+<td><strong>対象システムの改修が不要</strong>（ウの「サーバにモジュールが要る」は誤り）。レガシー向き</td>
+</tr>
+<tr>
+<td><strong>フェデレーション方式（SAML・OpenID Connect）</strong></td>
+<td><strong>IdP が認証し、SP（サービス提供者）にアサーションやトークンを渡す</strong></td>
+<td><strong>異なる組織・ドメイン間</strong>でも使える</td>
+</tr>
+<tr>
+<td><strong>Kerberos</strong>（統合Windows認証）</td>
+<td><strong>チケット</strong>で各サービスに認証</td>
+<td>同一ドメイン内。R07H-02 のウ</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. SAML（R05A-08・R06H-04・R07H-02）</h2>
+<p><strong>SAML（Security Assertion Markup Language）</strong>：<strong>OASIS</strong>が策定した、<strong>異なるインターネットドメイン間で認証・属性・認可の情報を安全に交換して、SSOに使う</strong>ための <strong>XMLベースの標準規格</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IdP</strong>（Identity Provider）</td>
+<td><strong>利用者を認証</strong>し、<strong>アサーション</strong>（認証結果・属性）を発行する</td>
+</tr>
+<tr>
+<td><strong>SP</strong>（Service Provider）</td>
+<td>サービスを提供する側。<strong>アサーションを検証</strong>し、問題がなければ利用者のアクセスを許可する</td>
+</tr>
+<tr>
+<td><strong>アサーション</strong></td>
+<td>XMLの«宣言»。IdPの<strong>デジタル署名</strong>付き</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>流れ（SP開始のWeb SSO）</strong>：利用者がSPへアクセス → SPが認証要求を付けてIdPへリダイレクト → IdPが利用者を認証 → <strong>アサーションをブラウザ経由でSPに渡す</strong> → SPが署名を検証してアクセスを許可。</p>
+<p><strong>R07H-02 の答え</strong>：ア <strong>IdPが利用者認証を行い、認証成功後に発行されるアサーションをSPが検証し、問題なければアクセス可</strong>。</p>
+<h3>SAML と周辺の取り違え（R05A-08・R06H-04）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢の説明</th>
+<th>正しい名前</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>他のサーバが利用者に代わってリソースへアクセスするための<strong>認可</strong></td>
+<td><strong>OAuth</strong></td>
+</tr>
+<tr>
+<td><strong>URLまたはXRI</strong>を利用者IDとして使う</td>
+<td><strong>OpenID</strong>（旧 OpenID 2.0）</td>
+</tr>
+<tr>
+<td>文書の論理構造を定義する言語 SGML をインターネット用に最適化</td>
+<td><strong>XML</strong>（SAMLではない）</td>
+</tr>
+<tr>
+<td><strong>SOAP</strong></td>
+<td>Web サービスのメッセージ交換規格</td>
+</tr>
+<tr>
+<td><strong>XKMS</strong></td>
+<td>XML 版の鍵管理サービス</td>
+</tr>
+<tr>
+<td><strong>XML Signature</strong></td>
+<td>XML文書への署名（<a href="02-sc-pki.md">PKIの章</a>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>R06A-08 の誤り（ア）</strong>：「URL形式の1人一つの利用者IDをIdPで自動生成」は <strong>OpenID 2.0</strong> の説明。<strong>SAML は、IdP が認証して SP にアサーションを渡す</strong>方式で、URL形式のIDを使うとは限らない。</p>
+</blockquote>
+<hr />
+<h2>6. OAuth 2.0 と OpenID Connect（R05A-14・R06A-16・R07H-16）</h2>
+<p><strong>OAuth 2.0（RFC 6749）は「認可」のプロトコル</strong>。<strong>リソースオーナー（利用者）の許可を得て、第三者のアプリ（クライアント）に、限定された権限のアクセストークンを与える</strong>。<strong>認証のためのプロトコルではない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ロール</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>リソースオーナー</strong></td>
+<td>利用者。リソースの持ち主</td>
+</tr>
+<tr>
+<td><strong>クライアント</strong></td>
+<td>リソースにアクセスしたいアプリ・Webサービス（例：R06A-16 の Webサービス D）</td>
+</tr>
+<tr>
+<td><strong>認可サーバ</strong></td>
+<td>利用者の許可を得て、<strong>アクセストークンを発行</strong>（Webサービス C が兼ねる場合あり）</td>
+</tr>
+<tr>
+<td><strong>リソースサーバ</strong></td>
+<td>リソースを保持（Webサービス C）。<strong>アクセストークンを検証してAPIを提供</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05A-14・R07H-16 の答え</strong>：イ <strong>認可を行うためのプロトコルであり、認可サーバが、利用者（リソースオーナー）の許可を得て、サービス（クライアント）に対し、適切な権限を付与するためのもの</strong>。ア・ウは「本人かどうかの確認」で<strong>認証の説明</strong>、エは「認証プロトコル」で誤り。</p>
+<p><strong>R06A-16 の答え</strong>：ア <strong>Web サービス C（認可サーバ）が、アクセストークンを発行する</strong>。クライアントD がトークンを提示して、C にあるリソースBに限定アクセス。トークン発行はクライアントではなく<strong>認可サーバ</strong>。デジタル証明書は使わない。</p>
+<h3>認可の流れ（認可コードグラント）</h3>
+<ol>
+<li>クライアントが利用者を<strong>認可サーバの認可エンドポイント</strong>へリダイレクト</li>
+<li>利用者がログインして<strong>許可（同意）</strong></li>
+<li>認可サーバが<strong>認可コード</strong>をクライアントのリダイレクトURIへ返す</li>
+<li>クライアントが<strong>トークンエンドポイントで認可コードをアクセストークンに交換</strong></li>
+<li>クライアントが<strong>アクセストークンでリソースサーバのAPI</strong>を呼ぶ</li>
+</ol>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>PKCE</strong>（Proof Key for Code Exchange）</td>
+<td><strong>認可コードの横取り</strong>対策。**code_verifier とそのハッシュ（code_challenge）**で、コードの要求者と交換者が同一であることを確認。公開クライアントで必須、いまは全クライアントに推奨</td>
+</tr>
+<tr>
+<td><strong>state</strong></td>
+<td><strong>CSRF対策</strong>（リダイレクトで受け取るcallbackが自分の要求に対するものか）</td>
+</tr>
+<tr>
+<td><strong>スコープ</strong></td>
+<td>許可する権限の範囲（最小権限）</td>
+</tr>
+<tr>
+<td><strong>リフレッシュトークン</strong></td>
+<td>アクセストークンの更新用。短寿命のアクセストークンと組み合わせる</td>
+</tr>
+<tr>
+<td>クライアントクレデンシャルズ</td>
+<td><strong>クライアント自身の権限</strong>で動く（マシン間通信）</td>
+</tr>
+<tr>
+<td><strong>デバイスコード</strong></td>
+<td>入力に制約のあるデバイス（TV）向け</td>
+</tr>
+<tr>
+<td>非推奨</td>
+<td><strong>インプリシット</strong>・<strong>リソースオーナーパスワードクレデンシャルズ</strong>（OAuth 2.1 で廃止）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>OpenID Connect（OIDC）</h3>
+<p><strong>OAuth 2.0 の上に作った「認証」の層</strong>。<strong>IDトークン</strong>（JWT。署名付きで、誰が・いつ・どのクライアントに対して認証されたか）を追加し、<strong>認証結果を返す</strong>。<strong>OAuth 2.0 単体はユーザーの認証をしない</strong>のを覚える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>OAuth 2.0</th>
+<th>OpenID Connect</th>
+<th>SAML</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目的</td>
+<td><strong>認可</strong></td>
+<td><strong>認証</strong>（＋属性取得）</td>
+<td><strong>認証・属性・認可の連携（SSO）</strong></td>
+</tr>
+<tr>
+<td>形式</td>
+<td>アクセストークン</td>
+<td>IDトークン（JWT）</td>
+<td>アサーション（XML）</td>
+</tr>
+<tr>
+<td>向く場面</td>
+<td>API連携・モバイル</td>
+<td>Web・モバイルのログイン</td>
+<td>企業間・SaaSのSSO</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. Kerberos</h2>
+<p>**信頼された第三者（KDC）**がチケットで認証する、<strong>共通鍵暗号</strong>ベースのSSO（Windows の Active Directory が採用）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AS</strong>（認証サーバ）</td>
+<td>利用者を認証し、<strong>TGT</strong>（チケット発行チケット）を発行</td>
+</tr>
+<tr>
+<td><strong>TGS</strong>（チケット許可サーバ）</td>
+<td><strong>TGTを提示</strong>すると、<strong>サービスチケット</strong>を発行</td>
+</tr>
+<tr>
+<td><strong>サービスチケット</strong></td>
+<td>サービスに提示して利用者を認証</td>
+</tr>
+</tbody>
+</table></div>
+<p>パスワードはネットワークに流さない。<strong>時刻のずれ（既定5分）に敏感</strong>（リプレイ対策のタイムスタンプ）。攻撃：<strong>Pass the Ticket</strong>・<strong>Golden Ticket</strong>（krbtgtの鍵を盗む）・<strong>Kerberoasting</strong>（サービスアカウントのチケットをオフラインで総当たり）。</p>
+<hr />
+<h2>8. AAA・RADIUS・IEEE 802.1X（R06A-01・R06H-14）</h2>
+<p><strong>AAA</strong>：ネットワーク利用の管理の3要素。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Authentication</strong>（認証）</td>
+<td>利用者は誰か</td>
+</tr>
+<tr>
+<td><strong>Authorization</strong>（認可）</td>
+<td>何をしてよいか</td>
+</tr>
+<tr>
+<td><strong>Accounting</strong>（課金・記録）</td>
+<td>何を使ったかの記録</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-01 の答え</strong>：ア Accounting。<strong>RADIUS・Diameter・TACACS+</strong> が AAA を提供する。<strong>RADIUS</strong> は UDP 1812（認証・認可）・1813（アカウンティング）。<strong>Diameter</strong> はRADIUSの後継で、<strong>TCP/SCTP</strong>・移動体通信で使う。</p>
+<p><strong>IEEE 802.1X</strong> は、<strong>ポート単位</strong>（有線LAN・無線LAN）のアクセス制御。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>役割</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>サプリカント</strong></td>
+<td><strong>認証を要求するクライアント側の装置・ソフトウェア</strong>（R06H-14 の正解エ）</td>
+</tr>
+<tr>
+<td><strong>オーセンティケータ</strong></td>
+<td><strong>クライアントと認証サーバの仲介役</strong>。クライアントの認証情報を受け取って認証サーバに渡す<strong>スイッチ・無線LANアクセスポイント</strong>（R06H-14 のウ）。<strong>RADIUSクライアント</strong>として動く</td>
+</tr>
+<tr>
+<td><strong>認証サーバ</strong></td>
+<td><strong>認証を行う</strong>RADIUSサーバ（R06H-14 のイ）</td>
+</tr>
+</tbody>
+</table></div>
+<p>**EAP（Extensible Authentication Protocol）**で認証方式を拡張する。<strong>EAP-TLS</strong>（クライアント証明書。最も強い）・<strong>PEAP</strong>・<strong>EAP-TTLS</strong>。詳細は<a href="10-sc-network.md">ネットワークの章</a>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>（R06H-14 のア）：「一度の認証で複数のサーバ・アプリを利用できる認証システム」は <strong>SSO</strong>。サプリカントはクライアント側。</p>
+</blockquote>
+
+<div class="pager"><div>← <a href="02-sc-pki.html">PKI・デジタル証明書・電子署名</a></div><div><a href="04-sc-web.html">Webアプリケーションのセキュリティ</a> →</div></div>
+</div></body></html>

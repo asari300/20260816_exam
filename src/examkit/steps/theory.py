@@ -184,6 +184,11 @@ def write_md_index(exam, pages: list[dict]) -> None:
 
 def about(exam) -> str:
     """教材の作り方の説明。設問文を持てるかどうかで書くべきことが違う。"""
+    if exam.questions_mode == "image" and exam.unit != "blank":
+        return ("問題冊子は公式PDFがスキャン画像で、設問文の機械抽出ができない。"
+                "そのため設問文と選択肢はページ画像を見て転記し、正答は公式の解答例から"
+                "機械的に取り出して、転記した選択肢の中に実在することを全問で検算済み。"
+                "原本はページ画像で併載している。")
     if exam.questions_mode == "image":
         return ("問題冊子は公式PDFがスキャン画像で、設問文の機械抽出ができない。"
                 "そのため正答・配点・掲載ページを公式の標準解答から機械的に取り出し、"

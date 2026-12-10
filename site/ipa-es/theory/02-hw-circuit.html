@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>デジタル回路とアナログ回路 | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ デジタル回路とアナログ回路</nav>
+<h1>デジタル回路とアナログ回路</h1>
+<p>「ハードウェア」の中で<strong>図を読んで結果を出す</strong>問題の章。5年で論理回路・波形が4問、アナログが4問。<strong>手を動かして真理値表と波形を書けば必ず解ける</strong>ので、式よりも手順を身につける。</p>
+<hr />
+<h2>1. 論理ゲートと真理値表</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ゲート</th>
+<th>記号の特徴</th>
+<th>出力 = 1 になる条件</th>
+<th>式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AND</strong></td>
+<td>D 形</td>
+<td>入力がすべて 1</td>
+<td>\(A \cdot B\)</td>
+</tr>
+<tr>
+<td><strong>OR</strong></td>
+<td>盾形</td>
+<td>どれか 1</td>
+<td>\(A + B\)</td>
+</tr>
+<tr>
+<td><strong>NOT</strong></td>
+<td>三角 + ○</td>
+<td>入力が 0</td>
+<td>\(\overline{A}\)</td>
+</tr>
+<tr>
+<td><strong>NAND</strong></td>
+<td>AND + ○</td>
+<td>AND の否定（すべて 1 のときだけ 0）</td>
+<td>\(\overline{A \cdot B}\)</td>
+</tr>
+<tr>
+<td><strong>NOR</strong></td>
+<td>OR + ○</td>
+<td>OR の否定（すべて 0 のときだけ 1）</td>
+<td>\(\overline{A + B}\)</td>
+</tr>
+<tr>
+<td><strong>XOR</strong>（排他的論理和）</td>
+<td>OR + 二重線</td>
+<td>入力が<strong>異なる</strong></td>
+<td>\(A \oplus B\)</td>
+</tr>
+<tr>
+<td><strong>XNOR</strong></td>
+<td>XOR + ○</td>
+<td>入力が等しい</td>
+<td>\(\overline{A \oplus B}\)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>NAND と NOR は万能ゲート</strong>：NAND（または NOR）だけで他のすべてのゲートを作れる。</li>
+<li><strong>ド・モルガンの法則</strong>：\(\overline{A \cdot B} = \overline{A} + \overline{B}\)、\(\overline{A + B} = \overline{A} \cdot \overline{B}\)。</li>
+</ul>
+<h3>正論理と負論理</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>正論理</strong></td>
+<td>High（1）が «有効・オン» を意味する</td>
+</tr>
+<tr>
+<td><strong>負論理（アクティブ Low）</strong></td>
+<td><strong>Low（0）が «有効・オン»</strong> を意味する。信号名に上線（/CS・\(\overline{\text{CS}}\)）やバーを付ける</td>
+</tr>
+<tr>
+<td>LED の負論理接続（R03-AM2-04）</td>
+<td>LED の一方を Vcc に、もう一方を出力ポートに接続。出力 0 で電流が流れて点灯、1 で消灯</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. 加算器</h2>
+<h3>半加算器と全加算器（R06-AM2-11）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>回路</th>
+<th>入力</th>
+<th>出力</th>
+<th>式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>半加算器 HA</strong></td>
+<td>A, B</td>
+<td>和 S、桁上げ C</td>
+<td>S = A ⊕ B、C = A · B</td>
+</tr>
+<tr>
+<td><strong>全加算器 FA</strong></td>
+<td>A, B, 下位からの桁上げ C0</td>
+<td>和 S、桁上げ C1</td>
+<td>S = A ⊕ B ⊕ C0</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>全加算器 = 半加算器2個 + OR ゲート</strong>。1個目の HA が A + B → (S1, C_a)。2個目の HA が S1 + C0 → (S, C_b)。<strong>桁上げ C1 = C_a OR C_b</strong>。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>（R06-AM2-11：X に入るゲート）：桁上げは «どちらかの HA で桁上げが出ればよい» ので <strong>OR</strong>（エ）。AND・NAND・NOR は不適。2つの桁上げが同時に 1 になることはない（A+B と S1+C0 の両方が桁上げを出す入力は存在しない）ので、OR でも XOR でも結果は同じ。</p>
+</blockquote>
+<h3>n ビット加算器</h3>
+<ul>
+<li><strong>リップルキャリー</strong>：全加算器を直列につなぐ。段数に比例して遅れる。</li>
+<li><strong>キャリールックアヘッド</strong>：桁上げを先読みして高速化する。</li>
+</ul>
+<hr />
+<h2>3. 順序回路（ラッチとフリップフロップ）</h2>
+<p><strong>組合せ回路</strong>は出力が現在の入力だけで決まる。<strong>順序回路</strong>は<strong>過去の状態を保持</strong>する（記憶をもつ）。</p>
+<h3>SR ラッチ（R04-AM2-12）</h3>
+<p>NOR ゲート2個の出力を互いの入力に<strong>交差接続</strong>した回路。2つの入力 S（セット）と R（リセット）がある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>S</th>
+<th>R</th>
+<th>出力 Q</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>0</td>
+<td>直前の値を保持</td>
+<td><strong>保持</strong></td>
+</tr>
+<tr>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td><strong>セット</strong></td>
+</tr>
+<tr>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td><strong>リセット</strong></td>
+</tr>
+<tr>
+<td>1</td>
+<td>1</td>
+<td>禁止</td>
+<td>両方が 0（NOR ラッチ）になり、両方を 0 に戻すと不定</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>波形問題の解き方</strong>（R04-AM2-12）：図の C は上段の NOR の出力。上段の入力は A（と下段の出力）、下段の入力は B（と上段の出力 C）。</p>
+<ol>
+<li><strong>B が High のパルス → 下段の出力が Low → C が High</strong>（セット）。つまり <strong>B は C のセット入力</strong>。</li>
+<li><strong>A が High のパルス → C が Low</strong>（リセット）。つまり <strong>A は C のリセット入力</strong>。</li>
+<li>パルスの順は A1、B1、A2、B2、B3、B4、A3。<strong>C は B で High にして、次に A が来るまで保持</strong>し、A で Low に落とす。</li>
+<li>結果は <strong>B1 の開始で High → A2 の開始で Low → B2（B3・B4 でも High のまま）で High → A3 の開始で Low</strong>（イ）。
+初期値 Low、A1 は最初からリセット状態なので変化なし。<strong>「どちらの入力でセットされるか」を最初に決める</strong>のがコツ。</li>
+</ol>
+</blockquote>
+<h3>フリップフロップ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>動作</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>D フリップフロップ</strong></td>
+<td><strong>クロックの立上がり</strong>で D 入力を取り込み、次のクロックまで保持</td>
+<td>レジスタ・同期回路の基本。<strong>1ビットの記憶</strong></td>
+</tr>
+<tr>
+<td><strong>T フリップフロップ</strong></td>
+<td>クロックのたびに出力を反転（T=1 のとき）</td>
+<td><strong>分周器</strong>・カウンタ（出力は入力クロックの 1/2）</td>
+</tr>
+<tr>
+<td><strong>JK フリップフロップ</strong></td>
+<td>J=K=1 でトグル。SR の禁止状態を無くしたもの</td>
+<td>カウンタ</td>
+</tr>
+<tr>
+<td><strong>ラッチ</strong></td>
+<td>イネーブル（レベル）の間は入力に追従して、閉じると保持</td>
+<td>非同期の記憶</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ラッチ = レベル感応、フリップフロップ = エッジトリガ（クロック立上がり／立下がり）</strong>。</p>
+<ul>
+<li><strong>分周</strong>：T-FF を n 段つなぐと <strong>2^n 分周</strong>（クロックの周波数が 1/2^n）。マイコンのクロック分周（前章）は、この原理。</li>
+<li><strong>セットアップ時間・ホールド時間</strong>：クロックエッジの前後に入力が安定していなければならない時間。守れないと<strong>メタステーブル</strong>（出力が中間電位で不定）になる。非同期信号を同期回路に取り込むときは <strong>2段のフリップフロップ（同期化回路）</strong> を通す。</li>
+</ul>
+<hr />
+<h2>4. トライステートバッファとバス（R06-AM2-09）</h2>
+<p>出力が <strong>High・Low・ハイインピーダンス（Hi-Z）の3状態</strong>をもつバッファ。<strong>イネーブル（出力許可）が有効のときだけ</strong>入力を出力し、無効のとき出力を切り離す。複数の出力を1本のバスに接続するための部品。</p>
+<blockquote>
+<p><strong>解き方</strong>（R06-AM2-09）：A を NOT してバッファのイネーブルに、B をバッファの入力に接続。出力 C は<strong>プルダウン抵抗で GND に接続</strong>。</p>
+<ul>
+<li><strong>A = 0</strong>：イネーブル有効 → <strong>C = B</strong></li>
+<li><strong>A = 1</strong>：イネーブル無効 → Hi-Z → プルダウンで <strong>C = 0</strong></li>
+</ul>
+<p>真理値表は (A,B) = (0,0)→0、(0,1)→<strong>1</strong>、(1,0)→0、(1,1)→<strong>0</strong>（イ）。プルダウンがあるので Hi-Z のとき Low。<strong>プルアップならば Hi-Z のとき High になる</strong>。</p>
+</blockquote>
+<hr />
+<h2>5. プルアップ・プルダウンとダイオード回路</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>回路</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プルアップ抵抗</strong></td>
+<td>信号線を抵抗で <strong>Vcc に接続</strong>。入力が浮いた（Hi-Z・スイッチ OFF）とき <strong>High に固定</strong>する</td>
+</tr>
+<tr>
+<td><strong>プルダウン抵抗</strong></td>
+<td>信号線を抵抗で <strong>GND に接続</strong>。浮いたとき <strong>Low に固定</strong>する</td>
+</tr>
+<tr>
+<td>チャタリング</td>
+<td>スイッチの接点が跳ねて、短時間に On/Off を繰り返す現象。<strong>RC フィルタやシュミットトリガ</strong>、ソフトウェアの待ち時間で除く</td>
+</tr>
+<tr>
+<td><strong>シュミットトリガ入力</strong></td>
+<td>ヒステリシス（上下のしきい値が違う）をもち、ゆっくり変化する信号やノイズにも安定した 0/1 を出す</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ダイオード AND 回路（R03-AM2-13）</h3>
+<p>3入力 AND を、2入力 AND ゲートの入力側に <strong>ダイオードを2個とプルアップ抵抗</strong>を足して作る。</p>
+<ul>
+<li><strong>ダイオードの向き</strong>：<strong>カソード（棒の側）を入力側、アノードを共通接続点側</strong>。三角が共通点から入力を向く（図でいう «左向き» ）。</li>
+<li><strong>プルアップ抵抗</strong>で共通接続点を <strong>Vcc に接続</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>入力</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>どれかが Low（0）</td>
+<td>その入力のダイオードが導通して共通点を Low に引く</td>
+</tr>
+<tr>
+<td><strong>すべて High（1）</strong></td>
+<td>どのダイオードも導通せず、プルアップで共通点が High</td>
+</tr>
+</tbody>
+</table></div>
+<p>つまり<strong>すべての入力が High のときだけ High</strong> = AND（ウ）。ダイオードの向きを逆にしたり、プルダウンにすると OR（ダイオード OR 回路）になる。</p>
+<hr />
+<h2>6. アナログ回路</h2>
+<h3>電気回路の基本</h3>
+<blockquote>
+<p><strong>オームの法則</strong>　<code>F-ES-001</code></p>
+<div class="math-block">\[ V = I R \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V\)</td>
+<td>電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(I\)</td>
+<td>電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 直流または抵抗成分だけの回路。</p>
+<p><strong>ポイント</strong>: 電圧・電流・抵抗のうち2つが分かれば残り1つが決まる。LED の電流制限抵抗、プルアップ抵抗の選定、分圧の計算の出発点。</p>
+</blockquote>
+<blockquote>
+<p><strong>電力</strong>　<code>F-ES-002</code></p>
+<div class="math-block">\[ P = V I = I^{2} R = \dfrac{V^{2}}{R} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(V\)</td>
+<td>電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(I\)</td>
+<td>電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 直流または実効値で考える。</p>
+<p><strong>ポイント</strong>: 抵抗での発熱は電流の2乗、または電圧の2乗に比例。電源電圧を下げると消費電力が2乗で効くのは、この式（CMOSでは次の動的消費電力の式）による。</p>
+</blockquote>
+<blockquote>
+<p><strong>抵抗の直列・並列合成</strong>　<code>F-ES-003</code></p>
+<div class="math-block">\[ R_{s} = R_{1} + R_{2},\quad R_{p} = \dfrac{R_{1} R_{2}}{R_{1} + R_{2}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R_{1}\)</td>
+<td>1つ目の抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{2}\)</td>
+<td>2つ目の抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{s}\)</td>
+<td>直列合成抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{p}\)</td>
+<td>並列合成抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 2本の場合。並列は逆数の和 1/R_p = 1/R_1 + 1/R_2 が一般式。</p>
+<p><strong>ポイント</strong>: 並列にすると必ず小さい方の抵抗より小さくなる。同じ値 R を2本並列にすると R/2。</p>
+</blockquote>
+<blockquote>
+<p><strong>抵抗分圧</strong>　<code>F-ES-004</code></p>
+<div class="math-block">\[ V_{out} = V_{in} \times \dfrac{R_{2}}{R_{1} + R_{2}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V_{out}\)</td>
+<td>出力電圧（R2 の両端）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{in}\)</td>
+<td>入力電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(R_{1}\)</td>
+<td>1つ目の抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{2}\)</td>
+<td>2つ目の抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 出力側に負荷をつながない（負荷の入力抵抗が R2 に比べて十分大きい）とき。</p>
+<p><strong>ポイント</strong>: センサ出力の電圧レベル変換、可変抵抗の読取り、サーミスタ回路の基本形。</p>
+</blockquote>
+<blockquote>
+<p><strong>LED の電流制限抵抗</strong>　<code>F-ES-005</code></p>
+<div class="math-block">\[ R = \dfrac{V_{cc} - V_{f}}{I_{f}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(V_{cc}\)</td>
+<td>電源電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{f}\)</td>
+<td>LED の順方向電圧降下</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(I_{f}\)</td>
+<td>LED に流したい順方向電流</td>
+<td>A</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ポートの出力ハイ電圧降下を無視できるとき。</p>
+<p><strong>ポイント</strong>: LED は電流で明るさが決まるので、直列に抵抗を入れて電流を決める。電圧源につなぐと過電流で壊れる。</p>
+</blockquote>
+<h3>RC フィルタと PWM 復調（R03-AM2-11）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>回路</th>
+<th>構成</th>
+<th>通すもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ローパスフィルタ（積分回路）</strong></td>
+<td>入力 → <strong>直列の抵抗</strong> → 出力。出力と GND の間に<strong>コンデンサ</strong></td>
+<td>低周波。<strong>直流（平均値）を取り出す</strong></td>
+</tr>
+<tr>
+<td>ハイパスフィルタ（微分回路）</td>
+<td>入力 → <strong>直列のコンデンサ</strong> → 出力。出力と GND の間に<strong>抵抗</strong></td>
+<td>高周波。直流を除く</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>PWM で変調した信号をアナログ電圧に戻す</strong>には、<strong>PWM の周波数より遮断周波数が十分低いローパスフィルタ</strong>を通す。高速のパルス列が平らになり、<strong>デューティ比に比例した平均電圧</strong>が出る。</p>
+<blockquote>
+<p><strong>RC 回路の時定数</strong>　<code>F-ES-006</code></p>
+<div class="math-block">\[ \tau = R C \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\tau\)</td>
+<td>時定数（出力が最終値の約63%に達する時間）</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(C\)</td>
+<td>静電容量</td>
+<td>F</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 1次の RC 回路（コンデンサの充放電）。</p>
+<p><strong>ポイント</strong>: 時定数の3〜5倍で最終値にほぼ到達。PWM の復調（ローパスフィルタ）、チャタリング除去、リセット回路の遅延で使う。単位は Ω×F = 秒。</p>
+</blockquote>
+<blockquote>
+<p><strong>ローパスフィルタの遮断周波数</strong>　<code>F-ES-007</code></p>
+<div class="math-block">\[ f_{c} = \dfrac{1}{2 \pi R C} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{c}\)</td>
+<td>遮断周波数（利得が約 -3 dB になる周波数）</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(\pi\)</td>
+<td>円周率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(C\)</td>
+<td>静電容量</td>
+<td>F</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 直列 R・並列 C の1次ローパスフィルタ。</p>
+<p><strong>ポイント</strong>: PWM 信号をアナログ電圧に戻す回路（R03-AM2-11）は、直列に抵抗、出力と GND の間にコンデンサ。PWM の周波数より遮断周波数をずっと低くして平均値だけを取り出す。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>（R03-AM2-11）：ア = 直列 R + 並列 C（ローパス）が答え。イ = 直列 C + 並列 R（ハイパス、直流が通らない）。ウ = 抵抗2本（分圧、波形は平らにならない）。エ = コンデンサ2本（直流を通さない）。<strong>「直流（平均）を通して交流を落とす」＝直列抵抗・並列コンデンサ</strong>。</p>
+</blockquote>
+<h3>バイポーラトランジスタ（R07-AM2-10）</h3>
+<p>NPN トランジスタは<strong>ベース電流 IB で、コレクタ電流 IC を制御</strong>する電流制御素子。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>領域</th>
+<th>条件</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>遮断</strong></td>
+<td>IB = 0（VBE がしきい値未満）</td>
+<td>IC = 0（スイッチ OFF）</td>
+</tr>
+<tr>
+<td><strong>能動（活性）</strong></td>
+<td>IB が小さい</td>
+<td><strong>IC = hFE × IB</strong>（IB に比例して IC が変化。増幅動作）</td>
+</tr>
+<tr>
+<td><strong>飽和</strong></td>
+<td>IB が十分大きい</td>
+<td>IC は負荷で決まる。VCE が約 0.2V まで下がる（スイッチ ON）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>バイポーラトランジスタの電流増幅</strong>　<code>F-ES-008</code></p>
+<div class="math-block">\[ I_{C} = h_{FE} \, I_{B} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(I_{C}\)</td>
+<td>コレクタ電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(h_{FE}\)</td>
+<td>直流電流増幅率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(I_{B}\)</td>
+<td>ベース電流</td>
+<td>A</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 能動領域。飽和領域では成り立たない（スイッチとして使うときは飽和させる）。</p>
+<p><strong>ポイント</strong>: ベース電流の変化に比例してコレクタ電流が変化する（R07-AM2-10）。ベース・エミッタ間電圧 VBE とコレクタ電流の関係は指数関数で、比例ではない。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>（R07-AM2-10）：「IB の変化に<strong>正比例</strong>して IC が変化する」が正解（ア）。VBE と IC の関係は<strong>指数関数</strong>（ダイオード特性）で比例ではない（ウ）。VCE は IC が増えると<strong>下がる</strong>（負荷線）ので「IB に正比例して VCE が変化」（イ）は誤り。</p>
+</blockquote>
+<ul>
+<li><strong>MOSFET</strong> は<strong>電圧制御素子</strong>（ゲート電圧で制御）。ゲート電流はほぼ 0 で、CMOS 論理回路や電力スイッチに使う。</li>
+<li><strong>ベース抵抗</strong>：マイコンのポートからトランジスタを駆動するときに、ベース電流を制限する。</li>
+</ul>
+<h3>オペアンプ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>回路</th>
+<th>利得</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>反転増幅</strong></td>
+<td>\(-R_f / R_{in}\)</td>
+<td>位相が反転</td>
+</tr>
+<tr>
+<td><strong>非反転増幅</strong></td>
+<td>\(1 + R_f / R_{in}\)</td>
+<td>位相は同じ</td>
+</tr>
+<tr>
+<td><strong>電圧フォロア（バッファ）</strong></td>
+<td>1</td>
+<td>高入力インピーダンスで、センサ出力を負荷から切り離す</td>
+</tr>
+<tr>
+<td><strong>コンパレータ</strong></td>
+<td>—</td>
+<td>2入力を比較して High/Low を出す（しきい値判定）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>反転増幅回路の利得</strong>　<code>F-ES-009</code></p>
+<div class="math-block">\[ G = -\dfrac{R_{f}}{R_{in}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(G\)</td>
+<td>電圧利得</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(R_{f}\)</td>
+<td>帰還抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{in}\)</td>
+<td>入力抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 理想オペアンプ。非反転増幅の利得は 1 + R_f / R_in。</p>
+<p><strong>ポイント</strong>: 反転増幅は位相が反転（符号が負）。電圧フォロアは利得1（高入力インピーダンスのバッファ）。</p>
+</blockquote>
+<p><strong>仮想短絡</strong>（理想オペアンプで、負帰還のとき 2入力端子の電圧が等しい）を使うと利得の式が出せる。</p>
+<hr />
+<h2>7. A/D 変換と D/A 変換</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>変換</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A/D 変換（ADC）</strong></td>
+<td>アナログ → ディジタル。<strong>標本化（時間方向）→ 量子化（振幅方向）→ 符号化</strong></td>
+</tr>
+<tr>
+<td><strong>D/A 変換（DAC）</strong></td>
+<td>ディジタル → アナログ。R-2R ラダー方式など</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式（A/D）</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>逐次比較型（SAR）</strong></td>
+<td>上位ビットから順に比較。<strong>変換時間 = ビット数 × 1クロック程度</strong>。マイコン内蔵の標準</td>
+</tr>
+<tr>
+<td><strong>フラッシュ（並列比較）型</strong></td>
+<td>比較器を 2^n − 1 個並べ、1クロックで変換。最速だが回路が大きい。映像・高速オシロ</td>
+</tr>
+<tr>
+<td><strong>ΔΣ（デルタシグマ）型</strong></td>
+<td>オーバーサンプリングで高分解能。変換は遅い。音声・計測</td>
+</tr>
+<tr>
+<td><strong>二重積分型</strong></td>
+<td>高精度・低速・ノイズに強い。ディジタルマルチメータ</td>
+</tr>
+</tbody>
+</table></div>
+<h3>分解能と量子化誤差</h3>
+<blockquote>
+<p><strong>分解能（1LSB の電圧）</strong>　<code>F-ES-010</code></p>
+<div class="math-block">\[ V_{LSB} = \dfrac{V_{ref}}{2^{n}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V_{LSB}\)</td>
+<td>1LSB に相当する電圧（量子化ステップ）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{ref}\)</td>
+<td>基準電圧（フルスケール）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>A/D 変換器のビット数</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: フルスケールを 2^n 分割する一般的な定義（実機は 2^n − 1 で割る製品もある）。</p>
+<p><strong>ポイント</strong>: 12ビット・基準 3.3V なら約 0.8 mV。ビット数が1増えると分解能が2倍になる。</p>
+</blockquote>
+<blockquote>
+<p><strong>量子化誤差</strong>　<code>F-ES-011</code></p>
+<div class="math-block">\[ e_{max} = \pm \dfrac{V_{LSB}}{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(e_{max}\)</td>
+<td>量子化誤差の最大値</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{LSB}\)</td>
+<td>1LSB に相当する電圧（量子化ステップ）</td>
+<td>V</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 最も近い値に丸める量子化。切り捨て方式では 0 から LSB までの片側誤差。</p>
+<p><strong>ポイント</strong>: 量子化誤差はビット数を上げないと減らせない。標本化の速さとは別の問題。</p>
+</blockquote>
+<h3>標本化定理（ナイキスト）</h3>
+<blockquote>
+<p><strong>標本化定理（ナイキスト）</strong>　<code>F-ES-012</code></p>
+<div class="math-block">\[ f_{s} \gt 2 f_{max} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{s}\)</td>
+<td>標本化周波数（サンプリング周波数）</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(f_{max}\)</td>
+<td>信号に含まれる最高周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 信号が f_max までに帯域制限されているとき。</p>
+<p><strong>ポイント</strong>: 満たさないと折返し雑音（エイリアシング）が出る。A/D の前にアンチエイリアシングフィルタ（ローパス）を置く理由。</p>
+</blockquote>
+<ul>
+<li><strong>折返し雑音（エイリアシング）</strong>：標本化周波数の半分（ナイキスト周波数）より高い成分が低い周波数に折り返して現れる。A/D の前に<strong>アンチエイリアシングフィルタ（ローパス）</strong> で帯域を制限して防ぐ。</li>
+<li>音楽 CD は 44.1 kHz（20 kHz までの可聴帯域を、2倍強で標本化）。</li>
+</ul>
+<hr />
+<h2>8. フォトカプラ（R05-AM2-12）</h2>
+<p><strong>LED（発光）とフォトトランジスタ（受光）を1つのパッケージに封入</strong>し、<strong>光で信号を伝える</strong>素子。入力側と出力側が<strong>電気的に絶縁</strong>される。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>使い方</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>絶縁</strong>（正解ア）</td>
+<td><strong>別々の電源で動く2つの回路間</strong>で、電気的に絶縁して信号を伝える。グランドを切り離し、ノイズ・高電圧を遮断。マイコンと電源回路・モータ駆動回路のあいだ</td>
+</tr>
+<tr>
+<td><strong>フォトインタラプタ</strong>（イ）</td>
+<td>対向する LED とフォトトランジスタの間を<strong>物体が横切る</strong>のを検出（回転検出・紙の有無）。構造は似るが別の名前</td>
+</tr>
+<tr>
+<td>照度センサ（ウ）</td>
+<td>環境の明るさを測る（CdS セル・フォトダイオード）。ディスプレイの輝度の自動調整</td>
+</tr>
+<tr>
+<td>光通信用の送信素子（エ）</td>
+<td>レーザダイオード・光ファイバ用 LED</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：「フォトカプラ」と「フォトインタラプタ」の取り違え。<strong>フォトカプラ = 絶縁、フォトインタラプタ = 物体検出</strong>。</p>
+</blockquote>
+<hr />
+<h2>9. 接続先とノイズ対策</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>バイパスコンデンサ（デカップリング）</strong></td>
+<td>IC の電源ピンの近くに 0.1 µF 程度のコンデンサを入れて、スイッチング時の電源ノイズを吸収</td>
+</tr>
+<tr>
+<td><strong>グランド</strong></td>
+<td>アナログ GND とディジタル GND を分け、1点で接続する</td>
+</tr>
+<tr>
+<td><strong>EMI／EMC</strong></td>
+<td>電磁妨害。<strong>シールド・フェライトビーズ・ノイズフィルタ</strong>で抑える</td>
+</tr>
+<tr>
+<td><strong>ESD</strong></td>
+<td>静電気放電。ESD 保護ダイオードで入力端子を守る</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>次章：<a href="03-hw-device.md">センサ・アクチュエータ・電源・LSI</a></p>
+</blockquote>
+
+<div class="pager"><div>← <a href="01-hardware.html">ハードウェア総論とマイコン周辺</a></div><div><a href="03-hw-device.html">センサ・アクチュエータ・電源・LSI</a> →</div></div>
+</div></body></html>

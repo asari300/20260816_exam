@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>システム開発技術（組込み開発・設計モデル・デバッグ） | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ システム開発技術（組込み開発・設計モデル・デバッグ）</nav>
+<h1>システム開発技術（組込み開発・設計モデル・デバッグ）</h1>
+<p>分野「システム開発技術」は 5年で <strong>17問</strong>（毎年2〜4問）と、「ハードウェア」「コンピュータ構成要素」に次ぐ量。<strong>問われるのは «開発の道具・設計モデルの用語と説明の対応»</strong> で、組込みシステムの状態遷移の読取り（R05-19・R04-22）以外は計算が無い。<strong>ペトリネット（R06-17・R03-20）は同一問題</strong>、<strong>ユーザビリティと UX（R07-12・R06-12）</strong>、<strong>安全性解析（FMEA・STAMP/STPA・フェールセーフ）は次章</strong>で扱う。</p>
+<h2>出題の地図（令和3〜7年度・システム開発技術17問）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th style="text-align:right">問数</th>
+<th>代表的な出題（年度-問番号）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>要求・設計のモデル（ペトリネット・状態遷移・シーケンス図）</td>
+<td style="text-align:right">6</td>
+<td>ペトリネット R06-17・R03-20／状態遷移 R05-19・R04-22／シーケンス図 R04-19</td>
+</tr>
+<tr>
+<td>アーキテクチャ・デザインパターン</td>
+<td style="text-align:right">4</td>
+<td>ストラテジ R05-17／マイクロサービス R04-20／MVC R03-21</td>
+</tr>
+<tr>
+<td>デバッグ・性能解析・テスト</td>
+<td style="text-align:right">4</td>
+<td>デバッグツール R06-18／プロファイラ R05-09／スタックサイズ R04-21／アサーション R03-22</td>
+</tr>
+<tr>
+<td>ユーザビリティ・UX</td>
+<td style="text-align:right">2</td>
+<td>UX の定義 R07-12／測定手法 R06-12</td>
+</tr>
+<tr>
+<td>安全性解析・故障対応（次章）</td>
+<td style="text-align:right">3</td>
+<td>STAMP/STPA R07-19／FMEA R06-19／フェールセーフ R03-19</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 組込みシステムの開発プロセス</h2>
+<h3>V 字モデル</h3>
+<p><strong>要求（上流）から実装（下流）へ向けて分解し、実装から要求に向けて検証を積み上げる</strong>開発モデル。<strong>各設計工程に、対応するテスト工程</strong>がある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設計の工程（左側）</th>
+<th>対応するテスト（右側）</th>
+<th>何を確かめるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>要件定義</td>
+<td><strong>受入テスト（運用テスト）</strong></td>
+<td>利用者の要求どおりか</td>
+</tr>
+<tr>
+<td>システム（基本）設計</td>
+<td><strong>システムテスト</strong></td>
+<td>システム全体の機能・性能</td>
+</tr>
+<tr>
+<td>ソフトウェア（詳細）設計</td>
+<td><strong>結合テスト（統合テスト）</strong></td>
+<td>モジュール間の連携</td>
+</tr>
+<tr>
+<td>実装（コーディング）</td>
+<td><strong>単体テスト</strong></td>
+<td>関数・モジュール</td>
+</tr>
+</tbody>
+</table></div>
+<p>車載の <strong>ISO 26262</strong>（機能安全）、航空の <strong>DO-178C</strong> などの安全規格は、V 字モデルを基本とする。<strong>ウォーターフォール</strong> はこの上流から下流への流れ。<strong>アジャイル（スクラム）</strong> は、組込みでは<strong>ハードウェアの制約</strong>があるが、ソフトウェア部分で採用が進む。</p>
+<h3>組込み特有の開発</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>クロス開発</strong></td>
+<td><strong>開発用の PC（ホスト）でコードを書き、ターゲット（実機）用にクロスコンパイル</strong>して実機に書き込む</td>
+</tr>
+<tr>
+<td><strong>ターゲットでのデバッグ</strong></td>
+<td>ICE・JTAG などの専用のデバッグ環境が必要（後述）</td>
+</tr>
+<tr>
+<td><strong>ハードウェアとソフトウェアの協調設計（コデザイン）</strong></td>
+<td>同時に設計を進め、<strong>どこまでをハードで実現するか</strong>を決める（HW/SW 分割）</td>
+</tr>
+<tr>
+<td><strong>シミュレーション</strong></td>
+<td><strong>ハードが無い段階</strong>でソフトを検証：<strong>MILS</strong>（モデル）・<strong>SILS</strong>（ソフト）・<strong>PILS</strong>（実プロセッサ）・<strong>HILS</strong>（実機のコントローラ + 模擬した制御対象）。モデルベース開発（MATLAB/Simulink）で使う</td>
+</tr>
+<tr>
+<td><strong>リアルタイム性の検証</strong></td>
+<td>タイミング・最悪実行時間（WCET）の測定</td>
+</tr>
+<tr>
+<td><strong>再利用</strong></td>
+<td><strong>プロダクトライン</strong>（次々章）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. 要求・設計のモデル</h2>
+<h3>要求モデルの比較（R06-AM2-17・R03-AM2-20）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モデル</th>
+<th>表すもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>E-R モデル</strong></td>
+<td><strong>データの構造</strong>（実体と関連）</td>
+</tr>
+<tr>
+<td><strong>データフローモデル（DFD）</strong></td>
+<td><strong>データの流れ</strong>とプロセス</td>
+</tr>
+<tr>
+<td><strong>有限状態機械（状態遷移）モデル</strong></td>
+<td><strong>状態とイベントによる遷移</strong>（順序的な振る舞い）</td>
+</tr>
+<tr>
+<td><strong>ペトリネットモデル</strong></td>
+<td><strong>並列に生起する事象と、その間の同期</strong>を表現できる</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>R06-AM2-17・R03-AM2-20</strong>：「<strong>並列に生起する事象の間の同期を表現できる</strong>ソフトウェアの要求モデル」＝<strong>ペトリネット</strong>（ウ）。<strong>有限状態機械は «1つの状態» しか持てない</strong>ので、並行して進む動作とその同期は表しにくい。</p>
+</blockquote>
+<h3>ペトリネット</h3>
+<p><strong>プレース</strong>（○：状態・条件）・<strong>トランジション</strong>（棒：事象・動作）・<strong>アーク</strong>（矢印）・<strong>トークン</strong>（●：プレースの中の印）で表す。<strong>すべての入力プレースにトークンがあるとトランジションが発火</strong>し、入力プレースのトークンを取り去り、出力プレースにトークンを置く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表現</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>並行（並列）</strong></td>
+<td>1つのトランジションから出力プレースが複数 → 2つの動作が並行して進む</td>
+</tr>
+<tr>
+<td><strong>同期</strong></td>
+<td>トランジションの入力プレースが複数 → <strong>全部そろうまで待つ</strong></td>
+</tr>
+<tr>
+<td><strong>競合（選択）</strong></td>
+<td>1つのプレースから複数のトランジションがつながる → どちらかが発火</td>
+</tr>
+</tbody>
+</table></div>
+<p>並行処理の<strong>デッドロック・同期の漏れ</strong>を検証するのに使える。</p>
+<h3>状態遷移の読取り（R05-AM2-19・R04-AM2-22）</h3>
+<p><strong>状態遷移表</strong>：行 = 現在の状態、列 = イベント、中身 = 次の状態。<strong>状態遷移図</strong>：状態を○、遷移を矢印（ラベル = イベント）。</p>
+<blockquote>
+<p><strong>R04-AM2-22 の解き方</strong>（最初の状態が S0、最後の状態が S4 になるイベントの順序）：選択肢の順に<strong>1つずつ追う</strong>。</p>
+<ul>
+<li><strong>ウ：c → d → a → b → c</strong>：S0 −c→ S0 −d→ S0 −a→ S1 −b→ S3 −c→ <strong>S4</strong>（S3 で b・c → S4）。<strong>正解</strong>。</li>
+<li>ア：a → b → c → d → a：S0→S1→S3→S4→S3→S3（S4 で d は S3、S3 で a は S3）。S3 で終わる。</li>
+<li>イ：b → c → d → a → b：S0→S0→S0→S1 −b→ S3。</li>
+<li>エ：d → a → b → c → d：S0→S0→S1→S3→S4 −d→ S3。
+<strong>最後のイベントまで追うこと。途中で S4 になっても最後が違えば不正解</strong>。</li>
+</ul>
+</blockquote>
+<blockquote>
+<p><strong>R05-AM2-19 の解き方</strong>（表の (*) に同じ状態名が入る。S0 から a → b → c → d → a で最終状態 S4）：</p>
+<ol>
+<li>S0 −a→ <strong>S1</strong>。</li>
+<li>S1 −b→ (*)。</li>
+<li>(*) −c→ ？</li>
+<li>？−d→ (<em>)（(</em>) は2か所で同じ名前）。</li>
+<li>(<em>) −a→ <strong>S4</strong>。表で a で S4 になるのは <strong>S3 だけ</strong>（S3 行の a 列が S4）。→ **(</em>) = S3**。
+検算：S1 −b→ S3 −c→ S2 −d→ S3 −a→ S4。S2 行の d 列も (*) = S3 で、整合する（ウ）。<strong>最後から逆にたどる</strong>と速い。</li>
+</ol>
+</blockquote>
+<h3>UML の主な図（R04-AM2-19）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>図</th>
+<th>表すもの</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>クラス図</strong></td>
+<td>クラスと関連・汎化・集約（静的な構造）</td>
+<td>設計</td>
+</tr>
+<tr>
+<td><strong>シーケンス図</strong></td>
+<td><strong>オブジェクト間のメッセージのやり取りを、時系列で表す</strong>（ライフライン・メッセージ・活性区間）</td>
+<td><strong>イベント駆動型プログラムの、時系列でのオブジェクト間の相互作用を設計</strong>（正解ウ）</td>
+</tr>
+<tr>
+<td><strong>状態遷移図（状態マシン図）</strong></td>
+<td><strong>1つのオブジェクトの状態とイベントによる遷移</strong></td>
+<td>組込み機器の制御（ウ に対して エ は個別オブジェクトの状態の変化）</td>
+</tr>
+<tr>
+<td><strong>アクティビティ図</strong></td>
+<td>処理の流れ・並行処理（フォーク/ジョイン）</td>
+<td>業務・アルゴリズム</td>
+</tr>
+<tr>
+<td><strong>ユースケース図</strong></td>
+<td>利用者と機能の関係</td>
+<td>要求</td>
+</tr>
+<tr>
+<td><strong>コンポーネント図・配置図</strong></td>
+<td>部品の構成・ハード/ソフトの配置</td>
+<td>アーキテクチャ</td>
+</tr>
+</tbody>
+</table></div>
+<p>DFD（データの流れ）・E-R 図（データ構造）・状態遷移図（1オブジェクトの状態）は、<strong>複数オブジェクトの時系列のメッセージ</strong>を表せない。</p>
+<hr />
+<h2>3. アーキテクチャとデザインパターン</h2>
+<h3>アーキテクチャパターン</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パターン</th>
+<th>内容</th>
+<th>目的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MVC</strong>（R03-AM2-21）</td>
+<td>**Model（データ・業務ロジック）・View（表示）・Controller（入力の受付・制御）**に分ける</td>
+<td><strong>機能（モデル）とヒューマンインタフェース（ビュー）の相互依存を弱め、修正性・再利用性を高める</strong>（正解ア）</td>
+</tr>
+<tr>
+<td><strong>レイヤ（階層）</strong></td>
+<td>層を積み、<strong>上の層は下の層だけを使う</strong></td>
+<td>変更の局所化・移植性（OS・ドライバ・ミドルウェア・アプリ）</td>
+</tr>
+<tr>
+<td><strong>マイクロカーネル</strong></td>
+<td>OS の最小限の機能（スケジューリング・IPC）だけカーネルに、他はサーバとして</td>
+<td>信頼性・拡張性（QNX）</td>
+</tr>
+<tr>
+<td><strong>イベントシステム（パブリッシュ/サブスクライブ）</strong></td>
+<td>イベントの発行側と購読側を<strong>疎結合</strong>に</td>
+<td>通知・GUI</td>
+</tr>
+<tr>
+<td><strong>パイプ &amp; フィルタ</strong></td>
+<td>処理をフィルタに分け、パイプでつなぐ</td>
+<td>データ処理</td>
+</tr>
+</tbody>
+</table></div>
+<h3>マイクロサービスアーキテクチャ（R04-AM2-20）</h3>
+<p><strong>システムを、小さく独立した多数のサービスの集まりとして構築する</strong>。サービスごとに<strong>独立して開発・デプロイ・スケール</strong>できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>利点</th>
+<th>欠点・課題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>各サービスの変更がしやすい</strong>（正解ウ。影響が他のサービスに及びにくい）</td>
+<td><strong>サービス間の呼出し回数・通信オーバーヘッドが増える</strong>（エは逆）</td>
+</tr>
+<tr>
+<td>言語・ミドルウェアをサービスごとに<strong>選べる</strong>（統一はかえって難しい：アは逆）</td>
+<td><strong>サービスごとにデータを持つので、全体の整合性を保つのは難しい</strong>（イは逆。分散トランザクション・Saga）</td>
+</tr>
+<tr>
+<td>障害が局所化される</td>
+<td>運用の複雑さ（監視・デプロイ・サービスメッシュ）</td>
+</tr>
+</tbody>
+</table></div>
+<p>組込み・車載では、<strong>SDV（ソフトウェア定義車両）</strong> や <strong>IoT のエッジ/クラウド連携</strong>で、コンテナ化とマイクロサービス化が進む。</p>
+<h3>デザインパターン：Strategy パターン（R05-AM2-17）</h3>
+<p><strong>アルゴリズム（処理方法）をクラスとして切り出して、実行時に取り替えられるようにする</strong>パターン。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Context</strong>（コンテキスト）</td>
+<td><strong>ストラテジを保持して、処理を委譲</strong>する。アルゴリズムの中身は知らない</td>
+</tr>
+<tr>
+<td><strong>Strategy</strong>（ストラテジ）</td>
+<td><strong>共通のインタフェース</strong>（抽象クラス）。操作 <code>帳票出力()</code></td>
+</tr>
+<tr>
+<td><strong>ConcreteStrategy</strong></td>
+<td>具体的なアルゴリズム（PDF 帳票出力・HTML 帳票出力）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>R05-AM2-17 の整理</strong>（正解 イ「新規フォーマット用のアルゴリズムの追加が容易」）：<strong>新しい帳票形式は «ストラテジのサブクラスを1つ追加するだけ»</strong> で、既存コードを変えない（開放閉鎖原則）。</p>
+<ul>
+<li>ア「クライアントは使いたいフォーマットのサブクラスを意識せず使える」× クライアントが<strong>サブクラスを選んで</strong> Context に渡す。</li>
+<li>ウ「帳票出力ストラテジクラスの中で、どのフォーマットかの振り分けを行う」× 振り分けは<strong>クライアント（または生成側）</strong>。ストラテジクラスは共通のインタフェース。</li>
+<li>エ「アルゴリズムはコンテキストクラスの中に記述」× <strong>各サブクラス</strong>に記述。</li>
+</ul>
+</blockquote>
+<p>ほかによく出るパターン：<strong>Observer</strong>（状態変化を購読者に通知）、<strong>Singleton</strong>（インスタンスを1つに）、<strong>Factory</strong>（生成の隠蔽）、<strong>State</strong>（状態ごとにクラスを分ける。状態遷移を実装しやすい）、<strong>Adapter</strong>（インタフェースの変換）。</p>
+<hr />
+<h2>4. ユーザビリティと UX</h2>
+<h3>ユーザーエクスペリエンス（R07-AM2-12）</h3>
+<p><strong>JIS Z 8521:2020</strong>（ISO 9241-11）などでの定義：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>定義</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ユーザビリティ</strong></td>
+<td><strong>特定のユーザが、特定の利用状況において、システム・製品・サービスを利用する際に、効果・効率・満足を伴って特定の目的を達成する度合い</strong>（エ）</td>
+</tr>
+<tr>
+<td><strong>ユーザエクスペリエンス（UX）</strong></td>
+<td><strong>サービスなどの利用前・利用中・利用後に生じる利用者の知覚及び反応</strong>（正解ア）</td>
+</tr>
+<tr>
+<td><strong>アクセシビリティ</strong></td>
+<td><strong>障害・年齢などによる制約があっても利用できる</strong>度合い</td>
+</tr>
+<tr>
+<td><strong>ユニバーサルデザイン</strong></td>
+<td><strong>障害・年齢・性別・国籍などにかかわらず誰もが使える設計</strong>（イ）</td>
+</tr>
+<tr>
+<td>バリアフリー</td>
+<td>障害者・高齢者の障壁を取り除く（ウ に近い）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ユーザビリティ = 効果・効率・満足（目的達成の度合い）／UX = 利用前・中・後の体験全体の知覚と反応</strong>。</p>
+<h3>ユーザビリティの測定手法（R06-AM2-12）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>インタビュー法</strong>（正解ア）</td>
+<td><strong>利用者に実際のシステムを操作してもらい、意見を聞いて</strong>、有効さ・効率・満足度を評価する</td>
+</tr>
+<tr>
+<td><strong>認知的ウォークスルー法</strong></td>
+<td><strong>専門家が利用者の立場で、タスクの操作手順を追体験</strong>して、使いにくさを見つける（初めて使う利用者の学習しやすさ）</td>
+</tr>
+<tr>
+<td><strong>ヒューリスティック評価（法）</strong></td>
+<td><strong>専門家が、ユーザビリティの経験則（ヒューリスティクス）と照らして</strong>問題点を洗い出す</td>
+</tr>
+<tr>
+<td><strong>ログデータ分析法</strong></td>
+<td>システムの<strong>操作ログ・利用履歴</strong>を統計的に分析</td>
+</tr>
+<tr>
+<td><strong>ユーザビリティテスト（思考発話法）</strong></td>
+<td>被験者にタスクを実行させ、考えていることを声に出してもらう</td>
+</tr>
+<tr>
+<td><strong>アンケート</strong></td>
+<td>SUS（System Usability Scale）など</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. デバッグとテストの道具</h2>
+<h3>デバッグツール（R06-AM2-18）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ツール</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ICE</strong>（In-Circuit Emulator）</td>
+<td>ターゲットの <strong>CPU の代わりに ICE をソケットに差し込む</strong>。<strong>実行の履歴（トレース）・ブレークポイント・メモリの内容の確認</strong>がリアルタイムでできる。高価。<strong>ROM やデバッガエージェントを使わない</strong>ので、ターゲットのメモリを使わない</td>
+</tr>
+<tr>
+<td><strong>ROM エミュレータ</strong></td>
+<td>ROM の代わりに差し込み、<strong>ホストからプログラムを書き換えられる</strong>。書込みの手間が省ける</td>
+</tr>
+<tr>
+<td><strong>JTAG エミュレータ（デバッガ）</strong></td>
+<td>CPU の <strong>JTAG ポート（IEEE 1149.1）</strong> 経由で、<strong>ホストから CPU のレジスタ・メモリの内容を読み書きし、ブレークポイント・ステップ実行</strong>ができる。<strong>実機のまま</strong>デバッグでき、安価。フラッシュへの書込みにも使う</td>
+</tr>
+<tr>
+<td><strong>モニタ方式・デバッグエージェント</strong></td>
+<td><strong>ターゲットの ROM に常駐するデバッグ用のプログラム</strong>（エージェント）が、シリアルなどでホストの<strong>デバッガと通信</strong>する。ターゲットのメモリ・CPU 時間を使う。ICE よりも安いが、リアルタイム性が乱れる</td>
+</tr>
+<tr>
+<td><strong>オシロスコープ</strong></td>
+<td><strong>電圧波形（アナログ）を時間軸で観察</strong>。<strong>信号のタイミング・リアルタイム性を検証</strong>できる（正解ウ）</td>
+</tr>
+<tr>
+<td><strong>ロジックアナライザ</strong></td>
+<td><strong>多数の端子（チャネル）のディジタル信号を同時に取り込み</strong>、タイミングやバスのデータ・プロトコルを解析（<strong>1端子だけではない</strong>：エは誤り）</td>
+</tr>
+<tr>
+<td><strong>プロトコルアナライザ</strong></td>
+<td>I2C・SPI・CAN・USB の通信内容を解読</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>R06-AM2-18 の整理</strong>：ア = <strong>デバッガエージェント（モニタ方式）の説明を ICE に当てはめた誤り</strong>。イ = JTAG はレジスタ・メモリを<strong>読み書きできる</strong>ので誤り。ウ = <strong>オシロスコープ（正解）</strong>。エ = ロジックアナライザは<strong>多チャネル</strong>。</p>
+</blockquote>
+<h3>プロファイラ（R05-AM2-09）</h3>
+<p><strong>プロファイラ = プログラムの性能を改善するために、関数・文の実行回数や実行時間を計測して統計をとる</strong>ツール（エ）。<strong>ボトルネック（実行時間の長い関数）を見つける</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>取り違えやすいもの</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>デバッガ</strong></td>
+<td>実行を制御して<strong>不具合の原因を調べる</strong>（ブレークポイント・ステップ）</td>
+</tr>
+<tr>
+<td><strong>ドライバ</strong></td>
+<td><strong>周辺デバイスを制御するソフトウェア</strong>（デバイスドライバ）</td>
+</tr>
+<tr>
+<td><strong>パーサ</strong></td>
+<td><strong>構文解析</strong>（ソースコードやデータの構造を解析）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>スタックサイズの検証（R04-AM2-21）</h3>
+<p>C プログラム全体の<strong>スタック使用量の上限</strong>を、実行せずに<strong>静的に</strong>検証する。</p>
+<ul>
+<li>各関数が使う<strong>スタックフレームの大きさ</strong>（ローカル変数・退避レジスタ・戻り番地・引数）に加えて、**各関数の呼出し関係（呼出しツリー／コールグラフ）**が必要（正解ウ）。</li>
+<li><strong>最大のスタック使用量 = 呼出しツリーの根からのパスのうち、フレームの合計が最大のもの</strong>。割込みハンドラの分（多重割込みの深さ）も足す。</li>
+<li>再帰・関数ポインタ（呼出し先が静的に決まらない）・可変長配列は、静的解析で上限を決められない。</li>
+</ul>
+<h3>テスト技法</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ブラックボックステスト</strong></td>
+<td>仕様に基づく：同値分割・境界値分析・状態遷移テスト・原因結果グラフ</td>
+</tr>
+<tr>
+<td><strong>ホワイトボックステスト</strong></td>
+<td>内部構造に基づく：<strong>C0（命令網羅）・C1（分岐網羅）・C2（条件網羅）・MC/DC（修正条件判定網羅）</strong></td>
+</tr>
+<tr>
+<td><strong>アサーションチェック</strong>（R03-AM2-22）</td>
+<td><strong>プログラム実行中の特定の時点で成立していなければならない変数間の関係・条件を、論理式として埋め込み、成立を確認することで、処理の正当性を動的に検証</strong>する（<code>assert</code>）。契約による設計。リリース版では外すか、安全側への遷移に置き換える</td>
+</tr>
+<tr>
+<td><strong>コード追跡</strong>（トレース）</td>
+<td>実行した文の順序を記録</td>
+</tr>
+<tr>
+<td><strong>スナップショットダンプ</strong></td>
+<td>プログラムの実行中の特定の時点の、メモリ・レジスタの内容を出力</td>
+</tr>
+<tr>
+<td><strong>テストカバレッジ分析</strong></td>
+<td>テストがコードのどの部分を実行したかを測る</td>
+</tr>
+<tr>
+<td><strong>静的解析</strong></td>
+<td>実行せずにコードを解析（MISRA C 準拠のチェック・未初期化変数・ヌル参照）</td>
+</tr>
+<tr>
+<td><strong>ファジング</strong></td>
+<td>ランダムな入力で異常を探す</td>
+</tr>
+<tr>
+<td><strong>回帰テスト</strong></td>
+<td>修正後に、既存機能が壊れていないか確認</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>R03-AM2-22</strong>：アサーションチェック（ア）。コード追跡（イ）は<strong>実行の順序の記録</strong>、スナップショットダンプ（ウ）は<strong>ある時点のメモリ出力</strong>、テストカバレッジ分析（エ）は<strong>網羅の測定</strong>で、いずれも «条件が成立していることを実行時に検証» するものではない。</p>
+</blockquote>
+<hr />
+<h2>6. この章のまとめ</h2>
+<ol>
+<li><strong>ペトリネット = 並列事象の同期を表せる</strong>（有限状態機械は不可）。</li>
+<li><strong>状態遷移は、選択肢を1つずつ最後まで追う</strong>／表は<strong>最後から逆にたどる</strong>。</li>
+<li><strong>シーケンス図 = 時系列のオブジェクト間メッセージ</strong>。</li>
+<li><strong>MVC = 機能と見た目の分離</strong>、<strong>Strategy = アルゴリズムの追加が容易</strong>、<strong>マイクロサービス = 変更しやすい（整合性・呼出しは難しい）</strong>。</li>
+<li><strong>UX = 利用前・中・後の知覚と反応</strong>／ユーザビリティ = 効果・効率・満足。</li>
+<li><strong>ICE・JTAG・オシロ・ロジアナ・プロファイラ</strong>を役割で区別する。<strong>スタック検証には呼出しツリー</strong>が要る。</li>
+<li><strong>アサーション = 実行中に成立すべき条件を確認する</strong>。</li>
+</ol>
+<blockquote>
+<p>次章：<a href="12-safety.md">安全性・信頼性の解析（FMEA・FTA・STAMP/STPA・機能安全）</a></p>
+</blockquote>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>17問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>CPS (Cyber-Physical System) の考え方に基づいて，システムを開…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>並列に生起する事象間の同期を表現することが可能な，ソフトウェアの要求モデルはどれか。…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>ヒューマンインタフェースをもつシステムにおいて，機能とヒューマンインタフェースの相互依存…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>プログラム実行中の特定の時点で成立していなければならない変数間の関係や条件を記述した論理…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>イベント駆動型のアプリケーションプログラムにおける，時系列でのオブジェクト間の相互作用を…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>マイクロサービスアーキテクチャを利用してシステムを構築する利点はどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>プログラム言語 C で作成されたプログラム全体で使用するスタックフレームのサイズが，確保…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>次の状態遷移図に従って動作する組込みシステムがある。最初の状態が S0 の場合に，最後の…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-09.html">午前Ⅱ 問9</a></td>
+<td>必須</td>
+<td>プログラムの性能を改善するに当たって，関数，文などの実行回数や実行時間を計測して統計を取…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>デザインパターンの中のストラテジパターンを用いて，帳票出力のクラスを図のとおりに設計した…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>表の状態遷移に従って動作する組込みシステムがある。最初の状態が S0 の場合に，a → …</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-12.html">午前Ⅱ 問12</a></td>
+<td>必須</td>
+<td>システムのユーザビリティの測定手法のうち，利用者に実際のシステムを操作してもらって，意見…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>並列に生起する事象の間の同期を表現することが可能な，ソフトウェアの要求モデルはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>組込みソフトウェア開発のデバッグツールに関する説明のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>故障の予防を目的とした解析手法である FMEA の説明はどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-12.html">午前Ⅱ 問12</a></td>
+<td>必須</td>
+<td>JIS Z 8521：2020（人間工学－人とシステムとのインタラクション－ユーザビリテ…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>ある IoT のシステムで発生した事故の原因は，システムの構成要素である機器の故障ではな…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="10-security.html">セキュリティ（IoT・組込み）</a></div><div><a href="12-safety.html">安全性・信頼性の解析（FMEA・FTA・STAMP/STPA・機能安全）</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PKI・デジタル証明書・電子署名 | 情報処理安全確保支援士試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ PKI・デジタル証明書・電子署名</nav>
+<h1>PKI・デジタル証明書・電子署名</h1>
+<p>5年で<strong>10問</strong>（RA が2回、CPS が2回、CRL・VA・CAA・証明書・XML署名が2回）。<strong>«誰が何をするか» の役割の対応</strong>と、証明書の失効の仕組みが中心。</p>
+<hr />
+<h2>1. PKIの構成要素（R07A-04・R06H-03・R05A-03）</h2>
+<p>**PKI（公開鍵基盤）**は、<strong>公開鍵とその持ち主を結びつけて信頼できるようにする仕組み</strong>。公開鍵そのものでは持ち主が分からないので、<strong>第三者（認証局）が署名した証明書</strong>で保証する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構成要素</th>
+<th>役割</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CA</strong>（Certification Authority、認証局）</td>
+<td>証明書に<strong>デジタル署名</strong>して発行する。失効情報（CRL）も発行する</td>
+<td>R07A-04 のア</td>
+</tr>
+<tr>
+<td><strong>IA</strong>（Issuing Authority、発行局）</td>
+<td>CAのうち<strong>証明書の発行・署名</strong>を担う部分</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>RA</strong>（Registration Authority、登録局）</td>
+<td><strong>申請者の本人確認を行い、証明書の発行申請を承認または却下</strong>する。署名はしない</td>
+<td><strong>R07A-04・R06H-03 の正解</strong></td>
+</tr>
+<tr>
+<td><strong>VA</strong>（Validation Authority、検証局）</td>
+<td><strong>証明書の失効状態の問合せに応答</strong>する（OCSPレスポンダ）</td>
+<td><strong>R05A-03 の正解</strong></td>
+</tr>
+<tr>
+<td><strong>AA</strong>（Attribute Authority、属性認証局）</td>
+<td><strong>属性証明書</strong>（資格・役職など）を発行する</td>
+<td>R06H-03 のイ</td>
+</tr>
+<tr>
+<td>リポジトリ</td>
+<td>証明書・CRLを公開する場所（LDAP・HTTP）</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>ルートCA</strong></td>
+<td>信頼の起点。<strong>自己署名証明書</strong>（自分の秘密鍵で自分の公開鍵に署名）を OS・ブラウザに組み込んでおく</td>
+<td></td>
+</tr>
+<tr>
+<td>中間CA</td>
+<td>ルートCAが署名した下位のCA。ルートの秘密鍵をオフラインに保つため、実際の発行は中間CAが行う</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R07A-04・R06H-03・R05A-03 は同じ並べ方）：選択肢は <strong>«署名を付与する = CA»</strong>・<strong>«属性証明書を発行 = AA»</strong>・<strong>«失効リストを管理し有効性を確認 = VA（失効の応答）»</strong>・<strong>«本人確認し発行申請を承認 = RA»</strong> の4つの入替え。<strong>RA は署名しない</strong>（署名はCA/IA）。<strong>VA は証明書を発行しない</strong>（失効状態を答える）。</p>
+</blockquote>
+<h3>CPとCPS（R05A-09・R07H-09）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>文書</th>
+<th>作る人</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CP</strong>（Certificate Policy、証明書ポリシー）</td>
+<td>PKIの運営者（ポリシー機関）</td>
+<td>証明書の<strong>利用目的・適用範囲・信頼性の水準</strong>など、<strong>証明書そのものの方針</strong></td>
+</tr>
+<tr>
+<td><strong>CPS</strong>（Certification Practice Statement、認証局運用規定）</td>
+<td><strong>認証局</strong></td>
+<td><strong>認証局の認証業務の運用に関する詳細</strong>を規定した文書（本人確認の方法・鍵の保護・失効手続・監査）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05A-09・R07H-09 の答え</strong>：ウ <strong>認証局の認証業務の運用などに関する詳細を規定した文書</strong>。ア「所有者のセキュリティ宣言」・イ「発行を代行する事業者のセキュリティ宣言」・エ「監査する第三者機関の運用規定」はどれもCPSではない。</p>
+<hr />
+<h2>2. デジタル証明書（X.509）（R07H-06）</h2>
+<p><strong>X.509 の証明書</strong>は、<strong>TLS・S/MIME・コード署名・クライアント認証</strong>などで使う共通の書式（<strong>ITU-T X.509</strong>、<strong>ASN.1/DER</strong>で表現）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>バージョン・<strong>シリアル番号</strong></td>
+<td>発行者の中で一意。<strong>失効の識別</strong>に使う</td>
+</tr>
+<tr>
+<td>署名アルゴリズム</td>
+<td>例：sha256WithRSAEncryption</td>
+</tr>
+<tr>
+<td><strong>発行者</strong>（Issuer）</td>
+<td>発行したCAの名前</td>
+</tr>
+<tr>
+<td><strong>有効期間</strong></td>
+<td>開始日〜終了日</td>
+</tr>
+<tr>
+<td><strong>主体者</strong>（Subject）</td>
+<td>証明書の持ち主（サーバのFQDN〔CN/SAN〕・組織名）</td>
+</tr>
+<tr>
+<td><strong>主体者公開鍵</strong></td>
+<td>持ち主の<strong>公開鍵</strong>（秘密鍵は含まない）</td>
+</tr>
+<tr>
+<td>拡張</td>
+<td><strong>SAN</strong>（別名）・基本制約（CAかどうか）・鍵用途・CRL配布点・AIA（OCSPの場所）</td>
+</tr>
+<tr>
+<td><strong>CAの署名</strong></td>
+<td>上記全体に対する<strong>CAの秘密鍵による署名</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07H-06 の答え</strong>：イ <strong>TLS において、デジタル証明書は、通信データの暗号化のための鍵交換や通信相手の認証に利用される</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S/MIME や TLS の証明書規格は <strong>ITU-T X.400</strong></td>
+<td><strong>X.509</strong>（X.400 は電子メールのメッセージ通信の規格）</td>
+</tr>
+<tr>
+<td>証明書は<strong>申請者の秘密鍵</strong>に対してCAが署名</td>
+<td>申請者の<strong>公開鍵</strong>（と身元情報）にCAが署名。<strong>秘密鍵はCAにも渡さない</strong></td>
+</tr>
+<tr>
+<td>ルートCAは<strong>下位CAの公開鍵にルートの公開鍵</strong>で署名</td>
+<td><strong>署名は秘密鍵</strong>で行う。ルートCAの<strong>秘密鍵</strong>で下位CAの公開鍵に署名</td>
+</tr>
+</tbody>
+</table></div>
+<h3>証明書の検証（パス検証）</h3>
+<p>ブラウザは次を確認する：① <strong>署名</strong>がチェーンの上位CAの公開鍵で検証できる（サーバ証明書 → 中間CA → ルートCA。ルートは組込み済み）② <strong>有効期間内</strong>③ <strong>FQDN</strong>が証明書のCN/SANと一致 ④ <strong>失効していない</strong>（CRL/OCSP）⑤ 用途（拡張）が適切。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種別</th>
+<th>確認内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DV</strong>（ドメイン認証）</td>
+<td><strong>ドメインの管理権限</strong>だけ。自動発行（ACME・Let's Encrypt）。90日など短寿命化が進む</td>
+</tr>
+<tr>
+<td><strong>OV</strong>（組織認証）</td>
+<td>組織の実在も確認</td>
+</tr>
+<tr>
+<td><strong>EV</strong>（EV SSL）</td>
+<td>厳格な審査。<strong>鍵マークや緑のバー表示は、サイトが安全であることを保証しない</strong>（フィッシングサイトにも取得できる）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>注意</strong>：ブラウザの<strong>鍵マーク</strong>は «通信が暗号化され、証明書の名前が一致している» だけを示す。<strong>Webサイトの運営者が善良</strong>であることまでは保証しない（R06H-15 のアの誤り）。</p>
+</blockquote>
+<hr />
+<h2>3. 証明書の失効（R06H-06）</h2>
+<p>秘密鍵の漏えい・組織の変更・誤発行などで、<strong>有効期限内の証明書を無効にする</strong>ことを<strong>失効</strong>という。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>仕組み</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CRL</strong>（Certificate Revocation List、証明書失効リスト）</td>
+<td>CAが<strong>失効した証明書の「シリアル番号」と失効日時・理由</strong>を載せた<strong>リスト</strong>に署名して定期的に公開する</td>
+<td>リストが<strong>大きくなる</strong>。更新間隔の間は最新でない</td>
+</tr>
+<tr>
+<td><strong>OCSP</strong>（Online Certificate Status Protocol）</td>
+<td><strong>VA（OCSPレスポンダ）に証明書ごとに問い合わせ</strong>、good／revoked／unknown の応答をもらう</td>
+<td>リアルタイム。<strong>問い合わせ先に閲覧先が知られる</strong>（プライバシー）</td>
+</tr>
+<tr>
+<td><strong>OCSPステープリング</strong></td>
+<td><strong>サーバが自分のOCSP応答（署名付き）を、TLSハンドシェイクで添付</strong>する</td>
+<td>クライアントが外部に問い合わせなくて済む</td>
+</tr>
+<tr>
+<td>ブラウザ独自のリスト</td>
+<td>CRLSet・CRLite など、失効情報を配布して高速に確認</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06H-06 の答え</strong>：エ <strong>認証局は、有効期限内のデジタル証明書が失効されたとき、そのシリアル番号をCRLに記載する</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RFC 5280 は失効後<strong>1年間</strong>CRLに載せる義務</td>
+<td>そのような義務はない。<strong>有効期限が過ぎた証明書は載せ続けなくてよい</strong>（CRLの肥大化を防ぐ）</td>
+</tr>
+<tr>
+<td>ブラウザは<strong>認証局の公開鍵を持っていれば CRL を参照しなくてよい</strong></td>
+<td>公開鍵で<strong>署名の正しさ</strong>は確認できても、<strong>失効の有無</strong>はCRL/OCSPで別に確認する</td>
+</tr>
+<tr>
+<td>CRLに<strong>全証明書の有効期限</strong>を記載</td>
+<td>載るのは<strong>失効した証明書のシリアル番号</strong>など。全証明書ではない</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. DNS CAA（R06H-15）</h2>
+<p><strong>CAA（Certification Authority Authorization）レコード</strong>：ドメインの所有者が<strong>DNSに「このドメインの証明書を発行してよいCA」を宣言</strong>する。CAは発行前にCAAを確認する義務がある（CA/Browser Forum のルール）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>例</td>
+<td><code>example.jp. CAA 0 issue &quot;ca.example&quot;</code></td>
+</tr>
+<tr>
+<td>効果</td>
+<td><strong>不正な（誤った）サーバ証明書の発行を防ぐ</strong>（R06H-15 の正解エ）</td>
+</tr>
+<tr>
+<td>限界</td>
+<td>発行を防ぐだけで、<strong>すでに発行された不正な証明書を無効にはしない</strong>。DNSの改ざんには DNSSEC で対抗</td>
+</tr>
+</tbody>
+</table></div>
+<p>誤りの選択肢：ア（鍵マークで安全が確認できる）・イ（URL短縮）・ウ（スパム誤検知の防止）はCAAの効果ではない。</p>
+<h3>証明書の透明性（Certificate Transparency、CT）</h3>
+<p>CAが発行した証明書を、<strong>公開された追記専用のログ（CTログ）に記録</strong>し、誰でも監査できるようにする（RFC 6962・9162）。ドメインの所有者が<strong>自分のドメインの不正な発行を検知</strong>でき、ブラウザは **SCT（Signed Certificate Timestamp）**のない証明書を拒否できる。<strong>CAAは «発行させない»、CTは «発行されたことを発見する»</strong>。</p>
+<h3>失効・誤発行への備えのまとめ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>位置づけ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CAA</td>
+<td>発行<strong>前</strong>に、許可していないCAからの発行を防ぐ</td>
+</tr>
+<tr>
+<td>CT</td>
+<td>発行<strong>後</strong>に、不正な発行を検知する</td>
+</tr>
+<tr>
+<td>CRL/OCSP</td>
+<td>発行済みの証明書を無効にする</td>
+</tr>
+<tr>
+<td>証明書の短寿命化</td>
+<td>失効が確認されなくても被害を短くする</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. XML署名とCMS（R05A-04・R07A-06）</h2>
+<p><strong>XML署名（XML Signature、XMLDSig）</strong>：<strong>XML文書（の一部）にデジタル署名を付ける</strong>W3C/IETFの仕様。SAMLのアサーション署名などに使う。署名と署名対象の位置関係で3つの形がある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>形式</th>
+<th>署名と署名対象の関係</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>エンベローピング署名</strong>（Enveloping）</td>
+<td><strong>署名要素が署名対象を内部に含む</strong>（署名の中にObjectとして入れる）</td>
+</tr>
+<tr>
+<td><strong>エンベロープド署名</strong>（Enveloped）</td>
+<td><strong>署名対象の文書が署名要素を含む</strong>（署名が文書の中に入る）</td>
+</tr>
+<tr>
+<td><strong>デタッチ署名</strong>（Detached）</td>
+<td><strong>署名と署名対象が別の場所</strong>（同じXML文書内の別の要素でも、外部リソースでもよい）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>答え（R05A-04ア・R07A-06イ）</strong>：<strong>XML文書中のエレメントに対するデタッチ署名を作成し、同じXML文書に含めることができる</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>署名の書式は <strong>CMS</strong></td>
+<td>CMS（PKCS#7相当）は <strong>S/MIME</strong> などで使う署名形式。<strong>XML署名は XML で表記</strong>（SignedInfo・SignatureValue・KeyInfo）</td>
+</tr>
+<tr>
+<td>署名対象と署名アルゴリズムを <strong>ASN.1</strong> で記述</td>
+<td>ASN.1 は X.509証明書などの記述。<strong>XML署名は XML のタグ</strong>（Reference・SignatureMethod）で記述</td>
+</tr>
+<tr>
+<td>エンベローピング署名は<strong>1つの署名対象に複数の署名</strong></td>
+<td>複数署名を付ける形式の名前ではない。«署名が対象を含む» 形</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>XML署名の特徴</strong>：**XML正規化（C14N）**で、空白・属性順などの表記の揺れを統一してからダイジェストを取る。<strong>文書の一部だけに署名</strong>でき、<strong>複数の部分に別々の署名</strong>を付けられる。長期署名は <strong>XAdES</strong>。</p>
+<h3>S/MIME と CMS</h3>
+<p><strong>CMS（Cryptographic Message Syntax、RFC 5652）</strong>：署名・暗号化したメッセージの<strong>ASN.1書式</strong>（PKCS#7の後継）。<strong>S/MIME</strong> はこれにメールを載せる（<a href="06-sc-dns-mail.md">メールの章</a>）。</p>
+<hr />
+<h2>6. 電子署名の法的位置づけ</h2>
+<p><strong>電子署名法</strong>（電子署名及び認証業務に関する法律）では、<strong>本人だけが行える電子署名</strong>が付された電磁的記録は、<strong>真正に成立したものと推定</strong>される（第3条）。<strong>認定認証業務</strong>（特定認証業務のうち国の認定を受けたもの）は信頼性の目安。詳しくは<a href="16-sc-homu.md">法務の章</a>。</p>
+
+<div class="pager"><div>← <a href="01-sc-crypto.html">出題の地図と暗号の基礎</a></div><div><a href="03-sc-auth.html">認証・認可・SSO</a> →</div></div>
+</div></body></html>

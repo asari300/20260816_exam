@@ -42,6 +42,19 @@ def norm(s: str) -> str:
     return re.sub(r"[\s　]+", "", s)
 
 
+def yaml_problem(text: str, qids: set[str] | None = None) -> str | None:
+    """YAML が読めない、または `steps` の id が正典に無いとき、その理由を返す。"""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        return str(e).replace("\n", " ")
+    if qids is not None:
+        bad = [k for k in ((data or {}).get("steps") or {}) if k not in qids]
+        if bad:
+            return f"正典に無い id: {bad[:5]}（{len(bad)} 件）"
+    return None
+
+
 class Validator:
     """1つの試験を検査する。指摘は実行ごとに独立して溜める。"""
 
@@ -425,7 +438,14 @@ class Validator:
         qs = {q["id"]: q for p in exam.questions_dir.glob("*.json")
               for q in json.loads(p.read_text(encoding="utf-8"))["questions"]}
         seen = set()
+        for p in sorted(exam.expl_dir.glob("*.yaml")):
+            msg = yaml_problem(p.read_text(encoding="utf-8"),
+                               set(qs) if p.name.startswith("_steps") else None)
+            if msg:
+                self.add("V123", "ERROR", p.name, msg)
         for p in sorted(exam.expl_dir.glob("[!_]*.yaml")):
+            if yaml_problem(p.read_text(encoding="utf-8")):
+                continue  # V123 で報告済み
             for qid, v in (yaml.safe_load(p.read_text(encoding="utf-8"))["questions"]).items():
                 seen.add(qid)
                 if qid not in qs:

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>令和3年度（2021年度） 午前Ⅱ 問10 | データベーススペシャリスト試験</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="stylesheet" href="../../assets/explain.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../../index.html">トップ</a> ／ <a href="../index.html">過去問解説</a> ／ <a href="index.html">令和3年度（2021年度）</a> ／ 午前Ⅱ 問10</nav>
+<h1>令和3年度（2021年度） 午前Ⅱ 問10</h1>
+<div class="qhead"><span class="tag">データベース</span><span class="tag req">必須問題</span><span class="tag">図表あり</span></div>
+<div class="qimg"><img src="../../assets/figs/R03-AM2-p08.png" alt="R03-AM2-10 問題文" loading="lazy"></div>
+<details><summary>抽出テキスト（検索・読み上げ用）</summary><div class="stem">ある電子商取引サイトでは，会員の属性を柔軟に変更できるように，“会員項目”表で管理することにした。“会員項目”表に対し，次の条件で SQL 文を実行して結果を得る場合，SQL 文の a に入れる字句はどれか。ここで，実線の下線は主キーを，NULL は値がないことを表す。
+
+〔条件〕
+(1) 同一“会員番号”をもつ複数の行によって，1 人の会員の属性を表す。
+(2) 新規に追加する行の行番号は，最後に追加された行の行番号に 1 を加えた値とする。
+(3) 同一“会員番号”で同一“項目名”の行が複数ある場合，より大きい行番号の項目値を採用する。
+
+会員項目（主キーは行番号。実線の下線）
+| 行番号 | 会員番号 | 項目名 | 項目値 |
+| 1 | 0111 | 会員名 | 情報太郎 |
+| 2 | 0111 | 最終購入年月日 | 2021-02-05 |
+| 3 | 0112 | 会員名 | 情報花子 |
+| 4 | 0112 | 最終購入年月日 | 2021-01-30 |
+| 5 | 0112 | 最終購入年月日 | 2021-02-01 |
+| 6 | 0113 | 会員名 | 情報次郎 |
+
+〔結果〕
+| 会員番号 | 会員名 | 最終購入年月日 |
+| 0111 | 情報太郎 | 2021-02-05 |
+| 0112 | 情報花子 | 2021-02-01 |
+| 0113 | 情報次郎 | NULL |
+
+〔SQL 文〕
+SELECT 会員番号,
+    [ a ] (CASE WHEN 項目名='会員名' THEN 項目値 END) AS 会員名,
+    [ a ] (CASE WHEN 項目名='最終購入年月日' THEN 項目値 END)
+        AS 最終購入年月日
+FROM ( SELECT 会員番号, 項目名, 項目値 FROM 会員項目
+        WHERE 行番号 IN ( SELECT [ a ] (行番号) FROM 会員項目
+                            GROUP BY 会員番号, 項目名 )
+) T
+GROUP BY 会員番号
+ORDER BY 会員番号</div><ul class="choices sym"><li><b class="clabel">ア</b>COUNT</li><li><b class="clabel">イ</b>DISTINCT</li><li><b class="clabel">ウ</b>MAX</li><li><b class="clabel">エ</b>MIN</li></ul></details>
+<details class="ans"><summary>正答と解説を表示</summary><div class="ansbody"><div class="correct">正答 ウ</div><p><strong>各会員・項目の最新行(行番号の最大)を、MAXで取り出して集約する</strong></p><p>副問合せでは、会員番号と項目名ごとに行番号の最大値(最新の行)を求め、その行だけを取り出す。これで、同じ項目が複数あっても、より大きい行番号の項目値(条件(3))が採用される。外側では、会員番号ごとにCASE式で項目名に合う値だけを取り出し、GROUP BYで1行にまとめる。CASE式は一致しない行でNULLを返すので、集約関数にMAXを使えば、一致した1つの値が得られ、一致する行がなければNULLのままになる(会員0113の最終購入年月日)。3か所のaは、いずれもMAXである。</p><h3>選択肢ごとの検討</h3><ul class="choices sym"><li class=""><b class="clabel">ア</b>COUNT<span class="why">COUNTでは件数が返り、項目値が得られない。副問合せでも最新の行番号を求められない。</span></li><li class=""><b class="clabel">イ</b>DISTINCT<span class="why">DISTINCTは集約関数ではなく、「DISTINCT (行番号)」の形で最大値を求めることもできない。</span></li><li class="ok"><b class="clabel">ウ</b>MAX<span class="why">正答。副問合せでMAX(行番号)により最新行を選び、外側でMAX(CASE ...)により項目値を取り出す。結果表と一致する。</span></li><li class=""><b class="clabel">エ</b>MIN<span class="why">MINでは、副問合せが最も古い行番号を取り出してしまい、条件(3)(より大きい行番号を採用)に反する。結果の最終購入年月日も2021-01-30になる。</span></li></ul><h3>関連</h3><p><a href="../../theory/01-database.html">データベースの理論</a></p><p class="source">出典: <a href="../../../../exams/ipa-db/sources/pdf/2021r03a_db_am2_qs.pdf#page=9">2021r03a_db_am2_qs.pdf p.9</a></p></div></details><div class="pager"><div>← <a href="AM2-09.html">午前Ⅱ 問9</a></div><div><a href="index.html">令和3年度（2021年度）の一覧</a></div><div><a href="AM2-11.html">午前Ⅱ 問11</a> →</div></div>
+</div></body></html>
