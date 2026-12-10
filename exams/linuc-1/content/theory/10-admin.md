@@ -900,6 +900,7 @@ $ iconv -c -f UTF-8 -t ASCII u8.txt
 A
 ```
 
+- **`-c` を付けても終了コードは 1**（実機：glibc 2.41。変換できない文字を捨てて出力は最後まで出るが、`$?` は 0 にならない）。
 - **`-f` を間違えると `illegal input sequence`**（終了コード 1）。**変換元の文字コードが分からないと、元に戻せない**。
 - `//TRANSLIT` は **`é` → `e`** のように近い文字にするが、**対応が無いものは `?`**（日本語は `??`）。
 - 変換結果は **標準出力に出る**。**元のファイルは変わらない**。`iconv -f ... file > file` と **同じファイルに書くと空になる**（シェルのリダイレクトが先に開くため）。別名にして置き換える。
@@ -963,7 +964,11 @@ LinuC 11.0 の項目の一覧に名前が無い、または LPIC-1 側にだけ�
 | `run-parts` はドットを含む名前と実行権のないファイルを実行しない | 実出力（`run-parts --test`）。Debian の `run-parts(8)` の規則。**RPM 系の規則は未確認** |
 | `cron.allow` と `cron.deny` の優先と動作 | 実出力。`crontab(1)` の説明。どちらも無いときの既定は Debian 系で実出力（`crontab -l` が `no crontab for user`）、**RPM 系は未確認**（空の `/etc/cron.deny` が置かれていることだけ確認した） |
 | `at` の動作（`atq` `atrm` `at -c`、時刻の指定、分の丸め、`/bin/sh`、ディレクトリの再現） | 実出力（at 3.2.5 相当、Debian 13） |
-| `at.allow` と `at.deny` の動作、Debian の `at.deny` の既定内容 | 実出力。`at.allow` が存在すると使えない（この環境ではテスト用に作られていた） |
+| `at.allow` と `at.deny` の動作、Debian の `at.deny` の既定内容 | 実出力。`at.allow` が存在すると使えない（この環境ではテスト用に作られていた）。**再確認 2026-12-11**：`apt-get download at` した deb（3.2.5-2.2）の `/etc/at.deny` は 24 行のシステムアカウント名（`alias` `backup` `bin` `daemon` `ftp` …）で、権限 `0640 root:daemon` |
+| **再確認 2026-12-11**：`crontab(1)` は「`cron.allow` があれば載っている者だけ。無く `cron.deny` があれば載っていない者だけ。どちらも無いときは設定によって root だけか全員」「両方あれば `cron.allow` が優先」「Debian の標準では全員」。日と曜日は「少なくとも一方が合えば」実行。`@reboot` `@yearly`（=`@annually`）`@midnight`（=`@daily`）`@hourly` がある | `crontab(1)`・`crontab(5)`（Debian 13 の man ページ） |
+| **再確認**：`usermod -a` を `-G` なしで使うと使い方の表示で終了（rc 2）。存在しないグループを `-aG` で指定すると `group 'nogroupxx' does not exist`（rc 6）。UID の重複は `useradd -u` が `UID 1001 is not unique`（rc 4）。`useradd -r` でシステムアカウント（Debian では GID 991・UID 985 のように 999 以下）、ホームは作らない。`passwd -l` のあと `passwd -u` はパスワード未設定だと `unlocking the password would result in a passwordless account` で拒否される | 実出力（Debian 13） |
+| **再確認**：`run-parts` は名前が `^[a-zA-Z0-9_-]+$` などに合うものだけ（ドット付きは対象外）。`systemd.timer(5)`：`AccuracySec=` の既定は 1min、`Persistent=` は `OnCalendar=` のタイマーにだけ効く。`systemd-analyze calendar` で `weekly` は `Mon *-*-* 00:00:00`、`monthly` は `*-*-01 00:00:00`、`hourly` は `*-*-* *:00:00` | `run-parts(8)`、`systemd.timer(5)`、実出力（Debian 13） |
+| **再確認**：`LC_ALL=C` の `wc -m` はバイト数（8）、UTF-8 では文字数（4）。`LC_ALL=C sort` は `Apple Banana apple banana cherry` | 実出力（Debian 13） |
 | `/etc/anacrontab` の書式、AlmaLinux 10 の `RANDOM_DELAY` `START_HOURS_RANGE` | 実出力（cronie-anacron 1.7.0）。`anacron` を実際に実行して遅延分が走ることまでは確認していない（`anacron(8)` の説明） |
 | `systemd-analyze verify/calendar`、`list-timers`、`enable --now`、`Persistent`、`%%` | 実出力（Debian 13、systemd 257）。`Persistent=true` の再起動後の動作は確認していない（`systemd.timer(5)`） |
 | `OnBootSec` と `OnUnitActiveSec` | `systemd.timer(5)` の説明。`systemd-analyze verify` で構文だけ確認（実行は未確認） |
@@ -976,4 +981,6 @@ LinuC 11.0 の項目の一覧に名前が無い、または LPIC-1 側にだけ�
 | 各エンコードのバイト列（UTF-8 3バイト、EUC-JP、Shift_JIS、ISO-2022-JP のエスケープ、UTF-16 の BOM） | 実出力（`hexdump -C`） |
 | `file -i` の推測が外れた | 実出力 |
 | ISO-8859-15 が Latin-1 にユーロ記号などを足したもの、Shift_JIS と CP932 の関係、ISO-2022-KR/CN の存在 | 一般的な説明。本環境では確認していない（カードに使わない） |
+| **再確認 2026-12-11**：`useradd bob`（`-m` 無し）は Debian ではホームを作らない。`usermod -G` は補助グループを置き換え、`-aG` は追加。`groupdel` は主グループだと `cannot remove the primary group of user`。`userdel` は `-r` 無しでホームを残し、所有者は数値 UID のまま（UID は再利用されうる）。`chage -d 2026-12-10 -M 90 -I 5` で `Password expires` は 2027-03-10、`Password inactive` は 2027-03-15。`su user -c pwd` は元の `/root`、`su -l`・`su -` はホーム。ソフト制限をハード制限より大きくする（`ulimit -Sn 800; ulimit -Hn 600` の後の状態）操作は `Invalid argument` で失敗（rc 1）。`date -d '2026-12-10 +90 days'` は 2027-03-10。`TZ=Asia/Tokyo` で 2026-12-11 00:00 JST、`TZ=JST-9` も同じ（POSIX 形式は符号が逆）、綴り違いは UTC のまま略称だけが `Asia`。`iconv -f UTF-8 -t ASCII` は `illegal input sequence at position 3`（rc 1）、`-c` は黙って捨てる（rc 1）、`//TRANSLIT` は `é` を `e`。`UTF-8` の `A あ 漢` は 8 バイト、`UTF-16` は 10 バイト、`EUC-JP` は 6 バイト | 実出力（Debian 13） |
+| **再確認 2026-12-11（AlmaLinux 10.3）**：`/var/spool/cron/ユーザー` は `-rw------- root root`（`crontab -u` で root が作った場合）、`logrotate` パッケージは `logrotate.timer` と `logrotate.service` を持つ | 実出力（`rpm -ql`、`ls -l`） |
 | LPIC-1 102-500 の 107.1〜107.3 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`） |

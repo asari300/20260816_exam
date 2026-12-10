@@ -331,7 +331,7 @@ after shift: $#=3 $1=two words
 after shift 2: $#=1 $1=[four]
 ```
 
-`while [ $# -gt 0 ]; do ...; shift; done` は、引数を1つずつ処理する定番の型。`$#` が 0 のときの `shift` はエラーにならないが何も起きない（`bash(1)`：n が `$#` より大きいと引数は変わらない）。
+`while [ $# -gt 0 ]; do ...; shift; done` は、引数を1つずつ処理する定番の型。`shift n` の n が `$#` より大きいと **引数は変わらず、終了ステータスは 1**（`$#` が 0 の `shift` も同じ。`bash(1)`：「n が `$#` より大きいか負なら戻り値は 0 より大きい」。実機で確認）。`set -e` や `|| exit` で終了ステータスを見ているスクリプトでは、ここで止まりうる。
 
 ---
 
@@ -721,7 +721,7 @@ name is x
 | 対話型の非ログインは `/etc/bash.bashrc` と `~/.bashrc` | 実出力（`bash -i`）。`bash(1)` |
 | 非対話型（`bash -c`）は何も読まず、`BASH_ENV` があればそのファイルだけ読む | 実出力。`bash(1)` の INVOCATION と `BASH_ENV` |
 | ログインシェルの終了時に `~/.bash_logout` | 実出力（pty で `bash -l -i` を終了）。`bash(1)` の FILES |
-| ssh などから非対話で実行されたときは `/etc/bash.bashrc` と `~/.bashrc` を読む | `bash(1)` INVOCATION（rshd・sshd に関する段落）。実機では確認していない（sshd を起動していない） |
+| ssh などから非対話で実行されたときは `/etc/bash.bashrc` と `~/.bashrc` を読む | `bash(1)` INVOCATION（rshd・sshd に関する段落）。実出力（Debian 13、再確認 2026-12-11：自分のコンテナ内の sshd〔127.0.0.1〕に `ssh host 'echo $FOOBAR'` で接続すると、`~/.bashrc` の先頭に足した `export FOOBAR=fromrc` が効いた） |
 | Debian の `/etc/profile` は対話型のときだけ `/etc/bash.bashrc` を読む | `/etc/profile` の中身、実出力（`bash -l -c` では `/etc/bash.bashrc` が出ない） |
 | Debian の `/etc/skel` は `.bash_logout` `.bashrc` `.profile`、`~/.profile` が `~/.bashrc` を読み込む | `ls -la /etc/skel`、`cat /etc/skel/.profile`（Debian 13） |
 | RPM 系の `/etc/skel` は `.bash_logout` `.bash_profile` `.bashrc`。`.bash_profile` が `~/.bashrc` を、`.bashrc` が `/etc/bashrc` を読み込む。`/etc/profile.d/*.sh` を読む | `ls`・`cat`（AlmaLinux 10.3、bash 5.2.26） |
@@ -735,6 +735,12 @@ name is x
 | `#!` は `execve` が解釈する。Linux はスクリプトの SUID/SGID を無視する | `execve(2)`（Interpreter scripts、316行目付近）。SUID スクリプトの実行は試していない |
 | `$*` と `$@` の違い（囲まない場合・囲んだ場合、`IFS` の先頭文字で連結） | 実出力（`for` で1語ずつ表示、`IFS=,`）。`bash(1)` の Special Parameters |
 | `shift` の動作 | 実出力、`bash(1)` の `shift` |
+| **再確認 2026-12-11**：`shift` で n が `$#` を超えると引数は変わらず終了ステータス 1（旧版の「エラーにならない」は不正確だったので直した） | 実出力（Debian 13、`bash -c 'shift; echo rc=$?'` → `rc=1`、`set -- a; shift 2` → `$#` は 1 のまま `rc=1`） |
+| **再確認**：dash は `source` を知らない（`source: not found`、rc 127） | 実出力（Debian 13、`dash -c 'source ./f'`） |
+| **再確認**：`rbash` は `cd`（`restricted`）、`PATH` の変更（`readonly variable`）、`/` を含むコマンド名、`>` のリダイレクトを拒否する | 実出力（Debian 13、`rbash -c ...` の 4 通り、いずれも rc 1） |
+| **再確認**：`${10}` は 10 番目、`$10` は `$1` と `0`。`bash -n` は構文エラーを rc 2 で報告し実行しない。`export -f` で関数が子の bash に渡る | 実出力（Debian 13） |
+| **再確認**：`$*` を囲まないと空白で再分割、`"$*"` は 1 語、`"$@"` は引数ごと。`[ -s ]` は空ファイルで偽（rc 1） | 実出力（Debian 13） |
+| **再確認**：AlmaLinux 10.3 の `/etc/skel` は `.bash_logout` `.bash_profile` `.bashrc`、`/bin/sh -> bash`、`/etc/profile` が非ログインでも `/etc/bashrc` を読む配線 | 実出力（AlmaLinux 10.3、`ls -la /etc/skel`、`/etc/profile` の 78〜83 行） |
 | `exit 300` は 44 になる | 実出力（`bash -c 'exit 300'`） |
 | `[ $e = a ]` で `e` が空だと `unary operator expected`（rc 2）、`[[ ]]` は安全、文字列比較で `10 < 9` | 実出力 |
 | `-s` はサイズが 0 でない | 実出力（空ファイルで偽）。`test(1)` |
@@ -746,4 +752,5 @@ name is x
 | ログインシェルを `/etc/shells` に載せないと `chsh` が警告、メニュースクリプトは `su - -c` のコマンドを無視 | 実出力（Debian 13、コンテナ内の root で実行） |
 | `rbash` が制限するもの | `bash(1)` の RESTRICTED SHELL（本文は読んだが、実際に `rbash` を動かしてはいない） |
 | `env -i` では `PATH` が固定値になる（本文の `fp.sh` は自分で設定した値が出る） | 実出力 |
+| **再確認 2026-12-11**：`bash -l` は `~/.bash_profile` があればそれだけ、無ければ `~/.bash_login`、さらに無ければ `~/.profile`。`\ls`・`command ls`・`env ls` はどれもエイリアスを回避する。`bash -x` は `+ ` 付きでコマンドを展開後に表示、`bash -v` は読んだ行をそのまま表示。非対話の `bash script` はエイリアスを展開しない（`shopt -s expand_aliases` で有効）。`trap ... EXIT` は `exit 5` の後にも走り終了ステータス 5 のまま。`local` の変数は関数の外に出ない。`cmd | while read` の中の変数変更は親に残らない（`0`）が、`< <(cmd)` なら残る（`2`）。dash は `a=(1 2 3)` で `Syntax error: "(" unexpected`（rc 2）、`source` は `not found`（rc 127）。`case` の `[0-9]*` は `7up` に当たる。`IFS=,` なら `"$*"` は `a,b,c` | 実出力（Debian 13、bash 5.2・dash） |
 | LPIC-1 102-500 の 105.1・105.2 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`。項目名と用語だけを引用） |

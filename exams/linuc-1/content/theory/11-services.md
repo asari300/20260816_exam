@@ -655,7 +655,7 @@ $ systemd-cat -t mytag -p err echo 'error from systemd-cat'
 | | Debian 13 | AlmaLinux 10 |
 | --- | --- | --- |
 | `/var/log/journal/` | **ある**（実機：`/var/log/journal/<マシンID>/`） | **無い**（最小のコンテナで確認。**揮発ジャーナル**になる） |
-| `/etc/systemd/journald.conf` | あり（`[Journal]` の見出しだけ） | **無かった**（最小のコンテナで確認。理由は未確認） |
+| `/etc/systemd/journald.conf` | あり（`[Journal]` の見出しだけ） | **無い**。同じ内容の既定ファイルは `/usr/lib/systemd/journald.conf`（実機、再確認 2026-12-11） |
 
 ```console
 # ls /var/log/journal
@@ -719,7 +719,7 @@ Dec 10 17:51:03 host rescue[7557]: message for -D test
 | `/var/lib/logrotate/status`（Debian）、`/var/lib/logrotate/logrotate.status`（RPM） | **前回いつ回したか**の記録 |
 | **`/var/log/`** | 対象のログ |
 
-実行のきっかけ（実機）：**Debian 13 は `logrotate.timer`（`OnCalendar=daily`、`systemctl is-enabled` が `enabled`）**で、`/etc/cron.daily/logrotate` も残っている。RPM 系は `/etc/cron.daily/logrotate`（cronie）が標準。
+実行のきっかけ（実機）：**Debian 13 は `logrotate.timer`（`OnCalendar=daily`、`systemctl is-enabled` が `enabled`）**で、`/etc/cron.daily/logrotate` も残っている。**AlmaLinux 10 の `logrotate` パッケージは `logrotate.timer` と `logrotate.service` を持ち**（`/etc/cron.daily` には何も置かれない）、状態ファイルは Debian・RPM とも `/var/lib/logrotate/logrotate.status`（実機、再確認 2026-12-11）。
 
 ```text
 # /etc/logrotate.d/rsyslog（Debian 13）
@@ -852,7 +852,7 @@ error: stat of /tmp/lr/logs/app.log failed: No such file or directory
 | ファシリティ名の一覧と別名（`security` `error` `warn` `panic`） | `logger(1)`（FACILITIES AND LEVELS） |
 | rsyslog のセレクタ（`.*` `.err` `.=` `.!` `.none` `;` `,`）の動作 | 実出力（rsyslog 8.2504 をコンテナで動かし、`local0`〜`local2` に `logger` で送って確認）。**`local1.!=warning` という書き方は期待したファイルを作らなかった**ため本文に載せていない |
 | `@` が UDP、`@@` が TCP、`imtcp` で受信 | 実出力（ループバックで `@@127.0.0.1:10514` と `imtcp` の往復）。UDP（`@`、`imudp`）は実行していない（`rsyslog` の書式による） |
-| `-` を付けると同期書き込みをしない（今は実質無視） | 一般的な説明。確認していない |
+| `-` を付けると同期書き込みをしない | `rsyslog.conf` の man（Debian 13）：「既定ではファイルは書くたびには同期されない。同期を有効にした場合に、特定のファイルだけ無効にするにはパスの前に `-` を付ける」。本文の「今は実質無視」は、既定で同期しないという意味 |
 | `:omusrmsg:*` | Debian 13 の `rsyslog.conf` の実出力。動作は未確認 |
 | Debian 13 の `ForwardToSyslog=yes` と、`logger` が journald と `/var/log/syslog` 両方に入る | 実出力（`/usr/lib/systemd/journald.conf.d/syslog.conf`、`grep -l`） |
 | AlmaLinux 10 の rsyslog が `imjournal` を使い `imuxsock` は無効 | 実出力（`/etc/rsyslog.conf`、rsyslog 8.2604） |
@@ -868,5 +868,7 @@ error: stat of /tmp/lr/logs/app.log failed: No such file or directory
 | Debian 13 で `logrotate.timer` が `enabled`（`OnCalendar=daily`）、`/etc/cron.daily/logrotate` もある | 実出力 |
 | RPM 系で `logrotate` が cron.daily から動く | 一般的な説明。**確認していない**（AlmaLinux 10 のコンテナで `/etc/cron.daily/logrotate` の有無は見ていない） |
 | AlmaLinux 10 の `/etc/logrotate.conf`（`weekly` `rotate 4` `create` `dateext` `include /etc/logrotate.d`）と `/etc/logrotate.d/` の内容 | 実出力（logrotate 3.22.0） |
-| logrotate の状態ファイルの場所（Debian `/var/lib/logrotate/status`、RPM `/var/lib/logrotate/logrotate.status`） | 一般的な説明。**確認していない**（`-s` で別の場所を指定して実験した） |
+| logrotate の状態ファイルの場所（Debian `/var/lib/logrotate/status`、RPM `/var/lib/logrotate/logrotate.status`） | Debian は `logrotate(8)` の man ページ（再確認 2026-12-11、`/var/lib/logrotate/status`）。RPM 側は下の AlmaLinux の確認行 |
+| **再確認 2026-12-11**：`chrony.conf(5)`（chrony 4.6.1 の deb）：`makestep threshold limit` は「更新が `limit` 回までの間だけ、ずれが `threshold` を超えたら step」、`rtcsync` は「Linux ではカーネルが 11 分ごとにシステム時計を RTC へ書く」。`journalctl(1)`：`-n` の既定は 10、`-k` は `-b` を含意して `_TRANSPORT=kernel`、`-t` は `SYSLOG_IDENTIFIER`。`systemd-cat(1)`：`-p` に `emerg`〜`debug` か 0〜7。`logger(1)`：`-p` は `facility.level`、`-t` はタグ。`hwclock(8)`：`--hctosys` は RTC から時計、`--systohc` は時計から RTC。`logrotate(8)`：`-d` は何も変更せず状態ファイルも更新しない、`-f` は強制 | man ページ（Debian 13、chrony は deb を展開して読んだ） |
+| **再確認 2026-12-11**：rsyslog の `local1.=warning` は warning ちょうどだけ、`local2.err` は err 以上（err と crit）が書かれ、info は書かれない。Debian の `/etc/rsyslog.conf` は `*.*;auth,authpriv.none -/var/log/syslog` と `auth,authpriv.* /var/log/auth.log`。`journalctl -p err` は err 以上（err と crit）、`-p warning..err` は範囲指定。`journalctl -u` はユニット名、`-t` は識別子で別物。`journalctl --vacuum-size=1M` は現在使用中のものを消さず、アーカイブ済みだけが対象（`freed 0B`）。`logrotate`（`size 1k` `rotate 3` `compress` `delaycompress`）を 4 回回すと `app.log.1`・`.2.gz`・`.3.gz` までで、4 回目に古いものが消える。`create` を付けないと元のログファイルは作り直されない（付けると空のファイルが残る）。cron の `%` は改行の意味になり、`date +%T` は `date +` に切れる（`\%` で防ぐ）。`chronyd -x -U` と自前の設定で `chronyc sources` が `^? 192.0.2.1`（到達不可、Reach 0） | 実出力（Debian 13） |
 | LPIC-1 102-500 の 108.1〜108.4 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`） |

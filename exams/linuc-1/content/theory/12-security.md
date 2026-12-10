@@ -163,7 +163,7 @@ su: Authentication failure
 | **`usermod -f 日数 ユーザー`**（`-1` で無効） | **猶予日数**（`chage -I`） |
 | `usermod -s /usr/sbin/nologin ユーザー` | **ログインシェルを変更** |
 
-> **引っかけ**：**`passwd -l` / `usermod -L` はパスワード認証だけを止める**。**鍵認証で入れることがある**（sshd が `UsePAM` でアカウントの失効を確認する設定かどうかによる。この教材では**確認していない**）。完全に止めるなら **`chage -E 0`**（失効日を過去にする）と併用する。
+> **引っかけ**：**`passwd -l` / `usermod -L` はパスワード認証だけを止める**。**公開鍵認証では入れてしまう**（実機：Debian 13 の sshd〔`UsePAM yes`〕で、`usermod -L` と `passwd -l` のどちらのあとも鍵でのログインが成功した）。**アカウントごと止めるのは `chage -E 0`**（失効日を過去にする。同じ実験で鍵でも拒否された）か、シェルを `nologin` にする。
 > **引っかけ**：`chage -d 0` は **パスワードの期限切れ扱い**で、**アカウントの期限（`-E`）とは別物**。
 > **引っかけ**：`passwd -x`（最長）と `passwd -n`（最短）は **`chage -M` と `-m`**。向きを取り違えやすい（`x` = maximum、`n` = minimum）。
 
@@ -222,7 +222,7 @@ Connection closed by 127.0.0.1 port 2222
 シェルのパスは Debian 13 でも AlmaLinux 10 でも **`/usr/sbin/nologin`**（実機：AlmaLinux 10 の `bin` や `nobody` の `/etc/passwd` の行が `/usr/sbin/nologin`。AlmaLinux 10 は `/sbin` が `usr/sbin` へのリンクなので `/sbin/nologin` でも同じ）。古い資料では `/sbin/nologin` と書かれる。`/etc/shells` に載っていないシェルは `chsh` で選べない。
 
 > **引っかけ**：**`su -l` は `/etc/nologin` を見ない**。実機（Debian 13）で `/etc/nologin` があっても `su -l sec1 -c id` は成功した（`/etc/pam.d/su-l` に `pam_nologin` が無いため）。止まるのは **`login`（コンソール）と `sshd`**（AlmaLinux 10 の実機：`/etc/pam.d/sshd` と `/etc/pam.d/login` に `pam_nologin.so`）。
-> **引っかけ**：**`/etc/nologin` で root は拒否されない**（`nologin(5)` による。実機では root で試していない）。
+> **引っかけ**：**`/etc/nologin` で root は拒否されない**（実機：`/etc/nologin` があるとき、一般ユーザーの鍵でのログインは拒否され、root は ssh で入れた）。
 > **引っかけ**：`/etc/nologin`（ファイル）と `/usr/sbin/nologin`（コマンド＝ログインシェル）は **別物**。名前が同じだが、前者は **全員を止める印**、後者は **1ユーザーのシェル**。
 
 ---
@@ -1446,10 +1446,11 @@ $ gpg -e -r user@example.com -o hi.gpg hi.txt                 # 信頼を与え�
 | `passwd -S` の7項目、`-l` で先頭に `!`、`-u` で戻る | 実出力。項目の意味は `passwd(1)` |
 | `chage -d 0` が `password must be changed` | 実出力 |
 | `usermod -e` 過去日付で `Your account has expired` | 実出力（`su -l`） |
-| `usermod -L` でも鍵認証で入れることがある | 一般的な説明。**確認していない**（カードに使わない） |
+| `usermod -L` / `passwd -l` でも鍵認証で入れる。`chage -E 0` なら鍵でも拒否される | 実出力（Debian 13、再確認 2026-12-11。自分のコンテナ内の `sshd -p 2299`〔127.0.0.1〕に鍵で接続。`UsePAM yes`） |
 | `login.defs` を変えても既存ユーザーに効かない（`PASS_MAX_DAYS`） | 実出力（`sec2` は 45、`sec1` は 60） |
 | nologin シェルのメッセージ、`/etc/nologin` で `sshd` の接続が拒否される | 実出力。`su -l` が `/etc/nologin` で止まらないことも実出力（Debian 13） |
-| `/etc/nologin` が root を拒否しない | `nologin(5)`。**root での実機の確認はしていない** |
+| `/etc/nologin` が root を拒否しない | `nologin(5)`。実出力（Debian 13、再確認 2026-12-11：`/etc/nologin` ありで一般ユーザーは ssh で拒否、root は成功） |
+| **再確認 2026-12-11**：Debian 13 の `sshd -T` の既定は `permitrootlogin without-password`、`passwordauthentication yes`、`maxauthtries 6`、`logingracetime 120`、`allowtcpforwarding yes`、`gatewayports no`、`strictmodes yes`、`x11forwarding yes`、`clientaliveinterval 0`。ホームが `777` だと鍵認証が拒否され（`bad ownership or modes for directory /home/sx`）、ログには `Authentication refused` | 実出力（Debian 13、OpenSSH 10.0p2。`sshd -T`、`/tmp/sshd.log`） |
 | AlmaLinux 10 の `pam_nologin` が `sshd` と `login` にある | 実出力（`grep -rn pam_nologin /etc/pam.d`） |
 | `TMOUT` の自動ログアウトと `readonly` | 実出力（pty 上の bash）。`read` の終了状態 142 も実出力 |
 | `who` `w` `last` の出力と各項目の意味 | 実出力（`who(1)` の説明）。`w` の列の意味は `w(1)` による |
@@ -1488,4 +1489,6 @@ $ gpg -e -r user@example.com -o hi.gpg hi.txt                 # 信頼を与え�
 | `~/.gnupg` の権限が緩いと `unsafe permissions` の警告 | 実出力 |
 | `gpg-agent` の動作、ソケット、`gpgconf --kill` | 実出力 |
 | `gpg-agent` が `ssh-agent` に似た役割 | 一般的な説明。ssh 用のソケット（`enable-ssh-support`）は**未確認** |
+| **再確認 2026-12-11**：`visudo -c` は `/etc/sudoers.d/` のファイルが `0440` でなければ `bad permissions, should be mode 0440`（`0400` `0640` `0644` はいずれも警告）。`nmap -sT -Pn -F 127.0.0.1` は名前空間内のループバックで開いているポートだけを列挙（`22/tcp open ssh`、自前の `8000`）、`-sS` は非 root では `Couldn't open a raw socket`。`fuser -k -n tcp 8765` で使用中のプロセスを kill できる。`ufw allow 22/tcp`・`deny 23/tcp`・`allow from 192.0.2.0/24 to any port 3306 proto tcp` の後、`ufw status numbered` は IPv4 と IPv6 を別行に並べ（`[ 4] 22/tcp (v6)`）、`ufw delete 3` で番号指定、`ufw delete deny 23/tcp` で規則指定の削除ができ、v6 の規則も一緒に消える。`ufw` は権限が無いと `you must be root` | 実出力（Debian 13、`unshare -Urn` と自前のコンテナ） |
+| **再確認 2026-12-11（AlmaLinux 10.3）**：`sshd -T` の既定は `permitrootlogin yes`（`/etc/ssh/sshd_config.d/25-permitrootlogin.conf` が `PermitRootLogin yes` を置く。`sshd_config` 本体はコメントの `#PermitRootLogin prohibit-password`）、`passwordauthentication yes`、`maxauthtries 6`、`x11forwarding yes`、`usepam yes`。コンテナ内で `firewall-cmd --state` は D-Bus に繋がらず `DBUS_ERROR`（rc 36）。`firewall-offline-cmd` の既定ゾーンは `public`（サービスは `cockpit dhcpv6-client ssh`） | 実出力（AlmaLinux 10.3 のコンテナ） |
 | LPIC-1 102-500 の 110.1〜110.3 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`） |

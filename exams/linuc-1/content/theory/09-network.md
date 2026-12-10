@@ -534,7 +534,7 @@ eth0             DOWN
 | `ifup インターフェース` | 設定ファイルの内容を適用して上げる |
 | `ifdown インターフェース` | **設定した内容を外して**下げる |
 
-> **引っかけ**：`ifup` は **`/etc/network/interfaces` に書かれたインターフェース**にしか使えない。書いていなければ `Unknown interface` で失敗する。
+> **引っかけ**：`ifup` は **`/etc/network/interfaces` に書かれたインターフェース**にしか使えない。書いていなければ `ifup: unknown interface eth9` のように失敗する（実機）。
 
 ---
 
@@ -899,7 +899,7 @@ rc=0
 
 > **引っかけ**：**`curl` は既定で画面に出す**、**`wget` は既定でファイルに保存**。`curl URL > file` と `curl -o file URL`、`curl -O URL` の違い。
 > **引っかけ**：`curl` は **HTTP エラー（404）でも終了コード 0**（`-f` を付けると 22）。スクリプトでは `-f`（と `-sS`）を付ける。
-> **引っかけ**：`wget` は既定で、同名のファイルがあると上書きせず **`index.txt.1`** のような別名で保存する（一般的な動作。この環境では確認していない）。
+> **引っかけ**：`wget` は既定で、同名のファイルがあると上書きせず **`index.txt.1`** のような別名で保存する（実機で確認）。終了コードは、HTTP エラー（404）が **8**、接続できない（`Connection refused`）が **4**（実機）。
 
 ### `sha256sum` と `md5sum`：整合性の確認
 
@@ -945,7 +945,7 @@ $ echo $?
 | `ifup` `ifdown` | `ifupdown` パッケージ（Debian） | 標準では使わない（NetworkManager の `nmcli connection up/down`） |
 | `ip` `ss` | `iproute2` | `iproute` |
 | `dig` `host` | `bind9-dnsutils` | `bind-utils` |
-| `nc` | `netcat-openbsd`（`netcat-traditional` もある）、`ncat`（`nmap` 付属） | `nmap-ncat`（`nc` は `ncat` の別名） |
+| `nc` | `netcat-openbsd`（`netcat-traditional` もある）、`ncat`（`nmap` 付属） | `nmap-ncat`（AlmaLinux 10 では `/usr/bin/nc` が alternatives 経由で `ncat` を指す） |
 | `traceroute` | `traceroute`（`tracepath` は `iputils-tracepath`） | `traceroute`（`tracepath` は `iputils`） |
 | 入れ方 | 最小インストールでは入らないものが多い。`apt install` で足す（1.05） | 同じ。`dnf install` で足す |
 
@@ -1023,9 +1023,16 @@ LinuC 11.0 の項目の一覧に無い、または名前だけ挙がる。LinuC 
 | `ss -tulnp` の見方、`nc -zv`、`Connection refused`、UDP の待ち受け、`ss` の `-p` | 実出力（OpenBSD netcat 1.229）。`timed out` の例は実行していない（本文は一般的な説明） |
 | `nc`（OpenBSD 版）と `ncat`（nmap 付属）は別の実装でオプションが違う | `nc -h` と `ncat --version` の実出力（Debian 13 に両方入れた） |
 | RPM 系のパッケージ名（`iproute`（`ip`）`bind-utils`（`dig`）`nmap-ncat`（`ncat`）`iputils`（`tracepath`）`traceroute` `curl` `wget`） | 実出力（AlmaLinux 10.3：`dnf provides` で各コマンドの所属パッケージを確認） |
-| RPM 系で `nc` が `ncat` の別名であること | **未確認**（`ncat` が `nmap-ncat` に入ることだけ実出力。カードに使わない） |
+| RPM 系で `nc` が `ncat`（`nmap-ncat`）を指すこと | 実出力（AlmaLinux 10.3、再確認 2026-12-11）：`/usr/bin/nc -> /etc/alternatives/nc`、`nmap-ncat-7.92-5.el10` が提供 |
 | `scp` の `-P` と `ssh` の `-p`、`-r`、SFTP プロトコルを使う（`-O` で旧方式） | 実出力（`scp -P 2222`）。`scp(1)` |
 | `curl` の `-s -o -O -I -f`、終了コード 7 と 22、`wget` の `-q -O --spider` | 実出力（curl・wget は Debian 13、サーバーは `python3 -m http.server`） |
-| `wget` が同名のファイルで `.1` を付ける | `wget` の既定の動作として知られているが、**実行して確認していない**（本文の実機の根拠にしない） |
+| `wget` が同名のファイルで `.1` を付ける。`wget` の終了コードは 404 で 8、接続拒否で 4 | 実出力（Debian 13、再確認 2026-12-11。`python3 -m http.server` に対して 2 回取得すると `index.txt.1` ができた） |
+| **再確認 2026-12-11**：`nameserver` は最大 3 つ（`MAXNS`）、`search` が複数あれば最後のものだけ使う | `resolv.conf(5)`（Debian 13 の man ページ。27〜29 行・57〜58 行） |
+| **再確認**：`sha256sum` の出力は「ハッシュ + 空白 2 つ + ファイル名」（`-b` だと空白 + `*`）。壊れた一覧では `no properly formatted checksum lines found`（rc 1） | 実出力（Debian 13、`od -c` で確認） |
+| **再確認**：`curl` は 404 でも終了コード 0、接続拒否で 7。`curl -I` は HTTP/1.0 200 OK を返す | 実出力（Debian 13） |
+| **再確認**：`traceroute` の既定は UDP で、最初のプローブの宛先ポートは 33434。`scp -O` は旧 SCP プロトコル | `traceroute(8)`、`scp(1)`（Debian 13 の man ページ） |
+| **再確認**：`ping -W` は応答を待つ秒数、`-w` は全体の期限。`ss -l` は待ち受けだけ、`-a` は両方 | `ping(8)`、`ss(8)`（Debian 13 の man ページ） |
+| **再確認**：`nc -zv` は成功で `succeeded!`、閉じたポートで `Connection refused`（rc 1）。`/etc/services` に ftp 21・telnet 23・pop3 110・imap 143・submission 587 | 実出力（Debian 13、名前空間内の `nc`、`grep /etc/services`） |
 | `sha256sum -c`、`md5sum` の出力と終了コード | 実出力 |
+| **再確認 2026-12-11**：存在しないゲートウェイ（直結ネットワーク外）へ `ip route add default via 198.51.100.1` は `Error: Nexthop has invalid gateway.`（rc 2）、経路が無い宛先への `ping` は `Network is unreachable`（rc 2）、`ip route replace default via …` で既定経路を差し替え、`ip route del default` で消える、`ip addr flush dev` でアドレスが消える。`ifup eth9`（`/etc/network/interfaces` に無い）は `ifup: unknown interface eth9`。`ip route get 203.0.113.5` は使う経路と送信元アドレスを表示 | 実出力（Debian 13、`unshare -Urn` の名前空間内の dummy インターフェース） |
 | LPIC-1 102-500 の 109.1〜109.4 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`） |

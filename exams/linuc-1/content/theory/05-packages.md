@@ -330,7 +330,7 @@ metadata_expire=86400
 | `dnf --enablerepo=ID ...` | **その1回だけ**有効にして実行 |
 | `dnf --disablerepo=ID ...` | その1回だけ無効にして実行 |
 
-**`dnf config-manager` は `dnf-plugins-core` パッケージのプラグイン**。入っていなければ `dnf install dnf-plugins-core`（実機でも別途入れて使った）。
+**`dnf config-manager` は `dnf-plugins-core` パッケージのプラグイン**。`dnf repoquery --whatprovides 'dnf-command(config-manager)'` の答えは `dnf-plugins-core`（AlmaLinux 10.3 実機）。なお実体の `.py` は依存の `python3-dnf-plugins-core` に入っており、AlmaLinux 10 の最小イメージでは `dnf-plugins-core` 本体は未導入でも `dnf config-manager` は動く。ディストリビューションによっては `dnf install dnf-plugins-core` が要る。
 
 ```console
 # dnf config-manager --add-repo file:///work/demo.repo
@@ -645,7 +645,7 @@ RPM-GPG-KEY-EPEL-10
 | `yum` は `dnf-3` へのシンボリックリンク（AlmaLinux 10） | `ls -l /usr/bin/yum` の実出力（`/usr/bin/yum -> dnf-3`） |
 | dnf のバージョンは 4.20.0、rpm は 4.19.1.1 | `dnf --version`、`rpm --version`（AlmaLinux 10.3） |
 | `/etc/dnf/dnf.conf` と `/etc/yum.repos.d/*.repo` の内容、`enabled` `gpgcheck` `gpgkey` | 実出力（AlmaLinux 10）。`dnf.conf(5)` |
-| `dnf config-manager` は `dnf-plugins-core` のプラグイン。`--add-repo` `--set-enabled` `--set-disabled` | 実出力（`dnf-plugins-core-4.7.0-12.el10`）。`dnf-plugins-core` の `config-manager` の説明 |
+| `dnf config-manager` は `dnf-plugins-core` のプラグイン。`--add-repo` `--set-enabled` `--set-disabled` | 実出力（AlmaLinux 10.3、再確認 2026-12-11）：`dnf repoquery --whatprovides 'dnf-command(config-manager)'` が `dnf-plugins-core-4.7.0-12.el10`、`rpm -qf` で実体は `python3-dnf-plugins-core`（最小イメージに導入済み、`dnf-plugins-core` 本体は未導入） |
 | `epel-release` で `epel.repo` と鍵（`RPM-GPG-KEY-EPEL-10`）が入る | 実出力（AlmaLinux 10） |
 | `dnf provides` はファイル・ライブラリ（`libssl.so.3()(64bit)`）から探す | `dnf(8)`、実出力 |
 | `dnf check-update` は更新があると終了コード 100 | 実出力（`check-update rc=100`）。`dnf(8)` |

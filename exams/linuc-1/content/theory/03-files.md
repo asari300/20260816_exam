@@ -766,6 +766,7 @@ lrwxrwxrwx sbin -> usr/sbin
 | `find` の `-delete` は条件の後ろ。`-exec {} \;` と `{} +` の違い、`-print0` と `xargs -0` | `find(1)`、実出力 |
 | `tar -cfz` は `z` というファイルに書く（`-f` の引数が同じ語の `z`）。ハイフン無しの `tar cfz a.tar.gz src` は動く。絶対パスの先頭 `/` は作成時に外れる | 実出力（Debian 13、tar 1.35）。初稿は「展開時に外れる」「`tar cfz` は誤り」と書いていたのを直した |
 | `tar` のオプション、圧縮サイズの比較（gzip 45,012・bzip2 25,147・xz 4,956） | `tar(1)`、`gzip(1)`、`bzip2(1)`、`xz(1)`、実出力 |
+| **再確認 2026-12-11**：既定の圧縮レベルで、gzip < bzip2 < xz の順に圧縮率が高く、時間もかかる（約 28 MB の文書の連結：gzip 22,608,945 バイト・0.72 秒、bzip2 21,730,088 バイト・2.44 秒、xz 18,187,860 バイト・8.10 秒。AlmaLinux 10 の `seq 1 200000` では 428,478／255,637／47,560 バイト） | 実出力（Debian 13 と AlmaLinux 10、`date +%s.%N` で測定。1 回ずつの計測で、傾向を見るもの） |
 | ハードリンクはディレクトリに作れない、iノードが同じでリンク数が増える、元を消しても残る | 実出力（`ln: d: hard link not allowed for directory`、`ls -li`）。`ln(1)` |
 | `ln -sfn` でディレクトリへのシンボリックリンクを張り替える | `ln(1)`（`-n`, `--no-dereference`）、実出力 |
 | `type` はシェルの組み込み、`which` は PATH 上、`whereis` は man も出す | `bash(1)`（`type`）、`which(1)`、`whereis(1)`、実出力 |
