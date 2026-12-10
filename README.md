@@ -30,12 +30,12 @@ Python は **uv** で管理する。
 | [Google Cloud Associate Cloud Engineer (ACE)](exams/gcp-ace/) | `exams/gcp-ace/` | 完成（過去問なし・`kind: syllabus`・理論書4章・251枚・検証通過）。択一は125/125、穴埋めは154/155か所（裁定1）、未解決0 |
 | [Microsoft Azure Administrator (AZ-104)](exams/azure-az104/) | `exams/azure-az104/` | 完成（過去問なし・`kind: syllabus`・理論書5章・250枚・検証通過）。択一は125/125、穴埋めは151/155か所（裁定4）、未解決0 |
 | [Databricks Certified Data Engineer Associate](exams/databricks-dea/) | `exams/databricks-dea/` | 完成（過去問なし・`kind: syllabus`・理論書7章・250枚・検証通過）。択一は124/125（裁定1）、穴埋めは139/139か所、未解決0 |
-| [さくらのクラウド検定 ベーシック](exams/sakura-cloud-basic/) | `exams/sakura-cloud-basic/` | 再解答の突合中（過去問なし・`kind: syllabus`・理論書9章・配点の公表なし・251枚）。択一125枚は117/125（裁定7・不一致1）、穴埋め126枚は130/143か所（裁定9・未解決4） |
+| [さくらのクラウド検定 ベーシック](exams/sakura-cloud-basic/) | `exams/sakura-cloud-basic/` | 完成（過去問なし・`kind: syllabus`・理論書9章・配点の公表なし・250枚・検証通過）。択一は117/125（裁定8）、穴埋めは132/142か所（裁定10）、未解決0 |
 | [Claude Certified Architect – Foundations (CCAR-F)](exams/claude-cca-foundations/) | `exams/claude-cca-foundations/` | 完成（過去問なし・`kind: syllabus`・理論書5章・250枚・検証通過）。択一は125/125、穴埋めは150/150か所一致、未解決0。現時点で受験できるのは Claude Partner Network の所属者のみ |
 
 枚数は `dist/<slug>/COUNTS.md` の合計（公式＋理論＋択一〔穴埋め選択を含む〕＋穴埋め）。
 突合は `reports/<slug>/resolve_report.md` の件数で、「x/y（裁定n）」は y 件中 x 件が一致し、
-残り n 件は再解答の側の誤りと理由を書いて裁定して閉じた（x+n=y）。**未解決の不一致はこの表のどの試験も 0（さくらのクラウド検定 ベーシックのみ再解答の突合中）**。
+残り n 件は再解答の側の誤りと理由を書いて裁定して閉じた（x+n=y）。**未解決の不一致はこの表のどの試験も 0**。
 IPA 高度試験の問題冊子はスキャン画像なので、設問は `manual/` に書き起こして正典にしている（分野もIPAが公表しないため手で割り当て）。午後（記述式）は対象外。
 
 ## 使い方
