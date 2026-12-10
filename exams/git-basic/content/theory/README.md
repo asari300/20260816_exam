@@ -1,6 +1,6 @@
 # Git と GitHub の基礎 学習教材（Markdown版）
 
-公式のシラバス（試験ガイド）に沿って作成した理論とオリジナル問題。
+範囲を自分で決めて作成した理論とオリジナル問題。
 
 HTML版は `../../../../site/git-basic/index.html`、Ankiデッキは `../../../../dist/git-basic/` にある。
 
