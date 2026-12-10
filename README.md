@@ -29,7 +29,7 @@ Python は **uv** で管理する。
 | [Google Cloud Associate Cloud Engineer (ACE)](exams/gcp-ace/) | `exams/gcp-ace/` | 完成（過去問なし・`kind: syllabus`・理論書4章・251枚・検証通過）。択一は125/125、穴埋めは154/155か所（裁定1）、未解決0 |
 | [Microsoft Azure Administrator (AZ-104)](exams/azure-az104/) | `exams/azure-az104/` | 完成（過去問なし・`kind: syllabus`・理論書5章・250枚・検証通過）。択一は125/125、穴埋めは151/155か所（裁定4）、未解決0 |
 | [Databricks Certified Data Engineer Associate](exams/databricks-dea/) | `exams/databricks-dea/` | 完成（過去問なし・`kind: syllabus`・理論書7章・250枚・検証通過）。択一は124/125（裁定1）、穴埋めは139/139か所、未解決0 |
-| [Claude Certified Architect – Foundations (CCAR-F)](exams/claude-cca-foundations/) | `exams/claude-cca-foundations/` | 完成ではない（過去問なし・`kind: syllabus`・理論書5章・250枚）。再解答の突合中。現時点で受験できるのは Claude Partner Network の所属者のみ |
+| [Claude Certified Architect – Foundations (CCAR-F)](exams/claude-cca-foundations/) | `exams/claude-cca-foundations/` | 完成（過去問なし・`kind: syllabus`・理論書5章・250枚・検証通過）。択一は125/125、穴埋めは150/150か所一致、未解決0。現時点で受験できるのは Claude Partner Network の所属者のみ |
 
 枚数は `dist/<slug>/COUNTS.md` の合計（公式＋理論＋択一〔穴埋め選択を含む〕＋穴埋め）。
 突合は `reports/<slug>/resolve_report.md` の件数で、「x/y（裁定n）」は y 件中 x 件が一致し、

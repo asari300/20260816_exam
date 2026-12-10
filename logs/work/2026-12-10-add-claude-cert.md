@@ -150,3 +150,15 @@
 - 追記（同日）: Z-PROMPT-009 は表面に出るのは text だけなので、ヒント「JSON Schema のキーワード」を本文に入れ、note は削った（必須は別表記にしない）。Z-CTX-012 は設問が変わったので記録した答えを消し、書き直した扱いにした。公式の Stop の節（code.claude.com/docs/en/hooks.md）を読み直し、「Runs when the main Claude Code agent has finished responding. Does not run if the stoppage occurred due to a user interrupt. API errors fire StopFailure instead.」「`decision` "block" prevents Claude from stopping」「exit code 2 ... sends Claude back to keep working」「SubagentStop: Runs when a Claude Code subagent has finished responding」と合わせて、本文を「メインのエージェント」「subagent は SubagentStop」に直し、理論書の表も同じにした。
 - 検証: resolve 一致 125/125・穴埋め 147/147 か所・未解決 0・未解答 3 問（Z-CODE-025, Z-CTX-012, Z-PROMPT-009）、cards 250、validate ERROR 0 / WARN 0。
 - Z-CTX-012 の最後の直し: 表面に SubagentStop と書くと答えの Stop が絞れるので、括弧を「subagent が終えたときには別のイベントが動く」にし、SubagentStop の名前は裏面の note に移した。
+
+## 3回目の再解答と完成（最終）
+
+- 書き直した Z-CODE-025・Z-PROMPT-009・Z-CTX-012 の3問を、別の解き手が答えを伏せたパックで解き直した。
+  答えは `/*.md`・`required`・`Stop` で、カードの答えと全問一致（Z-CODE-025 は `./*.md` も考えられる設問だったが、解き手は原稿どおり `/*.md` を選んだ）。
+  `verify/cloze_answers.yaml` に答えをそのまま写した。裁定は書いていない。
+- 最終の突合: 択一 125/125（裁定0）、穴埋め 150/150 か所一致（裁定0）、未解決0・未解答0。
+- cards: 択一125・穴埋め125・合計250。validate: ERROR 0 / WARN 0。
+- README の一覧の行を「完成」の書き方（databricks-dea と同じ形）に直した。受験できるのは Claude Partner Network の所属者のみ、の注記は残した。
+  「現状と残課題」の23試験・「未解決の不一致は0」は、この試験を含めて正しいことを確認した。
+- 残したこと（最終）: 再解答は完了。生成物（site / dist / reports）はこのブランチに入れない方針のまま（統合側で `build`）。
+  理論書の〔補足〕の昇格と、変化の速い項目（モデルごとの `tool_choice` 制約、beta 機能）の受験前の再確認は積み残し。
