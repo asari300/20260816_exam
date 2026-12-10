@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>テスト・デバッグ・型ヒント・開発の進め方 | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ テスト・デバッグ・型ヒント・開発の進め方</nav>
+<h1>テスト・デバッグ・型ヒント・開発の進め方</h1>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li>トレースバックを読み、エラーの原因になった場所を特定できる。<code>print</code> <code>pdb</code> <code>logging</code> を使い分けられる</li>
+<li>単体テストの用語（テストケース・期待値・実測値など）を説明し、<code>unittest</code> でテストを書いて実行できる</li>
+<li>型ヒントの書き方と、<strong>実行時には検査されない</strong>こと、型チェッカーの役割を説明できる</li>
+<li>ブランチを使った共同開発の流れと、AI が生成したコードを確認する手順を説明できる</li>
+</ul>
+<hr />
+<h2>1. デバッグ</h2>
+<p><strong>デバッグ</strong>は、プログラムの不具合（バグ）の原因を見つけて直すこと。エラーの種類（第8章）で、手がかりが変わる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>手がかり</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>構文エラー</td>
+<td>実行前に出る。メッセージが示す行（またはその直前）を見る</td>
+</tr>
+<tr>
+<td>実行時エラー（例外）</td>
+<td>トレースバックの<strong>最後の行</strong>が例外の種類と理由、<strong>その上</strong>が呼び出しの経路</td>
+</tr>
+<tr>
+<td>論理エラー</td>
+<td>エラーは出ない。<strong>期待した結果</strong>と<strong>実際の結果</strong>を比べて、どこで食い違うか追う</td>
+</tr>
+</tbody>
+</table></div>
+<h3>トレースバックの読み方</h3>
+<pre><code class="language-sh">cat &gt; tr.py &lt;&lt;'EOF'
+def load(text):
+    return int(text)
+
+def parse(items):
+    result = []
+    for t in items:
+        result.append(load(t))
+    return result
+
+def main():
+    print(parse([&quot;1&quot;, &quot;2&quot;, &quot;x&quot;]))
+
+main()
+EOF
+python tr.py 2&gt;&amp;1 | grep -v '^    '
+</code></pre>
+<pre><code class="language-text">Traceback (most recent call last):
+  File &quot;tr.py&quot;, line 13, in &lt;module&gt;
+  File &quot;tr.py&quot;, line 11, in main
+  File &quot;tr.py&quot;, line 7, in parse
+  File &quot;tr.py&quot;, line 2, in load
+ValueError: invalid literal for int() with base 10: 'x'
+</code></pre>
+<ul>
+<li>経路は上から下へ、<strong>呼び出しの外側から内側</strong>の順に並び、<strong>いちばん下が最も新しい呼び出し</strong>（<code>most recent call last</code>）。最後の行が、例外の種類と理由。例外が実際に起きた場所は、その直前の <strong>最後の <code>File</code> 行</strong>（いちばん内側の呼び出し）で、それより上の <code>File</code> 行は、そこへ至る呼び出しの経路にすぎない。</li>
+<li>各 <code>File &quot;...&quot;, line N, in 関数名</code> が、呼び出しの経路の1段。<strong>自分のコードで最も内側の行</strong>から調べ始める。</li>
+<li>3.11 以降は、各行の下に <code>^^^^</code> で<strong>式のどの部分か</strong>も示される（上の出力から、ソース行と一緒に除いている）。</li>
+<li>内包表記の中で起きた例外は、<strong>3.11 までは <code>&lt;listcomp&gt;</code> という段が1つ増える</strong>。3.12 からは内包表記が呼び出しの段を作らなくなり（PEP 709）、トレースバックに出ない。</li>
+</ul>
+<pre><code class="language-python">import traceback
+def f():
+    return [1 / 0 for _ in range(1)]
+try:
+    f()
+except ZeroDivisionError as e:
+    print([fs.name for fs in traceback.extract_tb(e.__traceback__)])
+</code></pre>
+<pre><code class="language-text">['&lt;module&gt;', 'f', '&lt;listcomp&gt;']
+</code></pre>
+<pre><code class="language-python">import traceback
+def f():
+    return [1 / 0 for _ in range(1)]
+try:
+    f()
+except ZeroDivisionError as e:
+    print([fs.name for fs in traceback.extract_tb(e.__traceback__)])
+</code></pre>
+<pre><code class="language-text">['&lt;module&gt;', 'f']
+</code></pre>
+<h3>print・pdb・logging</h3>
+<p><strong><code>print</code></strong> による確認は手軽だが、後で消す手間が出る。<strong>標準デバッガ <code>pdb</code></strong> は、実行を止めて変数を見たり、1行ずつ進めたりできる。コードに <strong><code>breakpoint()</code></strong> と書くと、そこで <code>pdb</code> が起動する（3.7 以降）。</p>
+<pre><code class="language-sh">cat &gt; calc.py &lt;&lt;'EOF'
+def total(xs):
+    s = 0
+    for x in xs:
+        s += x
+    return s
+
+print(total([1, 2, 3]))
+EOF
+printf 'b 4\nc\np x, s\nn\np s\nq\n' | python -m pdb calc.py
+</code></pre>
+<pre><code class="language-text">&gt; calc.py(1)&lt;module&gt;()
+-&gt; def total(xs):
+(Pdb) Breakpoint 1 at calc.py:4
+(Pdb) &gt; calc.py(4)total()
+-&gt; s += x
+(Pdb) (1, 0)
+(Pdb) &gt; calc.py(3)total()
+-&gt; for x in xs:
+(Pdb) 1
+(Pdb) 
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>pdb の命令</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>b 行番号</code> / <code>c</code></td>
+<td>ブレークポイントを置く / 次の停止点まで続ける</td>
+</tr>
+<tr>
+<td><code>n</code> / <code>s</code></td>
+<td>次の行へ（関数の呼び出しは1行として進む） / 関数の中へ入る</td>
+</tr>
+<tr>
+<td><code>p 式</code> / <code>l</code></td>
+<td>式の値を表示 / 周りのソースを表示</td>
+</tr>
+<tr>
+<td><code>q</code></td>
+<td>終了</td>
+</tr>
+</tbody>
+</table></div>
+<p>上は、命令を標準入力から流し込んで動かした結果（対話では1つずつ打つ）。<code>breakpoint()</code> は環境変数 <code>PYTHONBREAKPOINT=0</code> で無効にできる。<strong><code>breakpoint()</code> の次に止まる行は、3.12 までと 3.13 以降で違う</strong>。</p>
+<pre><code class="language-sh">cat &gt; t.py &lt;&lt;'EOF'
+x = 1
+breakpoint()
+print(&quot;after&quot;)
+EOF
+PYTHONBREAKPOINT=0 python t.py
+printf 'p x\nc\n' | python t.py
+</code></pre>
+<pre><code class="language-text">after
+&gt; t.py(3)&lt;module&gt;()
+-&gt; print(&quot;after&quot;)
+(Pdb) 1
+(Pdb) after
+</code></pre>
+<pre><code class="language-sh">cat &gt; t.py &lt;&lt;'EOF'
+x = 1
+breakpoint()
+print(&quot;after&quot;)
+EOF
+PYTHONBREAKPOINT=0 python t.py
+printf 'p x\nc\n' | python t.py
+</code></pre>
+<pre><code class="language-text">after
+&gt; t.py(2)&lt;module&gt;()
+-&gt; breakpoint()
+(Pdb) 1
+(Pdb) after
+</code></pre>
+<p>3.12 まではその次の行（3 行目）で止まり、3.13 からは <code>breakpoint()</code> を書いた行（2 行目）で止まる。</p>
+<p><strong><code>logging</code></strong> は、<code>print</code> に代わる<strong>記録</strong>の仕組み。重大度（<strong>レベル</strong>）の付いたメッセージを、出力先・書式ごと設定して出せる。</p>
+<pre><code class="language-python">import logging, io
+buf = io.StringIO()
+logging.basicConfig(level=logging.INFO, format=&quot;%(levelname)s:%(name)s:%(message)s&quot;, stream=buf)
+log = logging.getLogger(&quot;app&quot;)
+log.debug(&quot;デバッグ&quot;)
+log.info(&quot;情報&quot;)
+log.warning(&quot;警告&quot;)
+log.error(&quot;エラー&quot;)
+try:
+    1 / 0
+except ZeroDivisionError:
+    log.exception(&quot;例外&quot;)
+lines = buf.getvalue().splitlines()
+print(lines[:3], &quot;Traceback&quot; in buf.getvalue())
+print([logging.getLevelName(n) for n in (10, 20, 30, 40, 50)], logging.getLogger().level == logging.INFO)
+</code></pre>
+<pre><code class="language-text">['INFO:app:情報', 'WARNING:app:警告', 'ERROR:app:エラー'] True
+['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'] True
+</code></pre>
+<ul>
+<li>レベルは <code>DEBUG</code>（10） &lt; <code>INFO</code>（20） &lt; <code>WARNING</code>（30） &lt; <code>ERROR</code>（40） &lt; <code>CRITICAL</code>（50）。<strong>設定したレベル以上</strong>のメッセージだけが出る。<strong>何も設定しないときの既定は <code>WARNING</code></strong>。<code>DEBUG</code> は出ない。</li>
+<li><code>log.exception(...)</code> は <code>except</code> の中で使い、<strong>トレースバックも一緒に</strong>記録する（レベルは <code>ERROR</code>）。</li>
+</ul>
+<hr />
+<h2>2. テストの考え方と unittest</h2>
+<ul>
+<li><strong>単体テスト</strong>（unit test）: プログラムの<strong>小さな単位</strong>（関数・メソッド）が、期待どおり動くかを確かめる自動テスト。</li>
+<li><strong>テストケース</strong>: 1つの入力条件と<strong>期待結果</strong>を確かめる1つのテスト。複数のテストケースをまとめたものが<strong>テストスイート</strong>。</li>
+<li><strong>期待結果</strong>（expected）と<strong>実測結果</strong>（actual）を比べ、食い違えば失敗。</li>
+</ul>
+<pre><code class="language-python">import unittest, io
+
+def clamp(x, lo, hi):
+    return max(lo, min(x, hi))
+
+class TestClamp(unittest.TestCase):
+    def setUp(self):
+        self.lo, self.hi = 0, 10
+
+    def test_inside(self):
+        self.assertEqual(clamp(5, self.lo, self.hi), 5)
+
+    def test_below(self):
+        self.assertEqual(clamp(-3, self.lo, self.hi), 0)
+
+    def test_boundary(self):
+        self.assertEqual(clamp(10, self.lo, self.hi), 10)
+
+    def test_wrong_expectation(self):
+        self.assertEqual(clamp(15, self.lo, self.hi), 15)
+
+    def test_error(self):
+        with self.assertRaises(TypeError):
+            clamp(&quot;a&quot;, 0, 10)
+
+    def test_bug(self):
+        raise KeyError(&quot;テスト中の想定外の例外&quot;)
+
+suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestClamp)
+res = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+print(res.testsRun, len(res.failures), len(res.errors), res.wasSuccessful())
+for case, tb in res.failures:
+    print(&quot;失敗:&quot;, case.id().split(&quot;.&quot;)[-1], &quot;|&quot;, tb.strip().splitlines()[-1])
+for case, tb in res.errors:
+    print(&quot;エラー:&quot;, case.id().split(&quot;.&quot;)[-1], &quot;|&quot;, tb.strip().splitlines()[-1])
+</code></pre>
+<pre><code class="language-text">6 1 1 False
+失敗: test_wrong_expectation | AssertionError: 10 != 15
+エラー: test_bug | KeyError: 'テスト中の想定外の例外'
+</code></pre>
+<ul>
+<li>テストは <code>unittest.TestCase</code> の<strong>サブクラス</strong>に、小文字の <code>test</code> で始まる名前のメソッドとして書く（<code>Test_x</code> のように大文字で始まる名前や、<code>a_test</code> のように <code>test</code> が途中にあるだけの名前は、自動では実行されない）。<code>setUp</code>（各テストの前）と <code>tearDown</code>（後）で準備と後片付けをする。</li>
+<li>主な検査: <code>assertEqual(実測, 期待)</code>、<code>assertTrue</code> <code>assertIn</code> <code>assertIsNone</code>、例外の検査は <code>with self.assertRaises(例外):</code>。</li>
+<li>結果は<strong>3種類</strong>: 成功、<strong>失敗</strong>（<code>assert</code> が偽。期待と実測が違う）、<strong>エラー</strong>（テスト中に想定外の例外）。失敗とエラーは数え方も別。</li>
+<li><strong><code>assert</code> 文</strong>（第8章）も簡単な確認に使えるが、<code>unittest</code> の <code>assertEqual</code> は食い違いの内容を表示してくれる。</li>
+</ul>
+<p>ファイルに書いて、コマンドで実行する。</p>
+<pre><code class="language-sh">cat &gt; test_calc.py &lt;&lt;'EOF'
+import unittest
+
+def add(a, b):
+    return a + b
+
+class TestAdd(unittest.TestCase):
+    def test_ints(self):
+        self.assertEqual(add(1, 2), 3)
+    def test_str(self):
+        self.assertEqual(add(&quot;a&quot;, &quot;b&quot;), &quot;ab&quot;)
+    def test_error(self):
+        with self.assertRaises(TypeError):
+            add(1, &quot;a&quot;)
+EOF
+python -m unittest
+</code></pre>
+<pre><code class="language-text">...
+----------------------------------------------------------------------
+Ran 3 tests in 0.000s
+
+OK
+</code></pre>
+<p><code>python -m unittest</code> は、カレントディレクトリの <code>test*.py</code> を探して実行する。進捗の <code>.</code>（成功）、<code>F</code>（失敗）、<code>E</code>（エラー）が出る。</p>
+<p><strong><code>doctest</code></strong> は、docstring に書いた対話モードの例を、そのままテストにする。ドキュメントとテストを兼ねられる。</p>
+<pre><code class="language-python">import doctest
+
+def square(n):
+    &quot;&quot;&quot;n の2乗を返す。
+
+    &gt;&gt;&gt; square(3)
+    9
+    &gt;&gt;&gt; square(-2)
+    4
+    &quot;&quot;&quot;
+    return n * n
+
+print(doctest.testmod())
+</code></pre>
+<pre><code class="language-text">TestResults(failed=0, attempted=2)
+</code></pre>
+<p><strong>良いテストの要点</strong>（一般的な指針）: 1つのテストは1つのことを確かめる。<strong>境界の値</strong>（0・空・最大・最小）を試す。<strong>例外が出るべき入力</strong>も試す。テストはお互いに独立にして、実行順に依存させない。なお、サードパーティの <code>pytest</code> も広く使われるが、ネットワークを使うインストールが要るので、この教材では扱わない。</p>
+<hr />
+<h2>3. 型ヒント</h2>
+<p><strong>型ヒント</strong>（型注釈）は、変数・引数・戻り値の<strong>期待する型</strong>をコードに書き添えたもの。実行時には<strong>検査されない</strong>（第5章）。読み手への説明と、<strong>型チェッカー</strong>（<code>mypy</code> <code>pyright</code> などのサードパーティの道具）や編集支援のために使う。</p>
+<pre><code class="language-python">def greet(name: str, times: int = 1) -&gt; str:
+    return (&quot;hi &quot; + name) * times
+
+count: int = 0
+names: list[str] = [&quot;a&quot;]
+scores: dict[str, int] = {&quot;a&quot;: 1}
+pair: tuple[int, str] = (1, &quot;x&quot;)
+maybe: int | None = None
+
+def double(x: int) -&gt; int:
+    return x * 2
+
+print(greet(&quot;A&quot;, 2), greet.__annotations__)
+print(double(4), double(&quot;ab&quot;), double.__annotations__[&quot;x&quot;])
+import typing
+print(typing.get_type_hints(greet) == greet.__annotations__)
+</code></pre>
+<pre><code class="language-text">hi Ahi A {'name': &lt;class 'str'&gt;, 'times': &lt;class 'int'&gt;, 'return': &lt;class 'str'&gt;}
+8 abab &lt;class 'int'&gt;
+True
+</code></pre>
+<p>型チェッカーは、プログラムを<strong>実行せずに</strong>、型の食い違いを見つける。たとえば <code>greet(5)</code> は、<code>name: str</code> に整数を渡しているので警告する。〔補足〕 型チェッカー自体は、この教材では動かしていない（サードパーティ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+<th>使える版</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>list[int]</code> <code>dict[str, int]</code> <code>tuple[int, ...]</code></td>
+<td>標準のコレクションを直接ジェネリクスに</td>
+<td><strong>3.9</strong> から</td>
+</tr>
+<tr>
+<td><code>int</code> か <code>None</code>（<code>Optional[int]</code> と同じ）を縦棒で書く記法（下の <code>maybe</code>）</td>
+<td>型の<strong>ユニオン</strong></td>
+<td><strong>3.10</strong> から</td>
+</tr>
+<tr>
+<td><code>def f[T](x: T) -&gt; T:</code> ・ <code>type Pair = tuple[int, int]</code></td>
+<td>型変数・型エイリアスの新しい構文</td>
+<td><strong>3.12</strong> から</td>
+</tr>
+<tr>
+<td><code>typing.Any</code> / <code>Callable</code> / <code>Iterable</code> / <code>Self</code>（3.11）</td>
+<td>何でも / 呼び出し可能 / 反復可能 / 自分自身の型</td>
+<td><code>typing</code> モジュール</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">try:
+    compile(&quot;def first[T](xs: list[T]) -&gt; T:\n    return xs[0]\ntype Pair = tuple[int, int]&quot;, &quot;t&quot;, &quot;exec&quot;)
+    print(&quot;ok&quot;)
+except SyntaxError:
+    print(&quot;SyntaxError&quot;)
+</code></pre>
+<pre><code class="language-text">SyntaxError
+</code></pre>
+<pre><code class="language-python">def first[T](xs: list[T]) -&gt; T:
+    return xs[0]
+
+type Pair = tuple[int, int]
+p: Pair = (1, 2)
+print(first([&quot;a&quot;, &quot;b&quot;]), first([1, 2]), Pair.__value__, p)
+</code></pre>
+<pre><code class="language-text">a 1 tuple[int, int] (1, 2)
+</code></pre>
+<p><strong>注釈の評価のタイミング</strong>も版で違う（第5章）。<strong><code>from __future__ import annotations</code></strong> を先頭に書くと、注釈は<strong>文字列として</strong>保存され、未定義の名前も書ける（どの版でも同じ）。3.14 からは、注釈は標準で遅延評価される（PEP 649）。</p>
+<pre><code class="language-python">from __future__ import annotations
+
+class Node:
+    def next(self) -&gt; Node:
+        return self
+
+def f(x: int, y: UndefinedName) -&gt; None:
+    pass
+
+print(f.__annotations__)
+</code></pre>
+<pre><code class="language-text">{'x': 'int', 'y': 'UndefinedName', 'return': 'None'}
+</code></pre>
+<hr />
+<h2>4. コードの書き方とコーディング規約</h2>
+<p>読みやすいコードは、デバッグもテストも楽にする。Python の標準的なスタイルガイドが <strong>PEP 8</strong>、docstring の書き方が <strong>PEP 257</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>規約</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>インデント</td>
+<td><strong>スペース4つ</strong></td>
+</tr>
+<tr>
+<td>行の長さ</td>
+<td>79 文字以内（目安）</td>
+</tr>
+<tr>
+<td>変数・関数・モジュール名</td>
+<td><code>snake_case</code>（小文字と <code>_</code>）</td>
+</tr>
+<tr>
+<td>クラス名</td>
+<td><code>CapWords</code>（<code>UserAccount</code>）</td>
+</tr>
+<tr>
+<td>定数</td>
+<td><code>UPPER_CASE</code></td>
+</tr>
+<tr>
+<td>例外クラス</td>
+<td><code>...Error</code> で終える</td>
+</tr>
+<tr>
+<td>インポート</td>
+<td>ファイルの先頭。標準ライブラリ → サードパーティ → 自作の順</td>
+</tr>
+<tr>
+<td>比較</td>
+<td><code>None</code> との比較は <code>is None</code>。<code>== True</code> と書かない</td>
+</tr>
+<tr>
+<td>docstring</td>
+<td>関数・クラス・モジュールの最初に <code>&quot;&quot;&quot;説明&quot;&quot;&quot;</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>規約の確認や整形を自動で行う<strong>リンタ</strong>・<strong>フォーマッタ</strong>（<code>ruff</code> <code>black</code> など）はサードパーティの道具で、この教材では動かしていない〔補足〕。</p>
+<hr />
+<h2>5. バージョン管理と共同開発</h2>
+<p><strong>バージョン管理システム</strong>（<code>git</code> など）は、ファイルの変更履歴を記録する。<strong>共有リポジトリ</strong>に履歴を置くと、複数人が同じプロジェクトを同時に進められる。</p>
+<ul>
+<li><strong>コミット</strong>: 変更のひとまとまりを、説明つきで履歴に記録する。</li>
+<li><strong>ブランチ</strong>: 履歴の<strong>分かれ道</strong>。本流（<code>main</code>）に影響を与えずに、別の作業（機能の追加・修正）を<strong>並行して</strong>進められる。終わったら本流に<strong>マージ</strong>（取り込み）する。</li>
+<li><strong>レビュー</strong>: マージの前に、他の人が変更を読んで確認する。<strong>プルリクエスト</strong>（変更を取り込んでほしいという依頼と議論の場）で行うことが多い。<strong>テストを通す</strong>ことも条件にすることが多い。</li>
+<li><code>.gitignore</code> に、履歴に入れないファイル（仮想環境・<code>__pycache__</code> など。第7章）を書く。<strong>パスワードや鍵はコミットしない</strong>。</li>
+</ul>
+<pre><code class="language-console">$ git init -q -b main
+$ git add app.py
+$ git commit -q -m &quot;初期版&quot;
+$ git switch -q -c feature/greeting
+$ (app.py を編集)
+$ git commit -q -am &quot;挨拶を日本語にする&quot;
+$ git switch -q main
+$ git merge -q --no-ff feature/greeting -m &quot;greeting を取り込む&quot;
+$ git log --format=%s --topo-order
+greeting を取り込む
+挨拶を日本語にする
+初期版
+$ git branch
+  feature/greeting
+* main
+</code></pre>
+<p>上は、実際に（git 2.53.0 で）実行した流れ。<code>git</code> コマンドの詳細はこの教材の範囲外で、ここでは概念の確認に使った。<strong>チームで読みやすい</strong>ことも大事で、コミットのメッセージ・レビューのコメント・README・<code>requirements.txt</code>（第7章）が、他の人（と未来の自分）との<strong>連絡手段</strong>になる。</p>
+<hr />
+<h2>6. AI の支援を受けた開発</h2>
+<p>〔補足〕 この節は、一般的な開発の指針であり、Python の仕様ではない（実行して確かめたものではなく、カードの根拠にはしない）。</p>
+<p>AI のコード生成ツールは、コードの下書き・テストの雛形・既存コードの説明や改善案に使える。ただし、<strong>出力は正しいとは限らない</strong>。<strong>責任は、それを採用した開発者にある</strong>。</p>
+<ol>
+<li><strong>生成されたコードを、そのまま取り込まない。実行して、テストで確かめる</strong>。存在しない関数や引数、古い API、微妙な境界の誤りが混ざりうる。</li>
+<li>読んで<strong>理解できる</strong>ことを確かめる。説明できないコードは取り込まない。</li>
+<li>性質（入力の境界・例外・性能・セキュリティ）を<strong>自分でテストする</strong>。生成してもらったテストも、期待値が正しいかを確認する。</li>
+<li><strong>秘密の情報</strong>（パスワード・鍵・個人情報・社外秘のコード）を、外部のツールに入力しない。ツールの利用方針を守る。</li>
+<li><strong>ライセンス</strong>や出典に注意する。リンタ・型チェッカー・コードレビューを、人間のコードと同じように通す。</li>
+</ol>
+<pre><code class="language-python">def average(xs):
+    return sum(xs) / (len(xs) - 1)
+
+import io, unittest
+class T(unittest.TestCase):
+    def test_average(self):
+        self.assertEqual(average([2, 4, 6]), 4)
+
+res = unittest.TextTestRunner(stream=io.StringIO()).run(
+    unittest.defaultTestLoader.loadTestsFromTestCase(T))
+print(res.wasSuccessful(), res.failures[0][1].strip().splitlines()[-1])
+</code></pre>
+<pre><code class="language-text">False AssertionError: 6.0 != 4
+</code></pre>
+<p>もっともらしい下書き（上の <code>len(xs) - 1</code>）でも、<strong>期待値を決めたテストを1つ書く</strong>だけで、誤りに気づける。</p>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>トレースバックの先頭から読む</td>
+<td>経路は外側から内側、<strong>最後の行</strong>が例外の種類と理由</td>
+</tr>
+<tr>
+<td><code>print</code> を消し忘れる</td>
+<td><code>logging</code> を使えば、レベルで出し分けられる</td>
+</tr>
+<tr>
+<td>論理エラーは例外で分かる</td>
+<td><strong>出ない</strong>。期待値とのテストで見つける</td>
+</tr>
+<tr>
+<td><code>logging</code> の既定のレベル</td>
+<td><code>WARNING</code>。<code>INFO</code> と <code>DEBUG</code> は出ない</td>
+</tr>
+<tr>
+<td>テストの「失敗」と「エラー」が同じ</td>
+<td>失敗は <code>assert</code> が偽、エラーは想定外の例外</td>
+</tr>
+<tr>
+<td>テスト関数の名前が何でもよい</td>
+<td><code>unittest</code> では <code>test</code> で始める</td>
+</tr>
+<tr>
+<td>テストが実行順に依存</td>
+<td>独立させる（<code>setUp</code> で準備）</td>
+</tr>
+<tr>
+<td>型ヒントで実行時に型エラー</td>
+<td>出ない。<strong>型チェッカー</strong>が実行せずに検査する</td>
+</tr>
+<tr>
+<td>ユニオンを縦棒で書く記法が全版で使える</td>
+<td><strong>3.10</strong> から。3.9 以前は <code>Optional[int]</code>（<code>list[int]</code> は 3.9 から）</td>
+</tr>
+<tr>
+<td>型ヒントを書いたので型が安全</td>
+<td>書いただけでは検査されない。チェッカーを動かす</td>
+</tr>
+<tr>
+<td><code>assert</code> を入力の検査に使う</td>
+<td><code>-O</code> で消える（第8章）。<code>if</code> と <code>raise</code></td>
+</tr>
+<tr>
+<td>AI の出力を実行せず取り込む</td>
+<td>テストと理解で確認。責任は採用した人にある</td>
+</tr>
+<tr>
+<td>本流（<code>main</code>）で直接作業する</td>
+<td>ブランチで作業してレビューを経て取り込む</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>内包表記が呼び出しの段を作らなくなった（3.12）</td>
+<td><a href="https://peps.python.org/pep-0709/">https://peps.python.org/pep-0709/</a></td>
+</tr>
+<tr>
+<td>トレースバックの読み方・エラーメッセージの位置表示（3.11〜）</td>
+<td><a href="https://docs.python.org/3/tutorial/errors.html">https://docs.python.org/3/tutorial/errors.html</a> ・ <a href="https://docs.python.org/3/whatsnew/3.11.html">https://docs.python.org/3/whatsnew/3.11.html</a></td>
+</tr>
+<tr>
+<td><code>pdb</code>（命令と使い方）・<code>breakpoint()</code>・<code>PYTHONBREAKPOINT</code></td>
+<td><a href="https://docs.python.org/3/library/pdb.html">https://docs.python.org/3/library/pdb.html</a> ・ <a href="https://docs.python.org/3/library/functions.html#breakpoint">https://docs.python.org/3/library/functions.html#breakpoint</a></td>
+</tr>
+<tr>
+<td><code>breakpoint()</code> の停止位置の変更（3.13）</td>
+<td><a href="https://docs.python.org/3/whatsnew/3.13.html">https://docs.python.org/3/whatsnew/3.13.html</a></td>
+</tr>
+<tr>
+<td><code>logging</code>（レベル・<code>basicConfig</code>・<code>exception</code>・既定のレベル）</td>
+<td><a href="https://docs.python.org/3/library/logging.html">https://docs.python.org/3/library/logging.html</a> ・ <a href="https://docs.python.org/3/howto/logging.html">https://docs.python.org/3/howto/logging.html</a></td>
+</tr>
+<tr>
+<td><code>unittest</code>（<code>TestCase</code>・<code>assertEqual</code>・<code>assertRaises</code>・<code>setUp</code>・コマンドライン）</td>
+<td><a href="https://docs.python.org/3/library/unittest.html">https://docs.python.org/3/library/unittest.html</a></td>
+</tr>
+<tr>
+<td><code>doctest</code></td>
+<td><a href="https://docs.python.org/3/library/doctest.html">https://docs.python.org/3/library/doctest.html</a></td>
+</tr>
+<tr>
+<td>型ヒントの標準ライブラリ・<code>list[int]</code>（3.9）・ユニオンの縦棒の記法（3.10）・型パラメータ構文（3.12）</td>
+<td><a href="https://docs.python.org/3/library/typing.html">https://docs.python.org/3/library/typing.html</a> ・ <a href="https://peps.python.org/pep-0585/">https://peps.python.org/pep-0585/</a> ・ <a href="https://peps.python.org/pep-0604/">https://peps.python.org/pep-0604/</a> ・ <a href="https://peps.python.org/pep-0695/">https://peps.python.org/pep-0695/</a></td>
+</tr>
+<tr>
+<td>型ヒントの導入と、実行時に検査されないこと</td>
+<td><a href="https://peps.python.org/pep-0484/">https://peps.python.org/pep-0484/</a> ・ <a href="https://docs.python.org/3/library/typing.html#module-typing">https://docs.python.org/3/library/typing.html#module-typing</a></td>
+</tr>
+<tr>
+<td>注釈を文字列にする <code>__future__</code>・3.14 の遅延評価</td>
+<td><a href="https://peps.python.org/pep-0563/">https://peps.python.org/pep-0563/</a> ・ <a href="https://peps.python.org/pep-0649/">https://peps.python.org/pep-0649/</a> ・ <a href="https://peps.python.org/pep-0749/">https://peps.python.org/pep-0749/</a></td>
+</tr>
+<tr>
+<td>コーディング規約・docstring の規約</td>
+<td><a href="https://peps.python.org/pep-0008/">https://peps.python.org/pep-0008/</a> ・ <a href="https://peps.python.org/pep-0257/">https://peps.python.org/pep-0257/</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行。git の流れだけは実機（git 2.53.0）で実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="11-stdlib.html">標準ライブラリめぐり</a></div><div></div></div>
+</div></body></html>

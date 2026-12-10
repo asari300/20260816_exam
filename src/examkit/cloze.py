@@ -37,6 +37,11 @@ import unicodedata
 
 BLANK_RE = re.compile(r"\[\[(.+?)\]\]", re.S)
 
+# コードブロック（行頭の ``` で挟んだ範囲）。anki.to_anki_html が <pre> にして字下げを保つ。
+# ブロックの中では `**` を強調に変換しない（`**kwargs` や `2 ** 3` がコードに出てくるため）。
+FENCE_RE = re.compile(r"\n?^```[^\n]*\n(.*?)\n?^```[ \t]*(?:\n|$)", re.S | re.M)
+CODE_BOLD = ("\x01", "\x02")      # ブロックの中の強調。裏面で答えを太字にするのに使う
+
 # 全角は1文字1em、半角はおよそ 0.55em。数式の記号（$ \ { }）は
 # 表示に出ないので幅に数えない。
 WIDE_EM = 1.0
@@ -93,9 +98,12 @@ def back(text: str) -> str:
     連結した後に行うので、`**$x$**` も <b> になる）。
     別表記を宣言してあるときは括弧で併記する（どちらの呼び方も試験に出るため）。
     """
+    fences = [m.span() for m in FENCE_RE.finditer(text)]
+
     def one(m: re.Match) -> str:
         vs = variants(m.group(1))
-        return f"**{vs[0]}**" + (f"（{'・'.join(vs[1:])}）" if len(vs) > 1 else "")
+        o, c = CODE_BOLD if any(a <= m.start() < b for a, b in fences) else ("**", "**")
+        return f"{o}{vs[0]}{c}" + (f"（{'・'.join(vs[1:])}）" if len(vs) > 1 else "")
 
     return BLANK_RE.sub(one, text)
 

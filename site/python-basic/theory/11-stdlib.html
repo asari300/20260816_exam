@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>標準ライブラリめぐり | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 標準ライブラリめぐり</nav>
+<h1>標準ライブラリめぐり</h1>
+<p>Python は <strong>「電池付属」</strong>（batteries included）と言われ、標準ライブラリだけで多くの仕事ができる。この章では、よく使うモジュールを<strong>道具の見取り図</strong>として一通り見る。各モジュールの全機能は、公式ドキュメントで調べる。</p>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li><code>math</code> の丸め系の関数（<code>floor</code> <code>ceil</code> <code>trunc</code>）と、<code>random</code> の乱数・<code>seed</code> による再現を使い分けられる</li>
+<li>正規表現・日付・コレクション・反復の道具から、目的に合うものを選べる</li>
+<li>浮動小数点の誤差を避けたいとき <code>decimal</code> <code>fractions</code> を使える</li>
+</ul>
+<hr />
+<h2>1. math と random</h2>
+<pre><code class="language-python">import math
+print(math.sqrt(16), math.sqrt(2), math.pi, math.e)
+print(math.floor(2.7), math.floor(-2.7), math.ceil(2.1), math.ceil(-2.1), math.trunc(2.7), math.trunc(-2.7))
+print(int(-2.7), round(-2.7), round(2.5), math.isclose(0.1 + 0.2, 0.3))
+print(math.gcd(12, 18), math.factorial(5), math.hypot(3, 4), math.inf &gt; 10 ** 100, math.isnan(math.nan), math.nan == math.nan)
+try:
+    math.sqrt(-1)
+except ValueError as e:
+    print(&quot;ValueError&quot;)
+</code></pre>
+<pre><code class="language-text">4.0 1.4142135623730951 3.141592653589793 2.718281828459045
+2 -3 3 -2 2 -2
+-2 -3 2 True
+6 120 5.0 True True False
+ValueError
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>動作</th>
+<th><code>2.7</code></th>
+<th><code>-2.7</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>math.floor</code></td>
+<td>負の無限大に向けて切り下げ</td>
+<td><code>2</code></td>
+<td><code>-3</code></td>
+</tr>
+<tr>
+<td><code>math.ceil</code></td>
+<td>正の無限大に向けて切り上げ</td>
+<td><code>3</code></td>
+<td><code>-2</code></td>
+</tr>
+<tr>
+<td><code>math.trunc</code> / <code>int()</code></td>
+<td><strong>小数部を捨てる</strong>（0 に向かう）</td>
+<td><code>2</code></td>
+<td><code>-2</code></td>
+</tr>
+<tr>
+<td><code>round</code></td>
+<td>最も近い整数（ちょうど中間は偶数側）</td>
+<td><code>3</code></td>
+<td><code>-3</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>math.sqrt</code> は平方根（負の数は <code>ValueError</code>）。<code>math.nan</code> は自分自身とも等しくない。</p>
+<p><code>math.isclose(a, b)</code> の既定は<strong>相対誤差</strong>（<code>rel_tol=1e-09</code>）だけで比べるので、<code>0</code> に近い値と <code>0</code> の比較には絶対誤差 <code>abs_tol</code> を渡す。</p>
+<pre><code class="language-python">import math
+print(math.isclose(0, 1e-12), math.isclose(0, 1e-12, abs_tol=1e-9))
+</code></pre>
+<pre><code class="language-text">False True
+</code></pre>
+<p><strong><code>random</code></strong> は擬似乱数を作る。<strong>擬似</strong>乱数とは、<strong>初期値（シード）から決まった式で作る、見かけ上ばらばらの数列</strong>のこと。<code>seed()</code> で初期値を決めると、<strong>同じ列を再現できる</strong>。</p>
+<pre><code class="language-python">import random
+random.seed(42)
+a = [random.random() for _ in range(2)]
+random.seed(42)
+b = [random.random() for _ in range(2)]
+print(a == b, 0 &lt;= a[0] &lt; 1)
+
+random.seed(1)
+print(random.randint(1, 6), random.randrange(0, 10, 2), random.choice([&quot;a&quot;, &quot;b&quot;, &quot;c&quot;]))
+print(random.sample(range(10), 3), random.sample([1, 2, 3], 3))
+x = [1, 2, 3, 4]
+random.shuffle(x)
+print(sorted(x), len(random.sample(x, 2)))
+try:
+    random.sample([1, 2], 3)
+except ValueError as e:
+    print(&quot;ValueError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">True True
+2 8 a
+[4, 1, 7] [2, 3, 1]
+[1, 2, 3, 4] 2
+ValueError: Sample larger than population or is negative
+</code></pre>
+<ul>
+<li><code>random()</code> は <code>0.0</code> 以上 <code>1.0</code> <strong>未満</strong>の小数。<code>randint(a, b)</code> は <strong><code>b</code> を含む</strong>整数（<code>randrange(a, b)</code> は含まない）。</li>
+<li><code>choice(列)</code> は<strong>1つ</strong>選ぶ（何度も呼べば、同じ要素が出ることがある）。<code>sample(列, k)</code> は<strong>重複なしで k 個</strong>。<code>shuffle(リスト)</code> は<strong>その場で</strong>並べ替える（戻り値は <code>None</code>）。</li>
+<li><code>seed</code> の値が同じなら、同じ順番の数が出る（テストの再現に使う）。シードを指定しなければ、実行のたびに変わる。<strong>セキュリティ用途（パスワードなど）には <code>random</code> を使わず <code>secrets</code> を使う</strong>。</li>
+<li>〔補足〕 同じシードでの数列の値そのものは、Python の版を越えて変わらないとは言い切れない。上の例は、ここで試した 3.10〜3.15 では一致した。</li>
+<li><code>random.sample</code> に<strong>集合</strong>を渡す形は、3.11 で削除された（シーケンスだけ）。</li>
+</ul>
+<pre><code class="language-python">import random, warnings
+warnings.simplefilter(&quot;ignore&quot;)
+print(len(random.sample({1, 2, 3}, 2)))
+</code></pre>
+<pre><code class="language-text">2
+</code></pre>
+<pre><code class="language-python">import random
+try:
+    random.sample({1, 2, 3}, 2)
+except TypeError as e:
+    print(&quot;TypeError&quot;)
+print(len(random.sample(sorted({1, 2, 3}), 2)))
+</code></pre>
+<pre><code class="language-text">TypeError
+2
+</code></pre>
+<hr />
+<h2>2. システム・プログラム・コマンドライン</h2>
+<pre><code class="language-python">import os, sys, shutil, subprocess, tempfile
+print(sys.argv, os.name in (&quot;posix&quot;, &quot;nt&quot;), sys.platform.startswith(&quot;linux&quot;))
+os.environ[&quot;MY_VAR&quot;] = &quot;hello&quot;
+print(os.environ.get(&quot;MY_VAR&quot;), os.environ.get(&quot;NO_SUCH&quot;, &quot;なし&quot;), os.getenv(&quot;NO_SUCH&quot;))
+d = tempfile.mkdtemp()
+os.chdir(d)
+open(&quot;a.txt&quot;, &quot;w&quot;).write(&quot;x&quot;)
+shutil.copy(&quot;a.txt&quot;, &quot;b.txt&quot;)
+os.makedirs(&quot;sub/deep&quot;, exist_ok=True)
+print(sorted(os.listdir(&quot;.&quot;)), os.path.exists(&quot;b.txt&quot;), os.path.splitext(&quot;x/y.tar.gz&quot;), os.path.basename(&quot;x/y.txt&quot;))
+shutil.rmtree(&quot;sub&quot;)
+r = subprocess.run([sys.executable, &quot;-c&quot;, &quot;import sys; print('子', sys.argv[1:]); sys.exit(3)&quot;, &quot;p&quot;, &quot;q&quot;],
+                   capture_output=True, text=True)
+print(r.returncode, r.stdout.strip())
+</code></pre>
+<pre><code class="language-text">['main.py'] True True
+hello なし None
+['a.txt', 'b.txt', 'sub'] True ('x/y.tar', '.gz') y.txt
+3 子 ['p', 'q']
+</code></pre>
+<ul>
+<li><strong><code>sys.argv</code></strong>: コマンドライン引数のリスト（0番目はスクリプト名）。<code>sys.exit(コード)</code> で終了（0 が成功）。</li>
+<li><code>os.environ</code>: 環境変数の辞書。<code>os.getcwd</code> <code>os.listdir</code> <code>os.makedirs</code> など。パスの組み立ては <code>pathlib</code>（第10章）が新しい。<code>shutil</code> は、ファイルのコピー・移動・ディレクトリごとの削除（<code>rmtree</code>）・圧縮。</li>
+<li><strong><code>subprocess.run([...])</code></strong> で別のプログラムを実行できる。引数は<strong>リストで渡す</strong>のが安全。<code>capture_output=True</code> で出力を受け取り、<code>returncode</code> で終了コードが分かる。</li>
+</ul>
+<p><strong><code>argparse</code></strong> は、コマンドライン引数の解析・ヘルプの自動生成をする。</p>
+<pre><code class="language-python">import argparse
+p = argparse.ArgumentParser(prog=&quot;tool&quot;, description=&quot;例&quot;)
+p.add_argument(&quot;path&quot;)
+p.add_argument(&quot;-n&quot;, &quot;--count&quot;, type=int, default=1)
+p.add_argument(&quot;-v&quot;, &quot;--verbose&quot;, action=&quot;store_true&quot;)
+print(p.parse_args([&quot;a.txt&quot;, &quot;-n&quot;, &quot;3&quot;, &quot;-v&quot;]))
+print(p.parse_args([&quot;b.txt&quot;]))
+try:
+    p.parse_args([&quot;-n&quot;, &quot;x&quot;])
+except SystemExit as e:
+    print(&quot;SystemExit&quot;, e.code)
+</code></pre>
+<pre><code class="language-text">Namespace(path='a.txt', count=3, verbose=True)
+Namespace(path='b.txt', count=1, verbose=False)
+usage: tool [-h] [-n COUNT] [-v] path
+tool: error: argument -n/--count: invalid int value: 'x'
+SystemExit 2
+</code></pre>
+<hr />
+<h2>3. 正規表現 re</h2>
+<p><strong>正規表現</strong>は、文字列のパターンを書く記法。<strong>パターンは raw 文字列 <code>r&quot;...&quot;</code></strong> で書く（バックスラッシュをそのまま渡せる）。</p>
+<pre><code class="language-python">import re
+text = &quot;tel: 03-1234-5678, 090-9999-0000&quot;
+print(re.search(r&quot;\d{2,3}-\d{4}-\d{4}&quot;, text).group(), re.match(r&quot;tel&quot;, text) is not None, re.match(r&quot;\d&quot;, text))
+print(re.findall(r&quot;\d+&quot;, text), re.sub(r&quot;\d&quot;, &quot;#&quot;, &quot;a1b22&quot;), re.split(r&quot;[,\s]+&quot;, &quot;a, b  c&quot;))
+m = re.search(r&quot;(\w+)@(\w+)\.com&quot;, &quot;mail: bob@example.com&quot;)
+print(m.group(0), m.group(1), m.groups(), m.start(), m.span())
+m = re.search(r&quot;(?P&lt;year&gt;\d{4})-(?P&lt;month&gt;\d{2})&quot;, &quot;on 2026-12-11&quot;)
+print(m.group(&quot;year&quot;), m[&quot;month&quot;], m.groupdict())
+print(re.findall(r&quot;&lt;.+&gt;&quot;, &quot;&lt;a&gt;&lt;b&gt;&quot;), re.findall(r&quot;&lt;.+?&gt;&quot;, &quot;&lt;a&gt;&lt;b&gt;&quot;))
+pat = re.compile(r&quot;^[a-z]+$&quot;, re.IGNORECASE)
+print(bool(pat.match(&quot;Hello&quot;)), bool(pat.match(&quot;Hello1&quot;)), pat.fullmatch(&quot;abc&quot;) is not None)
+</code></pre>
+<pre><code class="language-text">03-1234-5678 True None
+['03', '1234', '5678', '090', '9999', '0000'] a#b## ['a', 'b', 'c']
+bob@example.com bob ('bob', 'example') 6 (6, 21)
+2026 12 {'year': '2026', 'month': '12'}
+['&lt;a&gt;&lt;b&gt;'] ['&lt;a&gt;', '&lt;b&gt;']
+True False True
+</code></pre>
+<ul>
+<li><code>search</code> は<strong>文字列のどこか</strong>で最初に合う所、<code>match</code> は<strong>先頭</strong>から合うか、<code>fullmatch</code> は<strong>全体</strong>が合うか。合わなければ <code>None</code>（結果を使う前に確かめる）。<code>findall</code> は合った全部のリスト、<code>sub</code> は置換、<code>split</code> は分割。</li>
+<li><code>()</code> で<strong>グループ</strong>にして取り出せる（<code>group(1)</code>、名前付きは <code>(?P&lt;名前&gt;...)</code>）。<code>.</code> は改行以外の1文字、<code>*</code>（0回以上）<code>+</code>（1回以上）<code>?</code>（0または1回）は<strong>欲張り</strong>（最長一致）。後ろに <code>?</code> を付けると<strong>最短一致</strong>（<code>&lt;.+?&gt;</code>）。</li>
+<li><code>\d</code> 数字、<code>\w</code> 単語を作る文字、<code>\s</code> 空白、<code>^</code> <code>$</code> 先頭・末尾、<code>[...]</code> 文字クラス。<code>re.compile</code> で一度コンパイルしておくと、繰り返し使うときに便利。</li>
+</ul>
+<hr />
+<h2>4. 日付と時間</h2>
+<pre><code class="language-python">from datetime import date, datetime, timedelta
+d = date(2026, 12, 11)
+dt = datetime(2026, 12, 11, 9, 30)
+print(d, d.weekday(), d.isoformat(), d + timedelta(days=30), d - date(2026, 1, 1))
+print(dt.strftime(&quot;%Y/%m/%d %H:%M&quot;), datetime.strptime(&quot;2026-03-01 07:05&quot;, &quot;%Y-%m-%d %H:%M&quot;))
+print(date.fromisoformat(&quot;2026-02-28&quot;) + timedelta(days=1), dt.replace(hour=0, minute=0), (dt - timedelta(hours=10)).day)
+print(f&quot;{dt:%Y年%m月%d日}&quot;, (datetime(2026, 3, 1) - datetime(2026, 2, 1)).days)
+</code></pre>
+<pre><code class="language-text">2026-12-11 4 2026-12-11 2027-01-10 344 days, 0:00:00
+2026/12/11 09:30 2026-03-01 07:05:00
+2026-03-01 2026-12-11 00:00:00 10
+2026年12月11日 28
+</code></pre>
+<ul>
+<li><code>date</code>（日付）・<code>time</code>（時刻）・<code>datetime</code>（両方）・<code>timedelta</code>（差）。日付どうしの引き算は <code>timedelta</code>、<code>timedelta</code> を足すと日付が進む。<code>weekday()</code> は月曜が 0。</li>
+<li><code>strftime(書式)</code> で文字列に、<code>strptime(文字列, 書式)</code> で日時に。<code>%Y</code> <code>%m</code> <code>%d</code> <code>%H</code> <code>%M</code> <code>%S</code>。</li>
+<li><strong>タイムゾーン情報を持たない「ナイーブ」な日時</strong>と、持つ「アウェア」な日時は、混ぜて引き算したり大小を比べたりすると <code>TypeError</code> になる（<code>==</code> はエラーにならず、いつも <code>False</code>）。現在時刻は <code>datetime.now()</code>。<strong><code>datetime.utcnow()</code> は 3.12 で非推奨</strong>（<code>datetime.now(timezone.utc)</code> を使う）。</li>
+</ul>
+<pre><code class="language-python">import warnings
+from datetime import datetime
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter(&quot;always&quot;)
+    datetime.utcnow()
+print(len(w))
+</code></pre>
+<pre><code class="language-text">0
+</code></pre>
+<pre><code class="language-python">import warnings
+from datetime import datetime
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter(&quot;always&quot;)
+    datetime.utcnow()
+print(w[0].category.__name__)
+</code></pre>
+<pre><code class="language-text">DeprecationWarning
+</code></pre>
+<hr />
+<h2>5. collections・itertools・functools</h2>
+<pre><code class="language-python">from collections import Counter, defaultdict, deque, namedtuple
+c = Counter(&quot;abracadabra&quot;)
+print(c.most_common(2), c[&quot;a&quot;], c[&quot;z&quot;])
+dd = defaultdict(list)
+for k, v in [(&quot;a&quot;, 1), (&quot;b&quot;, 2), (&quot;a&quot;, 3)]:
+    dd[k].append(v)
+print(dict(dd), dd[&quot;new&quot;])
+q = deque([1, 2, 3], maxlen=3)
+q.append(4)
+q.appendleft(0)
+print(q, q.popleft())
+Point = namedtuple(&quot;Point&quot;, &quot;x y&quot;)
+p = Point(1, 2)
+print(p, p.x, p[1], p._replace(x=9), tuple(p) == (1, 2))
+</code></pre>
+<pre><code class="language-text">[('a', 5), ('b', 2)] 5 0
+{'a': [1, 3], 'b': [2]} []
+deque([2, 3], maxlen=3) 0
+Point(x=1, y=2) 1 2 Point(x=9, y=2) True
+</code></pre>
+<ul>
+<li><strong><code>Counter</code></strong> は数え上げ。<strong><code>defaultdict(型)</code></strong> は、無いキーを読むと既定値を作って入れる。<strong><code>deque</code></strong> は両端の追加・削除が速い（キュー用）。<strong><code>namedtuple</code></strong> は、名前でも添字でも読める不変のタプル。</li>
+</ul>
+<pre><code class="language-python">import itertools as it, functools
+print(list(it.islice(it.count(10), 3)), list(it.chain([1], &quot;ab&quot;)), list(it.product(&quot;ab&quot;, [1, 2])))
+print(list(it.permutations([1, 2, 3], 2))[:3], list(it.combinations(&quot;abc&quot;, 2)))
+data = [(&quot;a&quot;, 1), (&quot;a&quot;, 2), (&quot;b&quot;, 3)]
+print([(k, [v for _, v in g]) for k, g in it.groupby(data, key=lambda t: t[0])])
+print(list(it.accumulate([1, 2, 3, 4])), list(it.zip_longest(&quot;ab&quot;, [1, 2, 3], fillvalue=&quot;-&quot;)), list(it.pairwise([1, 2, 4])))
+print(functools.reduce(lambda a, b: a * b, [1, 2, 3, 4]), functools.partial(int, base=2)(&quot;101&quot;))
+</code></pre>
+<pre><code class="language-text">[10, 11, 12] [1, 'a', 'b'] [('a', 1), ('a', 2), ('b', 1), ('b', 2)]
+[(1, 2), (1, 3), (2, 1)] [('a', 'b'), ('a', 'c'), ('b', 'c')]
+[('a', [1, 2]), ('b', [3])]
+[1, 3, 6, 10] [('a', 1), ('b', 2), ('-', 3)] [(1, 2), (2, 4)]
+24 5
+</code></pre>
+<ul>
+<li><code>itertools</code> は、反復を組み立てる道具（無限の <code>count</code>、直積 <code>product</code>、順列 <code>permutations</code>、組合せ <code>combinations</code>、同じキーの連続をまとめる <code>groupby</code>（<strong>事前に並べ替える</strong>）、<code>pairwise</code>（3.10 で追加））。</li>
+<li><code>functools.reduce</code> は畳み込み、<code>partial</code> は引数を一部固定した新しい関数を作る（第5章）。</li>
+</ul>
+<p>3.12 で <strong><code>itertools.batched</code></strong>（n 個ずつに区切る）が追加された。</p>
+<pre><code class="language-python">import itertools
+print(hasattr(itertools, &quot;batched&quot;))
+</code></pre>
+<pre><code class="language-text">False
+</code></pre>
+<pre><code class="language-python">import itertools
+print(list(itertools.batched(&quot;abcdefg&quot;, 3)))
+</code></pre>
+<pre><code class="language-text">[('a', 'b', 'c'), ('d', 'e', 'f'), ('g',)]
+</code></pre>
+<hr />
+<h2>6. 数値・列挙・整形</h2>
+<pre><code class="language-python">from decimal import Decimal, getcontext
+from fractions import Fraction
+import statistics, enum
+print(Decimal(&quot;0.1&quot;) + Decimal(&quot;0.2&quot;), Decimal(&quot;2.675&quot;).quantize(Decimal(&quot;0.01&quot;)), Decimal(0.1) == Decimal(&quot;0.1&quot;))
+print(Fraction(1, 3) + Fraction(1, 6), Fraction(&quot;0.25&quot;), float(Fraction(1, 8)))
+print(statistics.mean([1, 2, 3, 4]), statistics.median([3, 1, 2, 10]), statistics.stdev([2, 4, 4, 4, 5, 5, 7, 9]))
+
+class Color(enum.Enum):
+    RED = 1
+    GREEN = 2
+
+print(Color.RED, Color(2), Color[&quot;RED&quot;].value, Color.GREEN.name, [c.name for c in Color], Color.RED is Color(1))
+</code></pre>
+<pre><code class="language-text">0.3 2.68 False
+1/2 1/4 0.125
+2.5 2.5 2.138089935299395
+Color.RED Color.GREEN 1 GREEN ['RED', 'GREEN'] True
+</code></pre>
+<ul>
+<li><strong><code>decimal.Decimal</code></strong> は10進数の正確な計算（<strong>文字列から作る</strong>。<code>Decimal(0.1)</code> は2進の誤差を含む値になる）。<code>quantize</code> で桁を丸める。<strong><code>fractions.Fraction</code></strong> は分数。</li>
+<li><code>statistics</code> は平均・中央値・標準偏差。<code>enum.Enum</code> は、名前付きの定数の集まり（比較は <code>is</code> でよい）。</li>
+</ul>
+<pre><code class="language-python">import textwrap, pprint
+from string import Template
+print(Template(&quot;$who likes $what&quot;).substitute(who=&quot;tim&quot;, what=&quot;cheese&quot;))
+print(textwrap.fill(&quot;The quick brown fox jumps over the lazy dog&quot;, width=20))
+pprint.pprint({&quot;b&quot;: [1, 2, 3], &quot;a&quot;: {&quot;x&quot;: 1, &quot;y&quot;: [10, 20, 30, 40, 50, 60, 70, 80]}}, width=30)
+</code></pre>
+<pre><code class="language-text">tim likes cheese
+The quick brown fox
+jumps over the lazy
+dog
+{'a': {'x': 1,
+       'y': [10,
+             20,
+             30,
+             40,
+             50,
+             60,
+             70,
+             80]},
+ 'b': [1, 2, 3]}
+</code></pre>
+<hr />
+<h2>7. その他の道具</h2>
+<pre><code class="language-python">import zlib, struct, threading, timeit
+raw = b&quot;abc&quot; * 100
+z = zlib.compress(raw)
+print(len(raw), len(z) &lt; len(raw), zlib.decompress(z) == raw)
+packed = struct.pack(&quot;&lt;hI&quot;, -2, 1000)
+print(packed, struct.unpack(&quot;&lt;hI&quot;, packed), struct.calcsize(&quot;&lt;hI&quot;))
+results = []
+t = threading.Thread(target=lambda: results.append(sum(range(1000))))
+t.start()
+t.join()
+print(results, timeit.timeit(&quot;sum(range(100))&quot;, number=1000) &gt; 0)
+</code></pre>
+<pre><code class="language-text">300 True True
+b'\xfe\xff\xe8\x03\x00\x00' (-2, 1000) 6
+[499500] True
+</code></pre>
+<ul>
+<li><strong><code>zlib</code> / <code>gzip</code> / <code>zipfile</code></strong> はデータ圧縮、<strong><code>struct</code></strong> はバイナリのレコード（<code>&lt;</code> はリトルエンディアン、<code>h</code> は2バイト整数、<code>I</code> は4バイト整数）の読み書き。</li>
+<li><strong><code>threading</code></strong> はスレッドによる並行処理。<strong>CPython では、通常ビルドだと一度に Python のバイトコードを実行できるスレッドは1つ</strong>（GIL）なので、計算の並列化には向かず、待ち時間が長い処理（入出力）に向く。〔補足〕 GIL を無効にできる別ビルド（free-threaded）もあるが、この教材では扱わず、動かしてもいない。</li>
+<li><strong><code>timeit</code></strong> は短いコードの実行時間を測る。結果の数値は環境で変わる。</li>
+<li><strong><code>urllib.request</code> <code>http.client</code></strong>（インターネットアクセス）・<code>smtplib</code>・<code>sqlite3</code>（組み込みの SQL データベース）・<code>unittest</code> <code>logging</code>（第12章）などもある。〔補足〕 ネットワークを使うものは、この教材の実行環境（ネットワークなし）では動かしていない。</li>
+</ul>
+<p>3.11 で、設定ファイル形式 TOML を読む <strong><code>tomllib</code></strong> が標準ライブラリに入った。</p>
+<pre><code class="language-python">try:
+    import tomllib
+except ModuleNotFoundError:
+    print(&quot;tomllib は 3.11 から&quot;)
+</code></pre>
+<pre><code class="language-text">tomllib は 3.11 から
+</code></pre>
+<pre><code class="language-python">import tomllib
+print(tomllib.loads('name = &quot;demo&quot;\nport = 8080\ntags = [&quot;a&quot;, &quot;b&quot;]\n'))
+</code></pre>
+<pre><code class="language-text">{'name': 'demo', 'port': 8080, 'tags': ['a', 'b']}
+</code></pre>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>math.floor(-2.7)</code> が <code>-2</code></td>
+<td><code>-3</code>。<code>-2</code> になるのは <code>math.trunc</code> / <code>int()</code></td>
+</tr>
+<tr>
+<td><code>randint(1, 6)</code> は 6 を含まない</td>
+<td><strong>含む</strong>。<code>randrange(1, 6)</code> は含まない</td>
+</tr>
+<tr>
+<td><code>random.shuffle</code> が新しいリストを返す</td>
+<td>その場で並べ替え、<code>None</code> を返す</td>
+</tr>
+<tr>
+<td><code>random.sample</code> が重複を返す</td>
+<td>重複なし。要素数を超える k は <code>ValueError</code></td>
+</tr>
+<tr>
+<td>乱数でパスワードを作る</td>
+<td><code>random</code> は予測できる。<code>secrets</code> を使う</td>
+</tr>
+<tr>
+<td><code>re.match</code> が文字列中のどこでも探す</td>
+<td><strong>先頭</strong>から。どこでもは <code>re.search</code></td>
+</tr>
+<tr>
+<td>パターンを普通の文字列で書く</td>
+<td><code>r&quot;\d+&quot;</code> と raw 文字列で。普通の文字列だと <code>\</code> の扱いで混乱する</td>
+</tr>
+<tr>
+<td><code>.+</code> が最短で止まる</td>
+<td><strong>欲張り</strong>。<code>.+?</code> で最短</td>
+</tr>
+<tr>
+<td>合わなかった <code>match</code> の <code>.group()</code></td>
+<td><code>None</code> に対する呼び出しで <code>AttributeError</code>。先に <code>None</code> を確かめる</td>
+</tr>
+<tr>
+<td>ナイーブとアウェアの日時を引き算・大小比較する</td>
+<td><code>TypeError</code>（<code>==</code> は <code>False</code>）。どちらかにそろえる</td>
+</tr>
+<tr>
+<td><code>itertools.groupby</code> で並べ替えなしにまとめる</td>
+<td><strong>連続した</strong>同じキーだけがまとまる。先に <code>sorted</code></td>
+</tr>
+<tr>
+<td><code>Decimal(0.1)</code> で正確な 0.1</td>
+<td>2進の誤差を持つ。<code>Decimal(&quot;0.1&quot;)</code></td>
+</tr>
+<tr>
+<td>自作ファイル名が標準モジュールと同名</td>
+<td>隠れる（第7章）</td>
+</tr>
+<tr>
+<td>スレッドで計算が速くなる</td>
+<td>CPython では通常、速くならない（GIL）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>math</code>（<code>floor</code> <code>ceil</code> <code>trunc</code> <code>sqrt</code> <code>isclose</code> <code>gcd</code>）</td>
+<td><a href="https://docs.python.org/3/library/math.html">https://docs.python.org/3/library/math.html</a></td>
+</tr>
+<tr>
+<td><code>random</code>（<code>seed</code> <code>random</code> <code>randint</code> <code>randrange</code> <code>choice</code> <code>sample</code> <code>shuffle</code>・3.11 の変更・セキュリティの注意）</td>
+<td><a href="https://docs.python.org/3/library/random.html">https://docs.python.org/3/library/random.html</a> ・ <a href="https://docs.python.org/3/library/secrets.html">https://docs.python.org/3/library/secrets.html</a></td>
+</tr>
+<tr>
+<td><code>sys</code> <code>os</code> <code>shutil</code> <code>subprocess</code> <code>argparse</code></td>
+<td><a href="https://docs.python.org/3/library/sys.html">https://docs.python.org/3/library/sys.html</a> ・ <a href="https://docs.python.org/3/library/os.html">https://docs.python.org/3/library/os.html</a> ・ <a href="https://docs.python.org/3/library/shutil.html">https://docs.python.org/3/library/shutil.html</a> ・ <a href="https://docs.python.org/3/library/subprocess.html">https://docs.python.org/3/library/subprocess.html</a> ・ <a href="https://docs.python.org/3/library/argparse.html">https://docs.python.org/3/library/argparse.html</a></td>
+</tr>
+<tr>
+<td><code>re</code>（<code>search</code> <code>match</code> <code>fullmatch</code> <code>findall</code> <code>sub</code>・グループ・欲張り）</td>
+<td><a href="https://docs.python.org/3/library/re.html">https://docs.python.org/3/library/re.html</a></td>
+</tr>
+<tr>
+<td><code>datetime</code>（<code>strftime</code> <code>strptime</code>・ナイーブとアウェア・<code>utcnow</code> の非推奨）</td>
+<td><a href="https://docs.python.org/3/library/datetime.html">https://docs.python.org/3/library/datetime.html</a></td>
+</tr>
+<tr>
+<td><code>collections</code></td>
+<td><a href="https://docs.python.org/3/library/collections.html">https://docs.python.org/3/library/collections.html</a></td>
+</tr>
+<tr>
+<td><code>itertools</code>（<code>pairwise</code> 3.10・<code>batched</code> 3.12）</td>
+<td><a href="https://docs.python.org/3/library/itertools.html">https://docs.python.org/3/library/itertools.html</a></td>
+</tr>
+<tr>
+<td><code>functools</code></td>
+<td><a href="https://docs.python.org/3/library/functools.html">https://docs.python.org/3/library/functools.html</a></td>
+</tr>
+<tr>
+<td><code>decimal</code> <code>fractions</code> <code>statistics</code> <code>enum</code></td>
+<td><a href="https://docs.python.org/3/library/decimal.html">https://docs.python.org/3/library/decimal.html</a> ・ <a href="https://docs.python.org/3/library/fractions.html">https://docs.python.org/3/library/fractions.html</a> ・ <a href="https://docs.python.org/3/library/statistics.html">https://docs.python.org/3/library/statistics.html</a> ・ <a href="https://docs.python.org/3/library/enum.html">https://docs.python.org/3/library/enum.html</a></td>
+</tr>
+<tr>
+<td><code>string.Template</code> <code>textwrap</code> <code>pprint</code></td>
+<td><a href="https://docs.python.org/3/library/string.html#template-strings-strings">https://docs.python.org/3/library/string.html#template-strings-strings</a> ・ <a href="https://docs.python.org/3/library/textwrap.html">https://docs.python.org/3/library/textwrap.html</a> ・ <a href="https://docs.python.org/3/library/pprint.html">https://docs.python.org/3/library/pprint.html</a></td>
+</tr>
+<tr>
+<td><code>zlib</code> <code>struct</code> <code>threading</code> <code>timeit</code> <code>tomllib</code>（3.11）</td>
+<td><a href="https://docs.python.org/3/library/zlib.html">https://docs.python.org/3/library/zlib.html</a> ・ <a href="https://docs.python.org/3/library/struct.html">https://docs.python.org/3/library/struct.html</a> ・ <a href="https://docs.python.org/3/library/threading.html">https://docs.python.org/3/library/threading.html</a> ・ <a href="https://docs.python.org/3/library/timeit.html">https://docs.python.org/3/library/timeit.html</a> ・ <a href="https://docs.python.org/3/library/tomllib.html">https://docs.python.org/3/library/tomllib.html</a></td>
+</tr>
+<tr>
+<td>チュートリアル（標準ライブラリめぐり 第1部・第2部）</td>
+<td><a href="https://docs.python.org/3/tutorial/stdlib.html">https://docs.python.org/3/tutorial/stdlib.html</a> ・ <a href="https://docs.python.org/3/tutorial/stdlib2.html">https://docs.python.org/3/tutorial/stdlib2.html</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="10-io.html">ファイルと入出力</a></div><div><a href="12-practice.html">テスト・デバッグ・型ヒント・開発の進め方</a> →</div></div>
+</div></body></html>

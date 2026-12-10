@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コレクションと内包表記 | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ コレクションと内包表記</nav>
+<h1>コレクションと内包表記</h1>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li>リスト・タプル・集合・辞書の<strong>性質の違い</strong>（順序・重複・可変・添字・要素の条件）を表で言える</li>
+<li>リストの操作（追加・削除・検索・並べ替え）と、スライスによるコピーの結果を予測できる</li>
+<li><strong>エイリアスと浅いコピー</strong>が原因の不具合（<code>[[0] * 3] * 3</code> など）を見抜ける</li>
+<li>内包表記を読み書きし、<code>for</code> と <code>if</code> が複数あるときの評価の順序を追える</li>
+</ul>
+<hr />
+<h2>1. 4つのコレクションの違い</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>リスト <code>list</code></th>
+<th>タプル <code>tuple</code></th>
+<th>集合 <code>set</code></th>
+<th>辞書 <code>dict</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>書き方</td>
+<td><code>[1, 2]</code></td>
+<td><code>(1, 2)</code> または <code>1, 2</code></td>
+<td><code>{1, 2}</code></td>
+<td><code>{&quot;a&quot;: 1}</code></td>
+</tr>
+<tr>
+<td>空の作り方</td>
+<td><code>[]</code></td>
+<td><code>()</code></td>
+<td><strong><code>set()</code></strong>（<code>{}</code> は辞書）</td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td>可変か</td>
+<td><strong>可変</strong></td>
+<td><strong>不変</strong></td>
+<td><strong>可変</strong></td>
+<td><strong>可変</strong></td>
+</tr>
+<tr>
+<td>順序・添字</td>
+<td>あり（<code>x[0]</code>）</td>
+<td>あり</td>
+<td><strong>なし</strong>（添字で取れない）</td>
+<td>挿入順に並ぶ（キーで取る）</td>
+</tr>
+<tr>
+<td>重複</td>
+<td>許す</td>
+<td>許す</td>
+<td><strong>許さない</strong></td>
+<td>キーは重複しない</td>
+</tr>
+<tr>
+<td>要素・キーの条件</td>
+<td>なし</td>
+<td>なし</td>
+<td><strong>ハッシュ可能</strong>であること</td>
+<td>キーは<strong>ハッシュ可能</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ハッシュ可能</strong>（hashable）とは、<code>hash()</code> で整数が得られ、値が変わらない扱いのできるオブジェクトのこと。<code>int</code> <code>str</code> <code>tuple</code>（中身もハッシュ可能なとき）などは可能で、<strong><code>list</code> <code>set</code> <code>dict</code> は不可</strong>（可変だから）。集合の要素と辞書のキーにはハッシュ可能なものしか置けない。<code>==</code> で等しい数は同じキーとして扱われるので、<code>1</code> と <code>1.0</code> と <code>True</code> は辞書や集合の中で1つにまとまる（<code>{1, 1.0, True}</code> は <code>{1}</code>、<code>{1: &quot;a&quot;, True: &quot;b&quot;}</code> は <code>{1: 'b'}</code>。キーは先に入れた側が残り、値は後の側に上書きされる）。</p>
+<pre><code class="language-python">for obj in (1, &quot;a&quot;, (1, 2), (1, [2]), [1], {1}, {&quot;a&quot;: 1}):
+    try:
+        hash(obj)
+        print(repr(obj), &quot;ハッシュ可能&quot;)
+    except TypeError as e:
+        print(repr(obj), &quot;-&quot;, e)
+</code></pre>
+<pre><code class="language-text">1 ハッシュ可能
+'a' ハッシュ可能
+(1, 2) ハッシュ可能
+(1, [2]) - unhashable type: 'list'
+[1] - unhashable type: 'list'
+{1} - unhashable type: 'set'
+{'a': 1} - unhashable type: 'dict'
+</code></pre>
+<hr />
+<h2>2. リスト</h2>
+<pre><code class="language-python">a = [10, 20, 30, 40, 50]
+print(a[0], a[-1], a[1:3], a[::2], a[::-1], len(a), 30 in a, 99 not in a)
+a.append(60)
+a.insert(0, 5)
+a.extend([70, 80])
+print(a)
+print(a.index(30), a.count(10), a.pop(), a.pop(0), a)
+a.remove(20)
+del a[0]
+del a[1:3]
+print(a)
+a[1:2] = [1, 2, 3]
+print(a)
+a.clear()
+print(a, [] == a)
+</code></pre>
+<pre><code class="language-text">10 50 [20, 30] [10, 30, 50] [50, 40, 30, 20, 10] 5 True True
+[5, 10, 20, 30, 40, 50, 60, 70, 80]
+3 1 80 5 [10, 20, 30, 40, 50, 60, 70]
+[30, 60, 70]
+[30, 1, 2, 3, 70]
+[] True
+</code></pre>
+<ul>
+<li>添字とスライスは文字列（第3章）と同じ規則。リストは<strong>スライスへの代入</strong>もできる（長さが変わってよい）。</li>
+<li><code>append</code>（1つ追加）、<code>extend</code>（複数を追加）、<code>insert(位置, 値)</code>、<code>pop()</code>（最後を取り出す。<code>pop(i)</code> は位置指定）、<code>remove(値)</code>（<strong>最初の</strong>一致を削除。無いと <code>ValueError</code>）、<code>del a[i]</code> / <code>del a[i:j]</code>、<code>index(値)</code>、<code>count(値)</code>。</li>
+<li><strong>末尾の追加と削除は速いが、先頭への挿入・削除は遅い</strong>（全要素をずらす）。先頭側を頻繁に操作するなら <code>collections.deque</code>（第11章）。スタックには <code>append</code> / <code>pop</code>、キューには <code>deque</code> を使う。</li>
+<li>空のリストは偽。</li>
+</ul>
+<pre><code class="language-python">a = [3, 1, 2]
+print(sorted(a), a)
+r = a.sort()
+print(r, a)
+a.sort(reverse=True)
+print(a)
+words = [&quot;banana&quot;, &quot;Apple&quot;, &quot;cherry&quot;, &quot;fig&quot;]
+print(sorted(words, key=len), sorted(words, key=str.lower, reverse=True))
+a.reverse()
+print(a, list(reversed(a)))
+print(sum(a), min(a), max(a), any([0, 1]), all([1, 0]), any([]), all([]))
+</code></pre>
+<pre><code class="language-text">[1, 2, 3] [3, 1, 2]
+None [1, 2, 3]
+[3, 2, 1]
+['fig', 'Apple', 'banana', 'cherry'] ['fig', 'cherry', 'banana', 'Apple']
+[1, 2, 3] [3, 2, 1]
+6 1 3 True False False True
+</code></pre>
+<ul>
+<li><strong><code>sorted(列)</code> は新しいリストを返し</strong>、元を変えない。<strong><code>list.sort()</code> は元をその場で並べ替え、<code>None</code> を返す</strong>。<code>x = x.sort()</code> と書くと <code>x</code> が <code>None</code> になる。</li>
+<li><code>key=関数</code> で並べ替えの基準を、<code>reverse=True</code> で降順を指定する。並べ替えは<strong>安定</strong>（キーが等しい要素は元の順序を保つ）。</li>
+<li><code>any</code> は1つでも真なら真（空なら偽）、<code>all</code> はすべて真なら真（<strong>空なら真</strong>）。</li>
+</ul>
+<h3>コピーとエイリアス</h3>
+<pre><code class="language-python">a = [1, 2, 3]
+b = a
+c = a[:]
+d = list(a)
+e = a.copy()
+a.append(4)
+print(a, b, c, d, e)
+
+grid = [[0] * 3] * 3
+grid[0][0] = 1
+print(grid)
+grid = [[0] * 3 for _ in range(3)]
+grid[0][0] = 1
+print(grid)
+</code></pre>
+<pre><code class="language-text">[1, 2, 3, 4] [1, 2, 3, 4] [1, 2, 3] [1, 2, 3] [1, 2, 3]
+[[1, 0, 0], [1, 0, 0], [1, 0, 0]]
+[[1, 0, 0], [0, 0, 0], [0, 0, 0]]
+</code></pre>
+<ul>
+<li><code>b = a</code> はコピーではなく、<strong>同じリストに別名を付ける</strong>だけ。<code>a[:]</code>、<code>list(a)</code>、<code>a.copy()</code> は新しいリストを作る（<strong>浅いコピー</strong>）。</li>
+<li><code>[[0] * 3] * 3</code> は、<strong>同じ内側のリストを3回並べる</strong>ので、1か所を変えると3行ともに見える。内包表記で行ごとに作る。</li>
+</ul>
+<p>浅いコピーは<strong>外側のリストだけ</strong>を複製し、内側の可変オブジェクトは共有する。内側まで複製するのは <code>copy.deepcopy</code>。</p>
+<pre><code class="language-python">import copy
+a = [[1, 2], [3]]
+shallow = a.copy()
+deep = copy.deepcopy(a)
+a[0].append(99)
+print(shallow, deep)
+x = [1, 2]
+y = x
+x += [3]
+print(y)
+x = x + [4]
+print(x, y)
+</code></pre>
+<pre><code class="language-text">[[1, 2, 99], [3]] [[1, 2], [3]]
+[1, 2, 3]
+[1, 2, 3, 4] [1, 2, 3]
+</code></pre>
+<p><code>x += [3]</code> はリストを<strong>その場で拡張</strong>する（<code>y</code> からも見える）。<code>x = x + [4]</code> は新しいリストを作って <code>x</code> に付け替えるので、<code>y</code> は変わらない。</p>
+<h3>リストをたどりながら変更しない</h3>
+<pre><code class="language-python">nums = [1, 2, 3, 4, 5, 6]
+for n in nums:
+    if n % 2 == 0:
+        nums.remove(n)
+print(nums)
+nums = [1, 2, 3, 4, 5, 6]
+nums = [n for n in nums if n % 2 != 0]
+print(nums)
+</code></pre>
+<pre><code class="language-text">[1, 3, 5]
+[1, 3, 5]
+</code></pre>
+<p><code>for</code> が回している最中に要素を削除すると、位置がずれて<strong>要素を飛ばす</strong>。新しいリストを作るか、コピー（<code>for n in nums[:]</code>）を回す。</p>
+<h3>多次元リスト</h3>
+<pre><code class="language-python">m = [[1, 2, 3], [4, 5, 6]]
+print(m[1][2], len(m), len(m[0]))
+m[0][1] = 20
+print(m, [row[0] for row in m], [list(col) for col in zip(*m)])
+</code></pre>
+<pre><code class="language-text">6 2 3
+[[1, 20, 3], [4, 5, 6]] [1, 4] [[1, 4], [20, 5], [3, 6]]
+</code></pre>
+<p><code>m[i][j]</code> で行・列を指定する。<code>zip(*m)</code> は行を列に<strong>転置</strong>する（<code>*</code> の展開は第5章）。</p>
+<hr />
+<h2>3. タプル</h2>
+<pre><code class="language-python">t = (1, 2, 3)
+single = (1,)
+not_tuple = (1)
+empty = ()
+packed = 4, 5
+print(t[0], t[-1], t[1:], len(t), type(single).__name__, type(not_tuple).__name__, empty, packed)
+a, b = packed
+x, *rest = t
+(p, q), r = (1, 2), 3
+print(a, b, x, rest, p, q, r)
+nested = ((1, 2), [3, 4])
+print(nested[0][1], nested[1][0])
+try:
+    t[0] = 9
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+nested[1].append(5)
+print(nested)
+</code></pre>
+<pre><code class="language-text">1 3 (2, 3) 3 tuple int () (4, 5)
+4 5 1 [2, 3] 1 2 3
+2 3
+TypeError: 'tuple' object does not support item assignment
+((1, 2), [3, 4, 5])
+</code></pre>
+<ul>
+<li><strong>要素が1つのタプルは <code>(1,)</code></strong>。カンマがタプルを作るので、<code>(1)</code> はただの整数。</li>
+<li>括弧なしの <code>4, 5</code> もタプル（<strong>パック</strong>）。左辺に並べて取り出すのが<strong>アンパック</strong>（<code>a, b = packed</code>）。<code>*</code> で残りを集められる。入れ子もアンパックできる。</li>
+<li>タプル自体は不変だが、<strong>中に入っている可変オブジェクトは変更できる</strong>（<code>nested[1].append(5)</code>）。不変なのは「どのオブジェクトを指すか」だけだ。</li>
+</ul>
+<pre><code class="language-python">t = ([1], 2)
+try:
+    t[0] += [9]
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+print(t)
+d = {(1, 2): &quot;座標&quot;, &quot;k&quot;: 1}
+print(d[(1, 2)])
+print((1, 2, 3) &lt; (1, 2, 4), (1, 2) &lt; (1, 2, 0), [1, 2] == [1, 2], (1, 2) == [1, 2])
+</code></pre>
+<pre><code class="language-text">TypeError: 'tuple' object does not support item assignment
+([1, 9], 2)
+座標
+True True True False
+</code></pre>
+<ul>
+<li><code>t[0] += [9]</code> は、リストへの拡張は成功してから、タプルへの再代入で失敗する。<strong>エラーが出ても、リストは変わっている</strong>。</li>
+<li>タプルは（中身がハッシュ可能なら）辞書のキーにできる。</li>
+<li>シーケンスの比較は、<strong>先頭から順に要素を比べる</strong>辞書順。タプルとリストは <code>==</code> で等しくならない。</li>
+</ul>
+<hr />
+<h2>4. 集合</h2>
+<pre><code class="language-python">s = {3, 1, 2, 3, 1}
+print(len(s), sorted(s), 2 in s, type({}).__name__, type(set()).__name__)
+s.add(10)
+s.add(1)
+s.discard(99)
+s.remove(10)
+try:
+    s.remove(99)
+except KeyError as e:
+    print(&quot;KeyError:&quot;, e)
+print(sorted(s))
+a, b = {1, 2, 3, 4}, {3, 4, 5}
+print(sorted(a | b), sorted(a &amp; b), sorted(a - b), sorted(a ^ b), {1, 2} &lt;= a, a.isdisjoint({9}))
+print(set(&quot;hello&quot;) == set(&quot;olleh&quot;), sorted(set([3, 1, 3, 2])))
+try:
+    {[1, 2]}
+except TypeError as e:
+    print(&quot;TypeError:&quot;, &quot;unhashable&quot; in str(e))
+</code></pre>
+<pre><code class="language-text">3 [1, 2, 3] True dict set
+KeyError: 99
+[1, 2, 3]
+[1, 2, 3, 4, 5] [3, 4] [1, 2] [1, 2, 5] True True
+True [1, 2, 3]
+TypeError: True
+</code></pre>
+<ul>
+<li>集合は<strong>重複を除き、順序と添字を持たない</strong>。「ある値が含まれるか」の判定（<code>in</code>）が速い。</li>
+<li><code>add</code>（追加）、<code>remove</code>（無いと <code>KeyError</code>）、<code>discard</code>（無くてもエラーにならない）、<code>pop</code>（任意の1つを取り出す）。</li>
+<li>集合演算: <code>|</code> 和、<code>&amp;</code> 積、<code>-</code> 差、<code>^</code> 対称差、<code>&lt;=</code> 部分集合。</li>
+<li><strong>集合の中の順序は言語の保証がない</strong>。整数の小さい集合が整列して見えるのは CPython の都合で、文字列の集合は実行のたびに順序が変わる（ハッシュのランダム化）。順序が要るなら <code>sorted(s)</code>。</li>
+<li>重複を除いたうえで<strong>元の順序を保つ</strong>には、<code>list(dict.fromkeys(x))</code> を使う（辞書の挿入順は保証されている）。</li>
+</ul>
+<pre><code class="language-python">x = [3, 1, 3, 2, 1]
+print(list(dict.fromkeys(x)), sorted(set(x)))
+fs = frozenset([1, 2])
+print(fs, {fs: &quot;ok&quot;}[frozenset([2, 1])], hash(fs) == hash(frozenset([1, 2])))
+</code></pre>
+<pre><code class="language-text">[3, 1, 2] [1, 2, 3]
+frozenset({1, 2}) ok True
+</code></pre>
+<p><code>frozenset</code> は不変の集合で、ハッシュ可能なので、集合の要素や辞書のキーにできる。</p>
+<hr />
+<h2>5. 辞書</h2>
+<pre><code class="language-python">d = {&quot;a&quot;: 1, &quot;b&quot;: 2}
+d[&quot;c&quot;] = 3
+d[&quot;a&quot;] = 10
+print(d, d[&quot;a&quot;], d.get(&quot;z&quot;), d.get(&quot;z&quot;, 0), &quot;b&quot; in d, 2 in d, len(d))
+try:
+    d[&quot;z&quot;]
+except KeyError as e:
+    print(&quot;KeyError:&quot;, e)
+print(d.pop(&quot;b&quot;), d.pop(&quot;zz&quot;, None), d)
+del d[&quot;c&quot;]
+print(d, list(d.keys()), list(d.values()), list(d.items()))
+d.update({&quot;x&quot;: 0, &quot;a&quot;: 1})
+print(d, d.setdefault(&quot;y&quot;, 5), d.setdefault(&quot;y&quot;, 99), d)
+print({&quot;a&quot;: 1} | {&quot;b&quot;: 2, &quot;a&quot;: 3})
+</code></pre>
+<pre><code class="language-text">{'a': 10, 'b': 2, 'c': 3} 10 None 0 True False 3
+KeyError: 'z'
+2 None {'a': 10, 'c': 3}
+{'a': 10} ['a'] [10] [('a', 10)]
+{'a': 1, 'x': 0, 'y': 5} 5 5 {'a': 1, 'x': 0, 'y': 5}
+{'a': 3, 'b': 2}
+</code></pre>
+<ul>
+<li><code>d[キー]</code> は無いと <code>KeyError</code>。<code>d.get(キー, 既定値)</code> は無くてもエラーにならない（既定値は省略すると <code>None</code>）。</li>
+<li><code>in</code> は<strong>キー</strong>を調べる（値ではない）。<code>update</code> は追加・上書き、<code>pop(キー)</code> は取り出して削除、<code>del d[キー]</code> は削除。<code>setdefault(キー, 値)</code> は無ければ入れて値を返す。</li>
+<li><strong><code>|</code> で辞書を結合する（3.9 で追加）</strong>。キーが重複したら右側が勝つ。</li>
+<li><strong>辞書は挿入順を保つ</strong>（3.7 から言語の仕様）。値を上書きしても順序は変わらず、削除して入れ直すと末尾に来る。2つの辞書の <code>==</code> は順序を問わない。</li>
+</ul>
+<pre><code class="language-python">d = {&quot;b&quot;: 1, &quot;a&quot;: 2}
+for k in d:
+    print(k, end=&quot; &quot;)
+for k, v in d.items():
+    print(k, v, end=&quot; &quot;)
+print()
+print({&quot;a&quot;: 1, &quot;b&quot;: 2} == {&quot;b&quot;: 2, &quot;a&quot;: 1})
+keys = d.keys()
+d[&quot;new&quot;] = 3
+print(list(keys))
+d = dict(zip([&quot;x&quot;, &quot;y&quot;], [1, 2]))
+print(d, dict(a=1, b=2), dict([(&quot;k&quot;, 1)]), {**d, &quot;z&quot;: 3})
+try:
+    for k in d:
+        d[&quot;extra&quot;] = 1
+except RuntimeError as e:
+    print(&quot;RuntimeError:&quot;, e)
+try:
+    {[1]: &quot;x&quot;}
+except TypeError as e:
+    print(&quot;TypeError:&quot;, &quot;unhashable&quot; in str(e))
+</code></pre>
+<pre><code class="language-text">b a b 1 a 2 
+True
+['b', 'a', 'new']
+{'x': 1, 'y': 2} {'a': 1, 'b': 2} {'k': 1} {'x': 1, 'y': 2, 'z': 3}
+RuntimeError: dictionary changed size during iteration
+TypeError: True
+</code></pre>
+<p><code>hash()</code> に渡したときのエラー文面は <code>unhashable type: 'list'</code> で、集合の要素や辞書のキーにしたときは、3.14 から文面が変わり <code>cannot use 'list' as a set element (unhashable type: 'list')</code> のように用途が前に付く（3.13 までは <code>unhashable type: 'list'</code> だけ）。</p>
+<pre><code class="language-python">try:
+    {[1, 2]}
+except TypeError as e:
+    print(e)
+</code></pre>
+<pre><code class="language-text">cannot use 'list' as a set element (unhashable type: 'list')
+</code></pre>
+<pre><code class="language-python">try:
+    {[1, 2]}
+except TypeError as e:
+    print(e)
+</code></pre>
+<pre><code class="language-text">unhashable type: 'list'
+</code></pre>
+<ul>
+<li><code>for k in d</code> は<strong>キー</strong>を回す。値は <code>d.values()</code>、キーと値の組は <code>d.items()</code>。</li>
+<li><code>keys()</code> <code>values()</code> <code>items()</code> は、辞書と**連動する「ビュー」**で、辞書を変えるとビューにも反映される。</li>
+<li><strong>反復中にキーの数を変える</strong>と、ふつうは <code>RuntimeError</code>。値の更新ならよい。キーを消して別のキーを足して数が同じなら、エラーにならないこともあり、要素の取りこぼしも起こりうる（保証されない書き方なので避ける）。</li>
+<li>キーが<strong>ハッシュ可能でない</strong>（リストなど）と <code>TypeError</code>。</li>
+</ul>
+<hr />
+<h2>6. 内包表記</h2>
+<p><strong>内包表記</strong>は、反復と条件から新しいコレクションを作る式だ。</p>
+<pre><code class="language-python">print([x * x for x in range(6)])
+print([x for x in range(10) if x % 3 == 0])
+print([x if x % 2 else -x for x in range(5)])
+print({x % 3 for x in range(10)} == {0, 1, 2}, {w: len(w) for w in [&quot;a&quot;, &quot;bb&quot;, &quot;ccc&quot;]})
+print({v: k for k, v in {&quot;a&quot;: 1, &quot;b&quot;: 2}.items()})
+g = (x * 2 for x in range(3))
+print(type(g).__name__, list(g), list(g))
+print(sum(x for x in range(5)), max(len(w) for w in [&quot;a&quot;, &quot;bbb&quot;]))
+</code></pre>
+<pre><code class="language-text">[0, 1, 4, 9, 16, 25]
+[0, 3, 6, 9]
+[0, 1, -2, 3, -4]
+True {'a': 1, 'bb': 2, 'ccc': 3}
+{1: 'a', 2: 'b'}
+generator [0, 2, 4] []
+10 3
+</code></pre>
+<ul>
+<li>形は <code>[式 for 変数 in 反復可能 if 条件]</code>。<code>[ ]</code> はリスト、<code>{ }</code> で式だけなら<strong>集合</strong>、<code>{キー: 値 ...}</code> なら<strong>辞書</strong>。<code>( )</code> は<strong>ジェネレータ式</strong>（第6章）で、リストにはならない。</li>
+<li>末尾の <strong><code>if</code> は絞り込み</strong>（条件が偽なら要素に入れない）。<strong><code>式1 if 条件 else 式2</code> は、式の側に書く値の切り替え</strong>で、<code>else</code> が必須。位置が違う。</li>
+<li>ジェネレータは<strong>一度しか取り出せない</strong>。2回目の <code>list(g)</code> は空になる。</li>
+</ul>
+<h3>入れ子の for</h3>
+<pre><code class="language-python">pairs = [(x, y) for x in range(3) for y in range(2) if x != y]
+print(pairs)
+matrix = [[1, 2], [3, 4], [5, 6]]
+print([n for row in matrix for n in row])
+print([[row[i] for row in matrix] for i in range(2)])
+print([[n * 2 for n in row] for row in matrix])
+</code></pre>
+<pre><code class="language-text">[(0, 1), (1, 0), (2, 0), (2, 1)]
+[1, 2, 3, 4, 5, 6]
+[[1, 3, 5], [2, 4, 6]]
+[[2, 4], [6, 8], [10, 12]]
+</code></pre>
+<ul>
+<li><code>for</code> 句を複数書くと、<strong>左のものが外側のループ</strong>になる（書いた順に入れ子）。<code>[n for row in matrix for n in row]</code> は、通常の二重ループで <code>for row ...: for n ...:</code> と書く順番と同じ。</li>
+<li><code>[[...] for ...]</code> の入れ子は、<strong>内側が1行分</strong>の内包表記になる。</li>
+</ul>
+<h3>平らにする（フラット化）</h3>
+<pre><code class="language-python">lists = [[1, 2], [3], [4, 5]]
+a, b = [1, 2], [3, 4]
+print([*a, *b, 5], [*&quot;ab&quot;, *range(2)])
+import itertools
+print(list(itertools.chain(*lists)), list(itertools.chain.from_iterable(lists)))
+print(sum(lists, []))
+</code></pre>
+<pre><code class="language-text">[1, 2, 3, 4, 5] ['a', 'b', 0, 1]
+[1, 2, 3, 4, 5] [1, 2, 3, 4, 5]
+[1, 2, 3, 4, 5]
+</code></pre>
+<ul>
+<li>リストの中の <code>*</code> は、反復可能オブジェクトを<strong>その場で展開する</strong>。<code>[*a, *b]</code> は <code>a + b</code> と同じ。</li>
+<li><code>itertools.chain(*lists)</code>（<code>*</code> でリストを引数に展開）や <code>chain.from_iterable</code> で、リストのリストを1列にできる。<code>sum(lists, [])</code> も動くが、毎回リストを作り直すので大きなデータには向かない。</li>
+</ul>
+<h3>内包表記のスコープ</h3>
+<pre><code class="language-python">x = &quot;外&quot;
+squares = [x * x for x in range(3)]
+print(x, squares)
+</code></pre>
+<pre><code class="language-text">外 [0, 1, 4]
+</code></pre>
+<p>内包表記の <code>for</code> の変数は<strong>内包表記の中だけ</strong>のもので、外の同名の変数を書き換えない（<code>for</code> 文のループ変数がループの後も残る（第2章）のとは違う）。ただし内包表記の中の代入式 <code>:=</code> が束縛する名前は、内包表記を囲む側のスコープに作られ、外から見える。</p>
+<pre><code class="language-python">print([(y := n * 2) for n in range(3)], y)
+</code></pre>
+<pre><code class="language-text">[0, 2, 4] 4
+</code></pre>
+<hr />
+<h2>7. ループの技法と <code>del</code></h2>
+<pre><code class="language-python">colors = [&quot;red&quot;, &quot;green&quot;, &quot;blue&quot;]
+for i, c in enumerate(colors):
+    print(i, c, end=&quot;; &quot;)
+print()
+for c in reversed(colors):
+    print(c, end=&quot; &quot;)
+for c in sorted(colors):
+    print(c, end=&quot; &quot;)
+print()
+for name, score in zip([&quot;a&quot;, &quot;b&quot;], [90, 80]):
+    print(name, score, end=&quot;; &quot;)
+print()
+x = [1, 2, 3, 4, 5]
+del x[0]
+del x[1:3]
+print(x)
+</code></pre>
+<pre><code class="language-text">0 red; 1 green; 2 blue; 
+blue green red blue green red 
+a 90; b 80; 
+[2, 5]
+</code></pre>
+<ul>
+<li><code>enumerate</code> で添字と要素を、<code>zip</code> で複数の列を、<code>reversed</code> で逆順を、<code>sorted</code> で整列順を、<code>items()</code> で辞書のキーと値を同時に取り出す。</li>
+<li><code>del 名前[...]</code> は、リストの要素・スライス、辞書のキーを削除する。<code>del x</code> は名前そのものを消す。</li>
+</ul>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>b = a</code> でリストをコピー</td>
+<td>同じリストへの別名。コピーは <code>a[:]</code> <code>list(a)</code> <code>a.copy()</code>（浅い）</td>
+</tr>
+<tr>
+<td><code>[[0] * 3] * 3</code></td>
+<td>内側のリストが共有される。<code>[[0] * 3 for _ in range(3)]</code></td>
+</tr>
+<tr>
+<td>浅いコピーで入れ子も複製</td>
+<td>外側だけ。内側は共有。完全に複製するのは <code>copy.deepcopy</code></td>
+</tr>
+<tr>
+<td><code>x = x.sort()</code></td>
+<td><code>sort()</code> は <code>None</code> を返す。<code>sorted()</code> は新しいリスト</td>
+</tr>
+<tr>
+<td>反復中に要素を削除</td>
+<td>要素を飛ばす。新しいリストを作る</td>
+</tr>
+<tr>
+<td><code>(1)</code> が1要素のタプル</td>
+<td>整数。<code>(1,)</code></td>
+</tr>
+<tr>
+<td><code>{}</code> が空の集合</td>
+<td><strong>空の辞書</strong>。空集合は <code>set()</code></td>
+</tr>
+<tr>
+<td>集合の順序を当てにする</td>
+<td>保証が無い。順序が要るなら <code>sorted</code> か、順序を保つ辞書</td>
+</tr>
+<tr>
+<td><code>t[0] += [9]</code> はエラーなので不変</td>
+<td>エラーでも、中のリストは変わっている</td>
+</tr>
+<tr>
+<td><code>d[キー]</code> が無いと <code>None</code></td>
+<td><code>KeyError</code>。<code>get</code> を使う</td>
+</tr>
+<tr>
+<td><code>in</code> が辞書の値を調べる</td>
+<td><strong>キー</strong>を調べる</td>
+</tr>
+<tr>
+<td>辞書の反復中に追加・削除</td>
+<td>ふつう <code>RuntimeError</code>（保証ではない）。キーのリストのコピー（<code>list(d)</code>）を回す</td>
+</tr>
+<tr>
+<td>リストをキー・集合の要素にする</td>
+<td><code>TypeError: unhashable</code>。タプルか <code>frozenset</code></td>
+</tr>
+<tr>
+<td><code>[x for ... if A else B]</code></td>
+<td>構文エラー。値の切り替えは <code>[A if 条件 else B for ...]</code></td>
+</tr>
+<tr>
+<td>ジェネレータ式を何度も使う</td>
+<td>一度しか取り出せない（第6章）</td>
+</tr>
+<tr>
+<td><code>all([])</code> は偽</td>
+<td><strong>真</strong>。<code>any([])</code> は偽</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>リストの操作・シーケンスの共通操作・比較</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#sequence-types-list-tuple-range">https://docs.python.org/3/library/stdtypes.html#sequence-types-list-tuple-range</a></td>
+</tr>
+<tr>
+<td>集合型 <code>set</code> <code>frozenset</code>・辞書型 <code>dict</code>・ビュー</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset">https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset</a> ・ <a href="https://docs.python.org/3/library/stdtypes.html#dict">https://docs.python.org/3/library/stdtypes.html#dict</a></td>
+</tr>
+<tr>
+<td>辞書の挿入順の保証（3.7）・辞書の結合演算子（3.9）</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#dict">https://docs.python.org/3/library/stdtypes.html#dict</a> ・ <a href="https://peps.python.org/pep-0584/">https://peps.python.org/pep-0584/</a></td>
+</tr>
+<tr>
+<td>ハッシュ可能の定義</td>
+<td><a href="https://docs.python.org/3/glossary.html#term-hashable">https://docs.python.org/3/glossary.html#term-hashable</a></td>
+</tr>
+<tr>
+<td>浅いコピーと深いコピー</td>
+<td><a href="https://docs.python.org/3/library/copy.html">https://docs.python.org/3/library/copy.html</a></td>
+</tr>
+<tr>
+<td>内包表記・ジェネレータ式の文法とスコープ</td>
+<td><a href="https://docs.python.org/3/reference/expressions.html#list-displays">https://docs.python.org/3/reference/expressions.html#list-displays</a> ・ <a href="https://docs.python.org/3/reference/expressions.html#generator-expressions">https://docs.python.org/3/reference/expressions.html#generator-expressions</a></td>
+</tr>
+<tr>
+<td><code>sorted</code> <code>list.sort</code>（安定・<code>key</code>）の説明（HOWTO）</td>
+<td><a href="https://docs.python.org/3/howto/sorting.html">https://docs.python.org/3/howto/sorting.html</a></td>
+</tr>
+<tr>
+<td>チュートリアル（データ構造の章）</td>
+<td><a href="https://docs.python.org/3/tutorial/datastructures.html">https://docs.python.org/3/tutorial/datastructures.html</a></td>
+</tr>
+<tr>
+<td>複合文のタプルのアンパックと <code>*</code></td>
+<td><a href="https://docs.python.org/3/reference/simple_stmts.html#assignment-statements">https://docs.python.org/3/reference/simple_stmts.html#assignment-statements</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-strings.html">文字列と書式化</a></div><div><a href="05-functions.html">関数（引数・スコープ・クロージャ・lambda）</a> →</div></div>
+</div></body></html>
