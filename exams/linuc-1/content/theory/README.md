@@ -15,6 +15,7 @@ HTML版は `../../../../site/linuc-1/index.html`、Ankiデッキは `../../../..
 - [1.06 ディスクとファイルシステムの構築（ハードウェア・パーティション・マウント）](06-disks.md) — lsmod と modprobe と lspci と lsusb・/proc と /sys と /dev・sysfs と udev と D-Bus・MBR と GPT と UEFI と ESP・fdisk gdisk parted・パーティション設計と LVM・mkfs とファイルシステムの種類・swap・mount と /etc/fstab・df du blkid lsblk
 - [1.07 オープンソースの文化（オープンソースの定義とライセンス）](07-oss.md) — オープンソースの定義（OSD）・コピーレフトとパーミッシブ・GPL LGPL AGPL MPL Apache BSD MIT・ライセンスの違いの判断・ディストリビューションとコミュニティ
 - [1.08 シェルとスクリプト（起動ファイル・alias・PATH・Bash スクリプトの書き方）](08-shell.md) — ログインシェルと非ログインシェルの起動ファイル・source と . ・コマンドリスト（; && ||）・alias・PATH・シェルスクリプト（shebang・実行権・引数 $# $* $@ $0 shift・終了ステータス・if case for while trap・関数）・bash -v -x
+- [1.09 ネットワークの構成と利用（IPv4・ip・NetworkManager・名前解決・障害調査・ファイル取得）](09-network.md) — MAC と IP・ネットマスクと CIDR とサブネット化・プライベートアドレス・TCP UDP ICMP とポート番号・ip・NetworkManager（nmcli nmtui）・Netplan・ifupdown・iw・/etc/resolv.conf /etc/hosts /etc/nsswitch.conf・ping traceroute tracepath ss nc host dig・ip route・scp curl wget sha256sum md5sum
 
 ## 出典
 
