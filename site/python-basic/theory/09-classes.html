@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>クラスとオブジェクト（継承・MRO・特殊メソッド・dataclass） | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ クラスとオブジェクト（継承・MRO・特殊メソッド・dataclass）</nav>
+<h1>クラスとオブジェクト（継承・MRO・特殊メソッド・dataclass）</h1>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li>クラスとインスタンス、クラス変数とインスタンス変数の違いを説明し、複数のインスタンスにまたがる値の変化を追える</li>
+<li>継承・<code>super()</code>・メソッドの上書きを使ったクラスの階層を書き、メソッド解決順序（MRO）から呼び出し順を言える</li>
+<li><code>hasattr</code> <code>getattr</code> <code>__dict__</code> <code>__bases__</code> などで、オブジェクトやクラスの中身を調べられる</li>
+<li><code>__str__</code> <code>__repr__</code> <code>__eq__</code> などの<strong>特殊メソッド</strong>と <code>dataclass</code> で、自作の型を組み込み型のように扱える</li>
+</ul>
+<hr />
+<h2>1. クラスとインスタンス</h2>
+<p><strong>クラス</strong>は、データ（<strong>属性</strong>）とそれを扱う関数（<strong>メソッド</strong>）をまとめた<strong>設計図</strong>。そこから作った実体が<strong>オブジェクト</strong>（インスタンス）。属性の値の組が<strong>状態</strong>、メソッドが<strong>振る舞い</strong>になる。</p>
+<pre><code class="language-python">class Dog:
+    species = &quot;犬&quot;
+
+    def __init__(self, name, age=1):
+        self.name = name
+        self.age = age
+
+    def bark(self, times=1):
+        return f&quot;{self.name}: &quot; + &quot;ワン&quot; * times
+
+    def __str__(self):
+        return f&quot;Dog({self.name}, {self.age})&quot;
+
+d = Dog(&quot;ポチ&quot;, 3)
+e = Dog(&quot;タロ&quot;)
+print(d.bark(2), e.age, d, [str(x) for x in (d, e)])
+print(type(d).__name__, type(Dog).__name__, d.__class__ is Dog)
+print(d is e, d == Dog(&quot;ポチ&quot;, 3), d.species, Dog.species)
+</code></pre>
+<pre><code class="language-text">ポチ: ワンワン 1 Dog(ポチ, 3) ['Dog(ポチ, 3)', 'Dog(タロ, 1)']
+Dog type True
+False False 犬 犬
+</code></pre>
+<ul>
+<li><code>Dog(...)</code> を呼ぶと、新しいインスタンスが作られ、<strong><code>__init__</code> が自動で呼ばれる</strong>。<code>__init__</code> の第1引数 <code>self</code> は、<strong>そのインスタンス自身</strong>で、呼び出しでは書かない。<code>__init__</code> は何も返さない（<code>None</code>）。</li>
+<li><code>self.name = name</code> のように代入した属性は、<strong>そのインスタンスだけ</strong>のもの（<strong>インスタンス変数</strong>）。クラスの直下に書いた <code>species</code> は、全インスタンスで共有される<strong>クラス変数</strong>。</li>
+<li>クラスそのものもオブジェクトで、<code>Dog</code> を指す参照（クラスへの参照）と、<code>d</code>（インスタンスへの参照）は別のものだ。クラスの型は <code>type</code>。</li>
+<li><strong><code>==</code> の既定は、同一性</strong>（同じオブジェクトか）。同じ値で作った別のインスタンスは、<code>__eq__</code> を定義しない限り等しくない（<code>d == Dog(&quot;ポチ&quot;, 3)</code> は <code>False</code>）。</li>
+</ul>
+<hr />
+<h2>2. クラス変数とインスタンス変数</h2>
+<pre><code class="language-python">class Counter:
+    total = 0
+    items = []
+
+    def __init__(self, name):
+        self.name = name
+        Counter.total += 1
+        self.items.append(name)
+
+a = Counter(&quot;a&quot;)
+b = Counter(&quot;b&quot;)
+print(Counter.total, a.total, b.total, a.items, b.items, a.items is b.items)
+a.total = 100
+print(a.total, b.total, Counter.total)
+b.total += 1
+print(b.total, Counter.total, &quot;total&quot; in vars(b), &quot;total&quot; in vars(Counter))
+Counter.total = 50
+print(a.total, b.total, Counter.total)
+</code></pre>
+<pre><code class="language-text">2 2 2 ['a', 'b'] ['a', 'b'] True
+100 2 2
+3 2 True True
+100 3 50
+</code></pre>
+<ul>
+<li><strong>読むとき</strong>は、ふつうインスタンス → クラス → 親クラス… の順に探す。インスタンスに無ければ、クラス変数が見える（<code>property</code> などの例外は第4章）。</li>
+<li><strong>代入するとき</strong>は、<strong>インスタンスに新しい属性が作られる</strong>（クラス変数は変わらない）。<code>a.total = 100</code> は <code>a</code> だけの <code>total</code> を作り、クラスの <code>Counter.total</code> を隠す。<code>b.total += 1</code> も、「読んでから、インスタンスに書く」ので、<code>b</code> の <code>total</code> ができる。</li>
+<li><strong>クラス変数を書き換えたいときは、<code>クラス名.変数</code></strong> で代入する。</li>
+<li><strong>リストなど可変なクラス変数</strong>を <code>self.items.append</code> で変えると、全インスタンスに見える（上の <code>items</code>）。インスタンスごとに持たせるなら、<code>__init__</code> で <code>self.items = []</code>。</li>
+</ul>
+<h3>名前空間: <code>__dict__</code></h3>
+<p>属性は、インスタンスやクラスの<strong>辞書</strong> <code>__dict__</code> に入っている。</p>
+<pre><code class="language-python">class P:
+    kind = &quot;point&quot;
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+    def norm1(self):
+        return abs(self.x) + abs(self.y)
+
+p = P(3, -4)
+print(p.__dict__)
+print(sorted(k for k in P.__dict__ if not k.startswith(&quot;__&quot;)))
+p.z = 9
+print(vars(p), p.norm1())
+print(P.norm1(p), p.norm1.__self__ is p, type(p.norm1).__name__)
+</code></pre>
+<pre><code class="language-text">{'x': 3, 'y': -4}
+['kind', 'norm1']
+{'x': 3, 'y': -4, 'z': 9} 7
+7 True method
+</code></pre>
+<ul>
+<li>属性は<strong>後から足せる</strong>（<code>p.z = 9</code>）。</li>
+<li><code>p.norm1()</code> は <code>P.norm1(p)</code> と同じ。**インスタンスから取り出したメソッドは、<code>self</code> が結びついた「束縛メソッド」**になる。<code>self</code> を忘れて定義すると、呼び出しで引数の数が合わず <code>TypeError</code>。</li>
+</ul>
+<pre><code class="language-python">class Bad:
+    def hello():
+        return &quot;hi&quot;
+
+try:
+    Bad().hello()
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">TypeError: Bad.hello() takes 0 positional arguments but 1 was given
+</code></pre>
+<hr />
+<h2>3. メソッドの種類と property</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>書き方</th>
+<th>第1引数</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>インスタンスメソッド</td>
+<td><code>def f(self, ...)</code></td>
+<td>インスタンス</td>
+<td>個々の状態を使う</td>
+</tr>
+<tr>
+<td>クラスメソッド</td>
+<td><code>@classmethod</code> <code>def f(cls, ...)</code></td>
+<td><strong>クラス</strong></td>
+<td>別の作り方（代替コンストラクタ）・クラス変数の操作</td>
+</tr>
+<tr>
+<td>静的メソッド</td>
+<td><code>@staticmethod</code> <code>def f(...)</code></td>
+<td>なし</td>
+<td>クラスに関係するが、状態を使わない関数</td>
+</tr>
+<tr>
+<td>プロパティ</td>
+<td><code>@property</code></td>
+<td>インスタンス</td>
+<td>属性のように読める計算値・検証つきの代入</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">class Temp:
+    def __init__(self, celsius):
+        self._c = celsius
+
+    @classmethod
+    def from_f(cls, f):
+        return cls((f - 32) * 5 / 9)
+
+    @staticmethod
+    def is_valid(c):
+        return c &gt;= -273.15
+
+    @property
+    def celsius(self):
+        return self._c
+
+    @celsius.setter
+    def celsius(self, v):
+        if not Temp.is_valid(v):
+            raise ValueError(&quot;絶対零度より低い&quot;)
+        self._c = v
+
+    @property
+    def fahrenheit(self):
+        return self._c * 9 / 5 + 32
+
+t = Temp.from_f(212)
+print(t.celsius, t.fahrenheit, Temp.is_valid(-300))
+t.celsius = 25
+print(t.fahrenheit)
+try:
+    t.celsius = -300
+except ValueError as e:
+    print(&quot;ValueError:&quot;, e)
+try:
+    t.fahrenheit = 1
+except AttributeError as e:
+    print(&quot;AttributeError&quot;)
+</code></pre>
+<pre><code class="language-text">100.0 212.0 False
+77.0
+ValueError: 絶対零度より低い
+AttributeError
+</code></pre>
+<ul>
+<li><code>@property</code> は、メソッドを<strong>属性のように（括弧なしで）読める</strong>ようにする。<code>@名前.setter</code> を付けると、代入時の検証もできる。setter を定義しなければ<strong>読み取り専用</strong>になり、代入は <code>AttributeError</code>。</li>
+<li>内部の値を <code>_c</code> のように<strong>先頭に <code>_</code> を付けて</strong>持つのは、「外から直接触らないで」という<strong>慣習</strong>。</li>
+</ul>
+<h3>名前マングリング（<code>__名前</code>）</h3>
+<p>名前が <strong><code>__</code>（アンダースコア2つ）で始まり、2つ以上で終わらない</strong>と、クラスの中では <code>_クラス名__名前</code> に<strong>名前が書き換えられる</strong>。サブクラスと偶然名前が重なるのを防ぐ仕組みで、<strong>厳密な非公開ではない</strong>。</p>
+<pre><code class="language-python">class Account:
+    def __init__(self):
+        self.__balance = 100
+        self._hint = &quot;慣習の非公開&quot;
+
+    def show(self):
+        return self.__balance
+
+class Sub(Account):
+    def __init__(self):
+        super().__init__()
+        self.__balance = -1
+
+a = Account()
+print(a.show(), a.__dict__)
+try:
+    a.__balance
+except AttributeError as e:
+    print(&quot;AttributeError&quot;)
+print(a._Account__balance, Sub().show(), sorted(Sub().__dict__))
+</code></pre>
+<pre><code class="language-text">100 {'_Account__balance': 100, '_hint': '慣習の非公開'}
+AttributeError
+100 100 ['_Account__balance', '_Sub__balance', '_hint']
+</code></pre>
+<p><code>__balance</code> は <code>_Account__balance</code> として保存されるので、<code>a.__balance</code> では見つからないが、変形後の名前を書けばアクセスできる。サブクラスの <code>__balance</code>（<code>_Sub__balance</code>）は別の属性になり、親の <code>show()</code> に影響しない。</p>
+<hr />
+<h2>4. イントロスペクション</h2>
+<p>オブジェクトやクラスの<strong>中身を実行時に調べる</strong>ことを<strong>イントロスペクション</strong>という。</p>
+<pre><code class="language-python">class Base:
+    pass
+
+class Child(Base):
+    &quot;&quot;&quot;子クラス。&quot;&quot;&quot;
+    x = 1
+    def m(self):
+        pass
+
+c = Child()
+print(hasattr(c, &quot;x&quot;), hasattr(c, &quot;nope&quot;), getattr(c, &quot;x&quot;), getattr(c, &quot;nope&quot;, &quot;既定&quot;))
+setattr(c, &quot;y&quot;, 5)
+print(c.y, vars(c), hasattr(c, &quot;m&quot;), callable(c.m))
+delattr(c, &quot;y&quot;)
+print(isinstance(c, Child), isinstance(c, Base), isinstance(c, object), isinstance(3, (int, float)))
+print(issubclass(Child, Base), type(c) is Child, type(c) is Base, isinstance(True, int))
+print(Child.__name__, Child.__module__, Child.__bases__, Child.__mro__[-1].__name__, Child.__doc__)
+print(&quot;x&quot; in dir(c), [n for n in dir(Child) if not n.startswith(&quot;__&quot;)])
+</code></pre>
+<pre><code class="language-text">True False 1 既定
+5 {'y': 5} True True
+True True True True
+True True False True
+Child __main__ (&lt;class '__main__.Base'&gt;,) object 子クラス。
+True ['m', 'x']
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>道具</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hasattr(o, &quot;名前&quot;)</code> / <code>getattr(o, &quot;名前&quot;[, 既定値])</code> / <code>setattr</code> / <code>delattr</code></td>
+<td>属性の有無・取得（既定値を渡せば無くてもエラーにならない）・設定・削除</td>
+</tr>
+<tr>
+<td><code>type(o)</code> / <code>isinstance(o, 型)</code> / <code>issubclass(A, B)</code></td>
+<td>型の取得 / 型の判定（<strong>サブクラスも含む</strong>） / クラスの継承関係</td>
+</tr>
+<tr>
+<td><code>dir(o)</code> / <code>vars(o)</code>（<code>o.__dict__</code>）</td>
+<td>使える名前の一覧（継承分を含む） / そのオブジェクトの属性の辞書</td>
+</tr>
+<tr>
+<td><code>__name__</code> / <code>__module__</code> / <code>__bases__</code> / <code>__mro__</code></td>
+<td>クラス（や関数・モジュール）の名前 / 定義されたモジュール名 / <strong>直接の親クラスのタプル</strong> / 解決順序</td>
+</tr>
+<tr>
+<td><code>callable(o)</code></td>
+<td>呼び出せるか</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>isinstance</code> は<strong>サブクラスのインスタンスにも真</strong>。<strong>型の完全一致</strong>を調べるなら <code>type(x) is Child</code> だが、ふつうは <code>isinstance</code> を使う（<code>isinstance(True, int)</code> は <code>True</code>）。</li>
+<li><strong>属性の探索順序</strong>（<code>obj.名前</code>）: ①クラス（MRO の順）にある<strong>データ記述子</strong>（<code>property</code> のように <code>__set__</code> を持つもの） → ②インスタンスの <code>__dict__</code> → ③クラス（MRO の順）にあるメソッドやクラス変数 → ④どれにも無ければ <code>__getattr__</code> が定義されていればそれ、なければ <code>AttributeError</code>。<code>property</code> は <code>__dict__</code> より強く、通常のメソッドやクラス変数は <code>__dict__</code> に負ける。</li>
+</ul>
+<pre><code class="language-python">class A:
+    @property
+    def p(self):
+        return &quot;property&quot;
+    def m(self):
+        return &quot;method&quot;
+
+a = A()
+a.__dict__[&quot;p&quot;] = &quot;inst p&quot;
+a.__dict__[&quot;m&quot;] = &quot;inst m&quot;
+print(a.p, a.m)
+</code></pre>
+<pre><code class="language-text">property inst m
+</code></pre>
+<hr />
+<h2>5. 継承とポリモーフィズム</h2>
+<p><strong>継承</strong>は、既存のクラス（<strong>親</strong>・基底クラス）の属性とメソッドを引き継いだ新しいクラス（<strong>子</strong>・サブクラス）を作ること。共通部分の<strong>再利用</strong>と、<strong>特殊化</strong>（親を専門的にする）のために使う。子で同じ名前のメソッドを定義すると、<strong>上書き</strong>（オーバーライド）になる。</p>
+<pre><code class="language-python">class Animal:
+    def __init__(self, name):
+        self.name = name
+    def speak(self):
+        return &quot;...&quot;
+    def intro(self):
+        return f&quot;{self.name} は {self.speak()}&quot;
+
+class Dog(Animal):
+    def speak(self):
+        return &quot;ワン&quot;
+
+class Cat(Animal):
+    def __init__(self, name, indoor=True):
+        super().__init__(name)
+        self.indoor = indoor
+    def speak(self):
+        return &quot;ニャー&quot;
+    def intro(self):
+        return super().intro() + (&quot;（室内）&quot; if self.indoor else &quot;（外）&quot;)
+
+for a in (Animal(&quot;何か&quot;), Dog(&quot;ポチ&quot;), Cat(&quot;タマ&quot;), Cat(&quot;ミケ&quot;, indoor=False)):
+    print(a.intro())
+print(issubclass(Cat, Animal), isinstance(Cat(&quot;x&quot;), Dog), Cat.__bases__[0].__name__)
+</code></pre>
+<pre><code class="language-text">何か は ...
+ポチ は ワン
+タマ は ニャー（室内）
+ミケ は ニャー（外）
+True False Animal
+</code></pre>
+<ul>
+<li><code>super()</code> は、<strong>親クラスのメソッド</strong>を呼ぶ（<code>super().__init__(name)</code> で親の初期化）。子が <code>__init__</code> を定義すると親の <code>__init__</code> は<strong>自動では呼ばれない</strong>ので、必要なら呼ぶ。</li>
+<li><strong>ポリモーフィズム（多態性）</strong>: 同じメソッド呼び出し（<code>a.intro()</code> と <code>a.speak()</code>）が、<strong>オブジェクトの実際のクラスによって違う動き</strong>になる。呼び出し側は、具体的なクラスを知らなくてよい。</li>
+<li><strong>抽象化</strong>: 使う側には「何ができるか」だけを見せ、内部の実装を隠す。親クラスは共通の窓口を定め、子が中身を決める。<strong><code>abc.ABC</code> と <code>@abstractmethod</code></strong> を使うと、子が実装しないとインスタンスを作れなくなる。</li>
+</ul>
+<pre><code class="language-python">from abc import ABC, abstractmethod
+
+class Shape(ABC):
+    @abstractmethod
+    def area(self):
+        ...
+
+class Sq(Shape):
+    def __init__(self, s):
+        self.s = s
+    def area(self):
+        return self.s ** 2
+
+try:
+    Shape()
+except TypeError as e:
+    print(&quot;TypeError&quot;)
+print(Sq(3).area())
+</code></pre>
+<pre><code class="language-text">TypeError
+9
+</code></pre>
+<h3>多重継承と MRO</h3>
+<p>クラスは<strong>複数の親</strong>を持てる（多重継承）。親が共通の祖先を持つ**ひし形（ダイヤモンド）**では、同じ祖先が2回呼ばれないよう、**メソッド解決順序（MRO、C3 線形化）**が決まる。<code>クラス.__mro__</code> で見られる。</p>
+<pre><code class="language-python">class A:
+    def who(self):
+        return [&quot;A&quot;]
+
+class B(A):
+    def who(self):
+        return [&quot;B&quot;] + super().who()
+
+class C(A):
+    def who(self):
+        return [&quot;C&quot;] + super().who()
+
+class D(B, C):
+    def who(self):
+        return [&quot;D&quot;] + super().who()
+
+print([k.__name__ for k in D.__mro__])
+print(D().who())
+print(C().who())
+try:
+    class Bad(A, B):
+        pass
+except TypeError as e:
+    print(&quot;TypeError:&quot;, str(e).startswith(&quot;Cannot create a consistent method resolution&quot;))
+</code></pre>
+<pre><code class="language-text">['D', 'B', 'C', 'A', 'object']
+['D', 'B', 'C', 'A']
+['C', 'A']
+TypeError: True
+</code></pre>
+<ul>
+<li>MRO は、<strong>子が親より先</strong>、<strong><code>class D(B, C)</code> の左のクラスが右より先</strong>、という順序を守りつつ、祖先は<strong>最後に1回だけ</strong>並ぶ。<code>D</code> の MRO は <code>D → B → C → A → object</code>。</li>
+<li>**<code>super()</code> は「親」ではなく「MRO の次のクラス」**を指す。だから、<code>B</code> の <code>super().who()</code> は、<code>D</code> から呼ばれたときは <code>C</code> に進む（<code>A</code> ではない）。各クラスが <code>super()</code> を使うと、全員が1回ずつ呼ばれる（<strong>協調的な多重継承</strong>）。</li>
+<li>矛盾した順序（<code>class Bad(A, B)</code>: 祖先 <code>A</code> が子 <code>B</code> より前）は作れず <code>TypeError</code>。</li>
+</ul>
+<hr />
+<h2>6. 特殊メソッド</h2>
+<p>名前が <code>__...__</code> の<strong>特殊メソッド</strong>（ダンダーメソッド）を定義すると、組み込みの演算や関数がそのクラスで使える。直接呼ばず、<strong>対応する構文</strong>から呼ばれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>特殊メソッド</th>
+<th>呼ばれる場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>__init__(self, ...)</code></td>
+<td>インスタンスの初期化（<code>クラス(...)</code>）</td>
+</tr>
+<tr>
+<td><code>__str__</code> / <code>__repr__</code></td>
+<td><code>str(x)</code>・<code>print(x)</code> / <code>repr(x)</code>・デバッグ表示（<code>__str__</code> が無ければ <code>__repr__</code>）</td>
+</tr>
+<tr>
+<td><code>__eq__</code> <code>__lt__</code> など</td>
+<td><code>==</code> <code>&lt;</code> など</td>
+</tr>
+<tr>
+<td><code>__hash__</code></td>
+<td><code>hash(x)</code>・辞書のキー・集合の要素</td>
+</tr>
+<tr>
+<td><code>__len__</code> <code>__getitem__</code> <code>__contains__</code></td>
+<td><code>len(x)</code>・<code>x[i]</code>・<code>in</code></td>
+</tr>
+<tr>
+<td><code>__iter__</code> <code>__next__</code></td>
+<td><code>for</code>（第6章）</td>
+</tr>
+<tr>
+<td><code>__call__</code></td>
+<td><code>x(...)</code>（インスタンスを関数のように呼ぶ）</td>
+</tr>
+<tr>
+<td><code>__add__</code> など</td>
+<td><code>+</code> など演算子</td>
+</tr>
+<tr>
+<td><code>__bool__</code></td>
+<td>真偽値の判定（無ければ <code>__len__</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">class Vec:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+    def __repr__(self):
+        return f&quot;Vec({self.x}, {self.y})&quot;
+    def __str__(self):
+        return f&quot;&lt;{self.x}, {self.y}&gt;&quot;
+    def __eq__(self, other):
+        if not isinstance(other, Vec):
+            return NotImplemented
+        return (self.x, self.y) == (other.x, other.y)
+    def __hash__(self):
+        return hash((self.x, self.y))
+    def __add__(self, other):
+        return Vec(self.x + other.x, self.y + other.y)
+    def __len__(self):
+        return 2
+    def __getitem__(self, i):
+        return (self.x, self.y)[i]
+    def __bool__(self):
+        return self.x != 0 or self.y != 0
+    def __call__(self, k):
+        return Vec(self.x * k, self.y * k)
+
+v = Vec(1, 2)
+print(v, repr(v), [v], f&quot;{v}&quot;, v + Vec(3, 4), v == Vec(1, 2), v != Vec(0, 0), v == (1, 2))
+print(len(v), v[0], list(v), bool(Vec(0, 0)), v(3), {v: &quot;a&quot;}[Vec(1, 2)], len({v, Vec(1, 2)}))
+</code></pre>
+<pre><code class="language-text">&lt;1, 2&gt; Vec(1, 2) [Vec(1, 2)] &lt;1, 2&gt; &lt;4, 6&gt; True True False
+2 1 [1, 2] False &lt;3, 6&gt; a 1
+</code></pre>
+<ul>
+<li><strong><code>__str__</code></strong> は読み手向けの表示（<code>print</code>・<code>f&quot;{x}&quot;</code>）、<strong><code>__repr__</code></strong> は<strong>開発者向けの明確な表現</strong>（リストの中や対話モードの表示）。<code>__repr__</code> だけ定義しておけば、<code>str()</code> もそれを使う。</li>
+<li><strong>クラスで <code>__eq__</code> だけを定義して <code>__hash__</code> を定義しないと、<code>__hash__</code> は暗黙に <code>None</code> になり、ハッシュ不能になる</strong>（親から <code>__hash__</code> を継承していても同じ）。辞書のキーにするなら、等しいものが同じハッシュになるよう <code>__hash__</code> も定義する。</li>
+<li>比較できない相手には <code>NotImplemented</code> を返す（<code>False</code> を返すのでなく）。</li>
+<li><code>len(x)</code> や <code>x + y</code> などの構文から呼ばれる特殊メソッドは、<strong>インスタンスではなくクラスから</strong>探される。インスタンスの <code>__dict__</code> に <code>__len__</code> を入れても、<code>len(x)</code> は使わない（<code>x.__len__()</code> と直接書けば使われる）。</li>
+</ul>
+<pre><code class="language-python">class NoHash:
+    def __eq__(self, other):
+        return True
+
+try:
+    hash(NoHash())
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">TypeError: unhashable type: 'NoHash'
+</code></pre>
+<hr />
+<h2>7. 初期化のパターンと dataclass</h2>
+<p><strong>初期化</strong>（<code>__init__</code>）では、引数の検証・既定値・親の初期化を行う。不正な引数は <code>ValueError</code> などで拒否し、<strong>途中までできた壊れたオブジェクト</strong>を作らない。</p>
+<pre><code class="language-python">class Account:
+    def __init__(self, owner, balance=0, tags=None):
+        if not owner:
+            raise ValueError(&quot;owner は必須&quot;)
+        if balance &lt; 0:
+            raise ValueError(&quot;balance は 0 以上&quot;)
+        self.owner = owner
+        self.balance = balance
+        self.tags = [] if tags is None else list(tags)
+
+print(Account(&quot;A&quot;).tags, Account(&quot;B&quot;, 10, [&quot;vip&quot;]).tags)
+try:
+    Account(&quot;&quot;, 5)
+except ValueError as e:
+    print(&quot;ValueError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">[] ['vip']
+ValueError: owner は必須
+</code></pre>
+<p>既定値に <code>tags=[]</code> と書くと、全インスタンスで1つのリストを共有してしまう（第5章）。<code>None</code> を使って、中で新しく作る。</p>
+<p><strong><code>dataclass</code></strong>（3.7 で追加）は、「データを持つだけのクラス」の <code>__init__</code> <code>__repr__</code> <code>__eq__</code> を、<strong>注釈付きのクラス変数から自動で作る</strong>。</p>
+<pre><code class="language-python">from dataclasses import dataclass, field
+
+@dataclass
+class Item:
+    name: str
+    price: int = 0
+    tags: list = field(default_factory=list)
+
+@dataclass(frozen=True, order=True)
+class Point:
+    x: int
+    y: int
+
+i = Item(&quot;pen&quot;, 100)
+print(i, i == Item(&quot;pen&quot;, 100), Item(&quot;a&quot;).tags is Item(&quot;a&quot;).tags)
+p = Point(1, 2)
+print(p, p &lt; Point(1, 3), hash(p) == hash(Point(1, 2)))
+try:
+    p.x = 5
+except Exception as e:
+    print(type(e).__name__)
+try:
+    @dataclass
+    class Bad:
+        xs: list = []
+except ValueError as e:
+    print(&quot;ValueError:&quot;, str(e)[:40])
+</code></pre>
+<pre><code class="language-text">Item(name='pen', price=100, tags=[]) True False
+Point(x=1, y=2) True True
+FrozenInstanceError
+ValueError: mutable default &lt;class 'list'&gt; for field
+</code></pre>
+<ul>
+<li>フィールドは <code>名前: 型 = 既定値</code> の形で並べ、並びの順に <code>__init__</code> の引数になる。<strong>可変な既定値は直接書けず</strong>（<code>ValueError</code>）、<code>field(default_factory=list)</code> を使う。</li>
+<li><code>frozen=True</code> は変更不可（代入は <code>FrozenInstanceError</code>）にし、<code>__hash__</code> も作る。<code>order=True</code> は <code>&lt;</code> などの比較を作る。<code>slots=True</code> と <code>kw_only=True</code> は <strong>3.10</strong> で追加された。</li>
+</ul>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>メソッドを定義するとき <code>self</code> を書かない</td>
+<td>呼び出しで引数の数が合わず <code>TypeError</code>。第1引数は <code>self</code></td>
+</tr>
+<tr>
+<td><code>a.total = 1</code> でクラス変数が変わる</td>
+<td><strong>インスタンスに新しい属性</strong>ができるだけ。クラス変数は <code>クラス名.変数</code> で書き換える</td>
+</tr>
+<tr>
+<td>リストのクラス変数を <code>self.xs.append</code></td>
+<td>全インスタンスで<strong>共有</strong>される。<code>__init__</code> で <code>self.xs = []</code></td>
+</tr>
+<tr>
+<td><code>__init__</code> の中の可変な既定値 <code>tags=[]</code></td>
+<td>全インスタンスで共有（第5章）。<code>None</code> を使う</td>
+</tr>
+<tr>
+<td>子で <code>__init__</code> を定義すれば親のも動く</td>
+<td>動かない。<code>super().__init__()</code> を呼ぶ</td>
+</tr>
+<tr>
+<td><code>super()</code> は親クラスを指す</td>
+<td><strong>MRO の次のクラス</strong>。多重継承では親の兄弟に進む</td>
+</tr>
+<tr>
+<td><code>__eq__</code> だけ定義して辞書のキーに使う</td>
+<td><code>__hash__</code> が <code>None</code> になり <code>TypeError</code>。両方定義する</td>
+</tr>
+<tr>
+<td><code>==</code> で同じ値のインスタンスが等しい</td>
+<td>既定は同一性。<code>__eq__</code> を定義するか <code>dataclass</code></td>
+</tr>
+<tr>
+<td><code>__x</code> が本当に隠れる</td>
+<td><code>_Class__x</code> に名前が変わるだけ。<strong>非公開の慣習</strong>は <code>_x</code></td>
+</tr>
+<tr>
+<td><code>type(x) == T</code> で型判定</td>
+<td>サブクラスを区別してしまう。<code>isinstance(x, T)</code></td>
+</tr>
+<tr>
+<td><code>isinstance(True, int)</code> は偽</td>
+<td><strong>真</strong>（<code>bool</code> は <code>int</code> の子）</td>
+</tr>
+<tr>
+<td><code>__str__</code> と <code>__repr__</code> は同じ</td>
+<td>前者は表示用、後者は明確な表現。リストの中では <code>__repr__</code> が使われる</td>
+</tr>
+<tr>
+<td><code>@dataclass</code> で <code>xs: list = []</code></td>
+<td><code>ValueError</code>。<code>field(default_factory=list)</code></td>
+</tr>
+<tr>
+<td><code>@property</code> に代入できる</td>
+<td>setter を定義しないと <code>AttributeError</code></td>
+</tr>
+<tr>
+<td>属性を後から足せるのは悪くない</td>
+<td>タイプミスで新しい属性ができてもエラーにならない（<code>self.nmae = ...</code>）。気になる場合は <code>__slots__</code> や <code>dataclass(slots=True)</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラス定義・クラスオブジェクト・インスタンス・クラス変数とインスタンス変数・名前マングリング</td>
+<td><a href="https://docs.python.org/3/tutorial/classes.html">https://docs.python.org/3/tutorial/classes.html</a></td>
+</tr>
+<tr>
+<td>データモデル（特殊メソッド・<code>__eq__</code> と <code>__hash__</code> の関係・属性の探索）</td>
+<td><a href="https://docs.python.org/3/reference/datamodel.html">https://docs.python.org/3/reference/datamodel.html</a></td>
+</tr>
+<tr>
+<td><code>class</code> 文・<code>super()</code></td>
+<td><a href="https://docs.python.org/3/reference/compound_stmts.html#class-definitions">https://docs.python.org/3/reference/compound_stmts.html#class-definitions</a> ・ <a href="https://docs.python.org/3/library/functions.html#super">https://docs.python.org/3/library/functions.html#super</a></td>
+</tr>
+<tr>
+<td>メソッド解決順序（C3 線形化）</td>
+<td><a href="https://docs.python.org/3/howto/mro.html">https://docs.python.org/3/howto/mro.html</a></td>
+</tr>
+<tr>
+<td><code>hasattr</code> <code>getattr</code> <code>setattr</code> <code>isinstance</code> <code>issubclass</code> <code>vars</code> <code>dir</code> <code>property</code> <code>classmethod</code> <code>staticmethod</code></td>
+<td><a href="https://docs.python.org/3/library/functions.html">https://docs.python.org/3/library/functions.html</a></td>
+</tr>
+<tr>
+<td><code>__name__</code> <code>__module__</code> <code>__bases__</code> <code>__mro__</code></td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#special-attributes">https://docs.python.org/3/library/stdtypes.html#special-attributes</a></td>
+</tr>
+<tr>
+<td>抽象基底クラス</td>
+<td><a href="https://docs.python.org/3/library/abc.html">https://docs.python.org/3/library/abc.html</a></td>
+</tr>
+<tr>
+<td><code>dataclass</code>・<code>slots</code>・<code>kw_only</code>（3.10）</td>
+<td><a href="https://docs.python.org/3/library/dataclasses.html">https://docs.python.org/3/library/dataclasses.html</a> ・ <a href="https://peps.python.org/pep-0557/">https://peps.python.org/pep-0557/</a></td>
+</tr>
+<tr>
+<td>属性の探索順序（データ記述子・インスタンスの辞書・非データ記述子・クラス変数）・特殊メソッドはクラスから探される</td>
+<td><a href="https://docs.python.org/3/howto/descriptor.html#invocation-from-an-instance">https://docs.python.org/3/howto/descriptor.html#invocation-from-an-instance</a> ・ <a href="https://docs.python.org/3/reference/datamodel.html#special-method-lookup">https://docs.python.org/3/reference/datamodel.html#special-method-lookup</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-exceptions.html">例外</a></div><div><a href="10-io.html">ファイルと入出力</a> →</div></div>
+</div></body></html>

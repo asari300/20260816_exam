@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ファイルと入出力 | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ファイルと入出力</nav>
+<h1>ファイルと入出力</h1>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li>ストリーム・ファイルハンドル・入出力の用語を説明し、<code>sys.stdin</code> <code>sys.stdout</code> <code>sys.stderr</code> を区別できる</li>
+<li>目的に合ったファイルのモード（<code>r</code> <code>w</code> <code>a</code> <code>x</code> <code>b</code> <code>t</code> <code>+</code>）を選び、<code>with</code> 文で<strong>閉じ忘れなく</strong>読み書きできる</li>
+<li>テキストとバイナリの違いと、文字コードを指定する理由を説明できる</li>
+<li><code>pathlib</code> でパスを組み立てて、ファイルを読み書きできる。<code>csv</code> と <code>json</code> を使える</li>
+</ul>
+<p>この章の例は、実行のたびに作る一時ディレクトリの中でファイルを扱う（カレントディレクトリをそこに移している）。</p>
+<hr />
+<h2>1. 入出力の用語と標準ストリーム</h2>
+<ul>
+<li><strong>ストリーム</strong>: データの流れ。読む側が<strong>入力</strong>（input）、書く側が<strong>出力</strong>（output）。</li>
+<li><strong>ファイルハンドル</strong>（ファイルオブジェクト）: <code>open()</code> が返す、ファイルへの窓口。<code>read</code> <code>write</code> <code>close</code> などのメソッドを持つ。</li>
+<li>プログラムが起動すると、3つの標準ストリームが用意される。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名前</th>
+<th>役割</th>
+<th>既定のつなぎ先</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sys.stdin</code></td>
+<td>標準入力（<code>input()</code> が読む）</td>
+<td>キーボード</td>
+</tr>
+<tr>
+<td><code>sys.stdout</code></td>
+<td>標準出力（<code>print()</code> が書く）</td>
+<td>画面</td>
+</tr>
+<tr>
+<td><code>sys.stderr</code></td>
+<td>標準エラー出力（エラー・警告・トレースバック）</td>
+<td>画面（stdout とは別の流れ）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">import sys
+print(&quot;通常の出力&quot;)
+print(&quot;エラーの出力&quot;, file=sys.stderr)
+sys.stdout.write(&quot;write は改行を足さない&quot;)
+sys.stdout.write(&quot;\n&quot;)
+print(sys.stdout.name, sys.stderr.name, sys.stdin.name, sys.stdout.closed)
+</code></pre>
+<pre><code class="language-text">通常の出力
+エラーの出力
+write は改行を足さない
+&lt;stdout&gt; &lt;stderr&gt; &lt;stdin&gt; False
+</code></pre>
+<p>上の出力は、標準出力と標準エラー出力が同じ画面に並んだ結果。シェルでは <code>&gt;</code> で標準出力だけをファイルへ、<code>2&gt;</code> で標準エラー出力だけをファイルへ向けられる。<code>print()</code> は <code>file=</code> で書き込み先を変えられる。</p>
+<hr />
+<h2>2. open() とモード</h2>
+<p><code>open(パス, モード, encoding=...)</code> でファイルを開く。モードは次の文字の組み合わせだ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>文字</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>r</code></td>
+<td><strong>読み取り</strong>（既定）。ファイルが無いと <code>FileNotFoundError</code></td>
+</tr>
+<tr>
+<td><code>w</code></td>
+<td><strong>書き込み</strong>。無ければ作る。<strong>あれば中身を空にする</strong></td>
+</tr>
+<tr>
+<td><code>a</code></td>
+<td><strong>追記</strong>。無ければ作る。あれば末尾に足す</td>
+</tr>
+<tr>
+<td><code>x</code></td>
+<td><strong>新規作成</strong>。すでにあれば <code>FileExistsError</code></td>
+</tr>
+<tr>
+<td><code>+</code></td>
+<td>読み書き両用にする（<code>r+</code> <code>w+</code> <code>a+</code>）</td>
+</tr>
+<tr>
+<td><code>t</code></td>
+<td><strong>テキストモード</strong>（既定）。文字列（<code>str</code>）を扱う</td>
+</tr>
+<tr>
+<td><code>b</code></td>
+<td><strong>バイナリモード</strong>。バイト列（<code>bytes</code>）を扱う</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">import os, tempfile
+os.chdir(tempfile.mkdtemp())
+
+with open(&quot;a.txt&quot;, &quot;w&quot;, encoding=&quot;utf-8&quot;) as f:
+    n = f.write(&quot;1行目\n2行目\n&quot;)
+    print(&quot;書いた文字数:&quot;, n)
+with open(&quot;a.txt&quot;, &quot;a&quot;, encoding=&quot;utf-8&quot;) as f:
+    f.write(&quot;3行目\n&quot;)
+with open(&quot;a.txt&quot;, encoding=&quot;utf-8&quot;) as f:
+    print(repr(f.read()))
+with open(&quot;a.txt&quot;, &quot;w&quot;, encoding=&quot;utf-8&quot;) as f:
+    pass
+print(os.path.getsize(&quot;a.txt&quot;))
+try:
+    open(&quot;a.txt&quot;, &quot;x&quot;)
+except FileExistsError as e:
+    print(&quot;FileExistsError&quot;)
+try:
+    open(&quot;none.txt&quot;)
+except FileNotFoundError as e:
+    print(&quot;FileNotFoundError&quot;)
+</code></pre>
+<pre><code class="language-text">書いた文字数: 8
+'1行目\n2行目\n3行目\n'
+0
+FileExistsError
+FileNotFoundError
+</code></pre>
+<ul>
+<li><code>write</code> の戻り値は<strong>書いた文字数</strong>。<code>write</code> は改行を足さないので、<code>&quot;\n&quot;</code> は自分で書く。</li>
+<li><code>&quot;w&quot;</code> で開いただけで<strong>中身が消える</strong>（最後の <code>pass</code> の後のサイズ 0）。書き込み前に注意する。</li>
+<li>存在しないファイルを読む・存在する場所が無いディレクトリに作る・権限が無い、などは <code>OSError</code> の子クラスの例外になる（<code>FileNotFoundError</code> <code>PermissionError</code> <code>IsADirectoryError</code> など）。</li>
+</ul>
+<hr />
+<h2>3. with 文とコンテキストマネージャ</h2>
+<p>ファイルは、<strong>使い終わったら必ず閉じる</strong>（バッファの内容が書き出され、OS の資源が解放される）。<code>with</code> 文を使うと、ブロックを抜けるとき（例外が起きても）<strong>自動で閉じられる</strong>。</p>
+<pre><code class="language-python">import os, tempfile
+os.chdir(tempfile.mkdtemp())
+
+with open(&quot;t.txt&quot;, &quot;w&quot;, encoding=&quot;utf-8&quot;) as f:
+    f.write(&quot;abc&quot;)
+    print(f.closed)
+print(f.closed)
+try:
+    f.write(&quot;x&quot;)
+except ValueError as e:
+    print(&quot;ValueError:&quot;, e)
+
+try:
+    with open(&quot;t.txt&quot;, encoding=&quot;utf-8&quot;) as g:
+        raise RuntimeError(&quot;途中で失敗&quot;)
+except RuntimeError:
+    print(&quot;例外の後でも閉じている:&quot;, g.closed)
+
+f2 = open(&quot;t.txt&quot;, encoding=&quot;utf-8&quot;)
+print(f2.read(), f2.closed)
+f2.close()
+print(f2.closed)
+</code></pre>
+<pre><code class="language-text">False
+True
+ValueError: I/O operation on closed file.
+例外の後でも閉じている: True
+abc False
+True
+</code></pre>
+<ul>
+<li><code>with open(...) as f:</code> は、<code>try</code>–<code>finally</code> で <code>close()</code> を保証するのと同じ効果を、短く書ける。<strong>ファイルを開くときの標準の書き方</strong>。</li>
+<li>閉じたファイルを使うと <code>ValueError</code>。</li>
+<li>複数のファイルは <code>with open(a) as x, open(b) as y:</code> と並べられる（括弧で囲んで複数行に分けられるのは 3.10 から公式）。</li>
+</ul>
+<p><code>with</code> に使えるのは、<code>__enter__</code> と <code>__exit__</code> を持つ<strong>コンテキストマネージャ</strong>だ。ファイルのほか、ロック、一時ディレクトリなど。自作もできる。</p>
+<pre><code class="language-python">from contextlib import contextmanager
+
+class Tag:
+    def __init__(self, name):
+        self.name = name
+    def __enter__(self):
+        print(&quot;入る&quot;, self.name)
+        return self
+    def __exit__(self, exc_type, exc, tb):
+        print(&quot;出る&quot;, self.name, exc_type.__name__ if exc_type else None)
+        return False
+
+@contextmanager
+def tag2(name):
+    print(&quot;入る&quot;, name)
+    try:
+        yield name
+    finally:
+        print(&quot;出る&quot;, name)
+
+with Tag(&quot;A&quot;) as a, tag2(&quot;B&quot;) as b:
+    print(&quot;本体&quot;, a.name, b)
+try:
+    with Tag(&quot;C&quot;):
+        1 / 0
+except ZeroDivisionError:
+    print(&quot;例外は外へ伝わる&quot;)
+</code></pre>
+<pre><code class="language-text">入る A
+入る B
+本体 A B
+出る B
+出る A None
+入る C
+出る C ZeroDivisionError
+例外は外へ伝わる
+</code></pre>
+<ul>
+<li><code>__exit__</code> が <code>False</code>（または <code>None</code>）を返せば、ブロック内の例外はそのまま外へ伝わる。<code>True</code> を返すと握りつぶす。</li>
+<li><code>contextlib.contextmanager</code> は、<strong><code>yield</code> が1つのジェネレータ</strong>（第6章）を、コンテキストマネージャにする。<code>yield</code> の前が入るときの処理、後（<code>finally</code>）が出るときの処理。</li>
+</ul>
+<hr />
+<h2>4. テキストファイルの読み書き</h2>
+<pre><code class="language-python">import os, tempfile
+os.chdir(tempfile.mkdtemp())
+with open(&quot;poem.txt&quot;, &quot;w&quot;, encoding=&quot;utf-8&quot;) as f:
+    f.write(&quot;春\n夏\n秋\n&quot;)
+    f.writelines([&quot;冬\n&quot;, &quot;終\n&quot;])
+    print(&quot;季節&quot;, file=f)
+
+with open(&quot;poem.txt&quot;, encoding=&quot;utf-8&quot;) as f:
+    print(repr(f.readline()), repr(f.read(2)), f.tell())
+    print(repr(f.read()), repr(f.read()), repr(f.readline()))
+    f.seek(0)
+    print(f.readlines())
+    f.seek(0)
+    for i, line in enumerate(f, start=1):
+        print(i, line.rstrip(&quot;\n&quot;), end=&quot; / &quot;)
+print()
+with open(&quot;poem.txt&quot;, encoding=&quot;utf-8&quot;) as f:
+    print([line.strip() for line in f if &quot;夏&quot; in line or &quot;冬&quot; in line])
+</code></pre>
+<pre><code class="language-text">'春\n' '夏\n' 8
+'秋\n冬\n終\n季節\n' '' ''
+['春\n', '夏\n', '秋\n', '冬\n', '終\n', '季節\n']
+1 春 / 2 夏 / 3 秋 / 4 冬 / 5 終 / 6 季節 / 
+['夏', '冬']
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>メソッド</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>read()</code></td>
+<td>残り<strong>すべて</strong>を1つの文字列で（<code>read(n)</code> は n 文字まで）</td>
+</tr>
+<tr>
+<td><code>readline()</code></td>
+<td><strong>1行</strong>（末尾の <code>\n</code> を含む）。末尾に達すると空文字列 <code>''</code></td>
+</tr>
+<tr>
+<td><code>readlines()</code></td>
+<td>残りの全行を<strong>リスト</strong>で</td>
+</tr>
+<tr>
+<td><code>for 行 in f:</code></td>
+<td>1行ずつ（<strong>大きなファイルでもメモリを食わない</strong>。いちばんよく使う）</td>
+</tr>
+<tr>
+<td><code>write(s)</code> / <code>writelines(列)</code></td>
+<td>書く。<code>writelines</code> も改行を足さない</td>
+</tr>
+<tr>
+<td><code>tell()</code> / <code>seek(位置)</code></td>
+<td>現在位置の取得 / 移動（テキストモードの <code>tell()</code> の値は、文字数ではなく、ファイル先頭からの<strong>不透明な位置</strong>。<code>seek(0)</code> は常に使える）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>読み進めると<strong>位置が進む</strong>ので、最後まで読んだあとの <code>read()</code> は空文字列。もう一度読むなら <code>seek(0)</code>、または開き直す。</li>
+<li>行には <code>\n</code> が付いてくるので、<code>strip()</code> や <code>rstrip(&quot;\n&quot;)</code> で取る。</li>
+<li>テキストモードでは、行末が <code>\n</code> に正規化される（<code>\r\n</code> も <code>\n</code> に読める）。</li>
+</ul>
+<h3>文字コードを指定する</h3>
+<p>テキストを読み書きするときは、<strong><code>encoding=&quot;utf-8&quot;</code> を明示する</strong>。指定しないと、環境の既定に従う。</p>
+<pre><code class="language-sh">PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 LC_ALL=C python -c &quot;open('t.txt', 'w').write('\u3042')&quot; 2&gt;&amp;1 | tail -n 1
+PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 LC_ALL=C python -c &quot;open('t.txt', 'w', encoding='utf-8').write('\u3042'); print('ok')&quot;
+</code></pre>
+<pre><code class="language-text">UnicodeEncodeError: 'ascii' codec can't encode character '\u3042' in position 0: ordinal not in range(128)
+ok
+</code></pre>
+<p>上は環境変数で、文字コードの既定が ASCII になる環境を<strong>わざと</strong>再現した（既定の文字コードが UTF-8 でない環境では、同じことが起きうる）。encoding を指定しないと、環境しだいで <code>UnicodeEncodeError</code> になる。環境の既定は、<strong>3.15 から UTF-8</strong> になった（3.14 までは、ロケールの文字コード。PEP 686。上の例は <code>PYTHONUTF8=0</code> で以前の動作に戻している）。〔補足〕 この教材の実行環境は UTF-8 のロケールなので、既定が変わった差そのものは実行して示していない。読み書きする相手のファイルの文字コードが決まっているなら、必ず指定する。</p>
+<hr />
+<h2>5. バイナリファイルと bytearray</h2>
+<p>画像・圧縮ファイルなど、<strong>文字ではないデータ</strong>は、モード <code>&quot;b&quot;</code> で開き、<code>bytes</code> を読み書きする。<strong>エンコードもデコードも行われない</strong>。</p>
+<pre><code class="language-python">import os, tempfile
+os.chdir(tempfile.mkdtemp())
+data = bytes([0, 1, 2, 255])
+with open(&quot;d.bin&quot;, &quot;wb&quot;) as f:
+    print(f.write(data))
+with open(&quot;d.bin&quot;, &quot;rb&quot;) as f:
+    got = f.read()
+print(got, type(got).__name__, got[3], list(got), len(got))
+try:
+    open(&quot;e.bin&quot;, &quot;wb&quot;).write(&quot;文字列&quot;)
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+
+ba = bytearray(b&quot;abc&quot;)
+ba[0] = 65
+ba.append(100)
+ba.extend(b&quot;ef&quot;)
+print(ba, bytes(ba), type(ba).__name__)
+try:
+    bytes(b&quot;abc&quot;)[0] = 1
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+buf = bytearray(4)
+with open(&quot;d.bin&quot;, &quot;rb&quot;) as f:
+    print(f.readinto(buf), buf)
+</code></pre>
+<pre><code class="language-text">4
+b'\x00\x01\x02\xff' bytes 255 [0, 1, 2, 255] 4
+TypeError: a bytes-like object is required, not 'str'
+bytearray(b'Abcdef') b'Abcdef' bytearray
+TypeError: 'bytes' object does not support item assignment
+4 bytearray(b'\x00\x01\x02\xff')
+</code></pre>
+<ul>
+<li><code>bytes</code> は<strong>不変</strong>、<strong><code>bytearray</code> は可変</strong>のバイト列（要素の書き換え・追加ができる）。どちらの要素も 0〜255 の整数。</li>
+<li>バイナリモードに <code>str</code> は書けず、テキストモードに <code>bytes</code> は書けない（<code>TypeError</code>）。</li>
+<li><code>bytearray</code> は、読み込み用の<strong>バッファ</strong>としても使う（<code>readinto</code>）。</li>
+</ul>
+<hr />
+<h2>6. pathlib でパスを扱う</h2>
+<p>パスは、文字列を連結するより、<code>pathlib.Path</code> で扱うほうが安全で読みやすい。<code>/</code> 演算子でパスをつなげる。</p>
+<pre><code class="language-python">from pathlib import Path, PurePosixPath
+p = Path(&quot;data&quot;) / &quot;logs&quot; / &quot;app.log.txt&quot;
+print(p, p.name, p.stem, p.suffix, p.suffixes, p.parent, p.parts)
+print(p.with_suffix(&quot;.bak&quot;), p.with_name(&quot;x.txt&quot;), p.is_absolute(), Path(&quot;/etc&quot;).is_absolute())
+print(PurePosixPath(&quot;/a/b/../c&quot;).parts, PurePosixPath(&quot;a&quot;) / &quot;/b&quot;)
+</code></pre>
+<pre><code class="language-text">data/logs/app.log.txt app.log.txt app.log .txt ['.log', '.txt'] data/logs ('data', 'logs', 'app.log.txt')
+data/logs/app.log.bak data/logs/x.txt False True
+('/', 'a', 'b', '..', 'c') /b
+</code></pre>
+<ul>
+<li><code>name</code>（ファイル名）、<code>stem</code>（拡張子を除いた名前）、<code>suffix</code>（最後の拡張子）、<code>parent</code>（親）、<code>parts</code>（要素のタプル）。</li>
+<li><strong>相対パス</strong>（<code>data/logs/...</code>）は<strong>カレントディレクトリ</strong>から、<strong>絶対パス</strong>（<code>/</code> で始まる、Windows ではドライブ付き）は根から数える。相対パスの結果は、プログラムを<strong>どこから起動したか</strong>で変わる。</li>
+<li>つなげる相手が絶対パスだと、前の部分は<strong>捨てられる</strong>（<code>&quot;a&quot; / &quot;/b&quot;</code> は <code>/b</code>）。</li>
+</ul>
+<pre><code class="language-python">import os, tempfile
+from pathlib import Path
+os.chdir(tempfile.mkdtemp())
+
+base = Path(&quot;work&quot;)
+(base / &quot;sub&quot;).mkdir(parents=True, exist_ok=True)
+(base / &quot;a.txt&quot;).write_text(&quot;こんにちは\n&quot;, encoding=&quot;utf-8&quot;)
+(base / &quot;b.bin&quot;).write_bytes(b&quot;\x00\x01&quot;)
+(base / &quot;sub&quot; / &quot;c.txt&quot;).write_text(&quot;c&quot;, encoding=&quot;utf-8&quot;)
+
+print(sorted(x.name for x in base.iterdir()))
+print(sorted(str(x) for x in base.glob(&quot;*.txt&quot;)), sorted(str(x) for x in base.rglob(&quot;*.txt&quot;)))
+print((base / &quot;a.txt&quot;).read_text(encoding=&quot;utf-8&quot;).strip(), (base / &quot;b.bin&quot;).read_bytes())
+print((base / &quot;a.txt&quot;).exists(), (base / &quot;a.txt&quot;).is_file(), base.is_dir(), (base / &quot;zz&quot;).exists())
+print((base / &quot;a.txt&quot;).stat().st_size, base.resolve().is_absolute(), Path.cwd().is_absolute())
+(base / &quot;a.txt&quot;).rename(base / &quot;z.txt&quot;)
+(base / &quot;b.bin&quot;).unlink()
+print(sorted(x.name for x in base.iterdir()))
+try:
+    base.rmdir()
+except OSError as e:
+    print(type(e).__name__)
+</code></pre>
+<pre><code class="language-text">['a.txt', 'b.bin', 'sub']
+['work/a.txt'] ['work/a.txt', 'work/sub/c.txt']
+こんにちは b'\x00\x01'
+True True True False
+16 True True
+['sub', 'z.txt']
+OSError
+</code></pre>
+<ul>
+<li><code>iterdir()</code> は直下の一覧（<strong>順序は保証されない</strong>ので、<code>sorted</code> する）、<code>glob(&quot;*.txt&quot;)</code> はパターンに合う直下、<code>rglob</code> は<strong>再帰的</strong>に探す。</li>
+<li><code>read_text</code> / <code>write_text</code> / <code>read_bytes</code> / <code>write_bytes</code> は、<strong>開く・読み書き・閉じる</strong>を1行で行う。<code>write_text</code> は <code>w</code> と同じく<strong>上書き</strong>する。</li>
+<li><code>mkdir(parents=True, exist_ok=True)</code> は、途中のディレクトリごと作り、すでに<strong>ディレクトリが</strong>あってもエラーにしない（同じ名前のファイルがあれば <code>FileExistsError</code>）。<code>exists</code> <code>is_file</code> <code>is_dir</code>、<code>unlink</code>（ファイル削除）、<code>rename</code>、<code>rmdir</code>（<strong>空の</strong>ディレクトリのみ）。</li>
+<li>古い <code>os.path</code>（<code>os.path.join</code> など）や <code>os.listdir</code> も使えるが、新しく書くなら <code>pathlib</code>。</li>
+</ul>
+<hr />
+<h2>7. csv と json</h2>
+<p><strong>CSV</strong>（カンマ区切り）は、1行が1件で、値を <code>,</code> で区切った表形式のテキスト。<code>csv</code> モジュールが、引用符・カンマを含む値を扱ってくれる。<strong>ファイルは <code>newline=&quot;&quot;</code> で開く</strong>。</p>
+<pre><code class="language-python">import csv, os, tempfile
+os.chdir(tempfile.mkdtemp())
+
+rows = [[&quot;name&quot;, &quot;score&quot;, &quot;memo&quot;], [&quot;Alice&quot;, 90, &quot;a,b&quot;], [&quot;Bob&quot;, 85, 'say &quot;hi&quot;']]
+with open(&quot;s.csv&quot;, &quot;w&quot;, newline=&quot;&quot;, encoding=&quot;utf-8&quot;) as f:
+    w = csv.writer(f)
+    w.writerow(rows[0])
+    w.writerows(rows[1:])
+print(open(&quot;s.csv&quot;, encoding=&quot;utf-8&quot;).read(), end=&quot;&quot;)
+
+with open(&quot;s.csv&quot;, newline=&quot;&quot;, encoding=&quot;utf-8&quot;) as f:
+    r = csv.reader(f)
+    header = next(r)
+    data = [row for row in r]
+print(header, data, type(data[0][1]).__name__)
+print(sum(int(row[1]) for row in data))
+
+with open(&quot;s.csv&quot;, newline=&quot;&quot;, encoding=&quot;utf-8&quot;) as f:
+    for rec in csv.DictReader(f):
+        print(dict(rec))
+</code></pre>
+<pre><code class="language-text">name,score,memo
+Alice,90,&quot;a,b&quot;
+Bob,85,&quot;say &quot;&quot;hi&quot;&quot;&quot;
+['name', 'score', 'memo'] [['Alice', '90', 'a,b'], ['Bob', '85', 'say &quot;hi&quot;']] str
+175
+{'name': 'Alice', 'score': '90', 'memo': 'a,b'}
+{'name': 'Bob', 'score': '85', 'memo': 'say &quot;hi&quot;'}
+</code></pre>
+<ul>
+<li><code>csv.writer(f)</code> の <code>writerow</code> / <code>writerows</code> は、<strong><code>,</code> や <code>&quot;</code> を含む値を自動で引用符で囲む</strong>。<code>csv.reader(f)</code> は、行ごとの<strong>文字列のリスト</strong>を返す。<strong>数も文字列で返ってくる</strong>ので、<code>int()</code> などに変換する。</li>
+<li><code>csv.DictReader</code> は、1行目をキーにした辞書で受け取る（<code>DictWriter</code> は逆）。</li>
+</ul>
+<p><strong>JSON</strong> は、辞書・リスト・文字列・数・真偽値・<code>null</code> を表すテキスト形式。<code>json</code> モジュールで、Python のオブジェクトと相互変換する。</p>
+<pre><code class="language-python">import json
+obj = {&quot;name&quot;: &quot;太郎&quot;, &quot;tags&quot;: [&quot;a&quot;, &quot;b&quot;], &quot;n&quot;: 1.5, &quot;ok&quot;: True, &quot;none&quot;: None, &quot;t&quot;: (1, 2)}
+text = json.dumps(obj, ensure_ascii=False)
+print(text)
+back = json.loads(text)
+print(back, back == obj, back[&quot;t&quot;])
+print(json.dumps(obj, indent=2, sort_keys=True)[:40].replace(&quot;\n&quot;, &quot;|&quot;))
+try:
+    json.loads(&quot;{'a': 1}&quot;)
+except json.JSONDecodeError as e:
+    print(&quot;JSONDecodeError&quot;)
+</code></pre>
+<pre><code class="language-text">{&quot;name&quot;: &quot;太郎&quot;, &quot;tags&quot;: [&quot;a&quot;, &quot;b&quot;], &quot;n&quot;: 1.5, &quot;ok&quot;: true, &quot;none&quot;: null, &quot;t&quot;: [1, 2]}
+{'name': '太郎', 'tags': ['a', 'b'], 'n': 1.5, 'ok': True, 'none': None, 't': [1, 2]} False [1, 2]
+{|  &quot;n&quot;: 1.5,|  &quot;name&quot;: &quot;\u592a\u90ce&quot;,|
+JSONDecodeError
+</code></pre>
+<ul>
+<li><code>dumps</code> / <code>loads</code> は文字列と、<code>dump</code> / <code>load</code> はファイルオブジェクトと変換する。</li>
+<li><code>ensure_ascii=False</code> で日本語をそのまま出力する（既定は <code>\uXXXX</code> に変換）。<strong>タプルは配列（リスト）になって戻る</strong>。JSON の文字列は<strong>二重引用符</strong>でなければならない。</li>
+</ul>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>close()</code> を呼ばない</td>
+<td>バッファが書き出されない・資源が解放されない。<code>with open(...)</code> を使う</td>
+</tr>
+<tr>
+<td><code>&quot;w&quot;</code> で開いて追記したつもり</td>
+<td>中身が<strong>消える</strong>。追記は <code>&quot;a&quot;</code></td>
+</tr>
+<tr>
+<td><code>write</code> が改行を付ける</td>
+<td>付けない（<code>print</code> は付ける）。<code>&quot;\n&quot;</code> を自分で足す</td>
+</tr>
+<tr>
+<td>ファイルを2回 <code>read()</code> する</td>
+<td>2回目は空。<code>seek(0)</code> か開き直す</td>
+</tr>
+<tr>
+<td><code>readlines()</code> で大きなファイルを読む</td>
+<td>全部メモリに載る。<code>for 行 in f:</code> を使う</td>
+</tr>
+<tr>
+<td>行に <code>\n</code> が付いていることを忘れる</td>
+<td><code>strip()</code> / <code>rstrip(&quot;\n&quot;)</code> で除く</td>
+</tr>
+<tr>
+<td><code>encoding</code> を指定しない</td>
+<td>環境で文字化け・エラー。3.15 から既定は UTF-8 だが、明示するのが安全</td>
+</tr>
+<tr>
+<td>テキストに <code>bytes</code>、バイナリに <code>str</code> を書く</td>
+<td><code>TypeError</code>。モード <code>b</code> の有無を合わせる</td>
+</tr>
+<tr>
+<td>csv を <code>newline=&quot;&quot;</code> なしで開く</td>
+<td>行末の変換で、空行が混ざるなどの問題が起きる</td>
+</tr>
+<tr>
+<td>csv の数値が <code>int</code> で読める</td>
+<td><strong>文字列</strong>。<code>int()</code> に変換する</td>
+</tr>
+<tr>
+<td><code>os.path.join(&quot;a&quot;, &quot;/b&quot;)</code> / <code>Path(&quot;a&quot;) / &quot;/b&quot;</code></td>
+<td>絶対パスの <code>/b</code> が勝つ（<code>a</code> は捨てられる）</td>
+</tr>
+<tr>
+<td>相対パスはいつも同じ場所</td>
+<td><strong>起動したディレクトリ</strong>に依存する</td>
+</tr>
+<tr>
+<td><code>iterdir()</code> / <code>glob</code> の順序に頼る</td>
+<td>保証がない。<code>sorted</code> する</td>
+</tr>
+<tr>
+<td><code>Path.rmdir()</code> で中身ごと消す</td>
+<td>空のディレクトリだけ（<code>OSError</code>）。中身ごとなら <code>shutil.rmtree</code></td>
+</tr>
+<tr>
+<td><code>x</code> モードを <code>w</code> と同じと思う</td>
+<td>既存ファイルがあれば <code>FileExistsError</code>（上書きしない）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>open()</code> とモード・戻り値・<code>encoding</code>・<code>newline</code></td>
+<td><a href="https://docs.python.org/3/library/functions.html#open">https://docs.python.org/3/library/functions.html#open</a></td>
+</tr>
+<tr>
+<td>ファイルオブジェクト・<code>read</code> <code>readline</code> <code>readlines</code> <code>write</code> <code>seek</code> <code>tell</code></td>
+<td><a href="https://docs.python.org/3/library/io.html">https://docs.python.org/3/library/io.html</a></td>
+</tr>
+<tr>
+<td><code>sys.stdin</code> <code>sys.stdout</code> <code>sys.stderr</code></td>
+<td><a href="https://docs.python.org/3/library/sys.html#sys.stdin">https://docs.python.org/3/library/sys.html#sys.stdin</a></td>
+</tr>
+<tr>
+<td><code>with</code> 文とコンテキストマネージャ・<code>contextlib.contextmanager</code></td>
+<td><a href="https://docs.python.org/3/reference/compound_stmts.html#the-with-statement">https://docs.python.org/3/reference/compound_stmts.html#the-with-statement</a> ・ <a href="https://docs.python.org/3/library/contextlib.html">https://docs.python.org/3/library/contextlib.html</a></td>
+</tr>
+<tr>
+<td><code>bytes</code> <code>bytearray</code></td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#binary-sequence-types-bytes-bytearray-memoryview">https://docs.python.org/3/library/stdtypes.html#binary-sequence-types-bytes-bytearray-memoryview</a></td>
+</tr>
+<tr>
+<td><code>pathlib</code>（<code>Path</code> の属性・<code>glob</code> <code>iterdir</code> <code>read_text</code> <code>write_bytes</code> など）</td>
+<td><a href="https://docs.python.org/3/library/pathlib.html">https://docs.python.org/3/library/pathlib.html</a></td>
+</tr>
+<tr>
+<td><code>csv</code>（<code>reader</code> <code>writer</code> <code>DictReader</code> <code>newline=&quot;&quot;</code>）</td>
+<td><a href="https://docs.python.org/3/library/csv.html">https://docs.python.org/3/library/csv.html</a></td>
+</tr>
+<tr>
+<td><code>json</code>（<code>dumps</code> <code>loads</code> <code>ensure_ascii</code>）</td>
+<td><a href="https://docs.python.org/3/library/json.html">https://docs.python.org/3/library/json.html</a></td>
+</tr>
+<tr>
+<td>既定の文字コードが UTF-8 に（3.15）</td>
+<td><a href="https://peps.python.org/pep-0686/">https://peps.python.org/pep-0686/</a> ・ <a href="https://docs.python.org/3/whatsnew/3.15.html">https://docs.python.org/3/whatsnew/3.15.html</a></td>
+</tr>
+<tr>
+<td>チュートリアル（入力と出力・ファイル）</td>
+<td><a href="https://docs.python.org/3/tutorial/inputoutput.html">https://docs.python.org/3/tutorial/inputoutput.html</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="09-classes.html">クラスとオブジェクト（継承・MRO・特殊メソッド・dataclass）</a></div><div><a href="11-stdlib.html">標準ライブラリめぐり</a> →</div></div>
+</div></body></html>
