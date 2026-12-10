@@ -553,6 +553,7 @@ Update-AzManagementGroup -GroupId mg-prod -ParentId <親のID>
 
 | 事実 | URL（パス） |
 | --- | --- |
+| 旧称 Azure Active Directory（Azure AD）から Microsoft Entra ID への名称変更 | entra/fundamentals/new-name |
 | ユーザー作成・削除・復元、必要なロール | entra/fundamentals/how-to-create-delete-users |
 | ゲストの UserType・UPN・招待の引き換え | entra/external-id/user-properties |
 | 外部コラボレーションの設定（招待できる人・ゲストの権限） | entra/external-id/external-collaboration-settings-configure |

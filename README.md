@@ -11,9 +11,9 @@ Python は **uv** で管理する。
 | [エネルギー管理士 熱分野](exams/energy-kanrishi-netsu/) | `exams/energy-kanrishi-netsu/` | 完成（72問・1002空欄・287枚・検証通過）。全問を再解答して公式正答と全一致 |
 | [基本情報技術者試験 科目A・科目B](exams/kihon-joho/) | `exams/kihon-joho/` | 完成（公開問題104問・622枚・検証通過）。択一・穴埋めを全問解き直して原稿と突合済み |
 | [空気調和・衛生工学会設備士 空調部門](exams/shase-setsubishi-kucho/) | `exams/shase-setsubishi-kucho/` | カード4種（公式・一問一答・択一・穴埋め 1376枚・突合済み）。過去問PDFがスキャン画像で正答表も無いため、正典・解説は作らない |
-| [AWS Certified Solutions Architect - Associate (SAA-C03)](exams/aws-saa/) | `exams/aws-saa/` | 骨組みのみ（過去問なし・`kind: syllabus`。理論・カードは未執筆） |
-| [Google Cloud Associate Cloud Engineer (ACE)](exams/gcp-ace/) | `exams/gcp-ace/` | 理論4章（過去問なし・`kind: syllabus`）。カードは未執筆 |
-| [Microsoft Azure Administrator (AZ-104)](exams/azure-az104/) | `exams/azure-az104/` | 理論5章（過去問なし・`kind: syllabus`）。カードは未執筆 |
+| [AWS Certified Solutions Architect - Associate (SAA-C03)](exams/aws-saa/) | `exams/aws-saa/` | 完成（過去問なし・`kind: syllabus`）。理論4章・穴埋め125枚・穴埋め選択125枚（計250枚）。再解答で突合済み |
+| [Google Cloud Associate Cloud Engineer (ACE)](exams/gcp-ace/) | `exams/gcp-ace/` | 完成（過去問なし・`kind: syllabus`）。理論4章・穴埋め126枚・穴埋め選択125枚（計251枚）。再解答で突合済み |
+| [Microsoft Azure Administrator (AZ-104)](exams/azure-az104/) | `exams/azure-az104/` | 理論5章・穴埋め125枚・穴埋め選択125枚（計250枚・過去問なし・`kind: syllabus`）。再解答待ち |
 | [空気調和・衛生工学会設備士 衛生部門](exams/shase-setsubishi-eisei/) | `exams/shase-setsubishi-eisei/` | カード4種（公式・一問一答・択一・穴埋め 1330枚・突合済み）。同上 |
 
 ## 使い方
