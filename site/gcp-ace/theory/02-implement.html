@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>クラウドソリューションの計画と実装（コンピュート・ストレージとデータ・ネットワーク・IaC） | Google Cloud Associate Cloud Engineer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ クラウドソリューションの計画と実装（コンピュート・ストレージとデータ・ネットワーク・IaC）</nav>
+<h1>クラウドソリューションの計画と実装（コンピュート・ストレージとデータ・ネットワーク・IaC）</h1>
+<p>この分野は試験ガイドで <strong>約 30%</strong> で、最も「どの製品をどう作るか」が問われる。判断の軸は3つ。<strong>（1）管理を誰が持つか（自分か Google か）、（2）ワークロードの性質（常時／イベント／バッチ、ステートフルか）、（3）可用性の範囲（ゾーン・リージョン・グローバル）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2.1 ワークロードに合ったコンピュートの選択（Compute Engine・GKE・Cloud Run・Cloud Run functions・Agent Runtime）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>2.1 コンピュートインスタンスの起動（可用性ポリシー・SSH 鍵）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>2.1 Compute Engine のストレージの選択（ゾーン PD・リージョン PD・Hyperdisk）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>2.1 インスタンステンプレートによる自動スケールのマネージドインスタンスグループ</td>
+<td>4</td>
+</tr>
+<tr>
+<td>2.1 OS Login・VM Manager</td>
+<td>5</td>
+</tr>
+<tr>
+<td>2.1 Spot VM・カスタムマシンタイプ</td>
+<td>6</td>
+</tr>
+<tr>
+<td>2.1 kubectl の導入・GKE クラスタの構成（Autopilot・リージョン・プライベート）・コンテナの配備</td>
+<td>7・8</td>
+</tr>
+<tr>
+<td>2.1 サーバーレスへの配備とイベント処理（Pub/Sub・Cloud Storage の通知・Eventarc）</td>
+<td>9</td>
+</tr>
+<tr>
+<td>2.1 GPU と TPU の使い分け</td>
+<td>10</td>
+</tr>
+<tr>
+<td>2.2 データ製品の選択と配備（Cloud SQL・BigQuery・Firestore・Spanner・Bigtable・AlloyDB・Dataflow・Pub/Sub・Managed Service for Apache Kafka・Memorystore）</td>
+<td>11</td>
+</tr>
+<tr>
+<td>2.2 ストレージ製品の選択（Cloud Storage・Filestore・NetApp Volumes・Managed Lustre）とストレージクラス</td>
+<td>12・13</td>
+</tr>
+<tr>
+<td>2.2 データの読み込み・マルチリージョンの冗長性</td>
+<td>14・15</td>
+</tr>
+<tr>
+<td>2.3 VPC とサブネット（custom モード・Shared VPC・VPC Network Peering）</td>
+<td>16</td>
+</tr>
+<tr>
+<td>2.3 VPC ファイアウォール規則・Cloud NGFW ポリシー・タグ／サービスアカウント</td>
+<td>17</td>
+</tr>
+<tr>
+<td>2.3 ネットワーク接続（Cloud VPN・Peering・Interconnect）・ロードバランサー・Network Service Tiers</td>
+<td>18・19・20</td>
+</tr>
+<tr>
+<td>2.4 IaC ツール・AI を使った計画と実装</td>
+<td>21・22</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. コンピュートの選択（タスク2.1）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>製品</th>
+<th>管理の分担</th>
+<th>向く用途</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Compute Engine</strong>（VM）</td>
+<td>OS・ミドルウェアは<strong>利用者</strong>。ホストは Google</td>
+<td>既存システムのそのまま移行・OS の細かい設定・特殊なソフト</td>
+<td>最も自由度が高く、管理も重い。IaaS</td>
+</tr>
+<tr>
+<td><strong>GKE</strong>（Kubernetes）</td>
+<td><strong>Autopilot</strong>ではノードも Google が管理。<strong>Standard</strong>ではノードは利用者</td>
+<td>多数のコンテナ・マイクロサービス・Kubernetes の資産・ステートフルな構成</td>
+<td>クラスタ・Pod・Service を扱う</td>
+</tr>
+<tr>
+<td><strong>Cloud Run</strong></td>
+<td><strong>コンテナを渡すだけ</strong>。サーバー管理なし</td>
+<td>HTTP のサービス・API・ジョブ・コンテナ化済みのアプリ</td>
+<td>リクエスト数に応じて自動スケール。<strong>0 まで縮退できる</strong>（最小インスタンスの既定は0）</td>
+</tr>
+<tr>
+<td><strong>Cloud Run functions</strong></td>
+<td>関数のコードだけ</td>
+<td><strong>イベントを受けて短い処理を実行</strong>（Pub/Sub・Cloud Storage の変更など）</td>
+<td>関数単位。イベント駆動</td>
+</tr>
+<tr>
+<td><strong>App Engine</strong>〔補足〕</td>
+<td>アプリのコードをプラットフォームに渡す</td>
+<td>Web アプリ。試験ガイドの選択肢の例には挙がっていない</td>
+<td>古くからある PaaS</td>
+</tr>
+<tr>
+<td><strong>Agent Runtime</strong>（Gemini Enterprise Agent Platform 上）</td>
+<td>AI エージェントの実行基盤</td>
+<td>AI エージェントを配備して動かす</td>
+<td>以前の名称は Vertex AI Agent Engine（ガイドの表記）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>「サーバー管理をしたくない」「トラフィックが無いときは費用を 0 にしたい」</strong> → Cloud Run（コンテナ）または Cloud Run functions（関数）。<strong>「既存の VM をそのまま」</strong> → Compute Engine。<strong>「Kubernetes の API・マニフェストを使う、多数のコンテナを動かす」</strong> → GKE。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：「コンテナをサーバーレスで」＝ Cloud Run。<strong>GKE Autopilot はノード管理が不要でも、Kubernetes のクラスタという概念は残る</strong>。クラスタを意識したくないなら Cloud Run。</p>
+</blockquote>
+<hr />
+<h2>2. Compute Engine のインスタンスを起動する（タスク2.1）</h2>
+<p>基本の形：</p>
+<pre><code>gcloud compute instances create VM_NAME \
+    --zone=ZONE --machine-type=MACHINE_TYPE
+</code></pre>
+<ul>
+<li><strong>ゾーンリソース</strong>：VM は1つのゾーンに作る。</li>
+<li><strong>可用性ポリシー</strong>：ホストのメンテナンス時にどうするか（ライブマイグレーションで移す／停止する）と、障害時に<strong>自動で再起動するか</strong>を設定する。通常の VM は既定でライブマイグレーションと自動再起動を使う〔補足：フラグ名は <code>--maintenance-policy</code>・<code>--restart-on-failure</code> で、ドキュメントの該当ページでは確認していない〕。</li>
+<li><strong>SSH 鍵の入れ方</strong>は2通り：（1）メタデータにユーザーが鍵を登録する、（2）<strong>OS Login</strong> で IAM に任せる（5 節）。<strong>OS Login を使う VM では、メタデータの SSH 鍵は使えない</strong>。</li>
+<li><strong>サービスアカウント</strong>を VM に付ける（付けた権限で VM 上のアプリが API を呼ぶ）。詳細は分野4。</li>
+<li>ネットワークタグ（ファイアウォールの対象指定に使う）、外部 IP の有無などもここで決める。</li>
+</ul>
+<hr />
+<h2>3. Compute Engine のストレージ（タスク2.1）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>永続か</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Persistent Disk（ゾーン）</strong></td>
+<td><strong>永続</strong>（VM を停止・削除してもデータは残る設定にできる）</td>
+<td>ネットワーク接続のブロックストレージ。<strong>性能は容量に比例</strong></td>
+</tr>
+<tr>
+<td><strong>Persistent Disk（リージョン）</strong></td>
+<td>永続</td>
+<td><strong>2つのゾーンに同期レプリケーション</strong>され、ゾーン障害に備える</td>
+</tr>
+<tr>
+<td><strong>Hyperdisk</strong></td>
+<td>永続</td>
+<td><strong>性能を容量と独立して設定</strong>できる。公式は最高性能が要るなら Hyperdisk を推奨</td>
+</tr>
+<tr>
+<td><strong>Local SSD</strong></td>
+<td><strong>永続ではない</strong></td>
+<td>VM 内蔵で最も高速。<strong>VM を停止・中断・再起動するとデータが失われる</strong>。ブートディスクにできない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「VM が止まってもデータを残したい」→ Persistent Disk／Hyperdisk。<strong>Local SSD は一時領域</strong>（キャッシュ・スクラッチ向け）。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：「ゾーン障害でも継続したい」＝<strong>リージョン PD</strong>（2ゾーンにレプリケート）。ただし VM 自体は別ゾーンで起動し直す設計も要る。</p>
+</blockquote>
+<hr />
+<h2>4. インスタンステンプレートと自動スケールの MIG（タスク2.1）</h2>
+<p>**マネージドインスタンスグループ（MIG）**は、<strong>同一のインスタンステンプレート</strong>から作った VM の集まり。</p>
+<ul>
+<li><strong>インスタンステンプレート</strong>：マシンタイプ・ブートディスクのイメージ・ネットワーク・サービスアカウント・メタデータ（起動スクリプト）を定義した、VM の「型」。<strong>作成後は変更できない</strong>ので、変えるなら新しいテンプレートを作って MIG に適用する〔補足〕。</li>
+<li><strong>MIG が提供するもの</strong>：自動スケール、<strong>自動修復</strong>（ヘルスチェックに失敗した VM を作り直す）、ロードバランサーとの連携、ローリングアップデート、複数ゾーンへの分散（リージョン MIG）。</li>
+<li><strong>オートスケーラー</strong>：MIG にだけ使える。<strong>スケールのシグナルを最低1つ</strong>持つ。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>シグナル</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>平均 CPU 使用率</td>
+<td>有効にすると既定で付く</td>
+</tr>
+<tr>
+<td>HTTP ロードバランシングの処理容量</td>
+<td>LB の利用率に応じる</td>
+</tr>
+<tr>
+<td>Cloud Monitoring のメトリクス</td>
+<td>独自・Pub/Sub のキュー長など</td>
+</tr>
+<tr>
+<td>スケジュール</td>
+<td>時間帯で最小台数を指定。<strong>1つのグループに最大128件</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>初期化期間</strong>（旧称クールダウン）の既定は <strong>60 秒</strong>。起動直後の VM の指標をスケール判断に使わない時間。</li>
+<li>最小・最大台数を決めてコストと可用性を制御する。<strong>CPU・LB・Monitoring のシグナルでは 0 台にはできない</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「アプリが起動に時間がかかるのに増減を繰り返す」→ <strong>初期化期間を実際の起動時間に合わせる</strong>、スケールイン制御を設定する。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>MIG と非マネージドのインスタンスグループ</strong>（バラバラの VM の束）は別物。自動スケールと自動修復は<strong>マネージド</strong>のみ。</p>
+</blockquote>
+<hr />
+<h2>5. OS Login と VM Manager（タスク2.1）</h2>
+<p><strong>OS Login</strong>：<strong>IAM で SSH の権限を管理</strong>する。鍵の登録・配布が不要で、Linux ユーザーが Google の ID にひも付く。ログインのたびに IAM の権限を確認するので、<strong>権限を外せば即アクセス不可</strong>になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ロール</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>roles/compute.osLogin</code></td>
+<td>ログインできるが <strong>sudo は不可</strong></td>
+</tr>
+<tr>
+<td><code>roles/compute.osAdminLogin</code></td>
+<td>ログインでき、<strong>sudo も可</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>インスタンス・フォルダ・組織のレベルで付与できる。<strong>2段階認証（2FA）を要求する</strong>こともできる。</li>
+<li>有効化は、プロジェクトまたはインスタンスのメタデータ <code>enable-oslogin</code> を <code>TRUE</code> にする〔補足：メタデータ名は該当ページで確認していない〕。</li>
+</ul>
+<p><strong>VM Manager</strong>〔補足：ガイドは構成する対象として名前を挙げるのみ〕は、VM 群の <strong>OS パッチ管理・インベントリ・構成管理</strong>をまとめて行う機能群。VM 上のエージェント（OS Config エージェント）が前提で、OS パッチの適用を計画・自動化するときに使う。</p>
+<hr />
+<h2>6. Spot VM とカスタムマシンタイプ（タスク2.1）</h2>
+<h3>Spot VM</h3>
+<p><strong>余剰の容量を安く使うが、Google が必要に応じて停止（プリエンプト）できる</strong>VM。</p>
+<pre><code>gcloud compute instances create VM_NAME \
+    --provisioning-model=SPOT \
+    --instance-termination-action=STOP|DELETE
+</code></pre>
+<ul>
+<li><strong>終了時の動作（termination action）</strong>：既定は <strong>STOP</strong>。<code>DELETE</code> なら VM を削除。</li>
+<li><strong>プリエンプションの通知</strong>：0 秒（既定）または 120 秒を設定できる。</li>
+<li><strong>最大実行時間の制限は既定では無い</strong>。</li>
+<li><strong>ライブマイグレーションも自動再起動もできない</strong>。</li>
+<li>向く用途：<strong>中断してよいバッチ・耐障害な分散処理・CI</strong>。向かない用途：停止できないサービス・状態を持つ単一 VM。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「Spot VM は 24 時間で必ず止まる」は誤り（旧 Preemptible VM の制約）。<strong>Spot VM には既定の最大実行時間が無い</strong>。</p>
+</blockquote>
+<h3>カスタムマシンタイプ</h3>
+<p>事前定義のマシンタイプに合わないとき、<strong>vCPU とメモリの量を指定して作る</strong>。必要な分だけ払うので、過剰な構成を避けられる〔補足：指定のフラグは <code>--custom-cpu</code>・<code>--custom-memory</code>〕。</p>
+<hr />
+<h2>7. GKE のクラスタと kubectl（タスク2.1）</h2>
+<h3>kubectl</h3>
+<ul>
+<li><code>kubectl</code> は Kubernetes のクラスタを操作する CLI。Google Cloud CLI の追加コンポーネントとして入れられる〔補足：<code>gcloud components install kubectl</code>〕。</li>
+<li><strong>クラスタへの接続情報を取得</strong>（kubeconfig に認証情報を書く）：</li>
+</ul>
+<pre><code>gcloud container clusters get-credentials CLUSTER_NAME \
+    --location=LOCATION --project=PROJECT_ID
+</code></pre>
+<h3>Autopilot と Standard</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>Autopilot</strong></th>
+<th><strong>Standard</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ノード管理</td>
+<td><strong>Google が管理</strong>。ノードを作る必要がない</td>
+<td>利用者がノードプールを管理</td>
+</tr>
+<tr>
+<td>課金</td>
+<td>汎用の Pod は <strong>Pod 単位</strong>（要求したリソース）</td>
+<td>ノード単位</td>
+</tr>
+<tr>
+<td>作成</td>
+<td><code>gcloud container clusters create-auto</code></td>
+<td><code>gcloud container clusters create</code></td>
+</tr>
+<tr>
+<td>自由度</td>
+<td>制約がある（ノードへの直接操作は不可）</td>
+<td>高い（特殊なハード・ノードの設定など）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>gcloud container clusters create-auto CLUSTER_NAME \
+    --location=REGION --project=PROJECT_ID
+</code></pre>
+<ul>
+<li>新しい Autopilot クラスタは<strong>リージョンクラスタ</strong>で、公開 IP を持つ構成が既定。</li>
+<li><strong>ゾーンクラスタ</strong>：コントロールプレーンが1ゾーンだけ。<strong>リージョンクラスタ</strong>：コントロールプレーンとノードを複数のゾーンに分散し、<strong>ゾーン障害に強い</strong>〔補足〕。本番はリージョンが基本。</li>
+<li><strong>プライベートクラスタ</strong>：ノードが<strong>内部 IP のみ</strong>を持ち、インターネットから直接到達できない。外へ出る通信は Cloud NAT などで構成する。</li>
+<li>Autopilot の Pod は、<strong>リソース要求（requests）で課金とスケジュールが決まる</strong>ので、requests を適切に書く（分野3）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ノードの管理・パッチ・サイズを考えたくない Kubernetes」→ <strong>Autopilot</strong>。「GPU の特殊な構成・DaemonSet の特権的な利用」など細かい制御 → Standard。</p>
+</blockquote>
+<hr />
+<h2>8. コンテナアプリを GKE に配備する（タスク2.1）</h2>
+<p>流れ：（1）イメージを作って <strong>Artifact Registry</strong> に置く → （2）クラスタに <code>kubectl</code> で接続 → （3）<strong>Deployment</strong> のマニフェストを適用 → （4）<strong>Service</strong> で公開。</p>
+<pre><code>kubectl apply -f deployment.yaml
+kubectl expose deployment NAME --type=LoadBalancer --port=80
+kubectl get pods
+</code></pre>
+<ul>
+<li><strong>Deployment</strong>：Pod の数と更新を管理（ステートレス向き）。<strong>Service</strong>：Pod への安定した入口（ClusterIP／LoadBalancer など）。<strong>StatefulSet</strong>：順序と永続ストレージを持つステートフル向け。</li>
+<li>GKE が Artifact Registry からイメージを取れるように、<strong>ノードのサービスアカウント</strong>に読み取りの権限を付ける（分野3）。</li>
+</ul>
+<hr />
+<h2>9. サーバーレスへの配備とイベント処理（タスク2.1）</h2>
+<h3>Cloud Run</h3>
+<pre><code>gcloud run deploy SERVICE --image IMAGE_URL --region REGION
+gcloud run deploy SERVICE --source .
+</code></pre>
+<ul>
+<li>イメージ（<code>--image</code>）、または<strong>ソースコードから</strong>（<code>--source</code>、省略時もソースから配備を試みる）配備する。</li>
+<li><strong>設定を変えるたびに新しい revision（リビジョン）が作られる</strong>。リビジョンは不変。</li>
+<li>公開するかは <code>--allow-unauthenticated</code>（<code>allUsers</code> に Cloud Run Invoker を付与）か <code>--no-allow-unauthenticated</code>。<strong>既定は認証が要る</strong>〔補足：既定の細かな動作はドキュメントでは「両方省略すると選択を求められる」〕。</li>
+<li>リクエストあたりの<strong>同時実行数の既定は 80</strong>。</li>
+</ul>
+<h3>Cloud Run functions</h3>
+<ul>
+<li><strong>関数のコードを書き、トリガー（HTTP やイベント）を指定</strong>して配備する。2世代目の関数は Cloud Run 上で動く〔補足〕。以前の名称は Cloud Functions〔補足〕。</li>
+</ul>
+<h3>Google Cloud のイベントを処理する</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>イベントの出どころ</th>
+<th>仕組み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Pub/Sub のメッセージ</strong></td>
+<td>トピックにメッセージが来たら関数／サービスを起動</td>
+</tr>
+<tr>
+<td><strong>Cloud Storage のオブジェクト変更</strong></td>
+<td>バケットの変更通知（作成・削除など）をトリガーにする</td>
+</tr>
+<tr>
+<td><strong>Eventarc</strong></td>
+<td>イベントをソースから宛先へ<strong>ルーティングするマネージドサービス</strong>。ソースは Google Cloud のサービス（Cloud Audit Logs 経由）・直接の発行者・サードパーティ。宛先は Cloud Run・GKE・Workflows。イベントは <strong>CloudEvents 形式</strong>で届く</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「バケットに画像が置かれたらサムネイルを作る」→ <strong>Cloud Storage のイベント → Cloud Run functions</strong>（または Eventarc 経由で Cloud Run）。ポーリングする VM を常駐させるのは過剰。</p>
+</blockquote>
+<hr />
+<h2>10. GPU と TPU（タスク2.1）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>GPU</th>
+<th>TPU</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>位置づけ</td>
+<td>汎用の並列計算。<strong>画像処理・学習・推論・HPC</strong></td>
+<td>Google 設計の <strong>機械学習専用</strong>アクセラレータ</td>
+</tr>
+<tr>
+<td>向く用途</td>
+<td>幅広い ML フレームワーク・グラフィックス・科学計算</td>
+<td>大規模な行列演算中心の ML（対応するフレームワークが前提）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>判断の型：<strong>グラフィックスや汎用の計算 → GPU</strong>。<strong>大規模な ML の学習／推論で TPU 対応のワークロード → TPU</strong>。</li>
+<li>GPU は VM（対応するマシンタイプ）や GKE のノードにアタッチして使う（分野3）。GPU を付けた VM は<strong>ライブマイグレーションできない</strong>ことが多く、メンテナンス時は停止になる〔補足〕。</li>
+</ul>
+<hr />
+<h2>11. データ製品の選択（タスク2.2）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>製品</th>
+<th>種類</th>
+<th>向く用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cloud SQL</strong></td>
+<td><strong>リレーショナル</strong>（MySQL・PostgreSQL・SQL Server のマネージド）</td>
+<td>一般的な業務アプリ。従来の RDB の移行</td>
+</tr>
+<tr>
+<td><strong>AlloyDB for PostgreSQL</strong></td>
+<td>リレーショナル（PostgreSQL 互換）</td>
+<td><strong>要求の厳しいトランザクション</strong>向け</td>
+</tr>
+<tr>
+<td><strong>Spanner</strong></td>
+<td>リレーショナル（<strong>グローバルにスケール</strong>）</td>
+<td>ミッションクリティカルで、<strong>水平スケールと強い整合性</strong>が要る</td>
+</tr>
+<tr>
+<td><strong>Bigtable</strong></td>
+<td><strong>NoSQL ワイドカラム</strong></td>
+<td>数 TB〜PB の大量データ・低遅延・時系列・IoT</td>
+</tr>
+<tr>
+<td><strong>Firestore</strong></td>
+<td><strong>NoSQL ドキュメント</strong></td>
+<td>モバイル／Web アプリのバックエンド</td>
+</tr>
+<tr>
+<td><strong>BigQuery</strong></td>
+<td><strong>データウェアハウス</strong>（分析）</td>
+<td>大規模な SQL 分析・BI・ML。<strong>トランザクション処理には不向き</strong></td>
+</tr>
+<tr>
+<td><strong>Memorystore</strong></td>
+<td><strong>インメモリ</strong>（Redis・Valkey・Memcached など）</td>
+<td>キャッシュ・セッション・低遅延</td>
+</tr>
+<tr>
+<td><strong>Pub/Sub</strong></td>
+<td><strong>メッセージング</strong></td>
+<td>非同期のイベント配信・疎結合</td>
+</tr>
+<tr>
+<td><strong>Dataflow</strong></td>
+<td>データ処理（<strong>Apache Beam</strong> のストリーム／バッチ）</td>
+<td>ETL・ストリーム処理</td>
+</tr>
+<tr>
+<td><strong>Managed Service for Apache Kafka</strong></td>
+<td>Kafka のマネージド</td>
+<td>既存の Kafka アプリの移行</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：（1）<strong>分析（集計・全表スキャン）は BigQuery、トランザクションは Cloud SQL／Spanner</strong>。（2）<strong>リージョンをまたぐ一貫したトランザクションが必須で RDB</strong> → Spanner。（3）<strong>キーでの高速な大量の読み書き・時系列</strong> → Bigtable（SQL の結合は苦手）。（4）<strong>モバイルアプリのドキュメント</strong> → Firestore。（5）<strong>キャッシュ</strong> → Memorystore。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：Cloud SQL の<strong>高可用性（HA）構成はリージョン構成</strong>で、主系とスタンバイを別ゾーンに置き、<strong>同期レプリケーション</strong>で自動フェイルオーバーする。<strong>スタンバイは読み取りに使えない</strong>。読み取りの負荷分散は<strong>リードレプリカ</strong>（別のインスタンス）。HA とリードレプリカは別物。</p>
+</blockquote>
+<hr />
+<h2>12. ストレージ製品の選択（タスク2.2）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>製品</th>
+<th>種類</th>
+<th>向く用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cloud Storage</strong></td>
+<td><strong>オブジェクト</strong>ストレージ</td>
+<td>画像・動画・バックアップ・データレイク。HTTP で扱う</td>
+</tr>
+<tr>
+<td><strong>Filestore</strong></td>
+<td><strong>ファイル</strong>（NFS）共有</td>
+<td>複数の VM／コンテナが同じファイルシステムをマウント</td>
+</tr>
+<tr>
+<td><strong>NetApp Volumes</strong></td>
+<td>マネージドの NetApp 系ファイルストレージ</td>
+<td>NetApp の機能を使う既存のファイル共有〔補足〕</td>
+</tr>
+<tr>
+<td><strong>Managed Lustre</strong></td>
+<td>並列ファイルシステム</td>
+<td><strong>HPC・AI の学習</strong>など高スループットが必要な処理〔補足〕</td>
+</tr>
+<tr>
+<td><strong>Persistent Disk／Hyperdisk</strong></td>
+<td>ブロック</td>
+<td>VM のディスク（3 節）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>13. Cloud Storage のストレージクラス（タスク2.2）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>クラス</th>
+<th><strong>最小保管期間</strong></th>
+<th>アクセスの目安</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Standard</strong></td>
+<td>なし</td>
+<td>頻繁にアクセス（ホットデータ）</td>
+</tr>
+<tr>
+<td><strong>Nearline</strong></td>
+<td><strong>30 日</strong></td>
+<td>平均して月に1回以下</td>
+</tr>
+<tr>
+<td><strong>Coldline</strong></td>
+<td><strong>90 日</strong></td>
+<td>四半期に1回以下</td>
+</tr>
+<tr>
+<td><strong>Archive</strong></td>
+<td><strong>365 日</strong></td>
+<td>年に1回未満</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>最小保管期間より早く削除・変更しても、残りの期間分が課金される</strong>（早期削除）。</li>
+<li><strong>Autoclass</strong>：バケットで有効にすると、<strong>アクセスの状況に応じてオブジェクトのクラスを自動で移す</strong>。</li>
+<li>ロケーションの種類：<strong>リージョン／デュアルリージョン／マルチリージョン</strong>（14 節）。</li>
+<li>コマンド：<code>gcloud storage buckets create gs://BUCKET --location=LOCATION</code>、クラスの指定は <code>--default-storage-class</code>〔補足：フラグ名はリファレンスで確認していない〕。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「アクセス頻度が不明・変動する」→ <strong>Autoclass</strong>。「年1回あるかないかの監査ログを長期保管」→ <strong>Archive</strong>。ただし Archive も<strong>取り出しは即時</strong>（ミリ秒でアクセスできる）〔補足〕。</p>
+</blockquote>
+<hr />
+<h2>14. データの読み込み（タスク2.2）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>コマンドラインでのアップロード</strong></td>
+<td><code>gcloud storage cp ./local gs://BUCKET/</code>（旧来は <code>gsutil cp</code>）。少量・手動</td>
+</tr>
+<tr>
+<td><strong>Cloud Storage から読み込む</strong></td>
+<td>BigQuery のロードジョブ・Cloud SQL のインポート・Dataflow など。<strong>まず Cloud Storage に置いてから</strong>取り込む形が基本</td>
+</tr>
+<tr>
+<td><strong>Storage Transfer Service</strong></td>
+<td><strong>大量・定期・他クラウド（S3 など）やオンプレからの転送</strong>を、マネージドで行う〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：数 TB の S3 のデータを定期的に Cloud Storage へ → コマンドを手で叩くのではなく <strong>Storage Transfer Service</strong>。</p>
+</blockquote>
+<hr />
+<h2>15. マルチリージョンの冗長性（タスク2.2）</h2>
+<ul>
+<li><strong>Cloud Storage</strong>：マルチリージョンまたはデュアルリージョンのバケットは、<strong>複数のリージョンに冗長に保持</strong>する（リージョンの障害に強い）。<strong>場所はバケット作成時に決める</strong>。</li>
+<li><strong>Cloud SQL</strong>：HA は<strong>同一リージョン内の別ゾーン</strong>。<strong>リージョンの障害に備えるなら、別リージョンのリードレプリカ</strong>（昇格して使う）や、バックアップのコピー。</li>
+<li><strong>Spanner</strong>：マルチリージョン構成にすると、リージョン障害を超えて可用性を保てる。</li>
+<li><strong>BigQuery</strong>：データセットの場所（リージョン／マルチリージョン）を作成時に選ぶ。</li>
+<li><strong>スナップショット</strong>はグローバルリソースで、マルチリージョンの保存場所を選べる（分野3）。</li>
+<li>基本方針：<strong>可用性の範囲（ゾーン→リージョン→マルチリージョン）が広がるほど、コストと遅延が増える</strong>。要件の範囲に合わせる。</li>
+</ul>
+<hr />
+<h2>16. VPC とサブネット（タスク2.3）</h2>
+<ul>
+<li><strong>VPC ネットワークはグローバル</strong>、<strong>サブネットはリージョン</strong>。1つのサブネットは複数のゾーンにまたがれる。</li>
+<li><strong>auto モード</strong>：各リージョンにサブネットが自動で作られる。<strong>custom モード</strong>：最初はサブネットが無い。本番は custom が基本。</li>
+<li><strong>サブネットの最初の2つと最後の2つの IPv4 アドレスは予約</strong>（計4つ）。</li>
+</ul>
+<pre><code>gcloud compute networks create NETWORK --subnet-mode=custom
+gcloud compute networks subnets create SUBNET \
+    --network=NETWORK --range=10.1.2.0/24 --region=REGION
+</code></pre>
+<h3>複数プロジェクトの接続</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>Shared VPC</strong></th>
+<th><strong>VPC Network Peering</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>構成</td>
+<td><strong>ホストプロジェクト</strong>の VPC を<strong>サービスプロジェクト</strong>が共有</td>
+<td>2つの VPC を<strong>対等に</strong>接続</td>
+</tr>
+<tr>
+<td>前提</td>
+<td><strong>同じ組織</strong>内</td>
+<td><strong>別プロジェクト・別組織</strong>でも可</td>
+</tr>
+<tr>
+<td>管理</td>
+<td>ネットワークは<strong>ホストで一元管理</strong>。Shared VPC 管理者が接続</td>
+<td><strong>双方が</strong>ピアリングを設定する</td>
+</tr>
+<tr>
+<td>IP 範囲</td>
+<td>1つのネットワークなので重ならない</td>
+<td><strong>サブネットの IP 範囲が重なってはならない</strong></td>
+</tr>
+<tr>
+<td>推移的か</td>
+<td>–</td>
+<td><strong>推移的ではない</strong>（A–B、B–C があっても A と C は通じない）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Shared VPC：サービスプロジェクトは<strong>ただ1つのホストにだけ</strong>接続できる。サブネット単位で <code>compute.networkUser</code> を付ければ、使えるサブネットを限定できる。</li>
+<li>Peering は<strong>内部 IP でのやり取り</strong>で、性能は同一ネットワーク内に近い。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ネットワークを部門のセキュリティ担当が一元管理し、各プロジェクトが使うだけ」→ <strong>Shared VPC</strong>。「別会社の VPC と内部 IP で接続したい」→ <strong>Peering</strong>（IP が重ならないこと）。</p>
+</blockquote>
+<hr />
+<h2>17. ファイアウォール規則と Cloud NGFW ポリシー（タスク2.3）</h2>
+<h3>VPC ファイアウォール規則</h3>
+<ul>
+<li><strong>暗黙のルール</strong>：<strong>ingress は拒否、egress は許可</strong>（すべての VPC に存在し、削除できない）。</li>
+<li><strong>優先度</strong>：<strong>0〜65535、既定 1000。数値が小さいほど優先</strong>。</li>
+<li><strong>ステートフル</strong>：許可した接続の戻りの通信は自動で許可される。</li>
+<li><strong>ターゲット</strong>：省略すると VPC の全インスタンス。<strong>ネットワークタグ</strong>または<strong>サービスアカウント</strong>で指定できる。<strong>ターゲットのサービスアカウントとネットワークタグを、同じ規則で一緒には使えない</strong>。</li>
+<li>規則の要素：<strong>方向（ingress／egress）・アクション（allow／deny）・優先度・ターゲット・ソースまたは宛先・プロトコルとポート</strong>。</li>
+<li><code>default</code> ネットワークの事前設定の規則（優先度 65534）：<code>default-allow-internal</code>・<code>default-allow-ssh</code>（TCP 22）・<code>default-allow-rdp</code>（TCP 3389）・<code>default-allow-icmp</code>。</li>
+</ul>
+<pre><code>gcloud compute firewall-rules create RULE_NAME --network=NETWORK \
+    --direction=INGRESS --action=ALLOW --rules=tcp:80,tcp:443 \
+    --source-ranges=0.0.0.0/0 --target-tags=web --priority=1000
+</code></pre>
+<p>〔補足：このコマンドのフラグはリファレンスで逐一は確認していない。ドキュメントの規則の要素と対応する名前〕</p>
+<h3>Cloud NGFW のポリシー</h3>
+<ul>
+<li><strong>ポリシーの種類</strong>：<strong>階層型</strong>（組織・フォルダに付けて多数の VPC に適用）、<strong>グローバルネットワークポリシー</strong>、<strong>リージョンネットワークポリシー</strong>。VPC ファイアウォール規則と併用できる。</li>
+<li><strong>タグ</strong>：従来の<strong>ネットワークタグ</strong>はインスタンスの名前付けにすぎず、誰でも付け替えられる。<strong>セキュアタグ</strong>（リソースマネージャのタグ）は <strong>IAM で付与を制御できる</strong>ので、ポリシーの対象に使うと安全〔補足：ガイドは「セキュアタグ」とサービスアカウントをルールで使うことを挙げる〕。</li>
+<li><strong>サービスアカウント</strong>をターゲットにすると、VM ではなく<strong>その ID を持つ VM</strong> に規則が効く。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ネットワークタグを付けるだけで通信が通る」の危険性 → <strong>誰でもタグを付けられるので、厳密にはセキュアタグかサービスアカウント</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：「特定の VM だけ外部からの SSH を許す」→ 優先度の小さい許可規則を作る。<strong>優先度が同じなら deny が allow に勝つ</strong>〔補足〕。</p>
+</blockquote>
+<hr />
+<h2>18. ネットワーク接続（タスク2.3）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>経路</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cloud VPN</strong></td>
+<td><strong>公衆インターネット上の暗号化トンネル</strong></td>
+<td>手軽・低コスト。<strong>HA VPN</strong> は最大 99.99% の SLA（構成による）。BGP（Cloud Router）で動的ルーティング。<strong>Classic VPN</strong> は静的ルーティングのみで 99.9%</td>
+</tr>
+<tr>
+<td><strong>Dedicated Interconnect</strong></td>
+<td><strong>専用の物理接続</strong>（公衆インターネットを通らない）</td>
+<td>高帯域・低遅延。コロケーション施設で Google に接続</td>
+</tr>
+<tr>
+<td><strong>Partner Interconnect</strong></td>
+<td><strong>サービスプロバイダー経由</strong>（インターネットを通らない）</td>
+<td>施設に出向けないとき。VLAN アタッチメントは 50 Mbps〜50 Gbps</td>
+</tr>
+<tr>
+<td><strong>VPC Network Peering</strong></td>
+<td>内部 IP で Google Cloud の VPC 同士</td>
+<td>16 節</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「オンプレとの接続で<strong>インターネットを通したくない</strong>・帯域を確保したい」→ <strong>Interconnect</strong>。「<strong>すぐに、安く、暗号化して</strong>つなぎたい」→ Cloud VPN。HA VPN は<strong>インターフェースが2つ</strong>で、2本のトンネルで冗長にして初めて SLA の対象になる。</p>
+</blockquote>
+<hr />
+<h2>19. ロードバランサーの選択（タスク2.3）</h2>
+<p>大きく <strong>Application Load Balancer（L7・HTTP/HTTPS）</strong> と <strong>Network Load Balancer（L4）</strong>。Network は<strong>プロキシ型</strong>と<strong>パススルー型</strong>に分かれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>層</th>
+<th>プロトコル</th>
+<th>範囲</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>外部 Application LB（グローバル）</strong></td>
+<td>L7</td>
+<td>HTTP/HTTPS</td>
+<td><strong>複数リージョンのバックエンド</strong></td>
+<td>Premium Tier。URL マップでパスやホストによる振り分け。世界中のユーザー向け Web</td>
+</tr>
+<tr>
+<td>外部 Application LB（リージョン）</td>
+<td>L7</td>
+<td>HTTP/HTTPS</td>
+<td>1リージョン</td>
+<td>Premium または Standard</td>
+</tr>
+<tr>
+<td><strong>内部 Application LB</strong></td>
+<td>L7</td>
+<td>HTTP/HTTPS</td>
+<td>リージョン（クロスリージョン版もある）</td>
+<td>VPC 内部のマイクロサービス</td>
+</tr>
+<tr>
+<td><strong>プロキシ型 Network LB</strong></td>
+<td>L4</td>
+<td><strong>TCP</strong>（SSL オフロードあり／なし）</td>
+<td>グローバル／リージョン</td>
+<td>TCP を終端する</td>
+</tr>
+<tr>
+<td><strong>パススルー型 Network LB（外部）</strong></td>
+<td>L4</td>
+<td><strong>TCP・UDP・ESP・GRE・ICMP</strong></td>
+<td>リージョン</td>
+<td><strong>クライアントの送信元 IP をそのまま保持</strong>。UDP が必要ならこれ</td>
+</tr>
+<tr>
+<td><strong>パススルー型 Network LB（内部）</strong></td>
+<td>L4</td>
+<td>複数の IP プロトコル</td>
+<td>リージョン</td>
+<td>内部向け L4</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>判断の型</strong>：HTTP(S) で<strong>パスやヘッダーによる振り分け・CDN・WAF（Cloud Armor）</strong> → Application。<strong>UDP・非 HTTP のプロトコル・送信元 IP の保持・DSR</strong> → パススルー Network。<strong>TCP のプロキシ・SSL 終端</strong> → プロキシ Network。</li>
+<li>バックエンドは<strong>インスタンスグループ・NEG</strong>など。ヘルスチェックで正常なバックエンドにだけ送る。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「HTTPS のサイトを世界中に、単一の IP アドレスで」→ <strong>グローバル外部 Application LB（Premium Tier）</strong>。「ゲームの UDP」→ パススルー Network LB。</p>
+</blockquote>
+<hr />
+<h2>20. Network Service Tiers（タスク2.3）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>Premium Tier</strong>（既定）</th>
+<th><strong>Standard Tier</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>経路</td>
+<td>ユーザーに<strong>最も近い Google のエッジ（PoP）で Google のネットワークに入る</strong></td>
+<td><strong>インターネット経由</strong>で届く（ISP・トランジットに依存）</td>
+</tr>
+<tr>
+<td>範囲</td>
+<td>グローバル</td>
+<td><strong>リージョン単位のみ</strong></td>
+</tr>
+<tr>
+<td>グローバル LB</td>
+<td>使える</td>
+<td><strong>使えない</strong>（グローバル外部 Application／プロキシ Network LB は非対応）</td>
+</tr>
+<tr>
+<td>方針</td>
+<td>性能・信頼性</td>
+<td><strong>コスト優先</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「コストを抑えたい、単一リージョンで、遅延は重要でない」→ Standard Tier。「世界中のユーザー・グローバル LB」→ Premium。<strong>迷ったら Premium（既定）</strong>。</p>
+</blockquote>
+<hr />
+<h2>21. Infrastructure as Code（タスク2.4）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ツール</th>
+<th>位置づけ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Terraform</strong></td>
+<td>宣言的な IaC の標準的ツール。複数クラウドに対応。状態（state）を管理し、<code>plan</code> で差分を確認して <code>apply</code> する</td>
+</tr>
+<tr>
+<td><strong>Config Connector</strong></td>
+<td><strong>Kubernetes のカスタムリソースとして</strong> Google Cloud のリソースを宣言・管理する（GKE 上で動かす）</td>
+</tr>
+<tr>
+<td><strong>Helm</strong></td>
+<td><strong>Kubernetes のアプリのパッケージ管理</strong>（チャート）。Google Cloud のリソースそのものを作るツールではない</td>
+</tr>
+<tr>
+<td><strong>Fabric FAST</strong></td>
+<td>Google Cloud の<strong>組織の土台</strong>（階層・ネットワーク・セキュリティ）を Terraform で構築するためのフレームワーク〔補足：ガイドは名前のみ〕</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>IaC の利点：<strong>再現性・レビュー・差分の追跡・環境の複製</strong>。Console の手作業よりも本番で推奨される。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「Kubernetes のアプリを再利用可能な形で配布したい」→ Helm。「Google Cloud のリソース（バケット・DB）を Kubernetes のマニフェストで管理したい」→ Config Connector。</p>
+</blockquote>
+<hr />
+<h2>22. AI を使った計画と実装（タスク2.4）</h2>
+<p>ガイドが挙げる名称は、<strong>Gemini CLI</strong>・<strong>Google Antigravity</strong>・<strong>Gemini Cloud Assist</strong>・<strong>Application Design Center</strong>。</p>
+<ul>
+<li>いずれも、<strong>設計・コード・構成の作成と調査を AI が支援する</strong>ツールとして位置づける〔補足：具体的な機能はプロダクトの更新で変わりやすく、試験ガイドは名称のみ列挙〕。</li>
+<li>試験で問われるのは「どのツールの機能を暗記するか」より、<strong>AI が出力した構成やコマンドを人が確認して実行する</strong>という運用の基本（最小権限・差分の確認・IaC への取り込み）。</li>
+<li>Application Design Center は、アプリのアーキテクチャを設計し、IaC（Terraform）として出力する流れで使う〔補足〕。</li>
+</ul>
+<hr />
+<h2>23. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>既存 VM をそのまま移行</td>
+<td><strong>Compute Engine</strong></td>
+</tr>
+<tr>
+<td>サーバー管理なしでコンテナの Web/API</td>
+<td><strong>Cloud Run</strong></td>
+</tr>
+<tr>
+<td>イベントを受けて短い処理</td>
+<td><strong>Cloud Run functions</strong>（トリガーは Pub/Sub・Cloud Storage・Eventarc）</td>
+</tr>
+<tr>
+<td>Kubernetes を使いたいがノード管理は嫌</td>
+<td><strong>GKE Autopilot</strong></td>
+</tr>
+<tr>
+<td>中断してよいバッチを安く</td>
+<td><strong>Spot VM</strong></td>
+</tr>
+<tr>
+<td>VM の負荷で台数を増減</td>
+<td><strong>MIG＋オートスケーラー（インスタンステンプレート）</strong></td>
+</tr>
+<tr>
+<td>VM が止まってもデータを残す／ゾーン障害対応</td>
+<td>Persistent Disk／<strong>リージョン PD</strong></td>
+</tr>
+<tr>
+<td>SSH の権限を IAM で管理</td>
+<td><strong>OS Login</strong></td>
+</tr>
+<tr>
+<td>大規模な SQL 分析</td>
+<td><strong>BigQuery</strong></td>
+</tr>
+<tr>
+<td>グローバルな RDB・強い整合性</td>
+<td><strong>Spanner</strong></td>
+</tr>
+<tr>
+<td>大量の時系列・低遅延</td>
+<td><strong>Bigtable</strong></td>
+</tr>
+<tr>
+<td>モバイル用ドキュメント DB</td>
+<td><strong>Firestore</strong></td>
+</tr>
+<tr>
+<td>キャッシュ</td>
+<td><strong>Memorystore</strong></td>
+</tr>
+<tr>
+<td>長期に年1回未満の保管</td>
+<td><strong>Cloud Storage Archive</strong>（アクセス不明は Autoclass）</td>
+</tr>
+<tr>
+<td>S3 から Cloud Storage へ定期転送</td>
+<td><strong>Storage Transfer Service</strong></td>
+</tr>
+<tr>
+<td>ネットワークを中央管理し、プロジェクトが利用</td>
+<td><strong>Shared VPC</strong></td>
+</tr>
+<tr>
+<td>別プロジェクト／別組織の VPC と接続</td>
+<td><strong>VPC Network Peering</strong>（IP 重複不可・非推移的）</td>
+</tr>
+<tr>
+<td>オンプレとインターネット経由せず接続</td>
+<td><strong>Interconnect</strong></td>
+</tr>
+<tr>
+<td>手軽・安価・暗号化の接続</td>
+<td><strong>Cloud VPN（HA VPN）</strong></td>
+</tr>
+<tr>
+<td>グローバルな HTTPS</td>
+<td><strong>グローバル外部 Application LB（Premium）</strong></td>
+</tr>
+<tr>
+<td>UDP・送信元 IP の保持</td>
+<td><strong>パススルー型 Network LB</strong></td>
+</tr>
+<tr>
+<td>リソースをコードで再現</td>
+<td><strong>Terraform</strong></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-setup.html">クラウド環境の設定（リソース階層・組織ポリシー・ID 管理・課金）</a></div><div><a href="03-operate.html">クラウドソリューションの安定運用（コンピュート・ストレージ・ネットワークの管理とモニタリング）</a> →</div></div>
+</div></body></html>

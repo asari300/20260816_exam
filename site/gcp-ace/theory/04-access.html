@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>アクセスとセキュリティの構成（IAM・サービスアカウント・ID 連携） | Google Cloud Associate Cloud Engineer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ アクセスとセキュリティの構成（IAM・サービスアカウント・ID 連携）</nav>
+<h1>アクセスとセキュリティの構成（IAM・サービスアカウント・ID 連携）</h1>
+<p>この分野は試験ガイドで <strong>約 20%</strong>。範囲は狭く、<strong>IAM（誰に何を許すか）とサービスアカウント（人ではなくプログラムの ID）<strong>に絞られる。ほかの分野でも</strong>最小権限</strong>が答えの軸になるので、ここが土台になる。出題は「<strong>どの階層に・どのロールを・誰に付けるか</strong>」と「<strong>キーを使わずに認証する方法</strong>」が中心。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4.1 IAM ポリシーの表示と作成</td>
+<td>1・4</td>
+</tr>
+<tr>
+<td>4.1 ロールの付与と、組織階層でのポリシーの継承</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>4.1 ロールの種類の使い分けとカスタムロールの定義</td>
+<td>5・6</td>
+</tr>
+<tr>
+<td>4.2 サービスアカウント（Google 管理のものを含む）の作成</td>
+<td>7・8</td>
+</tr>
+<tr>
+<td>4.2 サービスアカウントを IAM ポリシーで最小権限で使う</td>
+<td>9</td>
+</tr>
+<tr>
+<td>4.2 リソースへのサービスアカウントの割り当て</td>
+<td>10</td>
+</tr>
+<tr>
+<td>4.2 サービスアカウントの IAM 権限の管理</td>
+<td>9・11</td>
+</tr>
+<tr>
+<td>4.2 サービスアカウントのなりすまし（impersonation）</td>
+<td>11</td>
+</tr>
+<tr>
+<td>4.2 短期のサービスアカウント認証情報の作成と管理</td>
+<td>12</td>
+</tr>
+<tr>
+<td>4.2 GKE のアプリでサービスアカウントを使う</td>
+<td>13</td>
+</tr>
+<tr>
+<td>4.2 Workload Identity Federation の構成</td>
+<td>14</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. IAM の基本（タスク4.1）</h2>
+<p>IAM は「**誰が（プリンシパル）・どのリソースに・何を（ロール＝権限の束）**できるか」を決める。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プリンシパル</strong>（メンバー）</td>
+<td>ユーザー・グループ・サービスアカウント・ドメイン・連携した ID など</td>
+</tr>
+<tr>
+<td><strong>権限</strong>（permission）</td>
+<td><code>compute.instances.start</code> のような個別の操作</td>
+</tr>
+<tr>
+<td><strong>ロール</strong></td>
+<td>権限の<strong>集まり</strong>。<strong>ユーザーに権限を直接は付けず、ロールを付ける</strong></td>
+</tr>
+<tr>
+<td><strong>許可ポリシー</strong>（allow policy）</td>
+<td>リソースに付く<strong>ロールバインディングの集まり</strong></td>
+</tr>
+<tr>
+<td><strong>バインディング</strong></td>
+<td>「プリンシパル（複数可）に、ロール1つを付ける」。<strong>条件</strong>（任意）を付けられる</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>許可ポリシーの要素：<strong>bindings</strong>（プリンシパルとロールの組）・<strong>etag</strong>（更新の競合を防ぐ）・<strong>version</strong>（スキーマ版。<strong>条件を使うなら version 3</strong>）。</li>
+<li>1つのバインディングは<strong>ロール1つ</strong>に対してプリンシパルが複数。</li>
+<li><strong>ロールを付けた場所（リソース）より下に効く</strong>（継承）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：IAM は**「許す」仕組みが基本<strong>で、暗黙の既定は拒否。<strong>許可の追加はあっても、許可ポリシー内に「拒否」を書くことはできない</strong>（拒否は別の</strong>拒否ポリシー**〔補足：試験ガイドの項目には無い〕で行う）。</p>
+</blockquote>
+<hr />
+<h2>2. ポリシーの継承（タスク4.1）</h2>
+<ul>
+<li>IAM の許可ポリシーは<strong>組織 → フォルダ → プロジェクト → リソース</strong>へと<strong>下へ継承</strong>される。リソースの<strong>実効ポリシー</strong>は、<strong>自身のポリシーと、祖先のポリシーの和集合</strong>。</li>
+<li><strong>アクセスは、継承された付与であれ直接の付与であれ、どれか1つでも許していれば許可</strong>される。</li>
+<li>したがって、<strong>下位のポリシーで上位の付与を取り消すことはできない</strong>。権限を絞りたいなら、<strong>上位の付与を、より低い階層（フォルダやプロジェクト）に付け直す</strong>。</li>
+<li><strong>条件付きのバインディングは、条件なしのバインディングを上書きしない</strong>（条件なしが優先して許可される）。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>付与する階層</th>
+<th>効く範囲</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>組織</strong></td>
+<td>全フォルダ・全プロジェクト</td>
+<td>全社の監査担当・セキュリティ管理者</td>
+</tr>
+<tr>
+<td><strong>フォルダ</strong></td>
+<td>そのフォルダ配下</td>
+<td>部門・環境（本番／開発）ごとの管理者</td>
+</tr>
+<tr>
+<td><strong>プロジェクト</strong></td>
+<td>そのプロジェクト内のすべて</td>
+<td>チームの開発者</td>
+</tr>
+<tr>
+<td><strong>リソース</strong></td>
+<td>その1つのリソース</td>
+<td>特定のバケット・トピックだけ</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「開発者にはプロジェクト A の Viewer だけ付けたい」のに、<strong>組織やフォルダで Viewer を付けていた</strong>ら全プロジェクトで見られる。<strong>上位の付与を確認する</strong>。</p>
+</blockquote>
+<hr />
+<h2>3. ロールの付与（タスク4.1）</h2>
+<pre><code>gcloud projects add-iam-policy-binding PROJECT_ID \
+    --member='user:alice@example.com' --role='roles/viewer'
+</code></pre>
+<ul>
+<li><code>--member</code> は <code>user:</code>・<code>group:</code>・<code>serviceAccount:</code>・<code>domain:</code> の接頭辞付き（<code>serviceAccount:NAME@PROJECT_ID.iam.gserviceaccount.com</code>）。</li>
+<li><code>--role</code> は <code>roles/...</code> か、カスタムロールの完全名（<code>projects/P/roles/NAME</code>、<code>organizations/O/roles/NAME</code>）。</li>
+<li>階層ごとにコマンドが違う：<code>gcloud projects ...</code>／<code>gcloud organizations ...</code>／<code>gcloud resource-manager folders ...</code>〔補足：組織・フォルダ向けのコマンド名はここでは確認していない〕。個別リソースは、そのサービスのコマンド（例：バケットは <code>gcloud storage buckets add-iam-policy-binding</code>）〔補足〕。</li>
+<li><strong>グループに付ける</strong>のが基本。個人への直接の付与は、離任時の取りこぼしを生む。</li>
+<li>削除は <code>remove-iam-policy-binding</code>。</li>
+</ul>
+<hr />
+<h2>4. ポリシーの表示と作成（タスク4.1）</h2>
+<pre><code>gcloud projects get-iam-policy PROJECT_ID                       # 表示
+gcloud projects set-iam-policy PROJECT_ID policy.yaml           # 置き換え
+gcloud projects add-iam-policy-binding PROJECT_ID ...           # 1つ追加
+</code></pre>
+<ul>
+<li><code>get-iam-policy</code> でポリシー全体（bindings・etag・version）を JSON／YAML で見る。</li>
+<li><strong><code>set-iam-policy</code> は、ポリシー全体を置き換える</strong>。<strong>get → 編集 → set の順</strong>で行い、<strong>etag</strong> が合わないと失敗（競合の検知）。<strong>他人の付与を消さないために、1件の追加なら <code>add-iam-policy-binding</code> を使う</strong>（読み取り・変更・書き込みを安全に行う）。</li>
+<li>「<strong>ポリシーを持っている／持っていないの違いが分からない</strong>」場面は、<strong>継承された付与がどこから来たか</strong>を階層ごとに見る。Policy Troubleshooter（アクセスが通る／通らない理由を調べる）や Policy Analyzer（誰が何にアクセスできるかを調べる）が使える〔補足：ガイドの項目では名前を挙げていない〕。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>set-iam-policy</code> に<strong>一部だけ書いたファイル</strong>を渡すと、<strong>書かなかったバインディングが消える</strong>。部分的な変更には <code>add-iam-policy-binding</code>。</p>
+</blockquote>
+<hr />
+<h2>5. ロールの種類（タスク4.1）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+<th>使い分け</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>基本ロール</strong></td>
+<td><strong>非常に広い</strong>権限。<strong>数千の権限</strong>を含み、全サービスにまたがる</td>
+<td>本番では<strong>使わない</strong>。個人の検証プロジェクト程度</td>
+</tr>
+<tr>
+<td><strong>事前定義ロール</strong></td>
+<td><strong>サービスごと</strong>の細かな権限。<strong>Google が管理</strong>し、更新も Google が行う</td>
+<td><strong>通常はこれを選ぶ</strong>（最小権限）</td>
+</tr>
+<tr>
+<td><strong>カスタムロール</strong></td>
+<td><strong>利用者が選んだ権限の一覧</strong>。<strong>自分で管理</strong>する</td>
+<td>事前定義ロールでは広すぎる／足りないとき</td>
+</tr>
+</tbody>
+</table></div>
+<h3>基本ロール</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ロール</th>
+<th>内容</th>
+<th>区分</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Viewer</strong>（<code>roles/viewer</code>）</td>
+<td>閲覧のみ（状態を変えない）</td>
+<td>従来型（legacy）</td>
+</tr>
+<tr>
+<td><strong>Editor</strong>（<code>roles/editor</code>）</td>
+<td>Viewer ＋ 状態を変更（作成・削除）。ただし全サービスの全操作ではない</td>
+<td>従来型</td>
+</tr>
+<tr>
+<td><strong>Owner</strong>（<code>roles/owner</code>）</td>
+<td>Editor ＋ プロジェクトのロールと権限の管理・課金の設定など</td>
+<td>従来型</td>
+</tr>
+<tr>
+<td>Reader（<code>roles/reader</code>）／Writer（<code>roles/writer</code>）／Admin（<code>roles/admin</code>）</td>
+<td>上の3つに対応する<strong>新しい</strong>基本ロール。<strong>IAM Conditions を付けられる</strong></td>
+<td>現行</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>従来型の基本ロール（Owner・Editor・Viewer）には、条件を付けられない</strong>。</li>
+<li>公式の方針：<strong>本番では、代替が無い場合を除き基本ロールを付けない</strong>。最も狭い事前定義ロールまたはカスタムロールを選ぶ。</li>
+<li><strong>Owner でも、課金の支払い情報などは扱えない</strong>。基本ロールは「何でもできる」わけではない。</li>
+<li><strong>Editor は、多くのサービスでほぼ何でも変更できる</strong>。サービスアカウントの既定に Editor が付く構成は避ける（9 節）〔補足：既定のコンピュートのサービスアカウントの権限はここでは確認していない〕。</li>
+</ul>
+<h3>事前定義ロールの例</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ロール</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>roles/compute.instanceAdmin.v1</code></td>
+<td>VM の管理（Compute Engine のインスタンス）</td>
+</tr>
+<tr>
+<td><code>roles/storage.objectViewer</code></td>
+<td>Cloud Storage のオブジェクトの読み取り</td>
+</tr>
+<tr>
+<td><code>roles/storage.objectAdmin</code></td>
+<td>オブジェクトの作成・削除・管理</td>
+</tr>
+<tr>
+<td><code>roles/logging.viewer</code></td>
+<td>ログの閲覧</td>
+</tr>
+<tr>
+<td><code>roles/iam.serviceAccountUser</code></td>
+<td>サービスアカウントを<strong>リソースにアタッチ</strong>できる（<code>actAs</code>）。10 節</td>
+</tr>
+<tr>
+<td><code>roles/iam.serviceAccountTokenCreator</code></td>
+<td>サービスアカウントの<strong>短期トークンの作成・なりすまし</strong>。11 節</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「ストレージのオブジェクトを<strong>読ませるだけ</strong>」で Editor を付けるのは過剰。<strong><code>roles/storage.objectViewer</code></strong>。ロール名は「サービス名.役割」の形で、最も狭いものを選ぶ。</p>
+</blockquote>
+<hr />
+<h2>6. カスタムロールの定義（タスク4.1）</h2>
+<pre><code>gcloud iam roles create ROLE_ID --project=PROJECT_ID \
+    --title=&quot;...&quot; --description=&quot;...&quot; --permissions=PERM1,PERM2 --stage=GA
+gcloud iam roles create ROLE_ID --project=PROJECT_ID --file=role.yaml
+</code></pre>
+<ul>
+<li><strong>作成できるのは、プロジェクトまたは組織のレベル</strong>。<strong>フォルダには作れない</strong>。フォルダ配下で使いたいロールは、<strong>組織で作る</strong>。</li>
+<li><strong>プロジェクトのロールには、組織やフォルダ専用の権限を含められない</strong>。</li>
+<li><strong>権限名にワイルドカードは使えない</strong>。カスタムロールが<strong>サポートしていない権限</strong>を含めると作成に失敗する。</li>
+<li><strong>1つのロールの権限は最大 3,000 個</strong>（タイトル・説明・権限名の合計サイズにも上限がある）。</li>
+<li><strong>ロールの段階（launch stage）</strong>：EAP・ALPHA・BETA・GA・DEPRECATED・DISABLED。<strong>DISABLED は付与しても効かない</strong>。</li>
+<li>手順の定番：<strong>最も近い事前定義ロールの権限を見て、必要な権限だけを選ぶ</strong>。更新は利用者の責任（事前定義ロールのように Google が新しい権限を足してはくれない）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>フォルダに</strong>カスタムロールを作る」はできない。<strong>組織かプロジェクト</strong>。複数プロジェクトで共有するなら<strong>組織</strong>に作る。</p>
+</blockquote>
+<hr />
+<h2>7. サービスアカウントとは（タスク4.2）</h2>
+<p><strong>サービスアカウントは、人ではなく、アプリケーションや VM などのワークロードが使う ID</strong>。メールアドレスの形（<code>NAME@PROJECT_ID.iam.gserviceaccount.com</code>）。</p>
+<p><strong>サービスアカウントには2つの顔がある</strong>：</p>
+<ol>
+<li><strong>プリンシパル</strong>として：IAM で<strong>ロールを付ける</strong>と、そのサービスアカウントの権限が決まる。</li>
+<li><strong>リソース</strong>として：<strong>誰がそのサービスアカウントを使える（なりすませる・アタッチできる）か</strong>を、サービスアカウント自身の IAM で決める。</li>
+</ol>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ユーザー管理</strong>（user-managed）</td>
+<td>利用者が作る。名前も権限も自分で決める</td>
+</tr>
+<tr>
+<td><strong>既定のサービスアカウント</strong></td>
+<td>一部のサービス（Compute Engine など）を有効にすると<strong>自動で作られる</strong>〔補足〕。権限が広いので、<strong>専用のサービスアカウントに置き換える</strong>のが推奨</td>
+</tr>
+<tr>
+<td><strong>Google 管理</strong>（サービスエージェント）</td>
+<td>Google のサービスが、<strong>あなたのリソースを操作するために</strong>使う。Google が管理し、利用者が通常作らない</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. サービスアカウントの作成（タスク4.2）</h2>
+<pre><code>gcloud iam service-accounts create SA_NAME \
+    --display-name=&quot;...&quot; --project=PROJECT_ID
+gcloud projects add-iam-policy-binding PROJECT_ID \
+    --member='serviceAccount:SA_NAME@PROJECT_ID.iam.gserviceaccount.com' \
+    --role='roles/storage.objectViewer'
+</code></pre>
+<p>〔補足：<code>service-accounts create</code> の書式は、ドキュメントの該当ページでは確認していない。<code>add-iam-policy-binding</code> の形は確認済み〕</p>
+<ul>
+<li><strong>作っただけでは何の権限もない</strong>。<strong>必要なロールを付与</strong>する。</li>
+<li><strong>用途ごとに専用のサービスアカウント</strong>を作る（1つを使い回すと、権限が膨らむ）。</li>
+<li>組織ポリシー <code>iam.disableServiceAccountCreation</code> で、<strong>サービスアカウントの作成自体を禁止</strong>できる。</li>
+</ul>
+<hr />
+<h2>9. 最小権限でサービスアカウントを使う（タスク4.2）</h2>
+<ul>
+<li><strong>必要なリソースに、必要なロールだけ</strong>を付ける。<strong>基本ロール（特に Editor）を付けない</strong>。</li>
+<li>範囲を<strong>狭い階層</strong>に付ける：組織やプロジェクトではなく、<strong>特定のバケットやトピック</strong>に付ける。</li>
+<li><strong>サービスアカウント自身への権限の付与</strong>（誰がそれを使えるか）は、<strong>サービスアカウントのリソースに対する IAM</strong>として、プロジェクトの付与とは別に管理する（10・11 節）。</li>
+<li><strong>サービスアカウントの権限を管理する</strong>＝（1）そのサービスアカウントに付けたロールの見直し、（2）<strong>不要になったら無効化・削除</strong>、（3）使われていない権限を <strong>IAM recommender</strong>（Active Assist）で見つけて削る。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「アプリが Cloud Storage を読むだけ」→ そのアプリのサービスアカウントに <strong><code>roles/storage.objectViewer</code> をバケットに</strong>付ける。プロジェクトの Editor を付けない。</p>
+</blockquote>
+<hr />
+<h2>10. リソースへのサービスアカウントの割り当て（アタッチ）（タスク4.2）</h2>
+<p>VM・Cloud Run・GKE のノード・Cloud Run functions などに<strong>サービスアカウントを割り当てる</strong>と、そのリソース上のアプリが、<strong>キーのファイル無しに</strong>そのサービスアカウントの権限で API を呼べる（メタデータサーバーから自動で資格情報が得られる）。</p>
+<ul>
+<li>アタッチするには、<strong>そのサービスアカウントに対する <code>iam.serviceAccounts.actAs</code> 権限</strong>が要る。事前定義ロールの <strong><code>roles/iam.serviceAccountUser</code></strong>（Service Account User）が持つ。</li>
+<li><strong>これは、「そのサービスアカウントの権限を、自分が作るリソースに持たせられる」という強い権限</strong>。広く付けると、<strong>権限の昇格</strong>（本来持たない権限を、アタッチしたリソース経由で使う）につながる。</li>
+<li>VM に付けるアクセススコープは補助的な制限で、<strong>権限の本体は IAM</strong>〔補足〕。</li>
+</ul>
+<pre><code>gcloud compute instances create VM_NAME \
+    --service-account=SA_EMAIL --zone=ZONE
+</code></pre>
+<p>〔補足：<code>--service-account</code> の書式は確認していない〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「開発者が、あるサービスアカウントで Cloud Run を配備できない」→ 開発者に <strong>Service Account User（<code>actAs</code>）</strong> がそのサービスアカウントに対して必要。Cloud Run の管理ロールだけでは足りない。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>Service Account User と Service Account Token Creator は別物</strong>。前者は<strong>アタッチ（リソースにそのアカウントを持たせる）</strong>、後者は<strong>トークンを作ってなりすます</strong>。</p>
+</blockquote>
+<hr />
+<h2>11. サービスアカウントのなりすまし（impersonation）（タスク4.2）</h2>
+<p><strong>なりすまし</strong>は、認証済みのプリンシパルが、<strong>サービスアカウントの短期トークンを要求</strong>し、<strong>そのサービスアカウントとして</strong>呼び出す方法。<strong>キーのファイルを作らずに</strong>、そのサービスアカウントの権限を一時的に使える。</p>
+<ul>
+<li>必要な権限：<strong><code>iam.serviceAccounts.getAccessToken</code></strong>。これを含む事前定義ロールが <strong>Service Account Token Creator（<code>roles/iam.serviceAccountTokenCreator</code>）</strong>。</li>
+<li>gcloud では <strong><code>--impersonate-service-account=SA_EMAIL</code></strong> を付けると、<strong>短期の資格情報を作ってそのコマンドを実行</strong>する。</li>
+</ul>
+<pre><code>gcloud storage ls gs://BUCKET --impersonate-service-account=SA_EMAIL
+</code></pre>
+<p>〔補足：このコマンドの例は、<code>--impersonate-service-account</code> フラグの存在の確認に基づく作例〕</p>
+<ul>
+<li>使いどころ：<strong>人が、本番用サービスアカウントの権限をテストする</strong>、<strong>自動化が別のアカウントの権限へ段階的に移る</strong>、<strong>キーの代わり</strong>。</li>
+<li><strong>監査</strong>：誰がなりすましたかがログに残る（呼び出しの元の ID が分かる）〔補足〕。</li>
+<li>なりすませる人を<strong>限定</strong>する：サービスアカウントのリソースに、必要な人だけにトークン作成ロールを付ける。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「人が一時的にあるサービスアカウントの権限を使いたい。キーは作りたくない」→ <strong>Token Creator を付けてなりすまし</strong>（<code>--impersonate-service-account</code>）。</p>
+</blockquote>
+<hr />
+<h2>12. 短期のサービスアカウント認証情報（タスク4.2）</h2>
+<ul>
+<li>**短期の資格情報（アクセストークン）**は、<strong>有効期限が短く（数時間以内）、自動では更新されない</strong>。漏れても被害の期間が限られる。</li>
+<li>作る方法：<strong>なりすまし</strong>（11 節）、<strong>アタッチされたサービスアカウント</strong>（メタデータサーバーが自動で発行）、<strong>Workload Identity Federation</strong>（外部から交換、14 節）。</li>
+<li><strong>サービスアカウントキー（JSON ファイル）は長期の資格情報</strong>で、<strong>漏洩すると期限が来るまで悪用される</strong>強い資格情報。公式は<strong>キーを避けて、より安全な代替を選ぶ</strong>ことを推奨し、**キーの使用は「例外」**としている。</li>
+<li>例外を認める場合は、<strong>キーを使う正当な理由があるプロジェクトだけ</strong>に許す。組織ポリシーで<strong>キーの作成を既定で禁止</strong>（「サービスアカウントキーの作成を無効にする」制約）し、例外を個別に許可する〔補足：制約の正式名は上のドキュメントでは確認できなかった。<code>iam.disableServiceAccountKeyCreation</code> と書かれることが多い〕。</li>
+<li>キーを使うなら：<strong>ローテーション</strong>・保管の保護・不要になったら<strong>削除</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>資格情報</th>
+<th>キーの管理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アタッチ（VM・Cloud Run など）</td>
+<td>自動で短期</td>
+<td>不要</td>
+</tr>
+<tr>
+<td>なりすまし</td>
+<td>短期（トークン）</td>
+<td>不要</td>
+</tr>
+<tr>
+<td>Workload Identity Federation</td>
+<td>外部のトークンを交換した短期</td>
+<td>不要</td>
+</tr>
+<tr>
+<td><strong>サービスアカウントキー</strong></td>
+<td><strong>長期</strong></td>
+<td><strong>要る（漏洩リスク）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「オンプレのアプリが Google Cloud API を呼ぶ。簡単なのは JSON キーをダウンロード」は<strong>避けるべき</strong>。第一に <strong>Workload Identity Federation</strong> か、アタッチ・なりすましを検討する。</p>
+</blockquote>
+<hr />
+<h2>13. GKE のアプリでサービスアカウントを使う（タスク4.2）</h2>
+<p>GKE には、2つの ID が出てくる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>ノードのサービスアカウント</strong></th>
+<th><strong>Pod の ID（Workload Identity Federation for GKE）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象</td>
+<td><strong>ノードの VM</strong> が使う</td>
+<td><strong>Pod（Kubernetes のサービスアカウント）</strong> が使う</td>
+</tr>
+<tr>
+<td>権限の粒度</td>
+<td><strong>そのノード上の全 Pod が同じ権限</strong></td>
+<td><strong>Pod／Kubernetes SA ごと</strong>に別の権限にできる</td>
+</tr>
+<tr>
+<td>推奨</td>
+<td><strong>最小権限の専用アカウント</strong>にして、<strong>ノード用の最低限</strong>（ログ・イメージの取得など）にとどめる</td>
+<td><strong>アプリが Google Cloud API を呼ぶとき</strong>はこちら</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Workload Identity Federation for GKE</strong>：<strong>Kubernetes のサービスアカウント</strong>に IAM のロールを付ける（または、Google のサービスアカウントとひも付けて<strong>なりすます</strong>）ことで、<strong>キー無しで</strong> Pod から Google Cloud API を呼ぶ〔補足：以前の名称は Workload Identity。設定の詳細な手順は本書では扱わない〕。</li>
+<li><strong>やってはいけない</strong>：<strong>サービスアカウントキーを Kubernetes の Secret に入れて Pod に渡す</strong>（キーの漏洩と管理の負担）。<strong>ノードのサービスアカウントに広い権限を付ける</strong>（そのノードの全 Pod が使える）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「GKE の Pod ごとに別の権限にしたい」→ <strong>ノードのサービスアカウントではなく、Workload Identity Federation for GKE</strong>。</p>
+</blockquote>
+<hr />
+<h2>14. Workload Identity Federation（タスク4.2）</h2>
+<p><strong>Google Cloud の外</strong>（AWS・Azure・オンプレ・GitHub／GitLab のパイプラインなど）で動くワークロードが、<strong>サービスアカウントキーを使わずに</strong> Google Cloud のリソースへアクセスする仕組み。</p>
+<ul>
+<li><strong>外部の資格情報</strong>（AWS の署名付きリクエスト、OIDC／SAML のトークン、X.509 証明書、Active Directory など）を、Google の <strong>Security Token Service（STS）</strong> が検証し、<strong>短期のフェデレーションされたトークンに交換</strong>する。</li>
+<li>権限の与え方：（1）<strong>リソースに直接</strong>ロールを付与、または（2）<strong>サービスアカウントになりすます</strong>（impersonation）。</li>
+<li><strong>設定の流れ</strong>：<strong>ワークロード ID プール</strong>を作る → <strong>プロバイダー</strong>（外部 IdP との信頼）を作る → <strong>属性のマッピングと条件</strong>を決める → IAM でアクセスを許す。</li>
+<li>利点：<strong>長期のキーを配布・保管・ローテーションしなくてよい</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Workforce Identity Federation（分野1）</th>
+<th>Workload Identity Federation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象</td>
+<td><strong>人</strong>（従業員・パートナー）</td>
+<td><strong>ワークロード</strong>（プログラム・パイプライン）</td>
+</tr>
+<tr>
+<td>設定の置き場所</td>
+<td>組織</td>
+<td>プロジェクト〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「GitHub Actions から Google Cloud へ配備する。シークレットにキーを保存したくない」→ <strong>Workload Identity Federation</strong>（OIDC）。</p>
+</blockquote>
+<hr />
+<h2>15. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>部門全体に権限を付けたい</td>
+<td><strong>フォルダ</strong>（または組織）に、<strong>グループ</strong>へ付与</td>
+</tr>
+<tr>
+<td>1つのバケットだけ読ませたい</td>
+<td><strong>そのバケットに</strong> <code>roles/storage.objectViewer</code></td>
+</tr>
+<tr>
+<td>事前定義ロールでは広すぎる</td>
+<td><strong>カスタムロール</strong>（組織かプロジェクトに作る。フォルダは不可）</td>
+</tr>
+<tr>
+<td>本番で Owner／Editor を付けようとしている</td>
+<td><strong>やめる</strong>。最も狭い事前定義ロール</td>
+</tr>
+<tr>
+<td>上位で付与された権限をプロジェクトで消したい</td>
+<td><strong>上位の付与を外す</strong>（下位では取り消せない）</td>
+</tr>
+<tr>
+<td>他人の付与を消さずに追加</td>
+<td><strong><code>add-iam-policy-binding</code></strong>（<code>set-iam-policy</code> は全置換）</td>
+</tr>
+<tr>
+<td>アプリが API を呼ぶ（VM・Cloud Run）</td>
+<td><strong>サービスアカウントをアタッチ</strong>（キー不要）</td>
+</tr>
+<tr>
+<td>開発者がそのサービスアカウントを付けて配備</td>
+<td><strong>Service Account User</strong>（<code>actAs</code>）</td>
+</tr>
+<tr>
+<td>人が一時的にサービスアカウントの権限を使う</td>
+<td><strong>Token Creator でなりすまし</strong></td>
+</tr>
+<tr>
+<td>外部（AWS・GitHub・オンプレ）から呼ぶ</td>
+<td><strong>Workload Identity Federation</strong></td>
+</tr>
+<tr>
+<td>社員が外部 IdP でサインイン</td>
+<td>Workforce Identity Federation</td>
+</tr>
+<tr>
+<td>GKE の Pod ごとに権限を分ける</td>
+<td><strong>Workload Identity Federation for GKE</strong></td>
+</tr>
+<tr>
+<td>サービスアカウントキーの作成を止めたい</td>
+<td><strong>組織ポリシー</strong>でキー作成を禁止</td>
+</tr>
+<tr>
+<td>サービスアカウント作成自体を止めたい</td>
+<td>組織ポリシー <code>iam.disableServiceAccountCreation</code></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-operate.html">クラウドソリューションの安定運用（コンピュート・ストレージ・ネットワークの管理とモニタリング）</a></div><div></div></div>
+</div></body></html>

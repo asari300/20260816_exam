@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>クラウド環境の設定（リソース階層・組織ポリシー・ID 管理・課金） | Google Cloud Associate Cloud Engineer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ クラウド環境の設定（リソース階層・組織ポリシー・ID 管理・課金）</nav>
+<h1>クラウド環境の設定（リソース階層・組織ポリシー・ID 管理・課金）</h1>
+<p>この分野は試験ガイドで <strong>約 20%</strong>。「プロジェクトを作って、人を入れ、課金につなぎ、使える状態にする」までを扱う。コマンド操作そのものより、<strong>どの階層に何を設定するか</strong>と**設定の効き方（継承・上書き）**が問われる。プロダクト名は Google の表記のまま英語で書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.1 リソース階層の作成</td>
+<td>2</td>
+</tr>
+<tr>
+<td>1.1 組織ポリシーを階層に適用する</td>
+<td>3</td>
+</tr>
+<tr>
+<td>1.1 プロジェクト内で IAM ロールを付与する</td>
+<td>4</td>
+</tr>
+<tr>
+<td>1.1 Cloud Identity のユーザーとグループの管理（手動・自動）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>1.1 プロジェクトで API を有効にする</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.1 Google Cloud Observability のプロダクトを準備する</td>
+<td>7</td>
+</tr>
+<tr>
+<td>1.1 クォータの確認と引き上げ要求</td>
+<td>8</td>
+</tr>
+<tr>
+<td>1.1 スタンドアロンの組織の設定</td>
+<td>2・5</td>
+</tr>
+<tr>
+<td>1.1 クラウドネットワークの初期設定</td>
+<td>9</td>
+</tr>
+<tr>
+<td>1.1 プロダクトの提供地域（リージョン・ゾーン）の確認</td>
+<td>10</td>
+</tr>
+<tr>
+<td>1.1 Cloud Asset Inventory の設定と Gemini Cloud Assist によるリソース分析</td>
+<td>11</td>
+</tr>
+<tr>
+<td>1.1 Workforce Identity Federation の設定</td>
+<td>12</td>
+</tr>
+<tr>
+<td>1.2 課金アカウントの作成・プロジェクトのひも付け・予算とアラート・課金のエクスポート</td>
+<td>13・14・15</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. gcloud CLI の基本（全分野共通）</h2>
+<p>試験は Console の操作だけでなく、<strong>gcloud の書式を読める</strong>ことを前提にする。基本の形は <code>gcloud &lt;グループ&gt; &lt;サブグループ&gt; &lt;動詞&gt; &lt;名前&gt; --フラグ</code>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>コマンドの形</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>初期設定（認証・既定のプロジェクトとリージョンの選択）</td>
+<td><code>gcloud init</code></td>
+</tr>
+<tr>
+<td>既定のプロジェクトを設定</td>
+<td><code>gcloud config set project PROJECT_ID</code></td>
+</tr>
+<tr>
+<td>Cloud Storage の操作（現行）</td>
+<td><code>gcloud storage cp</code> / <code>gcloud storage ls</code> / <code>gcloud storage buckets create</code></td>
+</tr>
+<tr>
+<td>Cloud Storage の操作（旧来）</td>
+<td><code>gsutil cp</code> / <code>gsutil ls</code> / <code>gsutil mb</code></td>
+</tr>
+<tr>
+<td>BigQuery の操作</td>
+<td><code>bq query</code> / <code>bq ls</code></td>
+</tr>
+<tr>
+<td>Kubernetes の操作</td>
+<td><code>kubectl ...</code>（クラスタへの接続情報は <code>gcloud container clusters get-credentials</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>gsutil</code> は旧来の Cloud Storage 用 CLI で、公式は <strong><code>gcloud storage</code> を推奨</strong>している（gsutil は最小限の保守）。問題文に両方が出たら、新しい書き方は <code>gcloud storage</code>。ただし古い資料や設問に gsutil が出るので、<strong>両方読めること</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：kubectl は GKE だけでなく Kubernetes 全般の CLI。クラスタの作成・削除は <code>gcloud container</code>、クラスタ<strong>内</strong>の Pod・Service などの操作は <code>kubectl</code>、と使い分ける。</p>
+</blockquote>
+<hr />
+<h2>2. リソース階層（タスク1.1）</h2>
+<p>Google Cloud のリソースは次の階層に置く。</p>
+<pre><code>組織（Organization）
+ └─ フォルダ（Folder）… 省略可。入れ子にできる
+     └─ プロジェクト（Project）
+         └─ リソース（VM・バケット・DB など）
+</code></pre>
+<ul>
+<li><strong>最上位は組織</strong>。最上位以外のリソースは<strong>親をちょうど1つ</strong>持つ。</li>
+<li><strong>フォルダ</strong>は部門・チーム・環境（本番／開発）で分ける入れ物。管理権限をフォルダ単位で委譲できる。</li>
+<li><strong>プロジェクトは、API の有効化・課金・IAM の単位</strong>。リソースは必ずどれかのプロジェクトに属する。</li>
+<li><strong>組織リソースを使うには Google Workspace または Cloud Identity のアカウントが前提</strong>。1つの Workspace／Cloud Identity アカウントは、ちょうど1つの組織リソースにひも付く。</li>
+</ul>
+<h3>プロジェクトの3つの識別子</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>識別子</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>プロジェクト名（name）</td>
+<td>画面に出る表示名。人が付ける。<strong>一意でなくてよい</strong></td>
+</tr>
+<tr>
+<td>プロジェクト ID</td>
+<td>作成時に決めるグローバルに一意な文字列。API・gcloud・IAM で使う</td>
+</tr>
+<tr>
+<td>プロジェクト番号</td>
+<td><strong>自動で割り当てられる</strong>読み取り専用の番号</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>gcloud config set project</code> や <code>--project</code> に渡すのは<strong>プロジェクト ID</strong>。名前ではない。</p>
+</blockquote>
+<h3>階層と継承</h3>
+<ul>
+<li><strong>IAM の許可ポリシー・拒否ポリシー・組織ポリシーは階層を下へ継承</strong>する。</li>
+<li>あるリソースの<strong>実効ポリシー</strong>は「そのリソース自身に設定されたもの」と「祖先から継承したもの」の<strong>和集合</strong>。</li>
+<li>したがって、<strong>下位でできるのは追加だけ</strong>で、許可ポリシーでは上位の付与を取り消せない。取り消すなら上位側の付与を外す（または拒否ポリシーを使う）。</li>
+<li>組織レベルで付与したロールは配下のすべてのプロジェクトに効く。フォルダで付与すれば、そのフォルダ配下のプロジェクトとフォルダに効く。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「プロジェクトで Viewer を外せば閲覧できなくなる」は誤りになりうる。<strong>フォルダや組織で同じ権限が付与されていれば、プロジェクトで外しても残る</strong>。</p>
+</blockquote>
+<h3>スタンドアロンの組織</h3>
+<p>組織リソースは、Workspace か Cloud Identity のドメインに対して作られる。<strong>個人の Gmail アカウントだけで作ったプロジェクトには組織が無い</strong>ので、フォルダや組織ポリシーは使えない。会社として階層を管理するには、まず Cloud Identity（無料版あり〔補足〕）でドメインを確認し、組織リソースを持つ状態にする。</p>
+<hr />
+<h2>3. 組織ポリシー（Organization Policy Service）（タスク1.1）</h2>
+<p><strong>IAM が「誰が」操作できるかを決めるのに対し、組織ポリシーは「リソースがどう構成されてよいか」を制限する。</strong></p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>IAM</th>
+<th>組織ポリシー</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何を制御するか</td>
+<td><strong>誰</strong>（プリンシパル）が何をできるか</td>
+<td>リソースの<strong>構成の制約</strong>（どんな設定が許されるか）</td>
+</tr>
+<tr>
+<td>例</td>
+<td>開発者に VM 作成を許す</td>
+<td>外部 IP を持てる VM を限定する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ポリシーは<strong>組織・フォルダ・プロジェクト</strong>に設定でき、配下に継承される。1つのポリシーが1つの**制約（constraint）**を実施する。</li>
+<li>制約の種類（従来型）：<strong>リスト型</strong>（許可または拒否する値の一覧）と<strong>ブール型</strong>（有効／無効）。サービスが定義する <strong>managed 制約</strong>と、組織が定義する<strong>カスタム制約</strong>もある。</li>
+<li><strong>継承と上書き</strong>：子は既定で親のポリシーを継承する。子が自分のポリシーを設定すると上書きできる。従来型のリスト制約は階層の評価規則でマージされる。managed 制約はマージされず、親の設定を受け継ぐか、自分のポリシーで上書きする。</li>
+<li>制約の例（ID はドキュメントの表記）：
+<ul>
+<li><code>compute.vmExternalIpAccess</code>（外部 IP を持てる VM の制限）</li>
+<li><code>gcp.resourceLocations</code>（リソースを置ける場所の制限）</li>
+<li><code>iam.disableServiceAccountCreation</code>（サービスアカウントの作成を禁止）</li>
+<li><code>compute.disableSerialPortAccess</code>（シリアルポートアクセスの無効化）</li>
+</ul>
+</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「特定の部署だけ外部 IP を禁止したい」は <strong>IAM ではなく組織ポリシー</strong>。IAM は権限を与える／外す仕組みで、「許される構成の範囲」を縛るのは組織ポリシー。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：リソースの作成場所（リージョン）をデータ所在地の要件で制限するのは <code>gcp.resourceLocations</code>（組織ポリシー）。</p>
+</blockquote>
+<hr />
+<h2>4. プロジェクトに IAM ロールを付与する（タスク1.1）</h2>
+<p>付与は「<strong>誰に（プリンシパル）・どのロールを・どのリソースに</strong>」の3点で決まる。プロジェクトに付与するコマンドの形：</p>
+<pre><code>gcloud projects add-iam-policy-binding PROJECT_ID \
+    --member='user:alice@example.com' --role='roles/viewer'
+</code></pre>
+<ul>
+<li><code>--member</code> は <code>user:</code>・<code>group:</code>・<code>serviceAccount:</code>・<code>domain:</code> の接頭辞付きで書く。</li>
+<li><code>--role</code> は <code>roles/...</code>（基本・事前定義）か、カスタムロールの完全名（<code>projects/PROJECT_ID/roles/NAME</code> や <code>organizations/ORG_ID/roles/NAME</code>）。</li>
+<li><strong>個人に直接付与せず、グループに付与する</strong>のが基本。人の異動はグループのメンバー変更で済む。</li>
+<li>ロールの種類とポリシーの詳細は分野4（アクセスとセキュリティの構成）で扱う。ここでは <strong>最小権限</strong>（必要な範囲だけ）を原則とする。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：プロジェクトの作成には、親（組織・フォルダ）に対するプロジェクト作成の権限が要る。プロジェクトの Owner はそのプロジェクトの中の権限で、<strong>親に project 作成権限があることとは別</strong>。</p>
+</blockquote>
+<hr />
+<h2>5. Cloud Identity のユーザーとグループの管理（タスク1.1）</h2>
+<p><strong>Cloud Identity</strong> は、Google Cloud 用のユーザー・グループを管理する ID サービス。Google Workspace からメールなどの業務アプリを除いた「ID の部分」と考えるとよい。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>管理方法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>手動</td>
+<td>管理コンソールでユーザー・グループを作成・変更する。少人数向き</td>
+</tr>
+<tr>
+<td>自動（ディレクトリ同期）</td>
+<td>社内の Active Directory／LDAP を Google Cloud Directory Sync（GCDS）で Cloud Identity に同期する〔補足〕</td>
+</tr>
+<tr>
+<td>自動（外部 IdP との連携）</td>
+<td>外部の ID プロバイダーでサインインさせる。Google 側にアカウントを作らない方式は Workforce Identity Federation（12 節）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>グループ</strong>に IAM ロールを付与し、メンバーを出し入れして権限を管理する。</li>
+<li>ユーザーが退職したら Cloud Identity 側でアカウントを停止すれば、IAM の個別付与を探し回らずに済む。</li>
+</ul>
+<hr />
+<h2>6. API の有効化（タスク1.1）</h2>
+<p>Google Cloud の各サービスは<strong>プロジェクトごとに API を有効化してから</strong>使う。有効化していないと呼び出しは拒否される。</p>
+<pre><code>gcloud services enable compute.googleapis.com
+gcloud services enable bigquery.googleapis.com pubsub.googleapis.com
+</code></pre>
+<ul>
+<li>複数のサービス名はスペースで区切って1回で有効にできる。</li>
+<li><strong>他の有効なサービスが依存しているサービスは、そのままでは無効にできない</strong>（要求がエラーになる）。</li>
+<li>コンソールで該当サービスを初めて使うと、有効化を促される。自動化では<strong>先に有効化を済ませておく</strong>（Terraform などでも同様）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「VM を作ろうとしたら権限エラー」→ 権限不足とは限らない。<strong>API が未有効</strong>の場合も失敗する。エラー文の「API has not been used in project … before or it is disabled」型のメッセージを読む。</p>
+</blockquote>
+<hr />
+<h2>7. Google Cloud Observability のプロダクトの準備（タスク1.1）</h2>
+<p>Cloud Monitoring・Cloud Logging・Cloud Trace・Cloud Profiler などをまとめて <strong>Google Cloud Observability</strong> と呼ぶ。</p>
+<ul>
+<li>監視する側のプロジェクトに、<strong>メトリクススコープ</strong>（どのプロジェクトのメトリクスをまとめて見るか）を設定する。複数プロジェクトを1つの画面で監視できる。</li>
+<li>Cloud Logging と Cloud Monitoring の API を有効にし、通知先（メール・Slack など）の<strong>通知チャネル</strong>を作る。</li>
+<li>VM の詳細なメトリクス・ログを取るには <strong>Ops Agent</strong> を入れる（分野3で扱う）。</li>
+<li>多数のプロジェクトを持つ組織では、<strong>監視専用のプロジェクト</strong>を1つ決め、そこにスコープを集約する構成がよく使われる〔補足〕。</li>
+</ul>
+<hr />
+<h2>8. クォータの確認と引き上げ（タスク1.1）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>割り当てクォータ</strong>（allocation）</td>
+<td>同時に保持できるリソースの量の上限。減らすには未使用のリソースを削除する</td>
+</tr>
+<tr>
+<td><strong>レートクォータ</strong>（rate）</td>
+<td>一定の時間枠あたりに使える量の上限。<strong>時間枠が終わると自動で回復</strong>する</td>
+</tr>
+<tr>
+<td><strong>システム上限</strong>（system limit）</td>
+<td>固定で<strong>変更できない</strong>値</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>クォータは引き上げを申請できるが、システム上限は変更できない</strong>。</li>
+<li>申請の多くは自動の審査で処理され、一部は人の審査になる。</li>
+<li><strong>クォータ調整機能</strong>（quota adjuster）は、使用量がクォータに近づくと自動で調整を要求する。ただし<strong>十分な使用履歴が要る</strong>。</li>
+<li>本番を始める前に、使うリソース（CPU・IP アドレス・ディスクなど）が既定のクォータに収まるかを確かめる。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「クォータ超過のエラー」→ 対応はクォータの引き上げ申請。<strong>「システム上限」は申請しても上がらない</strong>ので、設計を変える（分割する）。</p>
+</blockquote>
+<hr />
+<h2>9. クラウドネットワークの初期設定（タスク1.1）</h2>
+<p>新しいプロジェクトには、既定で <strong><code>default</code> という VPC ネットワーク</strong>（auto モード）が作られることがある。本番では、用途に合わせた <strong>custom モードの VPC</strong> を自分で設計するのが基本。詳しい作り方・ファイアウォールは分野2・3で扱う。ここで押さえること：</p>
+<ul>
+<li><strong>VPC ネットワーク自体はグローバルリソース</strong>で、<strong>サブネットがリージョンのリソース</strong>。</li>
+<li><strong>auto モード</strong>は各リージョンにサブネットが自動で作られる。<strong>custom モード</strong>は最初はサブネットが無く、自分で作る。</li>
+<li>既定ネットワークには、内部通信・SSH（TCP 22）・RDP（TCP 3389）・ICMP を許可する <strong>ingress 許可規則</strong>があらかじめ入っている。<strong>本番では不要な規則を削除するか、専用の VPC を作る</strong>。</li>
+<li>組織ポリシーで、<strong>既定ネットワークを作らない</strong>ように設定することもある〔補足〕。</li>
+</ul>
+<hr />
+<h2>10. プロダクトの提供地域の確認（タスク1.1）</h2>
+<ul>
+<li><strong>リージョン</strong>は地理的な場所（例：<code>asia-northeast1</code> は東京）。<strong>ゾーン</strong>はリージョン内の独立した配置（例：<code>asia-northeast1-a</code>）。</li>
+<li><strong>すべてのプロダクトがすべてのリージョンにあるわけではない</strong>。マシンタイプ・GPU の種類・一部のデータベース機能は、<strong>提供されるリージョン／ゾーンが限られる</strong>。</li>
+<li>構成を決める前に、ドキュメントの「ロケーション」ページで、使うプロダクトが対象のリージョンにあるかを確認する。</li>
+<li>場所の選択は、<strong>遅延・データ所在地の要件・可用性（マルチゾーンかマルチリージョンか）・料金</strong>で決める。</li>
+<li>データ所在地を強制するなら、組織ポリシー <code>gcp.resourceLocations</code>。</li>
+</ul>
+<hr />
+<h2>11. Cloud Asset Inventory と Gemini Cloud Assist（タスク1.1）</h2>
+<p><strong>Cloud Asset Inventory</strong> は、Google Cloud の<strong>アセットのメタデータ</strong>（リソース・IAM ポリシー・組織ポリシー・OS の実行時情報）を扱うサービス。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>できること</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>インベントリ</td>
+<td>組織・フォルダ・プロジェクト全体のリソースと IAM ポリシーの一覧</td>
+</tr>
+<tr>
+<td>履歴</td>
+<td>作成・更新・削除の履歴を<strong>最大35日間</strong>保持</td>
+</tr>
+<tr>
+<td>エクスポート</td>
+<td><strong>BigQuery</strong> や <strong>Cloud Storage</strong> に書き出せる</td>
+</tr>
+<tr>
+<td>検索</td>
+<td>独自の検索構文、または BigQuery の SQL で検索する</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：Cloud Asset Inventory は<strong>リアルタイムの参照用ではない</strong>。直近の変更がすぐには反映されないことがある。最新の状態が要るならそのサービスの API を直接呼ぶ。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：「誰がこのバケットにアクセスできるか」「組織内の全 VM の一覧」のような<strong>横断の棚卸し</strong>は Cloud Asset Inventory の守備範囲。</p>
+</blockquote>
+<p><strong>Gemini Cloud Assist</strong> は、Google Cloud 上の AI アシスタント〔補足：試験ガイドは「リソースの分析に使う」と記すのみ。具体的な機能の細部は版によって変わる〕。自然言語でリソースの状態や構成を尋ね、調査や設計の補助に使う、という位置づけで理解しておけばよい。</p>
+<hr />
+<h2>12. Workforce Identity Federation（タスク1.1）</h2>
+<p><strong>従業員・パートナー・委託先などの人間のユーザー</strong>が、<strong>外部の ID プロバイダー（IdP）でサインインして</strong> Google Cloud を使えるようにする仕組み。OIDC または SAML 2.0 に対応した IdP（Microsoft Entra ID、Okta など）と連携する。</p>
+<ul>
+<li>外部 IdP の<strong>シングルサインオン</strong>を使うので、<strong>Google 側にユーザーアカウントを作って同期する必要がない</strong>。</li>
+<li><strong>ワークフォースプール</strong>で、ID の集まりとそのアクセス権を管理する。<strong>プールは組織レベルで設定</strong>する（組織が前提）。</li>
+<li>IAM では、プール全体またはその一部にロールを付与できる。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Workforce Identity Federation</th>
+<th>Workload Identity Federation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象</td>
+<td><strong>人</strong>（従業員・パートナー）</td>
+<td><strong>ワークロード</strong>（外部で動くアプリ・CI/CD）</td>
+</tr>
+<tr>
+<td>目的</td>
+<td>外部 IdP のアカウントで Google Cloud にサインイン</td>
+<td>サービスアカウントキー無しで外部から API を呼ぶ</td>
+</tr>
+<tr>
+<td>設定の単位</td>
+<td>組織</td>
+<td>プロジェクト〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：名前が似ているが対象が違う。<strong>人 → Workforce、プログラム（AWS・Azure・GitHub などで動くもの）→ Workload</strong>。Workload のほうは分野4で詳しく扱う。</p>
+</blockquote>
+<hr />
+<h2>13. 課金アカウントの作成とプロジェクトのひも付け（タスク1.2）</h2>
+<ul>
+<li><strong>Cloud Billing アカウント</strong>は、費用の支払い元を表す。<strong>プロジェクトは1つの課金アカウントにだけひも付けられ</strong>、課金アカウントには複数のプロジェクトをつなげる。</li>
+<li>プロジェクトを課金アカウントに<strong>リンクしないと、有料のサービスは使えない</strong>。</li>
+<li>課金アカウントを組織の下に置くと、組織の管理者がまとめて管理できる。課金アカウントは<strong>組織リソースとは別のリソース</strong>で、独自の IAM ロールを持つ。</li>
+</ul>
+<h3>課金に関する主なロール</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ロール</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Billing Account Administrator</td>
+<td>課金アカウントの管理（支払い情報・リンク・IAM を含む）</td>
+</tr>
+<tr>
+<td>Billing Account User</td>
+<td><strong>プロジェクトを課金アカウントにリンク</strong>できる</td>
+</tr>
+<tr>
+<td>Billing Account Viewer</td>
+<td>費用と取引の閲覧</td>
+</tr>
+<tr>
+<td>Billing Account Costs Manager</td>
+<td>費用の管理。<strong>予算の作成</strong>に使える（<code>billing.budgets.create</code> を含む）</td>
+</tr>
+<tr>
+<td>Project Billing Manager</td>
+<td>プロジェクト側から課金アカウントの付け替えを行う</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>プロジェクトを課金アカウントにリンクするには、対象の課金アカウント側の権限（Billing Account User＋Viewer、または Administrator）と、プロジェクト側の権限（Project Billing Manager 等、または Project Owner）の両方</strong>が要る。</li>
+<li>コマンド：<code>gcloud billing projects link PROJECT_ID --billing-account=ACCOUNT_ID</code>〔補足：コマンドの書式はドキュメントの該当ページで確認していない〕。</li>
+<li><strong>課金を無効にする（リンクを外す）と、そのプロジェクトの Google Cloud のサービスが停止</strong>し、リソースが削除されて復元できなくなる場合がある。Shared VPC のホストなら、配下のサービスプロジェクトも止まる。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「課金アカウントの Owner なら何でもできる」ではない。<strong>プロジェクトの権限と課金アカウントの権限は別</strong>。リンクには両方が要る。</p>
+</blockquote>
+<hr />
+<h2>14. 予算とアラート（タスク1.2）</h2>
+<p><strong>Cloud Billing の予算（budget）<strong>は、費用の</strong>監視と通知</strong>の仕組み。</p>
+<ul>
+<li><strong>予算のアラートは、使用量や費用を自動では止めない</strong>。公式の記述も「アラートのみの予算は使用量を制限しない」。</li>
+<li>既定のしきい値は<strong>予算額の 50%・90%・100%</strong>（実績の費用に対して）。変更や削除ができる。</li>
+<li><strong>通知先</strong>：メール（既定は課金の管理者とユーザー）、<strong>Pub/Sub</strong>（プログラムで受けて自動処理に使う）。単一プロジェクトの予算は、プロジェクトのオーナーへのメールや Cloud Monitoring のチャネルも使える。</li>
+<li><strong>対象範囲</strong>：課金アカウント全体・フォルダ・組織・プロジェクト・サービス・ラベル。予算の作成には <code>billing.budgets.create</code> を含むロール（Billing Account Costs Manager や Billing Account Administrator）が要る。</li>
+<li><strong>自動で止めたい</strong>ときは、Pub/Sub の通知を受けて<strong>自分で処理を実装する</strong>（例：プロジェクトの課金を無効にする関数）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「予算を作れば請求額がその金額で打ち止めになる」は誤り。<strong>アラートは通知のみ</strong>。上限を強制するには別の仕組み（Pub/Sub 経由の自動停止、または対応サービスの上限機能〔補足〕）が要る。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：しきい値の「予測」ではなく、既定は<strong>実績</strong>に基づく。予測ベースのしきい値を使うかは別の設定。</p>
+</blockquote>
+<hr />
+<h2>15. 課金データのエクスポート（タスク1.2）</h2>
+<p>課金データを <strong>BigQuery</strong> に書き出して、SQL で分析・可視化できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>エクスポートの種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>標準の利用料金（Standard usage cost）</td>
+<td>アカウントレベルの費用データ。傾向の把握向き</td>
+</tr>
+<tr>
+<td>詳細な利用料金（Detailed usage cost）</td>
+<td>標準のデータ＋<strong>リソース単位</strong>の詳細</td>
+</tr>
+<tr>
+<td>料金データ（Pricing data）</td>
+<td>アカウントの料金情報</td>
+</tr>
+<tr>
+<td>そのほか</td>
+<td>コミット利用割引（CUD）のエクスポートなど</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>データセットの場所は作成時に決まり、後から変えられない</strong>。</li>
+<li><strong>有効にした時点から</strong>データが貯まる種類がある。マルチリージョン（US・EU）の標準・詳細エクスポートは、<strong>当月と前月の分にさかのぼって追加される</strong>が、単一リージョンや料金データはさかのぼらない。<strong>早めに有効にする</strong>。</li>
+<li>「どのチームがいくら使ったか」を詳しく見るには、<strong>ラベル</strong>（リソースに付けるキーと値）を付けて、エクスポートをラベルで集計する。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「課金レポートの画面」と「BigQuery へのエクスポート」の違い。<strong>自分で SQL 分析する・ダッシュボード化する・リソース単位で見る</strong>なら BigQuery エクスポート。</p>
+</blockquote>
+<hr />
+<h2>16. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>部門ごとに権限を委譲したい</td>
+<td><strong>フォルダ</strong>に IAM を付与</td>
+</tr>
+<tr>
+<td>全プロジェクトで外部 IP の付与を制限したい</td>
+<td><strong>組織ポリシー</strong>（組織またはフォルダに設定）</td>
+</tr>
+<tr>
+<td>特定のリージョン以外にデータを置かせない</td>
+<td>組織ポリシー <code>gcp.resourceLocations</code></td>
+</tr>
+<tr>
+<td>人事異動で権限管理が大変</td>
+<td><strong>グループ</strong>に付与し、メンバーを入れ替える</td>
+</tr>
+<tr>
+<td>社内の ID プロバイダーでサインインさせ、Google に ID を作りたくない</td>
+<td><strong>Workforce Identity Federation</strong></td>
+</tr>
+<tr>
+<td>外部（GitHub・AWS）のプログラムが鍵なしで呼ぶ</td>
+<td>Workload Identity Federation</td>
+</tr>
+<tr>
+<td>全プロジェクトのリソース・IAM を棚卸ししたい</td>
+<td><strong>Cloud Asset Inventory</strong></td>
+</tr>
+<tr>
+<td>API を呼ぶと拒否される（権限は足りている）</td>
+<td><strong>API が有効か</strong>を確認</td>
+</tr>
+<tr>
+<td>クォータ超過</td>
+<td>引き上げを申請（システム上限は不可）</td>
+</tr>
+<tr>
+<td>費用が予算を超えそうなときに知らせたい</td>
+<td><strong>予算とアラート</strong>（Pub/Sub で自動化も可）</td>
+</tr>
+<tr>
+<td>費用を詳しく SQL で分析したい</td>
+<td><strong>BigQuery への課金エクスポート</strong>（詳細な利用料金）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-implement.html">クラウドソリューションの計画と実装（コンピュート・ストレージとデータ・ネットワーク・IaC）</a> →</div></div>
+</div></body></html>
