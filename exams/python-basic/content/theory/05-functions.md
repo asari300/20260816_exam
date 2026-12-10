@@ -506,7 +506,7 @@ RecursionError True
 1000
 ```
 
-Python の再帰の深さには上限があり（CPython の既定は 1000。`sys.getrecursionlimit()`）、超えると `RecursionError` になる。Python は末尾再帰の最適化をしない。深い再帰が要るときは、ループに書き直す。
+Python の再帰の深さには上限があり（CPython の既定は 1000。`sys.getrecursionlimit()`）、超えると `RecursionError` になる。深い再帰が要るときは、ループに書き直す。〔補足〕 CPython が末尾呼び出しの最適化をしないことは、この教材では公式ドキュメントで確かめていない（下の「落としやすい点」の表も同じ）。
 
 ---
 
@@ -576,7 +576,7 @@ NameError: name 'Undefined' is not defined
 | `def f(a=1, b)` | 構文エラー。既定値付きの引数のあとに、既定値なしは置けない |
 | `list`・`sum`・`id` を変数名にする | 組み込みを隠す（シャドーイング）。以降その関数が呼べない |
 | 位置専用の引数をキーワードで渡す | `TypeError`。`/` より前は位置でしか渡せない |
-| 再帰の深さが無制限 | 既定 1000 で `RecursionError`。末尾再帰の最適化は無い |
+| 再帰の深さが無制限 | 既定 1000 で `RecursionError`（CPython） |
 | 型ヒントで実行時に型エラー | 注釈は検査されない |
 
 ---
