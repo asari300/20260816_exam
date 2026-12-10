@@ -1,7 +1,579 @@
-# 公式集（単一ソース）。午前Ⅱは計算問題が少ないので、必要になった式だけをここに足す。
+# 公式集（単一ソース）
+#
+# ここが公式の唯一の定義。以下がこれを参照する:
+#   - content/theory の原稿（{{formula:ID}} で展開）
+#   - content/theory/00-formulas.md（公式索引）
+#   - content/explanations の formulas: 欄
+#   - content/cards の公式カード
+#
+# latex は区切り記号なしで書く。消費側が $...$ を付ける。数式中に生の < > は書かない（\lt \gt）。
+# 午前Ⅱは電卓が使えない。載せるのは «実際に手を動かす式» と、選択肢の正誤を判定する根拠になる式だけ。
+# 用語の定義や分類は理論編に書く。latex 中の記号は、必ず vars に載せる。
+
 meta:
-  title: 公式集
-  note: |-
-    午前Ⅱで計算が要る問題（見積り・確率・計算量など）が出たら、ここに式を足す。
-formulas: []
-constants: []
+  title: "公式集"
+  note: "午前Ⅱは電卓が使えない。エンベデッドでは、2のべき乗（2^10=1024）と単位換算（ns・µs・ms、kHz・MHz）を暗算で処理できるかが勝負。計算問題は5年で20問前後あり、パイプライン・MIPS・キャッシュ・稼働率・クロック分周・タイマ設定・WAITとバス幅・ページテーブルが繰り返し出る。単位をそろえてから式に入れる。"
+
+constants:
+  - {symbol: "-", name: "1バイト", value: "8", unit: "ビット"}
+  - {symbol: "-", name: "2のべき乗", value: "2^10 = 1,024 ／ 2^16 = 65,536 ／ 2^20 ≒ 10^6", unit: "-", note: "2^10 を 10^3 と見なすと誤差2.4%。クロックの分周問題は誤差5%以内で判定するので、1,024 と 1,000 の差が結果を左右する。"}
+  - {symbol: "-", name: "時間の接頭語", value: "1 ms = 10^-3 s ／ 1 µs = 10^-6 s ／ 1 ns = 10^-9 s", unit: "-"}
+  - {symbol: "-", name: "周波数と周期", value: "1 MHz の周期 = 1 µs ／ 16 MHz の周期 = 62.5 ns", unit: "-", note: "周期 = 1 ÷ 周波数。16 MHz → 1/16 µs = 62.5 ns、10 MHz → 100 ns。"}
+  - {symbol: "-", name: "1回転の時間", value: "60 ÷ 回転数(rpm)", unit: "秒", note: "4,200rpm なら約14.3ms。平均回転待ちはこの半分（約7.1ms）。"}
+  - {symbol: "-", name: "MIPS と平均命令時間", value: "1 MIPS = 1 命令/µs（= 1,000 ns/命令）", unit: "-", note: "平均命令実行時間が 25 ns なら 1,000 ÷ 25 = 40 MIPS。"}
+  - {symbol: "-", name: "mAh と電流", value: "容量[mAh] ÷ 電流[mA] = 時間[h]", unit: "-", note: "電池寿命の計算。単位が µA のときは 1 mA = 1,000 µA で揃える。"}
+
+formulas:
+
+  # ============================================================ ハードウェア
+  - id: "F-ES-001"
+    field: "ハードウェア"
+    topic: "電気回路の基本"
+    name: "オームの法則"
+    latex: "V = I R"
+    vars:
+      - {sym: "V", desc: "電圧", unit: "V"}
+      - {sym: "I", desc: "電流", unit: "A"}
+      - {sym: "R", desc: "抵抗", unit: "Ω"}
+    conditions: "直流または抵抗成分だけの回路。"
+    note: "電圧・電流・抵抗のうち2つが分かれば残り1つが決まる。LED の電流制限抵抗、プルアップ抵抗の選定、分圧の計算の出発点。"
+
+  - id: "F-ES-002"
+    field: "ハードウェア"
+    topic: "電気回路の基本"
+    name: "電力"
+    latex: "P = V I = I^{2} R = \\dfrac{V^{2}}{R}"
+    vars:
+      - {sym: "P", desc: "電力", unit: "W"}
+      - {sym: "V", desc: "電圧", unit: "V"}
+      - {sym: "I", desc: "電流", unit: "A"}
+      - {sym: "R", desc: "抵抗", unit: "Ω"}
+    conditions: "直流または実効値で考える。"
+    note: "抵抗での発熱は電流の2乗、または電圧の2乗に比例。電源電圧を下げると消費電力が2乗で効くのは、この式（CMOSでは次の動的消費電力の式）による。"
+
+  - id: "F-ES-003"
+    field: "ハードウェア"
+    topic: "電気回路の基本"
+    name: "抵抗の直列・並列合成"
+    latex: "R_{s} = R_{1} + R_{2},\\quad R_{p} = \\dfrac{R_{1} R_{2}}{R_{1} + R_{2}}"
+    vars:
+      - {sym: "R_{1}", desc: "1つ目の抵抗", unit: "Ω"}
+      - {sym: "R_{2}", desc: "2つ目の抵抗", unit: "Ω"}
+      - {sym: "R_{s}", desc: "直列合成抵抗", unit: "Ω"}
+      - {sym: "R_{p}", desc: "並列合成抵抗", unit: "Ω"}
+    conditions: "2本の場合。並列は逆数の和 1/R_p = 1/R_1 + 1/R_2 が一般式。"
+    note: "並列にすると必ず小さい方の抵抗より小さくなる。同じ値 R を2本並列にすると R/2。"
+
+  - id: "F-ES-004"
+    field: "ハードウェア"
+    topic: "電気回路の基本"
+    name: "抵抗分圧"
+    latex: "V_{out} = V_{in} \\times \\dfrac{R_{2}}{R_{1} + R_{2}}"
+    vars:
+      - {sym: "V_{out}", desc: "出力電圧（R2 の両端）", unit: "V"}
+      - {sym: "V_{in}", desc: "入力電圧", unit: "V"}
+      - {sym: "R_{1}", desc: "1つ目の抵抗", unit: "Ω"}
+      - {sym: "R_{2}", desc: "2つ目の抵抗", unit: "Ω"}
+    conditions: "出力側に負荷をつながない（負荷の入力抵抗が R2 に比べて十分大きい）とき。"
+    note: "センサ出力の電圧レベル変換、可変抵抗の読取り、サーミスタ回路の基本形。"
+
+  - id: "F-ES-005"
+    field: "ハードウェア"
+    topic: "電気回路の基本"
+    name: "LED の電流制限抵抗"
+    latex: "R = \\dfrac{V_{cc} - V_{f}}{I_{f}}"
+    vars:
+      - {sym: "R", desc: "抵抗", unit: "Ω"}
+      - {sym: "V_{cc}", desc: "電源電圧", unit: "V"}
+      - {sym: "V_{f}", desc: "LED の順方向電圧降下", unit: "V"}
+      - {sym: "I_{f}", desc: "LED に流したい順方向電流", unit: "A"}
+    conditions: "ポートの出力ハイ電圧降下を無視できるとき。"
+    note: "LED は電流で明るさが決まるので、直列に抵抗を入れて電流を決める。電圧源につなぐと過電流で壊れる。"
+
+  - id: "F-ES-006"
+    field: "ハードウェア"
+    topic: "アナログ回路"
+    name: "RC 回路の時定数"
+    latex: "\\tau = R C"
+    vars:
+      - {sym: "\\tau", desc: "時定数（出力が最終値の約63%に達する時間）", unit: "s"}
+      - {sym: "R", desc: "抵抗", unit: "Ω"}
+      - {sym: "C", desc: "静電容量", unit: "F"}
+    conditions: "1次の RC 回路（コンデンサの充放電）。"
+    note: "時定数の3〜5倍で最終値にほぼ到達。PWM の復調（ローパスフィルタ）、チャタリング除去、リセット回路の遅延で使う。単位は Ω×F = 秒。"
+
+  - id: "F-ES-007"
+    field: "ハードウェア"
+    topic: "アナログ回路"
+    name: "ローパスフィルタの遮断周波数"
+    latex: "f_{c} = \\dfrac{1}{2 \\pi R C}"
+    vars:
+      - {sym: "f_{c}", desc: "遮断周波数（利得が約 -3 dB になる周波数）", unit: "Hz"}
+      - {sym: "\\pi", desc: "円周率", unit: "-"}
+      - {sym: "R", desc: "抵抗", unit: "Ω"}
+      - {sym: "C", desc: "静電容量", unit: "F"}
+    conditions: "直列 R・並列 C の1次ローパスフィルタ。"
+    note: "PWM 信号をアナログ電圧に戻す回路（R03-AM2-11）は、直列に抵抗、出力と GND の間にコンデンサ。PWM の周波数より遮断周波数をずっと低くして平均値だけを取り出す。"
+
+  - id: "F-ES-008"
+    field: "ハードウェア"
+    topic: "アナログ回路"
+    name: "バイポーラトランジスタの電流増幅"
+    latex: "I_{C} = h_{FE} \\, I_{B}"
+    vars:
+      - {sym: "I_{C}", desc: "コレクタ電流", unit: "A"}
+      - {sym: "h_{FE}", desc: "直流電流増幅率", unit: "-"}
+      - {sym: "I_{B}", desc: "ベース電流", unit: "A"}
+    conditions: "能動領域。飽和領域では成り立たない（スイッチとして使うときは飽和させる）。"
+    note: "ベース電流の変化に比例してコレクタ電流が変化する（R07-AM2-10）。ベース・エミッタ間電圧 VBE とコレクタ電流の関係は指数関数で、比例ではない。"
+
+  - id: "F-ES-009"
+    field: "ハードウェア"
+    topic: "アナログ回路"
+    name: "反転増幅回路の利得"
+    latex: "G = -\\dfrac{R_{f}}{R_{in}}"
+    vars:
+      - {sym: "G", desc: "電圧利得", unit: "-"}
+      - {sym: "R_{f}", desc: "帰還抵抗", unit: "Ω"}
+      - {sym: "R_{in}", desc: "入力抵抗", unit: "Ω"}
+    conditions: "理想オペアンプ。非反転増幅の利得は 1 + R_f / R_in。"
+    note: "反転増幅は位相が反転（符号が負）。電圧フォロアは利得1（高入力インピーダンスのバッファ）。"
+
+  - id: "F-ES-010"
+    field: "ハードウェア"
+    topic: "A/D・D/A 変換"
+    name: "分解能（1LSB の電圧）"
+    latex: "V_{LSB} = \\dfrac{V_{ref}}{2^{n}}"
+    vars:
+      - {sym: "V_{LSB}", desc: "1LSB に相当する電圧（量子化ステップ）", unit: "V"}
+      - {sym: "V_{ref}", desc: "基準電圧（フルスケール）", unit: "V"}
+      - {sym: "n", desc: "A/D 変換器のビット数", unit: "ビット"}
+    conditions: "フルスケールを 2^n 分割する一般的な定義（実機は 2^n − 1 で割る製品もある）。"
+    note: "12ビット・基準 3.3V なら約 0.8 mV。ビット数が1増えると分解能が2倍になる。"
+
+  - id: "F-ES-011"
+    field: "ハードウェア"
+    topic: "A/D・D/A 変換"
+    name: "量子化誤差"
+    latex: "e_{max} = \\pm \\dfrac{V_{LSB}}{2}"
+    vars:
+      - {sym: "e_{max}", desc: "量子化誤差の最大値", unit: "V"}
+      - {sym: "V_{LSB}", desc: "1LSB に相当する電圧（量子化ステップ）", unit: "V"}
+    conditions: "最も近い値に丸める量子化。切り捨て方式では 0 から LSB までの片側誤差。"
+    note: "量子化誤差はビット数を上げないと減らせない。標本化の速さとは別の問題。"
+
+  - id: "F-ES-012"
+    field: "ハードウェア"
+    topic: "A/D・D/A 変換"
+    name: "標本化定理（ナイキスト）"
+    latex: "f_{s} \\gt 2 f_{max}"
+    vars:
+      - {sym: "f_{s}", desc: "標本化周波数（サンプリング周波数）", unit: "Hz"}
+      - {sym: "f_{max}", desc: "信号に含まれる最高周波数", unit: "Hz"}
+    conditions: "信号が f_max までに帯域制限されているとき。"
+    note: "満たさないと折返し雑音（エイリアシング）が出る。A/D の前にアンチエイリアシングフィルタ（ローパス）を置く理由。"
+
+  - id: "F-ES-013"
+    field: "ハードウェア"
+    topic: "モータ・PWM"
+    name: "PWM のデューティ比と平均電圧"
+    latex: "D = \\dfrac{t_{on}}{T},\\quad V_{avg} = D \\times V_{cc}"
+    vars:
+      - {sym: "D", desc: "デューティ比（0〜1）", unit: "-"}
+      - {sym: "t_{on}", desc: "1周期のうち High の時間（パルス幅）", unit: "s"}
+      - {sym: "T", desc: "PWM の周期", unit: "s"}
+      - {sym: "V_{avg}", desc: "平均電圧", unit: "V"}
+      - {sym: "V_{cc}", desc: "電源電圧", unit: "V"}
+    conditions: "周期 T は一定のまま、パルス幅だけを変える。"
+    note: "DC モーターの回転数や LED の明るさはデューティ比で制御する（R05-AM2-10）。周期やパルス数で回転角を決めるのは誤り（回転角はステッピングモータやサーボのパルス数・パルス幅）。"
+
+  - id: "F-ES-014"
+    field: "ハードウェア"
+    topic: "電源・低消費電力"
+    name: "CMOS の動的消費電力"
+    latex: "P_{dyn} = \\alpha \\, C_{L} \\, V_{dd}^{2} \\, f_{clk}"
+    vars:
+      - {sym: "P_{dyn}", desc: "動的消費電力", unit: "W"}
+      - {sym: "\\alpha", desc: "スイッチング確率（活性化率）", unit: "-"}
+      - {sym: "C_{L}", desc: "負荷容量", unit: "F"}
+      - {sym: "V_{dd}", desc: "電源電圧", unit: "V"}
+      - {sym: "f_{clk}", desc: "クロック周波数", unit: "Hz"}
+    conditions: "リーク電流による静的消費電力は別に加わる。"
+    note: "電源電圧の2乗・周波数に比例。DVFS は電圧と周波数を下げ、クロックゲーティングは不要ブロックのクロックを止めて α を下げる。パワーゲーティングはリーク電流も削る（R03-AM2-14）。"
+
+  - id: "F-ES-015"
+    field: "ハードウェア"
+    topic: "電源・低消費電力"
+    name: "電池の使用可能時間"
+    latex: "t_{life} = \\dfrac{Q}{I_{avg}}"
+    vars:
+      - {sym: "t_{life}", desc: "使用可能時間", unit: "h"}
+      - {sym: "Q", desc: "電池容量", unit: "mAh"}
+      - {sym: "I_{avg}", desc: "平均消費電流", unit: "mA"}
+    conditions: "放電特性・自己放電・電圧低下による容量低下は無視した理想値。"
+    note: "センサノードのように «間欠動作で大半はスリープ» のときは、平均電流を次式で求めて入れる。"
+
+  - id: "F-ES-016"
+    field: "ハードウェア"
+    topic: "電源・低消費電力"
+    name: "間欠動作の平均電流"
+    latex: "I_{avg} = \\dfrac{I_{act} \\, t_{act} + I_{slp} \\, t_{slp}}{t_{act} + t_{slp}}"
+    vars:
+      - {sym: "I_{avg}", desc: "平均消費電流", unit: "mA"}
+      - {sym: "I_{act}", desc: "動作時の消費電流", unit: "mA"}
+      - {sym: "t_{act}", desc: "動作時間（1周期あたり）", unit: "s"}
+      - {sym: "I_{slp}", desc: "スリープ時の消費電流", unit: "mA"}
+      - {sym: "t_{slp}", desc: "スリープ時間（1周期あたり）", unit: "s"}
+    conditions: "動作とスリープを一定周期で繰り返す。"
+    note: "動作時間の割合（デューティ）を小さくし、スリープ電流を µA 級にすることが電池寿命の決め手。"
+
+  - id: "F-ES-017"
+    field: "ハードウェア"
+    topic: "マイコン周辺"
+    name: "クロック分周とボーレート"
+    latex: "f_{clk} \\approx B \\times 2^{n}"
+    vars:
+      - {sym: "f_{clk}", desc: "クロック周波数", unit: "Hz"}
+      - {sym: "B", desc: "通信速度（ボーレート）", unit: "bit/s"}
+      - {sym: "n", desc: "分周段数（自然数）", unit: "-"}
+    conditions: "クロックを 2^n 分の 1 にした値が通信速度になる場合。誤差の許容範囲（例 5%）内かどうかで候補を絞る。"
+    note: "R07-AM2-11 / R04-AM2-13：57.6k × 1,024（n=10）= 58.98 MHz に最も近く、60 MHz の分周結果は 58.59 kbit/s（誤差 約1.7%）で許容内。52 MHz は −11.8%、66 MHz は +11.9% で外れる。"
+
+  - id: "F-ES-018"
+    field: "ハードウェア"
+    topic: "マイコン周辺"
+    name: "インターバルタイマのコンペア値"
+    latex: "N_{cmp} = \\dfrac{T_{int} \\times f_{sys}}{d} - 1"
+    vars:
+      - {sym: "N_{cmp}", desc: "コンペアレジスタに設定する値", unit: "カウント"}
+      - {sym: "T_{int}", desc: "割込み周期", unit: "s"}
+      - {sym: "f_{sys}", desc: "システムクロック周波数", unit: "Hz"}
+      - {sym: "d", desc: "分周比", unit: "-"}
+    conditions: "カウンタが 0 から数え、コンペア値と一致した次のクロックで 0 に戻る方式（1周期のカウント数は設定値 + 1）。"
+    note: "R05-AM2-11：32 MHz ÷ 32 = 1 MHz。20 ms × 1 MHz = 20,000 カウント、設定値は 20,000 − 1 = 19,999。-1 を忘れて 20,000 を選ぶ誤答（引っかけ）に注意。"
+
+  - id: "F-ES-019"
+    field: "ハードウェア"
+    topic: "マイコン周辺"
+    name: "WAIT を含むメモリアクセス時間"
+    latex: "t_{acc} = \\dfrac{N_{base} + N_{wait}}{f_{clk}}"
+    vars:
+      - {sym: "t_{acc}", desc: "メモリアクセス時間", unit: "s"}
+      - {sym: "N_{base}", desc: "WAIT なしのアクセスに要するクロック数", unit: "クロック"}
+      - {sym: "N_{wait}", desc: "挿入される WAIT クロック数", unit: "クロック"}
+      - {sym: "f_{clk}", desc: "クロック周波数", unit: "Hz"}
+    conditions: "アクセスに要するクロック数 = 基本クロック数 + WAIT。"
+    note: "R06-AM2-10：基本4クロック。8MHz/WAIT0 → 0.5 µs、10MHz/WAIT1 → 0.5 µs、12.5MHz/WAIT2 → 0.48 µs、16MHz/WAIT3 → 0.4375 µs で最速。クロックが速くても WAIT で相殺される。"
+
+  - id: "F-ES-020"
+    field: "ハードウェア"
+    topic: "マイコン周辺"
+    name: "命令フェッチ時間（バス幅とアクセスサイクル）"
+    latex: "t_{fetch} = \\left\\lceil \\dfrac{L_{ins}}{W_{bus}} \\right\\rceil \\times \\dfrac{N_{cyc}}{f_{clk}}"
+    vars:
+      - {sym: "t_{fetch}", desc: "命令の取得時間", unit: "s"}
+      - {sym: "L_{ins}", desc: "命令長", unit: "バイト"}
+      - {sym: "W_{bus}", desc: "バス幅", unit: "バイト"}
+      - {sym: "N_{cyc}", desc: "1回のバスアクセスのクロック数", unit: "クロック"}
+      - {sym: "f_{clk}", desc: "クロック周波数", unit: "Hz"}
+    conditions: "命令の実行がバスアクセス時間内に終わるとき。4バイトバウンダリに置かれた4バイト命令を想定。"
+    note: "R04-AM2-14：外部ROM（8ビット = 1バイト幅・4クロック）は 4 回 × 4 クロック = 16 クロック = 1 µs。内蔵ROM（32ビット・2クロック）は 1 回 × 2 クロック = 125 ns。"
+
+  - id: "F-ES-021"
+    field: "ハードウェア"
+    topic: "マイコン周辺"
+    name: "アドレス線数とアクセスできる容量"
+    latex: "S_{mem} = 2^{n_{a}} \\times W_{word}"
+    vars:
+      - {sym: "S_{mem}", desc: "アクセスできる容量", unit: "バイト"}
+      - {sym: "n_{a}", desc: "アドレス線の本数", unit: "本"}
+      - {sym: "W_{word}", desc: "1アドレスあたりのバイト数", unit: "バイト"}
+    conditions: "1アドレス1バイトなら W=1。"
+    note: "R03-AM2-12：ROM のアドレス入力は A13〜A0 の14本 → 16 KB（2^14）。A15・A14 の NOR を /CS（負論理）に入れているので、A15 か A14 が1のとき選択され、4000〜FFFF に ROM がミラーして見える。"
+
+  - id: "F-ES-022"
+    field: "ハードウェア"
+    topic: "マイコン周辺"
+    name: "I2C のアドレスバイト"
+    latex: "B_{tx} = 2 A_{7} + RW"
+    vars:
+      - {sym: "B_{tx}", desc: "最初に送る1バイト", unit: "-"}
+      - {sym: "A_{7}", desc: "7ビットのスレーブアドレス", unit: "-"}
+      - {sym: "RW", desc: "読出し=1、書込み=0（最下位ビット）", unit: "-"}
+    conditions: "7ビットアドレス方式。「左に1ビットシフトして LSB を付ける」と同じ。"
+    note: "R06-AM2-04：ジャイロ 0x25 を1ビット左にシフトして書込み（LSB=0）= 0x4A。内部アドレス 0x01 を指定し、再スタート後 0x4B（LSB=1、読出し）で Y 軸角速度を読む。加速度センサ 0x2A は 0x54／0x55 になるので 4A・4B とは別。"
+
+  - id: "F-ES-023"
+    field: "ハードウェア"
+    topic: "マイコン周辺"
+    name: "シリアル転送時間"
+    latex: "t_{xfer} = \\dfrac{N_{bit}}{B \\times \\eta}"
+    vars:
+      - {sym: "t_{xfer}", desc: "転送時間", unit: "s"}
+      - {sym: "N_{bit}", desc: "送るビット数（スタート・ストップビットを含む）", unit: "ビット"}
+      - {sym: "B", desc: "通信速度（ボーレート）", unit: "bit/s"}
+      - {sym: "\\eta", desc: "伝送効率", unit: "-"}
+    conditions: "調歩同期（UART）は 1 文字 = スタート 1 + データ 8 + パリティ（任意）+ ストップ 1〜2 ビット。"
+    note: "9,600 bit/s・8N1 なら 1 文字 10 ビット → 約 1 ms。効率 η が与えられなければ 1 とする。"
+
+  # ============================================================ コンピュータ構成要素
+  - id: "F-ES-030"
+    field: "コンピュータ構成要素"
+    topic: "パイプライン"
+    name: "パイプラインの所要時間"
+    latex: "t = (N + D_{p} - 1) \\times P_{c}"
+    vars:
+      - {sym: "t", desc: "N 命令の実行に要する時間", unit: "s"}
+      - {sym: "N", desc: "命令数", unit: "命令"}
+      - {sym: "D_{p}", desc: "パイプラインの段数（深さ）", unit: "段"}
+      - {sym: "P_{c}", desc: "パイプラインピッチ（1ステージの時間）", unit: "s"}
+    conditions: "ハザード（分岐・データ依存・資源競合）による停止は考えない。パイプラインは1本。"
+    note: "最初の命令が完了するのに D×P、以降は P ごとに1命令ずつ完了するので D + (N−1) ピッチ（R07-AM2-01・R05-AM2-03、イ）。N が大きいと 1 命令あたり P に近づく。"
+
+  - id: "F-ES-031"
+    field: "コンピュータ構成要素"
+    topic: "CPU の性能"
+    name: "CPU 実行時間"
+    latex: "t_{cpu} = \\dfrac{N \\times CPI}{f_{clk}}"
+    vars:
+      - {sym: "t_{cpu}", desc: "プログラムの CPU 実行時間", unit: "s"}
+      - {sym: "N", desc: "実行する命令数", unit: "命令"}
+      - {sym: "CPI", desc: "1命令あたりの平均クロック数", unit: "クロック/命令"}
+      - {sym: "f_{clk}", desc: "クロック周波数", unit: "Hz"}
+    conditions: "命令の種類で CPI が違うときは、頻度で重み付けした平均 CPI を使う。"
+    note: "性能向上は、命令数を減らす（コンパイラ・命令セット）、CPI を下げる（パイプライン・キャッシュ）、クロックを上げる（微細化）の3方向。"
+
+  - id: "F-ES-032"
+    field: "コンピュータ構成要素"
+    topic: "CPU の性能"
+    name: "命令ミックスと MIPS"
+    latex: "t_{avg} = \\sum_{i} p_{i} \\, t_{i},\\quad \\mathrm{MIPS} = \\dfrac{1000}{t_{avg}[\\mathrm{ns}]}"
+    vars:
+      - {sym: "t_{avg}", desc: "平均命令実行時間", unit: "ns"}
+      - {sym: "p_{i}", desc: "命令種別 i の出現頻度（割合）", unit: "-"}
+      - {sym: "t_{i}", desc: "命令種別 i の実行時間", unit: "ns"}
+      - {sym: "i", desc: "命令種別の番号", unit: "-"}
+    conditions: "頻度の合計が1（100%）。"
+    note: "R05-AM2-02：10×0.5 + 40×0.3 + 40×0.2 = 25 ns → 1,000 ÷ 25 = 40 MIPS（ウ）。ns のまま 1/25 を取ると 0.04 G 命令/秒 = 40 M 命令/秒。"
+
+  - id: "F-ES-033"
+    field: "コンピュータ構成要素"
+    topic: "キャッシュメモリ"
+    name: "キャッシュの実効アクセス時間"
+    latex: "T_{avg} = h \\, T_{c} + (1 - h) \\, T_{m}"
+    vars:
+      - {sym: "T_{avg}", desc: "平均アクセス時間", unit: "ns"}
+      - {sym: "h", desc: "ヒット率", unit: "-"}
+      - {sym: "T_{c}", desc: "キャッシュのアクセス時間", unit: "ns"}
+      - {sym: "T_{m}", desc: "主記憶のアクセス時間（ミス時の時間）", unit: "ns"}
+    conditions: "ミス時にキャッシュ参照分も加える定義（T_c + (1−h)T_m）もある。問題文の指示に従う。"
+    note: "ヒット率が高いほど T_c に近づく。ライトスルーはヒット率とは別に書込みのたびに主記憶アクセスが発生する。"
+
+  - id: "F-ES-034"
+    field: "コンピュータ構成要素"
+    topic: "キャッシュメモリ"
+    name: "2段キャッシュの総合ヒット率"
+    latex: "h = 1 - (1 - h_{1})(1 - h_{2})"
+    vars:
+      - {sym: "h", desc: "総合ヒット率", unit: "-"}
+      - {sym: "h_{1}", desc: "L1 キャッシュのヒット率", unit: "-"}
+      - {sym: "h_{2}", desc: "L1 でミスしたもののうち L2 でヒットする割合", unit: "-"}
+    conditions: "L1 にあるデータはすべて L2 にもある（包含）とし、h2 は L1 ミスに対する割合として与えられる。"
+    note: "R06-AM2-03：1 − 0.05 × 0.4 = 0.98（エ）。「ミスが2段続けて起きない確率」を1から引く。0.95×0.6 や 0.6 は誤り。"
+
+  - id: "F-ES-035"
+    field: "コンピュータ構成要素"
+    topic: "並列処理"
+    name: "アムダールの法則"
+    latex: "S = \\dfrac{1}{(1 - p) + \\dfrac{p}{n}}"
+    vars:
+      - {sym: "S", desc: "性能向上比（1プロセッサに対する倍率）", unit: "倍"}
+      - {sym: "p", desc: "並列化できる部分の割合", unit: "-"}
+      - {sym: "n", desc: "プロセッサ数", unit: "個"}
+    conditions: "並列化できない部分は1プロセッサで実行する。"
+    note: "n を無限大にしても S は 1/(1−p) を超えない。p = 0.5 なら上限2倍（R04-AM2-07、ウ）。性能向上比は p に比例も反比例もしない。"
+
+  - id: "F-ES-036"
+    field: "コンピュータ構成要素"
+    topic: "補助記憶"
+    name: "磁気ディスクの平均アクセス時間"
+    latex: "t_{acc} = t_{seek} + \\dfrac{60}{2 r} + t_{xfer}"
+    vars:
+      - {sym: "t_{acc}", desc: "平均アクセス時間", unit: "s"}
+      - {sym: "t_{seek}", desc: "平均位置決め時間（シーク時間）", unit: "s"}
+      - {sym: "r", desc: "回転数", unit: "回/分（rpm）"}
+      - {sym: "t_{xfer}", desc: "データ転送時間", unit: "s"}
+    conditions: "平均回転待ち時間は 1 回転の半分。転送時間は問題で与えられたときだけ加える。"
+    note: "R04-AM2-04：4,200 rpm の 1 回転は 60/4,200 s = 14.29 ms、半分で 7.14 ms。位置決め 5 ms と合計して約 12 ms（ウ）。"
+
+  # ============================================================ システム構成要素
+  - id: "F-ES-040"
+    field: "システム構成要素"
+    topic: "稼働率"
+    name: "稼働率（アベイラビリティ）"
+    latex: "A = \\dfrac{\\mathrm{MTBF}}{\\mathrm{MTBF} + \\mathrm{MTTR}}"
+    vars:
+      - {sym: "A", desc: "稼働率", unit: "-"}
+      - {sym: "MTBF", desc: "平均故障間隔（故障から次の故障までの平均稼働時間）", unit: "h"}
+      - {sym: "MTTR", desc: "平均修理時間", unit: "h"}
+    conditions: "MTBF と MTTR は同じ時間単位。"
+    note: "MTBF と MTTR をともにk倍しても分子分母がk倍になるだけで稼働率は変わらない（R06-AM2-05・R05-AM2-05）。比 MTTR/MTBF だけで決まる。"
+
+  - id: "F-ES-041"
+    field: "システム構成要素"
+    topic: "稼働率"
+    name: "直列・並列システムの稼働率"
+    latex: "A_{ser} = A_{1} A_{2},\\quad A_{par} = 1 - (1 - A_{1})(1 - A_{2})"
+    vars:
+      - {sym: "A_{ser}", desc: "直列システムの稼働率（全部動く必要がある）", unit: "-"}
+      - {sym: "A_{par}", desc: "並列システムの稼働率（どれか1台動けばよい）", unit: "-"}
+      - {sym: "A_{1}", desc: "装置1の稼働率", unit: "-"}
+      - {sym: "A_{2}", desc: "装置2の稼働率", unit: "-"}
+    conditions: "各装置の故障は独立。"
+    note: "直列は掛け算で下がり、並列は «全部止まる確率» を引いて上がる。デュアルシステムは並列、デュプレックスも待機系が引継ぐので並列に近い。"
+
+  - id: "F-ES-042"
+    field: "システム構成要素"
+    topic: "性能計算"
+    name: "電文の伝送時間（トランザクション応答時間）"
+    latex: "t = \\dfrac{8 \\, (L_{snd} + L_{rcv})}{B \\times \\eta} + t_{host}"
+    vars:
+      - {sym: "t", desc: "送信開始から受信完了までの時間", unit: "s"}
+      - {sym: "L_{snd}", desc: "送信電文の長さ", unit: "バイト"}
+      - {sym: "L_{rcv}", desc: "受信（返信）電文の長さ", unit: "バイト"}
+      - {sym: "B", desc: "回線速度", unit: "bit/s"}
+      - {sym: "\\eta", desc: "回線の伝送効率", unit: "-"}
+      - {sym: "t_{host}", desc: "ホストの処理時間", unit: "s"}
+    conditions: "処理待ち・伝送制御の処理時間は無視。送信と返信は同じ回線を順に使う。"
+    note: "R07-AM2-05：(400 + 600) × 8 = 8,000 ビット ÷ (10^6 × 0.8) = 10 ms、これに処理 40 ms を足して 50 ms（エ）。バイト→ビットの ×8 と効率で割る向きを間違えない。"
+
+  - id: "F-ES-043"
+    field: "システム構成要素"
+    topic: "稼働率"
+    name: "故障率と信頼度"
+    latex: "\\lambda = \\dfrac{1}{\\mathrm{MTBF}},\\quad P_{rel}(t) = e^{-\\lambda t}"
+    vars:
+      - {sym: "\\lambda", desc: "故障率（単位時間あたりの故障発生率）", unit: "1/h"}
+      - {sym: "MTBF", desc: "平均故障間隔", unit: "h"}
+      - {sym: "P_{rel}", desc: "時間 t まで故障せずに動き続ける確率（信頼度）", unit: "-"}
+      - {sym: "t", desc: "経過時間", unit: "h"}
+      - {sym: "e", desc: "ネイピア数（自然対数の底）", unit: "-"}
+    conditions: "偶発故障期（故障率が一定の期間）。バスタブ曲線の初期故障期・摩耗故障期では成り立たない。"
+    note: "MTBF=1,000 h、t=1,000 h のとき 信頼度 = e^{-1} ≒ 0.37。MTBF は「その時間まで壊れない」ことを保証する数字ではない。"
+
+  # ============================================================ ソフトウェア
+  - id: "F-ES-050"
+    field: "ソフトウェア"
+    topic: "リアルタイムスケジューリング"
+    name: "CPU 使用率とレートモノトニックの十分条件"
+    latex: "U = \\sum_{i=1}^{n} \\dfrac{C_{i}}{T_{i}} \\le n \\left( 2^{1/n} - 1 \\right)"
+    vars:
+      - {sym: "U", desc: "CPU 使用率", unit: "-"}
+      - {sym: "i", desc: "タスクの番号", unit: "-"}
+      - {sym: "n", desc: "周期タスクの数", unit: "個"}
+      - {sym: "C_{i}", desc: "タスク i の最悪実行時間", unit: "s"}
+      - {sym: "T_{i}", desc: "タスク i の周期", unit: "s"}
+    conditions: "周期が短いほど優先度を高くする固定優先度（レートモノトニック）、デッドライン = 周期、タスクは互いに独立。十分条件で、満たさなくてもスケジュール可能な場合がある。"
+    note: "n が大きくなると右辺は ln 2 ≒ 0.693 に近づく。EDF（最早デッドライン優先）なら U ≦ 1 で十分。"
+
+  - id: "F-ES-051"
+    field: "ソフトウェア"
+    topic: "割込み"
+    name: "割込み応答時間"
+    latex: "t_{resp} = t_{dis} + t_{ctx} + t_{ent}"
+    vars:
+      - {sym: "t_{resp}", desc: "割込み発生からハンドラ先頭の実行開始までの時間（最悪値）", unit: "s"}
+      - {sym: "t_{dis}", desc: "割込みが禁止されている最大時間（実行中の命令・クリティカルセクション）", unit: "s"}
+      - {sym: "t_{ctx}", desc: "レジスタの退避（コンテキスト保存）時間", unit: "s"}
+      - {sym: "t_{ent}", desc: "ベクタ取得・ハンドラ呼出しの時間", unit: "s"}
+    conditions: "より優先度の高い割込みが同時に来ないとき。"
+    note: "応答時間を短くするには、割込み禁止区間を短くし、割込みハンドラは最小限（フラグを立てるだけ）にして残りをタスクに回す。"
+
+  - id: "F-ES-052"
+    field: "ソフトウェア"
+    topic: "仮想記憶"
+    name: "ページテーブルの大きさ"
+    latex: "S_{pt} = 2^{L - N + E}"
+    vars:
+      - {sym: "S_{pt}", desc: "ページテーブルの大きさ", unit: "バイト"}
+      - {sym: "L", desc: "仮想アドレス空間の大きさの指数（2^L バイト）", unit: "-"}
+      - {sym: "N", desc: "ページサイズの指数（2^N バイト）", unit: "-"}
+      - {sym: "E", desc: "1エントリの大きさの指数（2^E バイト）", unit: "-"}
+    conditions: "全仮想アドレス空間に対応する1段のページテーブル。"
+    note: "R07-AM2-07：ページ数 2^L / 2^N = 2^(L−N)、エントリ数 × エントリサイズ = 2^(L−N) × 2^E = 2^(L−N+E)（ウ）。"
+
+  - id: "F-ES-053"
+    field: "ソフトウェア"
+    topic: "仮想記憶"
+    name: "ページフォルトの発生回数（1秒あたり）"
+    latex: "f_{pf} = \\dfrac{1}{M \\, t_{mem} + t_{pf}}"
+    vars:
+      - {sym: "f_{pf}", desc: "1秒あたりのページフォルト回数", unit: "回/s"}
+      - {sym: "M", desc: "ページフォルト1回あたりの主記憶アクセス回数", unit: "回"}
+      - {sym: "t_{mem}", desc: "主記憶1回のアクセス時間", unit: "s"}
+      - {sym: "t_{pf}", desc: "ページフォルト1回のオーバーヘッド", unit: "s"}
+    conditions: "ページフォルト以外の要因は考えない（最大回数 = 1周期にフォルトが1回）。"
+    note: "R04-AM2-05：M = 500,000、t_mem = 200 ns → 0.1 s。0.1 s + 0.1 s = 0.2 s に1回なので 1 ÷ 0.2 = 5 回/s（ウ）。"
+
+  # ============================================================ ネットワーク
+  - id: "F-ES-060"
+    field: "ネットワーク"
+    topic: "IP アドレス"
+    name: "サブネットの割当可能ホスト数"
+    latex: "H = 2^{32 - p} - 2"
+    vars:
+      - {sym: "H", desc: "1つのサブネットに割り当てられる機器の数", unit: "台"}
+      - {sym: "p", desc: "ネットワーク部のビット数（プレフィックス長）", unit: "ビット"}
+    conditions: "IPv4。全部0（ネットワークアドレス）と全部1（ブロードキャストアドレス）は機器に割り当てられない。"
+    note: "R07-AM2-13：/24 を 4分割すると /26（64個）。1サブネット 64 − 2 = 62、4サブネットで 248（イ）。分割しない /24 だと 254。"
+
+  # ============================================================ セキュリティ
+  - id: "F-ES-065"
+    field: "セキュリティ"
+    topic: "暗号"
+    name: "共通鍵の本数"
+    latex: "K_{sym} = \\dfrac{n(n - 1)}{2}"
+    vars:
+      - {sym: "K_{sym}", desc: "共通鍵暗号で必要な鍵の総数", unit: "本"}
+      - {sym: "n", desc: "通信する人（機器）の数", unit: "人"}
+    conditions: "全員が互いに1対1で秘密に通信する。"
+    note: "R03-AM2-16：100 × 99 ÷ 2 = 4,950（イ）。公開鍵暗号なら 1人1組の鍵ペアで 2n = 200 本（公開鍵100と秘密鍵100）。"
+
+  # ============================================================ アルゴリズムとプログラミング
+  - id: "F-ES-070"
+    field: "アルゴリズムとプログラミング"
+    topic: "計算量"
+    name: "探索の計算量"
+    latex: "O(1)\\ (\\text{ハッシュ}),\\quad O(\\log n)\\ (\\text{二分探索}),\\quad O(n)\\ (\\text{線形探索})"
+    vars:
+      - {sym: "O", desc: "オーダ（計算量の増加の速さ）", unit: "-"}
+      - {sym: "n", desc: "データ件数", unit: "件"}
+    conditions: "ハッシュは衝突が起きない理想条件。衝突があると最悪 O(n)。"
+    note: "R03-AM2-10：ハッシュ値が重ならなければ探索時間はデータ件数によらず一定（水平な直線、エ）。"
+
+  # ============================================================ システム開発技術
+  - id: "F-ES-075"
+    field: "システム開発技術"
+    topic: "安全性解析"
+    name: "FMEA のリスク優先度数"
+    latex: "\\mathrm{RPN} = S \\times O \\times D"
+    vars:
+      - {sym: "RPN", desc: "リスク優先度数", unit: "-"}
+      - {sym: "S", desc: "影響度（故障したときの深刻さ）", unit: "-"}
+      - {sym: "O", desc: "発生度（故障の起きやすさ）", unit: "-"}
+      - {sym: "D", desc: "検出度（検出しにくさ）", unit: "-"}
+    conditions: "各項目は 1〜10 の評点で付ける運用が一般的。"
+    note: "RPN の大きい故障モードから対策する。FMEA は部品の故障モードから影響を調べるボトムアップ。"
+
+  - id: "F-ES-076"
+    field: "システム開発技術"
+    topic: "安全性解析"
+    name: "FTA の AND・OR ゲートの確率"
+    latex: "P_{AND} = P_{1} P_{2},\\quad P_{OR} = 1 - (1 - P_{1})(1 - P_{2})"
+    vars:
+      - {sym: "P_{AND}", desc: "AND ゲートの出力事象（全部起きる）の確率", unit: "-"}
+      - {sym: "P_{OR}", desc: "OR ゲートの出力事象（どれか起きる）の確率", unit: "-"}
+      - {sym: "P_{1}", desc: "原因事象1の発生確率", unit: "-"}
+      - {sym: "P_{2}", desc: "原因事象2の発生確率", unit: "-"}
+    conditions: "原因事象は互いに独立。"
+    note: "FTA は望ましくない事象（トップ事象）から原因を木構造でたどるトップダウン。AND を重ねると冗長化で確率が急減する。"
