@@ -170,7 +170,7 @@ $ head -2 /usr/share/common-licenses/GPL-2 | tail -1
 
 ## 〔補足〕LPIC-1（101-500）のみで問われる点（カードにしない）
 
-- **LPIC-1 側の 106 系（ユーザーインタフェースとデスクトップ）の一部**、`/etc/os-release`、ライセンスの名称の暗記（Artistic、BSL など）。LinuC 1.07.1 の範囲外を含む。
+- LPIC-1 側でこの主題に当たる項目の範囲は、公式の範囲ページで確認できていない。**未確認のため、補足は無し**（作業記録の「残したこと」に記載）。
 
 ---
 
@@ -180,7 +180,7 @@ $ head -2 /usr/share/common-licenses/GPL-2 | tail -1
 | --- | --- |
 | OSD の 10 の基準の名称と内容、DFSG が出自 | https://opensource.org/osd（2026-12-11 取得。Version 1.9） |
 | GPL は配布（conveying）で義務が生じ、コピーを渡さないネットワーク越しの相互作用は conveying ではない | `/usr/share/common-licenses/GPL-3`（Debian 13）、GPL-3 本文 |
-| GPL-2 は 1991 年、GPL-3 は 2007 年 | GPL-2 の `Version 2, June 1991`（実出力）。GPL-3 の `Version 3, 29 June 2007`（https://www.gnu.org/licenses/gpl-3.0 の既知の記載。取得に失敗したため Debian の `common-licenses/GPL-3` で代替） |
+| GPL-2 は 1991 年、GPL-3 は 2007 年 | GPL-2 の `Version 2, June 1991`（実出力）。GPL-3 の `Version 3, 29 June 2007`（Debian 13 の `/usr/share/common-licenses/GPL-3` の冒頭。gnu.org からの直接取得は接続が切られたため） |
 | AGPL-3 の第13条（ネットワーク越しのソース提供） | AGPL-3 本文「13. Remote Network Interaction」（https://www.gnu.org/licenses/agpl-3.0.txt、2026-12-11 取得） |
 | LGPL 2.1 / MPL 2.0 / Apache 2.0 の条項番号 | LGPL 2.1 全文、MPL 2.0 の `3.3. Distribution of a Larger Work`、Apache 2.0 の `3. Grant of Patent License` `4. Redistribution`（各公式の全文を取得） |
 | MIT の免責と著作権表示の条件、BSD 3条項の3つ目 | https://opensource.org/license/mit 、https://opensource.org/license/bsd-3-clause（2026-12-11 取得） |
