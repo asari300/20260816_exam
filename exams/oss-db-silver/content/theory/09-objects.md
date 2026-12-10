@@ -480,8 +480,8 @@ DROP INDEX ix_uc;
 
 - **`CREATE INDEX CONCURRENTLY` は失敗すると `INVALID` なインデックスが残る**（`pg_index.indisvalid = false`）。**`DROP` して作り直す**（または `REINDEX`）。**`CONCURRENTLY` はトランザクションブロックの中では使えない**。
 - **インデックスを増やすと `INSERT`／`UPDATE`／`DELETE` が遅くなり、ディスクも食う**。**使われていないものは `pg_stat_user_indexes.idx_scan = 0` で見つける**（07 章）。
-- **主キー・UNIQUE 制約には自動で一意インデックスができる**（`parent_pkey`・`parent_name_key`）。**`DROP INDEX` では消せず、`ALTER TABLE … DROP CONSTRAINT`** で消す。
-- **`INCLUDE (列)`**：**キーではなく «付加列» をインデックスに載せ、`Index Only Scan` を可能にする**（11 以降）。
+- **主キー・UNIQUE 制約には自動で一意インデックスができる**（`parent_pkey`・`parent_name_key`）。**`DROP INDEX` では消せず**（`cannot drop index ix_pkey because constraint ix_pkey on table ix requires it`）、**`ALTER TABLE … DROP CONSTRAINT`** で消す。
+- **`INCLUDE (列)`**：**キーではなく «付加列» をインデックスに載せ、`Index Only Scan` を可能にする**（〔補足：追加された版は 14 の節で確認する〕）。
 
 ---
 
@@ -648,7 +648,7 @@ INSERT INTO idt (id2, v) VALUES (1, 'd');                               -- BY DE
 | 表を削除したとき | **所有しているシーケンスも消える**（`DROP TABLE ser` の後に `ser%` のシーケンスは 0 件） | 同様 |
 | `TRUNCATE … RESTART IDENTITY` | 効く（同じ表のシーケンスなら） | 効く |
 
-- 〔版〕**識別列は 10 で追加**（10 のリリースノート。〔補足：10 リリースノートでの確認は 14 の節〕）。
+- 〔版〕**識別列は 10 で追加**（10 のリリースノート：identity columns）。
 
 ### 生成列（GENERATED … AS (式)）
 
@@ -667,7 +667,7 @@ SELECT attname, attgenerated FROM pg_attribute WHERE attrelid='gen2'::regclass A
 ```
 
 - **生成列は直接書き込めない**。**`STORED`**＝計算結果を保存、**`VIRTUAL`**＝参照時に計算。
-- 〔版〕**生成列は 12 で追加**（`STORED` のみ）。**18 で `VIRTUAL` が追加され、`STORED` を省くと `VIRTUAL` になった**（18 のリリースノート：«virtual generated columns ... now the default»）。**17 以前では `STORED` が必須**。〔補足：12 での追加と 17 以前の `STORED` 必須は、14 の節の実機で確認する〕
+- 〔版〕**生成列は 12 で追加**（12 のリリースノート：stored generated columns、つまり `STORED` のみ）。**18 で `VIRTUAL` が追加され、`STORED` を省くと `VIRTUAL` になった**（18 のリリースノート：«virtual generated columns ... now the default»）。**17 以前では `STORED` が必須**。〔補足：12 での追加と 17 以前の `STORED` 必須は、14 の節の実機で確認する〕
 
 ---
 
@@ -745,7 +745,7 @@ DROP TABLE meas_2026q2;                                     -- パーティシ�
 - **範囲パーティションが重なると作れない**。**行に合うパーティションがない（DEFAULT もない）と挿入エラー**。
 - **主キー・一意制約は、パーティションキーの列を含む必要がある**。
 - **`DETACH PARTITION`** は古いデータの切り離し、**`ATTACH PARTITION`** は既存の表の取り込みに使う（**`DROP TABLE パーティション`** で一気に消せる。`DELETE` より速い）。
-- 〔版〕**宣言的パーティションは 10 で追加**、**11 でハッシュ・DEFAULT・主キー**、など版ごとに拡張された。**14 の `DETACH PARTITION … CONCURRENTLY`**〔補足：14 の節で確認〕。
+- 〔版〕**宣言的パーティションは 10 で追加**（10 のリリースノート）、**11 でハッシュ分割が追加**（11 のリリースノート）など版ごとに拡張された。**14 の `DETACH PARTITION … CONCURRENTLY`**〔補足：14 の節で確認〕。
 
 ### 継承（INHERITS）
 
