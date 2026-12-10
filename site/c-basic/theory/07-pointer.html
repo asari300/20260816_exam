@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ポインタ（アドレス・算術・const・void *・関数ポインタ・エイリアス） | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ポインタ（アドレス・算術・const・void *・関数ポインタ・エイリアス）</nav>
+<h1>ポインタ（アドレス・算術・const・void *・関数ポインタ・エイリアス）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>ポインタの宣言を読み書きし、<code>&amp;</code>・<code>*</code>・<code>-&gt;</code> で値とアドレスを行き来できる。</li>
+<li>ポインタ算術が<strong>要素単位</strong>で進むこと、配列の外へ出られないことを説明できる。</li>
+<li><strong><code>const</code> の位置</strong>で何が変更不可になるかを言い分けられる。</li>
+<li><code>void *</code> と<strong>関数ポインタ</strong>でコールバック（<code>qsort</code>）を書ける。</li>
+<li><strong>空ポインタ・ぶら下がりポインタ・strict aliasing</strong>による未定義動作を避けられる。</li>
+<li>C23 の <code>nullptr</code> を説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>11%</strong>（教材独自の配分。最も重く置いた章）。例は gcc 15.3.0 と clang 21.1.8、<code>-std=c17 -Wall -Wextra -pedantic</code>（C23 の例は <code>-std=c23</code>）、メモリに触れる例は <code>-fsanitize=address,undefined</code> も付けた。x86-64 Linux（LP64）。箇条番号は「C17（N2310）／C23（N3220）」の順。<strong>アドレスの値そのものは実行のたびに変わるので、本文では値を印刷せず、比較や差だけを扱う</strong>。</p>
+<hr />
+<h2>1. ポインタの基本</h2>
+<p><strong>ポインタは、別のオブジェクトのアドレスを持つ値</strong>。宣言の <code>*</code> は「ポインタ型」、式の <code>*</code> は「指す先の参照（間接参照）」、<code>&amp;</code> は「アドレスの取得」。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int x = 10;
+    int *p = &amp;x;
+    *p = 20;
+    printf(&quot;%d %d\n&quot;, x, *p);
+    int *a, b;
+    printf(&quot;%zu %zu\n&quot;, sizeof a, sizeof b);
+    int *np = NULL;
+    printf(&quot;%d %d\n&quot;, np == NULL, p != NULL);
+}
+</code></pre>
+<pre><code class="language-text">20 20
+8 4
+1 1
+</code></pre>
+<ul>
+<li><strong><code>int *a, b;</code> は <code>a</code> だけがポインタで、<code>b</code> は <code>int</code></strong>。<code>*</code> は変数ごとに付く。1行に1つずつ宣言する。</li>
+<li>ポインタは<strong>型を持つ</strong>（<code>int *</code> と <code>char *</code> は別の型）。間接参照の結果の型は指す先の型。</li>
+<li>構造体へのポインタには <code>-&gt;</code>（<code>p-&gt;x</code> は <code>(*p).x</code>。9 章）。</li>
+<li><strong>初期化していないポインタは不定の値</strong>（野良ポインタ）。使えない。指す先がまだ無いときは <code>NULL</code> を入れる。</li>
+<li>条件式で、空ポインタは偽（<code>if (p)</code> は <code>p != NULL</code>）。ポインタのサイズはこの環境で 8（LP64）。</li>
+<li>ポインタを整数に変換する場合は <code>uintptr_t</code>（<code>&lt;stdint.h&gt;</code>、任意の型）。結果は処理系定義。</li>
+</ul>
+<h3>1-1. 宣言の読み方</h3>
+<p>内側から外へ、右（<code>[]</code>・<code>()</code>）を先に、左（<code>*</code>）を後に読む。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>宣言</th>
+<th>読み</th>
+<th><code>sizeof</code>（LP64）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int *a[3]</code></td>
+<td><code>int *</code> が3つの配列（ポインタの配列）</td>
+<td>24</td>
+</tr>
+<tr>
+<td><code>int (*a)[3]</code></td>
+<td>3要素の <code>int</code> 配列への<strong>ポインタ</strong></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>int (*f)(int)</code></td>
+<td><code>int</code> を取って <code>int</code> を返す関数への<strong>ポインタ</strong></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>int *f(int)</code></td>
+<td><code>int *</code> を返す<strong>関数</strong></td>
+<td>（関数に <code>sizeof</code> は使えない）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int *a[3];
+    int (*b)[3];
+    int (*f)(int);
+    printf(&quot;%zu %zu %zu\n&quot;, sizeof a, sizeof b, sizeof f);
+}
+</code></pre>
+<pre><code class="language-text">24 8 8
+</code></pre>
+<ul>
+<li>未使用の変数の警告を避けるため <code>sizeof</code> で使っている。<strong>複雑な宣言は <code>typedef</code> で分ける</strong>と読みやすい（9 章）。</li>
+</ul>
+<hr />
+<h2>2. ポインタ算術</h2>
+<p><code>p + n</code> は、<strong>n 個先の要素</strong>（<code>n × sizeof(*p)</code> バイト先）。<code>p - q</code>（同じ配列を指す2つのポインタ）は、要素数の差で、型は <code>ptrdiff_t</code>。</p>
+<pre><code class="language-c">#include &lt;stddef.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int a[5] = {10, 20, 30, 40, 50};
+    int *p = a;
+    char *c = (char *)a;
+    printf(&quot;%d %d\n&quot;, *(p + 2), p[2]);
+    printf(&quot;%d\n&quot;, (int)(((char *)(p + 2)) - c));
+    int *q = &amp;a[4];
+    ptrdiff_t d = q - p;
+    printf(&quot;%td\n&quot;, d);
+    printf(&quot;%d\n&quot;, p &lt; q);
+    int *end = a + 5;
+    for (int *it = a; it != end; it++)
+        printf(&quot;%d &quot;, *it);
+    printf(&quot;\n&quot;);
+}
+</code></pre>
+<pre><code class="language-text">30 30
+8
+4
+1
+10 20 30 40 50 
+</code></pre>
+<ul>
+<li><strong>算術は、同じ配列の要素と、その1つ後ろ（<code>a + n</code>）の範囲でだけ定義される</strong>（C17 6.5.6 p8・p9）。<strong>1つ後ろのポインタは作れるが、間接参照はできない</strong>。範囲を超えたポインタを作る、または別の配列のポインタどうしを引く・比較する（<code>&lt;</code>）のは未定義。</li>
+<li>ポインタの<strong>等価比較（<code>==</code>）は、どのポインタでも可能</strong>（ただし異なるオブジェクトのポインタが等しくなるかは配列の末尾などで微妙）。</li>
+<li><code>void *</code> の算術は<strong>規格に無い</strong>（gcc は拡張として許し、<code>-pedantic</code> で警告する）。バイト単位で進めたいときは <code>(char *)</code> か <code>(unsigned char *)</code> にキャストする。</li>
+<li>配列との関係（<code>a[i]</code> は <code>*(a + i)</code>、配列はポインタに減衰する）は 6 章。</li>
+</ul>
+<hr />
+<h2>3. ポインタのポインタと出力引数</h2>
+<p>関数が<strong>呼び出し元のポインタ</strong>を変えたいなら、そのポインタの<strong>アドレス</strong>（<code>T **</code>）を渡す（値渡しなので。5 章）。<code>main</code> の <code>char **argv</code> も、文字列へのポインタの配列の先頭。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static void find_even(int *a, int n, int **out)
+{
+    *out = NULL;
+    for (int i = 0; i &lt; n; i++) {
+        if (a[i] % 2 == 0) {
+            *out = &amp;a[i];
+            return;
+        }
+    }
+}
+
+int main(void)
+{
+    int a[] = {3, 5, 8, 9};
+    int *hit;
+    find_even(a, 4, &amp;hit);
+    printf(&quot;%d %d\n&quot;, hit != NULL, hit ? *hit : -1);
+    find_even(a, 2, &amp;hit);
+    printf(&quot;%d\n&quot;, hit == NULL);
+}
+</code></pre>
+<pre><code class="language-text">1 8
+1
+</code></pre>
+<hr />
+<h2>4. const とポインタ</h2>
+<p><strong><code>const</code> は、直前の（なければ直後の）ものを変更不可にする</strong>。右から左に読むと分かりやすい。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>宣言</th>
+<th>変えられないもの</th>
+<th>変えられるもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>const int *p</code>（<code>int const *p</code>）</td>
+<td><strong>指す先の値</strong>（<code>*p = …</code> は不可）</td>
+<td>ポインタ（<code>p = &amp;y</code> は可）</td>
+</tr>
+<tr>
+<td><code>int *const p</code></td>
+<td><strong>ポインタそのもの</strong>（<code>p = …</code> は不可）</td>
+<td>指す先の値</td>
+</tr>
+<tr>
+<td><code>const int *const p</code></td>
+<td>どちらも</td>
+<td>なし</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-c">int main(void)
+{
+    int x = 1, y = 2;
+    const int *p = &amp;x;
+    int *const q = &amp;x;
+    *p = 3;
+    p = &amp;y;
+    q = &amp;y;
+    *q = 4;
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">main.c:6:8: error: assignment of read-only location '*p'
+main.c:8:7: error: assignment of read-only variable 'q'
+</code></pre>
+<ul>
+<li><strong><code>char *</code> から <code>const char *</code> への代入は暗黙にできる</strong>（値を読むだけに制限するだけ）。<strong>逆（<code>const char *</code> から <code>char *</code>）は、<code>const</code> を外す</strong>ので警告・エラーになる。<code>const</code> を無理にキャストで外して書き込むのは、元のオブジェクトが <code>const</code> なら<strong>未定義</strong>。</li>
+<li><strong>関数の引数で、指す先を書き換えないポインタには <code>const</code> を付ける</strong>（<code>size_t strlen(const char *s)</code>）。呼び出し側に「変更されない」ことを約束する。</li>
+<li><code>const char *</code> は文字列リテラルに使う型でもある（6 章）。</li>
+</ul>
+<hr />
+<h2>5. void *</h2>
+<p><strong><code>void *</code> は、どの型のオブジェクトへのポインタでも保持できる汎用のポインタ</strong>。C では、<code>void *</code> と他の<strong>オブジェクトポインタ</strong>のあいだは<strong>暗黙に変換できる</strong>（キャスト不要。C++ と違う）。</p>
+<ul>
+<li><strong>間接参照できない</strong>（指す型が無い）。<strong>算術もできない</strong>（上記）。使うときは具体的な型にする。</li>
+<li><code>malloc</code> は <code>void *</code> を返す（8 章）。<code>memcpy</code>・<code>qsort</code> も <code>void *</code> で受ける。</li>
+<li><strong>関数ポインタと <code>void *</code> の相互変換は規格が保証しない</strong>（POSIX は保証する〔補足〕）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+static void swap_any(void *a, void *b, size_t size)
+{
+    unsigned char tmp[64];
+    if (size &gt; sizeof tmp)
+        return;
+    memcpy(tmp, a, size);
+    memcpy(a, b, size);
+    memcpy(b, tmp, size);
+}
+
+int main(void)
+{
+    int x = 1, y = 2;
+    double d = 1.5, e = 2.5;
+    swap_any(&amp;x, &amp;y, sizeof x);
+    swap_any(&amp;d, &amp;e, sizeof d);
+    printf(&quot;%d %d %g %g\n&quot;, x, y, d, e);
+}
+</code></pre>
+<pre><code class="language-text">2 1 2.5 1.5
+</code></pre>
+<hr />
+<h2>6. 関数ポインタ</h2>
+<p>関数の名前は、式の中でその関数への<strong>ポインタに変換</strong>される。宣言は <code>戻り値の型 (*名前)(引数の型, …)</code>。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static int add(int a, int b) { return a + b; }
+static int mul(int a, int b) { return a * b; }
+
+typedef int (*binop)(int, int);
+
+static int apply(binop f, int a, int b)
+{
+    return f(a, b);
+}
+
+int main(void)
+{
+    binop table[] = {add, mul};
+    printf(&quot;%d %d\n&quot;, apply(add, 3, 4), apply(table[1], 3, 4));
+    int (*fp)(int, int) = &amp;add;
+    printf(&quot;%d %d\n&quot;, fp(1, 2), (*fp)(1, 2));
+}
+</code></pre>
+<pre><code class="language-text">7 12
+3 3
+</code></pre>
+<ul>
+<li>呼び出しは <code>fp(…)</code> でも <code>(*fp)(…)</code> でもよい（同じ）。<code>&amp;add</code> と <code>add</code> も同じ。関数ポインタの配列で<strong>表引きの分岐</strong>ができる。</li>
+<li>関数ポインタは<strong>コールバック</strong>に使う。標準の例が <code>qsort</code>・<code>bsearch</code>。</li>
+</ul>
+<h3>6-1. qsort と比較関数</h3>
+<p><code>void qsort(void *base, size_t n, size_t size, int (*cmp)(const void *, const void *));</code> の比較関数は、<strong>負・0・正</strong>を返す。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+static int cmp_int(const void *pa, const void *pb)
+{
+    int a = *(const int *)pa;
+    int b = *(const int *)pb;
+    return (a &gt; b) - (a &lt; b);
+}
+
+static int cmp_str(const void *pa, const void *pb)
+{
+    return strcmp(*(const char *const *)pa, *(const char *const *)pb);
+}
+
+int main(void)
+{
+    int v[] = {5, -2, 9, 0, 3};
+    qsort(v, 5, sizeof v[0], cmp_int);
+    for (int i = 0; i &lt; 5; i++)
+        printf(&quot;%d &quot;, v[i]);
+    printf(&quot;\n&quot;);
+    const char *s[] = {&quot;pear&quot;, &quot;apple&quot;, &quot;fig&quot;};
+    qsort(s, 3, sizeof s[0], cmp_str);
+    printf(&quot;%s %s %s\n&quot;, s[0], s[1], s[2]);
+    int key = 9;
+    int *hit = bsearch(&amp;key, v, 5, sizeof v[0], cmp_int);
+    printf(&quot;%d\n&quot;, hit ? (int)(hit - v) : -1);
+}
+</code></pre>
+<pre><code class="language-text">-2 0 3 5 9 
+apple fig pear
+4
+</code></pre>
+<ul>
+<li>比較関数に渡るのは<strong>要素へのポインタ</strong>。要素が <code>int</code> なら <code>const int *</code>、要素が <code>char *</code>（文字列）なら <strong><code>char *</code> へのポインタ</strong>（<code>const char **</code> 相当）。2つ目の例の二重ポインタは、その注意。</li>
+<li><strong><code>return a - b;</code> と書かない</strong>。差が <code>int</code> の範囲を超えると<strong>符号付きオーバーフロー（未定義）</strong>。<code>(a &gt; b) - (a &lt; b)</code> が安全。</li>
+</ul>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+
+static int cmp_bad(const void *pa, const void *pb)
+{
+    return *(const int *)pa - *(const int *)pb;
+}
+
+int main(void)
+{
+    int a = INT_MIN, b = 1;
+    int r = cmp_bad(&amp;a, &amp;b);
+    printf(&quot;done\n&quot;);
+    return r == 0;
+}
+</code></pre>
+<pre><code class="language-text">done
+main.c:6:29: runtime error: signed integer overflow: -2147483648 - 1 cannot be represented in type 'int'
+</code></pre>
+<ul>
+<li>UBSan が実行時にオーバーフローを報告する。<strong>報告が出るのは検出できた場合だけ</strong>で、出ないからといって安全とは限らない。</li>
+</ul>
+<hr />
+<h2>7. NULL と nullptr</h2>
+<ul>
+<li><strong>空ポインタ</strong>は、どのオブジェクト・関数も指さないことが保証されたポインタ値。定数式 <code>0</code>（<strong>空ポインタ定数</strong>）をポインタに代入すると空ポインタになる。<strong>マクロ <code>NULL</code></strong>（<code>&lt;stddef.h&gt;</code> など）はその定数（<code>0</code> か <code>(void *)0</code>。処理系による）。</li>
+<li><strong>空ポインタの間接参照は未定義</strong>。実際は多くの環境で SEGV（異常終了）になるが、規格がそう決めているわけではない。</li>
+<li><strong>C23 の <code>nullptr</code></strong> は<strong>キーワードで、型 <code>nullptr_t</code> の空ポインタ定数</strong>（N3220 6.4.4.6）。<code>NULL</code> が <code>0</code>（整数）になりうる曖昧さを避ける。<code>nullptr_t</code> は <code>&lt;stddef.h&gt;</code>。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stddef.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int *p = nullptr;
+    nullptr_t n = nullptr;
+    printf(&quot;%d %d %d\n&quot;, p == nullptr, p == n, !p);
+    printf(&quot;%d\n&quot;, sizeof(nullptr_t) == sizeof(void *));
+}
+</code></pre>
+<pre><code class="language-text">1 1 1
+1
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(int argc, char *argv[])
+{
+    (void)argv;
+    int *p = argc &gt; 5 ? &amp;argc : NULL;
+    printf(&quot;%d\n&quot;, *p);
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">[gcc 15.3.0]
+main.c:7:5: runtime error: load of null pointer of type 'int'
+ERROR: AddressSanitizer: SEGV
+[clang 21.1.8]
+main.c:7:20: runtime error: load of null pointer of type 'int'
+ERROR: AddressSanitizer: SEGV
+</code></pre>
+<hr />
+<h2>8. ぶら下がりポインタ</h2>
+<p><strong>指す先の寿命が終わったあとのポインタ</strong>（ぶら下がりポインタ、dangling pointer）を使うと未定義。原因は3つ。</p>
+<ol>
+<li><strong>ブロックを出た自動変数</strong>のアドレス（返したり保存したりする）。</li>
+<li><strong><code>free</code> したあとの</strong>メモリ（8 章）。</li>
+<li><strong><code>realloc</code> で移動した</strong>元のメモリ（8 章）。</li>
+</ol>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int *p;
+    {
+        int x = 5;
+        p = &amp;x;
+    }
+    printf(&quot;%d\n&quot;, *p);
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: stack-use-after-scope
+</code></pre>
+<ul>
+<li>AddressSanitizer が <code>stack-use-after-scope</code> を報告する。<strong>ASan が無いと、たまたま 5 が読めて「動いた」ように見える</strong>。見えるだけで、規格は何も保証しない。</li>
+<li><strong>寿命が終わったあとは、ポインタの値を使うこと自体が不定</strong>（比較も含む。C17 6.2.4 p2）。</li>
+</ul>
+<hr />
+<h2>9. strict aliasing</h2>
+<p><strong>オブジェクトを、その有効な型と互換でない型の lvalue を通して読み書きするのは未定義</strong>（C17 6.5 p7）。例外は、<strong>文字型（<code>char</code>・<code>unsigned char</code>・<code>signed char</code>）<strong>を通す場合と、符号の違うだけの同じ整数型、構造体・共用体のメンバーの経由などの数種類だけ。</strong><code>float</code> の中身を <code>uint32_t</code> のポインタで読む</strong>のは、この規則に反する。</p>
+<pre><code class="language-c">#include &lt;stdint.h&gt;
+
+uint32_t bits(float f)
+{
+    return *(uint32_t *)&amp;f;
+}
+</code></pre>
+<pre><code class="language-text">main.c:5:13: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+</code></pre>
+<ul>
+<li>最適化（<code>-O2</code>）では、コンパイラは「別の型のポインタは同じ場所を指さない」と仮定してコードを作る。<strong><code>-O0</code> で動いたコードが <code>-O2</code> で壊れる</strong>ことがある。gcc は <code>-Wstrict-aliasing</code>（<code>-Wall</code> で <code>-O2</code> のとき有効）で警告する。</li>
+<li><strong>型の見方を変えるには <code>memcpy</code></strong>（コンパイラは最適化で消す）か、共用体（C99 以降、メンバー経由の読み取りは許される。9 章）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+int main(void)
+{
+    float f = 1.0f;
+    uint32_t u;
+    memcpy(&amp;u, &amp;f, sizeof u);
+    printf(&quot;%08x\n&quot;, (unsigned)u);
+}
+</code></pre>
+<pre><code class="language-text">3f800000
+</code></pre>
+<ul>
+<li>値 <code>3f800000</code> は <strong>IEEE 754 の単精度</strong>での 1.0 のビット列（この環境の前提。2 章）。</li>
+<li><strong><code>restrict</code></strong>（C99）は、「このポインタが指すオブジェクトに、他のポインタ経由ではアクセスしない」という<strong>約束</strong>。<code>memcpy(void *restrict, const void *restrict, size_t)</code> がその例で、重なる領域を渡すと未定義（6 章の <code>memmove</code>）。約束を破ったコードは最適化で壊れる。</li>
+</ul>
+<hr />
+<h2>10. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>呼び出し元の変数を関数で変える</td>
+<td>ポインタを渡す。ポインタ自体を変えたいなら <code>T **</code></td>
+</tr>
+<tr>
+<td>引数のポインタで読むだけ</td>
+<td><code>const T *</code> にする</td>
+</tr>
+<tr>
+<td>配列を引数に渡す</td>
+<td><code>T *</code> と要素数</td>
+</tr>
+<tr>
+<td>汎用の処理（コピー・並べ替え）</td>
+<td><code>void *</code> と要素の大きさ。ポインタ算術は <code>unsigned char *</code> で</td>
+</tr>
+<tr>
+<td>後で空かどうか調べたい</td>
+<td><code>NULL</code>（C23 は <code>nullptr</code>）で初期化</td>
+</tr>
+<tr>
+<td>関数を選びたい</td>
+<td>関数ポインタ（<code>typedef</code> で名前を付ける）</td>
+</tr>
+<tr>
+<td>型を読み替えたい</td>
+<td>キャストで別型のポインタを通さず、<code>memcpy</code></td>
+</tr>
+<tr>
+<td><code>free</code> した、または有効範囲を出たポインタ</td>
+<td>使わない。<code>free</code> 直後に <code>NULL</code> を代入しておく</td>
+</tr>
+</tbody>
+</table></div>
+<h2>11. 落としやすい点</h2>
+<ol>
+<li><strong><code>int *a, b;</code> は <code>b</code> が <code>int</code></strong>。</li>
+<li><strong>野良ポインタ</strong>（未初期化）と <strong><code>NULL</code> の間接参照</strong>は未定義。</li>
+<li><strong>ポインタ算術は要素単位</strong>。バイトで進めるのは <code>char *</code>。</li>
+<li><strong>配列の外へのポインタ</strong>（1つ後ろを除く）を作るのも未定義。別の配列のポインタどうしの引き算・大小比較も。</li>
+<li><strong><code>const int *p</code> と <code>int *const p</code> の取り違え</strong>。</li>
+<li><strong>比較関数で <code>a - b</code></strong>。オーバーフローする。</li>
+<li><strong><code>qsort</code> の要素が <code>char *</code> なら、比較関数が受けるのは <code>char **</code></strong>。</li>
+<li><strong>ローカル変数のアドレスを返す・保存する</strong>と、ぶら下がる。</li>
+<li><strong><code>*(uint32_t *)&amp;f</code> のような型の読み替え</strong>は strict aliasing に反する。<code>memcpy</code>。</li>
+<li><strong><code>void *</code> の算術・関数ポインタとの相互変換</strong>は規格に無い。</li>
+<li><code>sizeof(p)</code> はポインタの大きさ（8）。指す先の大きさではない（5・6 章）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int *a, b;</code> の <code>b</code> は <code>int</code>、ポインタの <code>sizeof</code> は 8（LP64）</td>
+<td>C17 6.7.6.1／N3220 6.7.7.2。実行：1節の例</td>
+</tr>
+<tr>
+<td>ポインタ算術は要素単位。配列と1つ後ろの範囲だけ定義済み</td>
+<td>C17 6.5.6 p8・p9。実行：2節の例（8 バイト差、<code>q - p</code> は 4）</td>
+</tr>
+<tr>
+<td><code>void *</code> の算術は規格に無い（gcc は拡張）</td>
+<td>C17 6.5.6 p2（算術には完全なオブジェクト型が要る）。GCC マニュアル（Pointer Arith）</td>
+</tr>
+<tr>
+<td><code>const</code> の位置（指す先／ポインタ）、暗黙の変換</td>
+<td>C17 6.7.3・6.5.16.1 p1。実行：<code>diag</code> の例（<code>*p = 3</code> と <code>q = &amp;y</code> がエラー）</td>
+</tr>
+<tr>
+<td><code>void *</code> とオブジェクトポインタは暗黙に変換できる</td>
+<td>C17 6.3.2.3 p1・6.5.16.1</td>
+</tr>
+<tr>
+<td>関数ポインタの宣言・呼び出し、関数名はポインタに変換される</td>
+<td>C17 6.3.2.1 p4・6.5.2.2。実行：6節の例</td>
+</tr>
+<tr>
+<td><code>qsort</code>・<code>bsearch</code> の比較関数は負・0・正を返す</td>
+<td>C17 7.22.5.2・7.22.5.1／C23 7.24.5.2・7.24.5.1。実行：6-1 の例</td>
+</tr>
+<tr>
+<td>比較関数の <code>a - b</code> は符号付きオーバーフロー</td>
+<td>C17 6.5 p5。実行：6-1 の UBSan の報告</td>
+</tr>
+<tr>
+<td>空ポインタの間接参照は未定義。<code>NULL</code>・<code>nullptr</code></td>
+<td>C17 6.5.3.2 p4・6.3.2.3 p3／N3220 6.4.4.6。実行：<code>-std=c23</code> の例、UBSan／ASan の報告</td>
+</tr>
+<tr>
+<td>ブロックを出た自動変数を指すポインタの使用は未定義</td>
+<td>C17 6.2.4 p2。実行：8節の AddressSanitizer（stack-use-after-scope）</td>
+</tr>
+<tr>
+<td>strict aliasing（実効型と互換でない lvalue での読み書きは未定義、文字型は例外）</td>
+<td>C17 6.5 p6・p7。実行：<code>diag</code> の <code>-Wstrict-aliasing</code>（gcc、<code>-O2</code>）、<code>memcpy</code> の例</td>
+</tr>
+<tr>
+<td><code>restrict</code>（C99）の約束、<code>memcpy</code> の重なりは未定義</td>
+<td>C17 6.7.3.1・7.24.2.1（<code>memcpy</code>）</td>
+</tr>
+<tr>
+<td>関数ポインタと <code>void *</code> の相互変換は規格が保証しない</td>
+<td>C17 6.3.2.3、J.5.7／N3220 J.5.8（共通の拡張）。POSIX の保証は〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="06-array.html">配列と文字列（添字・配列の減衰・多次元・VLA・'\0'・string.h）</a></div><div><a href="08-malloc.html">動的メモリ（malloc 系・寿命・realloc・よくある誤り）</a> →</div></div>
+</div></body></html>

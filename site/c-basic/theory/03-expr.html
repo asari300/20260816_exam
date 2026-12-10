@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>演算子と式（優先順位・評価順序・昇格と変換・ビット演算・シフト） | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 演算子と式（優先順位・評価順序・昇格と変換・ビット演算・シフト）</nav>
+<h1>演算子と式（優先順位・評価順序・昇格と変換・ビット演算・シフト）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>優先順位・結合性から式の読み方を決め、<code>*p++</code>・<code>x &amp; 1 == 0</code> のような式を正しく読める。</li>
+<li>整数の <code>/</code> と <code>%</code>（負の数を含む）の結果を予測できる。</li>
+<li><strong>整数昇格と通常の算術変換</strong>で、式の型が何になるかを言い当て、符号付きと符号なしの比較の落とし穴を避けられる。</li>
+<li><strong>評価順序が未規定</strong>な式と、<strong>同じ変数を2回変更する未定義</strong>の式を見分けられる。</li>
+<li>ビット演算とシフトで、ビットの設定・消去・検査を書き、シフトの未定義・処理系定義の条件を言える。</li>
+<li>C23 の <code>&lt;stdckdint.h&gt;</code>（オーバーフローを検査する算術）を使える。</li>
+</ul>
+<p>教材全体での比重は <strong>10%</strong>（教材独自の配分）。例は gcc 15.3.0 と clang 21.1.8、<code>-std=c17 -Wall -Wextra -pedantic</code>（C23 の例は <code>-std=c23</code>）、x86-64 Linux（LP64）。箇条番号は「C17（N2310）／C23（N3220）」の順。</p>
+<hr />
+<h2>1. 優先順位と結合性</h2>
+<p>優先順位は、高いほうから次の順（C17 6.5。cppreference の優先順位表とも照合した）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>順位</th>
+<th>演算子</th>
+<th>結合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>後置 <code>++ --</code>、<code>()</code> 呼び出し、<code>[]</code>、<code>.</code>、<code>-&gt;</code>、複合リテラル</td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>2</td>
+<td>前置 <code>++ --</code>、単項 <code>+ -</code>、<code>! ~</code>、キャスト <code>(型)</code>、<code>*</code>（間接）、<code>&amp;</code>（アドレス）、<code>sizeof</code>、<code>_Alignof</code></td>
+<td><strong>右→左</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>* / %</code></td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>+ -</code></td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>&lt;&lt; &gt;&gt;</code></td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>&lt; &lt;= &gt; &gt;=</code></td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>== !=</code></td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>&amp;</code></td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>^</code></td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>|</code></td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>&amp;&amp;</code></td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>||</code></td>
+<td>左→右</td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>?:</code></td>
+<td><strong>右→左</strong></td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>= += -= *= /= %= &lt;&lt;= &gt;&gt;= &amp;= ^= |=</code></td>
+<td><strong>右→左</strong></td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>,</code></td>
+<td>左→右</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ビット演算（<code>&amp; ^ |</code>）は比較（<code>== !=</code>）より低い</strong>。<code>x &amp; 1 == 0</code> は <code>x &amp; (1 == 0)</code>。</li>
+<li><strong>シフトは加減算より低い</strong>。<code>1 + 2 &lt;&lt; 3</code> は <code>(1 + 2) &lt;&lt; 3</code>。</li>
+<li>後置 <code>++</code> は <code>*</code> より高い。<code>*p++</code> は <code>*(p++)</code>（ポインタを進め、<strong>進める前</strong>の指す値を取る）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int x = 6;
+    printf(&quot;%d\n&quot;, x &amp; 1 == 0);
+    printf(&quot;%d\n&quot;, (x &amp; 1) == 0);
+    printf(&quot;%d\n&quot;, 1 + 2 &lt;&lt; 3);
+}
+</code></pre>
+<pre><code class="language-text">0
+1
+24
+</code></pre>
+<ul>
+<li>1行目は <code>x &amp; 0</code> で 0。意図（偶数か）は2行目。gcc は <code>-Wparentheses</code> で「括弧を付けて」と警告する（clang も同様）。</li>
+<li><code>a &lt; b &lt; c</code> は <code>(a &lt; b) &lt; c</code>（<code>0</code> か <code>1</code> と <code>c</code> の比較）で、数学の意味ではない。</li>
+</ul>
+<pre><code class="language-c">int f(int x, int a, int b, int c)
+{
+    return (x &amp; 1 == 0) + (1 + 2 &lt;&lt; 3) + (a &lt; b &lt; c);
+}
+</code></pre>
+<pre><code class="language-text">main.c:3:15: warning: suggest parentheses around comparison in operand of '&amp;' [-Wparentheses]
+main.c:3:34: warning: suggest parentheses around '+' inside '&lt;&lt;' [-Wparentheses]
+main.c:3:45: warning: comparisons like 'X&lt;=Y&lt;=Z' do not have their mathematical meaning [-Wparentheses]
+</code></pre>
+<h3>1-1. ポインタと ++ の組み合わせ</h3>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int a[] = {10, 20, 30};
+    int *p = a;
+    int x = *p++;
+    printf(&quot;%d %d\n&quot;, x, *p);
+    x = (*p)++;
+    printf(&quot;%d %d\n&quot;, x, a[1]);
+    x = *++p;
+    printf(&quot;%d %d\n&quot;, x, (int)(p - a));
+    x = ++*p;
+    printf(&quot;%d %d\n&quot;, x, a[2]);
+}
+</code></pre>
+<pre><code class="language-text">10 20
+20 21
+30 2
+31 31
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>式</th>
+<th>読み</th>
+<th>値と副作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>*p++</code></td>
+<td><code>*(p++)</code></td>
+<td>いまの指す値を取り、<strong>p を進める</strong></td>
+</tr>
+<tr>
+<td><code>(*p)++</code></td>
+<td></td>
+<td>指す値を取り、<strong>指す先の値を 1 増やす</strong>（p は動かない）</td>
+</tr>
+<tr>
+<td><code>*++p</code></td>
+<td><code>*(++p)</code></td>
+<td>p を進めてから、指す値を取る</td>
+</tr>
+<tr>
+<td><code>++*p</code></td>
+<td><code>++(*p)</code></td>
+<td>指す先の値を 1 増やして、その値を取る</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. 整数の除算と剰余</h2>
+<p>C99 以降、<strong>整数の除算は 0 に向かって切り捨て</strong>、剰余は <code>(a / b) * b + a % b == a</code> を満たす（C17 6.5.5 p6）。結果の<strong>剰余の符号は被除数と同じ</strong>。C90 では負数の扱いが処理系定義だったので古い解説に注意する。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    printf(&quot;%d %d\n&quot;, 7 / 2, 7 % 2);
+    printf(&quot;%d %d\n&quot;, -7 / 2, -7 % 2);
+    printf(&quot;%d %d\n&quot;, 7 / -2, 7 % -2);
+    printf(&quot;%d %d\n&quot;, -7 / -2, -7 % -2);
+    printf(&quot;%d\n&quot;, 5 / 2);
+    printf(&quot;%g\n&quot;, 5 / 2.0);
+    double d = 5 / 2;
+    printf(&quot;%g\n&quot;, d);
+    printf(&quot;%g\n&quot;, 1 / 3 * 3.0);
+}
+</code></pre>
+<pre><code class="language-text">3 1
+-3 -1
+-3 1
+3 -1
+2
+2.5
+2
+0
+</code></pre>
+<ul>
+<li>両方が整数なら整数の除算。<code>5 / 2</code> は 2、<code>double d = 5 / 2;</code> も 2.0（除算が先に整数で行われる）。片方を <code>double</code> にする（<code>5 / 2.0</code>・<code>(double)5 / 2</code>）。</li>
+<li><strong><code>%</code> は整数だけ</strong>（浮動小数点には <code>fmod</code>）。第2オペランドが 0 の <code>/</code>・<code>%</code> は<strong>未定義</strong>。<code>INT_MIN / -1</code>（結果が表せない）も未定義で、<strong><code>INT_MIN % -1</code> も未定義</strong>（C17 6.5.5 p6。UBSan が報告する）。</li>
+<li>Python の <code>//</code>・<code>%</code>（床方向）とは違う。<strong><code>-7 % 2</code> は -1</strong>で、常に非負の剰余が欲しいなら <code>((a % n) + n) % n</code>。</li>
+</ul>
+<hr />
+<h2>3. 整数昇格と通常の算術変換</h2>
+<h3>3-1. 整数昇格（C17 6.3.1.1）</h3>
+<p><code>int</code> より小さい整数型（<code>char</code>・<code>short</code>・<code>_Bool</code>・ビットフィールド）は、<strong>演算の前に <code>int</code>（<code>int</code> で表せなければ <code>unsigned int</code>）に変換される</strong>。</p>
+<h3>3-2. 通常の算術変換（C17 6.3.1.8）</h3>
+<p>2つの算術オペランドは、昇格のあと次の順で<strong>共通の型</strong>にそろえられる。</p>
+<ol>
+<li>どちらかが <code>long double</code> → <code>long double</code>。なければ <code>double</code>、なければ <code>float</code>。</li>
+<li>両方整数なら、昇格のあと、<strong>符号が同じなら階級（rank）の高い型</strong>にそろえる。</li>
+<li>符号なしの階級が<strong>符号付き以上</strong>なら、符号付きを<strong>符号なし</strong>に変換する。</li>
+<li>符号付きの型が符号なしのすべての値を表せるなら符号なしを符号付きにする。表せなければ、符号付きの型に対応する符号なしの型にする。</li>
+</ol>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    unsigned char a = 200, b = 100;
+    printf(&quot;%d\n&quot;, a + b);
+    printf(&quot;%zu\n&quot;, sizeof(a + b));
+    char c = 'a';
+    printf(&quot;%zu %zu\n&quot;, sizeof c, sizeof(c + 1));
+    int i = -1;
+    unsigned u = 1;
+    printf(&quot;%d\n&quot;, i &lt; u);
+    printf(&quot;%d\n&quot;, -1 &lt; 1u);
+    printf(&quot;%d\n&quot;, -1L &lt; 1u);
+    printf(&quot;%d\n&quot;, sizeof(int) &gt; -1);
+    unsigned char z = 0;
+    printf(&quot;%d\n&quot;, ~z);
+    printf(&quot;%d\n&quot;, (unsigned char)~z);
+}
+</code></pre>
+<pre><code class="language-text">300
+4
+1 4
+0
+0
+1
+0
+-1
+255
+</code></pre>
+<ul>
+<li><code>a + b</code> は 300（<code>unsigned char</code> が <code>int</code> に昇格してから足す）。<code>sizeof(c + 1)</code> が 4 なのも同じ理由。</li>
+<li><strong><code>int</code> と <code>unsigned</code> の比較では、<code>int</code> が <code>unsigned</code> に変換される</strong>ので <code>-1 &lt; 1u</code> は偽（-1 が 4294967295 になる）。gcc の <code>-Wextra</code> は <code>-Wsign-compare</code> で警告し、clang も同様に警告する。<strong>警告を消すのではなく、型をそろえる</strong>。</li>
+<li><code>-1L &lt; 1u</code> が真なのは、<code>long</code>（64 ビット）が <code>unsigned int</code> の全値を表せるので、<code>unsigned</code> のほうが <code>long</code> になるから（規則 4）。<strong>どちらになるかは <code>int</code>・<code>long</code> の大きさに依存</strong>する。</li>
+<li><strong><code>sizeof(int) &gt; -1</code> は偽</strong>。<code>sizeof</code> は <code>size_t</code>（符号なし）で、-1 が巨大な値になる。ループで <code>i &lt; strlen(s) - 1</code> のように符号なしの引き算を混ぜる誤りも同じ原因（<code>strlen(s)</code> が 0 なら <code>strlen(s) - 1</code> は巨大な値）。</li>
+<li><code>~z</code>（<code>z</code> は <code>unsigned char</code> の 0）は、<strong>昇格した <code>int</code> のビット反転</strong>で -1。<code>unsigned char</code> に戻すと 255。</li>
+</ul>
+<h3>3-3. 代入・キャスト・条件演算子</h3>
+<ul>
+<li>代入では、右辺が左辺の型に<strong>変換</strong>される。範囲外の符号付きへの変換は処理系定義（2 章）。</li>
+<li>キャスト <code>(型)式</code> は明示の変換。<strong>ポインタと整数のキャスト・関数ポインタのキャストは、規格が結果を保証しない</strong>場合が多い（7 章）。</li>
+<li><code>?:</code> の第2・第3オペランドが算術型なら、通常の算術変換で型がそろう。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int c = 1;
+    printf(&quot;%zu\n&quot;, sizeof(c ? 1 : 2.0));
+    printf(&quot;%g\n&quot;, c ? 1 : 2.0);
+    printf(&quot;%d\n&quot;, (c ? -1 : 0u) &gt; 0);
+}
+</code></pre>
+<pre><code class="language-text">8
+1
+1
+</code></pre>
+<ul>
+<li><code>c ? 1 : 2.0</code> は真のときも <strong><code>double</code></strong>（値は 1.0）。<code>c ? -1 : 0u</code> は <code>unsigned</code> になって -1 が巨大な値になる。</li>
+</ul>
+<hr />
+<h2>4. 評価順序と副作用</h2>
+<p>規格は、式の評価について3つを区別する（用語は 12 章で整理）。</p>
+<ul>
+<li><strong>優先順位・結合性</strong>: どの演算子がどのオペランドを取るか。式の<strong>構文</strong>を決めるだけで、<strong>評価の順序は決めない</strong>。</li>
+<li><strong>未規定動作</strong>（unspecified）: 規格が複数の選択肢を許し、処理系は選べる（文書化の義務はない）。例: <strong><code>f() + g()</code> で <code>f</code> と <code>g</code> のどちらを先に呼ぶか</strong>、関数の<strong>引数の評価順</strong>。</li>
+<li><strong>未定義動作</strong>（undefined）: <strong>前の「シーケンス点」とのあいだで、同じオブジェクトを2回変更する</strong>、または変更と読み出し（その値の計算に使う以外）が順序づけられていない場合（C17 6.5 p2）。</li>
+</ul>
+<p><strong>順序が決まっている</strong>場所（C17 Annex C のシーケンス点）: <code>&amp;&amp;</code>・<code>||</code>・<code>?:</code> の第1オペランドの後、<code>,</code> 演算子、完全式（文の最後の <code>;</code>）、関数呼び出しで引数をすべて評価し終えたとき。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int f(void) { printf(&quot;f &quot;); return 1; }
+int g(void) { printf(&quot;g &quot;); return 2; }
+int h(int a, int b) { return a + b; }
+
+int main(void)
+{
+    int r = h(f(), g());
+    printf(&quot;-&gt; %d\n&quot;, r);
+    int s = f() + g();
+    printf(&quot;-&gt; %d\n&quot;, s);
+}
+</code></pre>
+<pre><code class="language-text">[gcc 15.3.0]
+g f -&gt; 3
+f g -&gt; 3
+[clang 21.1.8]
+f g -&gt; 3
+f g -&gt; 3
+</code></pre>
+<ul>
+<li><strong>この出力は、どちらの順序も規格に適合する</strong>。gcc と clang で違う順序が出ることがあるが、どちらかが正しい、という話ではない。順序に頼るコードを書かない。</li>
+<li>次の式は<strong>未定義</strong>で、どんな結果が出ても規格に反しない。</li>
+</ul>
+<pre><code class="language-c">int f(int i)
+{
+    int a[3] = {0, 0, 0};
+    i = i++ + 1;
+    a[i] = i++;
+    return a[0];
+}
+</code></pre>
+<pre><code class="language-text">main.c:4:7: warning: operation on 'i' may be undefined [-Wsequence-point]
+main.c:5:13: warning: operation on 'i' may be undefined [-Wsequence-point]
+</code></pre>
+<ul>
+<li>gcc は <code>-Wsequence-point</code>（<code>-Wall</code> に含まれる）で警告するが、<strong>すべては検出できない</strong>。<strong>1つの式（次のシーケンス点まで）で、同じ変数を変更するのは1回まで</strong>、変更したら同じ式で読まない、と覚える。</li>
+</ul>
+<h3>4-1. 短絡評価</h3>
+<p><code>&amp;&amp;</code> と <code>||</code> は<strong>左から評価し、結果が決まったら右を評価しない</strong>。左の評価の後にシーケンス点がある。結果は <strong><code>int</code> の 0 か 1</strong>（C17 6.5.13・6.5.14）。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int side(int v) { printf(&quot;side(%d) &quot;, v); return v; }
+
+int main(void)
+{
+    int x = 0;
+    int r = x != 0 &amp;&amp; side(1);
+    printf(&quot;-&gt; %d\n&quot;, r);
+    r = x == 0 || side(2);
+    printf(&quot;-&gt; %d\n&quot;, r);
+    int v5 = 5, v3 = 3;
+    r = v5 &amp;&amp; v3;
+    printf(&quot;-&gt; %d\n&quot;, r);
+    r = !v5;
+    printf(&quot;-&gt; %d %d\n&quot;, r, !!v5);
+}
+</code></pre>
+<pre><code class="language-text">-&gt; 0
+-&gt; 1
+-&gt; 1
+-&gt; 0 1
+</code></pre>
+<ul>
+<li><code>p != NULL &amp;&amp; p-&gt;x &gt; 0</code> のように、<strong>左が右の安全の条件</strong>になる使い方が定石。</li>
+<li><code>!!x</code> は「0 か 1」に正規化する。</li>
+</ul>
+<h3>4-2. = と ==</h3>
+<p><code>if (x = 5)</code> は代入（結果は 5 で真）。<strong>条件の中の代入</strong>は、gcc・clang が <code>-Wparentheses</code>（<code>-Wall</code>）で警告する。意図して代入するなら <code>if ((x = f()))</code> と二重にする。</p>
+<pre><code class="language-c">int f(int x)
+{
+    if (x = 5)
+        return 1;
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">main.c:3:9: warning: suggest parentheses around assignment used as truth value [-Wparentheses]
+</code></pre>
+<hr />
+<h2>5. ビット演算とシフト</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算</th>
+<th>意味</th>
+<th>例（<code>unsigned</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a &amp; b</code></td>
+<td>両方 1 のビットだけ</td>
+<td>検査・消去</td>
+</tr>
+<tr>
+<td><code>a | b</code></td>
+<td>どちらかが 1</td>
+<td>設定</td>
+</tr>
+<tr>
+<td><code>a ^ b</code></td>
+<td>一方だけが 1</td>
+<td>反転</td>
+</tr>
+<tr>
+<td><code>~a</code></td>
+<td>全ビット反転</td>
+<td>マスクの補数</td>
+</tr>
+<tr>
+<td><code>a &lt;&lt; n</code></td>
+<td>左に n ビット（ふつう 2^n 倍）</td>
+<td></td>
+</tr>
+<tr>
+<td><code>a &gt;&gt; n</code></td>
+<td>右に n ビット</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    unsigned flags = 0;
+    flags |= 1u &lt;&lt; 3;
+    flags |= 1u &lt;&lt; 0;
+    printf(&quot;%u\n&quot;, flags);
+    printf(&quot;%d\n&quot;, (flags &amp; (1u &lt;&lt; 3)) != 0);
+    flags &amp;= ~(1u &lt;&lt; 3);
+    printf(&quot;%u\n&quot;, flags);
+    flags ^= 1u &lt;&lt; 1;
+    printf(&quot;%u\n&quot;, flags);
+    unsigned x = 0x2c;
+    printf(&quot;%u %u\n&quot;, x &amp; (x - 1), x &amp; -x);
+    printf(&quot;%u\n&quot;, 1u &lt;&lt; 31);
+    printf(&quot;%d\n&quot;, -8 &gt;&gt; 1);
+}
+</code></pre>
+<pre><code class="language-text">9
+1
+1
+3
+40 4
+2147483648
+-4
+</code></pre>
+<ul>
+<li>設定は <code>|=</code>、消去は <code>&amp;= ~mask</code>、反転は <code>^=</code>、検査は <code>&amp; mask</code>。<strong>ビット位置の <code>1</code> には <code>u</code> を付ける</strong>（<code>1u &lt;&lt; 31</code> は定義済みだが、<code>1 &lt;&lt; 31</code> は符号付き <code>int</code> で表せない）。</li>
+<li><code>x &amp; (x - 1)</code> は最下位の 1 を消し、<code>x &amp; -x</code> は最下位の 1 だけを残す（<code>unsigned</code> の <code>-x</code> は 2^N − x）。</li>
+<li><strong>シフトの条件</strong>（C17 6.5.7）:
+<ul>
+<li><strong>シフト量が負、またはオペランドの型の幅以上</strong>: <strong>未定義</strong>。<code>1u &lt;&lt; 32</code> は、<code>unsigned</code> が 32 ビットなら未定義（<strong>符号なしでも</strong>）。</li>
+<li><strong>左シフト</strong>: 符号なしは 2^N を法として定義済み。<strong>符号付きで、負の値、または結果が表せない</strong>: 未定義（<code>1 &lt;&lt; 31</code> は <code>int</code> が 32 ビットなら未定義）。</li>
+<li><strong>右シフト</strong>: 符号なし、または符号付きで非負は、切り捨ての除算と同じ。<strong>符号付きの負の値は処理系定義</strong>（gcc・clang は算術シフトで、上の <code>-8 &gt;&gt; 1</code> は -4）。</li>
+<li><strong>符号付きの値をビット列として扱う</strong>ときは、符号なしにキャストしてからシフトする。</li>
+</ul>
+</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(int argc, char *argv[])
+{
+    (void)argv;
+    int n = 31 + argc;
+    unsigned r = 1u &lt;&lt; (n - 1);
+    printf(&quot;%u\n&quot;, r);
+    int s1 = 1 &lt;&lt; (n - 1);
+    int s2 = 1 &lt;&lt; n;
+    printf(&quot;done\n&quot;);
+    return s1 != s2;
+}
+</code></pre>
+<pre><code class="language-text">2147483648
+done
+main.c:9:16: runtime error: left shift of 1 by 31 places cannot be represented in type 'int'
+main.c:10:16: runtime error: shift exponent 32 is too large for 32-bit type 'int'
+</code></pre>
+<ul>
+<li>UBSan は <strong>シフト量が幅以上</strong>と<strong>符号付きの左シフトで表せない</strong>ことの両方を実行時に報告する（<code>-fsanitize=undefined</code>）。上の出力の <code>runtime error:</code> は、<strong>この処理系・この実行で検出されたもの</strong>。<strong>UB のコードを実行したあとの動作や値は規格が何も要求しない</strong>ので、<code>s1</code>・<code>s2</code> の値は何も言えない（プログラムは <code>done</code> まで進んだが、それも保証ではない）。</li>
+<li>符号付きの整数のオーバーフロー（<code>INT_MAX + 1</code>）も同じく未定義で、UBSan が報告する（12 章）。</li>
+</ul>
+<hr />
+<h2>6. 代入演算子と複合代入</h2>
+<ul>
+<li>代入は式で、<strong>結果は代入後の左辺の値</strong>。<code>a = b = c</code> は <code>a = (b = c)</code>。</li>
+<li><code>a += b</code> は <code>a = a + b</code> とほぼ同じだが、<strong><code>a</code> を評価するのは1回</strong>（<code>p[i++] += 1</code> など）。</li>
+<li><code>sizeof</code> の<strong>被演算子は評価されない</strong>（可変長配列型を除く）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int i = 5;
+    size_t n = sizeof(i++);
+    printf(&quot;%zu %d\n&quot;, n, i);
+    int a, b, c;
+    a = b = c = 7;
+    printf(&quot;%d %d %d\n&quot;, a, b, c);
+    int k = (i = 1, i + 2);
+    printf(&quot;%d\n&quot;, k);
+}
+</code></pre>
+<pre><code class="language-text">4 5
+7 7 7
+3
+</code></pre>
+<ul>
+<li>コンマ演算子 <code>(i = 1, i + 2)</code> は左を評価して捨て、右の値を返す（左の評価の後にシーケンス点がある）。上の <code>sizeof(i++)</code> は、clang が <code>-Wunevaluated-expression</code> で「評価されない」と警告する。関数の引数・初期化子の区切りの <code>,</code> とは別物。</li>
+</ul>
+<hr />
+<h2>7. C23 の検査付き算術 <code>&lt;stdckdint.h&gt;</code></h2>
+<p>C23 は、<strong>オーバーフローしたかを調べながら計算する</strong>マクロ <code>ckd_add</code>・<code>ckd_sub</code>・<code>ckd_mul</code> を標準にした（N3220 7.20）。結果が表せなければ <code>true</code> を返し、<strong>結果は巻き戻した値で定義される</strong>（未定義ではない）。</p>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+#include &lt;stdckdint.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int r;
+    bool ov = ckd_add(&amp;r, INT_MAX, 1);
+    printf(&quot;%d %d\n&quot;, ov, r);
+    ov = ckd_add(&amp;r, 2, 3);
+    printf(&quot;%d %d\n&quot;, ov, r);
+}
+</code></pre>
+<pre><code class="language-text">1 -2147483648
+0 5
+</code></pre>
+<hr />
+<h2>8. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>優先順位が怪しい</td>
+<td>括弧を付ける。特に <code>&amp;</code>・<code>|</code>・<code>^</code> と比較、シフトと加減算</td>
+</tr>
+<tr>
+<td>割り算の結果が整数になる</td>
+<td>どちらかを <code>double</code> にしてから割る</td>
+</tr>
+<tr>
+<td>符号付きと符号なしを混ぜた</td>
+<td>型をそろえる。比較の警告を消すためだけにキャストしない</td>
+</tr>
+<tr>
+<td>同じ変数を1つの式で2回触る</td>
+<td>文を分ける（<code>i = i + 1;</code> と <code>a[i] = x;</code> を別に）</td>
+</tr>
+<tr>
+<td>関数の引数に副作用のある式を渡す</td>
+<td>引数どうしで同じ変数に触れていないか、順序に頼っていないか</td>
+</tr>
+<tr>
+<td>ビットを操作する</td>
+<td><code>unsigned</code> にする。シフト量が幅未満であることを確かめる</td>
+</tr>
+<tr>
+<td>加算・乗算のオーバーフローが気になる</td>
+<td>符号なしにする、または C23 の <code>ckd_*</code>、または事前の範囲検査</td>
+</tr>
+</tbody>
+</table></div>
+<h2>9. 落としやすい点</h2>
+<ol>
+<li><strong><code>x &amp; 1 == 0</code> は <code>x &amp; (1 == 0)</code></strong>。ビット演算は比較より低い。</li>
+<li><strong>整数の <code>/</code> は 0 方向の切り捨て</strong>。<code>-7 / 2</code> は -3、<code>-7 % 2</code> は -1。</li>
+<li><strong><code>int</code> と <code>unsigned</code> の比較</strong>は、<code>int</code> が <code>unsigned</code> に変換される。<code>-1 &lt; 1u</code> は偽。</li>
+<li><strong><code>sizeof</code> は符号なし</strong>。<code>sizeof(x) &gt; -1</code> は偽。<code>strlen(s) - 1</code> は 0 のとき巨大な値。</li>
+<li><strong><code>double d = 5 / 2;</code> は 2.0</strong>。除算が整数で先に行われる。</li>
+<li><strong><code>*p++</code> は値を取ってから p を進める</strong>。<code>(*p)++</code> とは別。</li>
+<li><strong>同じ式で同じ変数を2回変更する</strong>（<code>i = i++ + 1</code>）は未定義。<strong>関数の引数・<code>+</code> の左右の評価順は未規定</strong>。</li>
+<li><strong>シフトは、量が幅以上、または符号付きの左シフトの溢れで未定義</strong>。<code>1 &lt;&lt; 31</code> は <code>1u &lt;&lt; 31</code>。</li>
+<li><strong><code>=</code> と <code>==</code> の取り違え</strong>。警告を無視しない。</li>
+<li><code>&amp;&amp;</code>・<code>||</code> は<strong>短絡</strong>する。右の副作用に頼らない。</li>
+<li><code>unsigned char</code> や <code>short</code> は演算の前に <code>int</code> になる。<code>~z</code>（z は <code>unsigned char</code>）は -1。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>優先順位と結合性の表</td>
+<td>C17 6.5（文法から導かれる）。<a href="https://en.cppreference.com/w/c/language/operator_precedence">https://en.cppreference.com/w/c/language/operator_precedence</a>・実行：1節の例（<code>x &amp; 1 == 0</code> は 0）</td>
+</tr>
+<tr>
+<td>整数の除算は0方向への切り捨て、<code>(a/b)*b + a%b == a</code></td>
+<td>C17 6.5.5 p6／C23 6.5.6。実行：2節の例</td>
+</tr>
+<tr>
+<td>0 での除算・<code>INT_MIN / -1</code> は未定義</td>
+<td>C17 6.5.5 p5・p6。UBSan の報告は 12 章</td>
+</tr>
+<tr>
+<td>整数昇格</td>
+<td>C17 6.3.1.1。実行：3節の例（<code>a + b</code> は 300）</td>
+</tr>
+<tr>
+<td>通常の算術変換（符号付きと符号なし）</td>
+<td>C17 6.3.1.8／C23 6.3.1.8。実行：3節の例（<code>-1 &lt; 1u</code> は偽、<code>-1L &lt; 1u</code> は真）</td>
+</tr>
+<tr>
+<td>評価順序は未規定、同じオブジェクトの2回変更は未定義</td>
+<td>C17 6.5 p2・p3・Annex C（シーケンス点）。実行：4節の <code>diffcc</code> の例（gcc と clang で順が違う）。gcc の <code>-Wsequence-point</code></td>
+</tr>
+<tr>
+<td><code>&amp;&amp;</code>・<code>||</code> の短絡と結果が <code>int</code> の 0／1</td>
+<td>C17 6.5.13・6.5.14／C23 6.5.14・6.5.15。実行：4-1 の例</td>
+</tr>
+<tr>
+<td>条件の中の代入に警告</td>
+<td>gcc／clang の <code>-Wparentheses</code>（<code>-Wall</code>）。実行：<code>diag</code> の例</td>
+</tr>
+<tr>
+<td>シフトの未定義・処理系定義の条件</td>
+<td>C17 6.5.7／C23 6.5.8。実行：5節の例と UBSan</td>
+</tr>
+<tr>
+<td>符号付きの右シフト（負）は処理系定義、gcc・clang は算術シフト</td>
+<td>C17 6.5.7 p5・J.3.5。実行：5節の例（-4）。GCC マニュアル（Integers の実装定義）</td>
+</tr>
+<tr>
+<td><code>sizeof</code> の被演算子は評価されない</td>
+<td>C17 6.5.3.4 p2。実行：6節の例</td>
+</tr>
+<tr>
+<td><code>ckd_add</code> は C23。オーバーフローしても結果は定義済み</td>
+<td>N3220 7.20。実行：<code>-std=c23</code> の例</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-types.html">型と値（整数型・浮動小数点・文字・リテラル・limits）</a></div><div><a href="04-control.html">制御構造（if・switch・ループ・break・goto）</a> →</div></div>
+</div></body></html>

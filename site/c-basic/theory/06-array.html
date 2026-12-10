@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>配列と文字列（添字・配列の減衰・多次元・VLA・'\0'・string.h） | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 配列と文字列（添字・配列の減衰・多次元・VLA・'\0'・string.h）</nav>
+<h1>配列と文字列（添字・配列の減衰・多次元・VLA・'\0'・string.h）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>配列の宣言・初期化を書き、<strong>範囲外アクセスが未定義</strong>であることを踏まえて添字を扱える。</li>
+<li><strong>配列がポインタに変わる場面（減衰）と、変わらない場面</strong>（<code>sizeof</code>・<code>&amp;</code>）を言い分けられる。</li>
+<li>文字列が「<strong><code>'\0'</code> で終わる <code>char</code> の並び</strong>」であることから、必要な大きさと、コピーの落とし穴（<code>strcpy</code>・<code>strncpy</code>）を説明できる。</li>
+<li><code>char s[] = &quot;…&quot;</code> と <code>char *p = &quot;…&quot;</code> の違いを言える。</li>
+<li><code>strtol</code> で、エラーを検出しながら文字列を数値にできる。</li>
+<li>多次元配列・可変長配列（VLA）・C23 の <code>{}</code> 初期化子・<code>strdup</code> を区別できる。</li>
+</ul>
+<p>教材全体での比重は <strong>9%</strong>（教材独自の配分）。例は gcc 15.3.0 と clang 21.1.8、<code>-std=c17 -Wall -Wextra -pedantic</code>（C23 の例は <code>-std=c23</code>）、メモリに触れる例は <code>-fsanitize=address,undefined</code> も付けた。x86-64 Linux（LP64）。箇条番号は「C17（N2310）／C23（N3220）」の順。</p>
+<hr />
+<h2>1. 配列の宣言と初期化</h2>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int a[5] = {1, 2};
+    int b[] = {10, 20, 30};
+    int c[5] = {0};
+    int d[6] = {[2] = 7, [4] = 9};
+    printf(&quot;%d %d %d %d %d\n&quot;, a[0], a[1], a[2], a[3], a[4]);
+    printf(&quot;%zu %zu\n&quot;, sizeof b, sizeof b / sizeof b[0]);
+    printf(&quot;%d %d\n&quot;, c[4], d[3]);
+    printf(&quot;%d %d %d\n&quot;, d[2], d[4], d[5]);
+}
+</code></pre>
+<pre><code class="language-text">1 2 0 0 0
+12 3
+0 0
+7 9 0
+</code></pre>
+<ul>
+<li><strong>一部だけ初期化すると、残りは 0</strong>（<code>a</code>）。<strong>すべて 0 にする</strong>には <code>{0}</code> と書けばよい。初期化子が無いローカルの配列は<strong>不定の値</strong>（静的記憶域期間のものは 0）。</li>
+<li>要素数を省くと初期化子の数で決まる（<code>b</code> は 3 要素）。<strong><code>sizeof b / sizeof b[0]</code> が要素数</strong>（配列そのもので使う場合に限る。2-1・5 章）。</li>
+<li><strong>指示付き初期化子 <code>[2] = 7</code></strong>（C99）で、特定の要素を初期化できる。</li>
+<li><strong>C23 では空の波括弧 <code>{}</code> も初期化子として使える</strong>（全要素が 0）。C17 では <code>-pedantic</code> の警告になる。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int a[4] = {};
+    printf(&quot;%d %d\n&quot;, a[0], a[3]);
+}
+</code></pre>
+<pre><code class="language-text">0 0
+</code></pre>
+<ul>
+<li><strong>配列どうしの代入は書けない</strong>（<code>a = b;</code> は誤り）。コピーは <code>memcpy</code> か要素ごと。</li>
+<li><strong>配列を <code>==</code> で比べても中身は比べない</strong>（アドレスの比較になる）。中身は <code>memcmp</code>、文字列なら <code>strcmp</code>。</li>
+</ul>
+<h3>1-1. 範囲外アクセス</h3>
+<p>添字は <strong>0 から n − 1</strong>。範囲外の読み書きは<strong>未定義動作</strong>で、エラーにならずに他の変数を壊したり、たまたま動いたりする。コンパイラは配列の範囲を検査しない。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(int argc, char *argv[])
+{
+    (void)argv;
+    int a[3] = {1, 2, 3};
+    int i = argc + 2;
+    printf(&quot;%d\n&quot;, a[i]);
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">[gcc 15.3.0]
+main.c:8:21: runtime error: index 3 out of bounds for type 'int [3]'
+main.c:8:5: runtime error: load of address 0x… with insufficient space for an object of type 'int'
+ERROR: AddressSanitizer: stack-buffer-overflow
+[clang 21.1.8]
+main.c:8:20: runtime error: index 3 out of bounds for type 'int[3]'
+ERROR: AddressSanitizer: stack-buffer-overflow
+</code></pre>
+<ul>
+<li>AddressSanitizer（<code>-fsanitize=address</code>）が、<strong>実行時に</strong>範囲外を検出して報告する。<strong>この検出は、実行がその文に到達したときだけ</strong>で、実行しなかった経路の誤りは見つからない。AddressSanitizer が無ければ、<code>a[3]</code> の読み出しは何事も無く別の値を返しうる。<strong>出た値を事実として扱えない</strong>。</li>
+<li>範囲外の<strong>アドレスを作るだけ</strong>（読み書きしない）なら、配列の<strong>1つ後ろ（<code>a + n</code>）まで</strong>許される（C17 6.5.6 p8）。それより先は、作るだけでも未定義。</li>
+</ul>
+<hr />
+<h2>2. 配列とポインタ</h2>
+<h3>2-1. 配列の減衰</h3>
+<p><strong>配列型の式は、次の3つの場合を除いて、先頭要素へのポインタに変換される</strong>（C17 6.3.2.1 p3／C23 6.3.2.1 p3）。</p>
+<ol>
+<li><code>sizeof</code> のオペランド（C23 では <code>typeof</code> のオペランドも）。</li>
+<li>単項 <code>&amp;</code> のオペランド。</li>
+<li>配列を初期化する文字列リテラル。</li>
+</ol>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int a[10] = {0};
+    int *p = a;
+    printf(&quot;%zu %zu\n&quot;, sizeof a, sizeof p);
+    printf(&quot;%zu\n&quot;, sizeof &amp;a);
+    printf(&quot;%td %td\n&quot;, (char *)(a + 1) - (char *)a, (char *)(&amp;a + 1) - (char *)a);
+    int *q = &amp;a[3];
+    printf(&quot;%d\n&quot;, q == a + 3);
+    a[3] = 5;
+    printf(&quot;%d %d\n&quot;, a[3], 3[a]);
+}
+</code></pre>
+<pre><code class="language-text">40 8
+8
+4 40
+1
+5 5
+</code></pre>
+<ul>
+<li><code>a</code> は <code>int[10]</code>（<code>sizeof a</code> は 40）、<code>p</code> は <code>int *</code>（8）。<code>&amp;a</code> は<strong>配列全体へのポインタ</strong>（型は <code>int (*)[10]</code>）で、<code>&amp;a + 1</code> は 40 バイト進み、<code>a + 1</code> は 4 バイト進む。</li>
+<li><strong><code>a[i]</code> は <code>*(a + i)</code> と定義されている</strong>（C17 6.5.2.1 p2）ので、<code>i[a]</code> も同じ。意味のある書き方ではない。</li>
+<li>関数の引数に書いた配列型は、<strong>はじめからポインタ</strong>（5 章）。<code>sizeof</code> は使えない。</li>
+</ul>
+<h3>2-2. 添字とポインタ算術（7 章へ続く）</h3>
+<p><code>p + i</code> は「<code>i</code> 個先の要素」（バイトではなく<strong>要素単位</strong>）。<code>p[i]</code> は <code>*(p + i)</code>。<code>p - q</code>（同じ配列の要素へのポインタどうし）は要素の個数の差で、型は <code>ptrdiff_t</code>。</p>
+<hr />
+<h2>3. 多次元配列と可変長配列</h2>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static int total(int m[][3], int rows)
+{
+    int s = 0;
+    for (int i = 0; i &lt; rows; i++)
+        for (int j = 0; j &lt; 3; j++)
+            s += m[i][j];
+    return s;
+}
+
+int main(void)
+{
+    int m[2][3] = {{1, 2, 3}, {4, 5, 6}};
+    printf(&quot;%zu %zu %zu\n&quot;, sizeof m, sizeof m[0], sizeof m[0][0]);
+    printf(&quot;%d\n&quot;, total(m, 2));
+    int *flat = &amp;m[0][0];
+    printf(&quot;%d %d\n&quot;, flat[3], *(*(m + 1) + 1));
+}
+</code></pre>
+<pre><code class="language-text">24 12 4
+21
+4 5
+</code></pre>
+<ul>
+<li>多次元配列は<strong>配列の配列</strong>で、メモリ上は<strong>行を並べた1本</strong>（行優先）。<code>m[1][0]</code> は <code>m[0][2]</code> の次の要素。</li>
+<li>関数の引数にするときは、<strong>最初の次元以外の大きさが要る</strong>（<code>int m[][3]</code>。実体は <code>int (*m)[3]</code>）。</li>
+<li><strong>可変長配列（VLA、C99）</strong>: 大きさに実行時の値を使える。<code>sizeof</code> も実行時に評価される。<strong>C11 では処理系が対応しないことを許した</strong>（<code>__STDC_NO_VLA__</code>）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(int argc, char *argv[])
+{
+    (void)argv;
+    int n = argc + 3;
+    int v[n];
+    for (int i = 0; i &lt; n; i++)
+        v[i] = i * i;
+    printf(&quot;%zu %d\n&quot;, sizeof v, v[n - 1]);
+}
+</code></pre>
+<pre><code class="language-text">16 9
+</code></pre>
+<ul>
+<li>VLA は<strong>自動記憶域</strong>（スタック）に取られる。<strong>大きすぎる値や、不正な（0 以下の）大きさを渡すと未定義</strong>で、スタックを使い切ることがある。<strong>サイズが外部の入力で決まる配列には使わない</strong>。</li>
+<li>VLA は初期化子を持てない（C17）。<strong>C23 では空の初期化子 <code>{}</code> だけが許される</strong>（N3220 6.7.11。<code>int v[n] = {};</code>。gcc・clang とも <code>-std=c23</code> で通った）。<code>malloc</code>（8 章）が使えることが多い。</li>
+</ul>
+<hr />
+<h2>4. 文字列</h2>
+<p>C に文字列型は無い。<strong>文字列は、<code>'\0'</code>（値 0 の文字）で終わる <code>char</code> の並び</strong>（C17 7.1.1）。長さ n の文字列には <strong>n + 1 バイト</strong>が要る。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+int main(void)
+{
+    char s[] = &quot;abc&quot;;
+    char *p = &quot;abc&quot;;
+    char t[8] = &quot;abc&quot;;
+    printf(&quot;%zu %zu\n&quot;, sizeof s, strlen(s));
+    printf(&quot;%zu %zu\n&quot;, sizeof p, strlen(p));
+    printf(&quot;%zu %zu %d %d\n&quot;, sizeof t, strlen(t), t[3], t[7]);
+    printf(&quot;%zu\n&quot;, sizeof &quot;abc&quot;);
+    s[0] = 'X';
+    printf(&quot;%s\n&quot;, s);
+}
+</code></pre>
+<pre><code class="language-text">4 3
+8 3
+8 3 0 0
+4
+Xbc
+</code></pre>
+<ul>
+<li><code>&quot;abc&quot;</code> は<strong>型 <code>char[4]</code></strong>（<code>'a' 'b' 'c' '\0'</code>）。<code>sizeof &quot;abc&quot;</code> は 4、<code>strlen</code> は 3。<strong><code>strlen</code> は <code>'\0'</code> を数えない</strong>。</li>
+<li><strong><code>char s[] = &quot;abc&quot;</code></strong> は、<strong>配列を作って文字列をコピー</strong>する。<code>s[0] = 'X'</code> で書き換えられる。</li>
+<li><strong><code>char *p = &quot;abc&quot;</code></strong> は、<strong>文字列リテラルへのポインタ</strong>。<strong>リテラルを書き換えようとすると未定義</strong>（C17 6.4.5 p7）。多くの処理系は読み取り専用領域に置くので落ちる。<strong><code>const char *p = &quot;abc&quot;;</code> と書く</strong>（C++ ではそう書かなければならない）。</li>
+<li><code>char t[8] = &quot;abc&quot;</code> の残りは 0 で埋まる（<code>t[3]</code>・<code>t[7]</code> が 0）。</li>
+<li><strong>同じ内容のリテラルが同じ場所に置かれるかは未規定</strong>（C17 6.4.5 p7）。文字列を <code>==</code> で比較しない。</li>
+</ul>
+<pre><code class="language-c">int main(void)
+{
+    char s[3] = &quot;abc&quot;;
+    return s[0];
+}
+</code></pre>
+<pre><code class="language-text">main.c:3:17: warning: initializer-string for array of 'char' truncates NUL terminator but destination lacks 'nonstring' attribute (4 chars into 3 available) [-Wunterminated-string-initialization]
+</code></pre>
+<ul>
+<li>添字つきの大きさにぴったりの <code>char s[3] = &quot;abc&quot;</code> は、<strong>C では許される</strong>（終端の <code>'\0'</code> が入らない）が、文字列として使うと未定義。gcc 15 は <code>-Wextra</code> の <code>-Wunterminated-string-initialization</code> で警告する。</li>
+</ul>
+<h3>4-1. string.h の主な関数</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>働き</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>strlen(s)</code></td>
+<td>長さ（<code>'\0'</code> を除く）</td>
+<td><code>'\0'</code> を探して走査する。ループ条件で毎回呼ぶと O(n²)</td>
+</tr>
+<tr>
+<td><code>strcpy(d, s)</code></td>
+<td><code>s</code> を <code>d</code> へコピー（<code>'\0'</code> まで）</td>
+<td><strong><code>d</code> の大きさを確認しない</strong>。バッファオーバーフローの元</td>
+</tr>
+<tr>
+<td><code>strncpy(d, s, n)</code></td>
+<td>最大 n バイトコピー、<strong>足りなければ 0 で n まで埋める</strong></td>
+<td><strong><code>s</code> が n 以上だと <code>'\0'</code> を付けない</strong></td>
+</tr>
+<tr>
+<td><code>strcat(d, s)</code></td>
+<td><code>d</code> の末尾に連結</td>
+<td><code>d</code> に余裕が要る</td>
+</tr>
+<tr>
+<td><code>strcmp(a, b)</code></td>
+<td>辞書順に比較</td>
+<td><strong>負・0・正</strong>を返す（値の大きさは規定なし）。<code>== 0</code> で等しい</td>
+</tr>
+<tr>
+<td><code>strchr</code>・<code>strstr</code></td>
+<td>文字・部分文字列を探す</td>
+<td>見つからないと <code>NULL</code></td>
+</tr>
+<tr>
+<td><code>memcpy(d, s, n)</code></td>
+<td>n バイトコピー</td>
+<td><strong>領域が重なると未定義</strong>。重なるなら <code>memmove</code></td>
+</tr>
+<tr>
+<td><code>memset(p, c, n)</code></td>
+<td>n バイトを <code>c</code> で埋める</td>
+<td><code>c</code> は <code>unsigned char</code> に変換される</td>
+</tr>
+<tr>
+<td><code>memcmp(a, b, n)</code></td>
+<td>n バイト比較</td>
+<td>構造体の比較に使うとパディングが問題（9 章）</td>
+</tr>
+<tr>
+<td><code>snprintf(d, n, …)</code></td>
+<td>書式つきで最大 n − 1 文字＋<code>'\0'</code></td>
+<td><strong>戻り値は «収まれば書いたはずの長さ»</strong>（切り捨てを検出できる）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>strncpy</code> は «安全な strcpy» ではない</strong>。名前に反して、終端を保証しない。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+int main(void)
+{
+    char d[4];
+    memset(d, 'x', sizeof d);
+    strncpy(d, &quot;abcdef&quot;, sizeof d);
+    printf(&quot;%d %d %d %d\n&quot;, d[0], d[1], d[2], d[3]);
+    char e[8];
+    memset(e, 'x', sizeof e);
+    strncpy(e, &quot;ab&quot;, sizeof e);
+    printf(&quot;%d %d %d %d\n&quot;, e[1], e[2], e[3], e[7]);
+    char f[4];
+    int n = snprintf(f, sizeof f, &quot;%s&quot;, &quot;abcdef&quot;);
+    printf(&quot;%s %d\n&quot;, f, n);
+}
+</code></pre>
+<pre><code class="language-text">97 98 99 100
+98 0 0 0
+abc 6
+</code></pre>
+<ul>
+<li>gcc 15.3.0 は、この例に <code>-Wstringop-truncation</code>（<code>strncpy</code> が終端を付けずに切り詰める）と <code>-Wformat-truncation</code>（<code>snprintf</code> が切り捨てる）の警告を出す（下の <code>warn</code> は、それを承知で動かしたもの）。</li>
+<li><code>d</code> は 4 バイトに <code>abcd</code> が詰まり、<strong>終端の 0 が無い</strong>（4 つめが 100）。<code>%s</code> で表示すると、後ろを読んで<strong>未定義</strong>になる。<code>e</code> は <code>'\0'</code> で埋められた（<code>e[7]</code> も 0）。</li>
+<li>安全に切り詰めるなら <strong><code>snprintf</code></strong>。戻り値（上の例は 6）が <code>sizeof f</code> 以上なら切り捨てられた。</li>
+<li><strong><code>strcpy</code> のオーバーフローは未定義</strong>。AddressSanitizer が検出できる（コンパイル時に長さが分かると、gcc が警告することもある）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+int main(int argc, char *argv[])
+{
+    (void)argv;
+    char buf[4];
+    const char *src = argc &gt; 0 ? &quot;overflow&quot; : &quot;&quot;;
+    strcpy(buf, src);
+    printf(&quot;%s\n&quot;, buf);
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: stack-buffer-overflow
+</code></pre>
+<ul>
+<li><code>strlcpy</code>・<code>strlcat</code> は規格にも C23 にも<strong>入っていない</strong>（BSD 系や新しい glibc にはある〔補足〕）。標準で書くなら <code>snprintf</code> か、長さを自分で検査して <code>memcpy</code>。</li>
+</ul>
+<h3>4-2. 比較と等しさ</h3>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+static int same_pointer(const char *a, const char *b)
+{
+    return a == b;
+}
+
+int main(void)
+{
+    char a[] = &quot;hello&quot;;
+    char b[] = &quot;hello&quot;;
+    printf(&quot;%d %d\n&quot;, same_pointer(a, b), strcmp(a, b) == 0);
+    printf(&quot;%d %d\n&quot;, strcmp(&quot;a&quot;, &quot;b&quot;) &lt; 0, strcmp(&quot;b&quot;, &quot;a&quot;) &gt; 0);
+}
+</code></pre>
+<pre><code class="language-text">0 1
+1 1
+</code></pre>
+<ul>
+<li>文字列の等しさは <strong><code>strcmp(a, b) == 0</code></strong>。<code>a == b</code> は「同じ場所か」の比較。</li>
+</ul>
+<h3>4-3. 文字列を数値にする</h3>
+<p><code>atoi</code>・<code>atof</code> は<strong>エラーを知らせない</strong>（<code>&quot;abc&quot;</code> も 0 を返す）。<strong><code>strtol</code>・<code>strtod</code></strong> は変換が止まった位置とエラーを教える。</p>
+<pre><code class="language-c">#include &lt;errno.h&gt;
+#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+static void try(const char *s)
+{
+    char *end;
+    errno = 0;
+    long v = strtol(s, &amp;end, 10);
+    if (end == s)
+        printf(&quot;[%s] 数字が無い\n&quot;, s);
+    else if (errno == ERANGE)
+        printf(&quot;[%s] 範囲外\n&quot;, s);
+    else if (*end != '\0')
+        printf(&quot;[%s] %ld 余り [%s]\n&quot;, s, v, end);
+    else
+        printf(&quot;[%s] %ld\n&quot;, s, v);
+}
+
+int main(void)
+{
+    try(&quot;123&quot;);
+    try(&quot;12abc&quot;);
+    try(&quot;abc&quot;);
+    try(&quot;99999999999999999999&quot;);
+    printf(&quot;%d\n&quot;, atoi(&quot;abc&quot;));
+}
+</code></pre>
+<pre><code class="language-text">[123] 123
+[12abc] 12 余り [abc]
+[abc] 数字が無い
+[99999999999999999999] 範囲外
+0
+</code></pre>
+<ul>
+<li>判断は3つ。<strong>数字が1つも無い（<code>end == s</code>）、範囲外（<code>errno == ERANGE</code>）、文字列の途中で止まった（<code>*end != '\0'</code>）</strong>。<code>errno</code> は呼ぶ前に 0 にしておく。</li>
+</ul>
+<hr />
+<h2>5. C23 の <code>strdup</code></h2>
+<p>文字列を <code>malloc</code> で複製する <code>strdup</code>・<code>strndup</code> は、<strong>C23 で標準になった</strong>（N3220 7.26.2.6・7.26.2.7）。C17 では標準ではない（POSIX にはある）。<strong>戻り値は <code>free</code> する</strong>（8 章）。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+int main(void)
+{
+    char *p = strdup(&quot;copy&quot;);
+    if (p == NULL)
+        return 1;
+    printf(&quot;%s\n&quot;, p);
+    free(p);
+}
+</code></pre>
+<pre><code class="language-text">copy
+</code></pre>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文字列に要るバイト数</td>
+<td><strong>長さ + 1</strong>（<code>'\0'</code> の分）</td>
+</tr>
+<tr>
+<td>配列の要素数</td>
+<td><code>sizeof a / sizeof a[0]</code>（配列そのものにだけ使える）</td>
+</tr>
+<tr>
+<td>関数に配列を渡す</td>
+<td>ポインタと要素数。引数では <code>sizeof</code> を使えない</td>
+</tr>
+<tr>
+<td>文字列を書き換える</td>
+<td><code>char s[] = &quot;…&quot;</code> にする。リテラルは <code>const char *</code></td>
+</tr>
+<tr>
+<td>文字列をコピー・連結する</td>
+<td>大きさを確かめる。切り詰めは <code>snprintf</code>。<code>strcpy</code> は元が必ず収まると分かるときだけ</td>
+</tr>
+<tr>
+<td>文字列を比べる</td>
+<td><code>strcmp(a, b) == 0</code></td>
+</tr>
+<tr>
+<td>文字列を数にする</td>
+<td><code>strtol</code>／<code>strtod</code>（<code>end</code> と <code>errno</code> を見る）。<code>atoi</code> は使わない</td>
+</tr>
+<tr>
+<td>配列の大きさが外部の入力で決まる</td>
+<td>VLA にしない。検査して <code>malloc</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ol>
+<li><strong>文字列は <code>n + 1</code> バイト</strong>。<code>char s[3] = &quot;abc&quot;</code> は終端が入らない。</li>
+<li><strong><code>strncpy</code> は終端を保証しない</strong>。足りなければ <code>'\0'</code> が付かない。</li>
+<li><strong><code>strcpy</code>・<code>strcat</code>・<code>gets</code>（廃止）</strong> は大きさを検査しない。<code>gets</code> は C11 で削除された。</li>
+<li><strong>配列の添字は 0 から n − 1</strong>。<code>i &lt;= n</code> は1つ多い。範囲外は未定義。</li>
+<li><strong>関数の引数の <code>sizeof</code> は配列の大きさにならない</strong>（5 章）。</li>
+<li><strong><code>char *p = &quot;…&quot;</code> のリテラルは書き換えられない</strong>。</li>
+<li><strong>文字列の <code>==</code> はアドレスの比較</strong>。</li>
+<li><strong><code>sizeof a / sizeof a[0]</code></strong> は、ポインタに対して使うと誤った値になる（<code>sizeof p</code> は 8）。</li>
+<li><strong><code>'0'</code> は 48（ASCII）、<code>'\0'</code> は 0、<code>NULL</code> はポインタ</strong>。別物。</li>
+<li><strong><code>atoi</code> は失敗を知らせない</strong>。<code>strtol</code> を使う。</li>
+<li><code>memcpy</code> で<strong>領域が重なる</strong>と未定義。<code>memmove</code>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一部だけ初期化すると残りは 0。指示付き初期化子は C99</td>
+<td>C17 6.7.9 p10・p19・p21。実行：1節の例</td>
+</tr>
+<tr>
+<td><code>{}</code> による初期化は C23</td>
+<td>N3220 6.7.11。実行：<code>-std=c23</code> の例</td>
+</tr>
+<tr>
+<td>配列の範囲外アクセスは未定義。1つ後ろまでのポインタは作れる</td>
+<td>C17 6.5.6 p8・p9・J.2。実行：1-1 の AddressSanitizer の報告</td>
+</tr>
+<tr>
+<td>配列は <code>sizeof</code>・<code>&amp;</code>・文字列リテラルの初期化以外でポインタに減衰する</td>
+<td>C17 6.3.2.1 p3／N3220 6.3.2.1 p3。実行：2-1 の例（40・8・40・4）</td>
+</tr>
+<tr>
+<td><code>a[i]</code> は <code>*(a + i)</code></td>
+<td>C17 6.5.2.1 p2。実行：2-1 の例（<code>3[a]</code>）</td>
+</tr>
+<tr>
+<td>多次元配列は配列の配列で行優先。VLA は C99、C11 で任意</td>
+<td>C17 6.7.6.2・6.10.8.3（<code>__STDC_NO_VLA__</code>）。実行：3節の例</td>
+</tr>
+<tr>
+<td>文字列は <code>'\0'</code> で終わる <code>char</code> の並び</td>
+<td>C17 7.1.1。実行：4節の例（<code>sizeof</code> 4、<code>strlen</code> 3）</td>
+</tr>
+<tr>
+<td>文字列リテラルの書き換えは未定義、同じ内容のリテラルが別かは未規定</td>
+<td>C17 6.4.5 p7。J.2</td>
+</tr>
+<tr>
+<td><code>strncpy</code> は終端を保証せず、足りなければ 0 で埋める</td>
+<td>C17 7.24.2.4／C23 7.26.2.5。実行：4-1 の例</td>
+</tr>
+<tr>
+<td><code>snprintf</code> の戻り値は書きたかった長さ</td>
+<td>C17 7.21.6.5／C23 7.23.6.5。実行：4-1 の例（6）</td>
+</tr>
+<tr>
+<td><code>strcpy</code> の範囲外書き込み</td>
+<td>C17 7.24.2.3。実行：4-1 の AddressSanitizer（stack-buffer-overflow）</td>
+</tr>
+<tr>
+<td><code>strtol</code> の <code>end</code>・<code>errno</code> による検出</td>
+<td>C17 7.22.1.4／C23 7.24.1.7。実行：4-3 の例</td>
+</tr>
+<tr>
+<td><code>strdup</code>・<code>strndup</code> は C23</td>
+<td>N3220 7.26.2.6・7.26.2.7。実行：<code>-std=c23</code> の例</td>
+</tr>
+<tr>
+<td><code>strlcpy</code> は規格に無い</td>
+<td>N3220 の <code>&lt;string.h&gt;</code> の一覧（7.26）に無い（全文検索）</td>
+</tr>
+<tr>
+<td><code>gets</code> は C11 で削除</td>
+<td>N2310 の <code>&lt;stdio.h&gt;</code> に <code>gets</code> の項が無い（<code>gets_s</code> のみ、Annex K）。全文検索で確認</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-func.html">関数（プロトタイプ・値渡し・再帰・static・inline・可変個引数）</a></div><div><a href="07-pointer.html">ポインタ（アドレス・算術・const・void *・関数ポインタ・エイリアス）</a> →</div></div>
+</div></body></html>
