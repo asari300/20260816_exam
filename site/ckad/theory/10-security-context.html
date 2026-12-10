@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>アプリケーションのセキュリティ（SecurityContext・Capabilities・seccomp・Pod Security Admission） | Certified Kubernetes Application Developer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ アプリケーションのセキュリティ（SecurityContext・Capabilities・seccomp・Pod Security Admission）</nav>
+<h1>アプリケーションのセキュリティ（SecurityContext・Capabilities・Pod Security Admission）</h1>
+<p>「アプリケーションの環境・構成・セキュリティ」（25%）の最後の項目。コンテナーを<strong>最小の権限で動かす</strong>ための設定。対象は Kubernetes v1.37。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アプリケーションのセキュリティ（SecurityContext・Capabilities など）を理解する</td>
+<td>1〜6</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. securityContext の2つの場所</h2>
+<p><code>securityContext</code> は <strong>Pod 全体</strong>（<code>spec.securityContext</code>）と <strong>コンテナー単位</strong>（<code>spec.containers[*].securityContext</code>）の2か所に書ける。<strong>重なる項目はコンテナー側が優先</strong>される。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th style="text-align:center">Pod</th>
+<th style="text-align:center">コンテナー</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>runAsUser</code></td>
+<td style="text-align:center">○</td>
+<td style="text-align:center">○</td>
+<td>プロセスの UID</td>
+</tr>
+<tr>
+<td><code>runAsGroup</code></td>
+<td style="text-align:center">○</td>
+<td style="text-align:center">○</td>
+<td>プロセスの主グループ GID（省略すると 0＝root グループ）</td>
+</tr>
+<tr>
+<td><code>runAsNonRoot</code></td>
+<td style="text-align:center">○</td>
+<td style="text-align:center">○</td>
+<td><code>true</code> なら UID 0 で動くコンテナーの<strong>起動を拒否</strong>する</td>
+</tr>
+<tr>
+<td><code>fsGroup</code></td>
+<td style="text-align:center">○</td>
+<td style="text-align:center"></td>
+<td>ボリュームのグループ所有者とグループ書き込み権（Pod のボリューム全体に効く）</td>
+</tr>
+<tr>
+<td><code>fsGroupChangePolicy</code></td>
+<td style="text-align:center">○</td>
+<td style="text-align:center"></td>
+<td><code>OnRootMismatch</code> か <code>Always</code>（既定）。大きなボリュームの所有権の変更を省く</td>
+</tr>
+<tr>
+<td><code>supplementalGroups</code></td>
+<td style="text-align:center">○</td>
+<td style="text-align:center"></td>
+<td>追加のグループ ID</td>
+</tr>
+<tr>
+<td><code>sysctls</code></td>
+<td style="text-align:center">○</td>
+<td style="text-align:center"></td>
+<td>カーネルパラメーター（安全なもののみ）</td>
+</tr>
+<tr>
+<td><code>seccompProfile</code></td>
+<td style="text-align:center">○</td>
+<td style="text-align:center">○</td>
+<td>システムコールの制限</td>
+</tr>
+<tr>
+<td><code>seLinuxOptions</code></td>
+<td style="text-align:center">○</td>
+<td style="text-align:center">○</td>
+<td>SELinux のラベル</td>
+</tr>
+<tr>
+<td><code>privileged</code></td>
+<td style="text-align:center"></td>
+<td style="text-align:center">○</td>
+<td>特権コンテナー（ほぼ root のホストと同等）</td>
+</tr>
+<tr>
+<td><code>allowPrivilegeEscalation</code></td>
+<td style="text-align:center"></td>
+<td style="text-align:center">○</td>
+<td>親より多くの権限を得ることを許すか（setuid など）</td>
+</tr>
+<tr>
+<td><code>readOnlyRootFilesystem</code></td>
+<td style="text-align:center"></td>
+<td style="text-align:center">○</td>
+<td>ルートファイルシステムを読み取り専用に</td>
+</tr>
+<tr>
+<td><code>capabilities</code></td>
+<td style="text-align:center"></td>
+<td style="text-align:center">○</td>
+<td><code>add</code>／<code>drop</code>（3 節）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>覚え方</strong>：UID・GID・<code>runAsNonRoot</code>・seccomp は<strong>両方</strong>。<code>fsGroup</code>・<code>supplementalGroups</code>・<code>sysctls</code> は <strong>Pod だけ</strong>。<code>privileged</code>・<code>allowPrivilegeEscalation</code>・<code>readOnlyRootFilesystem</code>・<code>capabilities</code> は<strong>コンテナーだけ</strong>。</li>
+<li>コンテナーの設定は、<strong>Pod のボリュームには影響しない</strong>（ボリュームに効くのは Pod の <code>fsGroup</code> と <code>seLinuxOptions</code>）。</li>
+<li>項目の一覧は、手元に実クラスターが無いので、OpenAPI 定義（<code>PodSecurityContext</code> と <code>SecurityContext</code>）と公式のページで確認した。</li>
+</ul>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: sec-demo
+spec:
+  securityContext:                  # Pod 全体
+    runAsUser: 1000
+    runAsGroup: 3000
+    fsGroup: 2000                   # ボリュームのグループを 2000 に
+    supplementalGroups: [4000]
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
+    volumeMounts:
+    - name: data
+      mountPath: /data
+    securityContext:                # このコンテナーだけ。Pod の設定を上書きする
+      runAsUser: 2000
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+  volumes:
+  - name: data
+    emptyDir: {}
+</code></pre>
+<h3>確認のしかた（<code>id</code> と <code>ps</code>）</h3>
+<pre><code class="language-bash">kubectl exec sec-demo -- id                         # uid=2000 gid=3000 groups=2000,3000,4000
+kubectl exec sec-demo -- ps                         # プロセスの USER 列
+kubectl exec sec-demo -- ls -ld /data               # グループが 2000（fsGroup）
+kubectl exec sec-demo -- touch /x                   # readOnlyRootFilesystem なら &quot;Read-only file system&quot;
+kubectl exec sec-demo -- touch /data/ok             # ボリュームには書ける
+kubectl exec sec-demo -- grep Cap /proc/1/status    # capabilities のビット
+</code></pre>
+<p>公式の例では、Pod が <code>runAsUser: 1000</code>・<code>runAsGroup: 3000</code>・<code>fsGroup: 2000</code> のとき、<code>id</code> は <code>uid=1000 gid=3000 groups=2000,3000,4000</code>（<code>supplementalGroups</code> に 4000 を入れた場合）、<code>/data/demo</code> のグループは 2000。コンテナー側で <code>runAsUser: 2000</code> を書くとそちらが効く。<strong><code>runAsGroup</code> を書かないと gid は 0（root）のまま</strong>。</p>
+<hr />
+<h2>2. root を避ける・書き込みを絞る</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>効果</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>runAsNonRoot: true</code></td>
+<td>kubelet が、<strong>UID 0 で動くイメージの起動を拒否する</strong></td>
+<td>イメージの <code>USER</code> が root（または未設定）で、<code>runAsUser</code> も無いと、起動に失敗する（<code>CreateContainerConfigError</code>）。<code>runAsUser: 1000</code> を一緒に書くと通る</td>
+</tr>
+<tr>
+<td><code>runAsUser: 1000</code></td>
+<td>指定の UID で動かす</td>
+<td>イメージが想定する UID と合わないと、書き込めないことがある</td>
+</tr>
+<tr>
+<td><code>allowPrivilegeEscalation: false</code></td>
+<td>プロセスが親より多くの権限を得られない（<code>no_new_privs</code>）</td>
+<td><code>privileged: true</code> か <code>CAP_SYS_ADMIN</code> を持つときは常に true になる</td>
+</tr>
+<tr>
+<td><code>readOnlyRootFilesystem: true</code></td>
+<td>ルートファイルシステムへの書き込みを禁止</td>
+<td>アプリが <code>/tmp</code> などに書くなら、<strong>そこに <code>emptyDir</code> をマウント</strong>する</td>
+</tr>
+<tr>
+<td><code>privileged: true</code></td>
+<td>ホストのほぼ全デバイスにアクセスでき、capabilities も全部</td>
+<td>原則使わない</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml"># 読み取り専用のルートに、書き込みが要る場所だけ emptyDir
+spec:
+  containers:
+  - name: app
+    image: nginx:1.27
+    securityContext:
+      readOnlyRootFilesystem: true
+    volumeMounts:
+    - name: tmp
+      mountPath: /tmp
+    - name: cache
+      mountPath: /var/cache/nginx
+    - name: run
+      mountPath: /var/run
+  volumes:
+  - name: tmp
+    emptyDir: {}
+  - name: cache
+    emptyDir: {}
+  - name: run
+    emptyDir: {}
+</code></pre>
+<ul>
+<li><code>runAsNonRoot</code> は <strong>UID を数字で確認できるイメージ</strong>でないと検査できない〔補足：<code>USER app</code> のような名前だけの指定では起動を拒否される、というのは kubelet の実装で知られているが、公式ドキュメントの本文では確認できていない〕。イメージには <code>USER 1000</code> のように数字で書く（1 章）。</li>
+<li><code>fsGroup</code> を使うと、<strong>そのボリューム（<code>emptyDir</code>・PVC など）がグループ書き込み可</strong>になり、<code>runAsUser</code> が root でないコンテナーでも書ける。ただし <code>secret</code>・<code>configMap</code>・<code>emptyDir</code> のような一時ボリュームには <code>fsGroupChangePolicy</code> は効かない。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>runAsNonRoot: true</code> は「非 root にして動かす」設定ではなく、「root で動くなら<strong>起動を拒否する</strong>」検査。UID を指定するのは <code>runAsUser</code> で、両方を書くのが普通。</p>
+</blockquote>
+<hr />
+<h2>3. Linux capabilities</h2>
+<p><strong>capability</strong> は、root の特権を細かく分けたもの（<code>NET_ADMIN</code>・<code>SYS_TIME</code>・<code>NET_BIND_SERVICE</code>・<code>CHOWN</code>・<code>SYS_ADMIN</code> など）。コンテナーは既定で、<strong>ランタイムが決めた一部の capability</strong> を持つ。<code>securityContext.capabilities</code> で **追加（<code>add</code>）・削除（<code>drop</code>）**する。<strong>コンテナー単位の設定</strong>（Pod 全体には書けない）。</p>
+<pre><code class="language-yaml">securityContext:
+  capabilities:
+    drop: [&quot;ALL&quot;]                   # すべて削除
+    add: [&quot;NET_BIND_SERVICE&quot;]       # 必要なものだけ戻す（1024 未満のポートで待ち受け）
+</code></pre>
+<ul>
+<li><strong>名前は <code>CAP_</code> を付けずに</strong>書く（<code>CAP_NET_ADMIN</code> なら <code>NET_ADMIN</code>）。公式の例：<code>add: [&quot;NET_ADMIN&quot;, &quot;SYS_TIME&quot;]</code>。</li>
+<li><strong>最小権限の定石は <code>drop: [&quot;ALL&quot;]</code> ＋ 必要なものだけ <code>add</code></strong>。</li>
+<li>確認：コンテナーの中で <code>grep Cap /proc/1/status</code>（<code>CapEff</code>＝有効な capability のビットマスク）。公式の例では、既定と <code>add</code> を比べるとビット 12（<code>CAP_NET_ADMIN</code>）と 25（<code>CAP_SYS_TIME</code>）が増える。</li>
+<li><code>privileged: true</code> は、全 capability と全デバイスへのアクセスを与える。<code>allowPrivilegeEscalation: false</code> と組み合わせて、権限の上昇を止める。</li>
+</ul>
+<hr />
+<h2>4. seccomp（システムコールの制限）</h2>
+<pre><code class="language-yaml">securityContext:
+  seccompProfile:
+    type: RuntimeDefault            # ランタイムの既定のプロファイル
+    # type: Localhost                # ノード上のファイル（localhostProfile でパスを指定）
+    # type: Unconfined               # 制限なし（避ける）
+</code></pre>
+<ul>
+<li>Pod かコンテナーに書ける（コンテナーが優先）。<strong>Pod Security Standards の <code>restricted</code> では、<code>RuntimeDefault</code> か <code>Localhost</code> の明示が必須</strong>（<code>Unconfined</code> や、書かないことは不可）。</li>
+<li>AppArmor・SELinux の設定も <code>securityContext</code> にある（<code>appArmorProfile</code>・<code>seLinuxOptions</code>）。</li>
+</ul>
+<hr />
+<h2>5. Pod Security Standards と Pod Security Admission</h2>
+<p>**Pod Security Standards（PSS）**は、Pod が守るべき3つのレベル。<strong>Pod Security Admission（PSA）<strong>は、それを</strong>名前空間のラベル</strong>で強制する組み込みのアドミッション（<code>PodSecurity</code>、v1.37 で既定で有効）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レベル</th>
+<th>内容</th>
+<th>主な制限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>privileged</code></td>
+<td>制限なし</td>
+<td></td>
+</tr>
+<tr>
+<td><code>baseline</code></td>
+<td>既知の特権昇格を防ぐ最小限</td>
+<td><code>privileged</code> の禁止・<code>hostNetwork</code>／<code>hostPID</code>／<code>hostIPC</code> の禁止・<code>hostPath</code> の禁止・危険な capability の追加の禁止 など</td>
+</tr>
+<tr>
+<td><code>restricted</code></td>
+<td>現在のハードニングのベストプラクティス</td>
+<td>baseline に加えて <strong><code>runAsNonRoot: true</code></strong>・<strong><code>allowPrivilegeEscalation: false</code></strong>・<strong>capabilities は <code>drop: [&quot;ALL&quot;]</code>（<code>NET_BIND_SERVICE</code> のみ追加可）</strong>・<strong>seccomp の明示</strong>・ボリュームの種類の制限・<code>runAsUser</code> は 0 以外</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>違反したとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enforce</code></td>
+<td>Pod を<strong>拒否</strong></td>
+</tr>
+<tr>
+<td><code>audit</code></td>
+<td>監査ログに注釈を付けるが許可</td>
+</tr>
+<tr>
+<td><code>warn</code></td>
+<td>ユーザーに警告を出すが許可</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">kubectl label namespace dev pod-security.kubernetes.io/enforce=restricted
+kubectl label namespace dev pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted
+kubectl label namespace dev pod-security.kubernetes.io/enforce-                 # ラベルを外す
+kubectl get namespace dev --show-labels
+kubectl apply -f pod.yaml --dry-run=server                                      # 拒否や警告を事前に確認
+</code></pre>
+<ul>
+<li>ラベルは <strong><code>pod-security.kubernetes.io/&lt;モード&gt;: &lt;レベル&gt;</code></strong>。版を固定するなら <code>pod-security.kubernetes.io/&lt;モード&gt;-version: v1.37</code>。</li>
+<li><strong><code>enforce</code> は Pod にだけ効く</strong>。Deployment などのオブジェクトの作成は通り、<strong>ReplicaSet が Pod を作るときに拒否される</strong>（Deployment の <code>READY</code> が増えない。<code>kubectl describe rs</code> の Events に <code>FailedCreate</code>・<code>violates PodSecurity</code>）。<code>audit</code> と <code>warn</code> は Deployment などにも適用される（作成時に警告が出る）。</li>
+<li>PodSecurityPolicy は <strong>v1.25 で削除</strong>済み（PSA に置き換わった）。</li>
+</ul>
+<h3>restricted に通る Pod</h3>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: restricted-ok
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sleep&quot;, &quot;3600&quot;]
+    securityContext:
+      runAsUser: 1000
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [&quot;ALL&quot;]
+</code></pre>
+<ul>
+<li>この4点（<code>runAsNonRoot</code>・<code>seccompProfile</code>・<code>allowPrivilegeEscalation: false</code>・<code>capabilities.drop: [&quot;ALL&quot;]</code>）が、restricted を通す最小の形。<code>runAsNonRoot</code> と seccomp は Pod とコンテナーのどちらに書いてもよい（コンテナー側が未設定で Pod 側が合っていればよい）。</li>
+<li>拒否のメッセージは、足りない項目を全部列挙する：<code>violates PodSecurity &quot;restricted:latest&quot;: allowPrivilegeEscalation != false (container &quot;app&quot; must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (...), runAsNonRoot != true (...), seccompProfile (...)</code>。<strong>メッセージの括弧の中に直し方が書いてある</strong>ので、その順に足す。</li>
+</ul>
+<hr />
+<h2>6. よくある障害と対処</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CreateContainerConfigError</code>（<code>container has runAsNonRoot and image will run as root</code>）</td>
+<td><code>runAsNonRoot: true</code> なのにイメージが root で動く</td>
+<td><code>runAsUser: 1000</code> を足す、またはイメージを非 root にする〔補足：メッセージの正確な文言は実機で確認していない〕</td>
+</tr>
+<tr>
+<td>書き込めない（<code>Permission denied</code>）</td>
+<td>UID とファイルの所有者が合わない・ボリュームのグループ</td>
+<td><code>fsGroup</code> を指定する・<code>runAsUser</code> を見直す。<code>kubectl exec pod -- id</code> と <code>ls -ld</code></td>
+</tr>
+<tr>
+<td><code>Read-only file system</code></td>
+<td><code>readOnlyRootFilesystem: true</code></td>
+<td>書き込む場所に <code>emptyDir</code> をマウントする</td>
+</tr>
+<tr>
+<td><code>Operation not permitted</code>（ポートの待ち受け・<code>ping</code> など）</td>
+<td>capability を落とした</td>
+<td>必要なものを <code>add</code>（1024 未満のポートは <code>NET_BIND_SERVICE</code>）</td>
+</tr>
+<tr>
+<td>Pod が <code>forbidden: violates PodSecurity</code> で拒否される</td>
+<td>名前空間の PSA（<code>enforce</code>）の違反</td>
+<td>メッセージのとおりに <code>securityContext</code> を直す。名前空間のラベル：<code>kubectl get ns --show-labels</code></td>
+</tr>
+<tr>
+<td>Deployment の <code>READY</code> が 0 のまま</td>
+<td>PSA の <code>enforce</code> が ReplicaSet の Pod 作成を拒否</td>
+<td><code>kubectl describe rs</code>（<code>FailedCreate</code>）</td>
+</tr>
+<tr>
+<td>権限が高すぎる Pod を作りたい</td>
+<td><code>privileged</code> や <code>hostNetwork</code> は baseline でも拒否される</td>
+<td>名前空間のレベルを下げる、または管理者に頼む（実技では問題文の指示に従う）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod の <code>securityContext</code> とコンテナーの <code>securityContext</code></td>
+<td>全コンテナーに効く（ボリュームにも）／そのコンテナーだけ（重なる項目はこちらが優先）</td>
+</tr>
+<tr>
+<td><code>runAsUser</code> と <code>runAsNonRoot</code></td>
+<td>UID を指定する／root で動くなら起動を拒否する検査</td>
+</tr>
+<tr>
+<td><code>fsGroup</code> と <code>runAsGroup</code></td>
+<td>ボリュームのグループ所有者／プロセスの主グループ</td>
+</tr>
+<tr>
+<td><code>allowPrivilegeEscalation</code> と <code>privileged</code></td>
+<td>権限の上昇を許すか／特権コンテナーか</td>
+</tr>
+<tr>
+<td>capabilities の <code>add</code> と <code>drop</code></td>
+<td>追加／削除（<code>ALL</code> で全部。<code>CAP_</code> は付けない）</td>
+</tr>
+<tr>
+<td><code>readOnlyRootFilesystem</code> と <code>readOnly</code> のマウント</td>
+<td>ルートファイルシステム全体を読み取り専用／1つのボリュームのマウントを読み取り専用</td>
+</tr>
+<tr>
+<td>PSS（レベル）と PSA（強制の仕組み）</td>
+<td>privileged・baseline・restricted／名前空間のラベルで強制する</td>
+</tr>
+<tr>
+<td><code>enforce</code>・<code>audit</code>・<code>warn</code></td>
+<td>拒否／監査ログに記録／警告（許可）</td>
+</tr>
+<tr>
+<td>PodSecurityPolicy と PSA</td>
+<td>削除済み（v1.25）／現在の仕組み</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>securityContext（Pod とコンテナーの項目・優先順位・<code>runAsUser</code>・<code>runAsGroup</code>・<code>fsGroup</code>・<code>supplementalGroups</code>・<code>capabilities</code> の <code>add</code>／<code>drop</code>・<code>CAP_</code> を付けない・<code>seccompProfile</code>・<code>CapEff</code> の確認）</td>
+<td>https://kubernetes.io/docs/tasks/configure-pod-container/security-context/</td>
+</tr>
+<tr>
+<td><code>PodSecurityContext</code> と <code>SecurityContext</code> の項目・<code>runAsNonRoot</code> の検査・<code>allowPrivilegeEscalation</code>・<code>readOnlyRootFilesystem</code>・<code>fsGroupChangePolicy</code> の既定</td>
+<td>v1.37.4 の OpenAPI 定義（<code>core.v1.PodSecurityContext</code>・<code>core.v1.SecurityContext</code>）</td>
+</tr>
+<tr>
+<td>Pod Security Standards（baseline と restricted の制限・capabilities は <code>drop: ALL</code> と <code>NET_BIND_SERVICE</code> のみ・seccomp の明示）</td>
+<td>https://kubernetes.io/docs/concepts/security/pod-security-standards/</td>
+</tr>
+<tr>
+<td>Pod Security Admission（ラベル・3つのモード・<code>enforce</code> は Pod にだけ効く・<code>-version</code> ラベル）</td>
+<td>https://kubernetes.io/docs/concepts/security/pod-security-admission/</td>
+</tr>
+<tr>
+<td>名前空間にラベルで PSS を強制する手順</td>
+<td>https://kubernetes.io/docs/tasks/configure-pod-container/enforce-standards-namespace-labels/</td>
+</tr>
+<tr>
+<td>PodSecurityPolicy は v1.25 で削除</td>
+<td>https://kubernetes.io/docs/reference/using-api/deprecation-guide/</td>
+</tr>
+<tr>
+<td><code>PodSecurity</code> は既定で有効なアドミッションプラグイン</td>
+<td>https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（非数値の <code>USER</code> と <code>runAsNonRoot</code>・<code>CreateContainerConfigError</code> のメッセージの文言）はカードにしない。</p>
+
+<div class="pager"><div>← <a href="09-access-extend.html">認証・認可・アドミッション制御と ServiceAccount、CRD とオペレーターの利用</a></div><div><a href="11-services-ingress.html">Service と Ingress（アプリへのアクセスの提供と、つながらないときの切り分け）</a> →</div></div>
+</div></body></html>

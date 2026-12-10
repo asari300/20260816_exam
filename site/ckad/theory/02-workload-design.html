@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ワークロードの選び方・マルチコンテナー Pod・ボリューム（Deployment／DaemonSet／Job／CronJob・init／サイドカー／アンバサダー／アダプター・emptyDir と PVC） | Certified Kubernetes Application Developer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ワークロードの選び方・マルチコンテナー Pod・ボリューム（Deployment／DaemonSet／Job／CronJob・init／サイドカー／アンバサダー／アダプター・emptyDir と PVC）</nav>
+<h1>ワークロードの選び方・マルチコンテナー Pod・ボリューム</h1>
+<p>「アプリケーションの設計とビルド」（20%）の残り3項目。前章（01-image-build）がイメージ、本章が「そのイメージをどんな形で動かすか」。対象は Kubernetes v1.37。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>適切なワークロードリソースを選んで使う（Deployment・DaemonSet・CronJob など）</td>
+<td>1〜3</td>
+</tr>
+<tr>
+<td>マルチコンテナー Pod の設計パターンを理解する（サイドカー・init など）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>永続ボリュームと一時ボリュームを使う</td>
+<td>5〜7</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. どのワークロードを選ぶか</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>選ぶもの</th>
+<th>決め手</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>動作確認・1回限りの試し</td>
+<td><strong>Pod</strong>（<code>kubectl run</code>）</td>
+<td>自己修復しない。ノードが落ちたら戻らない</td>
+</tr>
+<tr>
+<td>ステートレスなアプリを N 個動かし続ける・更新する</td>
+<td><strong>Deployment</strong></td>
+<td>ローリングアップデートとロールバック。Pod は交換可能</td>
+</tr>
+<tr>
+<td>名前・順序・Pod ごとのストレージが要る（DB など）</td>
+<td><strong>StatefulSet</strong></td>
+<td><code>web-0</code> <code>web-1</code> の安定した名前。<code>volumeClaimTemplates</code>。<strong>ヘッドレス Service が必須</strong></td>
+</tr>
+<tr>
+<td><strong>各ノードに1つ</strong>ずつ動かす（ログ収集・監視エージェント）</td>
+<td><strong>DaemonSet</strong></td>
+<td><code>replicas</code> が無い。ノードが増えれば自動で増える</td>
+</tr>
+<tr>
+<td>1回だけ最後まで実行（バッチ・移行）</td>
+<td><strong>Job</strong></td>
+<td>成功するまで再試行。完了したら終わる</td>
+</tr>
+<tr>
+<td>決まった時刻に繰り返し実行</td>
+<td><strong>CronJob</strong></td>
+<td>スケジュールで Job を作る</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Pod を直接作らない</strong>のが原則。Pod は自己修復せず、更新の仕組みもない。実技の問題文が「Pod を作れ」なら Pod、「N 個を維持」「更新できるように」なら Deployment。</li>
+<li>Deployment の中の Pod は <strong><code>restartPolicy: Always</code> だけ</strong>（Pod の既定）。<strong>Job と CronJob の Pod は <code>Never</code> か <code>OnFailure</code></strong>（<code>Always</code> は拒否される）。</li>
+<li>ReplicaSet は直接使わない（Deployment が管理する）。</li>
+</ul>
+<hr />
+<h2>2. 雛形をコマンドで作る（実技の最初の一手）</h2>
+<pre><code class="language-bash">kubectl run web --image=nginx:1.27 --port=80 --dry-run=client -o yaml &gt; pod.yaml
+kubectl create deployment web --image=nginx:1.27 --replicas=3 --port=80 --dry-run=client -o yaml &gt; deploy.yaml
+kubectl create job pi --image=perl:5.40 --dry-run=client -o yaml -- perl -Mbignum=bpi -wle 'print bpi(100)' &gt; job.yaml
+kubectl create cronjob hello --image=busybox:1.37 --schedule=&quot;*/5 * * * *&quot; --dry-run=client -o yaml -- date &gt; cron.yaml
+kubectl create job manual-1 --from=cronjob/hello        # CronJob から手動で1回実行
+</code></pre>
+<ul>
+<li><strong>DaemonSet と StatefulSet には <code>kubectl create</code> の雛形が無い</strong>。Deployment の雛形を作って、<code>kind: DaemonSet</code> に書き換え、<code>replicas</code>・<code>strategy</code>・<code>status</code> の行を消す（DaemonSet は <code>replicas</code> を持たない）。<code>kubectl explain daemonset.spec</code> で確認する。</li>
+<li><code>--dry-run=client -o yaml</code> の出力は、そのままでは <code>kubectl apply</code> できる形（<code>status: {}</code> や <code>creationTimestamp: null</code> が付くが無害）。</li>
+<li><strong><code>kubectl run</code> の <code>--</code> 以降は既定で <code>args</code></strong>。<code>command</code> にするなら <code>--command</code>。<code>kubectl create job</code>／<code>cronjob</code> の <code>--</code> 以降は <code>command</code>（v1.37.4 の雛形で確認）。</li>
+</ul>
+<h3>最小の Deployment・DaemonSet</h3>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web              # テンプレートのラベルと必ず一致させる
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.27
+        ports:
+        - containerPort: 80
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-agent
+spec:
+  selector:
+    matchLabels:
+      app: node-agent
+  template:
+    metadata:
+      labels:
+        app: node-agent
+    spec:
+      containers:
+      - name: agent
+        image: busybox:1.37
+        command: [&quot;sleep&quot;, &quot;infinity&quot;]
+</code></pre>
+<ul>
+<li><code>selector.matchLabels</code> と <code>template.metadata.labels</code> が合わないと作成が拒否される。<strong><code>selector</code> は作成後に変更できない</strong>。</li>
+<li>DaemonSet がコントロールプレーンのノードにも置かれるには、その taint（<code>node-role.kubernetes.io/control-plane:NoSchedule</code>）への toleration が要る。</li>
+</ul>
+<h3>StatefulSet の要点</h3>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db            # 先に作っておくヘッドレス Service（clusterIP: None）の名前
+  replicas: 2
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+      - name: db
+        image: postgres:17
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes: [&quot;ReadWriteOnce&quot;]
+      resources:
+        requests:
+          storage: 1Gi
+</code></pre>
+<ul>
+<li>Pod ごとに PVC が作られる（<code>data-db-0</code>・<code>data-db-1</code>）。<strong>StatefulSet を消しても PVC は残る</strong>（既定）。Pod は昇順（0 から）に作られ、降順に消える。</li>
+</ul>
+<hr />
+<h2>3. Job と CronJob を使いこなす</h2>
+<pre><code class="language-yaml">apiVersion: batch/v1
+kind: Job
+metadata:
+  name: report
+spec:
+  completions: 3                  # 成功させたい Pod の数
+  parallelism: 2                  # 同時に動かす数
+  backoffLimit: 4                 # 失敗の再試行回数（既定 6）
+  activeDeadlineSeconds: 300      # 全体の制限時間。超えると Job を失敗にして Pod を止める
+  ttlSecondsAfterFinished: 600    # 完了後、この秒数で Job と Pod を自動削除
+  template:
+    spec:
+      restartPolicy: Never        # Never か OnFailure（必須。省略は Always 扱いで拒否される）
+      containers:
+      - name: report
+        image: busybox:1.37
+        command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo done&quot;]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nightly
+spec:
+  schedule: &quot;30 2 * * *&quot;          # 分 時 日 月 曜日
+  timeZone: Asia/Tokyo            # 省略するとコントローラーのある場所の時刻（通常は UTC）
+  concurrencyPolicy: Forbid       # Allow（既定）/ Forbid / Replace
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 3   # 既定 3
+  failedJobsHistoryLimit: 1       # 既定 1
+  suspend: false
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: job
+            image: busybox:1.37
+            command: [&quot;date&quot;]
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>completions</code> / <code>parallelism</code></td>
+<td>成功させる総数と、同時に動かす数。どちらも省略した Job は「1つ成功すれば完了」</td>
+</tr>
+<tr>
+<td><code>completionMode</code></td>
+<td><code>NonIndexed</code>（既定）。<code>Indexed</code> にすると各 Pod に 0〜completions-1 の番号が付く</td>
+</tr>
+<tr>
+<td><code>backoffLimit</code></td>
+<td>失敗の再試行回数（既定 6）。超えると Job は失敗</td>
+</tr>
+<tr>
+<td><code>activeDeadlineSeconds</code></td>
+<td>Job 全体の制限時間。<code>backoffLimit</code> より優先して Job を失敗にする</td>
+</tr>
+<tr>
+<td><code>ttlSecondsAfterFinished</code></td>
+<td>終了した Job を自動で消すまでの秒数（完了・失敗どちらも）</td>
+</tr>
+<tr>
+<td><code>restartPolicy</code>（Pod）</td>
+<td><code>Never</code>：失敗した Pod は残り、新しい Pod が作られる／<code>OnFailure</code>：同じ Pod 内でコンテナーを再起動</td>
+</tr>
+<tr>
+<td><code>schedule</code></td>
+<td>cron 形式。<code>*/5 * * * *</code>（5分ごと）。<code>@hourly</code> <code>@daily</code> <code>@weekly</code> <code>@monthly</code> <code>@yearly</code> も使える</td>
+</tr>
+<tr>
+<td><code>concurrencyPolicy</code></td>
+<td>前回がまだ動いているとき：<code>Allow</code>（並行して起動）／<code>Forbid</code>（今回を飛ばす）／<code>Replace</code>（前回を止めて入れ替える）</td>
+</tr>
+<tr>
+<td><code>startingDeadlineSeconds</code></td>
+<td>予定の時刻に起動できなかったとき、何秒まで遅れて起動してよいか（未設定なら期限なし）</td>
+</tr>
+<tr>
+<td><code>suspend</code></td>
+<td><code>true</code> で以降の実行を止める</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">kubectl get jobs,cronjobs
+kubectl logs job/report                         # Job の Pod のログ
+kubectl get pods --selector=job-name=report     # Job の Pod
+kubectl patch cronjob nightly -p '{&quot;spec&quot;:{&quot;suspend&quot;:true}}'     # 一時停止
+kubectl create job test --from=cronjob/nightly   # すぐ動かして確かめる
+kubectl describe job report                      # Events と Pods Statuses
+</code></pre>
+<ul>
+<li><strong>Job が終わらない・失敗するとき</strong>：<code>kubectl describe job</code>（<code>BackoffLimitExceeded</code>・<code>DeadlineExceeded</code>）→ <code>kubectl logs</code>（<code>Never</code> なら失敗した Pod が残る）。</li>
+<li><code>restartPolicy: OnFailure</code> の Job では、同じ Pod が再起動されるので失敗の履歴は <code>RESTARTS</code> に出る。<code>Never</code> では Pod が増えていく。</li>
+<li>CronJob は 1 回の予定ごとに Job を作る。Pod を見るときは <code>kubectl get pods</code>。履歴の Job は <code>successfulJobsHistoryLimit</code>／<code>failedJobsHistoryLimit</code> の数だけ残る。</li>
+<li>100 回以上の予定を取り逃すと、CronJob は <code>TooManyMissedTimes</code> の警告を出し、最新の1回だけ起動する。<code>startingDeadlineSeconds</code> を設定すると、数える期間がその秒数になる。</li>
+<li><code>startingDeadlineSeconds</code> を 10 秒未満にすると、CronJob が起動しないことがある（コントローラーが 10 秒ごとに確認するため）。</li>
+</ul>
+<hr />
+<h2>4. マルチコンテナー Pod の設計パターン</h2>
+<p><strong>同じ Pod のコンテナーは、同じノードで動き、ネットワーク（IP とポート。<code>localhost</code> で互いに通信できる）を共有し、ボリュームを共有できる</strong>。ファイルシステムとプロセスは別々。このため、<strong>ポートが衝突する</strong>2つのコンテナーは同じ Pod に置けない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パターン</th>
+<th>役割</th>
+<th>起動の形</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>init コンテナー</strong></td>
+<td>メインの前に1回実行する準備</td>
+<td><code>initContainers</code>。<strong>1つずつ順番に、完了してから</strong>次へ</td>
+<td>DB の待ち受け確認・設定ファイルの生成・権限の設定</td>
+</tr>
+<tr>
+<td><strong>サイドカー</strong></td>
+<td>メインを補助し、同じ期間動き続ける</td>
+<td><code>initContainers</code> ＋ <code>restartPolicy: Always</code>（v1.33 で安定版）</td>
+<td>ログの転送・ファイルの同期・プロキシ</td>
+</tr>
+<tr>
+<td><strong>アンバサダー</strong></td>
+<td>メインの代わりに外部へつなぐ（接続を代理する）</td>
+<td><code>containers</code> に追加（または上のサイドカー形式）</td>
+<td><code>localhost:6379</code> で受けて、書き込みと読み取りを別の Redis に振る</td>
+</tr>
+<tr>
+<td><strong>アダプター</strong></td>
+<td>メインの出力を、外が期待する形に変換する</td>
+<td><code>containers</code> に追加（またはサイドカー形式）</td>
+<td>アプリごとに違う監視データを、共通の形式で公開する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>サイドカー・アンバサダー・アダプターは<strong>役割の名前</strong>で、Kubernetes の別のリソースではない（どれも「複数のコンテナーを持つ Pod」）。アンバサダーとアダプターの定義は、kubernetes.io のブログ記事（2015 年）が出典。サイドカーの <code>restartPolicy: Always</code> は現在の API 機能。</li>
+<li>前章の ENTRYPOINT と同様に、<strong>コンテナーの名前を覚えておく</strong>。ログや exec は <code>-c コンテナー名</code> で選ぶ。</li>
+</ul>
+<h3>組み合わせの例</h3>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: multi
+spec:
+  initContainers:
+  - name: prepare                    # init：完了してから次へ進む
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo 'ready' &gt; /work/state&quot;]
+    volumeMounts:
+    - name: work
+      mountPath: /work
+  - name: log-shipper                # サイドカー：restartPolicy: Always
+    image: busybox:1.37
+    restartPolicy: Always
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;tail -F /var/log/app/app.log&quot;]
+    volumeMounts:
+    - name: logs
+      mountPath: /var/log/app
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;while true; do date &gt;&gt; /var/log/app/app.log; sleep 5; done&quot;]
+    volumeMounts:
+    - name: logs
+      mountPath: /var/log/app
+    - name: work
+      mountPath: /work
+      readOnly: true
+  - name: metrics-adapter            # アダプター：メインのログを別の形で出す（ここでは中身は例）
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;while true; do wc -l &lt; /var/log/app/app.log; sleep 10; done&quot;]
+    volumeMounts:
+    - name: logs
+      mountPath: /var/log/app
+      readOnly: true
+  volumes:
+  - name: logs
+    emptyDir: {}
+  - name: work
+    emptyDir: {}
+</code></pre>
+<pre><code class="language-bash">kubectl get pod multi                            # STATUS が Init:0/1 → PodInitializing → Running、READY は 3/3
+kubectl logs multi -c app                        # 複数コンテナーの Pod は -c で選ぶ
+kubectl logs multi -c prepare                    # init コンテナーのログも -c
+kubectl exec -it multi -c app -- sh
+kubectl describe pod multi                       # 各コンテナーの State と Events
+</code></pre>
+<ul>
+<li><strong><code>READY n/m</code></strong> の m は「通常のコンテナーの数」。init は数えない。サイドカー（<code>restartPolicy: Always</code> の init）は <strong>READY の数に含まれる</strong>〔補足：サイドカーを数えるかどうかは、手元に実クラスターが無く実機では確認していない。READY の表示を見て判断する〕。</li>
+<li>init コンテナーが失敗すると、Pod の STATUS は <code>Init:Error</code>・<code>Init:CrashLoopBackOff</code> になる。<code>Init:N/M</code> は M 個のうち N 個が完了した状態。</li>
+<li>通常の init コンテナーは<strong>1つ終わるまで次へ進まない</strong>。サイドカーは起動（<code>startupProbe</code> があればその成功）で次へ進み、メインより<strong>先に起動し、後に終了</strong>する。</li>
+<li>コンテナーどうしの<strong>ファイルのやり取りは、共有ボリューム（<code>emptyDir</code>）</strong>。ネットワークのやり取りは <code>localhost</code>。</li>
+<li>すべてのコンテナーに必要なもの：<code>name</code>（Pod 内で一意）と <code>image</code>。init コンテナーは <code>initContainers</code>、通常は <code>containers</code>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：サイドカーを <code>containers</code> に並べても動くが、起動順と終了順は保証されない。順序が要るなら <code>initContainers</code> ＋ <code>restartPolicy: Always</code>。</p>
+</blockquote>
+<hr />
+<h2>5. ボリューム：一時と永続</h2>
+<p>コンテナーのファイルシステムは、コンテナーが再起動すると失われる。<code>spec.volumes</code> で宣言して <code>volumeMounts</code> で入れる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>寿命</th>
+<th>用途・特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>emptyDir</strong></td>
+<td><strong>Pod が存在する間</strong>。コンテナーの再起動では消えない</td>
+<td>一時領域・キャッシュ・コンテナー間の共有。<code>medium: Memory</code> で RAM 上（tmpfs。書いたファイルは<strong>書いたコンテナーのメモリ上限に計上される</strong>）。<code>sizeLimit</code> で上限</td>
+</tr>
+<tr>
+<td><strong>configMap / secret / downwardAPI / projected</strong></td>
+<td>Pod の間</td>
+<td>設定・機密・Pod の情報をファイルとして見せる（8 章）</td>
+</tr>
+<tr>
+<td><strong>ephemeral（汎用の一時ボリューム）</strong></td>
+<td>Pod と同じ。PVC が自動で作られ、Pod と一緒に消える</td>
+<td>大きな一時領域（スクラッチ）。PVC と同じ機能（クラス・容量・拡張）が使える</td>
+</tr>
+<tr>
+<td><strong>persistentVolumeClaim</strong></td>
+<td><strong>Pod より長く残る</strong></td>
+<td>データの永続化</td>
+</tr>
+<tr>
+<td><strong>hostPath</strong></td>
+<td>ノードに残る</td>
+<td>ノードのファイルを読む。<strong>セキュリティ上のリスクが大きく、避ける</strong>。ノードごとに中身が違う</td>
+</tr>
+<tr>
+<td><strong>image</strong></td>
+<td>Pod の間</td>
+<td>OCI イメージの中身を読み取り専用でマウント（v1.36 で安定版）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: scratch
+spec:
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo data &gt; /cache/x; sleep 3600&quot;]
+    volumeMounts:
+    - name: cache
+      mountPath: /cache
+    - name: ram
+      mountPath: /fast
+  volumes:
+  - name: cache
+    emptyDir:
+      sizeLimit: 500Mi
+  - name: ram
+    emptyDir:
+      medium: Memory
+      sizeLimit: 64Mi
+</code></pre>
+<ul>
+<li><strong>emptyDir は、コンテナーがクラッシュしても残る</strong>が、<strong>Pod がノードから消える（削除・退去）と消える</strong>。</li>
+<li><code>volumeMounts</code> の <code>readOnly: true</code>・<code>subPath</code>（ボリュームの一部のディレクトリだけをマウント）・<code>mountPath</code> を使い分ける。<strong>マウントするボリュームの <code>name</code> は <code>volumes</code> の名前と一致</strong>させる。</li>
+<li><code>volumes</code> に書いたのに <code>volumeMounts</code> で参照しない、またはその逆（名前の綴り違い）は、典型的な作成エラー（<code>spec.containers[0].volumeMounts[0].name: Not found: &quot;名前&quot;</code>）になる。</li>
+</ul>
+<hr />
+<h2>6. 永続ボリューム：PVC を使う（アプリ側の手順）</h2>
+<p>アプリ開発者が書くのは <strong>PVC（要求）と Pod（利用）</strong>。PV（実体）は管理者が用意するか、StorageClass による<strong>動的プロビジョニング</strong>で自動に作られる。</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: app-data
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  # storageClassName: fast    # 省略すると既定の StorageClass。空文字 &quot;&quot; は「クラス無しの PV だけ」
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: writer
+spec:
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;date &gt;&gt; /data/log.txt; sleep 3600&quot;]
+    volumeMounts:
+    - name: data
+      mountPath: /data
+  volumes:
+  - name: data
+    persistentVolumeClaim:
+      claimName: app-data
+</code></pre>
+<pre><code class="language-bash">kubectl get pvc,pv                       # STATUS が Bound になるのを見る
+kubectl describe pvc app-data            # Pending のときは Events に理由
+kubectl get storageclass                 # (default) の付いたものが既定
+kubectl exec writer -- cat /data/log.txt
+kubectl delete pod writer &amp;&amp; kubectl apply -f pod.yaml   # Pod を作り直しても中身が残る
+</code></pre>
+<ul>
+<li><strong><code>kubectl create pvc</code> は無い</strong>。YAML を書く（<code>kubectl explain pvc.spec</code> で項目を確認）。公式ドキュメントのサンプルをコピーして直すのが速い。</li>
+<li>PVC は <strong>Pod と同じ名前空間</strong>のものだけを参照できる。</li>
+<li><strong>Pending のまま</strong>：StorageClass が無い／既定が無い・容量やアクセスモードに合う PV が無い・<code>volumeBindingMode: WaitForFirstConsumer</code>（Pod が起動するまで待つのは正常）。<code>describe pvc</code> の Events を読む。</li>
+<li><strong><code>storageClassName</code> を書かない</strong>と既定のクラスが使われる。<strong><code>&quot;&quot;</code>（空文字）を書く</strong>と既定を使わず、クラス無しの PV だけを探す。<strong>別物</strong>。</li>
+<li>アクセスモード：<code>ReadWriteOnce</code>（1つの<strong>ノード</strong>から読み書き。同じノードの複数 Pod は使える）・<code>ReadOnlyMany</code>・<code>ReadWriteMany</code>・<code>ReadWriteOncePod</code>（1つの <strong>Pod</strong> だけ）。</li>
+<li><strong>PVC の削除後の PV の扱いは、PV の回収ポリシー</strong>（<code>Delete</code>：動的プロビジョニングの既定、<code>Retain</code>：データを残す）。データを失いたくないなら、削除する前に確認する。</li>
+<li>使用中の PVC を削除しても、Pod が使い終わるまで <code>Terminating</code> のまま消えない。</li>
+</ul>
+<h3>Deployment と PVC の組み合わせの落とし穴</h3>
+<ul>
+<li><strong>レプリカが複数なら、ReadWriteOnce の PVC を1つ共有できるとは限らない</strong>（別のノードに置かれた Pod は使えない）。レプリカごとに別のボリュームが要るなら StatefulSet の <code>volumeClaimTemplates</code>。</li>
+<li>ローリングアップデートで、旧 Pod と新 Pod が同時に動くと、<code>ReadWriteOnce</code> のボリュームを別ノードで取り合うことがある。この組み合わせでは <code>strategy.type: Recreate</code>（旧 Pod を全部止めてから新しい Pod を作る）にする。</li>
+</ul>
+<pre><code class="language-yaml"># 汎用の一時ボリューム：Pod と同じ寿命の PVC を自動で作る
+apiVersion: v1
+kind: Pod
+metadata:
+  name: scratch-pod
+spec:
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sleep&quot;, &quot;3600&quot;]
+    volumeMounts:
+    - name: scratch
+      mountPath: /scratch
+  volumes:
+  - name: scratch
+    ephemeral:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [&quot;ReadWriteOnce&quot;]
+          resources:
+            requests:
+              storage: 1Gi
+</code></pre>
+<ul>
+<li>自動で作られる PVC の名前は <strong><code>&lt;Pod 名&gt;-&lt;ボリューム名&gt;</code></strong>（上の例は <code>scratch-pod-scratch</code>）。Pod が削除されると、その PVC も消える。</li>
+</ul>
+<hr />
+<h2>7. どれを選ぶか（ボリューム）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要件</th>
+<th>選ぶもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コンテナー間で一時的にファイルを渡す</td>
+<td><code>emptyDir</code></td>
+</tr>
+<tr>
+<td>速い一時領域（メモリ上でよい）</td>
+<td><code>emptyDir</code> ＋ <code>medium: Memory</code>（容量はメモリの上限に含まれる）</td>
+</tr>
+<tr>
+<td>Pod を作り直してもデータを残す</td>
+<td>PVC（<code>persistentVolumeClaim</code>）</td>
+</tr>
+<tr>
+<td>大きな一時領域を、ストレージクラスの機能つきで</td>
+<td>汎用の一時ボリューム（<code>ephemeral</code>）</td>
+</tr>
+<tr>
+<td>設定ファイルをファイルとして見せる</td>
+<td><code>configMap</code>／<code>secret</code></td>
+</tr>
+<tr>
+<td>Pod ごとに別の永続ストレージ</td>
+<td>StatefulSet の <code>volumeClaimTemplates</code></td>
+</tr>
+<tr>
+<td>ノードのファイルを読む（ログ収集など）</td>
+<td><code>hostPath</code>（読み取り専用で。避けられるなら避ける）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Deployment と StatefulSet</td>
+<td>交換可能な Pod／安定した名前・順序・Pod ごとの PVC</td>
+</tr>
+<tr>
+<td>Deployment と DaemonSet</td>
+<td>N 個を維持／各ノードに1つ</td>
+</tr>
+<tr>
+<td>Job と CronJob</td>
+<td>1回の実行／スケジュールで Job を作る</td>
+</tr>
+<tr>
+<td>Job の <code>Never</code> と <code>OnFailure</code></td>
+<td>失敗した Pod が残る（新しい Pod を作る）／同じ Pod でコンテナーを再起動</td>
+</tr>
+<tr>
+<td><code>completions</code> と <code>parallelism</code></td>
+<td>成功させる総数／同時実行数</td>
+</tr>
+<tr>
+<td><code>concurrencyPolicy</code> の3値</td>
+<td>並行／今回を飛ばす／前回を止めて入れ替え</td>
+</tr>
+<tr>
+<td>init コンテナーとサイドカー</td>
+<td>完了して次へ進む／<code>restartPolicy: Always</code> で動き続ける</td>
+</tr>
+<tr>
+<td>サイドカー・アンバサダー・アダプター</td>
+<td>補助／外への接続の代理／出力の変換（役割の名前）</td>
+</tr>
+<tr>
+<td><code>emptyDir</code> と PVC</td>
+<td>Pod の間だけ／Pod より長く</td>
+</tr>
+<tr>
+<td><code>storageClassName</code> を省略と <code>&quot;&quot;</code></td>
+<td>既定のクラスを使う／クラス無しの PV だけ</td>
+</tr>
+<tr>
+<td>ReadWriteOnce と ReadWriteOncePod</td>
+<td>1つのノードから／1つの Pod だけ</td>
+</tr>
+<tr>
+<td><code>kubectl run</code> の <code>--</code> と <code>--command</code></td>
+<td>既定は <code>args</code>／<code>--command</code> で <code>command</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Deployment の更新と <code>selector</code>・ロールバック</td>
+<td>https://kubernetes.io/docs/concepts/workloads/controllers/deployment/</td>
+</tr>
+<tr>
+<td>DaemonSet・StatefulSet（<code>volumeClaimTemplates</code>・ヘッドレス Service・PVC は残る）</td>
+<td>https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/ ・ https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/</td>
+</tr>
+<tr>
+<td>Job（<code>completions</code>・<code>parallelism</code>・<code>backoffLimit</code> 既定 6・<code>activeDeadlineSeconds</code>・<code>ttlSecondsAfterFinished</code>・<code>completionMode</code>・<code>restartPolicy</code> は <code>Never</code>／<code>OnFailure</code>）</td>
+<td>https://kubernetes.io/docs/concepts/workloads/controllers/job/</td>
+</tr>
+<tr>
+<td>CronJob（<code>schedule</code> の書式とマクロ・<code>timeZone</code>・<code>concurrencyPolicy</code>・<code>startingDeadlineSeconds</code>・100 回の取り逃がし・履歴の既定）</td>
+<td>https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/</td>
+</tr>
+<tr>
+<td>Pod 内のコンテナーはネットワーク名前空間を共有し <code>localhost</code> で通信できる</td>
+<td>https://kubernetes.io/docs/concepts/workloads/pods/</td>
+</tr>
+<tr>
+<td>init コンテナーの動作と <code>Init:N/M</code> などの STATUS</td>
+<td>https://kubernetes.io/docs/concepts/workloads/pods/init-containers/ ・ https://kubernetes.io/docs/tasks/debug/debug-application/debug-init-containers/</td>
+</tr>
+<tr>
+<td>サイドカー（<code>initContainers</code> ＋ <code>restartPolicy: Always</code>・v1.33 で安定版）</td>
+<td>https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/</td>
+</tr>
+<tr>
+<td>サイドカー・アンバサダー・アダプターの定義と例</td>
+<td>https://kubernetes.io/blog/2015/06/the-distributed-system-toolkit-patterns/</td>
+</tr>
+<tr>
+<td><code>emptyDir</code>（<code>medium: Memory</code>・<code>sizeLimit</code>・クラッシュで消えない）・<code>hostPath</code>・<code>image</code> ボリューム・<code>subPath</code></td>
+<td>https://kubernetes.io/docs/concepts/storage/volumes/</td>
+</tr>
+<tr>
+<td>汎用の一時ボリューム（<code>ephemeral.volumeClaimTemplate</code>・PVC の名前は Pod 名とボリューム名をハイフンでつなぐ・Pod の削除で PVC も消える）</td>
+<td>https://kubernetes.io/docs/concepts/storage/ephemeral-volumes/</td>
+</tr>
+<tr>
+<td>PV と PVC（バインド・アクセスモード・回収ポリシー・使用中の保護・StorageClass の指定）</td>
+<td>https://kubernetes.io/docs/concepts/storage/persistent-volumes/</td>
+</tr>
+<tr>
+<td><code>kubectl create job</code>／<code>cronjob</code> の <code>--from</code>・雛形（<code>restartPolicy</code>）・<code>kubectl run --command</code></td>
+<td>手元の kubectl v1.37.4 の <code>--help</code> と <code>--dry-run=client</code> で確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（サイドカーが READY に数えられるか）はカードにしない。</p>
+
+<div class="pager"><div>← <a href="01-image-build.html">コンテナーイメージの定義・ビルド・変更（Containerfile・マルチステージ・タグ・save と load）</a></div><div><a href="03-deploy-strategies.html">デプロイの戦略（ローリングアップデート・ロールバック・ブルー／グリーン・カナリア）</a> →</div></div>
+</div></body></html>

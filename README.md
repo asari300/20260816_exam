@@ -33,6 +33,7 @@ Python は **uv** で管理する。
 | [さくらのクラウド検定 ベーシック](exams/sakura-cloud-basic/) | `exams/sakura-cloud-basic/` | 完成（過去問なし・`kind: syllabus`・理論書9章・配点の公表なし・250枚・検証通過）。択一は117/125（裁定8）、穴埋めは132/142か所（裁定10）、未解決0 |
 | [Claude Certified Architect – Foundations (CCAR-F)](exams/claude-cca-foundations/) | `exams/claude-cca-foundations/` | 完成（過去問なし・`kind: syllabus`・理論書5章・250枚・検証通過）。択一は125/125、穴埋めは150/150か所一致、未解決0。現時点で受験できるのは Claude Partner Network の所属者のみ |
 | [Certified Kubernetes Administrator (CKA)](exams/cka/) | `exams/cka/` | 完成（過去問なし・`kind: syllabus`・理論書9章・253枚・検証通過）。択一は127/127、穴埋めは147/147か所一致、未解決0。実技試験なので、カードは理論書の事実を問う形にしてある |
+| [Certified Kubernetes Application Developer (CKAD)](exams/ckad/) | `exams/ckad/` | 完成（過去問なし・`kind: syllabus`・理論書12章・216枚・検証通過）。択一は109/109、穴埋めは148/148か所一致、未解決0。実技試験なので、カードは理論書の事実を問う形にしてある。クラスターは立てず、コマンドは公式バイナリの `--help`・`--dry-run=client`・オフラインの出力で確かめた |
 | [OSS-DB Silver (PostgreSQL 12〜14)](exams/oss-db-silver/) | `exams/oss-db-silver/` | 完成（過去問なし・`kind: syllabus`・理論書11章・284枚・検証通過）。択一は140/141（裁定1）、穴埋めは189/189か所一致、未解決0 |
 | [Git と GitHub の基礎](exams/git-basic/) | `exams/git-basic/` | 理論書11章（Git 9章・GitHub 2章、約80%：20%）。`kind: syllabus`・認定試験の対策教材ではない。カードは未作成（目標 約220枚） |
 
@@ -226,7 +227,7 @@ cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable inst
 
 ## 現状と残課題
 
-- 2026-12-11 時点で `exams/` の27試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
+- 2026-12-11 時点で `exams/` の28試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
   2026-11-15 の時点では5試験だった。
 - 2026-11-15 に全体を監査し、指摘を issue #1〜#13 にして直した（作業記録
   `logs/work/2026-11-15-audit-fixes.md`）。主なもの:
