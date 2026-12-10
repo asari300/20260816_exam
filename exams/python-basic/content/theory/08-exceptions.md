@@ -580,7 +580,27 @@ AppError True True
 ```
 
 - 基底の例外（`AppError`）を1つ作り、個別の例外をその子にすると、**呼び出し側が `except AppError:` で一括して捕まえられる**。
-- 詳しい情報を持たせたいときは、`__init__` で `super().__init__(...)` を呼んでメッセージを渡し、追加の属性を保存する。`super().__init__()` を呼ばないと `args` が空になる。
+- 詳しい情報を持たせたいときは、`__init__` で `super().__init__(...)` を呼んでメッセージを渡し、追加の属性を保存する。`__init__` で `super().__init__` を呼ばなければ、`args` には例外を作るときに渡した引数がそのまま入る。`super().__init__(...)` を呼ぶと、`args` はそこで渡した値に置き換わる（引数なしなら空になる）。`str(e)` に出したい文を自分で組み立てるときは、`super().__init__(文)` で渡す。
+
+```python
+class E1(Exception):
+    def __init__(self, field):
+        self.field = field
+
+class E2(Exception):
+    def __init__(self, field):
+        super().__init__(f"bad {field}")
+
+class E3(Exception):
+    def __init__(self, field):
+        super().__init__()
+
+print(E1("x").args, E2("x").args, E3("x").args)
+```
+
+```text
+('x',) ('bad x',) ()
+```
 - 例外クラスの定義を `pass` だけで済ませても、十分に役に立つ。
 
 ---
@@ -679,7 +699,7 @@ print("通った", len(w), w[0].category.__name__)
 | `raise` と `raise e` | 引数なしの `raise` は処理中の例外を再送出。`from` で原因を示す |
 | `except` の中で別の例外を出して元が消える | `__context__` に残る。意図して示すなら `from 元`、隠すなら `from None` |
 | `assert` で入力検査 | `-O` で消える。検査には `if` + `raise` |
-| 独自例外で `super().__init__()` を忘れる | `args` が空になり、メッセージが表示されない |
+| 独自例外で `super().__init__()` を呼ばないと `args` が空になる | 空にならない。渡した引数が `args` に入る（引数なしで `super().__init__()` を呼ぶと空になる）。表示する文を自分で作るときは `super().__init__(文)` |
 | `StopIteration` と `RuntimeError` | ジェネレータ内で `StopIteration` を出すと `RuntimeError` に変わる（第6章） |
 
 ---
