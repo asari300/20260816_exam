@@ -42,7 +42,7 @@ SELECT add_tax(100), add_tax(100, 0.08), add_tax(rate => 0.5, price => 10);
 CREATE FUNCTION get_bal(p_id int) RETURNS int LANGUAGE sql STABLE AS 'SELECT bal FROM acct WHERE id = p_id';
 SELECT get_bal(1), get_bal(9);
  100 | (NULL)                                   ← 行がなければ NULL
-CREATE FUNCTION big_accts(min_bal int) RETURNS SETOF acct LANGUAGE sql AS $$ SELECT * FROM acct WHERE bal >= min_bal ORDER BY id $$;
+CREATE FUNCTION big_accts(min_bal int) RETURNS SETOF acct LANGUAGE sql AS $body$ SELECT * FROM acct WHERE bal >= min_bal ORDER BY id $body$;
 SELECT * FROM big_accts(60);                    ← 複数行を返す関数は FROM に書ける
  1 | 100
 CREATE FUNCTION two_cols(OUT a int, OUT b text) LANGUAGE sql AS $$ SELECT 1, 'x' $$;

@@ -599,7 +599,7 @@ BACKUP FROM: primary
 START TIME: 2026-12-10 14:07:31 UTC
 LABEL: pg_basebackup base backup
 START TIMELINE: 1
-$ ls -l /tmp/bk_plain/pg_tblspc/ | awk 'NR>1{print $9,$10,$11}'
+$ ls -l /tmp/bk_plain/pg_tblspc/        （権限・所有者・日付の列は省略して名前と向き先だけ示す）
 16860 -> /tmp/bk_ts1
 $ ls /tmp/bk_plain/pg_wal
 000000010000000000000007  archive_status  summaries
