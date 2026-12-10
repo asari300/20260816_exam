@@ -367,7 +367,7 @@ def blocks_from_manual(exam, sec: str, rec: dict) -> list[dict]:
 
 
 def build_year_table(exam, year: str, manual: dict | None = None) -> dict:
-    cfg = exam.format["answer_table"]
+    cfg = exam.format.get("answer_table", {})   # 全年度を転記する試験には要らない
     sections: dict[str, dict] = {}
     structure: dict[str, list[dict]] = {}
     source: dict[str, dict] = {}
