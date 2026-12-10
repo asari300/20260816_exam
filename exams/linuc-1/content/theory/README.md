@@ -17,6 +17,7 @@ HTML版は `../../../../site/linuc-1/index.html`、Ankiデッキは `../../../..
 - [1.08 シェルとスクリプト（起動ファイル・alias・PATH・Bash スクリプトの書き方）](08-shell.md) — ログインシェルと非ログインシェルの起動ファイル・source と . ・コマンドリスト（; && ||）・alias・PATH・シェルスクリプト（shebang・実行権・引数 $# $* $@ $0 shift・終了ステータス・if case for while trap・関数）・bash -v -x
 - [1.09 ネットワークの構成と利用（IPv4・ip・NetworkManager・名前解決・障害調査・ファイル取得）](09-network.md) — MAC と IP・ネットマスクと CIDR とサブネット化・プライベートアドレス・TCP UDP ICMP とポート番号・ip・NetworkManager（nmcli nmtui）・Netplan・ifupdown・iw・/etc/resolv.conf /etc/hosts /etc/nsswitch.conf・ping traceroute tracepath ss nc host dig・ip route・scp curl wget sha256sum md5sum
 - [1.10 システム管理（アカウント管理・ジョブスケジューリング・ローカライゼーション）](10-admin.md) — useradd usermod userdel groupadd groupmod groupdel passwd chage id・/etc/passwd /etc/shadow /etc/group・/etc/default/useradd /etc/login.defs /etc/skel・crontab cron anacron at atq atrm・systemd timer・LANG LC_ALL LC_* locale localectl・ASCII ISO-8859 Unicode UTF-8 UTF-16 ISO-2022・iconv
+- [1.11 重要なシステムサービス（システム時刻・タイムゾーン・chrony・rsyslog・journald・logrotate）](11-services.md) — date と timedatectl と hwclock・タイムゾーン（/usr/share/zoneinfo /etc/localtime /etc/timezone TZ tzselect）・chronyd と chronyc と chrony.conf・systemd-timesyncd・rsyslog（ファシリティ・優先度・アクション・リモート）・journalctl と journald.conf・logger と systemd-cat・logrotate
 
 ## 出典
 
