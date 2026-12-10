@@ -11,130 +11,882 @@ cards:
 - id: Z-AGENT-001
   field: エージェント設計とオーケストレーション
   importance: A
-  topics: [stop_reason]
-  text: 応答の stop_reason が [[tool_use]] ならツールを実行して結果を返し、[[end_turn]] ならループを終える。
+  topics:
+  - stop_reason
+  text: 応答の stop_reason が [[tool_use]] ならツールを実行して結果を返してループを続け、[[end_turn]] なら Claude が自然に応答を終えたので終了する。
 - id: Z-AGENT-002
   field: エージェント設計とオーケストレーション
   importance: A
-  topics: [ツール結果]
-  text: ツールが失敗しても tool_result は返し、その [[is_error]] を true にして失敗を示す。
+  topics:
+  - tool_result
+  - エラー
+  text: ツールの実行が失敗しても対応する tool_result は返し、tool_result の [[is_error]] を true にして失敗を示す。
 - id: Z-AGENT-003
   field: エージェント設計とオーケストレーション
   importance: A
-  topics: [subagent]
-  text: subagent は親の会話履歴を引き継がないので、必要な情報は Agent ツールの [[prompt]] に書いて渡す。
+  topics:
+  - subagent
+  - コンテキスト
+  text: subagent は親の会話履歴を引き継がない。subagent を起動する Agent ツール（旧称 Task）では、親から子へ渡る文字列である入力のフィールド [[prompt]] に必要な情報を書く。
+  note: フィールド名で答える。ファイルパスや先行の調査結果も、ここに書かなければ subagent には存在しない。
 - id: Z-AGENT-004
   field: エージェント設計とオーケストレーション
   importance: B
-  topics: [フック]
-  text: PreToolUse フックで呼び出しを拒否するには、permissionDecision に [[deny]] を返す。
+  topics:
+  - フック
+  - PreToolUse
+  text: PreToolUse フックでツール呼び出しを拒否するには、hookSpecificOutput の permissionDecision に値 [[deny]] を返す。
 - id: Z-AGENT-005
   field: エージェント設計とオーケストレーション
   importance: B
-  topics: [フック]
-  text: PostToolUse フックで Claude が見るツール出力を置き換えるには、返り値の [[updatedToolOutput]] を使う。
+  topics:
+  - フック
+  - PostToolUse
+  text: PostToolUse フックの返り値のうち、Claude が見るツール出力そのものを置き換えるキーは [[updatedToolOutput]] で、組み込みツールにも MCP ツールにも使える。
 - id: Z-AGENT-006
   field: エージェント設計とオーケストレーション
   importance: B
-  topics: [セッション]
-  text: 履歴を複製して別のセッションを作り、元は変えずに別の方針を試すことを、セッションの [[fork]] という。
+  topics:
+  - セッション
+  - fork
+  text: 履歴を複製して別のセッションを作り、元のセッションは変えずに別の方針を試すことを、セッションの [[fork|フォーク]] という。
+  note: 英語1語（動詞形）で答える。カタカナ表記も同じ意味。
+- id: Z-AGENT-007
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics:
+  - stop_reason
+  - pause_turn
+  text: サーバーツールのループが反復の上限に達したときの stop_reason は [[pause_turn]] で、assistant の内容をそのまま送り返すと続きが得られる。
+- id: Z-AGENT-008
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - stop_reason
+  - refusal
+  text: Claude が応答を断ったとき、stop_reason は [[refusal]] になる。
+- id: Z-AGENT-009
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics:
+  - tool_result
+  text: tool_result ブロックの tool_use_id には、対応する tool_use ブロックの [[id]] を入れる。
+  note: tool_use ブロックのフィールド名で答える。
+- id: Z-AGENT-010
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics:
+  - tool_result
+  - 形式
+  text: ツール結果を返す user メッセージでは、content 配列のテキストより前に [[tool_result]] ブロックを置く。この順序を破ると [[400]] エラーになる。
+  note: 1つ目は content 配列のブロックの type、2つ目は HTTP のステータスコード。
+- id: Z-AGENT-011
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - tool_result
+  - 並列
+  text: 1回の応答に複数の tool_use が入っているときは、すべての tool_result を [[1]] つの user メッセージにまとめて返す。
+- id: Z-AGENT-012
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics:
+  - エージェントループ
+  - 終了判定
+  text: エージェントループの終了は、応答の自然文を解析するのではなく、構造化された [[stop_reason]] で判定する。
+- id: Z-AGENT-013
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - Agent SDK
+  - ResultMessage
+  text: Agent SDK で maxTurns に達してループが止まったとき、ResultMessage の subtype は [[error_max_turns]] になる。
+  note: subtype の値そのもので答える。
+- id: Z-AGENT-014
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - Agent SDK
+  - ResultMessage
+  text: Agent SDK で maxBudgetUsd に達してループが止まったとき、ResultMessage の subtype は [[error_max_budget_usd]] になる。
+- id: Z-AGENT-015
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - Agent SDK
+  - ResultMessage
+  text: Agent SDK のストリームの最後に届くメッセージは [[ResultMessage]] で、その result を読む前に [[subtype]] を確認する。
+  note: 1つ目はメッセージの型名、2つ目はそのフィールド名。
+- id: Z-AGENT-016
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics:
+  - マルチエージェント
+  - hub-and-spoke
+  text: coordinator が subagent に仕事を配り、subagent 同士は直接やり取りせずすべての情報が coordinator を通る構成を、[[hub-and-spoke|ハブアンドスポーク]] という。
+  note: 英語表記で答える。
+- id: Z-AGENT-017
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - subagent
+  text: subagent の途中のツール呼び出しや中間結果は subagent の中に留まり、親の会話に返るのは subagent の [[最終メッセージ]] である。
+- id: Z-AGENT-018
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics:
+  - AgentDefinition
+  text: AgentDefinition の必須項目は、いつ使うかを書いて委任先の選択の手がかりになる [[description]] と、その subagent のシステムプロンプトにあたる [[prompt]] である。
+  note: 順に、項目名で答える。
+- id: Z-AGENT-019
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - AgentDefinition
+  - ツール
+  text: AgentDefinition の tools を省略すると subagent は使える全ツールを継承する。継承するツールから特定のものを取り除く項目は [[disallowedTools]] である。
+- id: Z-AGENT-020
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - Agent ツール
+  - allowedTools
+  text: coordinator が subagent を起動できるよう allowedTools に含めるツール名は、現行は [[Agent|Task]] である。
+  note: 現行名は Agent、旧称は Task で、どちらも同じ仕組みを指す。
+- id: Z-AGENT-021
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - subagent
+  - fork
+  text: 親の会話をそっくり継承する subagent を呼ぶには、Agent ツールの subagent_type に [[fork]] を指定する。
+- id: Z-AGENT-022
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - subagent
+  - 定義の優先
+  text: agents オプションでプログラムから定義した subagent は、[[.claude/agents/]] のファイルで定義した subagent より優先される。
+- id: Z-AGENT-023
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics:
+  - フック
+  - MCP
+  text: MCP サーバー billing のツール apply_credit を PreToolUse の matcher で指すときのツール名は [[mcp__billing__apply_credit]] である。
+- id: Z-AGENT-024
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - フック
+  - PreToolUse
+  text: PreToolUse フックがツール呼び出しを拒否するとき、Claude に理由を伝えるキーは [[permissionDecisionReason]] である。
+- id: Z-AGENT-025
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - フック
+  - PreToolUse
+  text: PreToolUse フックの返り値で、ツールの入力を実行前に書き換えるキーは [[updatedInput]] である。
+- id: Z-AGENT-026
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - フック
+  - PostToolUse
+  text: PostToolUse フックの返り値のうち、元の出力を残したままツール結果に情報を追記するキーは [[additionalContext]] である。
+- id: Z-AGENT-027
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics:
+  - フック
+  - 決定的な強制
+  text: ツールがすでに走った後に動く PostToolUse では副作用を取り消せないので、呼び出しを止めたいなら [[PreToolUse]] フックを使う。
+- id: Z-AGENT-028
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - フック
+  - onFailure
+  text: 'フックのコールバックが例外を出したときも操作を止めたいなら、matcher に onFailure: [[block]] を付ける。'
+  note: onFailure に渡す値で答える。
+- id: Z-AGENT-029
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics:
+  - フック
+  - シェルコマンド
+  text: 設定ファイルに書くシェルコマンドのフックでは、終了コード [[2]] がブロックを意味し、標準エラー出力が理由になる。
+- id: Z-AGENT-030
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - フック
+  - コンテキスト
+  text: フックはアプリのプロセスの中で動く自分のコードなので、フック自体は [[コンテキスト]] を消費しない。
+- id: Z-AGENT-031
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - セッション
+  - resume
+  text: 名前を付けたセッションを後から再開する CLI のフラグは [[--resume|-r]] で、直近のセッションを続けるフラグは [[--continue|-c]] である。
+  note: 順に、再開するフラグ、続けるフラグ。長い形か短い形のどちらでもよい。
+- id: Z-AGENT-032
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - セッション
+  - fork
+  text: CLI で --resume と併用し、元のセッションを変えずに履歴を複製した新しいセッションを作るフラグは [[--fork-session]] である。
+- id: Z-AGENT-033
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - セッション
+  - session_id
+  text: 再開や fork に使うセッション ID は、成功でも失敗でも ResultMessage の [[session_id]] から読める。
+- id: Z-AGENT-034
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics:
+  - タスク分解
+  - prompt chaining
+  text: 手順が予測できる複数観点の処理を、各ステップの出力を次の入力にして決まった順に進める分解方式を [[prompt chaining]] という。
 - id: Z-TOOL-001
   field: ツール設計と MCP 連携
   importance: A
-  topics: [tool_choice]
-  text: tool_choice の [[any]] は必ず何らかのツールを呼ばせ、[[auto]] はテキストで答えてもよい既定値である。
+  topics:
+  - tool_choice
+  text: tool_choice の [[any]] は、どのツールかは Claude に選ばせつつ必ずいずれかのツールを呼ばせ、[[auto]] はツールを呼ばずテキストだけで答えてもよい既定値である（対応するモデルの場合）。
+  note: tool_choice の type の値で答える。新しい世代の一部のモデルでは any と tool が使えない。
 - id: Z-TOOL-002
   field: ツール設計と MCP 連携
   importance: A
-  topics: [MCP]
-  text: MCP でツール実行の失敗をモデルに伝えるには、結果の [[isError]] を true にする。
+  topics:
+  - MCP
+  - isError
+  text: MCP でツール実行の失敗をモデルに伝えるには、ツール結果の [[isError]] を true にする。
+  note: MCP の結果のフィールド名で答える（Claude API の tool_result 側は is_error）。
 - id: Z-TOOL-003
   field: ツール設計と MCP 連携
   importance: A
-  topics: [MCP, スコープ]
-  text: チームで共有する MCP サーバーの設定は、プロジェクト直下の [[.mcp.json]] に置く。
+  topics:
+  - MCP
+  - スコープ
+  text: チームで共有する MCP サーバーの設定は、プロジェクト直下の [[.mcp.json]] に置いてバージョン管理する。
 - id: Z-TOOL-004
   field: ツール設計と MCP 連携
   importance: B
-  topics: [MCP]
-  text: MCP が公開する3種類の機能は、ツール、リソース、[[プロンプト]] である。
+  topics:
+  - MCP
+  - 3つの機能
+  text: MCP サーバーが出す3つの機能のうち、モデルが文脈から自動で呼ぶのは [[tools|ツール]]、使う文脈をアプリケーションが決める読み取り用のデータは [[resources|リソース]]、利用者が明示的に選ぶ再利用テンプレートは [[prompts|プロンプト]] である。
+  note: 英語の複数形、またはカタカナで答える。
 - id: Z-TOOL-005
   field: ツール設計と MCP 連携
+  importance: A
+  topics:
+  - エラー
+  - 空の結果
+  text: 検索が成功して該当が0件だったときは、isError を付けず [[成功]] の結果として返し、タイムアウトなどの調べられなかった場合と区別する。
+  note: 0件は「調べた結果が0件だった」という情報で、エラーではない。
+- id: Z-TOOL-006
+  field: ツール設計と MCP 連携
   importance: B
-  topics: [エラー]
-  text: 検索が成功して0件だったときは [[成功の空の結果]] として返し、タイムアウトなどの調べられなかった場合と区別する。
+  topics:
+  - ツール定義
+  text: ツール定義で、入力パラメータを JSON Schema で書くフィールドは [[input_schema]] で、有効な入力例の配列を渡す任意のフィールドは [[input_examples]] である。
+- id: Z-TOOL-007
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - tool_choice
+  text: ツールを呼ばせない tool_choice の type は [[none]] で、特定のツールを必ず呼ばせる type は [[tool]] であり、name でそのツールを指す。
+- id: Z-TOOL-008
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - MCP
+  - エラー
+  text: MCP で、未知のツール名やリクエストの形の不正といったプロトコルエラーは、標準の [[JSON-RPC]] エラーとして返る。
+- id: Z-TOOL-009
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - MCP
+  - トランスポート
+  text: ローカルのプロセスとして動く MCP サーバーとつなぐトランスポートは [[stdio]] で、リモートのサーバーには [[Streamable HTTP]] を使う。
+- id: Z-TOOL-010
+  field: ツール設計と MCP 連携
+  importance: A
+  topics:
+  - MCP
+  - スコープ
+  text: claude mcp add の既定のスコープは [[local]] で、チームで共有するのは [[project]]、自分の全プロジェクトで使うのは [[user]] スコープである。
+- id: Z-TOOL-011
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - MCP
+  - スコープ
+  text: 同じ名前の MCP サーバーが複数のスコープにあるとき、最も優先されるのは [[local]] スコープの定義で、フィールドのマージはされない。
+- id: Z-TOOL-012
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - MCP
+  - スコープ
+  text: project スコープの MCP サーバーは、リポジトリを clone しただけでは有効にならず、対話セッションでは初回に [[承認]] を求められる。
+- id: Z-TOOL-013
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - MCP
+  - 認証
+  text: 認証が要る MCP サーバーは、-p や SDK の非対話の実行では OAuth のログイン画面を出せないので、先に [[対話]] セッションで認証しておく。
+- id: Z-TOOL-014
+  field: ツール設計と MCP 連携
+  importance: A
+  topics:
+  - MCP
+  - 秘密情報
+  text: 秘密をコミットせずに .mcp.json を共有するには、トークンを直接書かず、[[環境変数]] を参照する形で書く。
+- id: Z-TOOL-015
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - MCP
+  - tool search
+  text: 現行の Claude Code は既定で MCP の [[tool search]] を使い、起動時にはツール名とサーバーの instructions だけを読み込んで、スキーマは必要になったときに読み込む。
+- id: Z-TOOL-016
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - Agent SDK
+  - MCP
+  text: Agent SDK の allowedTools で、MCP サーバー github のすべてのツールを事前許可するワイルドカードは [[mcp__github__*]] である。
+- id: Z-TOOL-017
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - Agent SDK
+  - MCP
+  text: MCP のツールに付けると、他の読み取り専用ツールと並列に実行できるようになる注釈は [[readOnlyHint]] である。
+  note: 注釈は申告であって強制ではない。
+- id: Z-TOOL-018
+  field: ツール設計と MCP 連携
+  importance: A
+  topics:
+  - 組み込みツール
+  text: ファイルの内容を正規表現で検索する組み込みツールは [[Grep]] で、ファイルのパスを名前や拡張子のパターンで探すツールは [[Glob]] である。
+- id: Z-TOOL-019
+  field: ツール設計と MCP 連携
+  importance: A
+  topics:
+  - 組み込みツール
+  - Edit
+  text: ファイルを新規作成するか全体を上書きする組み込みツールは [[Write]] で、一意なテキストを置き換えて部分的に変えるツールは [[Edit]] である。
+- id: Z-TOOL-020
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - 組み込みツール
+  - Edit
+  text: 'Edit で old_string が複数箇所に一致して失敗したとき、すべてを置換するには [[replace_all]]: true を指定する。'
+- id: Z-TOOL-021
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - ツール定義
+  - 名前空間
+  text: ツールが増えても境界が分かるよう、ツール名をサービス名で始める命名（github_list_prs など）を [[名前空間|プレフィックス]] による整理という。
+  note: 日本語で答える。
+- id: Z-TOOL-022
+  field: ツール設計と MCP 連携
+  importance: B
+  topics:
+  - エラー
+  - 種類
+  text: ツールのエラーを transient、validation、permission と区別するとき、返金の期限切れのような業務ルール違反は [[business]] にあたり、再試行しても結果は変わらない。
+  note: 分類名は設計上の慣習（公式の仕様ではない）。英語で答える。
 - id: Z-CODE-001
   field: Claude Code の設定とワークフロー
   importance: A
-  topics: [CLAUDE.md]
-  text: チーム全員に共有する指示は、バージョン管理するプロジェクトの CLAUDE.md に書き、[[~/.claude/CLAUDE.md]] は自分だけに効く。
+  topics:
+  - CLAUDE.md
+  - 階層
+  text: チーム全員に効かせたい指示は、バージョン管理するプロジェクトの CLAUDE.md に書く。自分の全プロジェクトにだけ効き、チームには届かないユーザー階層のファイルは [[~/.claude/CLAUDE.md]] である。
 - id: Z-CODE-002
   field: Claude Code の設定とワークフロー
   importance: B
-  topics: [CLAUDE.md, import]
-  text: CLAUDE.md の中で [[@path/to/file]] と書くと、別のファイルを取り込める。取り込みは最大4段まで再帰する。
+  topics:
+  - CLAUDE.md
+  - import
+  text: CLAUDE.md の中でパスの前に [[@]] を付けると別のファイルを取り込める。取り込みは最大 [[4]] 段まで再帰する。
 - id: Z-CODE-003
   field: Claude Code の設定とワークフロー
   importance: A
-  topics: [rules]
-  text: .claude/rules/ のルールを一致するファイルを扱うときだけ読み込むには、フロントマターに [[paths]] を書く。
+  topics:
+  - rules
+  - paths
+  text: .claude/rules/ のルールを、一致するファイルを扱うときだけ読み込むようにするには、YAML フロントマターに [[paths]] を書く。
 - id: Z-CODE-004
   field: Claude Code の設定とワークフロー
   importance: A
-  topics: [skills]
-  text: "skill のフロントマターに context: [[fork]] を書くと、隔離された subagent の文脈で実行される。"
+  topics:
+  - skills
+  - context fork
+  text: 'skill のフロントマターに context: [[fork]] を書くと、skill は隔離された subagent の文脈で実行され、結果だけがメインの会話に戻る。'
 - id: Z-CODE-005
   field: Claude Code の設定とワークフロー
   importance: A
-  topics: [CI]
-  text: 非対話で実行するフラグは [[-p]] で、--output-format json と --json-schema を併用すると検証済み JSON が structured_output に入る。
+  topics:
+  - CI
+  - 非対話
+  text: Claude Code を対話せずに実行して結果を出力するフラグは [[-p|--print]] で、CI で対話の入力待ちによる停止を防ぐ。
 - id: Z-CODE-006
   field: Claude Code の設定とワークフロー
   importance: B
-  topics: [plan mode]
-  text: 複数ファイルに及ぶ大規模な変更では、まず [[plan mode]] で調査と計画を立て、承認してから実装する。
+  topics:
+  - plan mode
+  text: 複数ファイルに及ぶ大規模な変更や、複数の妥当な方針があるときは、まず [[plan mode|プランモード]] で調査と計画を立て、承認してから実装する。
+  note: 英語表記で答える。
+- id: Z-CODE-007
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics:
+  - CLAUDE.md
+  - 階層
+  text: プロジェクトの CLAUDE.md は、リポジトリ直下の ./CLAUDE.md か、[[.claude/CLAUDE.md]] に置く。
+- id: Z-CODE-008
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - CLAUDE.md
+  - 階層
+  text: 自分だけに効くこのプロジェクト固有の指示は [[CLAUDE.local.md]] に書き、.gitignore に入れる。
+- id: Z-CODE-009
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - CLAUDE.md
+  - 書き方
+  text: 公式の目安では、CLAUDE.md は1ファイル [[200]] 行未満に収める。長いと文脈を食って守られにくくなる。
+- id: Z-CODE-010
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics:
+  - rules
+  text: 巨大な CLAUDE.md の代わりに、テーマ別のルールファイル（testing.md など）を置くディレクトリは [[.claude/rules/]] である。
+- id: Z-CODE-011
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - rules
+  - paths
+  text: paths の無いルールは [[起動時]] に読み込まれ、paths のあるルールは一致するファイルを扱うときだけ読み込まれる。
+- id: Z-CODE-012
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - メモリ
+  - コマンド
+  text: CLAUDE.md などのメモリファイルを開いて編集でき、どのファイルが読み込まれているかを一覧で確認できるコマンドは [[/memory]] である。
+- id: Z-CODE-013
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - フック
+  - CLAUDE.md
+  text: 読み込まれた CLAUDE.md やルールのログを取れるフックのイベントは [[InstructionsLoaded]] である。
+- id: Z-CODE-014
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics:
+  - skills
+  text: プロジェクトの skill は、.claude/skills/ の名前のディレクトリの下の [[SKILL.md]] に書く。
+- id: Z-CODE-015
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - skills
+  - フロントマター
+  text: 'context: fork のとき、使う subagent の型を指定する skill のフロントマターのキーは [[agent]] である。'
+- id: Z-CODE-016
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - skills
+  - フロントマター
+  text: 'skill を Claude が自動で読み込まず、/名前 の手動実行だけにするには、フロントマターに [[disable-model-invocation]]: true を書く。'
+- id: Z-CODE-017
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - skills
+  - 優先順位
+  text: 同名の skill が個人とプロジェクトの両方にあるとき、勝つのは [[個人]] の skill である。
+- id: Z-CODE-018
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - plan mode
+  text: plan mode には Shift+Tab で切り替えて入れるほか、1回だけ入るスラッシュコマンドは [[/plan]] である。
+- id: Z-CODE-019
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics:
+  - Explore
+  - subagent
+  text: コードベースの検索・理解用の組み込み subagent は [[Explore]] で、Edit・Write・NotebookEdit を除くツールを持ち、冗長な探索の出力を subagent の中に閉じ込める。
+- id: Z-CODE-020
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics:
+  - CI
+  - json-schema
+  text: claude -p で検証済みの JSON を得るには --output-format json と [[--json-schema]] を併用し、結果は出力の [[structured_output]] フィールドに入る。
+- id: Z-CODE-021
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - CI
+  - bare
+  text: CLAUDE.md・フック・skill・MCP などの自動読み込みを省いて起動を速くするフラグは [[--bare]] である。
+- id: Z-CODE-022
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - CI
+  - CLAUDE.md
+  text: claude -p は --bare なしなら対話セッションと同様に自動で読み込むので、CI 向けのテストの規約やレビュー基準は [[CLAUDE.md]] に書いて与える。
+- id: Z-CODE-023
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - CI
+  - GitHub Actions
+  text: GitHub で Claude Code を動かす公式のアクションは [[anthropics/claude-code-action]] で、CLI のフラグはワークフローの [[claude_args]] で渡す。
+- id: Z-CODE-024
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics:
+  - CI
+  - 再実行
+  text: 新しいコミットのあとにレビューを再実行するときは、前回の [[指摘]] をコンテキストに入れ、新しい問題かまだ対処されていない問題だけを報告させると、コメントの重複を避けられる。
+- id: Z-CODE-025
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics:
+  - rules
+  - グロブ
+  text: 場所を問わず .tf ファイルに一致させるルールの paths には、[[**/*.tf]] のようなグロブを書く。
 - id: Z-PROMPT-001
   field: プロンプト設計と構造化出力
   importance: A
-  topics: [Batches]
-  text: Message Batches API は標準料金の [[50]]% で処理でき、ほとんどは [[1]] 時間以内に終わるが、最大 [[24]] 時間で期限切れになる。
+  topics:
+  - Batches
+  text: Message Batches API は標準料金の [[50]]% で処理でき、ほとんどのバッチは [[1]] 時間以内に終わるが、[[24]] 時間以内に完了しないと期限切れ（expired）になる。
+  note: 遅延の保証（SLA）はない。
 - id: Z-PROMPT-002
   field: プロンプト設計と構造化出力
   importance: A
-  topics: [Batches]
-  text: バッチの結果は入力順とは限らないので、各リクエストの [[custom_id]] で対応づける。
+  topics:
+  - Batches
+  - custom_id
+  text: バッチの結果は入力順とは限らないので、各リクエストに付けた [[custom_id]] で対応づける。
 - id: Z-PROMPT-003
   field: プロンプト設計と構造化出力
   importance: B
-  topics: [few-shot]
-  text: 公式ドキュメントが few-shot の例の数として最良の結果の目安に挙げるのは [[3〜5]] 例である。
+  topics:
+  - スキーマ
+  - enum
+  text: 拡張されうる分類のスキーマでは、想定外の値を無理に既存の値へ押し込まないよう、enum に値 [[other]] を足し、その詳細を入れる文字列の項目を別に持たせる。
 - id: Z-PROMPT-004
   field: プロンプト設計と構造化出力
-  importance: B
-  topics: [スキーマ]
-  text: 拡張されうる分類のスキーマには、enum に other と、その詳細を入れる [[文字列]] の項目を足す。
+  importance: A
+  topics:
+  - 構造化出力
+  - strict
+  text: 'ツール定義に [[strict]]: true を付けると、ツール入力がスキーマに厳密に従うことが保証される。'
 - id: Z-PROMPT-005
   field: プロンプト設計と構造化出力
   importance: B
-  topics: [構造化出力]
-  text: "ツール定義に [[strict]]: true を付けると、ツール入力がスキーマに従うことが保証される。"
+  topics:
+  - 構造化出力
+  - output_config
+  text: ツールを介さず JSON スキーマに合う応答を得る構造化出力は、リクエストの output_config.format で type に [[json_schema]] を指定する。
+- id: Z-PROMPT-006
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - スキーマ
+  - 制約
+  text: 'strict や構造化出力で使う JSON スキーマでは、オブジェクトに additionalProperties: [[false]] を指定する必要がある。'
+- id: Z-PROMPT-007
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - スキーマ
+  - 制約
+  text: strict や構造化出力のスキーマでは oneOf は使えず、複数の型のどれかを許すには [[anyOf]] を使う。
+- id: Z-PROMPT-008
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - 構造化出力
+  - max_tokens
+  text: 構造化出力が応答の上限で途中で切れると不完全な JSON になりうるので、リクエストの [[max_tokens]] を上げて再試行する。
+- id: Z-PROMPT-009
+  field: プロンプト設計と構造化出力
+  importance: C
+  topics:
+  - 構造化出力
+  - スキーマ
+  text: 任意のパラメータとユニオン型が多すぎるスキーマは、「Schema is too complex」という [[400]] エラーになりうる。
+  note: HTTP のステータスコード。対策の1つは任意の項目を減らすこと。
+- id: Z-PROMPT-010
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics:
+  - 構造化出力
+  - 検証
+  text: スキーマに従わせると JSON の構文・型・必須項目の誤りはなくなるが、明細の合計が総額と合わないような [[意味]] の誤りはなくならない。
+- id: Z-PROMPT-011
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - 検証
+  - 再試行
+  text: 検証エラーで再試行するときは、元の文書、失敗した抽出に加えて、具体的な [[検証エラー]] を添えて頼み直す。
+- id: Z-PROMPT-012
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics:
+  - 明示的な基準
+  - 誤検出
+  text: 「確信度が高いものだけ報告して」と頼むより、報告する問題と報告しない問題の [[カテゴリ]] を具体的に書くほうが、誤検出が減る。
+- id: Z-PROMPT-013
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - 誤検出
+  - 信頼
+  text: 誤検出の多いカテゴリが信頼を壊しているときは、そのカテゴリを一時的に [[無効]] にして信頼を回復し、その間にプロンプトを改善する。
+- id: Z-PROMPT-014
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - 明示的な基準
+  - severity
+  text: 深刻度の判定がぶれるときは、水準ごとに具体的な [[コード例]] を付けて定義する。
+- id: Z-PROMPT-015
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - few-shot
+  text: few-shot の例は example タグで包み、複数まとめるときは [[examples]] タグで包んで、指示と区別する。
+- id: Z-PROMPT-016
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - few-shot
+  text: few-shot の例は、関連性が高く、[[多様]] で、構造が揃っていることが大切である。
+- id: Z-PROMPT-017
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - few-shot
+  - 曖昧なケース
+  text: 曖昧なケースでの判断をそろえる few-shot では、なぜほかの妥当な選択肢ではなくその行動を選んだかの [[理由]] を例に添える。
+- id: Z-PROMPT-018
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics:
+  - レビュー
+  - 独立レビュー
+  text: 自分が生成したコードの見落としを減らすには、生成時の推論の文脈を持たない [[独立]] したインスタンスにレビューさせる。
+- id: Z-PROMPT-019
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - レビュー
+  - 複数パス
+  text: 大きな変更のレビューは、ファイルごとの [[局所]] パスと、ファイルをまたぐ [[統合]] パスに分けて行う。
+  note: 順に、パスの名前で答える。
+- id: Z-PROMPT-020
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - Batches
+  - 結果
+  text: バッチの結果の種類は、succeeded、errored、canceled と [[expired]] である。
+- id: Z-PROMPT-021
+  field: プロンプト設計と構造化出力
+  importance: C
+  topics:
+  - Batches
+  - 状態
+  text: バッチの processing_status は in_progress から、処理が完了すると [[ended]] になる。
+- id: Z-PROMPT-022
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - Batches
+  - 再提出
+  text: バッチで、文書が長すぎてコンテキストの上限を超えて失敗したものは、[[分割|チャンク化]] して再提出する。
+- id: Z-PROMPT-023
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics:
+  - スキーマ
+  - nullable
+  text: 原文に無いかもしれない項目は、値の捏造を防ぐため、[[null]] を許す任意の項目にする。
+  note: JSON の値で答える。
+- id: Z-PROMPT-024
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics:
+  - スキーマ
+  - 正規化
+  text: 元の文書の書式が不揃いでも出力を揃えるため、日付や通貨の [[正規化]] 規則をプロンプト側に併記する。
+- id: Z-PROMPT-025
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics:
+  - 構造化出力
+  - tool use
+  text: tool use で構造化抽出をするときは、抽出用のツールを input_schema で定義し、応答の tool_use ブロックの [[input]] を結果として読む。
+  note: ブロックのフィールド名で答える。
 - id: Z-CTX-001
   field: コンテキスト管理と信頼性
   importance: A
-  topics: [ステートレス]
-  text: Messages API は [[ステートレス]] なので、会話の一貫性を保つには毎回会話の全履歴を送る。
+  topics:
+  - ステートレス
+  text: Messages API は [[ステートレス|stateless]] なので、会話の一貫性を保つには、毎回、会話の全履歴を送る。
 - id: Z-CTX-002
   field: コンテキスト管理と信頼性
   importance: B
-  topics: [Claude Code]
-  text: コンテキストの使用状況は [[/context]] で見られ、手動で要約して減らすには [[/compact]] を使う。
+  topics:
+  - Claude Code
+  - コンパクション
+  text: Claude Code でコンテキストの使用状況を見るコマンドは [[/context]] で、手動で会話を要約して使用量を減らすコマンドは [[/compact]] である。
 - id: Z-CTX-003
   field: コンテキスト管理と信頼性
   importance: B
-  topics: [context editing]
-  text: 古いツール結果を履歴から消す context editing の戦略は [[clear_tool_uses_20250919]] である。
+  topics:
+  - memory tool
+  text: Claude が /memories 配下のファイルに、会話をまたいで情報を保存・取得するための API のツールは [[memory]] ツールである。
+  note: ファイル操作そのものはアプリ側が実行する。
 - id: Z-CTX-004
   field: コンテキスト管理と信頼性
   importance: B
-  topics: [citations]
+  topics:
+  - citations
+  - 構造化出力
   text: citations を有効にした文書があるとき、構造化出力の [[output_config.format]] を同時に指定すると 400 エラーになる。
+- id: Z-CTX-005
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics:
+  - context rot
+  text: トークンが増えるほど精度と再現率が下がる現象を [[context rot]] といい、大きなウィンドウがあれば足りるとは限らない理由になる。
+  note: 英語で答える。
+- id: Z-CTX-006
+  field: コンテキスト管理と信頼性
+  importance: A
+  topics:
+  - 要約
+  - ケースファクト
+  text: 古い会話の要約を重ねると、金額や日付などの事実が曖昧な表現に溶ける。これを防ぐため、取引の事実を要約の対象外の独立したブロックに抜き出して毎回含める。このブロックを [[ケースファクト|case facts]] という。
+- id: Z-CTX-007
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics:
+  - context editing
+  text: しきい値を超えたときに、古いツール結果や thinking ブロックを履歴から消すサーバー側の機能は、context [[editing]] である。
+  note: 英語1語で答える。
+- id: Z-CTX-008
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics:
+  - compaction
+  text: 古いターンを Claude が書く要約に置き換えるサーバー側の機能は [[compaction|コンパクション]] である。
+  note: 英語表記で答える。
+- id: Z-CTX-009
+  field: コンテキスト管理と信頼性
+  importance: A
+  topics:
+  - Claude Code
+  - コンパクション
+  text: コンパクションの後も、プロジェクトのルートの [[CLAUDE.md]] はディスクから再読み込みされるが、会話の中だけで言った指示は失われうる。
+- id: Z-CTX-010
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics:
+  - フック
+  - PreCompact
+  text: コンテキストの圧縮の前に動き、会話の全文を退避するのにも使えるフックのイベントは [[PreCompact]] である。
+- id: Z-CTX-011
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics:
+  - コンテキスト
+  - 内訳
+  text: コンテキストウィンドウには、システムプロンプト、全メッセージ（ツール結果を含む）、ツール定義、そして [[出力]] までが数えられる。
+- id: Z-CTX-012
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics:
+  - ツール出力
+  - 絞り込み
+  text: 大きな応答を返しうるツールには、ページ分割、範囲指定、フィルタ、[[切り詰め]] を既定値付きで付けて、文脈の消費を抑える。
+- id: Z-CTX-013
+  field: コンテキスト管理と信頼性
+  importance: A
+  topics:
+  - エラー伝播
+  text: subagent が失敗したとき coordinator に返す文脈は、失敗の種類、試した問い合わせ、[[部分的な結果]]、代替案である。
+- id: Z-CTX-014
+  field: コンテキスト管理と信頼性
+  importance: A
+  topics:
+  - エラー伝播
+  - 空の結果
+  text: 検索が失敗したのに空の結果を成功として返すと、coordinator は「調べたが [[該当なし]] だった」と誤解し、失敗を知らないまま結論を出す。
+- id: Z-CTX-015
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics:
+  - エラー伝播
+  - 局所回復
+  text: subagent は一時的な失敗を自分の中で [[再試行]] し、自力で解決できなかったものだけを coordinator に伝える。
+- id: Z-CTX-016
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics:
+  - 探索
+  - subagent
+  text: 「テストファイルをすべて探して」のような特定の問いは [[subagent]] に調べさせ、冗長な出力をメインの会話から隔離して、返るのは要約だけにする。
+- id: Z-CTX-017
+  field: コンテキスト管理と信頼性
+  importance: A
+  topics:
+  - 探索
+  - スクラッチパッド
+  text: 探索で見つけた重要な発見（クラス名、依存関係、決定事項）をファイルに書き残し、後続の質問で参照する作業メモを [[スクラッチパッド]] という。
+- id: Z-CTX-018
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics:
+  - 探索
+  - 回復
+  text: クラッシュからの回復では、各エージェントが状態を既知の場所に書き出した [[マニフェスト]] を、coordinator が再開時に読み込んでエージェントの prompt に注入する。
+- id: Z-CTX-019
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics:
+  - 出典
+  - 構造化
+  text: 要約や圧縮で出典が失われないよう、subagent に、クレーム（主張）と [[出典]] の対応を構造化して出力させる。

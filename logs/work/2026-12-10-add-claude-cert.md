@@ -19,12 +19,12 @@
 ## やったこと
 
 - `exams/claude-cca-foundations/exam.yaml`、`sources/`、`content/theory/01〜05`（約 23〜35 KB）、`formulas.yaml`、`anki-import.md`、
-  `content/cards/mcq_cards.yaml`（45）、`cloze_cards.yaml`（26）。README の一覧に1行追加。
+  `content/cards/mcq_cards.yaml`、`cloze_cards.yaml`。README の一覧に1行追加。
 - 理論書に載せた例の題材は、ガイドの例題と重ならないものに差し替えた。
 
 ## 検証
 
-- `examkit fetch / theory / cards / validate`（`build` は使わない）。cards: 択一 45・穴埋め 26・合計 71。
+- `examkit fetch / theory / cards / validate`（`build` は使わない）。cards（初版）: 択一 45・穴埋め 26。
 - validate: ERROR 0 / WARN 0。
 - 生成物（site / dist / reports）は、依頼によりこのブランチには入れていない（統合側で `build` して作り直す）。
 
@@ -33,3 +33,31 @@
 - 再解答（resolve）の記録は未作成（`verify/` は空）。
 - 〔補足〕の項目は、公式ドキュメントで裏が取れたら本文とカードに昇格できる。
 - 現行ドキュメントの変化が速い項目（モデルごとの `tool_choice` 制約、beta 機能）は、受験前に再確認が要る。
+
+## カードの拡充（穴埋め125・穴埋め選択125）
+
+- **配分**: 分野の比率 27/18/20/20/15 に比例させ、穴埋め・穴埋め選択とも 34/22/25/25/19 枚（計125）。
+  ID は `Z-<AGENT|TOOL|CODE|PROMPT|CTX>-NNN`、`S-…-NNN`。既存の ID はすでにこの形式で、番号を詰め直した（公開前）。
+- **既存カードの見直し**: 試験ガイドと現行ドキュメントで食い違う点を避けた。
+  few-shot の例の数（Z-PROMPT-003 / S-PROMPT-002）、skill の `allowed-tools`（S-CODE-006）、`clear_tool_uses_20250919`（Z/S-CTX）は削除して別の内容に置き換えた。
+  Agent ツールは「Agent（旧称 Task）」と書き、`[[Agent|Task]]` で両方を受ける。`tool_choice` の any/tool は「対応するモデルの場合」と明記。
+  答えが説明的な句だった Z-TOOL-005（成功の空の結果）は、単語の答えに直した。解説は各選択肢の誤りの理由を書く形に広げた。
+- **作り方**: 択一ごとの正答位置を A〜D に均等に振るため、生成スクリプトで位置を割り当てた（原稿は完成した YAML を直接コミット）。
+  数値の選択肢（50%、400/401/429/529）は昇順に固定。
+- **シナリオ形式**: 穴埋め選択のうち約半数は「失敗が起きている。最初に直すのは[[]]」型の設計上の状況。
+  ガイドの例題12問と同じ状況（get_customer の飛ばし、/review の置き場所、microservices の plan mode など）は避け、同じ原則を別の状況で問う。
+- **使わなかった記述**: 理論書で〔補足〕とされたもの（lost in the middle、エスカレーションの3基準、層別サンプリング、確信度の較正、
+  `calculated_total` などの名前、入出力例の 2〜3 個、`errorCategory`・`isRetryable` の名前）。
+  `${VAR}` の記法は `$` を含むので、環境変数の参照とだけ書いた。
+- **事実の確認**: CLAUDE.md の @import は最大4段・1ファイル200行未満（code.claude.com/docs/en/memory）、
+  バッチは50%・10万件か256MB・24時間・29日・custom_id の形式（platform.claude.com/docs/en/build-with-claude/batch-processing）。理論書と一致していた。理論書の誤りは見つからなかった。
+
+## 検証（カード拡充後）
+
+- `examkit cards`: 択一125・穴埋め125・合計250。`examkit validate`: ERROR 0 / WARN 0。
+- 再解答（resolve）は未実施。`verify/` は空で、250枚とも再解答待ち。
+
+## 残したこと（追記）
+
+- 再解答の記録と、その不一致の裁定。
+- 生成物（site / dist / reports）は統合側で作る。
