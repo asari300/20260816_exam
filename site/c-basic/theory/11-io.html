@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>標準入出力とファイル（printf・scanf・fgets・fopen・エラー処理） | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 標準入出力とファイル（printf・scanf・fgets・fopen・エラー処理）</nav>
+<h1>標準入出力とファイル（printf・scanf・fgets・fopen・エラー処理）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>printf</code> の<strong>書式指定と引数の型を一致</strong>させ、幅・精度・フラグを使える。</li>
+<li><code>scanf</code> の<strong>戻り値を検査</strong>し、<code>&amp;</code> と<strong>幅指定</strong>を正しく書き、入力が合わないときの挙動を説明できる。</li>
+<li><strong><code>fgets</code> で行を読み</strong>、末尾の改行と行の長さの超過を扱える。</li>
+<li><code>getchar</code> の戻り値が <strong><code>int</code></strong> である理由と、<code>while (!feof(f))</code> が誤りである理由を言える。</li>
+<li><code>fopen</code>・<code>fclose</code>・<code>fread</code>・<code>fwrite</code>・<code>fseek</code> を使い、<strong>すべての呼び出しの失敗を検査</strong>してエラーを報告できる。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。例は gcc 15.3.0 と clang 21.1.8、<code>-std=c17 -Wall -Wextra -pedantic</code>（C23 の例は <code>-std=c23</code>）、x86-64 Linux（glibc）。標準入力を使う例は、直前の <code>stdin</code> と書いたブロックを入力に渡した。ファイルを作る例は、実行ごとに作り直される作業ディレクトリで動かした。<strong>エラーメッセージの文面（<code>strerror</code>）は処理系依存で、ここに書くものは glibc のもの</strong>。箇条番号は「C17（N2310）／C23（N3220）」の順。</p>
+<hr />
+<h2>1. printf の書式</h2>
+<p><code>printf(&quot;書式&quot;, 引数…)</code> は、書式の中の <strong>変換指定 <code>%…</code></strong> を引数で置き換えて、標準出力に書く。戻り値は書いた文字数（エラーなら負）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指定</th>
+<th>引数の型</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>%d</code> <code>%i</code></td>
+<td><code>int</code></td>
+<td><code>-42</code></td>
+</tr>
+<tr>
+<td><code>%u</code></td>
+<td><code>unsigned int</code></td>
+<td><code>42</code></td>
+</tr>
+<tr>
+<td><code>%ld</code> <code>%lld</code></td>
+<td><code>long</code> <code>long long</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>%zu</code></td>
+<td><code>size_t</code></td>
+<td><code>sizeof</code> の結果</td>
+</tr>
+<tr>
+<td><code>%td</code></td>
+<td><code>ptrdiff_t</code></td>
+<td>ポインタの差</td>
+</tr>
+<tr>
+<td><code>%x</code> <code>%X</code> <code>%o</code></td>
+<td><code>unsigned int</code>（16進・8進）</td>
+<td><code>ff</code></td>
+</tr>
+<tr>
+<td><code>%f</code> <code>%e</code> <code>%g</code></td>
+<td><code>double</code>（<code>float</code> も昇格）</td>
+<td><code>3.14</code></td>
+</tr>
+<tr>
+<td><code>%Lf</code></td>
+<td><code>long double</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>%c</code></td>
+<td><code>int</code>（文字）</td>
+<td><code>A</code></td>
+</tr>
+<tr>
+<td><code>%s</code></td>
+<td><code>char *</code>（<code>'\0'</code> 終わり）</td>
+<td></td>
+</tr>
+<tr>
+<td><code>%p</code></td>
+<td><code>void *</code>（キャストして渡す）</td>
+<td>アドレス</td>
+</tr>
+<tr>
+<td><code>%%</code></td>
+<td>なし</td>
+<td><code>%</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>フラグ・幅・精度</strong>: <code>%5d</code>（幅 5、右寄せ）、<code>%-5d</code>（左寄せ）、<code>%05d</code>（0 埋め）、<code>%+d</code>（符号）、<code>%#x</code>（<code>0x</code> を付ける）、<code>%.2f</code>（小数 2 桁）、<code>%10.3f</code>、<code>%.3s</code>（文字列は最大 3 文字）、<code>%*d</code>（幅を引数で）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int n = printf(&quot;[%5d][%-5d][%05d][%+d]\n&quot;, 42, 42, 42, 42);
+    printf(&quot;%d\n&quot;, n);
+    printf(&quot;[%x][%#x][%X][%o]\n&quot;, 255, 255, 255, 8);
+    printf(&quot;[%f][%.2f][%e][%g][%g]\n&quot;, 3.14159, 3.14159, 3.14159, 3.14159, 100000.0);
+    printf(&quot;[%c][%s][%.3s][%10s]\n&quot;, 'A', &quot;text&quot;, &quot;abcdef&quot;, &quot;right&quot;);
+    printf(&quot;[%*d][%%]\n&quot;, 6, 7);
+    int a[4];
+    printf(&quot;%zu %td\n&quot;, sizeof(long), &amp;a[3] - &amp;a[0]);
+    puts(&quot;puts は改行を付ける&quot;);
+    putchar('x');
+    putchar('\n');
+}
+</code></pre>
+<pre><code class="language-text">[   42][42   ][00042][+42]
+27
+[ff][0xff][FF][10]
+[3.141590][3.14][3.141590e+00][3.14159][100000]
+[A][text][abc][     right]
+[     7][%]
+8 3
+puts は改行を付ける
+x
+</code></pre>
+<ul>
+<li><strong>変換指定と引数の型が合わないと未定義</strong>（C17 7.21.6.1 p9）。<code>%d</code> に <code>long</code>、<code>%f</code> に <code>int</code>、<code>%s</code> に <code>NULL</code>・<code>int</code> を渡すなどが典型。gcc・clang は書式が文字列リテラルのとき <code>-Wformat</code>（<code>-Wall</code>）で警告する。<strong>警告を無視しない</strong>。</li>
+<li><strong><code>float</code> は <code>double</code> に昇格して渡される</strong>ので <code>%f</code> でよい（<code>%lf</code> も同じ意味）。<strong><code>scanf</code> では <code>%f</code> は <code>float</code>、<code>%lf</code> は <code>double</code></strong> と区別が要る（次節）。</li>
+<li><code>printf(s)</code> のように<strong>書式にユーザーの入力そのものを使わない</strong>（<code>%n</code> などで書き込み・読み出しをされる）。<code>printf(&quot;%s&quot;, s)</code>・<code>puts(s)</code>。</li>
+<li><strong><code>stdout</code> は、端末ではふつう行バッファ、ファイルやパイプではふつう完全バッファ</strong>。<code>stderr</code> はバッファなし。<strong>書いた内容はすぐ画面に出るとは限らず、異常終了するとバッファの内容が失われる</strong>。<code>fflush(stdout)</code> で書き出す。エラーは <code>stderr</code> に書く。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    long big = 5;
+    printf(&quot;%d %f\n&quot;, big, 3);
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">main.c:6:14: warning: format '%d' expects argument of type 'int', but argument 2 has type 'long int' [-Wformat=]
+main.c:6:17: warning: format '%f' expects argument of type 'double', but argument 3 has type 'int' [-Wformat=]
+</code></pre>
+<hr />
+<h2>2. scanf</h2>
+<p><code>scanf(&quot;書式&quot;, &amp;変数…)</code> は標準入力から読み、<strong>変数のアドレス</strong>に書く。<strong>戻り値は、代入に成功した項目の数</strong>（最初の変換前に入力が尽きたら <code>EOF</code>）。</p>
+<pre><code class="language-stdin">12 abc
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int n = 0, m = 0;
+    char w[10];
+    int r1 = scanf(&quot;%d&quot;, &amp;n);
+    int r2 = scanf(&quot;%d&quot;, &amp;m);
+    int r3 = scanf(&quot;%9s&quot;, w);
+    printf(&quot;%d %d | %d %d | %d %s\n&quot;, r1, n, r2, m, r3, w);
+    int r4 = scanf(&quot;%d&quot;, &amp;n);
+    printf(&quot;%d\n&quot;, r4 == EOF);
+}
+</code></pre>
+<pre><code class="language-text">1 12 | 0 0 | 1 abc
+1
+</code></pre>
+<pre><code class="language-text"></code></pre>
+<ul>
+<li><strong><code>&amp;</code> を付け忘れると</strong>、変数の<strong>値</strong>がアドレスとして使われ、未定義動作（多くはクラッシュ）。gcc・clang は書式が文字列リテラルなら <code>-Wformat</code> で警告する（下の例）。<strong>配列の名前は <code>&amp;</code> 不要</strong>（<code>w</code>。減衰。6 章）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int n;
+    scanf(&quot;%d&quot;, n);
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">main.c:6:13: warning: format '%d' expects argument of type 'int *', but argument 2 has type 'int' [-Wformat=]
+main.c:6:5: warning: 'n' is used uninitialized [-Wuninitialized]
+</code></pre>
+<ul>
+<li><strong>入力が書式に合わないと、そこで止まり、合わなかった文字は入力に残る</strong>（2つ目の <code>%d</code> は <code>abc</code> を数として読めず 0 を返し、<code>abc</code> は次の <code>%9s</code> が読んだ）。<strong>ループで <code>scanf(&quot;%d&quot;, …)</code> を繰り返すと、合わない文字を永遠に読めず無限ループ</strong>になる。戻り値を検査して、残りを捨てる。</li>
+<li><strong><code>%s</code> は幅指定が必須</strong>。<code>char w[10]</code> なら <strong><code>%9s</code></strong>（<code>'\0'</code> の分を引く）。幅が無いと、長い入力で配列を超えて書き込み、未定義動作（バッファオーバーフロー。6 章）。</li>
+<li><strong><code>%c</code> は空白を読み飛ばさない</strong>（<code>%d</code> や <code>%s</code> は読み飛ばす）。直前の入力の改行が <code>%c</code> に入る。<code>&quot; %c&quot;</code> と先頭に空白を置くと読み飛ばす。</li>
+<li><code>%d</code> で読んだ値が <code>int</code> に収まらないとき（桁あふれ）は<strong>未定義</strong>（C17 7.21.6.2 p10）。数値の検証には <code>strtol</code>（6 章）。</li>
+<li><strong><code>scanf(&quot;%lf&quot;, &amp;d)</code></strong>（<code>double</code>）、<code>%f</code>（<code>float</code>）。<code>printf</code> と逆に、<strong><code>scanf</code> では <code>%f</code> と <code>%lf</code> が別物</strong>。</li>
+</ul>
+<hr />
+<h2>3. 文字と行を読む</h2>
+<h3>3-1. getchar と EOF</h3>
+<p><code>getchar()</code>（<code>getc(stdin)</code> と同じ）は、<strong>次の文字を <code>unsigned char</code> として読み、<code>int</code> で返す</strong>。入力の終わり・エラーでは <strong><code>EOF</code></strong>（負の値、ふつう -1）。</p>
+<pre><code class="language-stdin">ab
+c
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int c;
+    int chars = 0, lines = 0;
+    while ((c = getchar()) != EOF) {
+        chars++;
+        if (c == '\n')
+            lines++;
+    }
+    printf(&quot;%d %d\n&quot;, chars, lines);
+}
+</code></pre>
+<pre><code class="language-text">5 2
+</code></pre>
+<pre><code class="language-text"></code></pre>
+<ul>
+<li><strong><code>char c</code> で受けてはいけない</strong>。<code>char</code> が符号なしだと <code>EOF</code> を受け取れず無限ループに、符号付きだと 0xFF（<code>ÿ</code>）の文字が <code>EOF</code> と区別できなくなる。<strong>必ず <code>int</code></strong>。</li>
+<li><code>while ((c = getchar()) != EOF)</code> の<strong>代入を括弧で囲む</strong>のは、<code>!=</code> が <code>=</code> より優先順位が高いから（3 章）。</li>
+</ul>
+<h3>3-2. fgets で行を読む</h3>
+<p><code>char *fgets(char *buf, int n, FILE *fp)</code> は、<strong>最大 n − 1 文字を読み、<code>'\0'</code> を付ける</strong>。<strong>改行まで読めたら改行も <code>buf</code> に入る</strong>。戻り値は <code>buf</code>、入力の終わり（何も読めない）やエラーなら <code>NULL</code>。</p>
+<pre><code class="language-stdin">abc
+0123456789
+xy
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+int main(void)
+{
+    char buf[8];
+    int n = 0;
+    while (fgets(buf, sizeof buf, stdin) != NULL) {
+        size_t len = strlen(buf);
+        int complete = len &gt; 0 &amp;&amp; buf[len - 1] == '\n';
+        if (complete)
+            buf[--len] = '\0';
+        n++;
+        printf(&quot;%d [%s] %d\n&quot;, n, buf, complete);
+    }
+}
+</code></pre>
+<pre><code class="language-text">1 [abc] 1
+2 [0123456] 0
+3 [789] 1
+4 [xy] 1
+</code></pre>
+<ul>
+<li>長い行は<strong>複数回の <code>fgets</code> に分かれて</strong>読まれる（<code>0123456</code> と <code>789</code>）。<strong>改行で終わっていなければ、行はまだ途中</strong>。上の <code>complete</code> で判定する。</li>
+<li><strong>改行を取り除くには</strong>、末尾が <code>'\n'</code> か確かめてから <code>'\0'</code> を上書きする（<code>buf[strcspn(buf, &quot;\n&quot;)] = '\0';</code> とも書ける）。<strong>ファイルの最終行は改行が無いことがある</strong>。</li>
+<li><strong><code>gets</code> は使わない</strong>（大きさを指定できず危険で、C11 で削除された）。</li>
+<li>数値を読むなら、<strong><code>fgets</code> で1行を読んでから <code>strtol</code>・<code>sscanf</code> で解析</strong>する（<code>scanf</code> より入力の乱れに強い。6 章）。</li>
+</ul>
+<hr />
+<h2>4. ファイル</h2>
+<p><code>FILE *fp = fopen(&quot;パス&quot;, &quot;モード&quot;);</code> で開く。<strong>失敗は <code>NULL</code></strong>（ファイルが無い・権限が無い・など）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&quot;r&quot;</code></td>
+<td>読み取り。ファイルが無いと失敗</td>
+</tr>
+<tr>
+<td><code>&quot;w&quot;</code></td>
+<td>書き込み。<strong>あれば内容を捨てて空にする</strong>。無ければ作る</td>
+</tr>
+<tr>
+<td><code>&quot;a&quot;</code></td>
+<td>追記。書き込みは常に末尾</td>
+</tr>
+<tr>
+<td><code>&quot;r+&quot;</code> <code>&quot;w+&quot;</code> <code>&quot;a+&quot;</code></td>
+<td>読み書き両用（<code>+</code>）。切り替えには <code>fseek</code>・<code>fflush</code> が要る</td>
+</tr>
+<tr>
+<td><code>&quot;b&quot;</code>（<code>&quot;rb&quot;</code> など）</td>
+<td>バイナリ。Linux では違いは無いが、改行を変換する環境がある</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-c">#include &lt;errno.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+int main(void)
+{
+    FILE *fp = fopen(&quot;no_such_dir/missing.txt&quot;, &quot;r&quot;);
+    if (fp == NULL) {
+        printf(&quot;開けない: %s\n&quot;, strerror(errno));
+        return 1;
+    }
+    fclose(fp);
+}
+</code></pre>
+<pre><code class="language-text">開けない: No such file or directory
+</code></pre>
+<ul>
+<li><strong><code>fopen</code> の戻り値は必ず調べる</strong>。エラーの理由は <code>errno</code>（<code>&lt;errno.h&gt;</code>）に入り、<code>strerror(errno)</code> で文字列にできる。<code>perror(&quot;fopen&quot;)</code> は <code>stderr</code> に「fopen: …」を書く。<strong>文面は処理系依存</strong>。</li>
+<li><strong>開いたら <code>fclose</code></strong>。<strong>書き込んだファイルは <code>fclose</code> の戻り値も調べる</strong>（バッファに残った内容をここで書き出し、失敗がここで分かることがある）。<code>return</code> や <code>exit</code> でも閉じられるが、<strong>失敗は通知されない</strong>。</li>
+<li>開ける数に上限がある（処理系依存）。使い終わったら閉じる。<strong>失敗パスでも閉じる</strong>（4 章の後始末）。</li>
+</ul>
+<h3>4-1. 書く・読む・位置</h3>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    FILE *fp = fopen(&quot;data.txt&quot;, &quot;w&quot;);
+    if (fp == NULL)
+        return 1;
+    fprintf(fp, &quot;one\ntwo\n&quot;);
+    fputs(&quot;three\n&quot;, fp);
+    if (fclose(fp) != 0)
+        return 1;
+    fp = fopen(&quot;data.txt&quot;, &quot;r&quot;);
+    if (fp == NULL)
+        return 1;
+    char line[16];
+    while (fgets(line, sizeof line, fp) != NULL)
+        printf(&quot;[%s]&quot;, line);
+    printf(&quot;\n&quot;);
+    if (ferror(fp))
+        puts(&quot;読み込みエラー&quot;);
+    fclose(fp);
+}
+</code></pre>
+<pre><code class="language-text">[one
+][two
+][three
+]
+</code></pre>
+<ul>
+<li><strong>読み込みループは <code>fgets</code>（や <code>fread</code>・<code>fscanf</code>・<code>getc</code>）の戻り値で止める</strong>。</li>
+<li><code>fprintf</code>・<code>fputs</code>・<code>fputc</code> は <code>printf</code> などの <code>FILE *</code> 版（<code>printf(…)</code> は <code>fprintf(stdout, …)</code>）。</li>
+</ul>
+<h3>4-2. feof ループの誤り</h3>
+<p><code>feof(fp)</code> は、<strong>すでに読もうとして入力の終わりに達したあと</strong>に真になる。<strong>最後の行を読み終えただけでは、まだ偽</strong>。そのため、<code>while (!feof(fp)) { fgets(…); 処理; }</code> は、<strong>最後に1回余計に処理する</strong>（読み込みに失敗して、前回の内容のまま処理する）。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    FILE *fp = fopen(&quot;two.txt&quot;, &quot;w&quot;);
+    if (fp == NULL)
+        return 1;
+    fputs(&quot;a\nb\n&quot;, fp);
+    fclose(fp);
+    char line[8] = &quot;&quot;;
+    int bad = 0, good = 0;
+    fp = fopen(&quot;two.txt&quot;, &quot;r&quot;);
+    if (fp == NULL)
+        return 1;
+    while (!feof(fp)) {
+        fgets(line, sizeof line, fp);
+        bad++;
+    }
+    fclose(fp);
+    fp = fopen(&quot;two.txt&quot;, &quot;r&quot;);
+    if (fp == NULL)
+        return 1;
+    while (fgets(line, sizeof line, fp) != NULL)
+        good++;
+    fclose(fp);
+    printf(&quot;%d %d\n&quot;, bad, good);
+}
+</code></pre>
+<pre><code class="language-text">3 2
+</code></pre>
+<ul>
+<li><strong>2行のファイルなのに、誤ったループは 3 回</strong>回る。<code>feof</code> は読み込みが失敗した<strong>後</strong>でないと真にならないから。<strong><code>feof</code>・<code>ferror</code> は、読み込みが失敗したあとに、「終わりだったのか、エラーだったのか」を区別するために使う</strong>。</li>
+</ul>
+<h3>4-3. バイナリの読み書き</h3>
+<p><code>fread(buf, size, count, fp)</code>・<code>fwrite(buf, size, count, fp)</code> は、<strong>要素数 <code>count</code> を単位</strong>に読み書きし、<strong>成功した要素数</strong>を返す。<code>fseek(fp, offset, SEEK_SET/CUR/END)</code> で位置を動かし、<code>ftell</code> で位置を知る。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int out[4] = {10, 20, 30, 40};
+    FILE *fp = fopen(&quot;nums.bin&quot;, &quot;wb&quot;);
+    if (fp == NULL)
+        return 1;
+    size_t w = fwrite(out, sizeof out[0], 4, fp);
+    fclose(fp);
+    fp = fopen(&quot;nums.bin&quot;, &quot;rb&quot;);
+    if (fp == NULL)
+        return 1;
+    fseek(fp, 0, SEEK_END);
+    long size = ftell(fp);
+    fseek(fp, 2 * (long)sizeof(int), SEEK_SET);
+    int third = 0;
+    size_t r = fread(&amp;third, sizeof third, 1, fp);
+    size_t r2 = fread(&amp;third, sizeof third, 5, fp);
+    printf(&quot;%zu %ld %zu %d %zu\n&quot;, w, size, r, third, r2);
+    printf(&quot;%d %d\n&quot;, feof(fp) != 0, ferror(fp) != 0);
+    fclose(fp);
+}
+</code></pre>
+<pre><code class="language-text">4 16 1 40 1
+1 0
+</code></pre>
+<ul>
+<li><strong>構造体をそのまま <code>fwrite</code> する</strong>と、パディング・整列・エンディアンに依存し、別の環境で読めない（9 章）。</li>
+<li><strong>戻り値が要求した数より小さければ、終わりかエラー</strong>（上は 4 つ目を読んだあとの <code>fread</code> で、1つしか読めず <code>feof</code> が真）。</li>
+<li><strong>テキストモードでの <code>fseek</code>/<code>ftell</code> は、<code>ftell</code> の値と <code>SEEK_SET</code> の組み合わせだけが保証される</strong>（C17 7.21.9.2）。</li>
+<li><code>remove(&quot;パス&quot;)</code>（削除）、<code>rename(旧, 新)</code>、<code>tmpfile()</code>（一時ファイル）。</li>
+</ul>
+<hr />
+<h2>5. C23 の変更点</h2>
+<ul>
+<li><code>printf</code> に、<strong>整数を2進数で出す <code>%b</code></strong>（<code>%B</code>）が入った（N3220 7.23.6.1）。<code>scanf</code> も <code>%b</code> を読む。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    printf(&quot;%b %#b %08b\n&quot;, 5u, 5u, 5u);
+}
+</code></pre>
+<pre><code class="language-text">101 0b101 00000101
+</code></pre>
+<ul>
+<li>処理系のライブラリがこの変換指定に対応している必要がある（上は gcc・clang とも glibc で動いた）。古い環境では使えない。</li>
+<li><code>getline</code>・<code>dprintf</code> は <strong>POSIX</strong>の関数で、C17・C23 の標準には<strong>ない</strong>〔補足〕（本教材では標準の範囲に絞る）。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数値や文字列を入力から取る</td>
+<td><code>fgets</code> で1行読み、<code>strtol</code>・<code>sscanf</code> で解析。<code>scanf</code> を使うなら戻り値と幅指定</td>
+</tr>
+<tr>
+<td>入力の終わりまで読む</td>
+<td><code>while (fgets(…) != NULL)</code> か <code>while ((c = getchar()) != EOF)</code>。<code>feof</code> ループにしない</td>
+</tr>
+<tr>
+<td>ファイルを開いた</td>
+<td><code>NULL</code> を検査。失敗の理由は <code>errno</code>。書き込みなら <code>fclose</code> の戻り値も</td>
+</tr>
+<tr>
+<td>書式つきの出力</td>
+<td>引数の型と書式を一致させる。警告を無視しない</td>
+</tr>
+<tr>
+<td>ユーザー入力を表示する</td>
+<td><code>printf(&quot;%s&quot;, s)</code>・<code>puts(s)</code>。書式に入れない</td>
+</tr>
+<tr>
+<td>エラーメッセージ</td>
+<td><code>stderr</code> へ。終了コードも非 0 にする</td>
+</tr>
+<tr>
+<td>構造体・数値を保存する</td>
+<td>決まった形式で（テキスト、またはメンバーごとのバイナリ）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ol>
+<li><strong><code>scanf</code> で <code>&amp;</code> を忘れる</strong>。<code>%s</code> の配列は <code>&amp;</code> 不要。</li>
+<li><strong><code>scanf</code> の戻り値を見ない</strong>。合わない入力が残って無限ループ。</li>
+<li><strong><code>%s</code> に幅を付けない</strong>。バッファオーバーフロー。</li>
+<li><strong><code>char c = getchar()</code></strong> は <code>EOF</code> を判別できない。<code>int</code>。</li>
+<li><strong><code>while (!feof(fp))</code></strong> は最後に1回余計に回る。</li>
+<li><strong><code>fgets</code> の改行が残る</strong>。取り除くか、末尾が改行か確かめる。長い行は分割される。</li>
+<li><strong><code>printf</code> の変換指定と引数の型の不一致</strong>は未定義。<code>%d</code> に <code>long</code>、<code>%f</code> に <code>int</code>。</li>
+<li><strong><code>printf(s)</code></strong> は書式文字列の攻撃を許す。<code>printf(&quot;%s&quot;, s)</code>。</li>
+<li><strong><code>fopen(&quot;w&quot;)</code> は既存の内容を消す</strong>。</li>
+<li><strong><code>fclose</code> の戻り値を無視</strong>すると、書き込みの失敗を見逃す。</li>
+<li><strong>出力バッファが残ったまま異常終了すると、書いたはずの出力が出ない</strong>。<code>stderr</code> か <code>fflush</code>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>printf</code> の変換指定・幅・精度・フラグ。型の不一致は未定義</td>
+<td>C17 7.21.6.1／C23 7.23.6.1。実行：1節の例。gcc の <code>-Wformat</code>（<code>diag</code> の例）</td>
+</tr>
+<tr>
+<td><code>printf</code> は書いた文字数を返す</td>
+<td>C17 7.21.6.3 p3。実行：1節の例（<code>n</code> が 27）</td>
+</tr>
+<tr>
+<td><code>scanf</code> の戻り値は代入に成功した項目数。合わない入力は残る</td>
+<td>C17 7.21.6.2 p16・p4。実行：2節の例（<code>1 12 | 0 0 | 1 abc</code>）</td>
+</tr>
+<tr>
+<td><code>%s</code> の幅指定が必要、<code>%c</code> は空白を読み飛ばさない</td>
+<td>C17 7.21.6.2 p8・p12。実行：2節の例（<code>%9s</code>）</td>
+</tr>
+<tr>
+<td><code>getchar</code> は <code>int</code> で <code>EOF</code> を返す</td>
+<td>C17 7.21.7.6・7.21.1 p3（<code>EOF</code> は負の整数定数）。実行：3-1 の例</td>
+</tr>
+<tr>
+<td><code>fgets</code> の動作（n − 1 文字、改行も保持、終わりで <code>NULL</code>）。<code>gets</code> は C11 で削除</td>
+<td>C17 7.21.7.2／C23 7.23.7.2。実行：3-2 の例（長い行は分割）</td>
+</tr>
+<tr>
+<td><code>fopen</code> の失敗は <code>NULL</code>、<code>errno</code> と <code>strerror</code></td>
+<td>C17 7.21.5.3／C23 7.23.5.3・7.5。実行：4節の例（<code>No such file or directory</code>。glibc の文面）</td>
+</tr>
+<tr>
+<td><code>feof</code> は読み込みが失敗したあとに真になる。<code>while (!feof())</code> は1回多い</td>
+<td>C17 7.21.10.2 p3。実行：4-2 の例（誤り 3 回、正しい 2 回）</td>
+</tr>
+<tr>
+<td><code>fread</code>・<code>fwrite</code> は成功した要素数を返す。<code>fseek</code>・<code>ftell</code></td>
+<td>C17 7.21.8.1・7.21.8.2・7.21.9.2・7.21.9.4。実行：4-3 の例（<code>4 16 1 40 1</code>、末尾で <code>feof</code>）</td>
+</tr>
+<tr>
+<td><code>stdout</code> のバッファリング（端末は行、ほかは完全）は処理系が決める</td>
+<td>C17 7.21.3 p7</td>
+</tr>
+<tr>
+<td>C23 の <code>printf</code> の <code>%b</code></td>
+<td>N3220 7.23.6.1。実行：<code>-std=c23</code> の例（gcc・clang、glibc）</td>
+</tr>
+<tr>
+<td><code>getline</code> は POSIX で標準 C ではない</td>
+<td>N3220 の <code>&lt;stdio.h&gt;</code> に項が無い（全文検索）。POSIX の側の記述は〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="10-linkage.html">記憶域期間・結合・スコープ・ヘッダの書き方</a></div><div><a href="12-ub.html">未定義動作と安全な書き方（処理系定義・警告オプション・サニタイザ）</a> →</div></div>
+</div></body></html>

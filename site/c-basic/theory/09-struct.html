@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>構造体・共用体・列挙・typedef・ビットフィールド | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 構造体・共用体・列挙・typedef・ビットフィールド</nav>
+<h1>構造体・共用体・列挙・typedef・ビットフィールド</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>構造体を定義・初期化し、<code>.</code> と <code>-&gt;</code>、代入（コピー）、値渡しの意味を説明できる。</li>
+<li><strong>パディング</strong>が入る理由を言い、<code>sizeof</code> と <code>offsetof</code> で大きさを確かめ、メンバーの並べ方を考えられる。</li>
+<li>自己参照の構造体で連結リストを組み、<strong>柔軟な配列メンバー</strong>を使える。</li>
+<li><strong>共用体</strong>の大きさと、別のメンバーで読む場合の意味、<strong>タグ付き共用体</strong>の書き方を説明できる。</li>
+<li><strong>列挙</strong>の定数が <code>int</code> であること、型安全でないことを前提に使える。</li>
+<li><code>typedef</code> で型に名前を付け、<strong>ビットフィールド</strong>のレイアウトが処理系依存であることを言える。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。例は gcc 15.3.0 と clang 21.1.8、<code>-std=c17 -Wall -Wextra -pedantic</code>（C23 の例は <code>-std=c23</code>）、x86-64 Linux（LP64）。<strong>構造体の大きさ・ビットフィールドの並びは処理系・ABI で決まる値で、ここに書く数値はこの環境でのもの</strong>。箇条番号は「C17（N2310）／C23（N3220）」の順。</p>
+<hr />
+<h2>1. 構造体</h2>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+struct point {
+    int x, y;
+};
+
+static void move(struct point p)
+{
+    p.x += 10;
+}
+
+static void move_ptr(struct point *p)
+{
+    p-&gt;x += 10;
+}
+
+int main(void)
+{
+    struct point a = {1, 2};
+    struct point b = {.y = 5, .x = 3};
+    struct point c = {0};
+    struct point d = a;
+    d.x = 99;
+    printf(&quot;%d %d %d %d %d\n&quot;, a.x, b.x, b.y, c.x, d.x);
+    move(a);
+    printf(&quot;%d\n&quot;, a.x);
+    move_ptr(&amp;a);
+    printf(&quot;%d\n&quot;, a.x);
+    struct point *p = &amp;a;
+    printf(&quot;%d %d\n&quot;, (*p).y, p-&gt;y);
+    p-&gt;y++;
+    printf(&quot;%d\n&quot;, a.y);
+    struct point e = (struct point){7, 8};
+    printf(&quot;%d %d\n&quot;, e.x, e.y);
+}
+</code></pre>
+<pre><code class="language-text">1 3 5 0 99
+1
+11
+2 2
+3
+7 8
+</code></pre>
+<ul>
+<li><strong>構造体の代入は、メンバーをすべてコピーする</strong>（配列メンバーも中身ごとコピーされる。配列そのものの代入とは違う）。<strong>値渡しもコピー</strong>なので、<code>move(a)</code> は呼び出し元を変えない。大きい構造体はポインタで渡す（変更しないなら <code>const</code>）。</li>
+<li>初期化は、<code>{1, 2}</code>（宣言順）か、<strong>指示付き</strong>（<code>.y = 5</code>。C99。順序は自由）。書かなかったメンバーは 0 になる。<strong><code>{0}</code></strong> で全体を 0 にできる（C23 は <code>{}</code> も）。</li>
+<li><strong><code>(struct point){7, 8}</code> は複合リテラル</strong>（C99）。名前の無い構造体の値を作り、関数への引数にも使える。<strong>ブロックの中に書くと、そのブロックを出るまで生きる</strong>。</li>
+<li><strong><code>p-&gt;x</code> は <code>(*p).x</code></strong>。<code>-&gt;</code> と <code>.</code> は優先順位が最も高く、<strong><code>p-&gt;x++</code> は <code>(p-&gt;x)++</code></strong>（<code>*p++</code> とは違う。3 章）。</li>
+<li>構造体どうしを <strong><code>==</code> で比べることはできない</strong>（コンパイルエラー）。メンバーごとに比べる。<code>memcmp</code> は<strong>パディングの不定の値</strong>まで比べるので使えない（次節）。</li>
+</ul>
+<hr />
+<h2>2. パディングと整列</h2>
+<p>各メンバーは<strong>その型の整列（alignment）<strong>に合うアドレスに置かれる。ずれを埋める</strong>パディング</strong>が入り、構造体全体の大きさは最大の整列の倍数になる。<strong>パディングの中身は不定</strong>で、値としては意味が無い。</p>
+<pre><code class="language-c">#include &lt;stddef.h&gt;
+#include &lt;stdio.h&gt;
+
+struct bad {
+    char c;
+    int i;
+    char d;
+};
+
+struct good {
+    int i;
+    char c, d;
+};
+
+int main(void)
+{
+    printf(&quot;%zu %zu\n&quot;, sizeof(struct bad), sizeof(struct good));
+    printf(&quot;%zu %zu %zu\n&quot;, offsetof(struct bad, c), offsetof(struct bad, i), offsetof(struct bad, d));
+    printf(&quot;%zu %zu\n&quot;, _Alignof(int), _Alignof(double));
+}
+</code></pre>
+<pre><code class="language-text">12 8
+0 4 8
+4 8
+</code></pre>
+<ul>
+<li><code>struct bad</code> は、<code>c</code>（1）の後に3バイト詰めて <code>i</code>（4バイト整列）、<code>d</code>（1）の後ろに3バイトで、<strong>合計 12</strong>。メンバーを大きい順に並べた <code>struct good</code> は <strong>8</strong>。</li>
+<li><strong><code>offsetof(型, メンバー)</code></strong>（<code>&lt;stddef.h&gt;</code>）が先頭からのバイト位置。<code>_Alignof</code>（C11。<strong>C23 では <code>alignof</code> がキーワード</strong>）が整列。</li>
+<li><strong>パディングを数えるので、<code>sizeof(struct)</code> はメンバーの <code>sizeof</code> の和ではない</strong>。メンバーの並べ方は、<strong>宣言順どおりに置かれる</strong>（規格が保証。C17 6.7.2.1 p15）が、<strong>パディングの量は処理系定義</strong>。</li>
+<li>ファイルやネットワークに構造体をそのまま書き出す（<code>fwrite(&amp;s, sizeof s, 1, f)</code>）と、<strong>パディングと整列と並び方（エンディアン）が環境依存</strong>になる。<strong>メンバーごとに決まった形式で書く</strong>。</li>
+</ul>
+<hr />
+<h2>3. 自己参照と連結リスト</h2>
+<p>構造体は<strong>自分自身を含めない</strong>が、<strong>自分へのポインタ</strong>は持てる。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+static struct node *push_front(struct node *head, int v)
+{
+    struct node *n = malloc(sizeof *n);
+    if (n == NULL)
+        return head;
+    n-&gt;value = v;
+    n-&gt;next = head;
+    return n;
+}
+
+int main(void)
+{
+    struct node *head = NULL;
+    for (int i = 1; i &lt;= 3; i++)
+        head = push_front(head, i * 10);
+    for (struct node *p = head; p != NULL; p = p-&gt;next)
+        printf(&quot;%d &quot;, p-&gt;value);
+    printf(&quot;\n&quot;);
+    while (head != NULL) {
+        struct node *next = head-&gt;next;
+        free(head);
+        head = next;
+    }
+}
+</code></pre>
+<pre><code class="language-text">30 20 10 
+</code></pre>
+<ul>
+<li>解放のループで、<strong><code>free</code> する前に次のポインタを退避</strong>する（<code>free(head)</code> の後で <code>head-&gt;next</code> を読むと解放後の使用。8 章）。</li>
+<li>構造体の<strong>タグ</strong>（<code>struct node</code>）と <code>typedef</code>（5 節）は別。ヘッダで中身を隠したいときは、<strong>不完全型</strong>（<code>struct stack;</code>）を宣言し、ポインタだけを公開する。呼び出し側は中身を知らず、確保・解放はライブラリの関数に任せる。</li>
+</ul>
+<h3>3-1. 柔軟な配列メンバー</h3>
+<p><strong>最後のメンバーに限り、要素数を省いた配列</strong>（flexible array member、C99）を置ける。構造体の大きさに<strong>含まれず</strong>、確保時にその分を足す。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+struct buf {
+    size_t len;
+    int data[];
+};
+
+int main(void)
+{
+    size_t n = 4;
+    struct buf *b = malloc(sizeof *b + n * sizeof b-&gt;data[0]);
+    if (b == NULL)
+        return 1;
+    b-&gt;len = n;
+    for (size_t i = 0; i &lt; n; i++)
+        b-&gt;data[i] = (int)(i + 1);
+    printf(&quot;%zu %zu %d\n&quot;, sizeof *b, b-&gt;len, b-&gt;data[3]);
+    free(b);
+}
+</code></pre>
+<pre><code class="language-text">8 4 4
+</code></pre>
+<ul>
+<li>長さと配列を <strong>1回の <code>malloc</code></strong> で確保でき、<code>free</code> も1回で済む。<strong>この構造体を値で代入すると、配列部分はコピーされない</strong>。ほかの構造体のメンバーにもできない（末尾の位置限定のため）。</li>
+</ul>
+<hr />
+<h2>4. 共用体</h2>
+<p><strong>共用体</strong>（union）は、<strong>すべてのメンバーが同じ場所を共有する</strong>。大きさは<strong>最大のメンバー</strong>（と整列）。<strong>最後に書いたメンバーだけが意味を持つ</strong>。</p>
+<pre><code class="language-c">#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+
+union pun {
+    float f;
+    uint32_t u;
+};
+
+enum kind { K_INT, K_DOUBLE };
+
+struct value {
+    enum kind kind;
+    union {
+        int i;
+        double d;
+    } as;
+};
+
+static void show(const struct value *v)
+{
+    if (v-&gt;kind == K_INT)
+        printf(&quot;int %d\n&quot;, v-&gt;as.i);
+    else
+        printf(&quot;double %g\n&quot;, v-&gt;as.d);
+}
+
+int main(void)
+{
+    union pun p;
+    p.f = 1.0f;
+    printf(&quot;%08x %zu\n&quot;, (unsigned)p.u, sizeof p);
+    struct value a = {K_INT, {.i = 42}};
+    struct value b = {K_DOUBLE, {.d = 2.5}};
+    show(&amp;a);
+    show(&amp;b);
+    printf(&quot;%zu\n&quot;, sizeof(struct value));
+}
+</code></pre>
+<pre><code class="language-text">3f800000 4
+int 42
+double 2.5
+16
+</code></pre>
+<ul>
+<li><strong>別のメンバーで読み出すと、書いたバイト列を新しい型として解釈し直す</strong>（C99 以降の規格に明記。C17 6.5.2.3 の脚注）。結果の値は、その型での<strong>表現に依存</strong>し、トラップ表現なら未定義。上の <code>3f800000</code> は IEEE 754 単精度の 1.0 のビット列（この環境）。<strong>C++ では未定義</strong>なので、C++ にも通す必要があるなら <code>memcpy</code>（7 章）。</li>
+<li><strong>タグ付き共用体</strong>: どのメンバーが有効かを、<strong>別のメンバー（タグ）に持つ</strong>。上の <code>struct value</code> が典型。読み出す側が<strong>タグで分岐</strong>する。</li>
+<li>無名の構造体・共用体のメンバー（C11）で、<code>v.as.i</code> の <code>.as</code> を省く書き方もある。</li>
+</ul>
+<hr />
+<h2>5. 列挙と typedef</h2>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+enum color { RED, GREEN = 5, BLUE };
+
+enum { MAX_ITEMS = 8 };
+
+typedef unsigned char byte;
+typedef struct point {
+    int x, y;
+} point;
+typedef int (*cmp_fn)(const void *, const void *);
+
+int main(void)
+{
+    enum color c = BLUE;
+    int arr[MAX_ITEMS];
+    printf(&quot;%d %d %d\n&quot;, RED, GREEN, c);
+    printf(&quot;%zu %zu\n&quot;, sizeof arr / sizeof arr[0], sizeof(enum color));
+    c = 42;
+    printf(&quot;%d\n&quot;, c);
+    byte b = 255;
+    point p = {1, 2};
+    cmp_fn f = NULL;
+    printf(&quot;%d %d %d\n&quot;, b, p.y, f == NULL);
+}
+</code></pre>
+<pre><code class="language-text">0 5 6
+8 4
+42
+255 2 1
+</code></pre>
+<ul>
+<li><strong>列挙定数は <code>int</code> 型の整数定数</strong>（C17 6.7.2.2 p3）。値を省くと<strong>前の値 + 1</strong>（<code>BLUE</code> は 6）。<strong>配列の大きさにも <code>case</code> ラベルにも使える</strong>（<code>const int</code> と違い、定数式）。</li>
+<li><strong><code>enum color</code> の型自体は、列挙定数の値を表せる整数型で、どれかは処理系定義</strong>（この環境では 4 バイト）。<strong>C では、列挙型の変数に範囲外の整数（<code>42</code>）も代入できる</strong>。型の検査は期待できない（C++ とは違う）。</li>
+<li>列挙定数の名前は<strong>外側のスコープ</strong>に入る（<code>color::RED</code> のような名前空間は無い）。ほかの名前と衝突しないよう、<code>COLOR_RED</code> のように接頭辞を付ける。</li>
+<li><strong>C23 では列挙の基底型を指定できる</strong>（<code>enum e : unsigned char { … }</code>、N3220 6.7.3.3）。<code>int</code> に収まらない値の列挙定数も、C23 では許される。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+enum small : unsigned char { S_A = 1, S_B = 255 };
+enum big : long { B_HUGE = 10000000000L };
+
+int main(void)
+{
+    printf(&quot;%zu %zu %ld\n&quot;, sizeof(enum small), sizeof(enum big), (long)B_HUGE);
+}
+</code></pre>
+<pre><code class="language-text">1 8 10000000000
+</code></pre>
+<ul>
+<li><strong><code>typedef</code></strong> は型に別名を付けるだけで、新しい型を作らない。構造体は <code>typedef struct point point;</code> のように<strong>タグと別名を同じ綴りにする</strong>書き方が多い。<strong>関数ポインタ</strong>（7 章）には <code>typedef</code> を付けると宣言が読める。</li>
+<li><code>typedef</code> は<strong>スコープ・名前の衝突</strong>の規則に従う。<strong>C23 の <code>bool</code>（キーワード）を <code>typedef</code> で上書きしてはいけない</strong>（1 章）。</li>
+</ul>
+<hr />
+<h2>6. ビットフィールド</h2>
+<p>構造体のメンバーに<strong>ビット幅</strong>を指定できる。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+struct flags {
+    unsigned a : 3;
+    unsigned b : 1;
+    unsigned c : 4;
+};
+
+int main(int argc, char *argv[])
+{
+    (void)argv;
+    struct flags f = {0};
+    unsigned v = (unsigned)argc + 8;
+    f.a = v;
+    f.b = 1;
+    f.c = 15;
+    printf(&quot;%u %u %u\n&quot;, f.a, f.b, f.c);
+    printf(&quot;%zu\n&quot;, sizeof f);
+}
+</code></pre>
+<pre><code class="language-text">1 1 15
+4
+</code></pre>
+<ul>
+<li><code>unsigned a : 3</code> は 0〜7 を表せ、<strong>符号なしのビットフィールドは 2^N を法として巻き戻る</strong>（<code>9 = 8 + 1</code> が 1 になった）。</li>
+<li><strong>素の <code>int</code> のビットフィールドの符号は処理系定義</strong>。<code>signed</code> か <code>unsigned</code> を明記する。</li>
+<li><strong>ビットフィールドのアドレスは取れない</strong>（<code>&amp;f.a</code> は誤り）。メモリ上の並び・どの単位（<code>unsigned</code>）にまとめるか・境界をまたぐか・上位から割り当てるか下位からかは<strong>処理系定義</strong>（C17 6.7.2.1 p11・J.3.9）。</li>
+<li><strong>ハードウェアレジスタやファイル・通信のフォーマットを、ビットフィールドで表さない</strong>。シフトとマスク（3 章）で、決まったビット位置を扱う。</li>
+<li>幅 0 の名前の無いフィールド（<code>unsigned : 0;</code>）は、次のフィールドを次の単位に置く指示。</li>
+</ul>
+<hr />
+<h2>7. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>構造体を関数に渡す</td>
+<td>小さければ値渡し、大きければポインタ（変更しないなら <code>const</code>）</td>
+</tr>
+<tr>
+<td>構造体を比べる</td>
+<td>メンバーごとに比べる。<code>memcmp</code> と <code>==</code> は使わない</td>
+</tr>
+<tr>
+<td>メモリを節約したい</td>
+<td>メンバーを大きい整列の順に並べる。<code>pack</code> は非標準で、遅い・危ない</td>
+</tr>
+<tr>
+<td>長さが決まらない末尾の配列</td>
+<td>柔軟な配列メンバー（<code>malloc(sizeof *s + n * …)</code>）</td>
+</tr>
+<tr>
+<td>いくつかの型のうち1つを持つ</td>
+<td>タグ付き共用体（タグで分岐）</td>
+</tr>
+<tr>
+<td>意味のある整数の定数の組</td>
+<td><code>enum</code>（接頭辞を付ける）。値の範囲は自分で検査する</td>
+</tr>
+<tr>
+<td>複雑な型に名前を付ける</td>
+<td><code>typedef</code>。関数ポインタは特に</td>
+</tr>
+<tr>
+<td>ハードウェア・ファイルのビット配置</td>
+<td>ビットフィールドでなく、シフトとマスク</td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. 落としやすい点</h2>
+<ol>
+<li><strong>構造体の代入・値渡しは全コピー</strong>。呼び出し元は変わらない。</li>
+<li><strong><code>sizeof(struct)</code> はメンバーの和ではない</strong>。パディング。並べ方を変えると変わる。</li>
+<li><strong>構造体を <code>==</code> で比べられない</strong>。<code>memcmp</code> はパディングで外れる。</li>
+<li><strong>共用体は最後に書いたメンバーだけ</strong>を有効なものとして扱う。タグで管理する。</li>
+<li><strong>列挙定数は <code>int</code></strong>。列挙型の変数に範囲外の値も入る。<strong>名前が外側のスコープに入る</strong>。</li>
+<li><strong><code>typedef</code> は別名</strong>で、新しい型ではない。<code>typedef int meters; typedef int feet;</code> は互換で、取り違えても警告されない。</li>
+<li><strong>ビットフィールドは処理系依存</strong>（並び・符号・単位）。</li>
+<li><strong><code>p-&gt;x++</code></strong> は <code>(p-&gt;x)++</code>。<strong><code>free</code> の前に <code>next</code> を退避</strong>。</li>
+<li><strong>構造体の中に自分自身は置けない</strong>（ポインタなら可）。</li>
+<li>柔軟な配列メンバーは、<strong>構造体の最後の1つだけ</strong>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>構造体の代入・値渡しは全メンバーのコピー。<code>-&gt;</code> は <code>(*p).x</code></td>
+<td>C17 6.5.16.1・6.5.2.3 p4。実行：1節の例</td>
+</tr>
+<tr>
+<td>指示付き初期化子（C99）と複合リテラル</td>
+<td>C17 6.7.9・6.5.2.5／N3220 6.7.11・6.5.3.6。実行：1節の例</td>
+</tr>
+<tr>
+<td>構造体のメンバーは宣言順に並ぶ。パディングの量は処理系定義</td>
+<td>C17 6.7.2.1 p15・J.3.9。実行：2節の例（12 と 8、オフセット 0・4・8）</td>
+</tr>
+<tr>
+<td><code>offsetof</code>（<code>&lt;stddef.h&gt;</code>）、<code>_Alignof</code>（C11）。C23 は <code>alignof</code> がキーワード</td>
+<td>C17 7.19・6.5.3.4／N3220 6.4.1。実行：2節の例（4 と 8）</td>
+</tr>
+<tr>
+<td>柔軟な配列メンバー（C99）は構造体の大きさに含まれない</td>
+<td>C17 6.7.2.1 p18。実行：3-1 の例（<code>sizeof *b</code> は 8）</td>
+</tr>
+<tr>
+<td>共用体は最大のメンバーの大きさ。別メンバーで読むと表現を読み替える</td>
+<td>C17 6.7.2.1 p16・6.5.2.3 p3（脚注）。実行：4節の例（<code>3f800000</code>、大きさ 4）</td>
+</tr>
+<tr>
+<td>列挙定数は <code>int</code>。値を省くと前の値 + 1。列挙型は処理系定義の整数型</td>
+<td>C17 6.7.2.2 p3・p4。実行：5節の例（0・5・6、<code>sizeof(enum color)</code> は 4）</td>
+</tr>
+<tr>
+<td>C23 の列挙の基底型の指定。<code>int</code> に収まらない定数も可</td>
+<td>N3220 6.7.3.3。実行：<code>-std=c23</code> の例（1・8・10000000000）</td>
+</tr>
+<tr>
+<td>ビットフィールドの並び・符号・単位は処理系定義。アドレスは取れない</td>
+<td>C17 6.7.2.1 p5・p11・J.3.9。実行：6節の例（<code>9</code> が 1 に巻き戻り、<code>sizeof</code> は 4）</td>
+</tr>
+<tr>
+<td>符号なしのビットフィールドは 2^N を法とする</td>
+<td>C17 6.2.6.1・6.3.1.3 p2。実行：6節の例</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-malloc.html">動的メモリ（malloc 系・寿命・realloc・よくある誤り）</a></div><div><a href="10-linkage.html">記憶域期間・結合・スコープ・ヘッダの書き方</a> →</div></div>
+</div></body></html>

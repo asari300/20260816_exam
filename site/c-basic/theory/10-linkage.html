@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>記憶域期間・結合・スコープ・ヘッダの書き方 | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 記憶域期間・結合・スコープ・ヘッダの書き方</nav>
+<h1>記憶域期間・結合・スコープ・ヘッダの書き方</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>**スコープ（見える範囲）・記憶域期間（生きている間）・結合（翻訳単位をまたぐ名前の同一性）**を区別して説明できる。</li>
+<li>ファイル内の <code>static</code> と、ブロック内の <code>static</code> の<strong>意味の違い</strong>を言える。</li>
+<li><code>extern</code> による宣言と定義を書き分け、<strong>複数の <code>.c</code> ファイルで変数・関数を共有</strong>できる。</li>
+<li><strong>ヘッダに置くもの・置かないもの</strong>を決め、<strong>インクルードガード</strong>を書ける。</li>
+<li>「<code>multiple definition</code>」「<code>redefinition</code>」が出る典型的な原因を見分けられる。</li>
+</ul>
+<p>教材全体での比重は <strong>7%</strong>（教材独自の配分）。例は gcc 15.3.0 と clang 21.1.8、<code>-std=c17 -Wall -Wextra -pedantic</code>（C23 の例は <code>-std=c23</code>）。複数ファイルの例は <code>util.c</code> のように書き、各例の先頭に置いたファイルと一緒にコンパイル・リンクして確かめた。箇条番号は「C17（N2310）／C23（N3220）」の順。</p>
+<hr />
+<h2>1. 三つの概念</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>概念</th>
+<th>問い</th>
+<th>値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スコープ</strong></td>
+<td>その名前は<strong>どこから見えるか</strong></td>
+<td>ブロック・ファイル・関数（ラベル）・関数プロトタイプ（C17 6.2.1）</td>
+</tr>
+<tr>
+<td><strong>記憶域期間</strong></td>
+<td>そのオブジェクトは<strong>いつまで生きているか</strong></td>
+<td>自動・静的・スレッド・割り当て（C17 6.2.4）</td>
+</tr>
+<tr>
+<td><strong>結合</strong></td>
+<td>別の翻訳単位の同じ名前は<strong>同じものか</strong></td>
+<td>外部・内部・なし（C17 6.2.2）</td>
+</tr>
+</tbody>
+</table></div>
+<p>どれも<strong>名前の性質</strong>（スコープ・結合）か、<strong>オブジェクトの性質</strong>（記憶域期間）で、混同しやすい。</p>
+<hr />
+<h2>2. スコープ</h2>
+<ul>
+<li><strong>ブロックスコープ</strong>: <code>{ }</code> の中で宣言した名前は、宣言から <code>}</code> まで。<code>for</code> の初期化の宣言も同様（4 章）。</li>
+<li><strong>ファイルスコープ</strong>: 関数の外で宣言した名前は、宣言から翻訳単位の終わりまで。</li>
+<li><strong>内側の同じ名前は外側を隠す</strong>（シャドーイング）。外側の変数が使えなくなるだけで、消えるわけではない。gcc の <code>-Wshadow</code>（<code>-Wall</code> には入らない）が警告する。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int x = 1;
+
+int main(void)
+{
+    printf(&quot;%d\n&quot;, x);
+    int x = 2;
+    {
+        int x = 3;
+        printf(&quot;%d\n&quot;, x);
+    }
+    printf(&quot;%d\n&quot;, x);
+    for (int i = 0; i &lt; 1; i++) {
+        int x = 4;
+        printf(&quot;%d\n&quot;, x);
+    }
+}
+</code></pre>
+<pre><code class="language-text">1
+3
+2
+4
+</code></pre>
+<ul>
+<li><strong>宣言より前の位置からは見えない</strong>。関数もプロトタイプが先に必要（5 章）。</li>
+<li>識別子には、通常の名前・<strong>構造体や列挙のタグ</strong>・<strong>メンバー</strong>・<strong>ラベル</strong>の別々の名前空間がある（C17 6.2.3）。<code>struct stat stat;</code> は書ける（紛らわしい）。<strong>列挙定数はタグではなく通常の名前</strong>で、変数名と衝突する（9 章）。</li>
+</ul>
+<hr />
+<h2>3. 記憶域期間と初期化</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記憶域期間</th>
+<th>該当するもの</th>
+<th>生きている間</th>
+<th>初期化しないと</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>自動</strong></td>
+<td>ブロック内の変数（<code>static</code> なし）・引数</td>
+<td>ブロックに入ってから出るまで</td>
+<td><strong>不定の値</strong>（読んではいけない。下の説明）</td>
+</tr>
+<tr>
+<td><strong>静的</strong></td>
+<td>ファイルスコープの変数・<code>static</code> 付きの変数</td>
+<td>プログラムの開始から終了まで</td>
+<td><strong>0（ポインタは空ポインタ）</strong></td>
+</tr>
+<tr>
+<td><strong>割り当て</strong></td>
+<td><code>malloc</code> などの領域</td>
+<td><code>free</code> まで</td>
+<td>不定（<code>calloc</code> は 0）</td>
+</tr>
+<tr>
+<td><strong>スレッド</strong></td>
+<td><code>_Thread_local</code>（C11、C23 は <code>thread_local</code>）</td>
+<td>スレッドの開始から終了まで</td>
+<td>静的と同じ</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static int zeroed;
+static double d;
+static int arr[3];
+static char *np;
+
+static int counter(void)
+{
+    static int calls = 10;
+    int fresh = 0;
+    calls++;
+    fresh++;
+    return calls * 100 + fresh;
+}
+
+int main(void)
+{
+    printf(&quot;%d %g %d %d %d\n&quot;, zeroed, d, arr[0], arr[2], np == NULL);
+    int a = counter();
+    int b = counter();
+    printf(&quot;%d %d\n&quot;, a, b);
+}
+</code></pre>
+<pre><code class="language-text">0 0 0 0 1
+1101 1201
+</code></pre>
+<ul>
+<li>静的記憶域期間の変数の初期化は<strong>プログラム開始前に1度だけ</strong>で、初期化子は<strong>定数式でなければならない</strong>（実行時の値は使えない）。自動変数は実行のたびに初期化される。</li>
+<li>自動変数を<strong>初期化せずに読む</strong>のは、アドレスを取っていない変数なら未定義（C17 6.3.2.1 p2）。アドレスを取った変数でも値は<strong>不定</strong>（規格は未規定の値かトラップ表現と言うが、トラップ表現だと未定義で、最適化でも予想外の結果になる）なので、<strong>読んでよいものとして扱わない</strong>（C17 6.7.9 p10）。コンパイラは <code>-Wuninitialized</code>（<code>-Wall</code>）で見つけることがあるが、すべては検出できない。</li>
+<li><code>counter()</code> は2回呼び、別の文で受けた（1つの <code>printf</code> の引数に並べると評価順が未規定になる。3 章）。<code>calls</code> は 10 → 11 → 12 と残り、<code>fresh</code> は毎回 0 から始まって 1。</li>
+</ul>
+<pre><code class="language-c">int f(void);
+
+static int x = f();
+
+int main(void)
+{
+    return x;
+}
+</code></pre>
+<pre><code class="language-text">main.c:3:16: error: initializer element is not constant
+</code></pre>
+<ul>
+<li>静的な変数を関数の戻り値で初期化することは、<strong>C ではできない</strong>（C++ ではできる）。<code>main</code> の中で代入する。C23 の <code>constexpr</code>（2 章）も定数式が必要。</li>
+<li><strong>スレッド記憶域期間</strong>を使うなら、C23 では <strong><code>thread_local</code></strong> がキーワード、C11・C17 では <code>_Thread_local</code>（<code>&lt;threads.h&gt;</code> を取り込むと、<code>thread_local</code> という名前のマクロが使える。取り込まないと gcc・clang とも <code>thread_local</code> はエラーになる）。</li>
+</ul>
+<hr />
+<h2>4. 結合</h2>
+<p>関数や、ファイルスコープの変数が<strong>別の <code>.c</code> からも同じものとして見えるか</strong>を決める。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>結合</th>
+<th>該当</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>外部結合</strong></td>
+<td>ファイルスコープの変数・関数（<code>static</code> なし）、<code>extern</code> 宣言</td>
+<td>プログラム全体で同じもの。複数の翻訳単位で<strong>宣言</strong>できるが<strong>定義は1つ</strong></td>
+</tr>
+<tr>
+<td><strong>内部結合</strong></td>
+<td>ファイルスコープで <code>static</code> を付けたもの</td>
+<td>その翻訳単位の中だけ。同じ名前を別ファイルに置いても衝突しない</td>
+</tr>
+<tr>
+<td><strong>結合なし</strong></td>
+<td>ブロック内の変数、仮引数、タグ、メンバー</td>
+<td>他から参照できない</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>関数は既定で外部結合</strong>。ほかの翻訳単位から見せたくない関数には <strong><code>static</code></strong> を付ける（名前の衝突を避け、最適化も効く）。</li>
+<li><strong>ファイルスコープの変数は既定で外部結合</strong>。<strong><code>const</code> を付けても外部結合</strong>（C++ と違う。C17 6.2.2 p5）。</li>
+<li>ブロック内の <code>static</code>（3 節）は、<strong>記憶域期間を静的にするが、結合はなし</strong>。ファイルスコープの <code>static</code> は<strong>結合を内部にする</strong>。同じ <code>static</code> でも意味が違う。</li>
+</ul>
+<h3>4-1. 共有する変数: extern</h3>
+<p><strong>宣言</strong>は <code>extern 型 名前;</code>（実体を作らない）、<strong>定義</strong>は <code>型 名前 = 値;</code>（実体を作る）。宣言はヘッダに、定義は<strong>ちょうど1つの <code>.c</code></strong> に置く。</p>
+<pre><code class="language-c">/* config.h */
+extern int verbosity;
+int config_level(void);
+</code></pre>
+<pre><code class="language-c">/* config.c */
+#include &quot;config.h&quot;
+
+int verbosity = 2;
+
+static int bump(int v)
+{
+    return v + 1;
+}
+
+int config_level(void)
+{
+    return bump(verbosity);
+}
+</code></pre>
+<pre><code class="language-c">/* other.c: bump はここにも static で定義してよい（内部結合） */
+static int bump(int v)
+{
+    return v * 100;
+}
+
+int other_bump(int v)
+{
+    return bump(v);
+}
+</code></pre>
+<pre><code class="language-c">/* main.c */
+#include &lt;stdio.h&gt;
+#include &quot;config.h&quot;
+
+int other_bump(int v);
+
+int main(void)
+{
+    printf(&quot;%d %d\n&quot;, verbosity, config_level());
+    verbosity = 5;
+    printf(&quot;%d %d\n&quot;, config_level(), other_bump(2));
+}
+</code></pre>
+<pre><code class="language-text">2 3
+6 200
+</code></pre>
+<ul>
+<li><code>config.c</code> と <code>other.c</code> に同じ名前の <code>static int bump</code> を置いても、<strong>内部結合なので衝突しない</strong>。<code>static</code> を付けなければ <code>multiple definition</code> になる。</li>
+<li><strong>グローバル変数はなるべく避ける</strong>。必要なら、アクセスする関数を用意して変数は <code>static</code> にする。</li>
+</ul>
+<h3>4-2. 定義が2つ</h3>
+<p>同じ外部名を2つの翻訳単位で<strong>定義</strong>すると、リンクでエラー。</p>
+<pre><code class="language-c">int shared;
+const int LIMIT = 10;
+</code></pre>
+<pre><code class="language-c">int shared;
+const int LIMIT = 10;
+</code></pre>
+<pre><code class="language-c">int main(void)
+{
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">ld: multiple definition of `shared'
+ld: multiple definition of `LIMIT'
+</code></pre>
+<ul>
+<li>初期化子の無い <code>int shared;</code> は <strong>仮定義</strong>（tentative definition）。C の規格では、<strong>同じ変数の仮定義が複数の翻訳単位にあっても</strong>定義が1つにまとまる旧来の動作が実在する（<code>-fcommon</code>）が、<strong>規格が認めているのは 1 つだけ</strong>（C17 6.9.2・J.5.11 の「共通の拡張」）。<strong>この環境の gcc 15・clang 21 は既定でエラー</strong>（<code>-fno-common</code> が既定。<code>-fcommon</code> を付けるとリンクが通ることも手元で確認した）。既定が変わった版は gcc 10・clang 11 と言われる〔補足〕。</li>
+<li>ヘッダに <code>const int LIMIT = 10;</code> と書いて複数の <code>.c</code> が取り込むと、<strong>各 <code>.c</code> に同名の定義</strong>ができて衝突する。<strong>ヘッダには <code>static const int LIMIT = 10;</code>（各ファイルに別のコピー）か <code>enum { LIMIT = 10 };</code></strong>。</li>
+</ul>
+<hr />
+<h2>5. ヘッダの書き方</h2>
+<p><strong>ヘッダに置くもの</strong>: 型（<code>struct</code>・<code>typedef</code>・<code>enum</code>）、関数プロトタイプ、<code>extern</code> 変数の宣言、マクロ、<code>static inline</code> の関数、定数（<code>enum</code> か <code>static const</code>）。</p>
+<p><strong>置かないもの</strong>: 変数や（<code>static</code> でない）関数の<strong>定義</strong>。ヘッダは複数の翻訳単位に取り込まれるので、定義があると<strong>各ファイルに定義ができる</strong>。</p>
+<p><strong>インクルードガード</strong>は、同じヘッダが1つの翻訳単位に2回入ってもエラーにならないようにする。</p>
+<pre><code class="language-c">/* point.h（ガードなし） */
+struct point {
+    int x, y;
+};
+</code></pre>
+<pre><code class="language-c">/* shape.h は point.h を使う */
+#include &quot;point.h&quot;
+
+struct line {
+    struct point a, b;
+};
+</code></pre>
+<pre><code class="language-c">#include &quot;point.h&quot;
+#include &quot;shape.h&quot;
+
+int main(void)
+{
+    struct line l = {{0, 0}, {1, 1}};
+    return l.b.x - 1;
+}
+</code></pre>
+<pre><code class="language-text">point.h:2:8: error: redefinition of 'struct point'
+</code></pre>
+<ul>
+<li><code>shape.h</code> が <code>point.h</code> を取り込み、<code>main.c</code> も取り込むと、<code>struct point</code> が<strong>2回定義される</strong>。ガードを付ける。</li>
+</ul>
+<pre><code class="language-c">/* point.h（ガードあり） */
+#ifndef POINT_H
+#define POINT_H
+
+struct point {
+    int x, y;
+};
+
+#endif /* POINT_H */
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &quot;point.h&quot;
+#include &quot;shape.h&quot;
+
+int main(void)
+{
+    struct line l = {{0, 0}, {3, 4}};
+    printf(&quot;%d\n&quot;, l.b.x + l.b.y);
+}
+</code></pre>
+<pre><code class="language-text">7
+</code></pre>
+<ul>
+<li>ガード名は<strong>ファイルごとに一意</strong>に（<code>プロジェクト名_ファイル名_H</code>）。<strong><code>_</code> で始まる名前は予約</strong>（1 章）。</li>
+<li><strong><code>#pragma once</code></strong> も広く使えるが、<strong>規格にない</strong>。</li>
+<li>ヘッダは<strong>自己完結</strong>（そのヘッダだけを最初に取り込んでも通る）にする。ヘッダの中で使う型のヘッダは、そのヘッダで取り込む。<strong>取り込みの循環</strong>は、型の宣言だけで済むなら<strong>前方宣言</strong>（<code>struct foo;</code>）で断つ。</li>
+<li><strong>標準ヘッダを取り込まずに関数を使う</strong>のは、宣言が無いので C99 以降エラー（1 章）。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>関数をほかの <code>.c</code> に見せたくない</td>
+<td>ファイルスコープで <code>static</code></td>
+</tr>
+<tr>
+<td>複数ファイルで変数を共有する</td>
+<td>ヘッダに <code>extern</code> 宣言、1つの <code>.c</code> に定義。可能なら関数を通す</td>
+</tr>
+<tr>
+<td>ヘッダに定数を置く</td>
+<td><code>enum</code> か <code>static const</code>。<code>const</code> だけは重複定義になる</td>
+</tr>
+<tr>
+<td>呼び出しをまたいで状態を持つ</td>
+<td>ブロック内 <code>static</code>（再入・スレッドに注意）か、状態を構造体で渡す</td>
+</tr>
+<tr>
+<td><code>multiple definition</code> が出る</td>
+<td>同じ名前の定義が2か所ある。ヘッダに定義を書いていないか</td>
+</tr>
+<tr>
+<td><code>redefinition of struct</code> が出る</td>
+<td>インクルードガードを付ける</td>
+</tr>
+<tr>
+<td><code>undefined reference</code> が出る</td>
+<td>定義の無い宣言。<code>.c</code> を渡し忘れていないか（1 章）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ol>
+<li><strong>ファイルスコープの <code>static</code>（内部結合）と、ブロック内の <code>static</code>（静的記憶域期間）は別の意味</strong>。</li>
+<li><strong>自動変数は初期化されない</strong>。静的は 0。</li>
+<li><strong>静的変数の初期化子は定数式</strong>。関数の戻り値は使えない。</li>
+<li><strong><code>const int N = 5;</code> をヘッダに書くと、各 <code>.c</code> に定義ができる</strong>（C では外部結合）。</li>
+<li><strong>ヘッダに変数の定義を書くと <code>multiple definition</code></strong>。<code>extern</code> で宣言する。</li>
+<li><strong>ガードの無いヘッダ</strong>は、2回取り込まれると <code>redefinition</code>。</li>
+<li><strong>内側の変数が外側を隠す</strong>。意図せず隠さない。</li>
+<li><strong><code>_</code> で始まる名前</strong>（ガード名など）は予約。</li>
+<li><strong><code>extern</code> 宣言と定義で型が食い違っても、リンクは通ることがある</strong>。必ずヘッダを双方で取り込む。</li>
+<li>関数が<strong>既定で外部結合</strong>。公開しない関数は <code>static</code>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>スコープ（ブロック・ファイル・関数・関数プロトタイプ）と内側が外側を隠す</td>
+<td>C17 6.2.1。実行：2節の例（出力は 1・3・2・4）</td>
+</tr>
+<tr>
+<td>4つの記憶域期間（自動・静的・スレッド・割り当て）</td>
+<td>C17 6.2.4／N3220 6.2.4</td>
+</tr>
+<tr>
+<td>静的な変数は 0 で初期化、自動は不定。静的の初期化子は定数式</td>
+<td>C17 6.7.9 p10・p4。実行：3節の例、<code>diag</code> の例（gcc のエラー）</td>
+</tr>
+<tr>
+<td>外部結合・内部結合・結合なし。<code>const</code> でも外部結合</td>
+<td>C17 6.2.2 p3・p5。実行：4-1・4-2 の例</td>
+</tr>
+<tr>
+<td>ブロック内の <code>static</code> は結合なしで記憶域期間だけ静的</td>
+<td>C17 6.2.2 p6・6.2.4 p3。実行：3節の <code>counter</code></td>
+</tr>
+<tr>
+<td>同じ <code>static</code> の関数名は別ファイルで衝突しない</td>
+<td>実行：4-1 の例</td>
+</tr>
+<tr>
+<td>仮定義（tentative definition）と <code>-fcommon</code></td>
+<td>C17 6.9.2 p2・J.5.11。実行：4-2 の <code>diag</code> の例（gcc 15.3.0）と、手元の gcc 15.2・clang 21 での <code>-fcommon</code> の有無の比較</td>
+</tr>
+<tr>
+<td>ヘッダに定義を書いた <code>const</code> はリンクで衝突する</td>
+<td>実行：4-2 の <code>diag</code> の例（<code>LIMIT</code>）</td>
+</tr>
+<tr>
+<td>インクルードガードで二重定義を防ぐ。<code>#pragma once</code> は規格外</td>
+<td>実行：5節の2つの例。C17 6.10.6（<code>#pragma</code> の既定の扱い）</td>
+</tr>
+<tr>
+<td><code>thread_local</code> は C23 のキーワード、C11 は <code>_Thread_local</code></td>
+<td>N3220 6.4.1・6.7.2。C17 6.7.1</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="09-struct.html">構造体・共用体・列挙・typedef・ビットフィールド</a></div><div><a href="11-io.html">標準入出力とファイル（printf・scanf・fgets・fopen・エラー処理）</a> →</div></div>
+</div></body></html>
