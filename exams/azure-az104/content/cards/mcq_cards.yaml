@@ -403,11 +403,11 @@ cards:
   question: 新しく作ったサブスクリプションは、既定で[[]]に入る。
   choices:
   - ルート管理グループ
-  - 空の管理グループ
-  - 最初に作られた管理グループ
-  - どの管理グループにも入らない
+  - 作成した人が最後に操作した管理グループ
+  - テナント内で最近作られた管理グループ
+  - どの管理グループにも入らず、独立して存在する
   answer: 1
-  explanation: 既定の入り先はA（ルートの設定で変更できる）。Bは自動では作られない。Cは決まりが無い。Dは誤り。
+  explanation: 既定の入り先はA（ルートの設定で変更できる）。B・Cのように使った履歴や作成順で決まる仕組みは無い。Dは誤りで、サブスクリプションは必ずいずれかの管理グループに属する。
 - id: S-IAM-030
   field: IDとガバナンスの管理
   importance: A
@@ -623,14 +623,14 @@ cards:
   topics:
   - アクセス層
   - Cold
-  question: めったに読まないが、必要になったらすぐに（ミリ秒で）取り出したいデータは、[[]]層に置く。
+  question: 90 日以上は置いておき、めったに読まないが、必要になったらすぐに（ミリ秒で）取り出したい。ミリ秒で読める層のうち保管コストが最も低いのは、[[]]層である。
   choices:
   - Hot
   - Cool
   - Cold
   - Archive
   answer: 3
-  explanation: Cは online で、最低保持は90日。Aは頻繁なアクセス向け。Bは短期でたまに読むデータ向けで、最低保持は30日。Dは offline で、読むまでに rehydrate が要り時間単位かかる。
+  explanation: Cは online で最低保持が90日。90日以上置くなら Cが最も低コスト。Aは頻繁なアクセス向けで保管コストが高い。Bは online だが、Cより冷たくない層（最低保持は30日）。Dは offline で、読むまでに rehydrate が要り時間単位かかる。
 - id: S-STG-016
   field: ストレージの実装と管理
   importance: B
@@ -667,10 +667,10 @@ cards:
   - 制約
   question: ライフサイクル管理ポリシーでできない操作は[[]]である。
   choices:
-  - Cool 層への移動
-  - Archive 層への移動
-  - blob の削除
-  - Archive から online の層への rehydrate
+  - Cool への移動
+  - Archive への移動
+  - 削除
+  - Archive から online への rehydrate
   answer: 4
   explanation: ライフサイクル管理ではDはできない（Set Blob Tier か Copy Blob を使う）。A・B・Cはルールのアクションに指定できる。
 - id: S-STG-019
@@ -1160,7 +1160,7 @@ cards:
   topics:
   - デプロイスロット
   - スワップ
-  question: スロットのスワップで、本番に付いてこない（スロットに固定されたままの）設定は[[]]である。
+  question: スロットのスワップで、スロットに固定する指定をしなくても、本番に付いてこない（元のスロットに残る）設定は[[]]である。
   choices:
   - 固定していないアプリ設定
   - カスタムドメイン
@@ -1336,7 +1336,7 @@ cards:
   - VNet ピアリング
   - Azure Bastion
   answer: 4
-  explanation: Dは VM のプライベート IP にブラウザから接続する。Aは L7 の負荷分散。Bは送信の SNAT のためのもので管理接続用ではない。Cは VNet 同士をつなぐだけ。
+  explanation: Dは VM のプライベート IP にブラウザから接続する。Aは L7 の負荷分散。Bは送信接続用で、管理接続には使わない。Cは VNet 同士をつなぐだけ。
 - id: S-NET-013
   field: 仮想ネットワークの実装と管理
   importance: B
@@ -1386,10 +1386,10 @@ cards:
   - DNS
   question: プライベートエンドポイントを作ったが、名前解決がパブリック IP を返し、通信がプライベートエンドポイントを通らない。対処は[[]]である。
   choices:
-  - パブリック DNS ゾーンの NS レコードを変更する
-  - NSG の既定規則を削除する
-  - ルートテーブルの BGP ルート伝達を無効にする
-  - プライベート DNS ゾーン（privatelink…）を作り、VNet にリンクする
+  - パブリック DNS の NS を変更
+  - NSG の既定規則を削除
+  - BGP ルート伝達を無効化
+  - privatelink のプライベート DNS ゾーンを VNet にリンク
   answer: 4
   explanation: FQDN をプライベート IP に解決させる必要があり、D。Aはインターネット向けの委任の設定。Bは既定の規則を削除できない。Cは経路の設定で名前解決とは無関係。
 - id: S-NET-017
@@ -1465,14 +1465,14 @@ cards:
   topics:
   - Load Balancer
   - 内部
-  question: ロードバランサーのフロントエンド IP 構成がプライベート IP のとき、それは[[]]ロードバランサーである。
+  question: VNet 内の VM だけに、プライベート IP のフロントエンドで L4 の負荷分散をしたい。使うのは[[]]である。
   choices:
-  - 公開
-  - 内部
-  - ゲートウェイ
-  - グローバル
+  - Azure Front Door
+  - 内部ロードバランサー
+  - パブリックロードバランサー
+  - Traffic Manager
   answer: 2
-  explanation: プライベート IP のフロントエンドはB（internal）で、VNet 内向け。Aはパブリック IP のフロントエンド。Cは SKU の1つで NVA 向け。Dはフロントエンドの種類の区別ではない。
+  explanation: プライベート IP のフロントエンドを持つ L4 の負荷分散はB（internal）。Aは L7 のグローバルな公開サービス。Cはフロントエンドがパブリック IP。Dは DNS ベースで、VNet 内の VM を分散するものではない。
 - id: S-NET-023
   field: 仮想ネットワークの実装と管理
   importance: B
