@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>システム構成要素（メモリインタリーブ・割込み・フェールセーフ/ソフト・仮想化・3層・SAN・クラウドのデータ） | ITサービスマネージャ試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ システム構成要素（メモリインタリーブ・割込み・フェールセーフ/ソフト・仮想化・3層・SAN・クラウドのデータ）</nav>
+<h1>システム構成要素（メモリインタリーブ・割込み・フェールセーフ/ソフト・仮想化・3層・SAN・クラウドのデータ）</h1>
+<p>5年で <strong>13問</strong>（R07-21・R07-22・R06-09・R06-22・R05-03・R05-21・R05-22・R04-21・R04-22・R03-09・R03-21・R03-22・R03-24）。<strong>メモリインタリーブは3年連続（R07-21＝R05-21、R04-21）</strong>。稼働率・故障率の計算は <a href="06-sm-kayosei.md">可用性・信頼性</a> にまとめた。</p>
+<hr />
+<h2>1. メモリインタリーブ（R07-21＝R05-21、R04-21）</h2>
+<p><strong>メモリインタリーブ</strong>：<strong>主記憶を複数のバンク（独立したグループ）に分けて</strong>、<strong>CPU からのアクセス要求を並列的に処理</strong> できるようにし、主記憶へのアクセスを <strong>高速化</strong> する方式。連続したアドレスを <strong>別のバンクに順に割り当てる</strong> ので、あるバンクの処理中にも次のバンクにアクセスできる。</p>
+<p><strong>R07-21＝R05-21 の答え：エ</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢（R07-21・R05-21）</th>
+<th>技術</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：外部記憶装置を利用して、主記憶の物理容量を超えるメモリ空間をプログラムから利用可能にする</td>
+<td><strong>仮想記憶</strong></td>
+</tr>
+<tr>
+<td>イ：主記憶と磁気ディスク装置の間に <strong>バッファメモリ</strong> を置いて、アクセス速度の差を補う</td>
+<td><strong>ディスクキャッシュ</strong></td>
+</tr>
+<tr>
+<td>ウ：主記憶と入出力装置の間で <strong>CPU を介さず</strong> にデータ転送を行う</td>
+<td><strong>DMA</strong></td>
+</tr>
+<tr>
+<td><strong>エ：主記憶を複数のバンクに分けて、CPU からのアクセス要求を並列的に処理できるようにする</strong></td>
+<td><strong>メモリインタリーブ</strong>（正解）</td>
+</tr>
+</tbody>
+</table></div>
+<p>R04-21 でも選択肢が違うだけで、答えは «<strong>主記憶を複数の独立したグループに分け、CPU からのアクセス要求を並列に処理する</strong>» （エ）。ほかの選択肢は、<strong>ディスクキャッシュ（ア）</strong>・<strong>キャッシュメモリ（イ：主記憶のデータの一部をキャッシュメモリにコピーして CPU と主記憶の速度差を埋める）</strong>・<strong>1つのアクセスが終わってから次に移る方式（ウ）</strong>。</p>
+<blockquote>
+<p><strong>«バンク»・«並列» がキーワード</strong>。キャッシュは «コピーを近くに置く»、インタリーブは «分けて同時に動かす»。</p>
+</blockquote>
+<hr />
+<h2>2. 割込み（R03-21）</h2>
+<p><strong>内部割込み</strong>：<strong>実行中のプログラム（CPU）の内部</strong> で起きる事象によるもの。<strong>外部割込み</strong>：CPU の外（入出力装置・タイマ・電源など）の事象によるもの。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>要因</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>内部割込み</strong>（プログラム割込み・SVC 割込み）</td>
+<td>命令の実行結果として発生</td>
+<td><strong>演算結果のオーバフロー</strong>（R03-21 の答え：ウ）、ゼロ除算、不正な命令、ページフォールト、SVC（スーパバイザコール）</td>
+</tr>
+<tr>
+<td><strong>外部割込み</strong></td>
+<td>CPU の外で発生</td>
+<td><strong>DMA 転送の完了</strong>（ア：入出力割込み）、<strong>インターバルタイマの満了</strong>（イ：タイマ割込み）、<strong>電源電圧の低下の検出</strong>（エ：機械チェック・電源異常割込み）、操作員の割込みキー</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R03-21 の答え：ウ（演算結果がオーバフローした）</strong>。ア・イ・エはすべて <strong>外部割込み</strong>。</p>
+<blockquote>
+<p>〔補足〕インターバルタイマは <strong>CPU の外側のタイマ装置</strong> が出す割込みなので外部割込み。ただし試験区分によっては «タイマ割込み» を内部扱いにする書き方もあるので、<strong>過去問のウ（オーバフロー）が最もはっきりした内部割込みの例</strong> と覚える。</p>
+</blockquote>
+<hr />
+<h2>3. 信頼性設計の考え方（R05-03・R03-09）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>考え方</th>
+<th>内容</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フォールトトレランス</strong></td>
+<td><strong>一部が故障しても、システム全体としては必要な機能を維持する</strong>（冗長化）</td>
+<td>二重化・多重化</td>
+</tr>
+<tr>
+<td><strong>フェールソフト</strong></td>
+<td><strong>故障しても、機能（性能）を縮小して運転を続ける</strong>（縮退運転）</td>
+<td><strong>ハードウェアの障害時に、パフォーマンスは低下するが、構成を縮小して運転を続けられる</strong>（R05-03 の答え：ウ）</td>
+</tr>
+<tr>
+<td><strong>フェールセーフ</strong></td>
+<td><strong>故障しても、安全側に動作させる</strong></td>
+<td><strong>システムを構成している機器が故障したとき、システムが安全に停止するようにして、被害を最小限に抑える</strong>（R03-09 の答え：ウ）</td>
+</tr>
+<tr>
+<td><strong>フールプルーフ</strong></td>
+<td><strong>利用者が誤って操作・入力しても、システムが誤動作しない</strong></td>
+<td>誤操作・誤入力を未然に防ぐ（R05-03 エ、R03-09 エ）</td>
+</tr>
+<tr>
+<td><strong>UPS（無停電電源装置）</strong></td>
+<td>停電時に <strong>手順どおりにシステムを停止できる</strong></td>
+<td>R05-03 ア</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>R05-03 の選択肢</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：UPS を設置して、停電時に手順どおりにシステムを停止できるようにする</td>
+<td>UPS（電源の保護）</td>
+</tr>
+<tr>
+<td>イ：制御プログラムの障害時に、システムの暴走を避け、安全に運転を停止できるようにする</td>
+<td><strong>フェールセーフ</strong></td>
+</tr>
+<tr>
+<td><strong>ウ：ハードウェアの障害時に、パフォーマンスは低下するが構成を縮小して運転を続ける</strong></td>
+<td><strong>フェールソフト</strong>（正解）</td>
+</tr>
+<tr>
+<td>エ：利用者の誤操作や誤入力を未然に防ぐ</td>
+<td><strong>フールプルーフ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>R03-09 の選択肢</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：システムが部分的に故障しても、システム全体としては必要な機能を維持する</td>
+<td><strong>フォールトトレランス</strong>（フェールソフトと紛らわしい。縮退でなく «必要な機能を維持»）</td>
+</tr>
+<tr>
+<td>イ：システム障害が発生したとき、待機しているシステムに切り替えて処理を続行する</td>
+<td><strong>フェールオーバ</strong>（待機系への切替え）</td>
+</tr>
+<tr>
+<td><strong>ウ：機器が故障したとき、システムが安全に停止して被害を最小限に抑える</strong></td>
+<td><strong>フェールセーフ</strong>（正解）</td>
+</tr>
+<tr>
+<td>エ：利用者が誤った操作をしても、システムに異常が起こらないようにする</td>
+<td><strong>フールプルーフ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>フェールソフト＝止めずに縮小／フェールセーフ＝安全に止める／フールプルーフ＝人の誤りを防ぐ／フォールトトレランス＝冗長で機能を維持</strong>。</p>
+</blockquote>
+<hr />
+<h2>4. 稼働率と故障率（R07-22・R03-22・R04-22）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問題</th>
+<th>答え</th>
+<th>詳細</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R07-22：MTBF・MTTR がともに1.5倍</td>
+<td><strong>稼働率は変わらない（イ）</strong></td>
+<td>MTBF/(MTBF+MTTR) の比は不変</td>
+</tr>
+<tr>
+<td>R03-22：MTBF R・MTTR S のサブシステム2つを直列</td>
+<td><strong>MTBF R/2、MTTR S（ウ）</strong></td>
+<td>故障率が足し算</td>
+</tr>
+<tr>
+<td>R04-22：故障率 1.0×10⁻⁶/秒の機器 1万台・330時間後</td>
+<td><strong>約 3,000 台（ア）</strong></td>
+<td>信頼度 exp(−λt)</td>
+</tr>
+</tbody>
+</table></div>
+<p>計算の流れは <a href="06-sm-kayosei.md">可用性・信頼性・容量の計算</a>。</p>
+<hr />
+<h2>5. サーバの仮想化（R06-09）</h2>
+<p><strong>運用サービスを提供する DC で、サーバに仮想化技術を用いることによって得られる利点のうち、適切なものは → ウ（ライブマイグレーションで仮想サーバを少数の物理サーバに集約し、夜間の物理サーバの稼働台数を減らして消費電力を減らしても、サービスを停止させなくて済む）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：応答時間が長くなる時間帯が重ならないように、少数の物理サーバに再配置することで、<strong>現状の応答時間を保証した上で</strong> 物理サーバを削減できる</td>
+<td>✕</td>
+<td>再配置しても <strong>応答時間が悪化しない保証はできない</strong>（実際の負荷次第）。<strong>«保証できる»</strong> が言い過ぎ</td>
+</tr>
+<tr>
+<td>イ：クラスタ構成のサーバをスケールアップで増強する場合、ソフトウェアの <strong>基本ライセンスの条件の確認はしなくてもよい</strong></td>
+<td>✕</td>
+<td>CPU 数・コア数で課金される製品があり、<strong>確認が要る</strong></td>
+</tr>
+<tr>
+<td><strong>ウ：ライブマイグレーションで仮想サーバを少数の物理サーバに集約すれば、サービスを停止させなくて済む</strong></td>
+<td><strong>○</strong></td>
+<td><strong>ライブマイグレーション</strong>＝稼働中の仮想サーバを、<strong>止めずに</strong> 別の物理サーバへ移動する</td>
+</tr>
+<tr>
+<td>エ：Hadoop を用いたシステムを、複数の仮想サーバを稼働させる <strong>1台の物理サーバ</strong> 上に構築して処理能力を検証する</td>
+<td>✕</td>
+<td>1台の物理サーバでは <strong>分散処理の性能（ノード間通信・並列度）を検証できない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>ライブマイグレーション＝«止めずに移す»</strong>。仮想化の利点：<strong>物理サーバの集約（台数・電力の削減）</strong>、<strong>負荷に応じた配置の変更</strong>、<strong>迅速な構築</strong>。注意点：<strong>ライセンス</strong>、<strong>物理資源の競合（性能の保証が難しい）</strong>。</p>
+</blockquote>
+<hr />
+<h2>6. 3層アーキテクチャ（R06-22）</h2>
+<p><strong>クライアントサーバシステムの3層アーキテクチャを説明したもの → イ（プレゼンテーション層、ファンクション層、データ層に分離したアーキテクチャであり、各層の OS は異なってもよい）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>層</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プレゼンテーション層</strong></td>
+<td><strong>利用者との画面（GUI）・入出力</strong></td>
+</tr>
+<tr>
+<td><strong>ファンクション層</strong>（アプリケーション層）</td>
+<td><strong>業務ロジック（処理）</strong></td>
+</tr>
+<tr>
+<td><strong>データ層</strong></td>
+<td><strong>データベースの管理</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>層ごとに分離</strong> してあるので、<strong>層ごとに別のサーバ・別の OS</strong> にできる（<strong>ウ・エ</strong> のように、層を結合する／ミドルウェア層でつなぐというのは3層の定義と違う）。</li>
+<li>〔補足〕<strong>2層</strong> のクライアントサーバ（プレゼンテーション＋ファンクションをクライアント側、データをサーバ側）に対して、<strong>3層</strong> は業務ロジックを中間サーバに置く。クライアントを軽くでき、<strong>保守・負荷分散</strong> がしやすい。</li>
+</ul>
+<hr />
+<h2>7. ストレージの接続方式（R03-24）</h2>
+<p><strong>磁気ディスクや磁気テープなどの外部記憶装置とサーバを、通常の LAN とは別の高速な専用ネットワークで接続してシステムを構成するもの → SAN（エ）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>接続</th>
+<th>アクセス単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SAN</strong>（Storage Area Network）</td>
+<td><strong>ストレージ専用の高速ネットワーク</strong>（ファイバチャネルなど）で複数サーバとストレージを接続</td>
+<td><strong>ブロック単位</strong></td>
+</tr>
+<tr>
+<td><strong>NAS</strong>（Network Attached Storage）</td>
+<td><strong>通常の LAN</strong> に接続する <strong>ファイルサーバ専用機</strong>（NFS・CIFS）</td>
+<td><strong>ファイル単位</strong></td>
+</tr>
+<tr>
+<td><strong>DAS</strong>（Direct Attached Storage）</td>
+<td><strong>サーバに直接接続</strong>（内蔵・外付け）</td>
+<td>ブロック単位</td>
+</tr>
+<tr>
+<td>DAFS</td>
+<td>NAS 向けの <strong>ファイルアクセスの高速プロトコル</strong>（Direct Access File System）〔補足〕</td>
+<td>ファイル単位</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>«LAN とは別の専用ネットワーク» ＝ SAN</strong>。NAS は «LAN 上のファイルサーバ»。</p>
+</blockquote>
+<hr />
+<h2>8. クラウドサービスのデータ区分（R05-22）</h2>
+<p><strong>クラウドサービスに関係するデータのうち、«クラウドサービス派生データ» → 利用者がクラウドサービスを利用した時間や作業内容などが記録されたログデータ（エ）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>内容</th>
+<th>R05-22 の選択肢</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>クラウドサービス利用者データ</strong></td>
+<td><strong>利用者がクラウドサービスの公開インタフェースを使って入力したデータ</strong>、サービスを実行して作成したデータ</td>
+<td>ウ</td>
+</tr>
+<tr>
+<td><strong>クラウドサービス派生データ</strong></td>
+<td><strong>利用者の利用の副産物</strong>：<strong>利用した時間や作業内容などが記録されたログデータ</strong></td>
+<td><strong>エ（正解）</strong></td>
+</tr>
+<tr>
+<td>クラウドサービス提供者データ</td>
+<td><strong>提供者の管理下</strong> にあり、<strong>データセンター全体の構成やストレージのリソース配分など、サービスの維持に使うデータ</strong></td>
+<td>イ</td>
+</tr>
+<tr>
+<td>移行可能なデータ（ポータビリティ）</td>
+<td><strong>別のクラウドへ移行するときに再入力が不要</strong> で、移行先でも活用できるデータ</td>
+<td>ア</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>派生データ＝«使った記録（ログ）»</strong>。利用者が入力する中身（利用者データ）とは別。</p>
+</blockquote>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>13問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-09.html">午前Ⅱ 問9</a></td>
+<td>必須</td>
+<td>システムの安全性や信頼性を向上させる考え方のうち，フェールセーフはどれか。…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>内部割込みの要因として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>MTBF が R で MTTR が S であるサブシステムを二つ直列に結合したシステムが…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-24.html">午前Ⅱ 問24</a></td>
+<td>必須</td>
+<td>磁気ディスク装置や磁気テープ装置などの外部記憶装置とサーバを，通常の LAN とは別の高…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>メモリインタリーブの説明はどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>故障発生率が 1.0×10^-6 回／秒である機器 10,000 台が稼働している。33…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-03.html">午前Ⅱ 問3</a></td>
+<td>必須</td>
+<td>情報システムの設計の例のうち，フェールソフトの考え方を適用した例はどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>メモリインタリーブの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>クラウドサービスに関係するデータのうち，クラウドサービス派生データに関する記述はどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-09.html">午前Ⅱ 問9</a></td>
+<td>必須</td>
+<td>運用サービスを提供するデータセンターにおいて，サーバに仮想化技術を用いることによって得ら…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>クライアントサーバシステムの 3 層アーキテクチャを説明したものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>メモリインタリーブの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>MTBF が x 時間，MTTR が y 時間のシステムがある。稼働環境が変わったので，…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-sm-facility.html">ファシリティマネジメント（UPS のティア・PUE・空調と冷房負荷・クールピット・消火設備・BAS・免震）</a></div><div><a href="10-sm-database.html">データベース（排他制御・2相ロック・2相コミット・バックアップと回復・DA と DBA・JupyterLab）</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データベース（NoSQL・正規化と関係代数・SQL・索引・トランザクションと回復・データモデリング・DWH） | 応用情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データベース（NoSQL・正規化と関係代数・SQL・索引・トランザクションと回復・データモデリング・DWH）</nav>
+<h1>データベース（NoSQL・正規化と関係代数・SQL・索引・トランザクションと回復・データモデリング・DWH）</h1>
+<p>令和6〜7年度の4回（R07A・R07H・R06A・R06H）で <strong>19問</strong>。<strong>SQL の読解（R07H-27・R06A-30・R06H-26）と トランザクション・回復（R07A-29・R06A-27・R06A-31・R06H-27）</strong> が中心で、ほかに NoSQL・データモデル（UML）・DWH が出る。定義と用語は、高度試験の本（データベーススペシャリスト）と同じものを使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>出題（年度-問番号）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NoSQL・BASE</td>
+<td>R07A-26・R07H-24・R06H-29</td>
+<td>1</td>
+</tr>
+<tr>
+<td>正規化・関係代数</td>
+<td>R07H-26・R07H-28</td>
+<td>2</td>
+</tr>
+<tr>
+<td>SQL・ビュー・ストアドプロシージャ</td>
+<td>R07A-28・R07H-27・R06A-30・R06H-25・R06H-26</td>
+<td>3</td>
+</tr>
+<tr>
+<td>索引</td>
+<td>R07A-27</td>
+<td>4</td>
+</tr>
+<tr>
+<td>トランザクション・回復</td>
+<td>R07A-29・R06A-27・R06A-31・R06H-27</td>
+<td>5</td>
+</tr>
+<tr>
+<td>データモデリング（UML・表の設計）</td>
+<td>R07H-25・R06A-28・R06A-29</td>
+<td>6</td>
+</tr>
+<tr>
+<td>データウェアハウス</td>
+<td>R06H-28</td>
+<td>7</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. NoSQL と BASE 特性（R07A-26・R07H-24・R06H-29）</h2>
+<h3>1-1. BASE 特性と分散データベース（R07A-26）</h3>
+<p><strong>答え：イ（データの更新結果は、システムに障害がなければ、いつかは全てのノードに反映される）</strong>。BASE は <strong>Basically Available（基本的に利用可能）・Soft state（状態は一時的に不整合でもよい）・Eventually consistent（結果整合性：いずれ整合する）</strong> の頭文字。<strong>ACID（強い整合性）の対</strong>になる考え方で、分散した多数のノードで <strong>可用性と性能を優先</strong> する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：更新要求を <strong>2相コミット</strong> で全ノードに反映する</td>
+<td>✕</td>
+<td>2相コミットは <strong>ACID（即時の一貫性）</strong> を守る方式。BASE は即時には反映しない</td>
+</tr>
+<tr>
+<td><strong>イ：障害がなければ、いつかは全ノードに反映される</strong></td>
+<td><strong>○</strong></td>
+<td><strong>結果整合性（Eventually consistent）</strong></td>
+</tr>
+<tr>
+<td>ウ：同じ主キーの同時参照に、全ノードが <strong>同じ結果を返す</strong></td>
+<td>✕</td>
+<td>反映の途中ではノードごとに違う値を返しうる（強い一貫性の説明）</td>
+</tr>
+<tr>
+<td>エ：ノード間の <strong>ネットワークが分断されると、要求を受け付けなくなる</strong></td>
+<td>✕</td>
+<td>分断時に可用性を捨てて一貫性を守る型（CP）の説明。BASE は <strong>可用性を優先</strong>（AP）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>CAP 定理</strong>：分散システムは <strong>一貫性（C）・可用性（A）・分断耐性（P）</strong> の3つを同時には満たせない。<strong>BASE は A と P を選び、C を «結果整合性» にゆるめる</strong>。</p>
+</blockquote>
+<h3>1-2. NoSQL のデータモデル（R07H-24・R06H-29）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>データの持ち方</th>
+<th>代表例</th>
+<th>向く用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>キーバリュー型</strong></td>
+<td><strong>1つのキー</strong> に <strong>様々な形式の値</strong> を対応付ける</td>
+<td>Redis・DynamoDB</td>
+<td>セッション・キャッシュ</td>
+</tr>
+<tr>
+<td><strong>ドキュメント型</strong></td>
+<td>JSON などの <strong>ドキュメント</strong> を格納。項目の構成が文書ごとに違ってよい</td>
+<td>MongoDB</td>
+<td>柔軟な構造のデータ</td>
+</tr>
+<tr>
+<td><strong>ワイドカラム型（列指向）</strong></td>
+<td><strong>行ごとに任意の列数</strong> をもち、<strong>列ごとに複数の値</strong>（列ファミリ）をもてる</td>
+<td>Cassandra・HBase</td>
+<td>大量の IoT・ログ</td>
+</tr>
+<tr>
+<td><strong>グラフ型</strong></td>
+<td><strong>ノード（点）とエッジ（辺）</strong> で関係を表す</td>
+<td>Neo4j</td>
+<td>SNS・経路・推薦</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>R07H-24 の答え：エ（ワイドカラム）</strong>。「行ごとに任意の列数」「列ごとに複数の値」がキーワード。ア グラフ＝点と辺、イ ドキュメント＝JSON などの文書、ウ リレーショナル＝行と列が固定の表。</li>
+<li><strong>R06H-29 の答え：ウ（様々な形式のデータを1つのキーに対応付けるキーバリュー型）</strong>。ほかの選択肢は NoSQL ではない。ア＝オブジェクトリレーショナルデータベース（関係モデルをオブジェクト指向に拡張）、イ＝データウェアハウス（主題別に過去も蓄積）、エ＝メタデータを管理する <strong>データディクショナリ／リポジトリ</strong>〔補足〕。</li>
+</ul>
+<hr />
+<h2>2. 正規化と関係代数</h2>
+<h3>2-1. 第2正規形から第3正規形へ（R07H-26）</h3>
+<p><strong>答え：イ（候補キー以外の属性間に関数従属性がある場合、その関係を分解する）</strong>。<strong>第3正規形 ＝ 非キー属性が候補キーに推移的に関数従属しない</strong>。つまり <strong>非キー属性 → 非キー属性</strong> の関数従属を取り除く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>正規形への変換</th>
+<th>取り除くもの</th>
+<th>選択肢</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>非正規形 → <strong>第1正規形</strong></td>
+<td>繰返し項目（1つの属性に複数の値）</td>
+<td>エ</td>
+</tr>
+<tr>
+<td>第1 → <strong>第2正規形</strong></td>
+<td><strong>部分関数従属</strong>（候補キーの <strong>一部</strong> → 非キー属性）</td>
+<td>ウ</td>
+</tr>
+<tr>
+<td>第2 → <strong>第3正規形</strong></td>
+<td><strong>推移的関数従属</strong>（候補キー → 非キー → 非キー。<strong>非キー属性間の従属</strong>）</td>
+<td><strong>イ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>ア「候補キー以外の属性から候補キーの一部に対する関数従属」は、第2正規形の条件の言い間違い（部分関数従属は <strong>キーの一部 → 非キー属性</strong> の向き）。</p>
+<blockquote>
+<p><strong>例</strong>：注文（注文番号、顧客番号、顧客名）で 注文番号 → 顧客番号 → 顧客名 と推移的に従属するとき、顧客（顧客番号、顧客名）を分ける。</p>
+</blockquote>
+<h3>2-2. 共通演算の等価変形（R07H-28）</h3>
+<p><strong>答え：イ（R−(R−S)）</strong>。和両立の関係 R・S で、<strong>R − S ＝ R にあって S にないタプル</strong>。ここから <strong>R を除いた «R にあって S にもある» ＝ R ∩ S</strong> を作るには、R から（R にあって S にない部分）を引く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>式</th>
+<th>意味</th>
+<th>R={1,2,3}・S={2,3,4} のとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：(R−S)−(S−R)</td>
+<td>R−S と S−R は重ならないので <strong>R−S</strong> と同じ</td>
+<td>{1}</td>
+</tr>
+<tr>
+<td><strong>イ：R−(R−S)</strong></td>
+<td><strong>R∩S</strong></td>
+<td><strong>{2,3}</strong>（R∩S と一致）</td>
+</tr>
+<tr>
+<td>ウ：R−(S−R)</td>
+<td>S−R は R と重ならないので <strong>R</strong> のまま</td>
+<td>{1,2,3}</td>
+</tr>
+<tr>
+<td>エ：S−(R−S)</td>
+<td>R−S は S と重ならないので <strong>S</strong> のまま</td>
+<td>{2,3,4}</td>
+</tr>
+</tbody>
+</table></div>
+<p>（具体例で計算して確認済み。集合の形で覚える：<strong>A−(A−B)＝A∩B</strong>。）</p>
+<hr />
+<h2>3. SQL</h2>
+<h3>3-1. 参照制約と ON DELETE（R07H-27）</h3>
+<p><strong>答え：ア（CASCADE）</strong>。親（商品）の行を削除したとき、<strong>子（受注）の行も自動的に削除</strong> する指定。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指定</th>
+<th>親行を削除したとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CASCADE</strong></td>
+<td>子の行も <strong>一緒に削除</strong>（更新なら子も更新）</td>
+</tr>
+<tr>
+<td>RESTRICT</td>
+<td>子があれば <strong>削除を拒否</strong>（エラー）</td>
+</tr>
+<tr>
+<td>SET NULL</td>
+<td>子の外部キーを <strong>NULL</strong> にする</td>
+</tr>
+<tr>
+<td>SET DEFAULT</td>
+<td>子の外部キーを <strong>既定値</strong> にする</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-2. ウィンドウ関数 ROW_NUMBER（R06A-30）</h3>
+<p><strong>問題</strong>：成績表から <strong>学生ごとの最初の実施回（実施回が最小）の行</strong> を取る SQL 文1（<code>MIN(実施回)</code> の副問合せと結合）と同じ結果を、<code>ROW_NUMBER() OVER (a)</code> で得る。</p>
+<p><strong>答え：イ（PARTITION BY 学生番号 ORDER BY 実施回）</strong>。<strong>学生番号ごとにグループ分けし、実施回の小さい順に 1・2・3… と番号を振り、番号が 1 の行だけ取る</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>結果（番号1の行）</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：ORDER BY 学生番号, 実施回</td>
+<td><strong>全体で1行だけ</strong>（S01・1・70）。PARTITION がなく学生ごとにならない</td>
+<td>✕</td>
+</tr>
+<tr>
+<td><strong>イ：PARTITION BY 学生番号 ORDER BY 実施回</strong></td>
+<td>S01(1,70)・S02(2,85)・S03(3,83)・S04(6,100)</td>
+<td><strong>○（SQL文1と一致）</strong></td>
+</tr>
+<tr>
+<td>ウ：… ORDER BY 得点 ASC</td>
+<td><strong>得点が最小の行</strong>：S02(5,82)・S03(9,78)… 最初の実施回とは限らない</td>
+<td>✕</td>
+</tr>
+<tr>
+<td>エ：… ORDER BY 得点 DESC</td>
+<td><strong>得点が最大の行</strong>：S01(7,80)・S03(12,90)…</td>
+<td>✕</td>
+</tr>
+</tbody>
+</table></div>
+<p>（SQLite で4通りを実行し、イだけが一致することを確認した。）</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>同点のとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ROW_NUMBER()</code></td>
+<td>同点でも <strong>連番</strong>（1,2,3）</td>
+</tr>
+<tr>
+<td><code>RANK()</code></td>
+<td>同順位で番号が飛ぶ（1,1,3）</td>
+</tr>
+<tr>
+<td><code>DENSE_RANK()</code></td>
+<td>同順位で飛ばない（1,1,2）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-3. 外部結合・GROUP BY・COALESCE（R06H-26）</h3>
+<p><strong>問題</strong>：部品表（発注点）と在庫表（倉庫別の在庫数）から、<strong>在庫の合計が発注点未満なら「必要」</strong>、そうでなければ「不要」。在庫の行がない部品も「必要」と出す。</p>
+<p><strong>答え：ウ（<code>COALESCE(SUM(在庫.在庫数), 0)</code>）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>部品</th>
+<th style="text-align:right">発注点</th>
+<th>在庫（倉庫別）</th>
+<th style="text-align:right">合計 SUM</th>
+<th style="text-align:right">最小 MIN</th>
+<th>発注点 ＞ 合計？</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P01</td>
+<td style="text-align:right">100</td>
+<td>90＋90</td>
+<td style="text-align:right"><strong>180</strong></td>
+<td style="text-align:right">90</td>
+<td>いいえ → <strong>不要</strong></td>
+</tr>
+<tr>
+<td>P02</td>
+<td style="text-align:right">150</td>
+<td>150</td>
+<td style="text-align:right"><strong>150</strong></td>
+<td style="text-align:right">150</td>
+<td>150 ＞ 150 は偽 → <strong>不要</strong></td>
+</tr>
+<tr>
+<td>P03</td>
+<td style="text-align:right">100</td>
+<td>（行なし）</td>
+<td style="text-align:right"><strong>NULL → 0</strong></td>
+<td style="text-align:right">NULL → 0</td>
+<td>100 ＞ 0 → <strong>必要</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>在庫は倉庫ごとの行があるので <code>SUM</code>（合計）で比べる</strong>。P01 は 90＋90＝180 ≥ 100 で「不要」。<code>MIN</code> だと 90 になり「必要」と誤る（ア・イ）。</li>
+<li><strong><code>LEFT OUTER JOIN</code> で 在庫に行がない部品（P03）も残り、在庫数は NULL</strong>。<code>SUM</code> は NULL を返すので、<code>COALESCE(…, 0)</code> で <strong>0 に置き換える</strong>。</li>
+<li><strong>エ <code>COALESCE(SUM(...), NULL)</code></strong> は NULL のまま。<code>100 &gt; NULL</code> は <strong>不明（UNKNOWN）</strong> となり、CASE は ELSE の「不要」へ行く（P03 が「必要」にならない）。</li>
+</ul>
+<p>（4通りを SQLite で実行し、ウだけが結果と一致することを確認した。）</p>
+<blockquote>
+<p><strong>型</strong>：「ない」行を拾うには <strong>外部結合</strong>、その NULL を数として扱うには <strong>COALESCE</strong>、倉庫別に分かれた行を1つにまとめるには <strong>GROUP BY ＋ 集計（SUM）</strong>。</p>
+</blockquote>
+<h3>3-4. ビュー（R07A-28）</h3>
+<p><strong>答え：ア（ビューの列名は、基の表の列名と異なる名称で定義できる）</strong>。<code>CREATE VIEW v(列名, …) AS SELECT …</code> のように <strong>列名を付け替えられる</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア：列名を基の表と異なる名称で定義できる</strong></td>
+<td><strong>○</strong></td>
+<td>列名のリストを指定できる</td>
+</tr>
+<tr>
+<td>イ：列だけ抜き出せ、行は抜き出せない</td>
+<td>✕</td>
+<td><strong>WHERE で行を絞る</strong> 定義も、列を絞る定義もできる</td>
+</tr>
+<tr>
+<td>ウ：結合で定義したビューは結合の仕方によらず更新できる</td>
+<td>✕</td>
+<td>結合・集計・DISTINCT・UNION などのビューは <strong>更新できないことが多い</strong>。「結合の仕方によらず」は誤り</td>
+</tr>
+<tr>
+<td>エ：和両立な2表の和集合でビューを定義できない</td>
+<td>✕</td>
+<td><code>UNION</code> でビューを <strong>定義できる</strong>（更新はできない）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-5. ストアドプロシージャ（R06H-25）</h3>
+<p><strong>答え：ア（アプリケーションからネットワークを介して DBMS にアクセスする場合、両者間の通信量を減少させる）</strong>。<strong>一連の SQL をサーバ（DBMS）側にまとめて登録</strong> し、<strong>呼出し1回で実行</strong> できるので、<strong>ネットワークの往復が減る</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：通信量を減少させる</td>
+<td><strong>○</strong></td>
+</tr>
+<tr>
+<td>イ：DBMS 内の <strong>実行計画の数</strong> を減少させる</td>
+<td>✕（実行計画の数が減るわけではない）</td>
+</tr>
+<tr>
+<td>ウ：DBMS 内の <strong>必要バッファ数</strong> を減少させる</td>
+<td>✕（バッファの使用量は変わらない）</td>
+</tr>
+<tr>
+<td>エ：<strong>ディスクの I/O 回数</strong> を減少させる</td>
+<td>✕（I/O を減らすのは索引・キャッシュ。まとめて呼ぶだけでは減らない）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. 索引：ハッシュと B+ 木（R07A-27）</h2>
+<p><strong>答え：エ（利用者 ID が ‘1001’ の売上を検索する）</strong>。<strong>ハッシュ索引は「等しい（＝）」の検索だけに強い</strong>。キーのハッシュ値で格納場所を決めるので、<strong>範囲・前方一致・並べ替え</strong> には使えない。<strong>B+ 木は範囲・前方一致・ORDER BY に使える</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>検索の型</th>
+<th>向く索引</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：売上金額が 1 万円以上</td>
+<td><strong>範囲</strong>（≧）</td>
+<td><strong>B+ 木</strong></td>
+</tr>
+<tr>
+<td>イ：売上年月日が今月</td>
+<td><strong>範囲</strong>（月初〜月末）</td>
+<td><strong>B+ 木</strong></td>
+</tr>
+<tr>
+<td>ウ：商品名が ‘DB’ で始まる</td>
+<td><strong>前方一致</strong>（LIKE ‘DB%’）</td>
+<td><strong>B+ 木</strong></td>
+</tr>
+<tr>
+<td><strong>エ：利用者 ID が ‘1001’ の</strong></td>
+<td><strong>等価</strong>（＝）</td>
+<td><strong>ハッシュ</strong>（正解）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>索引の使い分け</strong>：等価だけ → ハッシュ、範囲・前方一致・ソート → B+ 木。〔補足〕<strong>後方一致（LIKE ‘%DB’）や中間一致は、どちらの索引も使えない</strong>。</p>
+</blockquote>
+<hr />
+<h2>5. トランザクションと障害回復</h2>
+<h3>5-1. MVCC（R07A-29）</h3>
+<p><strong>答え：イ（MVCC）</strong>。<strong>Multi-Version Concurrency Control（多版同時実行制御）</strong>。<strong>同じデータ項目の複数の版（バージョン）</strong> を持ち、<strong>読む側は更新前の版を読める</strong> ので、<strong>読取りと更新が待ち合わず、同時実行性が高まる</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：2相ロッキングプロトコル</td>
+<td>ロックの取得と解放を2つの相に分けて <strong>直列化可能性</strong> を保証する。版は持たない</td>
+</tr>
+<tr>
+<td><strong>イ：MVCC</strong></td>
+<td><strong>版を持って</strong> 同時実行性を高める</td>
+</tr>
+<tr>
+<td>ウ：WAL プロトコル</td>
+<td><strong>更新内容をログに先に書く</strong>（ログ先行書込み）。回復のための規則</td>
+</tr>
+<tr>
+<td>エ：共有ロック</td>
+<td><strong>読取り用のロック</strong>（複数のトランザクションが同時に取れる）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>5-2. 2相コミットで判断できなくなる場面（R06A-27）</h3>
+<p><strong>2相コミット</strong>：調停者（コーディネータ）と参加者が、<strong>全員同じ結果（全コミット or 全ロールバック）</strong> にそろえる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>相</th>
+<th>流れ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>第1相（投票）</strong></td>
+<td>①調停者 → 参加者：<strong>コミット可否の問合せ</strong>　②参加者 → 調停者：<strong>可否の応答</strong>（可と答えた参加者は <strong>決定が届くまで自分では決められない</strong> 状態になる）</td>
+</tr>
+<tr>
+<td><strong>第2相（決定）</strong></td>
+<td>③調停者 → 参加者：<strong>コミット／ロールバックの決定（実行指示）</strong>　④参加者 → 調停者：<strong>完了の応答</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>答え：イ（調停者が、コミット又はロールバックの決定を参加者に送る直前に障害になった）</strong>。参加者は <strong>「可」と答えたあと、決定を受け取れない</strong> ので、コミットすべきかロールバックすべきか <strong>判断できなくなる</strong>（ブロックされる）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>障害の時点</th>
+<th>参加者の状態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア</td>
+<td>①問合せを送る <strong>前</strong></td>
+<td>参加者はまだ何も答えていない → 自分でロールバックできる</td>
+</tr>
+<tr>
+<td><strong>イ</strong></td>
+<td>③決定を送る <strong>前</strong></td>
+<td>可と答えたのに結果が届かない → <strong>判断できない（正解）</strong></td>
+</tr>
+<tr>
+<td>ウ</td>
+<td>②参加者が応答を返す <strong>前</strong></td>
+<td>調停者は応答がなければロールバックと決められる</td>
+</tr>
+<tr>
+<td>エ</td>
+<td>④完了を返す <strong>前</strong></td>
+<td>決定は既に届いており、コミット／ロールバックは済んでいる</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕ア・ウ・エの理由は2相コミットの一般的な手順からの整理。過去問が確認するのは「正解はイ」。</p>
+<h3>5-3. チェックポイント（R06A-31）</h3>
+<p><strong>答え：イ（データベースバッファの内容を二次記憶に書き出した時点。障害回復のとき、その時点までにコミットされたトランザクションの回復作業を不要にできる）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実際に説明している用語</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：制約のチェック時点を指し、即時か、コミット時まで遅延かを指定できる</td>
+<td><strong>制約の検査タイミング（即時制約・遅延制約）</strong></td>
+</tr>
+<tr>
+<td><strong>イ：バッファを二次記憶に書き出した時点</strong></td>
+<td><strong>チェックポイント</strong>（正解）</td>
+</tr>
+<tr>
+<td>ウ：トランザクションの途中に設定でき、そこまで明示的にロールバックできる</td>
+<td><strong>セーブポイント</strong></td>
+</tr>
+<tr>
+<td>エ：調停者が全参加者の可否を受け取り、判定を行う時点</td>
+<td><strong>2相コミットのコミット（決定）ポイント</strong>〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<h3>5-4. システム障害の復旧技法：ロールフォワード（R06H-27）</h3>
+<p><strong>答え：エ（ロールフォワード）</strong>。チェックポイント後に <strong>コミットした</strong> トランザクションの更新が、システム障害でディスクに反映されていないかもしれないとき、<strong>ログ（更新後情報）を使って更新をやり直し（REDO）、コミット直後の状態にする</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技法</th>
+<th>意味</th>
+<th>使う場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ロールフォワード（前進復帰）</strong></td>
+<td><strong>コミット済みの更新をログでやり直す</strong></td>
+<td>システム障害・媒体障害（バックアップ後のログを適用）</td>
+</tr>
+<tr>
+<td>ロールバック（後退復帰）</td>
+<td><strong>未コミットの更新をログで取り消す</strong>（UNDO）</td>
+<td>トランザクション障害・システム障害</td>
+</tr>
+<tr>
+<td>2相ロック</td>
+<td>同時実行制御（回復の技法ではない）</td>
+<td></td>
+</tr>
+<tr>
+<td>シャドウページ</td>
+<td>更新を別ページに書いて切り替える方式で、<strong>ログを使わない</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>「<strong>チェックポイント後にコミット済み</strong>」＝<strong>ロールフォワード</strong>、「<strong>障害時に未コミット</strong>」＝<strong>ロールバック</strong>。これが WAL（ログ先行書込み）に従うから可能になる。</p>
+</blockquote>
+<hr />
+<h2>6. データモデリング（UML・表の設計）</h2>
+<h3>6-1. UML のデータモデルを関係データベースに実装する（R07H-25）</h3>
+<p><strong>答え：ウ（付加情報表には顧客表に対する参照制約を指定する）</strong>。図の読み方：</p>
+<ul>
+<li>**顧客 1 ―（コンポジション） 付加情報 ***：<strong>付加情報は特定の1顧客に属する（部分）</strong>。付加情報の <strong>各行は必ず1つの顧客の行</strong> に結び付く → <strong>付加情報表に顧客番号（外部キー）を置き、顧客表を参照</strong> する。</li>
+<li><strong>注文 * ― 付加情報 0..1（指定送付先）</strong>：<strong>注文は付加情報を高々1つ</strong> もつ → <strong>注文表</strong> に付加情報への外部キー（NULL 可）を置く（付加情報表から注文表への参照ではない）。</li>
+<li>制約（1）：指定送付先の付加情報の <strong>注文主 ＝ その注文の顧客</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：“指定送付先” を指定するとき、付加情報表の <strong>どの行でも選択できる</strong></td>
+<td>✕</td>
+<td>制約（1）で <strong>その顧客の付加情報だけ</strong> 選べる</td>
+</tr>
+<tr>
+<td>イ：付加情報表と顧客表の <strong>行数が一致</strong> していなければならない</td>
+<td>✕</td>
+<td>1顧客に付加情報は <strong>0個以上（*）</strong></td>
+</tr>
+<tr>
+<td><strong>ウ：付加情報表に顧客表への参照制約</strong></td>
+<td><strong>○</strong></td>
+<td>顧客 1 ― 付加情報 * の多重度</td>
+</tr>
+<tr>
+<td>エ：付加情報表に <strong>注文表</strong> への参照制約</td>
+<td>✕</td>
+<td>参照の向きが逆。外部キーは <strong>注文表 → 付加情報表</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>多重度 → 外部キー</strong>：<strong>「1」側の表の主キーを、「多」側の表に外部キーとして置く</strong>。</p>
+</blockquote>
+<h3>6-2. オブジェクト図から概念データモデルへ（R06A-29）</h3>
+<p><strong>答え：イ（地域 [1]－[<em>] 仕入先 [1]－[</em>] 仕入 [*]－[1] 部品）</strong>。オブジェクト図（インスタンス）の線の数から多重度を読む。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関連</th>
+<th>図から読めること</th>
+<th>多重度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>地域 ― 仕入先</td>
+<td>東京：仕入先 11 の1つ、大阪：25・37 の2つ。<strong>仕入先は1つの地域だけに属する</strong></td>
+<td>地域 1 ― 仕入先 *</td>
+</tr>
+<tr>
+<td>仕入先 ― 仕入</td>
+<td>仕入先 11 に #01〜#03、25 に #04・#05、37 に #06。<strong>仕入は1つの仕入先にだけ属する</strong></td>
+<td>仕入先 1 ― 仕入 *</td>
+</tr>
+<tr>
+<td>仕入 ― 部品</td>
+<td>部品 136 に #01・#04、205 に #03・#05、338 に #02・#06。<strong>1つの仕入は1つの部品</strong>、<strong>1つの部品は複数の仕入</strong> に出る</td>
+<td>仕入 * ― 部品 1</td>
+</tr>
+</tbody>
+</table></div>
+<p>ア（地域 1―1 仕入先）は大阪に2つの仕入先があり不成立。ウは 仕入先 ―仕入 の向きが逆。エ（地域 *―* 仕入先）は仕入先が複数の地域に属すことになり不成立。</p>
+<h3>6-3. 表で得られる情報を判断する（R06A-28）</h3>
+<p><strong>答え：ウ（販売代理店ごとの購入者数の日別差異）</strong>。3つの表の <strong>列</strong> を見て、<strong>必要な項目がそろうか</strong> を判断する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表</th>
+<th>列</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>顧客</td>
+<td>顧客 ID・氏名・<strong>性別</strong>・生年月日</td>
+</tr>
+<tr>
+<td>販売代理店別日別販売</td>
+<td>販売代理店 ID・<strong>日付</strong>・商品 ID・販売数量</td>
+</tr>
+<tr>
+<td>商品購入</td>
+<td>顧客 ID・販売代理店 ID・商品 ID・購入数量（<strong>日付がない</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>必要な列</th>
+<th>得られるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：商品ごとの販売数量の日別差異</td>
+<td>商品・日付・数量 → 販売代理店別日別販売</td>
+<td>○</td>
+</tr>
+<tr>
+<td>イ：性別ごとの売れ筋商品</td>
+<td>性別（顧客）＋商品・数量（商品購入）を <strong>顧客 ID で結合</strong></td>
+<td>○</td>
+</tr>
+<tr>
+<td><strong>ウ：販売代理店ごとの購入者数の日別差異</strong></td>
+<td><strong>購入者（商品購入）と日付</strong>。商品購入には <strong>日付がない</strong>。日付があるのは販売代理店別日別販売だが購入者の情報はない</td>
+<td><strong>✕（正解）</strong></td>
+</tr>
+<tr>
+<td>エ：販売代理店ごとの売れ筋商品</td>
+<td>販売代理店別日別販売 または 商品購入</td>
+<td>○</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. データウェアハウスのスタースキーマ（R06H-28）</h2>
+<p><strong>答え：ウ（ファクトテーブル）</strong>。<strong>スタースキーマ ＝ 中央に ファクトテーブル（分析対象の事実・トランザクションデータ。売上数量・金額など）、周囲に ディメンジョンテーブル（分析の切り口：日付・商品・店舗・顧客など）</strong> を星形に配置する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：サマリテーブル</td>
+<td><strong>集計済み</strong> のデータを持つ表（性能のために用意）〔補足〕</td>
+</tr>
+<tr>
+<td>イ：ディメンジョンテーブル</td>
+<td><strong>分析の切り口</strong>（属性）を持つ表</td>
+</tr>
+<tr>
+<td><strong>ウ：ファクトテーブル</strong></td>
+<td><strong>分析対象のトランザクションデータ</strong>（正解）</td>
+</tr>
+<tr>
+<td>エ：ルックアップテーブル</td>
+<td><strong>コードと名称の対応</strong> を引く表〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. 試験の「引っかけ」まとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>見分け方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BASE ＝ 結果整合性</td>
+<td><strong>「いつかは全ノードに反映」＝ BASE</strong>。2相コミット・同じ結果＝ACID側、「分断で受付停止」＝一貫性を守る型</td>
+</tr>
+<tr>
+<td>ワイドカラム</td>
+<td><strong>行ごとに任意の列数、列ごとに複数の値</strong></td>
+</tr>
+<tr>
+<td>第3正規形</td>
+<td><strong>非キー → 非キー</strong>（推移的）を除く。部分従属（キーの一部→非キー）は第2正規形</td>
+</tr>
+<tr>
+<td>R−(R−S)</td>
+<td><strong>R∩S</strong>。差の差は共通</td>
+</tr>
+<tr>
+<td>ON DELETE CASCADE</td>
+<td><strong>親を消すと子も自動削除</strong>。RESTRICT は拒否、SET NULL は NULL</td>
+</tr>
+<tr>
+<td>ROW_NUMBER の最初の1行</td>
+<td><strong>PARTITION BY グループ ORDER BY 並び順</strong> → 番号1。PARTITION がないと全体で1行だけ</td>
+</tr>
+<tr>
+<td>外部結合＋集計</td>
+<td>行がない部品は NULL。<strong>SUM の NULL を COALESCE で 0</strong> にする。MIN だと答えが変わる</td>
+</tr>
+<tr>
+<td>ハッシュ索引</td>
+<td><strong>等価検索のみ</strong>。範囲・前方一致は B+ 木</td>
+</tr>
+<tr>
+<td>MVCC</td>
+<td><strong>版（バージョン）を持つ</strong> ＝ 読取りが更新を待たない。WAL ＝ ログ先行書込み</td>
+</tr>
+<tr>
+<td>2相コミットの不確定</td>
+<td><strong>「可」と答えた後、決定を受け取る前に調停者が落ちる</strong></td>
+</tr>
+<tr>
+<td>チェックポイント / セーブポイント</td>
+<td><strong>バッファの書出し時点（チェックポイント）</strong> と <strong>トランザクション内の戻り先（セーブポイント）</strong> を混ぜない</td>
+</tr>
+<tr>
+<td>ロールフォワード / ロールバック</td>
+<td><strong>コミット済みをやり直す</strong> / <strong>未コミットを取り消す</strong></td>
+</tr>
+<tr>
+<td>ファクトとディメンジョン</td>
+<td><strong>ファクト＝事実（数量）、ディメンジョン＝切り口</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和6〜7年度（春期・秋期） 午前で <strong>19問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-27.html">午前 問27</a></td>
+<td>必須</td>
+<td>2 相コミットで分散トランザクションの原子性を保証する場合，ネットワーク障害の発生によっ…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-28.html">午前 問28</a></td>
+<td>必須</td>
+<td>化粧品の製造を行っている A 社では，販売代理店を通じて商品販売を行っている。今後の販売…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-29.html">午前 問29</a></td>
+<td>必須</td>
+<td>次のオブジェクト図（インスタンスを表す図）に対応する概念データモデルはどれか。ここで，オ…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-30.html">午前 問30</a></td>
+<td>必須</td>
+<td>“成績”表に対して，SQL 文 1 と同一の結果を得るために，SQL 文 2 の a に…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-31.html">午前 問31</a></td>
+<td>必須</td>
+<td>DBMS のチェックポイントに関する記述として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-25.html">午前 問25</a></td>
+<td>必須</td>
+<td>ストアドプロシージャの利点はどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-26.html">午前 問26</a></td>
+<td>必須</td>
+<td>“部品”表及び“在庫”表に対し，SQL 文を実行して結果を得た。SQL 文の a に入れ…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-27.html">午前 問27</a></td>
+<td>必須</td>
+<td>トランザクション T はチェックポイント後にコミットしたが，その後にシステム障害が発生し…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-28.html">午前 問28</a></td>
+<td>必須</td>
+<td>データウェアハウスのテーブル構成をスタースキーマとする場合，分析対象のトランザクションデ…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-29.html">午前 問29</a></td>
+<td>必須</td>
+<td>ビッグデータの基盤技術として利用される NoSQL に分類されるデータベースはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-26.html">午前 問26</a></td>
+<td>必須</td>
+<td>BASE 特性を満たし，次の特徴をもつ NoSQL データベースシステムに関する記述のう…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-27.html">午前 問27</a></td>
+<td>必須</td>
+<td>“売上”表への次の検索処理のうち，B⁺木インデックスよりもハッシュインデックスを設定した…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-28.html">午前 問28</a></td>
+<td>必須</td>
+<td>関係データベースのビューに関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-29.html">午前 問29</a></td>
+<td>必須</td>
+<td>RDBMS において，同じデータ項目の異なる版を用意することによって，トランザクションの…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-24.html">午前 問24</a></td>
+<td>必須</td>
+<td>大量の IoT デバイスから送信される大量で，かつ様々な形式のデータを格納可能なデータモ…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-25.html">午前 問25</a></td>
+<td>必須</td>
+<td>UML を用いて表した図のデータモデルを関係データベース上に実装する際の解釈のうち，適切…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-26.html">午前 問26</a></td>
+<td>必須</td>
+<td>関係を第 2 正規形から第 3 正規形に変換する手順はどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-27.html">午前 問27</a></td>
+<td>必須</td>
+<td>SQL 文に示す参照制約が存在する “商品” 表と “受注” 表とがある。“商品” 表の…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-28.html">午前 問28</a></td>
+<td>必須</td>
+<td>和両立である関係 R と S がある。R∩S と等しいものはどれか。ここで，−は差演算，…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-multimedia.html">マルチメディア（標本化定理・動画の帯域・SVG・アウトラインフォント）</a></div><div><a href="10-network.html">ネットワーク（伝送時間と誤り・IPアドレスとルーティング・TCP/UDP・DNS・ICMP・L2・SDN・LPWA）</a> →</div></div>
+</div></body></html>

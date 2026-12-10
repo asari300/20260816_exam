@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>システム構成要素（稼働率・信頼性設計・クラスタ・性能評価・ストレージ・IaC） | 応用情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ システム構成要素（稼働率・信頼性設計・クラスタ・性能評価・ストレージ・IaC）</nav>
+<h1>システム構成要素（稼働率・信頼性設計・クラスタ・性能評価・ストレージ・IaC）</h1>
+<p>令和6〜7年度の午前320問のうち <strong>12問</strong>（R07A-12・13・14、R07H-12・13、R06A-12・13・14・15、R06H-12・13・15）。<strong>稼働率の組合せ計算（R07H-13・R06A-14）、MTBF/MTTR の関係（R07A-13・R07H-12）、オブジェクトストレージ（R06A-13・R06H-13）</strong> が繰り返し出る。</p>
+<h2>0. 出題マップ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題</th>
+<th>問題</th>
+<th>答え</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IaC（Infrastructure as Code）</td>
+<td>R07A-12</td>
+<td>ウ</td>
+<td>6</td>
+</tr>
+<tr>
+<td>信頼性（MTBF/(MTBF＋MTTR) は稼働している時間の割合）</td>
+<td>R07A-13</td>
+<td>ア</td>
+<td>1</td>
+</tr>
+<tr>
+<td>キャパシティプランニングの目的</td>
+<td>R07A-14</td>
+<td>イ</td>
+<td>4</td>
+</tr>
+<tr>
+<td>稼働率・MTBF・MTTR の常に成り立つ関係</td>
+<td>R07H-12</td>
+<td>イ</td>
+<td>1</td>
+</tr>
+<tr>
+<td>並列＋直列の3装置の稼働率のグラフ</td>
+<td>R07H-13</td>
+<td>エ</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Web アプリケーションサーバの信頼性（スタンバイ・クラスタ）</td>
+<td>R06A-12</td>
+<td>エ</td>
+<td>3</td>
+</tr>
+<tr>
+<td>オブジェクトストレージ（データとメタデータ・固有の識別子）</td>
+<td>R06A-13</td>
+<td>エ</td>
+<td>5</td>
+</tr>
+<tr>
+<td>直列・並列を組み合わせたシステムの稼働率の大小</td>
+<td>R06A-14</td>
+<td>イ（A，C，B）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>1秒間に処理できる検索要求の件数</td>
+<td>R06A-15</td>
+<td>ア（50件）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>信頼性設計（フォールトアボイダンス）</td>
+<td>R06H-12</td>
+<td>ウ</td>
+<td>2</td>
+</tr>
+<tr>
+<td>オブジェクトストレージ（非構造型データの格納）</td>
+<td>R06H-13</td>
+<td>ア</td>
+<td>5</td>
+</tr>
+<tr>
+<td>シミュレーションを用いた性能評価の特徴</td>
+<td>R06H-15</td>
+<td>ウ</td>
+<td>4</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 稼働率（R07A-13・R07H-12・R07H-13・R06A-14）</h2>
+<p><strong>MTBF（平均故障間隔）</strong>＝故障から次の故障までの <strong>稼働している時間の平均</strong>。<strong>MTTR（平均修復時間）</strong>＝故障してから修復が終わるまでの時間の平均。<strong>稼働率＝システムが稼働している時間の割合</strong>。</p>
+<blockquote>
+<p><strong>稼働率（MTBF と MTTR）</strong>　<code>F-AP-031</code></p>
+<div class="math-block">\[ A = \dfrac{MTBF}{MTBF + MTTR} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(MTBF\)</td>
+<td>平均故障間隔（故障から次の故障までの稼働時間の平均）</td>
+<td>時間</td>
+</tr>
+<tr>
+<td>\(MTTR\)</td>
+<td>平均修復時間（故障してから直るまでの時間の平均）</td>
+<td>時間</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07A-13（ア）：システムが稼働している時間の割合。MTBF の定義は «修復後から次の故障まで»。</p>
+</blockquote>
+<blockquote>
+<p><strong>稼働率は MTTR/MTBF の比で決まる</strong>　<code>F-AP-032</code></p>
+<div class="math-block">\[ A = \dfrac{1}{1 + MTTR / MTBF} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(MTBF\)</td>
+<td>平均故障間隔（故障から次の故障までの稼働時間の平均）</td>
+<td>時間</td>
+</tr>
+<tr>
+<td>\(MTTR\)</td>
+<td>平均修復時間（故障してから直るまでの時間の平均）</td>
+<td>時間</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07H-12（イ）：稼働率が等しい ⇔ MTTR/MTBF が等しい（MTBF・MTTR の値そのものは等しくなくてよい）。稼働率が高い方が比は小さい。</p>
+</blockquote>
+<h3>MTBF・MTTR の記述（R07A-13、答え：ア）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア MTBF/(MTBF＋MTTR) は、システムが稼働している時間の割合を表す</strong></td>
+<td><strong>○</strong></td>
+<td>稼働率そのもの</td>
+</tr>
+<tr>
+<td>イ MTBF−MTTR は、システムが正常であった時間</td>
+<td>✕</td>
+<td>引き算に意味はない。正常だった時間は MTBF</td>
+</tr>
+<tr>
+<td>ウ MTBF は、運用開始から初めて故障が起きるまでの時間</td>
+<td>✕</td>
+<td><strong>故障と故障の間（修復後から次の故障まで）の平均</strong>。〔補足〕«最初の故障までの時間» は修理しない系で使う MTTF</td>
+</tr>
+<tr>
+<td>エ MTTR は、故障が回復した時点から次に故障が起きるまでの平均時間</td>
+<td>✕</td>
+<td>これは MTBF。<strong>MTTR は修復に要する時間</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>2つのシステムの関係（R07H-12、答え：イ）</h3>
+<p>稼働率 α ＝ MTBF/(MTBF＋MTTR) ＝ <strong>1/(1＋MTTR/MTBF)</strong>。つまり <strong>稼働率は MTTR/MTBF の比だけで決まる</strong>（比が小さいほど稼働率が高い）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア α_A＝α_B ならば MTBF も MTTR も等しい</td>
+<td>✕</td>
+<td><strong>比が等しければ値は違っていてよい</strong>（MTBF 100・MTTR 1 と MTBF 200・MTTR 2 は同じ稼働率）</td>
+</tr>
+<tr>
+<td><strong>イ α_A＝α_B ならば MTTR_A/MTBF_A＝MTTR_B/MTBF_B</strong></td>
+<td><strong>○</strong></td>
+<td>α が等しい ⇔ 比が等しい</td>
+</tr>
+<tr>
+<td>ウ α_A＞α_B ならば MTBF も MTTR も A の方が大きい</td>
+<td>✕</td>
+<td>稼働率が高いのは <strong>比が小さい</strong>とき。MTBF が大きくても MTTR が小さくても、比は小さくなる（例：A は MTBF 100・MTTR 1、B は MTBF 10・MTTR 5 だと MTTR は A の方が小さい）</td>
+</tr>
+<tr>
+<td>エ α_A＞α_B ならば MTTR_A/MTBF_A＞MTTR_B/MTBF_B</td>
+<td>✕</td>
+<td><strong>不等号の向きが逆</strong>（A の方が稼働率が高いなら A の比は小さい）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>〔補足〕MTBF・MTTR をともに k 倍しても稼働率は変わらない（比が不変）。</p>
+</blockquote>
+<h3>直列・並列の稼働率</h3>
+<p><strong>直列</strong>＝どれか1つでも止まれば全体が止まる → <strong>稼働率の積</strong>。<strong>並列</strong>＝<strong>すべてが同時に止まったときだけ</strong>全体が止まる → <strong>1−（止まる確率の積）</strong>。</p>
+<blockquote>
+<p><strong>直列システムの稼働率</strong>　<code>F-AP-033</code></p>
+<div class="math-block">\[ A_{ser} = A_{1} \times A_{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{ser}\)</td>
+<td>直列接続したシステム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{1}\)</td>
+<td>1つ目の装置の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{2}\)</td>
+<td>2つ目の装置の稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: どれか1つでも止まれば全体が止まるので積。3台以上は同様に掛ける。</p>
+</blockquote>
+<blockquote>
+<p><strong>並列システムの稼働率（2台）</strong>　<code>F-AP-034</code></p>
+<div class="math-block">\[ A_{par} = 1 - (1 - A_{1})(1 - A_{2}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{par}\)</td>
+<td>並列接続したシステム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{1}\)</td>
+<td>1つ目の装置の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{2}\)</td>
+<td>2つ目の装置の稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 全部が同時に止まったときだけ止まる。«止まる確率の積» を1から引く。</p>
+</blockquote>
+<blockquote>
+<p><strong>同一装置を n 台並列にした稼働率</strong>　<code>F-AP-035</code></p>
+<div class="math-block">\[ A_{par} = 1 - (1 - A)^{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{par}\)</td>
+<td>並列接続したシステム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>並列にした装置の台数</td>
+<td>台</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: A＝0.9 の2台並列は 1−0.1²＝0.99。R06A-14：直列2台を2組並列にすると 1−(1−A²)²。</p>
+</blockquote>
+<h3>複合構成（R07H-13・R06A-14）</h3>
+<p>稼働率 <strong>a の同じ装置 X</strong> を組み合わせる。まず «並列の部分» を 1つの装置とみなして直列に積を取る。</p>
+<p><strong>R07H-13（答え：エ）</strong>：<strong>2個の並列に、1個を直列</strong>にした構成。</p>
+<blockquote>
+<p><strong>2台並列に1台を直列に接続した稼働率</strong>　<code>F-AP-036</code></p>
+<div class="math-block">\[ A_{sys} = A \times \left( 1 - (1 - A)^{2} \right) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{sys}\)</td>
+<td>システム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（0〜1）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07H-13：2A²−A³。A＝0.5 で 0.375。(1−A)²＞0 なので 0＜A＜1 で常に単体の稼働率 A より低い（エ）。R06A-14 の順位は A（2並列）＞C（直列2台を2組並列）＞B（本式）。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>a</th>
+<th>2並列＝2a−a²</th>
+<th>システム＝a×(2a−a²)</th>
+<th>対角線（y＝a）との関係</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>一致</td>
+</tr>
+<tr>
+<td>0.5</td>
+<td>0.75</td>
+<td><strong>0.375</strong></td>
+<td><strong>下</strong></td>
+</tr>
+<tr>
+<td>0.9</td>
+<td>0.99</td>
+<td>0.891</td>
+<td>下</td>
+</tr>
+<tr>
+<td>1.0</td>
+<td>1</td>
+<td>1</td>
+<td>一致</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>2a²−a³＜a ⇔ 2a−a²＜1 ⇔ (1−a)²＞0</strong> が 0＜a＜1 で常に成り立つ。<strong>システム全体の稼働率は、ほぼ全域で装置単体（対角線）より低く、a＝0.5 では 0.375 と 0.5 より下を通り、a＝1 の終端で合流する</strong>（エ）。ア（対角線より常に上＝並列だけの構成）、イ（対角線上）、ウ（S 字）は別。<strong>直列を1つ含むと、単体より低くなる</strong>と覚える。</p>
+<p><strong>R06A-14（答え：イ A，C，B）</strong>：3つの構成の稼働率を比べる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構成</th>
+<th>式</th>
+<th>a＝0.5</th>
+<th>a＝0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A：X 2台の並列</td>
+<td>1−(1−a)² ＝ 2a−a²</td>
+<td><strong>0.750</strong></td>
+<td><strong>0.990</strong></td>
+</tr>
+<tr>
+<td>B：X 1台と、X 2台の並列とを直列</td>
+<td>a(2a−a²) ＝ 2a²−a³</td>
+<td>0.375</td>
+<td>0.891</td>
+</tr>
+<tr>
+<td>C：X 2台の直列を2組並列</td>
+<td>1−(1−a²)² ＝ 2a²−a⁴</td>
+<td>0.4375</td>
+<td>0.9639</td>
+</tr>
+</tbody>
+</table></div>
+<p>どの a（0＜a＜1）でも <strong>A＞C＞B</strong>：C−B ＝ a³(1−a)＞0、A−C ＝ a(1−a)²(2＋a)＞0（展開して確かめられる）。<strong>直列の段が少なく、並列で冗長になっているものが高い</strong>。答えは <strong>A，C，B（イ）</strong>。</p>
+<blockquote>
+<p><strong>«並列の中に直列» と «直列の中に並列» は別物</strong>。C のように <strong>直列ペアを2組並列</strong>にすると、直列で下がった分を並列で取り戻せるが、A（1段の冗長）には及ばない。<strong>稼働率は x²と x の違いが効くので、a＝0.5 のような具体値で順位を確かめる</strong>のが速い。</p>
+</blockquote>
+<hr />
+<h2>2. 信頼性設計（R06H-12）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>考え方</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フォールトアボイダンス（障害回避）</strong></td>
+<td><strong>システム構成要素の個々の品質を高めて、故障が発生しないようにする</strong>（R06H-12 の正解：ウ）</td>
+</tr>
+<tr>
+<td><strong>フォールトトレランス（障害許容）</strong></td>
+<td><strong>故障が起きても機能を維持する</strong>（冗長化・多重化）</td>
+</tr>
+<tr>
+<td><strong>フェールセーフ</strong></td>
+<td><strong>故障が起きたら安全側に固定して停止する</strong>（被害を抑える。信号機がすべて赤になる、など）</td>
+</tr>
+<tr>
+<td><strong>フェールソフト</strong></td>
+<td><strong>故障しても機能を縮小（縮退）して運転を続ける</strong></td>
+</tr>
+<tr>
+<td><strong>フールプルーフ</strong></td>
+<td><strong>利用者が誤操作しても、システムが異常終了せず安全に動く</strong>（誤操作を防止する設計）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>R06H-12 の選択肢</th>
+<th>判定</th>
+<th>本当は何の説明か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア フェールセーフ＝誤操作で異常終了しないように単純なミスを発生させない</td>
+<td>✕</td>
+<td><strong>フールプルーフ</strong></td>
+</tr>
+<tr>
+<td>イ フェールソフト＝機能を縮退させることなく稼働を継続</td>
+<td>✕</td>
+<td>フェールソフトは <strong>縮退して</strong>稼働を続ける</td>
+</tr>
+<tr>
+<td><strong>ウ フォールトアボイダンス＝個々の品質を高めて故障を発生させない</strong></td>
+<td><strong>○</strong></td>
+<td>正解</td>
+</tr>
+<tr>
+<td>エ フォールトトレランス＝あらかじめ定められた安全状態に固定し安全を維持</td>
+<td>✕</td>
+<td><strong>フェールセーフ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>«アボイダンス＝故障させない／トレランス＝故障しても使える／フェールソフト＝縮退して続ける／フェールセーフ＝安全に止める／フールプルーフ＝誤操作に強い»</strong>。</p>
+</blockquote>
+<hr />
+<h2>3. スタンバイ方式とクラスタ（R06A-12）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>待機系の状態</th>
+<th>障害時</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ホットスタンバイ</strong></td>
+<td>本番系と同じアプリを起動して同期している</td>
+<td><strong>すぐ切り替わる</strong>。サービス・トランザクションの継続が可能</td>
+</tr>
+<tr>
+<td>ウォームスタンバイ</td>
+<td>OS などは起動、アプリは未起動</td>
+<td>切替えに時間がかかる</td>
+</tr>
+<tr>
+<td><strong>コールドスタンバイ</strong></td>
+<td><strong>電源を入れておらず、障害時に起動して切り替える</strong></td>
+<td><strong>切替えまでサービスが中断</strong>。進行中のトランザクションは継続できない</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕ホット・ウォームの説明は一般的な区分。過去問（R06A-12）が直接確かめているのは、コールドスタンバイでは «サービスが中断し、トランザクションを継続できない» という点だけ。</p>
+<p><strong>クラスタ構成</strong>：複数のサーバを並べ、1台が故障しても <strong>他のサーバがサービスを引き継ぐ</strong>。<strong>セッション情報を共有</strong>していれば、<strong>別のサーバに切り替わってもセッション（ログイン状態・処理の途中）が失われない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>R06A-12 の選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア コールドスタンバイ：障害時、サービスは中断しないが、トランザクションは継続できない</td>
+<td>✕</td>
+<td>コールドスタンバイは <strong>サービスが中断する</strong></td>
+</tr>
+<tr>
+<td>イ コールドスタンバイ：サービスは中断するが、トランザクションは継続できる</td>
+<td>✕</td>
+<td>トランザクションも <strong>継続できない</strong>（待機系の起動後に最初からやり直し）</td>
+</tr>
+<tr>
+<td>ウ セッションを共有しないクラスタ：サービスは継続できないが、トランザクションは継続できる</td>
+<td>✕</td>
+<td>他のサーバでサービスは継続できるが、<strong>セッションを共有しないので、トランザクションは継続できない</strong>（逆）</td>
+</tr>
+<tr>
+<td><strong>エ セッションを共有するクラスタ：サービス及びトランザクションは継続できる</strong></td>
+<td><strong>○</strong></td>
+<td>正解</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. 性能評価（R06A-15・R07A-14・R06H-15）</h2>
+<h3>処理能力のボトルネック（R06A-15、答え：ア 50件）</h3>
+<p><strong>クライアントサーバシステムで、1秒間に処理できる検索要求の件数 ＝ サーバとネットワークの処理能力のうち小さい方（ボトルネック）</strong>。</p>
+<blockquote>
+<p><strong>サーバの処理能力（1秒あたりの処理件数）</strong>　<code>F-AP-037</code></p>
+<div class="math-block">\[ N_{srv} = \dfrac{V_{srv} \times 10^{6}}{I_{req}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N_{srv}\)</td>
+<td>サーバが1秒に処理できる件数</td>
+<td>件/秒</td>
+</tr>
+<tr>
+<td>\(V_{srv}\)</td>
+<td>サーバの性能（単位：MIPS＝百万命令/秒）</td>
+<td>MIPS</td>
+</tr>
+<tr>
+<td>\(I_{req}\)</td>
+<td>1件の処理で実行される命令数</td>
+<td>命令/件</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06A-15：100 MIPS・100万命令/件 → 100 件/秒。</p>
+</blockquote>
+<blockquote>
+<p><strong>ネットワークの処理能力（1秒あたりの処理件数）</strong>　<code>F-AP-038</code></p>
+<div class="math-block">\[ N_{net} = \dfrac{B_{net}}{8 \times D_{req}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N_{net}\)</td>
+<td>ネットワークが1秒に処理できる件数</td>
+<td>件/秒</td>
+</tr>
+<tr>
+<td>\(B_{net}\)</td>
+<td>ネットワークの転送速度</td>
+<td>ビット/秒</td>
+</tr>
+<tr>
+<td>\(D_{req}\)</td>
+<td>1件の処理で転送されるデータ量</td>
+<td>バイト/件</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06A-15：8×10⁷ ビット/秒 ÷ (8×2×10⁵ バイト＝1.6×10⁶ ビット) ＝ 50 件/秒。バイト→ビットの ×8 を忘れない。</p>
+</blockquote>
+<blockquote>
+<p><strong>システム全体の処理能力（ボトルネック）</strong>　<code>F-AP-039</code></p>
+<div class="math-block">\[ N = \min(N_{srv}, N_{net}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N\)</td>
+<td>システム全体が1秒に処理できる件数</td>
+<td>件/秒</td>
+</tr>
+<tr>
+<td>\(N_{srv}\)</td>
+<td>サーバが1秒に処理できる件数</td>
+<td>件/秒</td>
+</tr>
+<tr>
+<td>\(N_{net}\)</td>
+<td>ネットワークが1秒に処理できる件数</td>
+<td>件/秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06A-15：min(100, 50)＝50 件/秒（ア）。小さい方が全体を決める。</p>
+</blockquote>
+<ul>
+<li><strong>サーバ</strong>：100 MIPS ＝ 1 秒に 1 億（10⁸）命令。1 件あたり 100 万（10⁶）命令 → 10⁸÷10⁶ ＝ <strong>100 件/秒</strong>。</li>
+<li><strong>ネットワーク</strong>：1 件あたり 2×10⁵ バイト＝ 2×10⁵×8 ＝ 1.6×10⁶ ビット。転送速度 8×10⁷ ビット/秒 → 8×10⁷÷1.6×10⁶ ＝ <strong>50 件/秒</strong>。</li>
+<li><strong>小さい方＝50 件/秒（ア）</strong>。ボトルネックはネットワーク。</li>
+</ul>
+<p><strong>ウ・エ（200・400）は 100 に何かを掛けた誤答、イ（100）はサーバだけを見た誤答</strong>。バイト→ビットの ×8 を忘れると 400（8×10⁷÷2×10⁵）になる。</p>
+<h3>キャパシティプランニング（R07A-14、答え：イ）</h3>
+<p><strong>キャパシティプランニング</strong>＝ <strong>システムの現在の資源利用や応答時間を長期的に監視し、将来の負荷の増加を予測して、必要な資源（CPU・メモリ・ディスク・回線）を計画する</strong>活動。<strong>将来を含めて応答時間などの性能目標を維持する</strong>（イ）のが目的。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 応答時間に最も影響のあるボトルネックだけに着目して、適切な変更で影響を低減・排除</td>
+<td><strong>ボトルネック分析（性能チューニング）</strong>〔補足〕。現状の改善で、将来の需要予測ではない</td>
+</tr>
+<tr>
+<td><strong>イ 現在の応答時間を調査して長期的に監視し、将来を含めて応答時間を維持する</strong></td>
+<td><strong>キャパシティプランニング（正解）</strong></td>
+</tr>
+<tr>
+<td>ウ ソフトウェアとハードウェアをチューニングして現状の処理能力を最大限に引き出し、スループットを向上</td>
+<td><strong>チューニング</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>エ パフォーマンスの問題はリソースの過剰使用で起きるので、特定のリソースの有効利用を向上</td>
+<td>特定リソースの <strong>最適化</strong>〔補足〕。性能全体の計画ではない</td>
+</tr>
+</tbody>
+</table></div>
+<h3>シミュレーションによる性能評価（R06H-15、答え：ウ）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>評価方法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>解析的な方法</strong>（待ち行列理論など）</td>
+<td>数式で解く。モデルが単純なときは <strong>計算量が少なく、高精度</strong></td>
+</tr>
+<tr>
+<td><strong>シミュレーション</strong></td>
+<td><strong>モデルを計算機上で動かして数値的に結果を求める</strong></td>
+</tr>
+<tr>
+<td>実測（ベンチマーク）</td>
+<td>〔補足〕実機で測る。SPEC や TPC のベンチマーク</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 解析的な方法よりも計算量が少なく、効率的</td>
+<td>✕</td>
+<td>一般に <strong>計算量は多い</strong>（多数の試行が要る）</td>
+</tr>
+<tr>
+<td>イ 乱数を用いることで、解析的な方法より高精度の解が得られる</td>
+<td>✕</td>
+<td>乱数を使うので <strong>統計的な誤差</strong>があり、解析解より精度が高いとは限らない</td>
+</tr>
+<tr>
+<td><strong>ウ 解析的に解が求められないモデルに対しても、数値的に解が求まる</strong></td>
+<td><strong>○</strong></td>
+<td>シミュレーションの利点</td>
+</tr>
+<tr>
+<td>エ 解析的に解が求められるモデルの検証には使用できない</td>
+<td>✕</td>
+<td>解析解のあるモデルで <strong>結果を照合して検証する</strong>のにも使える</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. オブジェクトストレージ（R06A-13・R06H-13）</h2>
+<p><strong>オブジェクトストレージ</strong>＝<strong>データとメタデータをセット（オブジェクト）にして保存し、固有の識別子（ID）でアクセス</strong>する。ディレクトリ階層を持たない <strong>フラットな構造</strong> で、<strong>大容量・拡張性が高く、更新頻度の少ない非構造型データ（画像・動画・ログ）に向く</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ストレージの種類</th>
+<th>アクセス方法</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ブロックストレージ</strong></td>
+<td>論理ボリュームを決まったサイズに分割した <strong>ブロック単位</strong></td>
+<td>SAN などで使う。<strong>R06A-13 のイ</strong></td>
+</tr>
+<tr>
+<td><strong>ファイルストレージ</strong>（NAS）</td>
+<td>ファイルシステムの <strong>ファイル単位</strong>。階層構造</td>
+<td><strong>R06A-13 のア</strong></td>
+</tr>
+<tr>
+<td><strong>オブジェクトストレージ</strong></td>
+<td><strong>ID でオブジェクト単位</strong></td>
+<td><strong>R06A-13 のエ・R06H-13 のア</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-13（答え：エ）</strong>：ウ「データとメタデータをセットで保存し、<strong>階層構造にして</strong>アクセス」✕（前半はオブジェクトの説明だが、階層構造にするのはファイルストレージ）。</p>
+<p><strong>R06H-13（答え：ア）</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>何の説明か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア 更新頻度の少ない非構造型データの格納に適し、大容量で拡張性のあるストレージ空間を仮想的に実現</strong></td>
+<td><strong>オブジェクトストレージ（正解）</strong></td>
+</tr>
+<tr>
+<td>イ 高速のストレージ専用ネットワークを介して、複数のサーバからストレージを共有</td>
+<td><strong>SAN</strong>（ストレージエリアネットワーク）</td>
+</tr>
+<tr>
+<td>ウ サーバごとに割り当てられた専用ストレージで、容量不足のときはストレージを追加</td>
+<td><strong>DAS</strong>（サーバ直結ストレージ）</td>
+</tr>
+<tr>
+<td>エ 複数のストレージを組み合わせて、仮想的な1台のストレージとして運用</td>
+<td><strong>ストレージ仮想化</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕<strong>RAID</strong>：RAID 0（ストライピング、冗長なし）／RAID 1（ミラーリング）／RAID 5（分散パリティ。1台故障まで）／RAID 6（2重パリティ。2台故障まで）。令和6〜7年度の対象の午前には、システム構成要素としての出題はない。</p>
+<hr />
+<h2>6. IaC（R07A-12）</h2>
+<p><strong>IaC（Infrastructure as Code）</strong>＝<strong>システムの構成・設定などを（コードとして）プログラムで記述し、専用のソフトウェアがその内容に従って自動的にシステムに適用する</strong>手法（R07A-12 の正解：ウ）。構成を <strong>バージョン管理でき、同じ環境を何度でも再現</strong>できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>何の説明か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア OS、仮想化ソフトなどが何もインストールされていない初期状態のサーバ</td>
+<td><strong>ベアメタルサーバ</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>イ 新規利用申請があったとき、資源の割当てや設定を手動で行う</td>
+<td><strong>従来の手動運用</strong>（IaC の対極）</td>
+</tr>
+<tr>
+<td><strong>ウ 構成・設定をプログラムとして記述し、専用ソフトウェアが自動適用する</strong></td>
+<td><strong>IaC（正解）</strong></td>
+</tr>
+<tr>
+<td>エ 利用者が OS・アプリなど任意のソフトウェアをインフラに手動で実装して操作できる</td>
+<td><strong>IaaS</strong> の説明〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕IaC のツールには <strong>Ansible・Terraform・Chef・Puppet</strong> がある。<strong>冪等性</strong>（何度適用しても同じ結果になる）が特徴。</p>
+<hr />
+<h2>まとめ：システム構成要素の «型»</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>出題</th>
+<th>決め手</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>稼働率の組合せ</td>
+<td>R07H-13・R06A-14</td>
+<td>直列は積、並列は 1−(1−a)ⁿ。a＝0.5 など具体値で順位を確認</td>
+</tr>
+<tr>
+<td>MTBF/MTTR</td>
+<td>R07A-13・R07H-12</td>
+<td>稼働率は <strong>MTTR/MTBF の比</strong>だけで決まる</td>
+</tr>
+<tr>
+<td>信頼性設計の用語</td>
+<td>R06H-12・R06A-12</td>
+<td>アボイダンス／トレランス／セーフ／ソフト、コールドは中断・セッション共有で継続</td>
+</tr>
+<tr>
+<td>処理能力</td>
+<td>R06A-15</td>
+<td>サーバとネットワークの小さい方（バイト→ビット ×8）</td>
+</tr>
+<tr>
+<td>ストレージ・IaC の用語</td>
+<td>R06A-13・R06H-13・R07A-12・R06H-15・R07A-14</td>
+<td>定義文との対応</td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和6〜7年度（春期・秋期） 午前で <strong>12問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-12.html">午前 問12</a></td>
+<td>必須</td>
+<td>Web アプリケーションサーバの信頼性に関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-13.html">午前 問13</a></td>
+<td>必須</td>
+<td>データアクセス方式の一つであるオブジェクトストレージに関する記述のうち，最も適切なものは…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-14.html">午前 問14</a></td>
+<td>必須</td>
+<td>稼働率が等しい装置 X を直列や並列に組み合わせたとき，システム全体の稼働率を高い順に並…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-15.html">午前 問15</a></td>
+<td>必須</td>
+<td>あるクライアントサーバシステムにおいて，クライアントから要求された 1 件の検索を処理す…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-12.html">午前 問12</a></td>
+<td>必須</td>
+<td>システムの信頼性設計に関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-13.html">午前 問13</a></td>
+<td>必須</td>
+<td>オブジェクトストレージの記述として，最も適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-15.html">午前 問15</a></td>
+<td>必須</td>
+<td>コンピュータの性能評価には，シミュレーションを用いた方法，解析的な方法などがある。シミュ…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-12.html">午前 問12</a></td>
+<td>必須</td>
+<td>IaC（Infrastructure as Code）の説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-13.html">午前 問13</a></td>
+<td>必須</td>
+<td>コンピュータシステムの信頼性に関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-14.html">午前 問14</a></td>
+<td>必須</td>
+<td>キャパシティプランニングの目的の一つに関する記述のうち，最も適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-12.html">午前 問12</a></td>
+<td>必須</td>
+<td>二つのシステム A，B の稼働率をそれぞれ α_A (0＜α_A＜1)，α_B (0＜α…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-13.html">午前 問13</a></td>
+<td>必須</td>
+<td>図のように 3 個の装置を並列と直列に組み合わせて構成したシステムがある。装置単体の稼働…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-computer.html">コンピュータ構成要素（プロセッサ・パイプライン・キャッシュ・並列処理・DMA・ストレージ・量子コンピュータ）</a></div><div><a href="05-software.html">ソフトウェア（タスク管理・排他制御・デッドロック・仮想記憶・コンパイラ・OSS）</a> →</div></div>
+</div></body></html>

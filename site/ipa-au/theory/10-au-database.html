@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データベース（関係演算・SQL・ビュー・トランザクション障害・UML） | システム監査技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データベース（関係演算・SQL・ビュー・トランザクション障害・UML）</nav>
+<h1>データベース（関係演算・SQL・ビュー・トランザクション障害・UML）</h1>
+<p>5年で<strong>4問</strong>（R06-21・R05-21・R04-21・R03-21）。</p>
+<hr />
+<h2>1. 自然結合と同じ結果を得るSQL（R06-21）</h2>
+<p><strong>自然結合</strong>は、<strong>2つの表の同名の列（ここでは顧客番号）が等しい行を結合し、その共通の列を1回だけ残す</strong>。</p>
+<pre><code class="language-sql">-- 納品（顧客番号, 商品番号, 納品数量）  顧客（顧客番号, 顧客名）
+SELECT 納品.顧客番号, 納品.商品番号, 納品.納品数量, 顧客.顧客名
+FROM 納品, 顧客
+WHERE 納品.顧客番号 = 顧客.顧客番号
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア <code>WHERE 納品.顧客番号 = (SELECT 顧客番号 FROM 顧客)</code></td>
+<td>×</td>
+<td>副問合せが <strong>複数行</strong> を返してエラーになる。結合でもない</td>
+</tr>
+<tr>
+<td>イ <code>SELECT *  FROM 納品, 顧客 WHERE …</code></td>
+<td>×</td>
+<td><code>*</code> だと <strong>顧客番号が2列</strong> 出る（自然結合は1列）</td>
+</tr>
+<tr>
+<td>ウ 納品の3列だけ選択</td>
+<td>×</td>
+<td>顧客名が出ない</td>
+</tr>
+<tr>
+<td>エ 納品の3列＋顧客.顧客名</td>
+<td>○</td>
+<td><strong>答え</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. ビュー（R03-21）</h2>
+<p><strong>ビュー</strong>は <strong>実表から導出した仮想の表</strong>（データを持たず、問合せ定義だけを保持）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>性質</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>列名</td>
+<td><strong>基の表の列名と異なる名称で定義できる</strong>（R03-21 の答え：ア）</td>
+</tr>
+<tr>
+<td>行・列の抜き出し</td>
+<td><strong>射影（列）も選択（行）も</strong> 定義できる（イは誤り）</td>
+</tr>
+<tr>
+<td>更新</td>
+<td>結合で定義したビューは <strong>更新できない場合が多い</strong>（ウは誤り。1つの表から作った単純なビューは更新可）</td>
+</tr>
+<tr>
+<td>集合演算</td>
+<td><strong>和両立</strong> な表に和集合演算（UNION）でビューを定義できる（エは誤り）</td>
+</tr>
+<tr>
+<td>用途</td>
+<td><strong>アクセス制御</strong>（見せる列・行を制限）・複雑な問合せの簡略化・論理的データ独立性</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. トランザクションの異常終了と回復（R04-21）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>障害</th>
+<th>回復の方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>トランザクション障害</strong>（実行途中で異常終了）</td>
+<td><strong>ロールバック</strong>：更新ログ（更新前ログ）を使って <strong>トランザクション開始前の状態に戻す</strong>（R04-21 の答え：エ）</td>
+</tr>
+<tr>
+<td><strong>システム障害</strong>（電源断・OSダウンでメモリが消える）</td>
+<td>チェックポイント以降を <strong>ロールフォワード</strong>（コミット済みの更新を再反映）と <strong>ロールバック</strong>（未コミットを取り消し）</td>
+</tr>
+<tr>
+<td><strong>媒体障害</strong>（ディスク破損）</td>
+<td>バックアップを復元し、<strong>ログでロールフォワード</strong> して障害直前の状態まで回復</td>
+</tr>
+</tbody>
+</table></div>
+<p>異常終了したトランザクションには <strong>ロールフォワードではなく、ロールバック</strong>。ロールフォワードは «確定済み» を再反映する。<strong>ログを破棄する</strong>（ア）のではなく <strong>ログを使って戻す</strong>。</p>
+<h3>ACID特性</h3>
+<p><strong>原子性（Atomicity）・一貫性（Consistency）・独立性（Isolation）・耐久性（Durability）</strong>。ロールバックは原子性、コミット後のデータが消えないのは耐久性。</p>
+<hr />
+<h2>4. UML のデータモデルと RDB への実装（R05-21）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>UMLの要素</th>
+<th>RDBでの実装</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラス</td>
+<td>表（テーブル）</td>
+</tr>
+<tr>
+<td>属性</td>
+<td>列</td>
+</tr>
+<tr>
+<td><strong>関連（多重度 1 対 ＊）</strong></td>
+<td><strong>＊側の表に外部キー</strong>（参照制約）。1側の主キーを参照する</td>
+</tr>
+<tr>
+<td><strong>コンポジション（ひし形が全体側）</strong></td>
+<td><strong>部分側の表が全体側の表を参照</strong>（全体が消えると部分も消える＝ <strong>参照制約</strong>）</td>
+</tr>
+<tr>
+<td>多重度 0..1</td>
+<td>外部キーを <strong>NULL可</strong> にする</td>
+</tr>
+</tbody>
+</table></div>
+<p>R05-21：<strong>顧客（1）と付加情報（＊）がコンポジション</strong> → <strong>付加情報表には顧客表に対する参照制約</strong> を指定する（<strong>答え：ウ</strong>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア “指定送付先” を指定する際、付加情報表の <strong>どの行でも選択できる</strong></td>
+<td>×</td>
+<td>注文の顧客と <strong>付加情報の注文主が一致</strong> しなければならない（制約の注記）</td>
+</tr>
+<tr>
+<td>イ 付加情報表と顧客表の行数が一致</td>
+<td>×</td>
+<td>顧客1に対し付加情報は ＊（0以上）</td>
+</tr>
+<tr>
+<td>ウ 付加情報表に <strong>顧客表</strong> に対する参照制約</td>
+<td>○</td>
+<td>コンポジションの部分側</td>
+</tr>
+<tr>
+<td>エ 付加情報表に <strong>注文表</strong> に対する参照制約</td>
+<td>×</td>
+<td>参照を持つのは <strong>注文表側</strong>（注文→付加情報の指定送付先）。多重度0..1</td>
+</tr>
+</tbody>
+</table></div>
+<p>UMLのオブジェクト図の読み方は <a href="11-au-kaihatsu.md">システム開発技術</a> の R07-21 も参照。</p>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>4問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>関係データベースのビューに関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>データベースのデータを更新するトランザクションが，実行途中で異常終了したとき，更新中のデ…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>UMLを用いて表した図のデータモデルを関係データベース上に実装する際の解釈のうち，適切な…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>“納品”表と“顧客”表の自然結合と同じ結果を得るSQL文はどれか。</td>
+</tr>
+</tbody>
+</table></div>
+<p>納品（顧客番号，商… |</p>
+
+<div class="pager"><div>← <a href="09-au-network.html">ネットワーク（UDPとTCP・リンクアグリゲーション・無線通信方式）</a></div><div><a href="11-au-kaihatsu.html">システム開発技術（UMLのオブジェクト図・JIS X 0160・SQuaRE・利用者用文書）</a> →</div></div>
+</div></body></html>

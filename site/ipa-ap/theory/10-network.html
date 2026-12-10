@@ -1,0 +1,1044 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ネットワーク（伝送時間と誤り・IPアドレスとルーティング・TCP/UDP・DNS・ICMP・L2・SDN・LPWA） | 応用情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ネットワーク（伝送時間と誤り・IPアドレスとルーティング・TCP/UDP・DNS・ICMP・L2・SDN・LPWA）</nav>
+<h1>ネットワーク（伝送時間と誤り・IPアドレスとルーティング・TCP/UDP・DNS・ICMP・L2・SDN・LPWA）</h1>
+<p>令和6〜7年度の4回で <strong>23問</strong>。<strong>計算問題が7問</strong>（R07A-30・R07A-35＝R06H-33・R07H-30・R07H-32・R07H-34・R06A-32）と、<strong>IP アドレス・ルーティング・サブネット</strong>（R07A-32・R07H-31・R07H-32・R06A-35・R06H-31）が柱。<strong>R07A-35 と R06H-33 は同じ問題</strong>（ビット誤り率 0.0001％・1,500 バイト×10,000 個）で、2回出ている。用語は高度試験の本（ネットワークスペシャリスト）に合わせる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>出題（年度-問番号）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>伝送時間・誤り・分割・符号化の計算</td>
+<td>R07A-30・R07A-35・R06H-33・R07H-30・R07H-34・R06A-32</td>
+<td>1</td>
+</tr>
+<tr>
+<td>IP アドレス・サブネット・ルーティング</td>
+<td>R07A-32・R07H-31・R07H-32・R06A-35・R06H-31・R06A-36・R06A-34</td>
+<td>2</td>
+</tr>
+<tr>
+<td>TCP・UDP・FTP・DNS</td>
+<td>R07A-33・R07H-33・R06A-33</td>
+<td>3</td>
+</tr>
+<tr>
+<td>LAN・L2・ルータの冗長化</td>
+<td>R07A-34・R06H-30・R07H-29・R06H-32</td>
+<td>4</td>
+</tr>
+<tr>
+<td>中継・SDN・LPWA</td>
+<td>R07A-31・R06H-34・R07A-73</td>
+<td>5</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 計算問題（伝送時間・誤り・分割・符号化）</h2>
+<p>単位は <strong>ビットにそろえてから割る</strong>。1バイト＝8ビット、回線速度は10の累乗（100M＝10⁸、1G＝10⁹）で計算する。</p>
+<h3>1-1. 回線の最低速度（R06A-32）</h3>
+<blockquote>
+<p><strong>データの伝送時間（伝送効率つき）</strong>　<code>F-AP-101</code></p>
+<div class="math-block">\[ T = \dfrac{8D}{B \times u} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>伝送時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(D\)</td>
+<td>送るデータ量（バイト）。×8 でビットにする</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(u\)</td>
+<td>伝送効率（実効的に使える割合）。与えられなければ 1</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ヘッダなど伝送制御の情報は考えない理想値。1M バイト = 8M ビットで計算する（K・M は 10 の累乗、問題の単位に従う）。</p>
+<p><strong>ポイント</strong>: R06A-32：1M バイト＝8M ビットを 5 秒以内に送る。効率 60％なので必要な回線速度は 8÷5÷0.6 ≒ 2.67M ビット/秒 → 選択肢のうち最小で足りるのは 4M ビット/秒（ウ）。2M ビット/秒では実効 1.2M ビット/秒で約 6.7 秒かかる。</p>
+</blockquote>
+<p><strong>問題</strong>：1M バイトを 5 秒以内に送る最低速度の回線。伝送効率 60％。</p>
+<p><strong>答え：ウ（4M ビット/秒）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手順</th>
+<th>計算</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>データ量をビットにする</td>
+<td>1M バイト × 8 ＝ 8M ビット</td>
+</tr>
+<tr>
+<td>必要な実効速度</td>
+<td>8M ビット ÷ 5 秒 ＝ 1.6M ビット/秒</td>
+</tr>
+<tr>
+<td>必要な回線速度（効率 60％）</td>
+<td>1.6 ÷ 0.6 ≒ <strong>2.67M ビット/秒</strong></td>
+</tr>
+<tr>
+<td>選択肢</td>
+<td><strong>2.67 以上で最小は 4M</strong>（2M は実効 1.2M → 8÷1.2 ≒ 6.7 秒 ＞ 5 秒で不足）</td>
+</tr>
+</tbody>
+</table></div>
+<p>（1M＝2²⁰で計算しても 8.39M ビット÷5÷0.6 ≒ 2.8M で、答えは同じ 4M。）</p>
+<h3>1-2. 100M ビット/秒と1G ビット/秒の送信時間の差（R07A-30）</h3>
+<blockquote>
+<p><strong>パケットを連続して送るときの送信時間（送信間隔つき）</strong>　<code>F-AP-102</code></p>
+<div class="math-block">\[ T = N \times (\dfrac{8L}{B} + t_{g}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>N 個のパケットの送信時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>送信するパケットの個数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>1 パケットの長さ（ヘッダ込み・バイト）</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(t_{g}\)</td>
+<td>パケットの送信間隔（送信完了から次の送信開始まで）</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 送信間隔 t_g を送信時間に含める条件のとき。2 つの回線で t_g が同じなら、差をとると消える。</p>
+<p><strong>ポイント</strong>: R07A-30：1,250 バイト＝10,000 ビット。100M ビット/秒で 0.1 ms、1G ビット/秒で 0.01 ms。1 個あたりの差は 0.09 ms（送信間隔 1 ms は共通で打ち消し合う）。9 ms ÷ 0.09 ms ＝ N ＝ 100（ウ）。</p>
+</blockquote>
+<p><strong>答え：ウ（100）</strong>。1パケット＝1,250 バイト＝<strong>10,000 ビット</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>回線</th>
+<th>1パケットの送信時間</th>
+<th>送信間隔</th>
+<th>1個あたり</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100M ビット/秒</td>
+<td>10,000 ÷ 10⁸ ＝ <strong>0.1 ms</strong></td>
+<td>1 ms</td>
+<td>1.1 ms</td>
+</tr>
+<tr>
+<td>1G ビット/秒</td>
+<td>10,000 ÷ 10⁹ ＝ <strong>0.01 ms</strong></td>
+<td>1 ms</td>
+<td>1.01 ms</td>
+</tr>
+<tr>
+<td><strong>差</strong></td>
+<td><strong>0.09 ms</strong></td>
+<td><strong>同じ（打ち消し合う）</strong></td>
+<td>0.09 ms</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>N × 0.09 ms ＝ 9 ms → N ＝ 100</strong>。送信間隔 1 ms は両方に同じだけ含まれるので <strong>差には効かない</strong>（選択肢イ 80 は 7.2 ms、エ 800 は 72 ms になる）。</p>
+<h3>1-3. ビット誤り率からパケットの誤り個数（R07A-35＝R06H-33）</h3>
+<blockquote>
+<p><strong>誤りを含むパケット数の期待値（ビット誤り率）</strong>　<code>F-AP-103</code></p>
+<div class="math-block">\[ E = N \times 8L \times p \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(E\)</td>
+<td>誤りを含むパケット数の期待値</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>送信するパケットの個数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>1 パケットの長さ（バイト）。×8 でビット数</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>ビット誤り率（0.0001％ = 10^-6）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: p が十分小さいとき（正確には 1 パケットの誤り確率 = 1 − (1 − p)^(8L)。8L×p ≪ 1 なら 8L×p で近似できる）。</p>
+<p><strong>ポイント</strong>: R07A-35・R06H-33：0.0001％ = 10^-6。1,500 バイト = 12,000 ビットなので 1 パケットの誤り確率は約 0.012（厳密値 0.011928）。10,000 個で約 119 ≒ 120 個（エ）。</p>
+</blockquote>
+<p><strong>答え：エ（120）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手順</th>
+<th>計算</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ビット誤り率</td>
+<td>0.0001％ ＝ 10⁻⁶</td>
+</tr>
+<tr>
+<td>1パケットのビット数</td>
+<td>1,500 × 8 ＝ <strong>12,000 ビット</strong></td>
+</tr>
+<tr>
+<td>1パケットの誤り確率（近似）</td>
+<td>12,000 × 10⁻⁶ ＝ <strong>0.012</strong></td>
+</tr>
+<tr>
+<td>10,000 個のうち誤りを含む個数</td>
+<td>0.012 × 10,000 ＝ <strong>120</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>厳密には 1 − (1 − 10⁻⁶)¹²⁰⁰⁰ ＝ 0.011928（10,000 個で約 119.3）で、<strong>およそ 120</strong>。<strong>%を10⁻²と換算する（0.0001％＝10⁻⁶）</strong> のを間違えると桁がずれる（12 や 1,200 になる）。</p>
+<h3>1-4. MTU と TCP の分割（R07H-30）</h3>
+<blockquote>
+<p><strong>TCP の 1 パケットに入るデータ量（MSS）</strong>　<code>F-AP-104</code></p>
+<div class="math-block">\[ MSS = MTU - H_{IP} - H_{TCP} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(MSS\)</td>
+<td>1 パケットに入る TCP のデータ（ペイロード）の最大長</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(MTU\)</td>
+<td>最大伝送単位。IP パケット全体の上限（イーサネットのヘッダ・トレーラは含まない）</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(H_{IP}\)</td>
+<td>IP ヘッダ長</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(H_{TCP}\)</td>
+<td>TCP ヘッダ長</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ヘッダにオプションがないとき（IP・TCP とも 20 バイト）。イーサネットの 14＋4 バイトは MTU の外側にあるので引かない。</p>
+<p><strong>ポイント</strong>: R07H-30：MTU 1,500 − 20 − 20 ＝ 1,460。2,000 バイトのデータの 1 つ目は 1,460、2 つ目は 2,000 − 1,460 ＝ 540 バイト（イ）。</p>
+</blockquote>
+<p><strong>答え：イ（540）</strong>。<strong>MTU は IP パケット全体の上限</strong>で、<strong>イーサネットのヘッダ（14）・トレーラ（4）は MTU に含まれない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手順</th>
+<th>計算</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1パケットに入るデータの上限</td>
+<td>1,500 − IP ヘッダ 20 − TCP ヘッダ 20 ＝ <strong>1,460 バイト</strong></td>
+</tr>
+<tr>
+<td>1つ目のパケット</td>
+<td><strong>1,460 バイト</strong></td>
+</tr>
+<tr>
+<td>2つ目のパケット</td>
+<td>2,000 − 1,460 ＝ <strong>540 バイト</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>イーサネットのヘッダ・トレーラの 18 バイトを引くと誤り（1,442 バイトとなり 558 が出る）。ア 500 は 2,000 − 1,500（MTU をそのまま引いた誤り）。</p>
+<h3>1-5. 電子メールの添付ファイルと base64（R07H-34）</h3>
+<blockquote>
+<p><strong>MIME base64 エンコード後のサイズ</strong>　<code>F-AP-106</code></p>
+<div class="math-block">\[ S_{enc} = S \times \dfrac{4}{3} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S_{enc}\)</td>
+<td>base64 エンコード後のデータ量</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(S\)</td>
+<td>元のデータ量</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 3 バイト（24 ビット）を 6 ビットずつ 4 文字に変えるので 4/3 倍。実際は 76 文字ごとの改行などでわずかに増える。</p>
+<p><strong>ポイント</strong>: R07H-34：30k バイトの JPEG は 30 × 4/3 ＝ 40k バイト（ウ）。</p>
+</blockquote>
+<p><strong>答え：ウ（40k バイト）</strong>。<strong>MIME の base64 は 3 バイト（24 ビット）を 6 ビットずつ 4 文字（4 バイト）に変換する</strong> ので、<strong>約 4/3 倍</strong>。30k × 4/3 ＝ <strong>40k バイト</strong>。〔補足〕実際は 76 文字ごとに改行（CRLF）が入り、さらに約 3％増える。</p>
+<hr />
+<h2>2. IP アドレス・サブネット・ルーティング</h2>
+<h3>2-1. CIDR（R07A-32）</h3>
+<p><strong>答え：ア（CIDR）</strong>。<strong>CIDR（Classless Inter-Domain Routing）＝ クラス A〜C にとらわれず、ネットワーク部とホスト部の境をプレフィックス長（/24 など）で任意に区切る</strong>。アドレスを無駄なく割り当て、<strong>経路の集約</strong> もできる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア：CIDR</strong></td>
+<td><strong>クラスレス</strong> のアドレス割当て</td>
+</tr>
+<tr>
+<td>イ：DHCP</td>
+<td>IP アドレスなどを <strong>自動で割り当てる</strong> プロトコル（クライアントへの貸出し）</td>
+</tr>
+<tr>
+<td>ウ：DNS</td>
+<td><strong>ホスト名とIPアドレスの対応</strong> を引く</td>
+</tr>
+<tr>
+<td>エ：NAPT</td>
+<td><strong>グローバルとプライベートのアドレス・ポートを変換</strong> する（IP マスカレード）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>2-2. IPv4 のクラス（R06A-35・R06H-31）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>クラス</th>
+<th>先頭ビット</th>
+<th>先頭のオクテット</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>0</td>
+<td>1〜126</td>
+<td>大規模（ホスト約1,677万）</td>
+</tr>
+<tr>
+<td>B</td>
+<td>10</td>
+<td>128〜191</td>
+<td>中規模（ホスト約65,000）</td>
+</tr>
+<tr>
+<td>C</td>
+<td>110</td>
+<td>192〜223</td>
+<td>小規模（ホスト254）</td>
+</tr>
+<tr>
+<td><strong>D</strong></td>
+<td><strong>1110</strong></td>
+<td><strong>224〜239</strong></td>
+<td><strong>マルチキャスト</strong></td>
+</tr>
+<tr>
+<td>E</td>
+<td>1111</td>
+<td>240〜255</td>
+<td>予約</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>R06A-35 の答え：エ</strong>。<strong>クラス D ＝ マルチキャストアドレス</strong>。ア（250台程度）＝クラス C、イ（65,000台程度）＝クラス B、ウ（プライベート・ユニキャスト）はクラスと無関係。</li>
+<li><strong>プライベートアドレス</strong>：<strong>10.0.0.0/8・172.16.0.0/12・192.168.0.0/16</strong>。</li>
+<li><strong>R06H-31 の答え：ア（グローバルアドレス）</strong>。<strong>208.77.188.166</strong> は上の3つのプライベート範囲に <strong>入らない</strong>（先頭 208 はクラス C の範囲 192〜223）。マルチキャスト（224〜239）でもなく、ブロードキャスト（ホスト部が全部1）でもない。</li>
+</ul>
+<h3>2-3. 宛先ネットワークの選択：最長一致（R07H-31）</h3>
+<p><strong>答え：エ（10.1.0.4）</strong>。宛先 192.168.1.1 を <strong>各エントリのネットワークに含まれるか</strong> 調べ、<strong>含まれるものの中でマスクが最も長いもの（最長一致）</strong> を選ぶ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>宛先ネットワーク</th>
+<th>範囲</th>
+<th>192.168.1.1 を含む？</th>
+<th>マスク長</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.0.0.0/0</td>
+<td>全部（デフォルト経路）</td>
+<td>○</td>
+<td>0</td>
+</tr>
+<tr>
+<td>192.168.0.0/16</td>
+<td>192.168.0.0〜192.168.255.255</td>
+<td>○</td>
+<td>16</td>
+</tr>
+<tr>
+<td>192.168.1.0/24</td>
+<td>192.168.1.0〜192.168.1.255</td>
+<td>○</td>
+<td>24</td>
+</tr>
+<tr>
+<td><strong>192.168.1.0/26</strong></td>
+<td><strong>192.168.1.0〜192.168.1.63</strong></td>
+<td><strong>○</strong></td>
+<td><strong>26（最長）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>→ ネクストホップは <strong>/26 の 10.1.0.4</strong>。</p>
+<blockquote>
+<p><strong>ネットワークアドレスとブロードキャストアドレス</strong>　<code>F-AP-110</code></p>
+<div class="math-block">\[ NA = IP \land SM,\qquad BA = NA \lor \overline{SM} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(NA\)</td>
+<td>ネットワークアドレス（ホスト部が全 0）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(IP\)</td>
+<td>IP アドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(SM\)</td>
+<td>サブネットマスク（ネットワーク部が 1、ホスト部が 0）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(BA\)</td>
+<td>ブロードキャストアドレス（ホスト部が全 1）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: IPv4。ビットごとの論理積（AND）と論理和（OR）、上線はビット反転。</p>
+<p><strong>ポイント</strong>: R07H-31：192.168.1.1 は 0.0.0.0/0・192.168.0.0/16・/24・192.168.1.0/26（.0〜.63）のすべてに含まれる。最も長いマスクの /26 が選ばれ、ネクストホップは 10.1.0.4（エ）。</p>
+</blockquote>
+<h3>2-4. サブネットの割当て可能アドレス（R07H-32）</h3>
+<blockquote>
+<p><strong>サブネットに割り当てられるホストアドレス数</strong>　<code>F-AP-105</code></p>
+<div class="math-block">\[ H = 2^{32-n} - 2 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(H\)</td>
+<td>ホストに割り当てられるアドレスの数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>プレフィックス長（サブネットマスクの 1 の個数）</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: IPv4。ネットワークアドレス（ホスト部が全 0）とブロードキャストアドレス（ホスト部が全 1）の 2 個を除く。</p>
+<p><strong>ポイント</strong>: R07H-32：/26 ならホスト部 6 ビット、2^6 − 2 ＝ 62 個。10.16.32.64/26 は .65〜.126 が割当て可能（.64 がネットワーク、.127 がブロードキャスト）。末尾 .126 から降順に 10 番目は .126 − 9 ＝ .117（ウ）。</p>
+</blockquote>
+<p><strong>答え：ウ（10.16.32.117）</strong>。10.16.32.64/26：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ホスト部のビット数</td>
+<td>32 − 26 ＝ 6 ビット（64 アドレス）</td>
+</tr>
+<tr>
+<td>ネットワークアドレス</td>
+<td>10.16.32.<strong>64</strong>（使えない）</td>
+</tr>
+<tr>
+<td>ブロードキャストアドレス</td>
+<td>10.16.32.<strong>127</strong>（使えない）</td>
+</tr>
+<tr>
+<td>割当て可能</td>
+<td>.65〜.126（62個）</td>
+</tr>
+<tr>
+<td>末尾から降順</td>
+<td>1番目 .126、2番目 .125、…、<strong>10番目 .117</strong>（126 − 9）</td>
+</tr>
+</tbody>
+</table></div>
+<p>エ .118 は9番目、ア .54・イ .55 は別のサブネットの値。</p>
+<h3>2-5. ICMP と arp（R06A-34・R06A-36）</h3>
+<ul>
+<li><strong>ICMP（R06A-34）→ ウ</strong>：<strong>IP パケットの送信エラーなどの制御メッセージを送信元に通知する</strong>（宛先到達不能・時間超過・エコー要求/応答＝ping）。ア（MAC しか分からないとき IP を解決）＝<strong>RARP</strong>〔補足〕、イ（グローバルとプライベートの変換）＝<strong>NAT</strong>、エ（IP アドレスの一元管理と動的割当て）＝<strong>DHCP</strong>。</li>
+<li><strong>R06A-36 の答え：ア（arp）</strong>。<strong>ARP テーブル（IP アドレスと MAC アドレスの対応）</strong> を見るコマンド。プリンタを直前に使っていれば ARP キャッシュに MAC アドレスが残るので <strong><code>arp -a</code></strong> で分かる。イ ipconfig/ifconfig は <strong>自機のインタフェース設定</strong>、ウ netstat は <strong>接続・ポートの状態</strong>、エ ping は <strong>到達確認</strong>（応答は返すが MAC アドレスは表示しない）。</li>
+</ul>
+<hr />
+<h2>3. TCP・UDP・FTP・DNS</h2>
+<h3>3-1. TCP にあって UDP にないヘッダ（R07A-33）</h3>
+<p><strong>答え：イ（シーケンス番号）</strong>。<strong>UDP のヘッダは 8 バイト：送信元ポート・宛先ポート・長さ・チェックサム</strong> だけ。<strong>TCP のヘッダ（最小 20 バイト）</strong> には、これに加えて <strong>シーケンス番号・確認応答番号・ウィンドウサイズ・制御ビット（SYN・ACK・FIN など）</strong> がある。<strong>ポート番号（ア・ウ）とチェックサム（エ）は両方にある</strong>。</p>
+<h3>3-2. データ転送用と制御用で別のポート番号（R07H-33）</h3>
+<p><strong>答え：ア（FTP）</strong>。<strong>FTP は 制御用 21/TCP と データ転送用 20/TCP（アクティブモード）</strong> を使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プロトコル</th>
+<th>ポート</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>FTP</strong></td>
+<td><strong>制御 21・データ 20</strong></td>
+</tr>
+<tr>
+<td>SMTP</td>
+<td>25（メール送信）</td>
+</tr>
+<tr>
+<td>POP3</td>
+<td>110（メール受信）</td>
+</tr>
+<tr>
+<td>SNMP</td>
+<td>161（管理情報の取得・設定）・162（トラップ）〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<p>SNMP も2つのポートを使うが、<strong>「データ転送用と制御用」の区別</strong> があるのは FTP。</p>
+<h3>3-3. DNS（R06A-33）</h3>
+<p><strong>答え：ウ（IP アドレスに対応するホスト名を調べることを逆引きという）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：DNS サーバのホスト名を登録するレコードを MX レコード</td>
+<td>✕</td>
+<td><strong>NS レコード</strong>（ネームサーバ）。MX は <strong>メールサーバ（メール交換）</strong></td>
+</tr>
+<tr>
+<td>イ：DNS サーバに問い合わせるソフトウェアをレゾリューションという</td>
+<td>✕</td>
+<td><strong>リゾルバ</strong>（レゾリューション＝名前解決という動作）</td>
+</tr>
+<tr>
+<td><strong>ウ：IP アドレスからホスト名を調べる＝逆引き</strong></td>
+<td><strong>○</strong></td>
+<td><strong>PTR レコード</strong> で引く</td>
+</tr>
+<tr>
+<td>エ：ホスト名の別名を登録するレコードを NS レコード</td>
+<td>✕</td>
+<td><strong>CNAME レコード</strong></td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レコード</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A / AAAA</td>
+<td>ホスト名 → IPv4 / IPv6 アドレス</td>
+</tr>
+<tr>
+<td>NS</td>
+<td>そのゾーンの <strong>ネームサーバ</strong></td>
+</tr>
+<tr>
+<td>MX</td>
+<td><strong>メールの配送先サーバ</strong></td>
+</tr>
+<tr>
+<td>CNAME</td>
+<td><strong>別名（正規名への対応）</strong></td>
+</tr>
+<tr>
+<td>PTR</td>
+<td><strong>逆引き</strong>（IP アドレス → ホスト名）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. LAN・L2・冗長化</h2>
+<h3>4-1. スパニングツリー（R07A-34）</h3>
+<p><strong>答え：エ（スパニングツリープロトコル）</strong>。<strong>L2 スイッチが複数の経路でつながるとフレームがループし、ブロードキャストストームを起こす</strong>。<strong>スパニングツリー（STP・IEEE 802.1D）が一部のポートを論理的にブロックして、ループのない木にする</strong>。経路障害時は再計算して切り替える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>層・内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：IGMP</td>
+<td><strong>IP マルチキャストのグループ管理</strong>（ネットワーク層）</td>
+</tr>
+<tr>
+<td>イ：RIP</td>
+<td><strong>ルーティングプロトコル</strong>（IP 層）</td>
+</tr>
+<tr>
+<td>ウ：SIP</td>
+<td><strong>セッション制御</strong>（IP 電話・アプリケーション層）</td>
+</tr>
+<tr>
+<td><strong>エ：スパニングツリー</strong></td>
+<td><strong>L2 のループ防止</strong>（ネットワークインタフェース層）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>4-2. CSMA/CD（R06H-30）</h3>
+<p><strong>答え：イ</strong>。<strong>CSMA/CD（イーサネットの方式）</strong>：<strong>送信前に伝送媒体が空いているか調べ（キャリアセンス）、空いていれば送る。衝突を検出したら、ランダムな時間待って再送</strong>する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：論理的な順位付けをし、送信権を順次渡す</td>
+<td><strong>トークンバス</strong>〔補足〕</td>
+</tr>
+<tr>
+<td><strong>イ：媒体を調べ、衝突したらランダム時間後に再送</strong></td>
+<td><strong>CSMA/CD</strong></td>
+</tr>
+<tr>
+<td>ウ：環状に接続し、<strong>特殊なフレーム（トークン）</strong> を巡回させる</td>
+<td><strong>トークンリング</strong></td>
+</tr>
+<tr>
+<td>エ：タイムスロットを割り当てられたノードだけが送信</td>
+<td><strong>TDMA</strong>（時分割多重アクセス）〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<h3>4-3. PoE（R07H-29）</h3>
+<p><strong>答え：イ（PoE）</strong>。<strong>Power over Ethernet ＝ LAN ケーブルで給電する</strong>（IEEE 802.3af・at・bt）。無線 LAN アクセスポイント・IP 電話・監視カメラなどに使う。ア PLC＝<strong>電力線</strong> で通信、ウ UPS＝<strong>無停電電源装置</strong>、エ USB＝<strong>USB ケーブル</strong> で給電・通信。</p>
+<h3>4-4. ルータの冗長化（R06H-32）</h3>
+<p><strong>答え：エ（VRRP）</strong>。<strong>Virtual Router Redundancy Protocol ＝ 複数のルータで仮想ルータ（仮想 IP アドレス）を構成し、現用機が止まると予備機が引き継ぐ</strong>。端末のデフォルトゲートウェイは仮想 IP のままでよい。ア PPP＝2点間のリンク制御、イ RARP＝MAC → IP の解決、ウ SNMP＝ネットワーク機器の管理。</p>
+<hr />
+<h2>5. 中継・SDN・LPWA</h2>
+<h3>5-1. リバースプロキシ（R07A-31）</h3>
+<p><strong>答え：ア（インターネットから内部ネットワークの公開 Web サーバへの通信を中継する）</strong>。<strong>リバースプロキシ ＝ サーバ側に置き、外部からの要求を代理で受けて内部サーバに中継する</strong>（負荷分散・SSL 終端・隠蔽・認証の代行）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>用語</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア：外部 → 内部の公開 Web サーバへの中継</strong></td>
+<td><strong>リバースプロキシ</strong></td>
+</tr>
+<tr>
+<td>イ：通信を監視し、攻撃を検知する</td>
+<td><strong>IDS／IPS</strong></td>
+</tr>
+<tr>
+<td>ウ：仮想的な専用ネットワークを確立する</td>
+<td><strong>VPN</strong></td>
+</tr>
+<tr>
+<td>エ：内部の PC から インターネットへの通信を中継する</td>
+<td><strong>（フォワード）プロキシ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>5-2. SDN と OpenFlow（R06H-34）</h3>
+<p><strong>答え：イ</strong>。<strong>SDN（Software-Defined Networking）＝ データを転送するネットワーク機器（データプレーン）と、それを制御するソフトウェア（コントロールプレーン）を分離し、制御を集中して管理する</strong>。<strong>OpenFlow は コントローラとスイッチの間の制御プロトコル</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実際に説明している用語</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：物理サーバ内の仮想サーバ同士が仮想スイッチで通信する</td>
+<td><strong>仮想スイッチ（ハイパーバイザ内）</strong>〔補足〕</td>
+</tr>
+<tr>
+<td><strong>イ：転送機器と分離したソフトウェアで、機器を集中的に制御・管理する</strong></td>
+<td><strong>SDN</strong>（正解）</td>
+</tr>
+<tr>
+<td>ウ：プロトコルの文法を形式言語で厳密に定義する</td>
+<td><strong>形式記述技法</strong>（通信プロトコルの仕様記述）〔補足〕</td>
+</tr>
+<tr>
+<td>エ：ルータ・スイッチ内のソフトウェアを OSS で実現する</td>
+<td><strong>ネットワーク機器ソフトウェアの OSS 化</strong>（SDN の定義ではない）〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<h3>5-3. LPWA（R07A-73）</h3>
+<p><strong>答え：ウ（1つの基地局で広範囲をカバーできる、低消費電力の無線通信技術。複数の機器がつながるネットワークに適している）</strong>。<strong>LPWA（Low Power Wide Area）＝ 低消費電力・広域・低速</strong>。LoRaWAN・Sigfox・NB-IoT・LTE-M など。センサ・メータの IoT に使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実際に説明している用語</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：GHz 帯の近距離で4K・8K 映像を高速伝送</td>
+<td><strong>ミリ波の高速近距離無線</strong>（IEEE 802.11ad・ay など）〔補足〕</td>
+</tr>
+<tr>
+<td>イ：電力線を通信に使う</td>
+<td><strong>PLC</strong>（スマートメータの検針にも使われる）</td>
+</tr>
+<tr>
+<td><strong>ウ：1つの基地局で広範囲・低消費電力</strong></td>
+<td><strong>LPWA</strong></td>
+</tr>
+<tr>
+<td>エ：同じ基板上の回路・LSI 間の有線シリアル通信</td>
+<td><strong>I²C・SPI など</strong> のチップ間シリアルバス〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. 試験の「引っかけ」まとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>見分け方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>単位</td>
+<td><strong>バイト × 8 ＝ ビット</strong>。回線速度はビット/秒。伝送効率は <strong>回線速度に掛ける</strong></td>
+</tr>
+<tr>
+<td>パケット送信間隔</td>
+<td>2つの回線で <strong>同じなら差には効かない</strong></td>
+</tr>
+<tr>
+<td>ビット誤り率</td>
+<td><strong>0.0001％＝10⁻⁶</strong>。パケットのビット数（×8）を掛ける</td>
+</tr>
+<tr>
+<td>MTU</td>
+<td><strong>IP パケット全体の上限</strong>。イーサネットのヘッダ・トレーラは入らない。データ＝MTU − IP − TCP</td>
+</tr>
+<tr>
+<td>base64</td>
+<td><strong>4/3 倍</strong>（3バイト → 4文字）</td>
+</tr>
+<tr>
+<td>サブネット</td>
+<td><strong>ネットワークアドレス（全0）・ブロードキャスト（全1）は割り当てない</strong>。/26 は 64 個中 62 個</td>
+</tr>
+<tr>
+<td>最長一致</td>
+<td><strong>含まれるエントリのうち、マスクが最長のもの</strong></td>
+</tr>
+<tr>
+<td>クラス D</td>
+<td><strong>マルチキャスト（224〜239）</strong></td>
+</tr>
+<tr>
+<td>プライベート</td>
+<td><strong>10/8・172.16/12・192.168/16</strong> のほかはグローバル（先頭 208 はグローバル）</td>
+</tr>
+<tr>
+<td>TCP と UDP</td>
+<td>シーケンス番号・確認応答番号・ウィンドウは <strong>TCP だけ</strong>。ポートとチェックサムは両方</td>
+</tr>
+<tr>
+<td>FTP</td>
+<td><strong>制御 21・データ 20</strong> の2本</td>
+</tr>
+<tr>
+<td>DNS のレコード</td>
+<td>NS＝ネームサーバ、MX＝メール、CNAME＝別名、PTR＝逆引き</td>
+</tr>
+<tr>
+<td>STP と VRRP</td>
+<td><strong>STP＝L2 のループ防止</strong>、<strong>VRRP＝ルータの冗長化</strong></td>
+</tr>
+<tr>
+<td>リバースプロキシ</td>
+<td><strong>外部 → 内部サーバ</strong> の中継。内部 → 外部は <strong>フォワードプロキシ</strong></td>
+</tr>
+<tr>
+<td>SDN</td>
+<td><strong>制御と転送の分離</strong>。仮想スイッチ（ハイパーバイザ内）とは別</td>
+</tr>
+<tr>
+<td>LPWA</td>
+<td><strong>低消費電力・広域・低速</strong>。PLC は電力線</td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和6〜7年度（春期・秋期） 午前で <strong>23問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-32.html">午前 問32</a></td>
+<td>必須</td>
+<td>1M バイトのデータの送信を 5 秒以内に行うための，最低速度の回線サービスはどれか。こ…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-33.html">午前 問33</a></td>
+<td>必須</td>
+<td>DNS に関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-34.html">午前 問34</a></td>
+<td>必須</td>
+<td>IPv4 ネットワークにおける ICMP の機能として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-35.html">午前 問35</a></td>
+<td>必須</td>
+<td>クラス D の IPv4 アドレスを使用するのはどの場合か。…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-36.html">午前 問36</a></td>
+<td>必須</td>
+<td>IPv4 の LAN に接続されているプリンターの MAC アドレスを，同一 LAN 上…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-30.html">午前 問30</a></td>
+<td>必須</td>
+<td>CSMA/CD 方式の LAN に接続されたノードの送信動作として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-31.html">午前 問31</a></td>
+<td>必須</td>
+<td>IP アドレス 208.77.188.166 は，どのアドレスに該当するか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-32.html">午前 問32</a></td>
+<td>必須</td>
+<td>ルータを冗長化するために用いられるプロトコルはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-33.html">午前 問33</a></td>
+<td>必須</td>
+<td>ビット誤り率が 0.0001 %の回線を使って，1,500 バイトのパケットを 10,0…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-34.html">午前 問34</a></td>
+<td>必須</td>
+<td>OpenFlow を使った SDN（Software-Defined Networkin…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-30.html">午前 問30</a></td>
+<td>必須</td>
+<td>100M ビット／秒の LAN と 1G ビット／秒の LAN がある。ヘッダーを含めて…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-31.html">午前 問31</a></td>
+<td>必須</td>
+<td>リバースプロキシの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-32.html">午前 問32</a></td>
+<td>必須</td>
+<td>IPv4 のアドレス割当てを行う際に，クラス A～C といった区分にとらわれずに，ネット…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-33.html">午前 問33</a></td>
+<td>必須</td>
+<td>UDP のヘッダーフィールドにはないが，TCP のヘッダーフィールドには含まれる情報はど…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-34.html">午前 問34</a></td>
+<td>必須</td>
+<td>複数台のレイヤー2 スイッチで構成されるネットワークが複数の経路をもつ場合に，イーサネッ…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-35.html">午前 問35</a></td>
+<td>必須</td>
+<td>ビット誤り率が 0.0001％の回線を使って，1,500 バイトのパケットを 10,00…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-73.html">午前 問73</a></td>
+<td>必須</td>
+<td>IoT で活用されている LPWA の特徴として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-29.html">午前 問29</a></td>
+<td>必須</td>
+<td>無線 LAN のアクセスポイントや IP 電話機などに，LAN ケーブルを利用して給電も…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-30.html">午前 問30</a></td>
+<td>必須</td>
+<td>MTU (Maximum Transmission Unit) が 1,500 バイトに…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-31.html">午前 問31</a></td>
+<td>必須</td>
+<td>次のルーティングテーブルをもつルータが宛先 IP アドレス 192.168.1.1 のパ…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-32.html">午前 問32</a></td>
+<td>必須</td>
+<td>あるサブネットでは，ルータやスイッチなどのネットワーク機器に IP アドレスを割り当てる…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-33.html">午前 問33</a></td>
+<td>必須</td>
+<td>TCP/IP ネットワークで，データ転送用と制御用とに異なるウェルノウンポート番号が割り…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-34.html">午前 問34</a></td>
+<td>必須</td>
+<td>30k バイトの JPEG ファイルを電子メールに添付するとき，実際の転送データはおよそ…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="09-database.html">データベース（NoSQL・正規化と関係代数・SQL・索引・トランザクションと回復・データモデリング・DWH）</a></div><div><a href="11-security.html">セキュリティ（暗号・PKI・認証・攻撃手法・脆弱性管理・メールとDNS・防御技術・組織とリスク）</a> →</div></div>
+</div></body></html>
