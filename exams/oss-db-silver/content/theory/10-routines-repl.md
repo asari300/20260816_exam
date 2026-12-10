@@ -216,7 +216,7 @@ DETAIL:  It could refer to either a PL/pgSQL variable or a table column.
 
 ## 3. プロシージャと CALL
 
-**プロシージャ（`CREATE PROCEDURE`）は、戻り値を持たず `CALL` で呼ぶ。トランザクション制御（`COMMIT`／`ROLLBACK`）ができる**。（〔版〕プロシージャは **11 で追加**。）
+**プロシージャ（`CREATE PROCEDURE`）は、戻り値を持たず `CALL` で呼ぶ。トランザクション制御（`COMMIT`／`ROLLBACK`）ができる**。（〔版〕プロシージャは **11 で追加**：11 のリリースノート «SQL stored procedures that support embedded transactions»。）
 
 ```
 CREATE PROCEDURE p_add(p_id int, p_amt int) LANGUAGE plpgsql AS $body$
@@ -552,7 +552,7 @@ Latest checkpoint's TimeLineID:       2          ← 新しいタイムライン
 ```
 
 - **昇格の方法**：**`pg_ctl promote`**、**SQL 関数 `pg_promote()`**。昇格すると **`standby.signal` が消え、新しいタイムラインが始まる**（PITR の `recovery.signal`、05 章と同じ仕組み）。
-- 〔版〕**`promote_trigger_file`（ファイルを作って昇格）は 16 で削除**された。**12 で `recovery.conf` が廃止され、`standby_mode` も廃止**（05 章）。**`wal_keep_segments` は 13 で `wal_keep_size` に置き換わった**。〔補足：16 と 13 は公式のリリースノートによるが、実機（14）での確認は 14 の節〕
+- 〔版〕**`promote_trigger_file`（ファイルを作って昇格）は 16 で削除**（16 のリリースノート）。**12 で `recovery.conf` が廃止され、`standby_mode` も廃止**（05 章）。**`wal_keep_segments` は 13 で `wal_keep_size` に改名**（13 のリリースノート）。
 
 ### 論理レプリケーションとの違い（概要）
 
@@ -569,7 +569,7 @@ Latest checkpoint's TimeLineID:       2          ← 新しいタイムライン
 
 **パブリッシャー（発行側）が `PUBLICATION` で «どの表の変更を送るか» を定義し、サブスクライバー（購読側）が `SUBSCRIPTION` で受け取る**。**表単位の行の変更（`INSERT`・`UPDATE`・`DELETE`・`TRUNCATE`）を複製**する。
 
-**前提**：パブリッシャーで **`wal_level = logical`**（**変更には再起動が必要**）。
+**前提**：パブリッシャーで **`wal_level = logical`**（`postmaster` なので **変更には再起動が必要**）。〔版〕**19 では `wal_level = replica` のままでも、最初の論理スロットを作るとき自動的に実効のレベル（`effective_wal_level`）が `logical` に上がり、再起動が要らなくなった**（19 のリリースノートと `runtime-config-wal`。**18 以前は `logical` への変更と再起動が必須**）。実機は `wal_level = logical` に設定して再起動した。
 
 ```
 ALTER SYSTEM SET wal_level = logical;      -- pg_ctl restart
@@ -653,7 +653,7 @@ DROP PUBLICATION pub_one;   DROP PUBLICATION pub_ins;
 
 - **`DROP SUBSCRIPTION` は発行側のスロットも削除する**。**サブスクリプションを消さずにサブスクライバーを捨てると、スロットが残って WAL が溜まる**（06 節のスロットと同じ危険）。
 - **`\dRp+`**（publication の詳細）、**`\dRs`**（subscription）。〔版〕**`\dRp+` の列（`Generated columns`・`Description` など）は版で増えている**（実機 19.0）。
-- 〔版〕**論理レプリケーションは 10 で追加**（10 のリリースノート：publish/subscribe）。**`ALL TABLES IN SCHEMA`・列リスト・行フィルタは 15**、**`ALL SEQUENCES` は 19 の `\dRp+` に出る**〔補足：機能の追加版は 14 の節と release note で確認する〕。
+- 〔版〕**論理レプリケーションは 10 で追加**（10 のリリースノート：publish/subscribe）。**列リストと行フィルタ（表の一部の列・行だけを発行する）は 15 で追加**（15 のリリースノート）、**シーケンスの値の論理レプリケーションは 19 で追加**（19 のリリースノート。`\dRp+` の `All sequences` 列）。
 
 ---
 
@@ -682,7 +682,7 @@ DROP PUBLICATION pub_one;   DROP PUBLICATION pub_ins;
 | スタンバイを作る基本の手順 | **`pg_basebackup -R`** → `standby.signal` |
 | スタンバイを昇格 | **`pg_ctl promote`／`pg_promote()`** |
 | 同期レプリケーションを指定 | **`synchronous_standby_names`** |
-| 論理レプリケーションの `wal_level` | **`logical`**（再起動が必要） |
+| 論理レプリケーションの `wal_level` | **`logical`**（試験範囲の 14 までは設定変更と再起動が必要） |
 | スタンバイの状態を見る（プライマリで） | **`pg_stat_replication`** |
 | WAL をスタンバイが読むまで保持 | **レプリケーションスロット** |
 
@@ -702,5 +702,5 @@ DROP PUBLICATION pub_one;   DROP PUBLICATION pub_ins;
 | レプリケーション関連パラメータ | <https://www.postgresql.org/docs/19/runtime-config-replication.html> |
 | 論理レプリケーション（`PUBLICATION`・`SUBSCRIPTION`・制約・DDL は複製されない） | <https://www.postgresql.org/docs/19/logical-replication.html> ・ <https://www.postgresql.org/docs/19/sql-createpublication.html> ・ <https://www.postgresql.org/docs/19/sql-createsubscription.html> |
 | 監視ビュー（`pg_stat_replication`・`pg_stat_wal_receiver`・`pg_replication_slots`） | <https://www.postgresql.org/docs/19/monitoring-stats.html> ・ <https://www.postgresql.org/docs/19/view-pg-replication-slots.html> |
-| 12 で `recovery.conf` を廃止、`trigger_file` は `promote_trigger_file` に | <https://www.postgresql.org/docs/12/release-12.html> |
+| 12 で `recovery.conf` を廃止、`trigger_file` は `promote_trigger_file` に／13 で `wal_keep_size`／16 で `promote_trigger_file` 削除／19 で `wal_level` の自動引き上げ | <https://www.postgresql.org/docs/12/release-12.html> ・ <https://www.postgresql.org/docs/13/release-13.html> ・ <https://www.postgresql.org/docs/16/release-16.html> ・ <https://www.postgresql.org/docs/19/release-19.html> |
 | 実機の出力 | PostgreSQL 19.0（公式 Docker イメージ）。旧版の差は PostgreSQL 14 で実行 |
