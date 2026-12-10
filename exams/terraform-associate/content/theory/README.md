@@ -13,6 +13,7 @@ HTML版は `../../../../site/terraform-associate/index.html`、Ankiデッキは 
 - [Terraform の構成（resource・data・変数・型・式と関数・依存関係・条件・機密情報）](04-configuration.md) — resource と data・参照と暗黙の依存・変数と出力と優先順位・複合型・式と関数と count/for_each/dynamic・depends_on と lifecycle・custom condition・機密情報（sensitive・ephemeral・write-only・Vault）
 - [モジュール（source・変数のスコープ・呼び出し・バージョン）](05-modules.md) — モジュールとは・root と child・source の種類（ローカル・レジストリ・Git など）・入力と出力とスコープ・count/for_each・providers の受け渡し・バージョン制約・標準構成
 - [状態（state）の管理（ローカルバックエンド・ロック・リモートバックエンド・ドリフト）](06-state.md) — ローカルバックエンド・状態のロック・backend ブロックとリモート状態・バックエンドの変更と移行・ワークスペース・terraform_remote_state・ドリフトと refresh-only
+- [Terraform によるインフラの維持（import・状態の確認と変更・詳細ログ）](07-maintain.md) — 既存インフラの取り込み（import ブロックと terraform import・設定の生成）・terraform state の各コマンド・moved/removed ブロック・-replace と -target・TF_LOG による詳細ログ
 
 ## 出典
 
