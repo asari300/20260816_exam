@@ -18,6 +18,7 @@ import re
 import yaml
 
 from .. import site
+from ..config import item_key
 
 FRONT_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
 SHORTCODE_RE = re.compile(r"\{\{formula:([A-Z0-9\-]+)\}\}")
@@ -90,7 +91,7 @@ def past_questions_md(exam, field: str, index: dict[str, list[dict]]) -> str:
     for q in items:
         brief = site.question_brief(exam, q).replace("|", "｜")
         mode = q["mode"] + ("・応用能力" if q["applied"] else "")
-        href = f"../explanations/{q['year']}/{q['section']}-{q['no']:02d}.html"
+        href = f"../explanations/{q['year']}/{q['section']}-{item_key(q)}.html"
         label = exam.question_label(q)
         lines.append(f"| {exam.year_label(q['year'])} | [{label}]({href}) | {mode} | {brief} |")
     return "\n".join(lines) + "\n"

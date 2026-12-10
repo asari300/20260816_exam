@@ -455,6 +455,14 @@ class Validator:
                     self.check_expl_blanks(qid, qs[qid], v)
                 else:
                     self.check_expl_choices(qid, qs[qid], v)
+        # 本文中の問題ID（相互参照）が正典に無ければリンクにならない。小問を持つ問の
+        # 「R07A-RIRON-15」のように問番号だけ書いたものもここに掛かる。
+        ref = re.compile(exam.qid_re)
+        for p in sorted(exam.expl_dir.glob("[!_]*.yaml")):
+            bad = sorted({m for m in ref.findall(p.read_text(encoding="utf-8")) if m not in qs})
+            if bad:
+                self.add("V124", "WARN", p.name, f"解説本文に正典に無い問題ID {bad}",
+                         "リンクにならない。小問は R07A-RIRON-15a のように記号まで書く")
         missing = set(qs) - seen
         if missing:
             self.add("V001", "WARN", "explanations", f"解説のない問題 {len(missing)} 件")

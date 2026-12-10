@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,6 +40,18 @@ CACHE = ".cache"
 def repo_root() -> Path:
     """リポジトリのルート。`src/examkit/config.py` から2つ上。"""
     return Path(__file__).resolve().parents[2]
+
+
+def answer_key(no, sub: str = "") -> str:
+    """正答表・抽出結果の辞書キー。`3` / `15a`（0埋めしない）。"""
+    return f"{int(no)}{sub}"
+
+
+def item_key(q: dict) -> str:
+    """問題の識別子の末尾。`03` / `15a`。小問 (a)(b) を持つ試験は問番号に小問の記号が付く。
+    ファイル名・ID・ソート順で «問番号＋小問» を組み立てる。正答表のキーは answer_key
+    （同じ no/sub から作るので、2つは0埋めの有無だけが違う）。"""
+    return f"{int(q['no']):02d}{q.get('sub', '')}"
 
 
 def list_slugs() -> list[str]:
@@ -202,7 +215,16 @@ class Exam:
 
     def question_label(self, q: dict) -> str:
         """「課目IV 問題15」のような見出し。一覧・パンくず・前後ナビで共通に使う。"""
-        return f"{self.section_label(q['section'])} {self.question_word}{q['no']}"
+        sub = f"({q['sub']})" if q.get("sub") else ""
+        return f"{self.section_label(q['section'])} {self.question_word}{q['no']}{sub}"
+
+    @property
+    def qid_re(self) -> str:
+        """問題ID（`R7-A-16` / `R07A-RIRON-15a`）の正規表現。解説本文の相互参照の検出に使う。"""
+        # 区分記号は長いものから並べる。`I|II|III` の順だと III の先頭の I に食いつく。
+        secs = sorted(self.sections, key=len, reverse=True)
+        return (f"(?:{'|'.join(map(re.escape, self.years))})"
+                f"-(?:{'|'.join(map(re.escape, secs))})-\\d{{2}}[a-z]?")
 
     @property
     def answer_kinds(self) -> list[dict]:
@@ -321,7 +343,11 @@ class Exam:
         sub = self.sources["paths"][year]
         if isinstance(sub, dict):
             sub = sub[self.pdf_kind(key)]
-        return f"{self.sources['base']}/{sub}/{self.pdf_name(year, key)}"
+        # url_overrides: {年度: {論理名: ファイル名}}。公表側のファイル名が規則から外れる
+        # 回だけ、取得先のファイル名を差し替える（手元の名前は規則のまま）。
+        name = (self.sources.get("url_overrides", {}).get(year, {}).get(key)
+                or self.pdf_name(year, key))
+        return f"{self.sources['base']}/{sub}/{name}"
 
     @property
     def scanned_answer_years(self) -> list[str]:

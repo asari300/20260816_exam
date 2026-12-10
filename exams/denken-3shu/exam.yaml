@@ -1,0 +1,206 @@
+# 試験の定義。エンジン (src/examkit) は試験固有の値を持たないので、
+# 「この試験だけの事実」はすべてこのファイルに書く。
+#
+# この試験の特徴（エンジンは `format:` の値で処理を選ぶ。slug では分岐しない）
+#   - 1回の試験 = 4科目（理論・電力・機械・法規）。問題PDFは科目ごと、解答PDFは4科目が横並びの1枚
+#   - 五肢択一（(1)〜(5)）。正答は選択肢番号
+#   - A問題（1問1題）と B問題（問ごとに小問 (a)(b)）。**解答の単位は小問** なので
+#     正典の1件 = 1小問（ID は R07A-RIRON-15a）
+#   - 理論・機械は 問17/問18 のどちらか1問を選択（両方解答すると採点されない）
+#   - 筆記方式の回だけ問題が公表される（CBT方式は非公開）。令和4年度下期（2023-03）以降は
+#     テキスト層が読める。それ以前は文字化け・テキスト無しで対象外
+
+slug: denken-3shu
+name: 第三種電気主任技術者試験
+stage: 理論・電力・機械・法規
+subtitle: 令和6年度下期〜令和8年度上期の筆記方式4回の過去問を一次資料として作成した学習教材。分野は試験センター公表の出題範囲に従う。
+
+# 年度キー: R<年度><期>。A = 上期（8月末〜9月）、B = 下期（翌年3月）。
+years: [R08A, R07B, R07A, R06B]
+year_labels:
+  R08A: 令和8年度上期（2026年8月）
+  R07B: 令和7年度下期（2026年3月）
+  R07A: 令和7年度上期（2025年8月）
+  R06B: 令和6年度下期（2025年3月）
+years_label: 令和6年度下期〜令和8年度上期
+
+format:
+  # 複数科目が1枚の表に横並びで公表される正答。読み方は pdf/anscols.py
+  answers: columns
+  questions: text
+  unit: question
+  question_word: 問
+  # 版面: 「問N」＋ 選択肢 (1)〜(5)。B問題は (a)(b) の小問に分かれる
+  question_layout: paren
+  choices: number
+  # 解答PDFの読み方（座標で列に振り分ける）。各科目の見出しは sections.<科目>.answer_header
+  # 各 regex は NFKC 正規化（全角→半角）・空白除去の後の文字列に当てる（＜＞は <> になる）。
+  answer_columns:
+    header: '^<(.+)>$'
+    question: '^問(\d{1,2})(?:\(([a-z])\))?$'
+    continuation: '^\(([a-z])\)$'
+    answer: '^[1-5]$'
+    points: '^\d{1,2}$'
+  # 問題PDFの読み方。注意事項ページの解答記入例「問1 日本で一番高い山…」を設問と
+  # 取り違えないよう、この行より後ろだけを設問として読む。
+  question_paren:
+    start: '^A問題'
+    # 設問の途中に挟まる見出し・注記（設問文に混ぜない）
+    skip:
+      - '^[AB]問題'
+      - '^\(選択問題\)'
+      - '^問\d+(及び|又は|と)問\d+は選択問題'
+      - '^両方解答すると採点されません'   # 上の注記の折り返し行
+      - '^(配点は)?\(a\)\s*\d+\s*点'  # B問題の配点表記の折り返し「(a)7点,(b)7点,計14点)」
+  answer_kinds:
+    - {name: 選択肢番号, pattern: '^[1-5]$'}
+
+# --------------------------------------------------------------------------- 合否
+scoring:
+  # 実際に解答する小問の数（理論20 + 電力20 + 機械20 + 法規16）
+  answers_total: 76
+  pass_ratio: 0.6
+  per_section: true
+  # 解説の一覧に出す配点の一行（無ければ「解答N問・1問1点」）
+  scale_text: 配点 A問題5点（法規は6点）・B問題は小問ごと／科目ごとに100点満点
+  note: |
+    各科目100点満点・60点以上が合格（科目合格制。4科目に合格すれば免状交付の要件を満たす）。
+    A問題は1問5点（法規は6点）、B問題は小問ごとに配点（法規は (a)6点・(b)7点が基本）。
+    問17と問18は選択問題で、どちらか1問だけ解答する。
+
+# --------------------------------------------------------------------------- 出題構成
+# count は «正答表の項目数» = 小問の数（選択問題は両方の問を含む）。
+# choose: 選択問題の範囲と、その中から解答する問の数。
+sections:
+  RIRON:
+    label: 理論
+    title: 理論
+    count: 22              # A 問1-14 + B 問15,16 (a)(b) + 問17,18 (a)(b)
+    choices: 5
+    answers_kind: ans
+    answer_header: 理論
+    minutes: 90
+    points: 100
+    pass_point: 60
+    choose: {range: [17, 18], count: 1}
+  DENRYOKU:
+    label: 電力
+    title: 電力
+    count: 20              # A 問1-14 + B 問15,16,17 (a)(b)
+    choices: 5
+    answers_kind: ans
+    answer_header: 電力
+    minutes: 90
+    points: 100
+    pass_point: 60
+  KIKAI:
+    label: 機械
+    title: 機械
+    count: 22              # A 問1-14 + B 問15,16 (a)(b) + 問17,18 (a)(b)
+    choices: 5
+    answers_kind: ans
+    answer_header: 機械
+    minutes: 90
+    points: 100
+    pass_point: 60
+    choose: {range: [17, 18], count: 1}
+  HOUKI:
+    label: 法規
+    title: 法規
+    count: 16              # A 問1-10 + B 問11,12,13 (a)(b)
+    choices: 5
+    answers_kind: ans
+    answer_header: 法規
+    minutes: 65
+    points: 100
+    pass_point: 60
+
+# --------------------------------------------------------------------------- 分野
+# 電気技術者試験センター公表の «試験科目と出題範囲»（第三種）を科目ごとに分けた区分。
+#   理論: 電磁理論・電気回路・電子回路及び電子理論・電気計測
+#   電力: 発電所及び変電所の設計及び運転・送電線路及び配電線路（屋内配線を含む）の設計及び運用・電気材料
+#   機械: 電気機器・パワーエレクトロニクス・電動機応用・照明・電熱・電気化学・電気加工・
+#         自動制御・メカトロニクス・電力システムに関する情報伝送及び処理
+#   法規: 電気法規（保安に関するものを含む）及び電気施設管理
+# group は科目名（表示上の大分類。エンジンは使わない）。name が正典・カード・解説の唯一の識別子。
+fields:
+  - {name: 電磁理論,               page: 01-denji,        group: 理論}
+  - {name: 電気回路,               page: 02-kairo,        group: 理論}
+  - {name: 電子理論・電子回路,     page: 03-denshi,       group: 理論}
+  - {name: 電気計測,               page: 04-keisoku,      group: 理論}
+  - {name: 発電,                   page: 11-hatsuden,     group: 電力}
+  - {name: 変電,                   page: 12-henden,      group: 電力}
+  - {name: 送電,                   page: 13-soden,        group: 電力}
+  - {name: 配電,                   page: 14-haiden,       group: 電力}
+  - {name: 電気材料,               page: 15-zairyo,       group: 電力}
+  - {name: 変圧器・静止機器,         page: 21-hen-atsuki,   group: 機械}
+  - {name: 誘導機,                 page: 22-yudoki,       group: 機械}
+  - {name: 同期機,                 page: 23-doki,         group: 機械}
+  - {name: 直流機,                 page: 24-chokuryuki,   group: 機械}
+  - {name: パワーエレクトロニクス, page: 25-power-ele,    group: 機械}
+  - {name: 電動機応用・照明・電熱・電気化学, page: 26-oyo,          group: 機械}
+  - {name: 自動制御,               page: 27-jido-seigyo,  group: 機械}
+  - {name: 情報伝送・処理,         page: 28-joho,         group: 機械}
+  - {name: 電気関係法令,           page: 31-horei,        group: 法規}
+  - {name: 電気設備技術基準,       page: 32-gijutsu-kijun, group: 法規}
+  - {name: 電気施設管理,           page: 33-shisetsu-kanri, group: 法規}
+
+# 分野は公表されず、機械的にも決まらない（問番号と分野の対応が年度で動く）。
+# 1問ずつ現物を読んで割り当てた結果を manual/fields.yaml に持つ。キーは問番号
+# （小問 (a)(b) は同じ問の分野を共有する）。
+field_rules:
+  RIRON: {by_manual: true}
+  DENRYOKU: {by_manual: true}
+  KIKAI: {by_manual: true}
+  HOUKI: {by_manual: true}
+
+# --------------------------------------------------------------------------- Anki
+anki:
+  deck_root: 第三種電気主任技術者試験
+  file_prefix: denken3
+  notetype_prefix: 電験三種
+  guid_namespace: denken-3shu     # 変えるとカードの同一性が切れる。絶対に変えない。
+  model_ids:
+    formula: 1739284700
+    theory: 1739284701
+    mcq: 1739284702
+    cloze: 1739284703
+  decks:
+    formula: {label: 公式,   sub: field}
+    theory:  {label: 理論,   sub: field}
+    mcq:     {label: 択一,   sub: field, choice_label: number}
+    cloze:   {label: 穴埋め, sub: field}
+
+# --------------------------------------------------------------------------- 一次資料
+sources:
+  base: https://www.shiken.or.jp/chief
+  filename: "{year}_ch_third_{kind}.pdf"
+  # ファイル名は実施日。表示・IDは R08A を使う。
+  year_token: {R08A: "20260830", R07B: "20260322", R07A: "20250831", R06B: "20250323"}
+  kinds: {RIRON: q01, DENRYOKU: q02, KIKAI: q03, HOUKI: q04, ans: a01}
+  paths: {R08A: upload, R07B: upload, R07A: upload, R06B: upload}
+  # 令和6年度下期の解答だけ公表側のファイル名が規則から外れている（問題は規則どおり）。
+  url_overrides:
+    R06B: {ans: 2024_3_2.pdf}
+  provenance: |
+    第三種電気主任技術者試験（筆記方式）令和6年度下期・令和7年度上期・令和7年度下期・令和8年度上期の
+    問題（科目別4冊）および解答（4科目を1枚にまとめたもの）。
+
+    - 出典: 一般財団法人 電気技術者試験センター
+      [過去の試験問題（第三種）](https://www.shiken.or.jp/chief/third/qa/)
+      （例: 令和7年度上期第三種電気主任技術者試験 理論・電力・機械・法規）
+    - 同ページの利用条件: 過去問題を問題集やテキストに使用する際、許諾および使用料は不要。
+      ただし著作権は放棄されておらず、教育目的など電気主任技術者試験制度の意義に反しない範囲で、
+      **出典（年度・期・試験区分）の明記**が求められ、**問題の一部を改変した場合はその旨の明記**が必要。
+    - 用途: 個人の学習用。この教材の問題文・図は PDF から抽出・切り出したもので、
+      数式の抽出が不完全な箇所は画像（site/<slug>/assets/figs）を一次の表示にしている。
+      本文テキストを整形・補正した場合は改変にあたるので、各ページに出典と改変の旨を付ける。
+  notes: |
+    - 公表されているのは筆記方式の回の問題だけ（CBT方式の回は問題が公表されない）。
+      令和5年度以降は年2回（上期・下期）。ここでは問題PDFが読める直近4回を扱う。
+    - **解答の単位は小問。** B問題の 問15(a)/(b) は別の解答欄で配点も別なので、正典では
+      `15a` `15b` の2件として持つ（`no: 15, sub: a`）。
+    - **問17/問18（理論・機械）は選択問題。** 両方を正典に載せ、`mode: 選択` で区別する。
+    - 令和6年度下期の解答PDFは配点列が無く、テキスト層の小問ラベルが一部誤っている
+      （版面は正しい）。(b) 行は直前の問番号を継ぐ規則で読み、`canon/answers` の
+      `verification.notes` に印字との食い違いを残している。
