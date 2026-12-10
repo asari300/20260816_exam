@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データの変換とモデリング（メダリオン・PySpark/SQL の変換・ゴールド層のオブジェクト・データ品質） | Databricks Certified Data Engineer Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データの変換とモデリング（メダリオン・PySpark/SQL の変換・ゴールド層のオブジェクト・データ品質）</nav>
+<h1>データの変換とモデリング（メダリオン・PySpark/SQL の変換・ゴールド層のオブジェクト・データ品質）</h1>
+<p>この分野は試験ガイドで <strong>22%</strong>（45問中およそ10問）で最大。<strong>PySpark／SQL の変換の書き方</strong>（結合・重複排除・explode）と、<strong>ゴールド層のオブジェクトの使い分け</strong>（ストリーミングテーブル・マテリアライズドビュー・ビュー・テーブル）が柱。コードを読んで結果や誤りを判断する問題が出る。プロダクト名は Databricks の現行表記のまま英語で書く（宣言型パイプラインは、旧称 Delta Live Tables〔DLT〕、Python の旧モジュール <code>dlt</code> に対応）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.1 ブロンズを読み、NULL の処理と型の統一をしてシルバーへ書く</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>3.2 DataFrame の結合（inner・left・broadcast・複数キー・cross）と union・union all</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>3.3 列・行・テーブル構造の操作（追加・削除・分割・列名変更・フィルター・配列の explode）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>3.4 重複排除と集計（count・approx count distinct・mean・summary）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>3.5 基本的なチューニング設定（shuffle.partitions・default.parallelism・executor/driver memory・autoBroadcastJoinThreshold）と再計測</td>
+<td>7</td>
+</tr>
+<tr>
+<td>3.6 ゴールド層のオブジェクト（マテリアライズドビュー・ビュー・ストリーミングテーブル・テーブル）の違いと作り方</td>
+<td>8・9</td>
+</tr>
+<tr>
+<td>3.7 シルバー／ゴールドの信頼性のためのデータ品質チェックと検証ルール</td>
+<td>10・11</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. メダリオンアーキテクチャ</h2>
+<p>データを<strong>ブロンズ → シルバー → ゴールド</strong>と段階的に品質を上げる設計。公式は「<strong>推奨のベストプラクティスだが必須ではない</strong>」と述べる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>層</th>
+<th>中身</th>
+<th>典型的な処理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ブロンズ</strong>（生）</td>
+<td><strong>検証していない生データ</strong>を元の形式で<strong>追記</strong>。履歴を保持</td>
+<td>クラウドストレージ・メッセージバス・フェデレーションから取り込み。<strong>検証は最小限</strong>。多くの列を<strong>文字列・VARIANT・バイナリ</strong>のまま持ち、スキーマ変更に備える。再処理と監査の元になる</td>
+</tr>
+<tr>
+<td><strong>シルバー</strong>（検証済み）</td>
+<td>ブロンズ（またはシルバー）を読み、シルバーへ書く</td>
+<td><strong>クレンジング・重複排除・正規化・NULL 処理・型変換・スキーマの強制と進化・データ品質チェック・遅延データ・結合</strong>。<strong>集計していない</strong>検証済みのレコードを少なくとも1表現持つ</td>
+</tr>
+<tr>
+<td><strong>ゴールド</strong>（拡張）</td>
+<td>分析・ダッシュボード・ML・アプリ向けの<strong>集計済み・業務に沿った</strong>データ</td>
+<td>ディメンショナルモデリング・指標の定義・週次の予約数や売上などの集計。業務ドメイン別（人事・財務・IT）に複数持ってよい</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>シルバーの読み取りは、ブロンズの大半が<strong>ストリーミング読み取り</strong>を推奨（小さなデータセットだけバッチ）。</li>
+<li><strong>集計はゴールドに置く</strong>。シルバーで集計してしまうと、元のレコードを再利用できない。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ブロンズで重複排除とスキーマ強制をして品質を上げる」は逆。ブロンズは<strong>生のまま残す</strong>層。品質を上げるのはシルバー。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/lakehouse/medallion">https://docs.databricks.com/aws/en/lakehouse/medallion</a></p>
+<hr />
+<h2>2. ブロンズからシルバー：クレンジング</h2>
+<pre><code class="language-python">from pyspark.sql import functions as F
+
+bronze = spark.read.table(&quot;main.bronze.orders&quot;)          # ブロンズ（文字列が多い）
+
+silver = (bronze
+    .withColumn(&quot;order_id&quot;,   F.col(&quot;order_id&quot;).cast(&quot;bigint&quot;))
+    .withColumn(&quot;amount&quot;,     F.col(&quot;amount&quot;).cast(&quot;decimal(18,2)&quot;))
+    .withColumn(&quot;order_ts&quot;,   F.to_timestamp(&quot;order_ts&quot;, &quot;yyyy-MM-dd HH:mm:ss&quot;))
+    .withColumn(&quot;status&quot;,     F.lower(F.trim(&quot;status&quot;)))
+    .na.fill({&quot;status&quot;: &quot;unknown&quot;})                      # NULL を既定値で埋める
+    .dropna(subset=[&quot;order_id&quot;, &quot;order_ts&quot;])             # 必須列が NULL の行を除く
+    .filter(F.col(&quot;amount&quot;) &gt;= 0))
+
+silver.write.mode(&quot;overwrite&quot;).saveAsTable(&quot;main.silver.orders&quot;)
+</code></pre>
+<pre><code class="language-sql">CREATE OR REPLACE TABLE main.silver.orders AS
+SELECT CAST(order_id AS BIGINT)                       AS order_id,
+       CAST(amount AS DECIMAL(18,2))                  AS amount,
+       to_timestamp(order_ts, 'yyyy-MM-dd HH:mm:ss')  AS order_ts,
+       lower(trim(status))                            AS status
+FROM main.bronze.orders
+WHERE order_id IS NOT NULL AND amount &gt;= 0;
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>PySpark</th>
+<th>SQL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>型変換</td>
+<td><code>col.cast(&quot;int&quot;)</code></td>
+<td><code>CAST(c AS INT)</code> ／ <code>try_cast</code></td>
+</tr>
+<tr>
+<td>NULL を既定値に</td>
+<td><code>df.na.fill(...)</code> ／ <code>F.coalesce(c, F.lit(0))</code></td>
+<td><code>coalesce(c, 0)</code></td>
+</tr>
+<tr>
+<td>NULL を含む行を除く</td>
+<td><code>df.dropna(subset=[...])</code>、`how=&quot;any&quot;</td>
+<td>&quot;all&quot;`</td>
+</tr>
+<tr>
+<td>文字列の整形</td>
+<td><code>F.trim</code> <code>F.lower</code> <code>F.regexp_replace</code></td>
+<td><code>trim</code> <code>lower</code> <code>regexp_replace</code></td>
+</tr>
+<tr>
+<td>日時の変換</td>
+<td><code>F.to_timestamp(col, fmt)</code></td>
+<td><code>to_timestamp(c, fmt)</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>サーバーレスでは ANSI モードが既定で有効</strong>（<code>spark.sql.ansi.enabled</code> の既定は true）。ANSI モードでは不正な入力や桁あふれが<strong>エラー</strong>になる（ドキュメントの記載）。値を NULL にして通したいときは <code>try_cast</code> を使う〔補足：<code>try_cast</code> の挙動は今回確認したページには無く、標準の SQL 関数としての記述〕。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：NULL との比較 <code>c = NULL</code> は常に NULL（真にならない）。<strong><code>IS NULL</code>／<code>IS NOT NULL</code></strong> を使う。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/lakehouse/medallion">https://docs.databricks.com/aws/en/lakehouse/medallion</a> ・ <a href="https://docs.databricks.com/aws/en/spark/conf">https://docs.databricks.com/aws/en/spark/conf</a></p>
+<hr />
+<h2>3. DataFrame の結合</h2>
+<pre><code class="language-python">orders.join(customers, on=&quot;customer_id&quot;, how=&quot;inner&quot;)                    # 複数キーは on=[&quot;k1&quot;,&quot;k2&quot;]
+orders.join(customers, orders.cid == customers.id, &quot;left&quot;)               # 式で結合（両側の列が残る）
+orders.join(F.broadcast(small_dim), on=&quot;dim_id&quot;, how=&quot;inner&quot;)            # ブロードキャスト結合
+orders.crossJoin(calendar)                                               # 直積
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>how</code></th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inner</code>（既定）</td>
+<td>両方に一致する行だけ</td>
+</tr>
+<tr>
+<td><code>left</code>（<code>leftouter</code>）</td>
+<td>左の全行。右が無ければ NULL</td>
+</tr>
+<tr>
+<td><code>right</code></td>
+<td>右の全行。左が無ければ NULL</td>
+</tr>
+<tr>
+<td><code>outer</code>／<code>full</code></td>
+<td>両方の全行</td>
+</tr>
+<tr>
+<td><code>left_semi</code></td>
+<td><strong>左の行のうち</strong>右に一致があるもの（左の列のみ）</td>
+</tr>
+<tr>
+<td><code>left_anti</code></td>
+<td><strong>左の行のうち</strong>右に一致が<strong>無い</strong>もの（左の列のみ）</td>
+</tr>
+<tr>
+<td><code>cross</code></td>
+<td>直積（行数は左×右）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>複数キー</strong>で結合するときは <code>on=[&quot;a&quot;, &quot;b&quot;]</code>（列名のリスト）にすると、<strong>キー列が1つにまとまって</strong>出力される。<strong>式</strong>（<code>orders.a == dim.a</code>）で書くと<strong>両側の列が残り</strong>、同名列の参照があいまいになる。</li>
+<li><strong>ブロードキャスト結合</strong>：小さい側を<strong>全ワーカーに配って</strong>シャッフルを避ける。ヒントは <code>F.broadcast(df)</code> または SQL の <code>/*+ BROADCAST(t) */</code>。<strong>ヒントを付けると <code>autoBroadcastJoinThreshold</code> を超えるサイズでも優先</strong>される。ただし<strong>ヒントどおりになる保証はない</strong>（結合の種類によっては使えない）。</li>
+<li>結合ヒントの優先順位：<strong>BROADCAST &gt; MERGE &gt; SHUFFLE_HASH &gt; SHUFFLE_REPLICATE_NL</strong>。エイリアスを付けたら<strong>ヒントにもエイリアス</strong>を使う。</li>
+<li>戦略の種類：<code>BROADCAST</code>（ブロードキャスト結合）／<code>MERGE</code>（シャッフルのソートマージ）／<code>SHUFFLE_HASH</code>／<code>SHUFFLE_REPLICATE_NL</code>。</li>
+</ul>
+<pre><code class="language-sql">SELECT /*+ BROADCAST(d) */ o.*, d.name
+FROM orders o JOIN dim d ON o.dim_id = d.id;
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>left_semi</code>／<code>left_anti</code> は<strong>右の列を返さない</strong>。「一致する行だけ欲しい」「無いものを探したい」場面の結合で、重複も増えない。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints">https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints</a> ・ <a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html">https://spark.apache.org/docs/latest/sql-performance-tuning.html</a></p>
+<hr />
+<h2>4. union と union all</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>重複</th>
+<th>列の対応</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL <code>UNION ALL</code></td>
+<td><strong>残す</strong></td>
+<td><strong>位置</strong></td>
+</tr>
+<tr>
+<td>SQL <code>UNION</code>（= <code>UNION DISTINCT</code>）</td>
+<td><strong>除く</strong></td>
+<td>位置</td>
+</tr>
+<tr>
+<td>DataFrame <code>df1.union(df2)</code></td>
+<td><strong>残す</strong>（SQL の <code>UNION ALL</code> と同じ）</td>
+<td><strong>位置</strong></td>
+</tr>
+<tr>
+<td>DataFrame <code>df1.unionByName(df2)</code></td>
+<td>残す</td>
+<td><strong>列名</strong>。<code>allowMissingColumns=True</code> で、片方に無い列を NULL で埋める</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">all_rows  = df1.union(df2)                              # UNION ALL 相当（位置で並べる）
+distinct  = df1.union(df2).distinct()                   # UNION（重複を除く）
+by_name   = df1.unionByName(df2, allowMissingColumns=True)
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：DataFrame の <code>union</code> は<strong>名前ではなく位置</strong>で結合する。列の順序が違うと<strong>型が合えば黙って列がずれる</strong>。順序が違うデータには <strong><code>unionByName</code></strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：DataFrame の <code>union</code> は SQL の <code>UNION</code> ではなく <strong><code>UNION ALL</code></strong>。重複排除は <code>distinct()</code> を足す。</p>
+</blockquote>
+<p>出典：PySpark の標準 API（<code>DataFrame.union</code>・<code>unionByName</code>）〔補足：PySpark リファレンスのページの本文は取得できず、標準 API の挙動として記述〕</p>
+<hr />
+<h2>5. 列・行・構造の操作</h2>
+<pre><code class="language-python">df = (df
+  .withColumn(&quot;total&quot;, F.col(&quot;qty&quot;) * F.col(&quot;price&quot;))        # 列を追加（同名なら置換）
+  .withColumnRenamed(&quot;cust_id&quot;, &quot;customer_id&quot;)              # 列名の変更
+  .drop(&quot;tmp_col&quot;)                                          # 列の削除
+  .withColumn(&quot;parts&quot;, F.split(&quot;full_name&quot;, &quot; &quot;))           # 文字列を配列に分割
+  .withColumn(&quot;first&quot;, F.col(&quot;parts&quot;)[0])
+  .filter((F.col(&quot;status&quot;) == &quot;ok&quot;) &amp; F.col(&quot;qty&quot;).isNotNull())   # 行のフィルター（where も同じ）
+)
+</code></pre>
+<p><strong>配列の展開（explode）</strong></p>
+<pre><code class="language-python">orders.select(&quot;order_id&quot;, F.explode(&quot;items&quot;).alias(&quot;item&quot;))        # 1要素=1行
+orders.select(&quot;order_id&quot;, F.explode_outer(&quot;items&quot;).alias(&quot;item&quot;))  # NULL／空配列の行も残す
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>NULL／空の配列</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>explode</code></td>
+<td><strong>その行は消える</strong></td>
+<td>要素ごとに行を増やす</td>
+</tr>
+<tr>
+<td><code>explode_outer</code></td>
+<td><strong>NULL の1行として残る</strong></td>
+<td>欠落させたくないときに使う</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ネストした struct の列は <code>col(&quot;a.b&quot;)</code>。<strong>struct を平坦化</strong>するなら <code>select(&quot;a.*&quot;)</code>。</li>
+<li><strong>テーブル構造の変更</strong>は SQL：<code>ALTER TABLE t ADD COLUMNS (...)</code>・<code>RENAME COLUMN</code>・<code>DROP COLUMN</code>（後者2つは<strong>カラムマッピングが前提</strong>。分野1）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>explode</code> は<strong>空配列や NULL の行を落とす</strong>。<strong>親の行を残したいなら <code>explode_outer</code></strong>。件数が合わないときの典型原因。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>withColumnRenamed</code> に<strong>存在しない列名</strong>を渡しても<strong>エラーにならず</strong>何も起きない。</p>
+</blockquote>
+<p>出典：PySpark の標準 API〔補足：PySpark リファレンスの本文は取得できず、標準 API の挙動として記述。<code>split</code>・<code>explode</code>・<code>explode_outer</code> の細部は標準的な理解による〕</p>
+<hr />
+<h2>6. 重複排除と集計</h2>
+<h3>重複排除</h3>
+<pre><code class="language-python">df.dropDuplicates()                       # 全列が同じ行を1つに（distinct と同じ）
+df.dropDuplicates([&quot;order_id&quot;])           # 指定列が同じ行を1つに（残る行は不定）
+</code></pre>
+<p><strong>どの行を残すか決めたい</strong>ときは、ウィンドウ関数で順位を付けて絞る。</p>
+<pre><code class="language-python">from pyspark.sql import Window
+w = Window.partitionBy(&quot;order_id&quot;).orderBy(F.col(&quot;updated_at&quot;).desc())
+latest = (df.withColumn(&quot;rn&quot;, F.row_number().over(w)).filter(&quot;rn = 1&quot;).drop(&quot;rn&quot;))
+</code></pre>
+<ul>
+<li><code>dropDuplicates(subset)</code> は<strong>残す行が不定</strong>。最新を残したいなら<strong>ウィンドウ関数</strong>。</li>
+<li><strong>Delta テーブルへ MERGE するときのソース</strong>も重複排除が必要：<strong>ターゲットの1行に一致できるソース行は1行だけ</strong>で、複数一致すると<strong>マージが失敗</strong>する。</li>
+</ul>
+<pre><code class="language-sql">MERGE INTO silver.customers AS t
+USING (SELECT * FROM staged QUALIFY row_number() OVER (PARTITION BY id ORDER BY ts DESC) = 1) AS s
+ON t.id = s.id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+</code></pre>
+<ul>
+<li><strong>ログの重複を防ぐ</strong>挿入のみのマージ（<code>WHEN NOT MATCHED THEN INSERT *</code> だけ）では、<strong>新しいデータセット内の重複</strong>は排除されない。<strong>先にその中で重複排除</strong>する。条件に日付範囲を足すとスキャンを絞れる。</li>
+</ul>
+<h3>集計</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>関数</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>件数</td>
+<td><code>F.count(&quot;*&quot;)</code> ／ <code>count(col)</code></td>
+<td><strong><code>count(col)</code> は NULL を数えない</strong>。<code>count(*)</code> は数える</td>
+</tr>
+<tr>
+<td>異なる値の数（正確）</td>
+<td><code>F.countDistinct(col)</code></td>
+<td>重い</td>
+</tr>
+<tr>
+<td>異なる値の数（概算）</td>
+<td><strong><code>F.approx_count_distinct(col, rsd=0.05)</code></strong></td>
+<td><strong>HyperLogLog++</strong>。<code>rsd</code>（最大相対標準偏差）の既定は 0.05。小さくすると精度が上がるがメモリを使う</td>
+</tr>
+<tr>
+<td>平均</td>
+<td><code>F.mean(col)</code>／<code>F.avg(col)</code></td>
+<td>NULL は無視される</td>
+</tr>
+<tr>
+<td>基本統計</td>
+<td><strong><code>df.summary()</code></strong>／<code>df.describe()</code></td>
+<td><code>summary()</code> は既定で <strong>count・mean・stddev・min・25%・50%・75%・max</strong>。<code>describe()</code> は <strong>count・mean・stddev・min・max</strong>。パーセンタイルは概算</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">orders.groupBy(&quot;customer_id&quot;).agg(
+    F.count(&quot;*&quot;).alias(&quot;n&quot;),
+    F.approx_count_distinct(&quot;product_id&quot;).alias(&quot;n_products_approx&quot;),
+    F.mean(&quot;amount&quot;).alias(&quot;avg_amount&quot;))
+orders.select(&quot;amount&quot;).summary(&quot;count&quot;, &quot;mean&quot;, &quot;50%&quot;, &quot;max&quot;).show()
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>概算でよいから速く</strong>ユニーク数を」→ <code>approx_count_distinct</code>。「正確に」→ <code>countDistinct</code>。<strong>概算は誤差を伴う</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>describe()</code> には<strong>四分位数が無い</strong>。<code>summary()</code> にはある。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/delta/merge">https://docs.databricks.com/aws/en/delta/merge</a> ・ PySpark の標準 API〔補足：<code>dropDuplicates</code>・<code>summary</code>・<code>approx_count_distinct</code> の既定値は PySpark リファレンスの本文を取得できず、標準 API の既定値として記述〕</p>
+<hr />
+<h2>7. 基本的なチューニング設定と再計測</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>既定</th>
+<th>意味・注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>spark.sql.shuffle.partitions</code></strong></td>
+<td><strong>200</strong>（Apache Spark）。サーバーレスでは <strong><code>auto</code></strong></td>
+<td>ジョイン・集約のシャッフル後のパーティション数。<strong><code>auto</code></strong> にすると計画と入力サイズから決まる（自動最適化シャッフル）。多すぎると小さなタスクが増え、少なすぎると<strong>スピルや偏り</strong>が出る</td>
+</tr>
+<tr>
+<td><strong><code>spark.sql.autoBroadcastJoinThreshold</code></strong></td>
+<td><strong>10 MB</strong>（Apache Spark）。<code>-1</code> で無効</td>
+<td><strong>この大きさ以下のテーブル</strong>を自動でブロードキャストする</td>
+</tr>
+<tr>
+<td><code>spark.databricks.adaptive.autoBroadcastJoinThreshold</code></td>
+<td>30 MB</td>
+<td>AQE が<strong>実行時に</strong>ソートマージ結合をブロードキャスト結合へ切り替える閾値（Databricks の AQE のページの記載）</td>
+</tr>
+<tr>
+<td><strong><code>spark.default.parallelism</code></strong></td>
+<td>—</td>
+<td><strong>RDD 操作</strong>の既定の並列度。DataFrame の SQL 側は <code>spark.sql.shuffle.partitions</code> が効く〔補足：Databricks のドキュメントのページには記載がなく、Spark の標準的な説明による〕</td>
+</tr>
+<tr>
+<td><strong><code>spark.executor.memory</code>／<code>spark.driver.memory</code></strong></td>
+<td>—</td>
+<td>executor／ドライバーのメモリ。<strong>コンピュートの Spark 設定</strong>で決める項目で、ノートブック内の実行時には変えられない〔補足：Databricks のドキュメントのページには記載がなく、一般的な Spark の理解による〕。実運用ではノードタイプを変える</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>設定の与え方</strong>（ドキュメントの記載）</p>
+<pre><code class="language-python">spark.conf.set(&quot;spark.sql.shuffle.partitions&quot;, &quot;auto&quot;)     # ノートブックのセッション
+spark.conf.get(&quot;spark.sql.shuffle.partitions&quot;)             # 現在値
+</code></pre>
+<pre><code class="language-sql">SET spark.sql.shuffle.partitions = 400;
+</code></pre>
+<ul>
+<li><strong>コンピュートの Spark 設定</strong>は、そのコンピュート上のすべてのノートブック・ジョブに効く。<strong>ノートブックでの設定は、そのセッションだけ</strong>。</li>
+<li><strong>サーバーレス</strong>で設定できる Spark プロパティは<strong>一部だけ</strong>（<code>spark.sql.shuffle.partitions</code>・<code>spark.sql.ansi.enabled</code>・<code>spark.sql.session.timeZone</code> ほか）。<code>spark.master</code> などは設定するとエラー。</li>
+<li><strong>ドキュメントの基本姿勢は「ほとんどのプロパティは変えるな」</strong>（古い設定が新しい既定を上書きするため）。</li>
+</ul>
+<p><strong>再計測</strong>：設定を変えたら、<strong>1つずつ変えて、同じデータ・同じコンピュートで実行時間とステージのメトリクスを比べる</strong>。Spark UI の最長ステージ（スキュー・スピル・シャッフルのサイズ）で確かめる（分野6）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong><code>shuffle.partitions</code> を減らせばスキューが解消する</strong>」は逆。1パーティションあたりが<strong>大きくなり悪化</strong>する（分野6のスキューの節）。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>autoBroadcastJoinThreshold</code> を<strong>大きくしすぎる</strong>と、ブロードキャストの対象が大きくなり、<strong>ドライバーやワーカーのメモリ不足</strong>を起こす。</p>
+</blockquote>
+<p>出典：<a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html">https://spark.apache.org/docs/latest/sql-performance-tuning.html</a> ・ <a href="https://docs.databricks.com/aws/en/spark/conf">https://docs.databricks.com/aws/en/spark/conf</a> ・ <a href="https://docs.databricks.com/aws/en/optimizations/aqe">https://docs.databricks.com/aws/en/optimizations/aqe</a></p>
+<hr />
+<h2>8. ゴールド層のオブジェクト：ストリーミングテーブル・マテリアライズドビュー・ビュー・テーブル</h2>
+<p><strong>Lakeflow Spark Declarative Pipelines</strong>（旧称 Delta Live Tables）の概念。ドキュメントの現行の呼び方は「Spark Declarative Pipelines on Lakeflow」で、ガイドの項目では「Lakeflow Declarative Pipelines」とも書かれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>ストリーミングテーブル</strong></th>
+<th><strong>マテリアライズドビュー</strong></th>
+<th><strong>ビュー</strong></th>
+<th><strong>通常のテーブル（Delta）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>永続化</td>
+<td>する（Unity Catalog の<strong>管理テーブル</strong>）</td>
+<td>する（Unity Catalog の管理テーブル）</td>
+<td><strong>しない</strong>（参照時に計算）</td>
+<td>する</td>
+</tr>
+<tr>
+<td>処理</td>
+<td><strong>各レコードを1回</strong>処理（<strong>追記のみのソース</strong>が前提）</td>
+<td>ソースの現在の状態に合わせて<strong>必要に応じ再計算</strong></td>
+<td>参照されたとき計算</td>
+<td>書き込みの結果</td>
+</tr>
+<tr>
+<td>ソース</td>
+<td>継続的・増分に増える</td>
+<td>更新・削除があるソースでもよい</td>
+<td>任意</td>
+<td>—</td>
+</tr>
+<tr>
+<td>向く用途</td>
+<td>取り込み・低遅延・高スループット・<strong>増分計算</strong></td>
+<td><strong>集計・結合</strong>・複数の下流が読む・外部の利用者</td>
+<td>大きなクエリの分割・途中結果の検証（期待）・<strong>保存コストを避けたい</strong></td>
+<td>ジョブで作る BI 用の完成テーブル</td>
+</tr>
+<tr>
+<td>範囲</td>
+<td>パイプライン外からも読める</td>
+<td><strong>パイプライン外からも読める</strong></td>
+<td><strong>同じパイプライン内のみ</strong></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>マテリアライズドビューの増分更新</strong>は、ソースの新しいデータと変更だけを処理する（可能な場合）。<strong>増分更新にはサーバーレスコンピュートが必要</strong>。</li>
+<li><strong>ストリーミングテーブルの更新</strong>（refresh）：更新のたびにソースの<strong>新しいデータだけ</strong>を処理する。<strong>テーブルの所有者のみ</strong>が更新できる（ストリーミングテーブルの SQL リファレンスは、制限の節では「所有者のみ」、必要な権限の節では「所有者または REFRESH 権限」と書いていて食い違う。カードの根拠にしない）。</li>
+<li><strong>フロー</strong>：ストリーミングテーブルは<strong>追記（append）や AUTO CDC のフロー</strong>を持つ。マテリアライズドビューのフローは<strong>暗黙的</strong>。</li>
+</ul>
+<pre><code class="language-sql">-- SQL
+CREATE OR REFRESH STREAMING TABLE bronze_orders
+AS SELECT * FROM STREAM read_files('/Volumes/main/landing/orders/', format =&gt; 'json');
+
+CREATE OR REFRESH MATERIALIZED VIEW gold_daily_sales
+AS SELECT order_date, sum(amount) AS sales FROM silver_orders GROUP BY order_date;
+</code></pre>
+<pre><code class="language-python">from pyspark import pipelines as dp      # 旧モジュール名は dlt
+
+@dp.table                                # ストリーミング DataFrame を返す → ストリーミングテーブル
+def bronze_orders():
+    return spark.readStream.table(&quot;main.raw.orders&quot;)
+
+@dp.materialized_view                    # バッチ DataFrame を返す → マテリアライズドビュー
+def gold_daily_sales():
+    return spark.read.table(&quot;main.silver.orders&quot;).groupBy(&quot;order_date&quot;).sum(&quot;amount&quot;)
+
+@dp.temporary_view                       # パイプライン内のビュー
+def recent_orders():
+    return spark.read.table(&quot;main.silver.orders&quot;).where(&quot;order_date &gt;= current_date() - 7&quot;)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>旧 <code>dlt</code></th>
+<th>現行 <code>pyspark.pipelines</code>（<code>dp</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@dlt.table</code>（ストリーミング DataFrame）</td>
+<td><code>@dp.table</code></td>
+</tr>
+<tr>
+<td><code>@dlt.table</code>（バッチ DataFrame）</td>
+<td><code>@dp.materialized_view</code></td>
+</tr>
+<tr>
+<td><code>@dlt.view</code></td>
+<td><code>@dp.temporary_view</code></td>
+</tr>
+<tr>
+<td><code>@dlt.append_flow</code></td>
+<td><code>@dp.append_flow</code></td>
+</tr>
+<tr>
+<td><code>dlt.apply_changes(...)</code></td>
+<td><code>dp.create_auto_cdc_flow(...)</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>dlt</code> も使えるが、<strong><code>pipelines</code> が推奨</strong>。</li>
+<li><strong>データセット関数は DataFrame を返すだけ</strong>にする。<strong>アクション・書き込み（<code>collect</code>・<code>count</code>・<code>toPandas</code>・<code>save</code>・<code>saveAsTable</code> など）を関数内で呼ばない</strong>（パイプラインが複数回評価しうる）。</li>
+<li><strong>PRIVATE</strong>（旧 <code>TEMPORARY</code>）なストリーミングテーブルは、カタログに登録されず<strong>パイプライン内だけ</strong>で見える。</li>
+<li>ソースに<strong>更新・削除</strong>があるストリーミング読み取りは、<code>skipChangeCommits</code> を指定しない限りエラー。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：ビューは<strong>保存しない</strong>ので、<strong>同じクエリを多数の下流が繰り返し読む</strong>なら<strong>マテリアライズドビュー</strong>。「<strong>保存コストをかけたくない</strong>・途中結果の検証用」ならビュー。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：「ストリーミングテーブルで<strong>集計</strong>を最新に保つ」は不向き。ストリーミングテーブルは<strong>追記のみ</strong>のソースで1回ずつ処理する。<strong>集計・結合で現状に合わせたい</strong>ときは<strong>マテリアライズドビュー</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：BI チームには「<strong>ビュー</strong>を渡せば最新」と思いがちだが、ビューは参照のたびに<strong>計算</strong>する。重い集計をダッシュボードが何度も読むなら、<strong>マテリアライズドビュー</strong>（または集計済みテーブル）。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/ldp/concepts">https://docs.databricks.com/aws/en/ldp/concepts</a> ・ <a href="https://docs.databricks.com/aws/en/ldp/developer/python-ref/">https://docs.databricks.com/aws/en/ldp/developer/python-ref/</a> ・ <a href="https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-create-streaming-table">https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-create-streaming-table</a></p>
+<hr />
+<h2>9. 変更データ（CDC）の反映：AUTO CDC と MERGE</h2>
+<p><strong>AUTO CDC</strong>（旧 <strong>APPLY CHANGES</strong>）は、変更データフィードを<strong>順序の乱れも含めて</strong>ターゲットに反映する宣言型の API。</p>
+<pre><code class="language-sql">CREATE OR REFRESH STREAMING TABLE customers_silver;
+
+CREATE FLOW customers_cdc AS AUTO CDC INTO customers_silver
+FROM STREAM(customers_bronze)
+KEYS (customer_id)
+APPLY AS DELETE WHEN op = 'DELETE'
+SEQUENCE BY updated_at
+COLUMNS * EXCEPT (op)
+STORED AS SCD TYPE 2;
+</code></pre>
+<pre><code class="language-python">dp.create_streaming_table(&quot;customers_silver&quot;)
+dp.create_auto_cdc_flow(
+    target=&quot;customers_silver&quot;, source=&quot;customers_bronze&quot;,
+    keys=[&quot;customer_id&quot;], sequence_by=F.col(&quot;updated_at&quot;),
+    apply_as_deletes=F.expr(&quot;op = 'DELETE'&quot;), except_column_list=[&quot;op&quot;],
+    stored_as_scd_type=&quot;2&quot;)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>句</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>KEYS</code></td>
+<td>レコードを特定する列</td>
+</tr>
+<tr>
+<td><code>SEQUENCE BY</code></td>
+<td>変更の<strong>順序</strong>を決める列。<strong>ソート可能で NULL は不可</strong>。同順位は複数列の <code>STRUCT</code> で決める</td>
+</tr>
+<tr>
+<td><code>APPLY AS DELETE WHEN</code></td>
+<td>削除とみなす条件</td>
+</tr>
+<tr>
+<td><code>STORED AS SCD TYPE 1</code></td>
+<td><strong>上書き</strong>（履歴を持たない）</td>
+</tr>
+<tr>
+<td><code>STORED AS SCD TYPE 2</code></td>
+<td><strong>履歴を保持</strong>。<code>__START_AT</code>・<code>__END_AT</code> 列に各版の有効期間</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>要件：<strong>サーバーレスのパイプライン、または Pro／Advanced エディション</strong>。<strong>Apache Spark 宣言型パイプラインには無い</strong>（Lakeflow 固有）。</li>
+<li>パイプラインの外（通常のテーブル）では <strong><code>MERGE INTO</code></strong> で同じことを手で書く。ソースの<strong>重複排除が必須</strong>（6 節）。<code>WHEN NOT MATCHED BY SOURCE</code> で<strong>ソースに無くなった行</strong>を更新・削除できる（Databricks SQL または Runtime 12.2 LTS 以上）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：SCD <strong>Type 1 は履歴なし（上書き）</strong>、<strong>Type 2 が履歴あり</strong>。「過去の値も追跡したい」なら Type 2。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/ldp/cdc">https://docs.databricks.com/aws/en/ldp/cdc</a> ・ <a href="https://docs.databricks.com/aws/en/delta/merge">https://docs.databricks.com/aws/en/delta/merge</a></p>
+<hr />
+<h2>10. データ品質：期待（expectations）</h2>
+<p><strong>期待</strong>は、ストリーミングテーブル・マテリアライズドビュー・ビューに付ける<strong>任意のデータ品質チェック</strong>。名前・<strong>SQL の真偽式</strong>（レコードごとに評価）・<strong>違反時のアクション</strong>を持つ。</p>
+<pre><code class="language-sql">CREATE OR REFRESH STREAMING TABLE silver_orders (
+  CONSTRAINT amount_non_negative EXPECT (amount &gt;= 0),                                   -- 警告（既定）
+  CONSTRAINT valid_status EXPECT (status IN ('NEW','SHIPPED')) ON VIOLATION DROP ROW,    -- 行を捨てる
+  CONSTRAINT order_id_present EXPECT (order_id IS NOT NULL) ON VIOLATION FAIL UPDATE     -- 更新を失敗させる
+) AS SELECT * FROM STREAM(bronze_orders);
+</code></pre>
+<pre><code class="language-python">@dp.table
+@dp.expect(&quot;amount_non_negative&quot;, &quot;amount &gt;= 0&quot;)                     # warn
+@dp.expect_or_drop(&quot;valid_status&quot;, &quot;status IN ('NEW', 'SHIPPED')&quot;)   # drop
+@dp.expect_or_fail(&quot;order_id_present&quot;, &quot;order_id IS NOT NULL&quot;)       # fail
+def silver_orders():
+    return spark.readStream.table(&quot;bronze_orders&quot;)
+
+rules = {&quot;a&quot;: &quot;amount &gt;= 0&quot;, &quot;b&quot;: &quot;order_id IS NOT NULL&quot;}
+@dp.table
+@dp.expect_all_or_drop(rules)          # まとめて指定（Python のみ）。expect_all／expect_all_or_fail もある
+def silver_orders2(): ...
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>アクション</th>
+<th>SQL</th>
+<th>Python</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>警告</strong>（既定）</td>
+<td><code>EXPECT</code></td>
+<td><code>expect</code></td>
+<td><strong>違反レコードも書き込まれる</strong>。件数をメトリクスに記録</td>
+</tr>
+<tr>
+<td><strong>捨てる</strong></td>
+<td><code>ON VIOLATION DROP ROW</code></td>
+<td><code>expect_or_drop</code></td>
+<td>違反レコードは書き込み前に<strong>除かれる</strong>。除いた件数を記録</td>
+</tr>
+<tr>
+<td><strong>失敗</strong></td>
+<td><code>ON VIOLATION FAIL UPDATE</code></td>
+<td><code>expect_or_fail</code></td>
+<td><strong>更新が失敗</strong>し、テーブルの更新は<strong>ロールバック</strong>。直すまで再実行できない</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>メトリクスが記録されるのは警告と捨てるだけ</strong>（失敗は更新が成功しないので記録なし）。UI は、パイプラインの <strong>Tables タブ → View data quality</strong>。<strong>イベントログ</strong>にも出る（スタンドアロンの SQL パイプラインは<strong>イベントログだけ</strong>）。</li>
+<li>期待の名前は<strong>データセット内で一意</strong>。制約式は<strong>有効な SQL 式</strong>で、<strong>カスタム Python 関数・外部サービス・他のテーブルを参照するサブクエリは不可</strong>。</li>
+<li><strong>適用できない</strong>：<code>AUTO CDC ... FROM SNAPSHOT</code> と <code>REPLACE WHERE</code> のフローのターゲット。</li>
+<li><strong>失敗</strong>の動作：<strong>トリガーされたパイプライン</strong>では失敗したフローが<strong>他の並列フローを止めない</strong>。<strong>継続パイプライン</strong>では失敗したフローとその<strong>依存フローが止まる</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>EXPECT</code> だけ（アクション指定なし）は<strong>違反行を落とさない</strong>。「不正な行を除きたい」なら <code>ON VIOLATION DROP ROW</code>。「異常があれば<strong>パイプライン全体を止めたい</strong>」なら <code>FAIL UPDATE</code>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：期待の式に<strong>他テーブルを引くサブクエリ</strong>や<strong>Python UDF</strong>は使えない。そのチェックは別のテーブルへの結合や前処理で行う。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/ldp/expectations">https://docs.databricks.com/aws/en/ldp/expectations</a></p>
+<hr />
+<h2>11. データ品質：パイプライン外の検証</h2>
+<p>パイプライン（宣言型）を使わない通常のノートブック・ジョブでの品質確保。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フィルターで分岐</strong>（検疫）</td>
+<td>有効な行をシルバーへ、無効な行を<strong>隔離テーブル</strong>へ書く。後から調べられる</td>
+</tr>
+<tr>
+<td><strong>Delta の制約</strong>（<code>NOT NULL</code>・<code>CHECK</code>）</td>
+<td>違反する書き込みを<strong>拒否</strong>する〔補足：構文 <code>ALTER TABLE t ADD CONSTRAINT c CHECK (...)</code> は、今回確認したドキュメントのページには無く、Delta の標準機能としての記述〕</td>
+</tr>
+<tr>
+<td><strong>スキーマの強制</strong></td>
+<td>合わないスキーマの書き込みを拒否（分野1）</td>
+</tr>
+<tr>
+<td><strong><code>_rescued_data</code></strong></td>
+<td>Auto Loader が合わないデータを退避（分野2）</td>
+</tr>
+<tr>
+<td><strong>ジョブで検証タスク</strong></td>
+<td>件数・NULL 率などを調べ、<strong>条件分岐タスク</strong>で後続を止める（分野4）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">valid   = df.filter(&quot;amount &gt;= 0 AND order_id IS NOT NULL&quot;)
+invalid = df.exceptAll(valid)                       # 検証に落ちた行
+valid.write.mode(&quot;append&quot;).saveAsTable(&quot;main.silver.orders&quot;)
+invalid.write.mode(&quot;append&quot;).saveAsTable(&quot;main.quarantine.orders&quot;)
+</code></pre>
+<hr />
+<h2>12. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>生データを欠損なく残して再処理に備える</td>
+<td><strong>ブロンズ</strong>（追記・最小限の検証）</td>
+</tr>
+<tr>
+<td>型変換・NULL 処理・重複排除</td>
+<td><strong>シルバー</strong></td>
+</tr>
+<tr>
+<td>業務の集計・BI 向け</td>
+<td><strong>ゴールド</strong></td>
+</tr>
+<tr>
+<td>列の順序が違う2つの DataFrame を縦に結合</td>
+<td><strong><code>unionByName</code></strong></td>
+</tr>
+<tr>
+<td>重複を残して縦に結合（SQL）</td>
+<td><code>UNION ALL</code>（DataFrame の <code>union</code> も同じ）</td>
+</tr>
+<tr>
+<td>右に一致が無い行だけ欲しい</td>
+<td><code>left_anti</code></td>
+</tr>
+<tr>
+<td>小さなディメンションとの結合を速く</td>
+<td><strong>ブロードキャスト</strong>（<code>F.broadcast</code> ／ <code>/*+ BROADCAST */</code>）</td>
+</tr>
+<tr>
+<td>空配列の親行も残して展開</td>
+<td><code>explode_outer</code></td>
+</tr>
+<tr>
+<td>最新の1行を残して重複排除</td>
+<td><strong>ウィンドウ関数</strong>（<code>row_number</code>）＋ <code>filter</code></td>
+</tr>
+<tr>
+<td>概算のユニーク数</td>
+<td><code>approx_count_distinct</code></td>
+</tr>
+<tr>
+<td>追記のみの継続データ・低遅延</td>
+<td><strong>ストリーミングテーブル</strong></td>
+</tr>
+<tr>
+<td>集計・結合を現状に合わせ、複数が読む</td>
+<td><strong>マテリアライズドビュー</strong></td>
+</tr>
+<tr>
+<td>保存せず、パイプライン内の中間結果</td>
+<td><strong>ビュー（<code>temporary_view</code>）</strong></td>
+</tr>
+<tr>
+<td>履歴付きで CDC を反映</td>
+<td><strong>AUTO CDC（SCD Type 2）</strong></td>
+</tr>
+<tr>
+<td>不正な行を捨てる／止める／警告だけ</td>
+<td><code>DROP ROW</code>／<code>FAIL UPDATE</code>／<code>EXPECT</code> のみ</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-ingest.html">データの取り込みとロード（COPY INTO・Auto Loader・Lakeflow Connect・JDBC/REST）</a></div><div><a href="04-jobs.html">Lakeflow Jobs の活用（タスクグラフ・制御フロー・トリガー）</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,1023 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ストレージの実装と管理（ストレージアカウント・アクセス制御・Azure Files・Blob） | Microsoft Azure Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ストレージの実装と管理（ストレージアカウント・アクセス制御・Azure Files・Blob）</nav>
+<h1>ストレージの実装と管理（ストレージアカウント・アクセス制御・Azure Files・Blob）</h1>
+<p>この分野は学習ガイドで <strong>15〜20%</strong>（このリポジトリの weight は中央値の 17.5%）。出題は「<strong>どの冗長性・どの層を選ぶか</strong>」「<strong>どの認可方式でアクセスさせるか</strong>」「<strong>誤削除からどう戻すか</strong>」の3系統が中心。数値（日数・個数・時間）と、機能同士の<strong>前提条件</strong>（例：オブジェクトレプリケーションにはバージョン管理が要る）が問われやすい。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>学習ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ストレージのファイアウォールと仮想ネットワークを構成する</td>
+<td>5</td>
+</tr>
+<tr>
+<td>共有アクセス署名（SAS）トークンを作成して使う</td>
+<td>6</td>
+</tr>
+<tr>
+<td>保存されたアクセスポリシーを構成する</td>
+<td>7</td>
+</tr>
+<tr>
+<td>アクセスキーを管理する</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Azure Files の ID ベースのアクセスを構成する</td>
+<td>9</td>
+</tr>
+<tr>
+<td>ストレージアカウントを作成・構成する</td>
+<td>2</td>
+</tr>
+<tr>
+<td>ストレージの冗長性を構成する</td>
+<td>3</td>
+</tr>
+<tr>
+<td>オブジェクトレプリケーションを構成する</td>
+<td>10</td>
+</tr>
+<tr>
+<td>ストレージアカウントの暗号化を構成する</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Storage Explorer と AzCopy でデータを管理する</td>
+<td>11</td>
+</tr>
+<tr>
+<td>Azure Files のファイル共有を作成・構成する</td>
+<td>12</td>
+</tr>
+<tr>
+<td>Blob Storage のコンテナーを作成・構成する</td>
+<td>13</td>
+</tr>
+<tr>
+<td>ストレージ層を構成する</td>
+<td>14</td>
+</tr>
+<tr>
+<td>BLOB とコンテナーの論理的な削除を構成する</td>
+<td>15</td>
+</tr>
+<tr>
+<td>Azure Files のスナップショットと論理的な削除を構成する</td>
+<td>16</td>
+</tr>
+<tr>
+<td>BLOB のライフサイクル管理を構成する</td>
+<td>17</td>
+</tr>
+<tr>
+<td>BLOB のバージョン管理を構成する</td>
+<td>18</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. Azure Storage のサービスとストレージアカウント</h2>
+<p><strong>ストレージアカウント</strong>は、Azure Storage のサービスをまとめる共有の入れ物（Azure のリソース）。1つのアカウントの中に次を持てる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Blob Storage</strong></td>
+<td>非構造化データ（オブジェクト）。コンテナーに blob を置く。Data Lake Storage Gen2（階層型名前空間）もここ</td>
+</tr>
+<tr>
+<td><strong>Azure Files</strong></td>
+<td>SMB／NFS のファイル共有</td>
+</tr>
+<tr>
+<td><strong>Queue Storage</strong></td>
+<td>メッセージキュー</td>
+</tr>
+<tr>
+<td><strong>Table Storage</strong></td>
+<td>NoSQL のキー・属性ストア</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>冗長性の設定はアカウント単位</strong>で、中のすべてのサービス（Blob・Files・Queue・Table）に共通。冗長性の要件が違うデータは、別のストレージアカウントに分ける。</p>
+</blockquote>
+<hr />
+<h2>2. ストレージアカウントの作成と種類（タスク：ストレージアカウントの作成と構成）</h2>
+<h3>2.1 アカウントの種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類（種別名）</th>
+<th>位置づけ</th>
+<th>サポートする冗長性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Standard 汎用 v2（<code>StorageV2</code>）</td>
+<td><strong>推奨の標準</strong>。Blob・Files・Queue・Table</td>
+<td>LRS／ZRS／GRS／RA-GRS／GZRS／RA-GZRS</td>
+</tr>
+<tr>
+<td>Premium ブロック BLOB（<code>BlockBlobStorage</code>）</td>
+<td>低遅延の block blob</td>
+<td>LRS／ZRS</td>
+</tr>
+<tr>
+<td>Premium ファイル共有（<code>FileStorage</code>）</td>
+<td>SSD のファイル共有</td>
+<td>LRS／ZRS</td>
+</tr>
+<tr>
+<td>Premium ページ BLOB（<code>StorageV2</code>）</td>
+<td>ページ blob（VM ディスク用など）</td>
+<td>LRS</td>
+</tr>
+<tr>
+<td>汎用 v1（<code>Storage</code>）・BLOB（<code>BlobStorage</code>）</td>
+<td><strong>従来型</strong>。新規は汎用 v2 を使う</td>
+<td>LRS／GRS／RA-GRS</td>
+</tr>
+</tbody>
+</table></div>
+<h3>2.2 作成で決める項目</h3>
+<ul>
+<li><strong>サブスクリプションとリソースグループ</strong>、<strong>ストレージアカウント名</strong>（<strong>グローバルで一意</strong>。3〜24 文字、小文字と数字のみ）、<strong>リージョン</strong>。</li>
+<li><strong>パフォーマンス</strong>（Standard／Premium）と<strong>冗長性</strong>（3 節）。</li>
+<li>既定のアクセス層（<strong>Hot／Cool／Cold</strong>）。<strong>Archive は既定の層にできない</strong>。</li>
+<li>階層型名前空間（Data Lake Storage Gen2）、SFTP、NFS v3 などの有効化。これらを有効にすると、一部の機能（バージョン管理・オブジェクトレプリケーションなど）が<strong>使えなくなる</strong>。</li>
+</ul>
+<pre><code class="language-bash">az storage account create --name stappdata001 --resource-group rg-app \
+  --location japaneast --sku Standard_GRS --kind StorageV2 --access-tier Hot
+</code></pre>
+<p>〔補足：<code>--sku</code> の値は <code>Standard_LRS</code> <code>Standard_ZRS</code> <code>Standard_GRS</code> <code>Standard_RAGRS</code> <code>Standard_GZRS</code> <code>Standard_RAGZRS</code> の形式。今回のページ調査では確認していない〕</p>
+<hr />
+<h2>3. 冗長性（タスク：ストレージの冗長性を構成する）</h2>
+<h3>3.1 比較表</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>冗長性</th>
+<th>コピー</th>
+<th>耐久性（1年あたり、ドキュメントの記載）</th>
+<th>防げる障害</th>
+<th>副リージョンの読み取り</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LRS</strong></td>
+<td>1つのデータセンター内で3コピー</td>
+<td>11 ナイン</td>
+<td>ドライブ・サーバー・ラックの障害</td>
+<td>なし</td>
+</tr>
+<tr>
+<td><strong>ZRS</strong></td>
+<td><strong>3つ以上の可用性ゾーン</strong>に同期コピー</td>
+<td>12 ナイン</td>
+<td>データセンター（ゾーン）の障害</td>
+<td>なし</td>
+</tr>
+<tr>
+<td><strong>GRS</strong></td>
+<td>主リージョンで <strong>LRS</strong>＋副リージョンへ<strong>非同期</strong>コピー</td>
+<td>16 ナイン</td>
+<td>リージョン障害（フェールオーバーが必要）</td>
+<td><strong>RA-GRS にすれば可</strong></td>
+</tr>
+<tr>
+<td><strong>GZRS</strong></td>
+<td>主リージョンで <strong>ZRS</strong>＋副リージョンへ非同期コピー</td>
+<td>16 ナイン</td>
+<td>ゾーン障害とリージョン障害</td>
+<td><strong>RA-GZRS にすれば可</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>副リージョンでは常に <strong>LRS</strong> で同期コピーされる。GRS と GZRS の違いは、<strong>主リージョンでの複製が LRS か ZRS か</strong>。</li>
+<li><strong>副リージョンは主リージョンで決まり（ペアリージョン）、変更できない</strong>。</li>
+<li>副リージョンへは非同期のため、主リージョン障害時に<strong>直近の書き込みを失いうる</strong>（RPO）。ドキュメントでは「ジオ優先レプリケーション」で Block Blob の RPO を <strong>15 分以下</strong>にできるとされる。</li>
+<li>GRS／GZRS は、フェールオーバーしないと副リージョンを<strong>読み書きできない</strong>。<strong>RA-GRS／RA-GZRS</strong> なら、副リージョンを常時<strong>読み取り専用</strong>で使える。副エンドポイントはアカウント名に <strong><code>-secondary</code></strong> を付けたもの（例：<code>myaccount-secondary.blob.core.windows.net</code>）。アクセスキーは主と副で同じ。</li>
+<li>フェールオーバー後は副リージョンが主になり、読み書きできる。</li>
+</ul>
+<h3>3.2 サービスごとの対応</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>制約</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Blob・Queue・Table</td>
+<td>すべての冗長性を選べる</td>
+</tr>
+<tr>
+<td><strong>Azure Files</strong></td>
+<td><strong>RA-GRS と RA-GZRS は使えない</strong>（LRS／ZRS／GRS／GZRS）</td>
+</tr>
+<tr>
+<td>マネージドディスク</td>
+<td>LRS と ZRS（ZRS は制限あり）</td>
+</tr>
+<tr>
+<td><strong>Archive 層（Blob）</strong></td>
+<td><strong>LRS・GRS・RA-GRS のみ</strong>。<strong>ZRS・GZRS・RA-GZRS では使えない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「Archive 層を使いたいが、ゾーン障害にも備えたい」→ ZRS／GZRS アカウントでは Archive が使えない。<strong>Archive 層を使うアカウントは LRS／GRS／RA-GRS</strong>。</p>
+<p><strong>引っかけ</strong>：Archive 層の blob があるアカウントの冗長性を変えるには、<strong>先にすべての archived blob を online 層へ rehydrate</strong> する必要がある。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：冗長性は<strong>データの破損・誤削除からは守らない</strong>。ミスによる削除や上書きは<strong>全コピーに同時に反映される</strong>。そこは論理的な削除・バージョン管理・バックアップの役割（15・18 節）。</p>
+</blockquote>
+<hr />
+<h2>4. 暗号化（タスク：ストレージアカウントの暗号化を構成する）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>保存時の暗号化</td>
+<td><strong>常に有効</strong>（256 ビット AES）。<strong>無効にできない</strong></td>
+</tr>
+<tr>
+<td>既定のキー</td>
+<td><strong>Microsoft が管理するキー</strong></td>
+</tr>
+<tr>
+<td><strong>カスタマー マネージド キー（CMK）</strong></td>
+<td>キーを <strong>Azure Key Vault</strong>（または Managed HSM）に置く。<strong>ソフト削除と消去保護（purge protection）が必須</strong>、RSA／RSA-HSM キー。キーの新しいバージョンを作ってローテーションする（自動・手動のバージョン更新）</td>
+</tr>
+<tr>
+<td><strong>インフラストラクチャ暗号化</strong>（二重暗号化）</td>
+<td><strong>アカウント作成時にしか有効にできず、後から変更できない</strong></td>
+</tr>
+<tr>
+<td>暗号化スコープ</td>
+<td>コンテナーまたは blob 単位で別のキーを使う</td>
+</tr>
+<tr>
+<td>転送中の暗号化</td>
+<td><strong>「安全な転送が必須」は新規アカウントで既定で有効</strong>。最小 TLS バージョンはポータルで作ると <strong>TLS 1.2</strong> が既定</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>CMK の ID：作成時に CMK を構成するなら<strong>ユーザー割り当てマネージド ID</strong>が必要。既存アカウントならユーザー割り当て・システム割り当てのどちらも使える。</li>
+<li>Key Vault は別のテナントやリージョンにあってもよい。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「暗号化を有効にする」という選択肢は<strong>不要</strong>（常に有効）。選ぶのは「<strong>誰がキーを管理するか</strong>（Microsoft か自分か）」と「二重にするか」。</p>
+<p><strong>引っかけ</strong>：二重暗号化（インフラストラクチャ暗号化）は<strong>後から有効化できない</strong>。要件にあるなら作成時に指定する。</p>
+</blockquote>
+<hr />
+<h2>5. ストレージのファイアウォールと仮想ネットワーク（タスク：ファイアウォールと仮想ネットワークを構成する）</h2>
+<p>既定では、<strong>インターネットを含むどのネットワークからも</strong>接続を受け付ける。<strong>既定のアクション</strong>を <strong>Deny</strong>（拒否）に変えて初めて、許可規則（ネットワークルール）が意味を持つ（<strong>Deny にしないとルールは効かない</strong>）。</p>
+<h3>5.1 規則の種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>規則</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>仮想ネットワークの規則</strong></td>
+<td>サブネットを許可する。サブネットに<strong>サービスエンドポイント</strong>（<code>Microsoft.Storage</code>）が必要。アカウントあたり最大 <strong>400</strong>。<code>Microsoft.Storage.Global</code> なら任意のリージョンのストレージ</td>
+</tr>
+<tr>
+<td><strong>IP ネットワーク規則</strong></td>
+<td><strong>パブリック IP</strong>（CIDR か単一 IP）を許可する。<strong>プライベート IP（RFC 1918）は指定できない</strong></td>
+</tr>
+<tr>
+<td><strong>リソースインスタンス規則</strong></td>
+<td>特定の Azure リソース（例：特定の Azure サービスのインスタンス）を許可する</td>
+</tr>
+<tr>
+<td><strong>信頼された Azure サービスの例外</strong></td>
+<td>信頼されたサービス（Azure Backup など）からのアクセスを許可する。<strong>他のネットワーク制限より優先</strong>される</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>IP 規則は、<strong>ストレージと同じリージョンの Azure から来る要求には効かない</strong>。同じリージョンのリソースは<strong>仮想ネットワーク規則</strong>で許可する。</li>
+<li>サービスエンドポイントを持つサブネットは<strong>プライベート IP</strong>で接続するので、IP 規則は適用されない。</li>
+<li>ファイアウォールの規則は<strong>データプレーンの要求</strong>にだけ作用する。</li>
+</ul>
+<pre><code class="language-bash">az storage account update --resource-group rg-app --name stappdata001 --default-action Deny
+az storage account network-rule add --resource-group rg-app --account-name stappdata001 --ip-address 203.0.113.0/24
+az storage account network-rule add --resource-group rg-app --account-name stappdata001 --vnet-name vnet1 --subnet snet-app
+# 信頼されたサービスの例外
+az storage account update --resource-group rg-app --name stappdata001 --bypass Logging Metrics AzureServices
+</code></pre>
+<h3>5.2 サービスエンドポイントとプライベートエンドポイント</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>サービスエンドポイント</th>
+<th>プライベートエンドポイント</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仕組み</td>
+<td>サブネットを有効化。トラフィックは Azure バックボーン。サービスの IP は<strong>パブリックのまま</strong></td>
+<td>VNet 内に<strong>プライベート IP を持つ NIC</strong>を作り、サービスにひも付ける（Private Link）</td>
+</tr>
+<tr>
+<td>ファイアウォール</td>
+<td>仮想ネットワーク規則で許可</td>
+<td>アカウントのパブリックアクセスを閉じられる</td>
+</tr>
+<tr>
+<td>オンプレミスから</td>
+<td><strong>使えない</strong>（VNet 内の VM のみ）</td>
+<td><strong>VPN・ExpressRoute 経由で使える</strong></td>
+</tr>
+<tr>
+<td>DNS</td>
+<td>不要</td>
+<td><strong>要</strong>（Private DNS ゾーン <code>privatelink.blob.core.windows.net</code> など）</td>
+</tr>
+</tbody>
+</table></div>
+<p>詳細は 04-network の章で扱う。</p>
+<hr />
+<h2>6. 共有アクセス署名 SAS（タスク：SAS トークンを作成して使う）</h2>
+<p>SAS は、<strong>ストレージのリソースへの期限つきの委任アクセス</strong>を、URI に付ける<strong>トークン</strong>として渡す仕組み（クライアント側で生成。ストレージは発行を記録しない）。</p>
+<h3>6.1 SAS の3種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>署名に使うもの</th>
+<th>対象</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ユーザー委任 SAS</strong></td>
+<td><strong>Microsoft Entra の資格情報</strong>（ユーザー委任キー）</td>
+<td>Blob（Data Lake 含む）・Queue・Table・Files</td>
+<td><strong>Microsoft の推奨</strong>。アカウントキーを使わない。<strong>保存されたアクセスポリシーは使えない</strong>（アドホック SAS のみ）</td>
+</tr>
+<tr>
+<td><strong>サービス SAS</strong></td>
+<td><strong>ストレージアカウントキー</strong></td>
+<td>1つのサービスのリソース</td>
+<td><strong>保存されたアクセスポリシーを使える</strong></td>
+</tr>
+<tr>
+<td><strong>アカウント SAS</strong></td>
+<td><strong>ストレージアカウントキー</strong></td>
+<td>1つ以上のサービス</td>
+<td>サービスレベルの操作（サービスのプロパティの取得・設定）も委任できる。アドホックのみ</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ユーザー委任キーを得るには、Entra のプリンシパルに <code>Microsoft.Storage/storageAccounts/blobServices/generateUserDelegationKey</code> を含むロールが要る。</li>
+<li>SAS の形：<strong>アドホック SAS</strong>（開始・終了・権限を URI に含める）か、<strong>保存されたアクセスポリシーを参照する SAS</strong>。</li>
+</ul>
+<h3>6.2 ベストプラクティス（ドキュメントの記載）</h3>
+<ul>
+<li><strong>常に HTTPS</strong> で作成・配布する。</li>
+<li>可能なら<strong>ユーザー委任 SAS</strong>。</li>
+<li>有効期限は<strong>短く</strong>。<strong>最小権限</strong>（読み取り専用など）。</li>
+<li><strong>失効の計画</strong>を持つ（保存されたアクセスポリシー、またはキーの再生成）。</li>
+<li>開始時刻は現在時刻にしない（<strong>クロックスキュー</strong>。少なくとも 15 分前にするか、指定しない）。</li>
+<li>作成時の注意：SAS の<strong>発行は監査できない</strong>。権限を持つ誰でも作れる。共有キー認証を禁止すると、アカウントキーで署名する SAS を防げる。</li>
+<li>アカウントの <strong>SAS 有効期限ポリシー</strong>で、推奨の最大期間を定められる（サービス SAS・アカウント SAS が対象。超えると警告とログ）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「SAS を<strong>取り消したい</strong>」。アドホック SAS は個別に取り消せない。<strong>保存されたアクセスポリシーを参照するサービス SAS</strong>なら、ポリシーを削除・変更するだけで失効できる（アカウントキーの再生成は、そのキーで署名した SAS をすべて失効させる）。</p>
+<p><strong>引っかけ</strong>：「アカウントキーを使わずに SAS を出したい」→ <strong>ユーザー委任 SAS</strong>。ただしこれは Blob（と Data Lake、Queue、Table、Files）向けで、<strong>保存されたアクセスポリシーは使えない</strong>。</p>
+</blockquote>
+<hr />
+<h2>7. 保存されたアクセスポリシー（タスク：保存されたアクセスポリシーを構成する）</h2>
+<ul>
+<li><strong>コンテナー・ファイル共有・キュー・テーブル</strong>に定義する、SAS の制約（開始時刻・終了時刻・権限）の入れ物。</li>
+<li><strong>サービス SAS だけ</strong>が参照できる（ユーザー委任 SAS・アカウント SAS は不可）。参照すると、SAS はポリシーの制約を継承する。</li>
+<li><strong>1つのコンテナーあたり最大 5 つ</strong>のポリシー。</li>
+<li>ポリシーを<strong>削除・変更</strong>すれば、それを参照する SAS をアカウントキーの再生成なしに失効できる。</li>
+</ul>
+<pre><code class="language-bash"># コンテナーに保存されたアクセスポリシーを作る
+az storage container policy create --account-name stappdata001 --container-name docs \
+  --name read-only-policy --permissions r --expiry 2027-12-31T00:00Z --auth-mode login
+# ポリシーを参照するサービス SAS を作る
+az storage container generate-sas --account-name stappdata001 --name docs \
+  --policy-name read-only-policy --auth-mode login --as-user
+</code></pre>
+<p>〔補足：上のコマンドのフラグ（<code>--permissions</code> <code>--expiry</code> <code>--as-user</code> など）は記憶に基づき、今回のページ調査では確認していない。試験では「ポリシーを作り、SAS から参照する」という流れを押さえる〕</p>
+<hr />
+<h2>8. アクセスキーと認可方式の比較（タスク：アクセスキーを管理する）</h2>
+<h3>8.1 アクセスキー</h3>
+<ul>
+<li>アカウントには<strong>2つのキー（key1／key2、512 ビット）</strong> がある。<strong>ローテーション</strong>のために2つあり、通常は key1 を使い、ローテーション時に key2 に切り替える。</li>
+<li>キーは<strong>アカウントへの全権限</strong>。Microsoft は <strong>Key Vault と Microsoft Entra ID</strong> の使用を推奨している。</li>
+<li><strong>キーの有効期限ポリシー</strong>を設定すると、ローテーションのリマインダーになる（Azure Policy で違反を監視できる）。</li>
+<li><strong>共有キーでの認可を禁止</strong>（<code>AllowSharedKeyAccess</code> を false）できる。すると<strong>サービス SAS とアカウント SAS は使えなくなる</strong>が、<strong>ユーザー委任 SAS（Entra 由来）は使える</strong>。</li>
+</ul>
+<pre><code class="language-bash">az storage account keys list --resource-group rg-app --account-name stappdata001
+az storage account keys renew --resource-group rg-app --account-name stappdata001 --key primary
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：キーの再生成のコマンドの値は <strong><code>primary</code>／<code>secondary</code></strong>（<code>key1</code> ではない）。再生成すると、そのキーで署名した SAS と、そのキーを使うアプリはすべて動かなくなる。</p>
+</blockquote>
+<h3>8.2 認可方式の比較</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>何で認証</th>
+<th>権限の粒度</th>
+<th>取り消し</th>
+<th>推奨度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Microsoft Entra ID</strong>（RBAC）</td>
+<td>Entra のユーザー・グループ・マネージド ID</td>
+<td>RBAC のデータロール（Storage Blob Data Reader／Contributor／Owner など）</td>
+<td>ロールの割り当てを外す</td>
+<td><strong>最も推奨</strong></td>
+</tr>
+<tr>
+<td>共有キー（アカウントキー）</td>
+<td>アカウントキー</td>
+<td><strong>アカウント全体の全権限</strong></td>
+<td>キーを再生成</td>
+<td>避ける</td>
+</tr>
+<tr>
+<td>SAS（ユーザー委任）</td>
+<td>Entra 資格情報</td>
+<td>SAS に指定した範囲・権限・期限</td>
+<td>有効期限、またはキー（ユーザー委任キー）の失効</td>
+<td>推奨（SAS を使うなら）</td>
+</tr>
+<tr>
+<td>SAS（サービス／アカウント）</td>
+<td>アカウントキー</td>
+<td>同上</td>
+<td>保存されたアクセスポリシー、またはキーの再生成</td>
+<td>条件つき</td>
+</tr>
+<tr>
+<td>匿名（公開）アクセス</td>
+<td>なし</td>
+<td>コンテナーまたは blob の<strong>読み取り</strong></td>
+<td>公開設定を外す</td>
+<td>既定で禁止</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>匿名アクセス</strong>：新規アカウントの既定の構成では<strong>禁止</strong>。コンテナーのアクセスレベルの既定は <strong>Private</strong>。</li>
+<li>Entra ID の認可には、データロール（<code>DataActions</code>）が必要。<strong>管理プレーンの Owner・Contributor は、データを読めない</strong>（<code>--auth-mode login</code> で Entra を使う場合）。〔補足：<code>--auth-mode login</code> は標準的な CLI の書き方だが、今回のページ調査では確認していない〕</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：サブスクリプションの <strong>Owner／Contributor</strong> でも、<strong>Entra 認可の blob の読み取りには <code>Storage Blob Data *</code> ロールが要る</strong>。「Owner なのに blob が見えない」はこれ。ただし Owner／Contributor は<strong>アカウントキーを取得</strong>でき、キーなら読める。</p>
+</blockquote>
+<hr />
+<h2>9. Azure Files の ID ベースのアクセス（タスク：Azure Files の ID ベースのアクセスを構成する）</h2>
+<p><strong>SMB のファイル共有</strong>に対し、アカウントキーでなく<strong>ID</strong>でアクセスさせる。<strong>NFS 共有には対応していない</strong>。Azure Files は <strong>Kerberos</strong> で認証する。</p>
+<h3>9.1 ID ソースの比較</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ID ソース</th>
+<th>向く環境</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>オンプレミスの AD DS</strong></td>
+<td>既存の AD DS があり、クライアントがドメインコントローラーに届く</td>
+<td>ユーザーを <strong>Microsoft Entra ID に同期</strong>（Microsoft Entra Connect か cloud sync）する必要。<strong>ハイブリッドユーザー</strong>のみ</td>
+</tr>
+<tr>
+<td><strong>Microsoft Entra Domain Services</strong></td>
+<td>Azure でマネージドドメインを使う</td>
+<td>クライアントをマネージドドメインに参加。<strong>クラウド専用・ハイブリッドの両方</strong>のユーザー</td>
+</tr>
+<tr>
+<td><strong>Microsoft Entra Kerberos</strong></td>
+<td>クラウド中心やハイブリッド、Entra 参加（Entra join）のクライアント、FSLogix プロファイル</td>
+<td><strong>ドメインコントローラーへの接続が不要</strong>。ハイブリッドとクラウド専用の ID（Windows。Linux のユーザー認証は非対応）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>1つのストレージアカウントで使える ID ソースは1つ</strong>で、アカウント内のすべての共有に適用される。</li>
+<li>どの ID ソースでも、ストレージアカウントの SMB セキュリティ設定で <strong>Kerberos</strong> を有効にする。</li>
+</ul>
+<h3>9.2 権限は2層</h3>
+<ol>
+<li><strong>共有レベルの権限</strong>：Azure RBAC のロール（<strong>Storage File Data SMB Share Reader／Contributor／Elevated Contributor</strong> など）を、ユーザーやグループに割り当てる。</li>
+<li><strong>ディレクトリ・ファイルレベルの権限</strong>：Windows の <strong>NTFS ACL</strong>（エクスプローラーまたは <code>icacls</code>）。</li>
+</ol>
+<p>ファイルやディレクトリにアクセスするには、<strong>共有レベルの権限と、ファイル／ディレクトリの権限の両方</strong>が要る。ネットワーク接続は別途構成する。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：共有レベルの RBAC ロールだけでは中のファイルを操作できない。<strong>NTFS ACL</strong> も要る。逆に、ACL だけでも共有に入れない。</p>
+<p><strong>引っかけ</strong>：AD DS を使う場合、「AD にだけいるユーザー」には共有レベル権限を割り当てられない。<strong>Entra ID に同期されたハイブリッドユーザー</strong>でなければならない。</p>
+</blockquote>
+<hr />
+<h2>10. オブジェクトレプリケーション（タスク：オブジェクトレプリケーションを構成する）</h2>
+<p><strong>block blob を、ソースとデスティネーションのストレージアカウント間で非同期にコピー</strong>する機能。リージョンの近くで読む（低遅延）、複数リージョンで処理する、などの用途。</p>
+<h3>10.1 前提条件</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>条件</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>変更フィード（change feed）</strong></td>
+<td><strong>ソース</strong>アカウントで有効</td>
+</tr>
+<tr>
+<td><strong>バージョン管理</strong></td>
+<td><strong>ソースとデスティネーションの両方</strong>で有効</td>
+</tr>
+<tr>
+<td>アカウントの種類</td>
+<td><strong>汎用 v2 または Premium ブロック BLOB</strong></td>
+</tr>
+<tr>
+<td>対象</td>
+<td><strong>block blob のみ</strong>（追加 BLOB・ページ BLOB は不可）。<strong>階層型名前空間のアカウントは不可</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>10.2 動作</h3>
+<ul>
+<li>ポリシーは<strong>デスティネーションのアカウントに作り</strong>、そのポリシー ID をソースに関連付ける（ソースとデスティネーションで ID を一致させる）。</li>
+<li>ソースは<strong>最大2つ</strong>のデスティネーションに複製できる（デスティネーションあたり1ポリシー）。<strong>1ポリシーあたり最大 1,000 ルール</strong>。</li>
+<li>ルールの既定では、<strong>ルール作成後に追加された blob だけ</strong>が複製される（既存分も複製するよう指定できる）。プレフィックスのフィルターで絞れる。</li>
+<li>ポリシー作成後、デスティネーションのコンテナーへの<strong>書き込みは 409 (Conflict)</strong> で失敗する（読み取りと削除は可）。</li>
+<li><strong>スナップショットは複製されない</strong>。blob と、そのバージョンが複製される。</li>
+<li><strong>ソースかデスティネーションの blob が Archive 層に移ると、複製は失敗</strong>する。</li>
+<li>複製元と複製先の層は違ってよい（Hot／Cool／Cold）。ソース側の層の変更は、デスティネーションに反映されない。</li>
+<li><strong>別のサブスクリプションや別のテナント</strong>とも複製できる。ただし<strong>2023-12-15 以降に作成したアカウントでは、既定でテナントをまたぐ複製が無効</strong>（<code>AllowCrossTenantReplication</code> が false）。</li>
+<li>複製メトリクス：保留中の操作数、保留中のバイト数。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「変更フィードとバージョン管理を<strong>両方のアカウントで</strong>有効にする」ではない。<strong>変更フィードはソースだけ</strong>、<strong>バージョン管理は両方</strong>。</p>
+<p><strong>引っかけ</strong>：デスティネーションに<strong>書き込めない</strong>（409）のは、ポリシーが有効な間だけ。書き込むにはルールかポリシーを削除する。</p>
+</blockquote>
+<hr />
+<h2>11. Azure Storage Explorer と AzCopy（タスク：データの管理）</h2>
+<h3>11.1 AzCopy v10（コマンドラインのコピー・同期ツール）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>azcopy login</code></td>
+<td>Entra ID でサインイン（<code>--tenant-id</code> を付けられる）。<code>azcopy login status</code> / <code>azcopy logout</code></td>
+</tr>
+<tr>
+<td><code>azcopy copy &quot;&lt;ソース&gt;&quot; &quot;&lt;宛先&gt;&quot; --recursive</code></td>
+<td>コピー（ローカル⇔Blob／Files、アカウント間）</td>
+</tr>
+<tr>
+<td><code>azcopy sync &quot;&lt;ソース&gt;&quot; &quot;&lt;宛先&gt;&quot;</code></td>
+<td><strong>同期（一方向）</strong>。既定で名前と最終更新時刻を比べる。<code>--compare-hash</code> で MD5 比較。`--delete-destination true</td>
+</tr>
+<tr>
+<td><code>azcopy make &quot;https://&lt;アカウント&gt;.blob.core.windows.net/&lt;コンテナー&gt;&quot;</code></td>
+<td>コンテナー／ファイル共有を作る</td>
+</tr>
+<tr>
+<td><code>azcopy list</code> / <code>azcopy remove</code></td>
+<td>一覧／削除</td>
+</tr>
+<tr>
+<td>`azcopy jobs list</td>
+<td>show</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>認可の2通り</strong>：<code>azcopy login</code>（Entra ID）、または URL の末尾に <strong>SAS トークン</strong>を付ける。</li>
+<li><code>azcopy login</code> を使う場合に必要なロール：ダウンロードは <strong>Storage Blob Data Reader</strong>、アップロードは <strong>Storage Blob Data Contributor／Owner</strong>。</li>
+<li>日時の形式の注意：AzCopy で SAS の日時を渡すときは秒まで含む <code>+%Y-%m-%dT%H:%M:%SZ</code> の形式。</li>
+<li>〔補足：アカウント間のコピーはサービス間（サーバー間）で行われ、データはクライアントを経由しない、と一般に説明されるが、今回確認したページでは直接の記述を確認していない〕</li>
+</ul>
+<pre><code class="language-bash">azcopy login --tenant-id &lt;テナントID&gt;
+azcopy copy &quot;C:\data\*&quot; &quot;https://stappdata001.blob.core.windows.net/docs&quot; --recursive
+azcopy sync &quot;C:\data&quot; &quot;https://stappdata001.blob.core.windows.net/docs&quot; --delete-destination=false
+</code></pre>
+<h3>11.2 Azure Storage Explorer（GUI ツール）</h3>
+<ul>
+<li>Entra アカウントでサインインして使うのが基本。<strong>管理プレーンとデータプレーンの両方の権限</strong>が要る。</li>
+<li>接続方法：Entra アカウント、アカウント名とキー、SAS（URL）、公開アクセスなど。</li>
+<li>〔補足：ローカルエミュレーター（Azurite）への接続、ACL の管理、SAS の生成機能は一般に知られるが、今回のページ調査では確認していない〕</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>azcopy sync</code> は<strong>一方向</strong>。「両方向に同期」はできない。宛先で余計なファイルを消すかは <code>--delete-destination</code>（<strong>既定では消さない</strong>）。</p>
+</blockquote>
+<hr />
+<h2>12. Azure Files のファイル共有（タスク：ファイル共有の作成と構成）</h2>
+<ul>
+<li><strong>共有</strong>（share）を作り、クォータ（容量）を決める。SMB と NFS がある（NFS はプロトコルの選択を作成時に行う）。</li>
+<li><strong>層（性能）</strong>：Premium の SSD 共有（<code>FileStorage</code>）と、Standard の共有（Transaction optimized／Hot／Cool）がある。〔補足：Standard の各層の名前は一般的な知識。今回のページ調査では確認していない〕</li>
+<li><strong>冗長性</strong>：LRS／ZRS／GRS／GZRS。<strong>RA-GRS／RA-GZRS は不可</strong>。Premium（SSD）は LRS／ZRS。<strong>ドキュメントは Azure Files には ZRS を推奨</strong>（ゾーンが使えなくなっても、クライアントの再マウントが不要）。</li>
+<li>マウント：Windows は <code>net use</code> か PowerShell、Linux は <code>mount -t cifs</code>。<strong>ポート 445（SMB）が通ること</strong>が前提。〔補足：445 の話は一般的な知識〕</li>
+<li>論理的な削除（共有単位）とスナップショットは 16 節。</li>
+</ul>
+<hr />
+<h2>13. Blob のコンテナー（タスク：Blob コンテナーの作成と構成）</h2>
+<ul>
+<li><strong>コンテナー</strong>はアカウント直下の blob の入れ物。名前は小文字・数字・ハイフンなど。</li>
+<li><strong>アクセスレベル</strong>：<strong>Private（既定）</strong>／Blob（blob への匿名読み取り）／Container（コンテナーの一覧と blob の匿名読み取り）。ただし<strong>アカウントで匿名アクセスを禁止</strong>していれば公開できない。</li>
+<li>blob の種類：<strong>ブロック blob</strong>（一般のファイル）／<strong>追加 blob</strong>（ログの追記）／<strong>ページ blob</strong>（VM の非管理ディスクなど）。<strong>層の変更はブロック blob のみ</strong>。</li>
+<li>コンテナーに対する設定：保存されたアクセスポリシー（7 節）、不変ストレージ（イミュータブル、時間ベースの保持と訴訟ホールド）、層、メタデータ。</li>
+<li>コンテナーの<strong>論理的な削除</strong>は 15 節。</li>
+</ul>
+<pre><code class="language-bash">az storage container create --account-name stappdata001 --name docs --auth-mode login
+az storage blob upload --account-name stappdata001 --container-name docs --name a.txt --file ./a.txt --auth-mode login
+</code></pre>
+<p>〔補足：上のコマンドは標準的な書式だが、今回のページ調査では確認していない〕</p>
+<hr />
+<h2>14. アクセス層（タスク：ストレージ層の構成）</h2>
+<h3>14.1 層の比較</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>層</th>
+<th>種類</th>
+<th>最低保持（早期削除の対象）</th>
+<th>アクセス遅延</th>
+<th>向く用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Hot</strong></td>
+<td>online</td>
+<td>なし</td>
+<td>ミリ秒</td>
+<td>頻繁に読み書き</td>
+</tr>
+<tr>
+<td><strong>Cool</strong></td>
+<td>online</td>
+<td><strong>30 日</strong></td>
+<td>ミリ秒</td>
+<td>短期のバックアップ、たまに読むデータ</td>
+</tr>
+<tr>
+<td><strong>Cold</strong></td>
+<td>online</td>
+<td><strong>90 日</strong></td>
+<td>ミリ秒</td>
+<td>めったに読まないが、すぐ取り出す必要あり</td>
+</tr>
+<tr>
+<td><strong>Archive</strong></td>
+<td><strong>offline</strong></td>
+<td><strong>180 日</strong></td>
+<td><strong>時間単位</strong>（rehydrate が要る）</td>
+<td>長期保管、コンプライアンス</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>最低保持日数より前に<strong>削除・上書き・別の層へ移動</strong>すると、<strong>早期削除の料金</strong>が日割りで発生する（汎用 v2 アカウントの blob に適用。Blob ストレージアカウントの Cool／Cold には最低保持日数が無い）。</li>
+<li><strong>Archive の blob は読めない</strong>。読むには <strong>rehydrate</strong>（online の層に戻す）。優先度は Standard か High で、<strong>最大で約 15 時間</strong>かかる。メタデータとインデックスタグは読める。</li>
+<li>層を戻す方法は2つ：<strong>Set Blob Tier</strong>（層の変更）か、<strong>Copy Blob</strong>（別の blob にコピー。Archive から戻す標準的な方法。早期削除の料金を避けられるが、2つ分の容量料金が掛かる）。</li>
+<li>温かい層→冷たい層への変更は<strong>即時</strong>。Cool／Cold→Hot も即時。</li>
+<li><strong>ライフサイクル管理では Archive から online への rehydrate はできない</strong>。</li>
+<li><strong>既定のアカウント層</strong>は <strong>Hot／Cool／Cold</strong>。<strong>Archive は既定にできない</strong>。個別の blob に層が明示されていないと、既定の層が推定される（ポータルでは「Hot (inferred)」と表示）。</li>
+<li>Premium ブロック BLOB アカウントでは、Set Blob Tier やライフサイクル管理による<strong>層の変更は使えない</strong>。</li>
+<li>層は<strong>ブロック blob のみ</strong>（追加・ページ blob は層の変更不可）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>すぐに読める</strong>がめったにアクセスしない」→ <strong>Cold</strong>（Archive は読めるまで数時間）。</p>
+<p><strong>引っかけ</strong>：Cool に 10 日置いて Hot に戻した → <strong>早期削除の料金</strong>（30 日に満たない分）。「戻すので Archive の rehydrate のときのように Copy Blob を使う」のは、早期削除の料金を回避するための手段。</p>
+</blockquote>
+<hr />
+<h2>15. Blob とコンテナーの論理的な削除（タスク：論理的な削除の構成）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>Blob の論理的な削除</th>
+<th>コンテナーの論理的な削除</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>守る対象</td>
+<td><strong>個々の blob・スナップショット・バージョン</strong></td>
+<td><strong>コンテナー全体（中身とも）</strong></td>
+</tr>
+<tr>
+<td>保持期間</td>
+<td><strong>1〜365 日</strong></td>
+<td><strong>1〜365 日</strong>（既定 7 日）</td>
+</tr>
+<tr>
+<td>復元の操作</td>
+<td><strong>Undelete Blob</strong></td>
+<td><strong>Restore Container</strong></td>
+</tr>
+<tr>
+<td>上書き時</td>
+<td>上書き前の状態の<strong>論理的に削除されたスナップショット</strong>が自動で作られる（バージョン管理が有効ならバージョン）</td>
+<td>—</td>
+</tr>
+<tr>
+<td>守らない場面</td>
+<td><strong>コンテナーやアカウントの削除</strong>、メタデータ・プロパティの書き換え</td>
+<td><strong>アカウントの削除</strong>、コンテナー内の個々の blob の削除</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>両方を有効にするのが推奨</strong>（守る範囲が補完関係）。最短の保持は <strong>7 日以上</strong>が推奨。</li>
+<li><strong>コンテナーを復元しても、中の blob の論理的な削除の保持期間が短ければ、blob はすでに消えている</strong>ことがある。2つの保持期間を揃える。</li>
+<li>コンテナーは<strong>元の名前でしか復元できない</strong>。同名の新しいコンテナーを作ったら、復元できない（先に消すか名前を変える）。</li>
+<li>有効化は<strong>遡って効かない</strong>（有効化前に削除したものは戻らない）。保持期間の変更も、変更後に削除されたものにだけ効く。</li>
+<li>コンテナー復元に必要な最小権限の組み込みロールは <strong>Storage Blob Data Contributor</strong>。</li>
+<li><strong>ストレージアカウント自体の削除は守れない</strong>。アカウントの削除を防ぐには、<strong>リソースロック</strong>を付ける（01 章 11 節）。</li>
+<li>論理的に削除されたデータは、<strong>アクティブなデータと同じ料金</strong>で課金される。</li>
+<li>〔補足：論理的な削除が新規アカウントで既定で有効かどうかは、blob については今回確認していない〕</li>
+</ul>
+<pre><code class="language-bash">az storage account blob-service-properties update --account-name stappdata001 --resource-group rg-app \
+  --enable-delete-retention true --delete-retention-days 14 \
+  --enable-container-delete-retention true --container-delete-retention-days 14
+</code></pre>
+<p>〔補足：上のフラグ名は記憶に基づき、今回のページ調査では確認していない〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「コンテナーを誤って削除した。blob の論理的な削除は有効」→ <strong>戻せない</strong>。コンテナーの論理的な削除が別に必要。</p>
+<p><strong>引っかけ</strong>：論理的な削除は<strong>バックアップではない</strong>。アカウント削除やランサムウェアなど広範な損失には <strong>Azure Backup</strong> などを併用する。</p>
+</blockquote>
+<hr />
+<h2>16. Azure Files のスナップショットと論理的な削除（タスク）</h2>
+<h3>16.1 共有の論理的な削除</h3>
+<ul>
+<li><strong>共有単位</strong>で効く（<strong>ファイル単位ではない</strong>）。復元すると、共有と<strong>中身（スナップショットを含む）</strong> が削除前の状態に戻る。</li>
+<li>アカウント単位で設定（<strong>そのアカウントの全共有に適用</strong>）。<strong>新規のアカウントでは既定で有効</strong>。保持期間の<strong>既定は 7 日</strong>（範囲 1〜365 日）。</li>
+<li>削除済みの共有を即座に完全削除するには、<strong>undelete→論理的な削除を無効化→再度削除</strong>の順。</li>
+<li>削除済み共有でも、プロビジョニングした共有のクォータは期限までアカウントのクォータに計上される。</li>
+</ul>
+<pre><code class="language-bash">az storage account file-service-properties update --resource-group rg-app --account-name stappdata001 \
+  --enable-delete-retention true --delete-retention-days 7
+az storage share-rm list --resource-group rg-app --storage-account stappdata001 --include-deleted
+az storage share-rm restore --name share1 --deleted-version &lt;バージョン&gt; --resource-group rg-app --storage-account stappdata001
+</code></pre>
+<h3>16.2 共有スナップショット</h3>
+<ul>
+<li>共有の<strong>読み取り専用</strong>の、ある時点のコピー。<strong>増分</strong>で、SMB と NFS の両方に対応。</li>
+<li><strong>共有あたり最大 200 個</strong>、最長 10 年間保持できる。</li>
+<li><strong>ファイルを誤って消した場合</strong>は、論理的な削除ではなく<strong>共有スナップショット</strong>（または Azure Files のバックアップ）で戻す。</li>
+</ul>
+<pre><code class="language-bash">az storage share snapshot --name share1 --account-name stappdata001
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：「共有の中のファイルを誤削除した」→ 共有の<strong>論理的な削除では戻らない</strong>（共有単位）。<strong>共有スナップショット</strong>で戻す。</p>
+</blockquote>
+<hr />
+<h2>17. Blob のライフサイクル管理（タスク：ライフサイクル管理の構成）</h2>
+<ul>
+<li><strong>ルールベースのポリシー</strong>（JSON）で、blob を<strong>自動で冷たい層へ移動</strong>したり<strong>削除</strong>したりする。<strong>ポリシー自体は無料</strong>（Set Blob Tier の操作は課金される）。</li>
+<li>規則 = <strong>条件</strong>（作成日時・最終更新日時・最終アクセス日時）＋<strong>アクション</strong>（<code>tierToCool</code>／<code>tierToCold</code>／<code>tierToArchive</code>／<code>delete</code>。現在のバージョン・以前のバージョン・スナップショットのそれぞれ）＋<strong>フィルター</strong>（blob の種類・プレフィックス・blob インデックスタグ）。フィルターが複数なら <strong>AND</strong>。</li>
+<li><strong>最終アクセス日時</strong>を条件にするには、<strong>最終アクセス時刻の追跡を有効</strong>にする。</li>
+<li><strong>ポリシーの追加・変更は、反映と最初の実行まで最大 24 時間</strong>かかる。</li>
+<li>対象：<strong>汎用 v2・Premium ブロック BLOB・BLOB ストレージ</strong>アカウントの<strong>ブロック blob と追加 blob</strong>。ただし<strong>層の変更は Premium ブロック BLOB アカウントでは不可</strong>。</li>
+<li>制約：<strong>rehydrate（Archive から online へ）には使えない</strong>。1つの規則に最大 10 個のプレフィックスと 10 個のインデックスタグ条件。ポリシーは<strong>全体を読み書き</strong>（部分更新不可）。<strong>不変（イミュータブル）なコンテナーの blob や、論理的に削除された blob には delete が効かない</strong>（論理的な削除が有効なら、削除された blob は論理的な削除の状態になり保持期間を過ごす）。<code>$logs</code> <code>$web</code> などのシステムコンテナーには影響しない。</li>
+<li>暗号化スコープを使う blob を Archive に移すことはできない。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「30 日アクセスが無ければ Cool、90 日で Archive、365 日で削除」→ ライフサイクル管理。「Archive から<strong>戻す</strong>」は<strong>ライフサイクルではできない</strong>（Set Blob Tier か Copy Blob）。</p>
+</blockquote>
+<hr />
+<h2>18. Blob のバージョン管理（タスク：バージョン管理の構成）</h2>
+<ul>
+<li><strong>アカウント単位</strong>で有効にする。書き込みや削除のたびに<strong>新しいバージョン</strong>が作られ、<strong>バージョン ID</strong>（タイムスタンプ）で識別される。<strong>現在のバージョン</strong>は1つ、以前のバージョンは複数。</li>
+<li>スナップショット（<strong>手動</strong>・読み取り専用）との違い：バージョン管理は<strong>自動</strong>。課金はどちらも、blob・スナップショット・バージョンをまたいだ<strong>固有のブロック</strong>に対して。</li>
+<li><strong>以前のバージョンへ戻す</strong>：希望のバージョンを現在の blob に<strong>コピー</strong>する。</li>
+<li><strong>ポイントインタイムリストア（block blob）</strong> には、<strong>論理的な削除・バージョン管理・変更フィードの3つ</strong>が必要。</li>
+<li>バージョンが増えるとコストが増える。<strong>ライフサイクル管理で以前のバージョンを層移動・削除</strong>して抑える。</li>
+<li>階層型名前空間のアカウントではバージョン管理を使えない。</li>
+</ul>
+<pre><code class="language-bash">az storage account blob-service-properties update --account-name stappdata001 --resource-group rg-app --enable-versioning true
+</code></pre>
+<h3>18.1 保護機能の使い分け</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>守りたいもの・場面</th>
+<th>使う機能</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>個々の blob の誤削除・誤上書き</td>
+<td>Blob の論理的な削除、またはバージョン管理</td>
+</tr>
+<tr>
+<td>コンテナーの誤削除</td>
+<td>コンテナーの論理的な削除</td>
+</tr>
+<tr>
+<td>ストレージアカウント自体の誤削除</td>
+<td><strong>リソースロック</strong>（CanNotDelete）</td>
+</tr>
+<tr>
+<td>共有内のファイルの誤削除</td>
+<td>Azure Files の共有スナップショット</td>
+</tr>
+<tr>
+<td>共有（丸ごと）の誤削除</td>
+<td>Azure Files の論理的な削除</td>
+</tr>
+<tr>
+<td>広範な損失（ランサムウェアなど）</td>
+<td>Azure Backup</td>
+</tr>
+<tr>
+<td>時点を指定してコンテナーを戻す</td>
+<td>ポイントインタイムリストア（論理的な削除＋バージョン管理＋変更フィード）</td>
+</tr>
+<tr>
+<td>別リージョンに同じデータを持つ</td>
+<td>オブジェクトレプリケーション（バージョン管理＋変更フィード）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>19. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ゾーン障害とリージョン障害の両方に備え、副リージョンも読みたい</td>
+<td><strong>RA-GZRS</strong></td>
+</tr>
+<tr>
+<td>Archive 層を使いつつ、リージョン障害に備える</td>
+<td><strong>GRS／RA-GRS</strong>（ZRS 系は Archive 不可）</td>
+</tr>
+<tr>
+<td>アカウントキーを使わず、期限つきで blob を貸したい</td>
+<td><strong>ユーザー委任 SAS</strong></td>
+</tr>
+<tr>
+<td>発行済みの SAS を、キーを再生成せずに失効させたい</td>
+<td><strong>保存されたアクセスポリシー</strong>を参照するサービス SAS</td>
+</tr>
+<tr>
+<td>社内の AD ユーザーに Azure Files を AD の資格情報で使わせたい</td>
+<td>AD DS 認証（Entra ID に同期）＋共有レベル RBAC＋NTFS ACL</td>
+</tr>
+<tr>
+<td>クラウド専用の ID で、DC に届かないクライアントから Files を使いたい</td>
+<td><strong>Microsoft Entra Kerberos</strong></td>
+</tr>
+<tr>
+<td>誤削除した blob を戻したい</td>
+<td>Blob の論理的な削除（Undelete Blob）／バージョン管理</td>
+</tr>
+<tr>
+<td>誤削除したコンテナーを戻したい</td>
+<td>コンテナーの論理的な削除（Restore Container）</td>
+</tr>
+<tr>
+<td>古い blob を自動で安い層へ移し、期限で削除したい</td>
+<td>ライフサイクル管理ポリシー</td>
+</tr>
+<tr>
+<td>別リージョンのアカウントへ block blob を非同期コピーしたい</td>
+<td>オブジェクトレプリケーション（ソース：変更フィード＋バージョン管理、デスティネーション：バージョン管理）</td>
+</tr>
+<tr>
+<td>特定のサブネットとオフィスの IP からだけ受け付けたい</td>
+<td>既定アクションを Deny＋仮想ネットワーク規則＋IP ネットワーク規則</td>
+</tr>
+<tr>
+<td>ローカルのフォルダを Blob に一方向で同期したい</td>
+<td><code>azcopy sync</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>出典（確認した事実の URL）</h2>
+<p>すべて learn.microsoft.com/en-us/azure/ 配下。取得日 2026-12-10。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL（パス）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>冗長性（耐久性の桁数・サポート表・RA-・Archive の制約・副エンドポイント）</td>
+<td>storage/common/storage-redundancy</td>
+</tr>
+<tr>
+<td>アクセス層（最低保持 30/90/180 日・rehydrate・既定層・Set Blob Tier と Copy Blob）</td>
+<td>storage/blobs/access-tiers-overview</td>
+</tr>
+<tr>
+<td>SAS の種類・ベストプラクティス・保存されたアクセスポリシー（1コンテナー 5 個）</td>
+<td>storage/common/storage-sas-overview</td>
+</tr>
+<tr>
+<td>オブジェクトレプリケーション（前提・上限・409・クロステナント）</td>
+<td>storage/blobs/object-replication-overview</td>
+</tr>
+<tr>
+<td>Blob の論理的な削除（1〜365 日・Undelete Blob）</td>
+<td>storage/blobs/soft-delete-blob-overview</td>
+</tr>
+<tr>
+<td>コンテナーの論理的な削除（既定 7 日・Restore Container・Storage Blob Data Contributor）</td>
+<td>storage/blobs/soft-delete-container-overview</td>
+</tr>
+<tr>
+<td>Azure Files 共有の論理的な削除（既定 7 日・1〜365 日）</td>
+<td>storage/files/storage-files-prevent-file-share-deletion</td>
+</tr>
+<tr>
+<td>Azure Files の ID ベース認証（3つの ID ソース・NFS 非対応）</td>
+<td>storage/files/storage-files-active-directory-overview</td>
+</tr>
+<tr>
+<td>ライフサイクル管理（24 時間・制約）</td>
+<td>storage/blobs/lifecycle-management-overview</td>
+</tr>
+<tr>
+<td>ストレージのファイアウォール（規則の種類・400・同一リージョンの注意）</td>
+<td>storage/common/storage-network-security ／ storage-network-security-limitations ／ storage-network-security-set-default-access</td>
+</tr>
+<tr>
+<td>アクセスキー・共有キー禁止・匿名アクセス</td>
+<td>storage/common/storage-account-keys-manage ／ shared-key-authorization-prevent ／ authorize-data-access ／ storage/blobs/anonymous-read-access-prevent</td>
+</tr>
+<tr>
+<td>暗号化（AES 256・CMK 要件・二重暗号化）・転送中の暗号化</td>
+<td>storage/common/storage-service-encryption ／ customer-managed-keys-overview ／ infrastructure-encryption-enable ／ storage-require-secure-transfer ／ transport-layer-security-configure-minimum-version</td>
+</tr>
+<tr>
+<td>バージョン管理・スナップショット・ポイントインタイムリストア・共有スナップショット（200 個）</td>
+<td>storage/blobs/versioning-overview ／ snapshots-overview ／ point-in-time-restore-overview ／ storage/files/storage-snapshots-files</td>
+</tr>
+<tr>
+<td>AzCopy v10・Storage Explorer</td>
+<td>storage/common/storage-use-azcopy-v10 ／ storage-use-azcopy-blobs-synchronize ／ storage-use-azcopy-authorize-azure-active-directory ／ storage/storage-explorer/vs-azure-tools-storage-manage-with-storage-explorer</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-identity.html">IDとガバナンスの管理（Microsoft Entra・Azure RBAC・Azure Policy・サブスクリプション）</a></div><div><a href="03-compute.html">コンピュートリソースの展開と管理（ARM・Bicep・VM・コンテナー・App Service）</a> →</div></div>
+</div></body></html>

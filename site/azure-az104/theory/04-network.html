@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>仮想ネットワークの実装と管理（VNet・NSG・Bastion・エンドポイント・DNS・負荷分散） | Microsoft Azure Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 仮想ネットワークの実装と管理（VNet・NSG・Bastion・エンドポイント・DNS・負荷分散）</nav>
+<h1>仮想ネットワークの実装と管理（VNet・NSG・Bastion・エンドポイント・DNS・負荷分散）</h1>
+<p>この分野は学習ガイドで <strong>15〜20%</strong>（このリポジトリの weight は中央値の 17.5%）。「<strong>ネットワークをどう分けてつなぐか</strong>」「<strong>通信をどこで許可・拒否・経路制御するか</strong>」「<strong>PaaS にどう閉域でつなぐか</strong>」「<strong>名前解決と負荷分散</strong>」が柱。<strong>NSG の評価順序</strong>、<strong>ピアリングの非推移性</strong>、<strong>サービスエンドポイントとプライベートエンドポイントの違い</strong>は頻出。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>学習ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仮想ネットワークとサブネットを作成・構成する</td>
+<td>2</td>
+</tr>
+<tr>
+<td>仮想ネットワークピアリングを作成・構成する</td>
+<td>3</td>
+</tr>
+<tr>
+<td>パブリック IP アドレスを構成する</td>
+<td>4</td>
+</tr>
+<tr>
+<td>ユーザー定義ルートを構成する</td>
+<td>5</td>
+</tr>
+<tr>
+<td>ネットワーク接続をトラブルシューティングする</td>
+<td>6</td>
+</tr>
+<tr>
+<td>NSG とアプリケーションセキュリティグループを作成・構成する</td>
+<td>7・8</td>
+</tr>
+<tr>
+<td>NSG の有効なセキュリティ規則を評価する</td>
+<td>9</td>
+</tr>
+<tr>
+<td>Azure Bastion を実装する</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Azure の PaaS のサービスエンドポイントを構成する</td>
+<td>11・13</td>
+</tr>
+<tr>
+<td>Azure の PaaS のプライベートエンドポイントを構成する</td>
+<td>12・13</td>
+</tr>
+<tr>
+<td>Azure DNS を構成する</td>
+<td>14</td>
+</tr>
+<tr>
+<td>内部または公開のロードバランサーを構成する</td>
+<td>15</td>
+</tr>
+<tr>
+<td>負荷分散をトラブルシューティングする</td>
+<td>16</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 全体像</h2>
+<pre><code>インターネット ─(パブリック IP)─ Load Balancer／Application Gateway ─ VM／App Service
+                                      │
+ VNet（アドレス空間）── サブネット ── NSG（許可・拒否）／ルートテーブル（経路）
+        │                    │
+   ピアリング（VNet 間）   サービスエンドポイント／プライベートエンドポイント（PaaS へ閉域）
+        │
+   VPN／ExpressRoute（オンプレミス）          Azure DNS（名前解決）／Bastion（管理接続）
+</code></pre>
+<hr />
+<h2>2. 仮想ネットワークとサブネット（タスク）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容（ドキュメントの記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>範囲</td>
+<td><strong>1つのリージョン</strong>に限定（そのリージョンの可用性ゾーンにまたがる）。<strong>1つのサブスクリプション</strong>専用</td>
+</tr>
+<tr>
+<td>アドレス空間</td>
+<td><strong>RFC 1918</strong>（10.0.0.0/8、172.16.0.0/12、192.168.0.0/16）を推奨。100.64.0.0/10（RFC 6598）もプライベート扱い</td>
+</tr>
+<tr>
+<td>追加できない範囲</td>
+<td>224.0.0.0/4、255.255.255.255/32、127.0.0.0/8、169.254.0.0/16、168.63.129.16/32</td>
+</tr>
+<tr>
+<td>サブネットの大きさ</td>
+<td>IPv4 は<strong>最小 /29、最大 /2</strong>。IPv6 は /64 のみ</td>
+</tr>
+<tr>
+<td><strong>予約アドレス</strong></td>
+<td>各サブネットで<strong>5つ</strong>（先頭4つと最後の1つ：ネットワーク、既定ゲートウェイ（.1）、Azure DNS 用（.2・.3）、ブロードキャスト）</td>
+</tr>
+<tr>
+<td>上限</td>
+<td>リージョンあたり VNet 1,000／VNet あたりサブネット 3,000／VNet あたりピアリング 650</td>
+</tr>
+<tr>
+<td>アドレス空間の追加</td>
+<td>作成後に追加・変更できる（ピアリング済みでも、ダウンタイムなしでサイズ変更でき、<strong>ピアの同期（sync）</strong> が要る）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">az network vnet create --name vnet1 --resource-group rg-net \
+  --address-prefixes 10.0.0.0/16 --subnet-name snet-app --subnet-prefix 10.0.0.0/24
+az network vnet subnet create --name snet-db --resource-group rg-net --vnet-name vnet1 --address-prefixes 10.0.1.0/24
+</code></pre>
+<h3>2.1 専用名のサブネット</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サブネット</th>
+<th>名前</th>
+<th>大きさ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VPN／ExpressRoute ゲートウェイ</td>
+<td><strong>GatewaySubnet</strong>（固定）</td>
+<td><strong>/27 以上</strong>（Basic SKU のみ /29 でも可）</td>
+</tr>
+<tr>
+<td>Azure Bastion</td>
+<td><strong>AzureBastionSubnet</strong>（固定）</td>
+<td><strong>/26 以上</strong></td>
+</tr>
+<tr>
+<td>Azure Firewall</td>
+<td>AzureFirewallSubnet（固定）</td>
+<td>〔補足：/26 という値はドキュメントの質問見出しで確認したのみ〕</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>サブネットの委任（delegation）</strong>：特定のサービスに、そのサブネット内にサービス固有のリソースを作る権限を与える。サービスがそのサブネットにリソースを持った後は、委任の追加・削除はできない。</li>
+<li><strong>既定の送信アクセス</strong>：2026-03-31 より後の API で作る新しい VNet では、サブネットが<strong>プライベートサブネット</strong>（<code>defaultOutboundAccess=false</code>）が既定になる。その場合の VM は、送信に <strong>NAT Gateway（推奨）・パブリック IP・Standard LB の送信規則・ファイアウォール／NVA ＋ UDR</strong> のどれかが必要。既存の VNet は変わらない。<code>az network vnet subnet update --default-outbound false</code>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：サブネットは <strong>/29 が最小</strong>だが、<strong>5 アドレスが予約</strong>されるので使えるのは 3 つ。</p>
+<p><strong>引っかけ</strong>：VNet は<strong>リージョンをまたげない</strong>。別のリージョンの VNet をつなぐには<strong>グローバル VNet ピアリング</strong>か VPN ゲートウェイ。</p>
+</blockquote>
+<hr />
+<h2>3. 仮想ネットワークピアリング（タスク）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>VNet ピアリング</strong></td>
+<td><strong>同じリージョン</strong>の VNet 同士</td>
+</tr>
+<tr>
+<td><strong>グローバル VNet ピアリング</strong></td>
+<td><strong>別のリージョン</strong>の VNet 同士</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>別のサブスクリプション・別の Entra テナント</strong>の VNet ともピアリングできる。</li>
+<li><strong>推移的ではない</strong>：A↔B、B↔C をピアリングしても、<strong>A と C は通信できない</strong>（A↔C のピアリングを別に作る。または B に NVA／ゲートウェイを置いて UDR で中継）。</li>
+<li><strong>アドレス空間が重複していると作れない</strong>。</li>
+<li><strong>双方向</strong>に作る（片方向だけだと状態は <strong>Initiated</strong>、両方向で <strong>Connected</strong>。片方を削除すると <strong>Disconnected</strong> で、両方を削除して作り直す）。</li>
+<li>トラフィックは Microsoft のバックボーンを通り、プライベート IP で通信する（パブリックインターネットを通らない）。</li>
+</ul>
+<h3>3.1 ピアリングのオプション</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>既定</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仮想ネットワークへのアクセスを許可</td>
+<td><strong>選択（有効）</strong></td>
+<td>リモート VNet からのアクセスを許す。<strong>これを指定しないと、ピアリングは確立しても通信は流れない</strong></td>
+</tr>
+<tr>
+<td>転送されたトラフィックを許可</td>
+<td>無効</td>
+<td>リモート側が<strong>ほかから転送したトラフィック</strong>（NVA 経由など）を受け入れる</td>
+</tr>
+<tr>
+<td>ゲートウェイ トランジットを許可</td>
+<td>無効</td>
+<td><strong>自分の VPN／ER ゲートウェイをピアに使わせる</strong></td>
+</tr>
+<tr>
+<td>リモートゲートウェイを使用</td>
+<td>無効</td>
+<td><strong>ピアのゲートウェイを使う</strong>（自分のゲートウェイは持てない）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">az network vnet peering create --name vnet1-to-vnet2 --resource-group rg-net \
+  --vnet-name vnet1 --remote-vnet &lt;vnet2のリソースID&gt; --allow-vnet-access
+</code></pre>
+<ul>
+<li><strong>ハブ＆スポーク</strong>：ハブ VNet にゲートウェイ／ファイアウォールを置き、スポーク VNet をハブとピアリング。スポーク同士の通信は<strong>ハブの NVA 経由＋ UDR</strong>（サービスチェーン）。</li>
+<li>グローバルピアリングの制約：<strong>Basic の Load Balancer</strong> のフロントエンド IP はグローバルピアリング越しに届かない（Standard なら可）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ハブとスポーク A、ハブとスポーク B をピアリングした。A と B は通信できるか」→ <strong>できない</strong>（非推移的）。ハブに NVA を置き、UDR とフォワーディングを許可する。</p>
+</blockquote>
+<hr />
+<h2>4. パブリック IP アドレス（タスク）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>Standard SKU</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>割り当て</td>
+<td><strong>静的のみ</strong></td>
+</tr>
+<tr>
+<td>セキュリティ</td>
+<td><strong>既定で受信を閉じている</strong>（<strong>NSG で許可が必要</strong>）</td>
+</tr>
+<tr>
+<td>ゾーン</td>
+<td><strong>ゾーン冗長が既定</strong>（ゾーン対応リージョン）。ゾーン指定・非ゾーンも選べる</td>
+</tr>
+<tr>
+<td>バージョン</td>
+<td>IPv4／IPv6</td>
+</tr>
+<tr>
+<td>アイドルタイムアウト</td>
+<td><strong>4〜30 分</strong>（既定 4 分）</td>
+</tr>
+<tr>
+<td>プレフィックス</td>
+<td>パブリック IP プレフィックス（最小 /28）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Basic SKU のパブリック IP は 2025-09-30 に廃止</strong>された。</li>
+<li>関連付けられるもの：VM の NIC、スケールセット、公開 Load Balancer、VPN／ER ゲートウェイ、NAT Gateway、Application Gateway、Azure Firewall、Bastion など。</li>
+<li>上限：サブスクリプションあたり既定で Standard 10 個（提供形態による）。</li>
+</ul>
+<pre><code class="language-bash">az network public-ip create --resource-group rg-net --name pip1 --version IPv4 --sku Standard --zone 1 2 3
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：Standard のパブリック IP を VM に付けても、<strong>NSG で許可しない限り受信できない</strong>（Basic は既定で開いていた）。</p>
+</blockquote>
+<hr />
+<h2>5. ユーザー定義ルート UDR（タスク）</h2>
+<h3>5.1 システムルートとルートテーブル</h3>
+<ul>
+<li><strong>システムルート（既定）</strong>：VNet のアドレス空間 → 仮想ネットワーク／0.0.0.0/0 → インターネット／10.0.0.0/8・172.16.0.0/12・192.168.0.0/16・100.64.0.0/10 など → <strong>None</strong>（ドロップ）。ピアリング・ゲートウェイ・サービスエンドポイントを使うと、追加のシステムルートができる。</li>
+<li><strong>ルートテーブル</strong>を作り、<strong>サブネットに関連付ける</strong>（<strong>1サブネットにルートテーブルは 0 または 1 個</strong>）。</li>
+</ul>
+<h3>5.2 次ホップの種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>次ホップ</th>
+<th>CLI の値</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仮想アプライアンス</td>
+<td><code>VirtualAppliance</code>（IP を指定）</td>
+<td>ファイアウォール／NVA 経由にする</td>
+</tr>
+<tr>
+<td>仮想ネットワークゲートウェイ</td>
+<td><code>VirtualNetworkGateway</code></td>
+<td>VPN ゲートウェイ（ER ゲートウェイは UDR の次ホップにできない）</td>
+</tr>
+<tr>
+<td>仮想ネットワーク</td>
+<td><code>VnetLocal</code></td>
+<td>VNet 内に残す</td>
+</tr>
+<tr>
+<td>インターネット</td>
+<td><code>Internet</code></td>
+<td>インターネットへ</td>
+</tr>
+<tr>
+<td>なし</td>
+<td><code>None</code></td>
+<td>破棄（遮断）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>5.3 経路の選択</h3>
+<ol>
+<li><strong>最長プレフィックス一致</strong>が優先。</li>
+<li>同じプレフィックスなら、<strong>UDR ＞ BGP ＞ システム</strong>の順。</li>
+<li>VNet・ピアリング・サービスエンドポイントのルートは、より細かい BGP ルートより優先される。</li>
+</ol>
+<ul>
+<li><strong>BGP ルートの伝達</strong>は、ルートテーブルのプロパティで無効にできる（<strong>GatewaySubnet では無効にしない</strong>。ゲートウェイが動かなくなる）。</li>
+<li>NVA を使うなら、<strong>NVA の NIC で IP 転送を有効</strong>にする。NVA は経路制御される側のサブネットとは別のサブネットに置く。</li>
+<li>ルートテーブルあたりの UDR は既定 400（Virtual Network Manager 利用で最大 1,000）。〔補足：ドキュメント間で 400 と 1,000 の記載が揺れていた〕</li>
+</ul>
+<pre><code class="language-bash">az network route-table create --resource-group rg-net --name rt-app
+az network route-table route create --resource-group rg-net --route-table-name rt-app --name to-fw \
+  --address-prefix 0.0.0.0/0 --next-hop-type VirtualAppliance --next-hop-ip-address 10.0.3.4
+az network vnet subnet update --resource-group rg-net --vnet-name vnet1 --name snet-app --route-table rt-app
+# 有効なルートを見る
+az network nic show-effective-route-table --resource-group rg-net --name nic1 --output table
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：「全トラフィックをファイアウォールへ」→ <strong>0.0.0.0/0 の UDR で次ホップを仮想アプライアンス</strong>にする。ルートテーブルを作っただけでは効かず、<strong>サブネットへの関連付け</strong>が要る。</p>
+</blockquote>
+<hr />
+<h2>6. ネットワーク接続のトラブルシューティング：Network Watcher（タスク）</h2>
+<p><strong>Network Watcher</strong> は、VNet を作成・更新すると<strong>そのリージョンで自動的に有効</strong>になる（サブスクリプション・リージョンごとに1つ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ツール</th>
+<th>答えること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IP フローの確認（IP flow verify）</strong></td>
+<td>指定した<strong>5タプル</strong>の通信が、NSG の<strong>どの規則</strong>で許可・拒否されるか</td>
+</tr>
+<tr>
+<td><strong>次ホップ（Next hop）</strong></td>
+<td>宛先 IP への<strong>経路の次ホップ</strong>（UDR・システムルートの確認）</td>
+</tr>
+<tr>
+<td><strong>有効なセキュリティ規則</strong>（Effective security rules）</td>
+<td>NIC に<strong>実際に効いている NSG 規則</strong>の合算</td>
+</tr>
+<tr>
+<td><strong>NSG 診断</strong></td>
+<td>NSG の評価の確認</td>
+</tr>
+<tr>
+<td><strong>接続のトラブルシューティング（Connection troubleshoot）</strong></td>
+<td>VM から宛先への<strong>接続性</strong>とホップごとの結果</td>
+</tr>
+<tr>
+<td><strong>パケットキャプチャ</strong></td>
+<td>VM のパケットを取得</td>
+</tr>
+<tr>
+<td><strong>VPN のトラブルシューティング</strong></td>
+<td>VPN ゲートウェイ・接続の診断</td>
+</tr>
+<tr>
+<td><strong>トポロジ</strong></td>
+<td>リソースの関係の図</td>
+</tr>
+<tr>
+<td><strong>接続モニター（Connection monitor）</strong></td>
+<td>継続的な接続性の監視（5章）</td>
+</tr>
+<tr>
+<td><strong>フローログ／トラフィック分析</strong></td>
+<td>通信の記録</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>NSG フローログは 2027-09-30 に廃止</strong>予定で、新規作成はすでに終了している。<strong>仮想ネットワークのフローログ</strong>へ移行する。</li>
+<li>接続モニターは1リージョン・サブスクリプションあたり 100 個。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「VM から宛先に届かない原因が <strong>NSG か経路か</strong>を切り分けたい」→ NSG の許可・拒否は <strong>IP flow verify</strong>、経路は <strong>Next hop</strong>。</p>
+</blockquote>
+<hr />
+<h2>7. ネットワークセキュリティグループ NSG（タスク）</h2>
+<h3>7.1 規則のプロパティ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>名前</td>
+<td>80 文字まで</td>
+</tr>
+<tr>
+<td><strong>優先度</strong></td>
+<td><strong>100〜4096</strong>（<strong>小さい数字が先に評価</strong>）。同じ方向で同じ優先度は作れない</td>
+</tr>
+<tr>
+<td>送信元／宛先</td>
+<td>Any・IP・CIDR・<strong>サービスタグ</strong>・<strong>ASG</strong></td>
+</tr>
+<tr>
+<td>ポート・プロトコル</td>
+<td>TCP・UDP・ICMP・ESP・AH・Any</td>
+</tr>
+<tr>
+<td>方向</td>
+<td>Inbound／Outbound</td>
+</tr>
+<tr>
+<td>処理</td>
+<td>Allow／Deny</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>ステートフル</strong>：許可した通信の戻りは自動で許可される。規則を消しても<strong>既存の接続は切れない</strong>。</li>
+<li><strong>既定の規則（削除不可・上書きのみ）</strong>：</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方向</th>
+<th>規則</th>
+<th>優先度</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>受信</td>
+<td>AllowVNetInBound</td>
+<td>65000</td>
+<td>VNet 内（ピアリング・接続済みのオンプレミスを含む）を許可</td>
+</tr>
+<tr>
+<td>受信</td>
+<td>AllowAzureLoadBalancerInBound</td>
+<td>65001</td>
+<td>Azure Load Balancer（ヘルスプローブ）を許可</td>
+</tr>
+<tr>
+<td>受信</td>
+<td>DenyAllInBound</td>
+<td>65500</td>
+<td>それ以外を拒否</td>
+</tr>
+<tr>
+<td>送信</td>
+<td>AllowVnetOutBound</td>
+<td>65000</td>
+<td>VNet 内を許可</td>
+</tr>
+<tr>
+<td>送信</td>
+<td>AllowInternetOutBound</td>
+<td>65001</td>
+<td>インターネットへを許可</td>
+</tr>
+<tr>
+<td>送信</td>
+<td>DenyAllOutBound</td>
+<td>65500</td>
+<td>それ以外を拒否</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>サービスタグ</strong>：Azure サービスの IP 範囲を名前で指す（<code>VirtualNetwork</code>・<code>Internet</code>・<code>AzureLoadBalancer</code>・<code>Storage</code> など）。</li>
+<li>上限：NSG 5,000／NSG あたり規則 2,000／規則あたり送信元・宛先に 6,000 の IP・範囲。</li>
+<li>プラットフォームの IP（168.63.129.16 と 169.254.169.254）は既定では NSG の対象外。</li>
+</ul>
+<h3>7.2 関連付けと評価の順序</h3>
+<p>NSG は<strong>サブネット</strong>と <strong>NIC</strong> のどちらにも（または両方に）関連付けられる。<strong>両方に付けると、両方が許可しないと通らない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方向</th>
+<th>評価の順</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>受信</strong></td>
+<td><strong>サブネットの NSG → NIC の NSG</strong></td>
+</tr>
+<tr>
+<td><strong>送信</strong></td>
+<td><strong>NIC の NSG → サブネットの NSG</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">az network nsg create --resource-group rg-net --name nsg-web
+az network nsg rule create --resource-group rg-net --nsg-name nsg-web --name Allow-HTTPS \
+  --priority 100 --direction Inbound --access Allow --protocol Tcp \
+  --source-address-prefix Internet --source-port-range &quot;*&quot; --destination-port-range 443
+az network vnet subnet update --resource-group rg-net --vnet-name vnet1 --name snet-app --network-security-group nsg-web
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>優先度の数字が小さい規則が先</strong>。同じ通信に Allow（200）と Deny（100）があれば、<strong>Deny（100）が先に当たる</strong>。</p>
+<p><strong>引っかけ</strong>：サブネットの NSG が許可していても、<strong>NIC の NSG が拒否すれば通らない</strong>。</p>
+</blockquote>
+<hr />
+<h2>8. アプリケーションセキュリティグループ ASG（タスク）</h2>
+<ul>
+<li><strong>VM の NIC をアプリの役割（web・db など）でグループ化</strong>し、NSG の規則の送信元・宛先に<strong>ASG を指定</strong>する。IP アドレスの管理が不要になる。</li>
+<li>ASG に入れる NIC は<strong>同じ VNet</strong>にあること（最初に追加した NIC の VNet に揃う）。送信元・宛先の両方を ASG にするなら、<strong>同じ VNet</strong>。</li>
+<li>上限：NIC の IP 構成あたり 20 ASG、規則の送信元・宛先あたり 10 ASG。</li>
+</ul>
+<pre><code class="language-bash">az network asg create --resource-group rg-net --name asg-web
+az network nic ip-config update --resource-group rg-net --nic-name nic1 --name ipconfig1 --application-security-groups asg-web
+az network nsg rule create ... --name Allow-Web-to-Db --destination-asgs asg-db --source-asgs asg-web ...
+</code></pre>
+<p>〔補足：<code>az network asg create</code> と NIC への ASG の関連付けのフラグ名は、今回のページ調査では確認していない。ドキュメントで確認できたのは <code>az network nsg rule create ... --destination-asgs &quot;asg-web&quot;</code> の形〕</p>
+<hr />
+<h2>9. 有効なセキュリティ規則の評価（タスク）</h2>
+<ul>
+<li>NIC の<strong>有効なセキュリティ規則</strong>（Effective security rules）には、<strong>サブネットの NSG と NIC の NSG を合算</strong>した規則が出る。「どの規則が効いているか」を、ポータル（VM &gt; ネットワーク &gt; 有効なセキュリティ規則）や Network Watcher で確認する。</li>
+<li>評価の手順：方向（受信か送信か）を決める → 評価順に従い、<strong>優先度の小さい順</strong>に最初に一致した規則で決まる → 両方の NSG を通過すれば許可。</li>
+<li>答えが合わないとき：<strong>NSG が別のサブネットや NIC に付いていないか</strong>、<strong>サービスタグの範囲</strong>、<strong>既定の規則（65000 番台）</strong> が先に効いていないか。</li>
+</ul>
+<hr />
+<h2>10. Azure Bastion（タスク）</h2>
+<p>VM へ<strong>パブリック IP なし</strong>で、<strong>ブラウザ（TLS・443）</strong> から RDP／SSH で安全に接続する PaaS。<strong>ターゲット VM にパブリック IP は不要</strong>（VM のプライベート IP に接続する）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>SKU</th>
+<th>要点（ドキュメントの記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Developer</strong></td>
+<td>無料。共有インフラ。<strong>一度に1台</strong>の VM。AzureBastionSubnet・パブリック IP 不要。<strong>ピアリングした VNet には接続できない</strong></td>
+</tr>
+<tr>
+<td><strong>Basic</strong></td>
+<td>専用ホスト。インスタンス<strong>2つ固定</strong>。ピアリングした VNet に対応。同時セッション RDP 40／SSH 80</td>
+</tr>
+<tr>
+<td><strong>Standard</strong></td>
+<td><strong>ホストのスケーリング（2〜50 インスタンス）</strong>。<strong>ネイティブクライアント</strong>・<strong>IP ベースの接続</strong>・共有可能リンク・カスタムポート・ファイル転送</td>
+</tr>
+<tr>
+<td><strong>Premium</strong></td>
+<td>Standard に加え<strong>セッションの記録</strong>と<strong>プライベート専用のデプロイ</strong>（パブリック IP なし）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>専用サブネット名は <strong>AzureBastionSubnet</strong>、<strong>/26 以上</strong>。パブリック IP は <strong>Standard SKU・静的</strong>が必要（Developer とプライベート専用の Premium を除く）。</li>
+<li><code>--sku</code> を省略すると既定は Standard。</li>
+</ul>
+<pre><code class="language-bash">az network bastion create --name bastion1 --public-ip-address pip-bastion --resource-group rg-net \
+  --vnet-name vnet1 --location japaneast --sku Standard
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：Bastion の NSG／サブネット名の要件を見落とさない。<strong>サブネット名は固定の AzureBastionSubnet</strong>、サイズは /26 以上。</p>
+<p><strong>引っかけ</strong>：「VM にパブリック IP を付けずに RDP／SSH で管理したい」→ <strong>Azure Bastion</strong>〔補足：VM への Just-in-Time アクセスなど別の手段もあるが、今回確認していない〕。</p>
+</blockquote>
+<hr />
+<h2>11. サービスエンドポイント（タスク）</h2>
+<ul>
+<li>サブネットで <strong>特定の Azure サービス</strong>（<code>Microsoft.Storage</code>、<code>Microsoft.Sql</code> など）への<strong>サービスエンドポイントを有効</strong>にすると、そのサブネットからサービスへの通信が、<strong>Azure のバックボーン（最適化された経路）</strong> を通る。</li>
+<li><strong>サービス側のファイアウォール</strong>に<strong>仮想ネットワークの規則</strong>（そのサブネット）を追加して、サブネットからのアクセスだけを許可する。</li>
+<li>サービスの<strong>パブリック IP は変わらない</strong>（DNS はパブリック IP に解決される）。送信元 IP が VNet の<strong>プライベートアドレス</strong>に切り替わる。</li>
+<li><strong>オンプレミスからの通信には使えない</strong>。</li>
+</ul>
+<pre><code class="language-bash">az network vnet subnet update --resource-group rg-net --vnet-name vnet1 --name snet-app --service-endpoints Microsoft.Storage
+az storage account network-rule add --resource-group rg-net --account-name stappdata001 --vnet-name vnet1 --subnet snet-app
+</code></pre>
+<hr />
+<h2>12. プライベートエンドポイント（タスク）</h2>
+<ul>
+<li><strong>VNet 内のサブネットに、プライベート IP を持つ NIC</strong> を作り、PaaS のリソース（ストレージ、SQL、Key Vault など）の<strong>特定のサブリソース</strong>にひも付ける（<strong>Azure Private Link</strong>）。</li>
+<li><strong>VNet、ピアリングした VNet（リージョン内・グローバル）、VPN／ExpressRoute 経由のオンプレミス</strong>から到達できる。</li>
+<li><strong>接続の承認</strong>：自動または手動。状態は Approved／Pending／Rejected／Disconnected。<strong>Approved だけ通信できる</strong>。</li>
+<li>NSG・UDR・ASG の<strong>ネットワークポリシー</strong>を適用できる。</li>
+<li><strong>DNS が重要</strong>：サービスの FQDN を<strong>プライベート IP に解決</strong>する必要がある。<strong>Private DNS ゾーン</strong>を作り、VNet にリンクする。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>サブリソース（group ID）</th>
+<th>プライベート DNS ゾーン</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Storage（Blob）</td>
+<td><code>blob</code></td>
+<td><code>privatelink.blob.core.windows.net</code></td>
+</tr>
+<tr>
+<td>Storage（Files）</td>
+<td><code>file</code></td>
+<td><code>privatelink.file.core.windows.net</code></td>
+</tr>
+<tr>
+<td>SQL Database</td>
+<td><code>sqlServer</code></td>
+<td><code>privatelink.database.windows.net</code></td>
+</tr>
+<tr>
+<td>Key Vault</td>
+<td><code>vault</code></td>
+<td><code>privatelink.vaultcore.azure.net</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">az network private-endpoint create --connection-name conn1 --name pe-blob --resource-group rg-net \
+  --vnet-name vnet1 --subnet snet-pe --private-connection-resource-id &lt;ストレージのリソースID&gt; --group-id blob
+az network private-dns zone create --resource-group rg-net --name privatelink.blob.core.windows.net
+az network private-dns link vnet create --resource-group rg-net --zone-name privatelink.blob.core.windows.net \
+  --name link1 --virtual-network vnet1 --registration-enabled false
+az network private-endpoint dns-zone-group create ... --private-dns-zone privatelink.blob.core.windows.net
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：プライベートエンドポイントを作っても、<strong>DNS がパブリック IP を返す</strong>と、通信がプライベートエンドポイントを通らない。<strong>Private DNS ゾーン</strong>（<code>privatelink.…</code>）の構成が要る。</p>
+<p><strong>引っかけ</strong>：サービスごとに<strong>サブリソース（group ID）が違う</strong>。Blob は <code>blob</code>、Files は <code>file</code>。両方に使うならエンドポイントを別々に作る。</p>
+</blockquote>
+<hr />
+<h2>13. サービスエンドポイントとプライベートエンドポイントの比較</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>サービスエンドポイント</th>
+<th>プライベートエンドポイント</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>設定の単位</td>
+<td><strong>サブネット</strong>（サービス全体）</td>
+<td><strong>特定のリソースのサブリソース</strong></td>
+</tr>
+<tr>
+<td>サービスの宛先 IP</td>
+<td><strong>パブリック IP のまま</strong></td>
+<td><strong>VNet 内のプライベート IP</strong></td>
+</tr>
+<tr>
+<td>通信経路</td>
+<td>Azure バックボーン</td>
+<td>Private Link（VNet 内のプライベート）</td>
+</tr>
+<tr>
+<td>オンプレミスから</td>
+<td><strong>使えない</strong></td>
+<td><strong>VPN／ExpressRoute 経由で使える</strong></td>
+</tr>
+<tr>
+<td>DNS</td>
+<td>変更不要</td>
+<td><strong>プライベート DNS が要る</strong></td>
+</tr>
+<tr>
+<td>サービス側のパブリックアクセス</td>
+<td>残る（ファイアウォールで VNet だけに限定）</td>
+<td><strong>閉じられる</strong>（データの持ち出し対策にも有効）</td>
+</tr>
+<tr>
+<td>NSG などの適用</td>
+<td>—</td>
+<td><strong>ネットワークポリシーを適用できる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>オンプレミスから</strong> VPN 経由で、ストレージにプライベートに接続したい」→ <strong>プライベートエンドポイント</strong>。サービスエンドポイントはオンプレミスから使えない。</p>
+</blockquote>
+<hr />
+<h2>14. Azure DNS（タスク）</h2>
+<h3>14.1 パブリック DNS ゾーンとプライベート DNS ゾーン</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>パブリック DNS ゾーン</th>
+<th>プライベート DNS ゾーン</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>用途</td>
+<td>インターネットに公開するドメインの名前解決</td>
+<td>VNet 内の名前解決</td>
+</tr>
+<tr>
+<td>委任</td>
+<td><strong>レジストラの NS レコードを、ゾーンに割り当てられたネームサーバー（4つ）に変更</strong>する</td>
+<td>VNet に<strong>リンク</strong>する</td>
+</tr>
+<tr>
+<td>上限（サブスクリプションあたり）</td>
+<td>ゾーン 250／ゾーンあたり<strong>レコードセット 10,000</strong></td>
+<td>ゾーン 1,000／ゾーンあたりレコードセット 25,000／ゾーンあたり VNet リンク 1,000</td>
+</tr>
+<tr>
+<td>自動登録</td>
+<td>—</td>
+<td><strong>VNet リンクで有効</strong>にすると、VM の A レコードを自動登録（<strong>1つの VNet は自動登録が有効なゾーンに1つだけリンク</strong>。ゾーンあたり自動登録リンクは 100）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>自動登録は <strong>VM のプライマリ NIC の A レコード</strong>のみ（PTR は無い）。リンクで自動登録を無効にすると、自動登録されたレコードは削除される。</li>
+</ul>
+<h3>14.2 レコード</h3>
+<ul>
+<li><strong>TTL</strong> はレコードセットごとに設定（1〜2,147,483,647 秒）。</li>
+<li><strong>ゾーンの頂点（apex）に CNAME は置けない</strong>（頂点には NS と SOA がある）。CNAME は、同じ名前の他のレコードセットと共存できない。</li>
+<li><strong>エイリアスレコード</strong>：Azure のリソース（<strong>Standard パブリック IP・Traffic Manager プロファイル・CDN／Front Door エンドポイント</strong>）を指す A／AAAA／CNAME のレコード。<strong>頂点で負荷分散されたアプリ</strong>に使える。リソースの IP が変わると自動で追従し、<strong>ダングリングレコード</strong>を防ぐ。</li>
+<li><strong>Azure が提供する DNS（168.63.129.16）</strong>：独自の DNS を設定しない VM の名前解決を行う。</li>
+<li><strong>Azure DNS Private Resolver</strong>：Azure とオンプレミス間の DNS 解決を、DNS サーバーの VM なしでマネージドに行う（受信エンドポイント・送信エンドポイント・転送規則）。</li>
+</ul>
+<pre><code class="language-bash">az network dns zone create --resource-group rg-net --name contoso.xyz
+az network dns record-set a add-record --resource-group rg-net --zone-name contoso.xyz --record-set-name www --ipv4-address 10.10.10.10
+az network private-dns zone create --resource-group rg-net --name private.contoso.com
+az network private-dns link vnet create --resource-group rg-net --name MyDNSLink --zone-name private.contoso.com \
+  --virtual-network vnet1 --registration-enabled true
+</code></pre>
+<p>〔補足：ドキュメントの例は短いフラグ（<code>-z</code>・<code>-a</code>）で書かれている。長いフラグ（<code>--zone-name</code>・<code>--ipv4-address</code>）は今回のページでは確認していない〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「<code>contoso.com</code>（頂点）を Azure のアプリに向けたい。CNAME は使えない」→ <strong>エイリアスレコード</strong>（A レコードとして Azure のリソースを指す）。</p>
+<p><strong>引っかけ</strong>：ドメインを Azure DNS で管理しても、<strong>レジストラの NS レコードを変更しないと</strong>インターネットから引かれない（委任が要る）。</p>
+</blockquote>
+<hr />
+<h2>15. 負荷分散サービスの比較（タスク：ロードバランサーの構成）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>層</th>
+<th>範囲</th>
+<th>主な機能</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Azure Load Balancer</strong></td>
+<td><strong>L4（TCP／UDP）</strong></td>
+<td>リージョン</td>
+<td>高スループット・低遅延。<strong>公開（パブリック）<strong>と</strong>内部（インターナル）</strong>。SKU：<strong>Standard</strong>（Basic は 2025-09-30 廃止）／Gateway</td>
+</tr>
+<tr>
+<td><strong>Application Gateway</strong></td>
+<td><strong>L7（HTTP／HTTPS）</strong></td>
+<td>リージョン</td>
+<td><strong>URL パスベース・ホストヘッダーベースのルーティング</strong>、<strong>SSL／TLS 終端</strong>、<strong>WAF</strong>。v2 の SKU：Basic／Standard_v2／WAF_v2（v1 は 2026-04-28 に廃止）</td>
+</tr>
+<tr>
+<td><strong>Traffic Manager</strong></td>
+<td><strong>DNS ベース</strong></td>
+<td>グローバル</td>
+<td>DNS の応答でリージョンのエンドポイントへ誘導。エンドポイントの正常性を監視</td>
+</tr>
+<tr>
+<td><strong>Front Door</strong></td>
+<td>グローバルの HTTP(S) の入口</td>
+<td>グローバル</td>
+<td>Microsoft のエッジネットワーク、配信の高速化、オリジンの負荷分散、ヘルスプローブ、WAF</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>URL パス</strong>（/images と /api）で振り分けたい」「<strong>WAF</strong> が要る」→ <strong>Application Gateway</strong>（Load Balancer は L4 でパスを見ない）。「<strong>非 HTTP の TCP／UDP</strong> を分散」→ Load Balancer。「リージョンをまたいで <strong>DNS で</strong>振り分け」→ Traffic Manager。</p>
+</blockquote>
+<hr />
+<h2>16. Azure Load Balancer の構成とトラブルシューティング（タスク）</h2>
+<h3>16.1 構成要素</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フロントエンド IP 構成</strong></td>
+<td>クライアントが接続する IP。<strong>パブリック IP なら公開 LB</strong>、<strong>プライベート IP なら内部 LB</strong></td>
+</tr>
+<tr>
+<td><strong>バックエンドプール</strong></td>
+<td>負荷を受ける VM／スケールセットの NIC。Standard は最大 5,000</td>
+</tr>
+<tr>
+<td><strong>正常性プローブ</strong></td>
+<td>バックエンドの状態を確認。Standard は <strong>TCP・HTTP・HTTPS</strong>（Basic は TCP と HTTP）</td>
+</tr>
+<tr>
+<td><strong>負荷分散規則</strong></td>
+<td>フロントエンドのポート → バックエンドのポート、プローブの関連付け</td>
+</tr>
+<tr>
+<td><strong>受信 NAT 規則</strong></td>
+<td>特定のポートを<strong>特定の1台の VM</strong>に転送（RDP/SSH など）</td>
+</tr>
+<tr>
+<td><strong>送信規則</strong></td>
+<td>バックエンドの送信（SNAT）の構成</td>
+</tr>
+<tr>
+<td><strong>HA ポート</strong></td>
+<td><strong>内部 Standard LB</strong> で、フロントエンド・バックエンドのポートを <strong>0</strong>、プロトコルを <strong>All</strong> にし、全ポートを分散（NVA の可用性構成など）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>分散モード</strong>：既定は<strong>5タプルハッシュ</strong>（送信元 IP・送信元ポート・宛先 IP・宛先ポート・プロトコル）。<strong>セッション永続</strong>：<strong>Client IP（2タプル）</strong>／<strong>Client IP とプロトコル（3タプル）</strong>。</li>
+<li><strong>Standard の LB は「既定で受信を閉じる」</strong>。<strong>NSG で許可しないと通らない</strong>。</li>
+<li><strong>すべてのプローブが失敗</strong>すると、Standard では<strong>確立済みの TCP フローは継続</strong>する。</li>
+</ul>
+<pre><code class="language-bash">az network lb create --resource-group rg-net --name lb1 --sku Standard \
+  --public-ip-address pip-lb --frontend-ip-name fe1 --backend-pool-name be1
+az network lb probe create --resource-group rg-net --lb-name lb1 --name probe80 --protocol tcp --port 80
+az network lb rule create --resource-group rg-net --lb-name lb1 --name rule80 --protocol tcp \
+  --frontend-port 80 --backend-port 80 --frontend-ip-name fe1 --backend-pool-name be1 --probe-name probe80
+</code></pre>
+<h3>16.2 トラブルシューティングの観点</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>確認すること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>バックエンドが <strong>Unhealthy</strong></td>
+<td><strong>プローブの種類・ポート・パス</strong>がアプリと合っているか、VM 上でそのポートがリッスンしているか、<strong>NSG が AzureLoadBalancer タグ（受信の既定規則 65001）を拒否していないか</strong></td>
+</tr>
+<tr>
+<td>クライアントから届かない</td>
+<td><strong>NSG が許可しているか</strong>（Standard は既定で閉）、規則のポート、フロントエンドの IP</td>
+</tr>
+<tr>
+<td>一部のクライアントだけ偏る</td>
+<td>分散モード（5タプル／セッション永続）の理解</td>
+</tr>
+<tr>
+<td>メトリクスで確認</td>
+<td><strong>Data Path Availability</strong>（データパスの可用性）、<strong>Health Probe Status</strong>（正常性プローブの状態）。集計は<strong>平均</strong>を推奨</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足：トラブルシューティングの個別ページ（AzureLoadBalancer タグ・リスナーの観点）は今回のページ調査では取得できなかった。NSG の既定規則 AllowAzureLoadBalancerInBound（65001）は確認済み〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>内部 LB</strong>」は VNet 内向けで、フロントエンドは<strong>プライベート IP</strong>。「公開 LB」はパブリック IP。インターネット向けの Web を内部 LB だけで公開はできない。</p>
+<p><strong>引っかけ</strong>：「LB 経由でバックエンドの Web に届かない。VM 内のサービスは動いている」→ <strong>NSG</strong> が受信のポートを許可しているか（Standard は閉じが既定）と、<strong>プローブ</strong>が成功しているかを確認。</p>
+</blockquote>
+<hr />
+<h2>17. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2つの VNet を同じリージョンでつなぐ</td>
+<td>VNet ピアリング（双方向、アドレス空間は重複させない）</td>
+</tr>
+<tr>
+<td>別リージョンの VNet をつなぐ</td>
+<td>グローバル VNet ピアリング</td>
+</tr>
+<tr>
+<td>ハブ経由でスポーク同士を通信させる</td>
+<td>ハブに NVA、UDR（次ホップ：仮想アプライアンス）、転送トラフィックを許可</td>
+</tr>
+<tr>
+<td>全インターネット向け通信をファイアウォールへ</td>
+<td>0.0.0.0/0 の UDR（次ホップ：仮想アプライアンス）をサブネットに関連付け</td>
+</tr>
+<tr>
+<td>VM にパブリック IP なしで RDP／SSH</td>
+<td>Azure Bastion</td>
+</tr>
+<tr>
+<td>ある NIC に効く規則を確認</td>
+<td>有効なセキュリティ規則、Network Watcher（IP flow verify）</td>
+</tr>
+<tr>
+<td>ストレージを特定のサブネットからだけに</td>
+<td>サービスエンドポイント＋ストレージの VNet 規則</td>
+</tr>
+<tr>
+<td>オンプレミスからストレージへ閉域で</td>
+<td>プライベートエンドポイント＋プライベート DNS ゾーン</td>
+</tr>
+<tr>
+<td>頂点ドメインを Azure のリソースに向ける</td>
+<td>エイリアスレコード</td>
+</tr>
+<tr>
+<td>URL パスで振り分け・WAF</td>
+<td>Application Gateway</td>
+</tr>
+<tr>
+<td>TCP／UDP の L4 分散</td>
+<td>Load Balancer（Standard）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>出典（確認した事実の URL）</h2>
+<p>すべて learn.microsoft.com/en-us/azure/ 配下。取得日 2026-12-10。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL（パス）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VNet・サブネット（予約アドレス・/29 〜 /2・範囲・委任）</td>
+<td>virtual-network/virtual-networks-faq ／ virtual-network-manage-subnet</td>
+</tr>
+<tr>
+<td>GatewaySubnet・AzureBastionSubnet の大きさ</td>
+<td>vpn-gateway/vpn-gateway-about-vpn-gateway-settings ／ bastion/bastion-overview</td>
+</tr>
+<tr>
+<td>既定の送信アクセス</td>
+<td>virtual-network/ip-services/default-outbound-access</td>
+</tr>
+<tr>
+<td>ピアリング（状態・オプション・非推移・サイズ変更）</td>
+<td>virtual-network/virtual-network-peering-overview ／ virtual-network-manage-peering</td>
+</tr>
+<tr>
+<td>パブリック IP（Basic 廃止・Standard の既定）</td>
+<td>virtual-network/ip-services/public-ip-addresses</td>
+</tr>
+<tr>
+<td>システムルート・次ホップ・経路選択・ルートテーブル</td>
+<td>virtual-network/virtual-networks-udr-overview ／ tutorial-create-route-table ／ diagnose-network-routing-problem</td>
+</tr>
+<tr>
+<td>Network Watcher のツール・NSG フローログの廃止</td>
+<td>network-watcher/network-watcher-overview</td>
+</tr>
+<tr>
+<td>NSG（優先度・既定規則・評価順）・ASG</td>
+<td>virtual-network/network-security-groups-overview ／ network-security-group-how-it-works ／ application-security-groups ／ tutorial-filter-network-traffic</td>
+</tr>
+<tr>
+<td>Bastion の SKU</td>
+<td>bastion/bastion-overview ／ bastion-sku-comparison ／ configuration-settings</td>
+</tr>
+<tr>
+<td>サービスエンドポイント</td>
+<td>virtual-network/virtual-network-service-endpoints-overview ／ tutorial-restrict-network-access-to-resources</td>
+</tr>
+<tr>
+<td>プライベートエンドポイントと DNS</td>
+<td>private-link/private-endpoint-overview ／ private-endpoint-dns ／ create-private-endpoint-cli</td>
+</tr>
+<tr>
+<td>Azure DNS（レコード・エイリアス・自動登録・上限）</td>
+<td>dns/dns-zones-records ／ dns-alias ／ private-dns-autoregistration ／ private-dns-overview ／ azure-resource-manager/management/azure-subscription-service-limits</td>
+</tr>
+<tr>
+<td>Load Balancer（SKU・分散モード・HA ポート・プローブ）</td>
+<td>load-balancer/load-balancer-overview ／ skus ／ distribution-mode-concepts ／ load-balancer-ha-ports-overview</td>
+</tr>
+<tr>
+<td>Application Gateway・Traffic Manager・Front Door</td>
+<td>application-gateway/overview ／ traffic-manager/traffic-manager-overview ／ frontdoor/front-door-overview</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-compute.html">コンピュートリソースの展開と管理（ARM・Bicep・VM・コンテナー・App Service）</a></div><div><a href="05-monitor.html">リソースの監視と保守（Azure Monitor・アラート・Network Watcher・Azure Backup・Site Recovery）</a> →</div></div>
+</div></body></html>

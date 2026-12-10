@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lakeflow Jobs の活用（タスクグラフ・制御フロー・トリガー） | Databricks Certified Data Engineer Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ Lakeflow Jobs の活用（タスクグラフ・制御フロー・トリガー）</nav>
+<h1>Lakeflow Jobs の活用（タスクグラフ・制御フロー・トリガー）</h1>
+<p>この分野は試験ガイドで <strong>16%</strong>（45問中およそ7問）。<strong>Lakeflow Jobs</strong>（旧称 Databricks Workflows〔補足：旧称は取得したドキュメントのページでは確認していない〕）は Databricks のワークフローの自動化・オーケストレーション機能。出題は<strong>制御フロー</strong>（再試行・条件分岐・ループ）、<strong>タスクの種類と依存関係</strong>、<strong>トリガーの使い分け</strong>に集まる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4.1 制御フロー（再試行・条件分岐・ループ）でパイプラインを組む</td>
+<td>3・4・5・6・7・8</td>
+</tr>
+<tr>
+<td>4.2 ノートブック・SQL クエリ・ダッシュボード・パイプラインの各タスクと、DAG の依存関係</td>
+<td>1・2・3・13</td>
+</tr>
+<tr>
+<td>4.3 トリガーの種類（スケジュール・ファイル到着・テーブル更新）でジョブのスケジュールを実装</td>
+<td>9・10・11</td>
+</tr>
+<tr>
+<td>4.4 時間ベースとデータ駆動のトリガーの選択</td>
+<td>12</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. ジョブ・タスク・トリガー</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ジョブ（Job）</strong></td>
+<td>作業を調整・スケジュール・実行する主要なリソース。1つのノートブックだけのものから、条件分岐を含む数百タスクのものまで。トリガー・実行時パラメーター・通知・Git ソース管理などをジョブ単位で設定する</td>
+</tr>
+<tr>
+<td><strong>タスク（Task）</strong></td>
+<td>ジョブの中の作業の単位</td>
+</tr>
+<tr>
+<td><strong>トリガー（Trigger）</strong></td>
+<td>ジョブの実行を始める。<strong>時間ベースのスケジュール</strong>または<strong>イベント</strong>（新しいデータの到着など）</td>
+</tr>
+<tr>
+<td><strong>DAG</strong></td>
+<td>タスクと依存関係が作る<strong>有向非巡回グラフ</strong>。UI の <strong>Graph ビュー</strong>で見える</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>上限</strong>（ドキュメントの記載）</p>
+<ul>
+<li>1ジョブあたり最大 <strong>1,000 タスク</strong>。</li>
+<li>ワークスペースあたり同時実行タスク <strong>2,000</strong>（すぐに開始できない要求は HTTP 429）。</li>
+<li>ワークスペースあたり 1 時間に作成できるジョブ <strong>10,000</strong>、保存できるジョブ <strong>12,000</strong>。</li>
+<li><strong>ジョブの同時実行数（<code>max_concurrent_runs</code>）の既定は 1</strong>（最大 1,000）。<code>0</code> にすると新しい実行をすべてスキップ。上限を超えた実行は、キューを無効にしていると<strong>スキップ</strong>される。</li>
+</ul>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/">https://docs.databricks.com/aws/en/jobs/</a> ・ <a href="https://docs.databricks.com/aws/en/jobs/triggers">https://docs.databricks.com/aws/en/jobs/triggers</a></p>
+<hr />
+<h2>2. タスクの種類</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Notebook</strong></td>
+<td>ノートブックを実行</td>
+</tr>
+<tr>
+<td><strong>Python script</strong> ／ <strong>Python wheel</strong></td>
+<td>スクリプト／ホイール</td>
+</tr>
+<tr>
+<td><strong>SQL</strong></td>
+<td>SQL クエリ（SQL ウェアハウスで実行）</td>
+</tr>
+<tr>
+<td><strong>Pipeline</strong></td>
+<td>Lakeflow の宣言型パイプラインを更新（ストリーミングテーブル・マテリアライズドビューの更新）。<strong>取り込みパイプライン</strong>・Database Table Sync も同じ種類</td>
+</tr>
+<tr>
+<td><strong>Dashboard</strong></td>
+<td>ダッシュボードの更新</td>
+</tr>
+<tr>
+<td><strong>SQL Alert</strong></td>
+<td>アラート（パブリックプレビュー）</td>
+</tr>
+<tr>
+<td><strong>dbt</strong> ／ <strong>JAR</strong> ／ <strong>Spark Submit</strong></td>
+<td>各種</td>
+</tr>
+<tr>
+<td><strong>Run Job</strong></td>
+<td><strong>別のジョブ</strong>を呼び出す</td>
+</tr>
+<tr>
+<td><strong>If/else condition</strong></td>
+<td>条件分岐（制御フロー）</td>
+</tr>
+<tr>
+<td><strong>For each</strong></td>
+<td>ループ（制御フロー）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>**タスクを無効化（Disable）**すると、実行時にスキップされるが、設定と実行履歴は残る。有効化で元に戻る。</li>
+<li>タスクの<strong>複製</strong>は、上流の依存関係も含めてコピーされる。</li>
+</ul>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/configure-task">https://docs.databricks.com/aws/en/jobs/configure-task</a></p>
+<hr />
+<h2>3. 依存関係と Run if</h2>
+<p>タスクは <code>depends_on</code> で<strong>上流</strong>を指定し、DAG を作る。上流の結果にもとづいて実行するかどうかを <strong>Run if</strong> で決める。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Run if</th>
+<th>実行される条件</th>
+<th>条件を満たさないときの状態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>All succeeded</strong>（<strong>既定</strong>）</td>
+<td>上流がすべて実行され<strong>成功</strong></td>
+<td>Upstream failed</td>
+</tr>
+<tr>
+<td><strong>At least one succeeded</strong></td>
+<td>1つ以上が成功</td>
+<td>Upstream failed</td>
+</tr>
+<tr>
+<td><strong>None failed</strong></td>
+<td>失敗した上流が無く、<strong>少なくとも1つ実行された</strong></td>
+<td>Upstream failed</td>
+</tr>
+<tr>
+<td><strong>All done</strong></td>
+<td>上流がすべて<strong>実行済み</strong>（成否を問わない）</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>At least one failed</strong></td>
+<td>1つ以上が<strong>失敗</strong></td>
+<td><strong>Excluded</strong></td>
+</tr>
+<tr>
+<td><strong>All failed</strong></td>
+<td>すべて失敗</td>
+<td><strong>Excluded</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>成功系</strong>の条件を満たさないと <strong>Upstream failed</strong>、<strong>失敗処理系</strong>の条件を満たさないと <strong>Excluded</strong>（スキップ扱い）。</li>
+<li><strong>Upstream failed／Upstream canceled のタスクは、下流の評価では「失敗」扱い</strong>（スキップ扱いではない）。<strong>Excluded の上流は、下流の評価では成功扱い</strong>。</li>
+<li>上流がすべて Excluded なら、そのタスクは Run if によらず <strong>Excluded</strong>。Excluded は連鎖する（A → B → C で A が Excluded なら B、C も）。</li>
+<li><strong>実行のキャンセルは下流に伝わる</strong>が、失敗処理系の条件を持つタスク（<strong>後片付け</strong>など）は実行される。</li>
+<li>上流を無効にすると、下流は Run if で評価され、無効になることもある。</li>
+</ul>
+<p><strong>典型例：失敗通知・後片付け</strong>：メインの処理タスクの後に、<code>Run if = At least one failed</code> の通知タスク、<code>Run if = All done</code> のクリーンアップタスクを置く。</p>
+<pre><code class="language-yaml">tasks:
+  - task_key: ingest
+    notebook_task: {notebook_path: ../src/ingest.py}
+  - task_key: notify_failure
+    depends_on: [{task_key: ingest}]
+    run_if: AT_LEAST_ONE_FAILED
+    notebook_task: {notebook_path: ../src/notify.py}
+  - task_key: cleanup
+    depends_on: [{task_key: ingest}]
+    run_if: ALL_DONE
+    notebook_task: {notebook_path: ../src/cleanup.py}
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：既定の Run if は <strong>All succeeded</strong>。上流の1つが失敗すると下流は動かない（Upstream failed）。「失敗したときだけ通知」は <strong>At least one failed</strong>、「成否によらず必ず実行」は <strong>All done</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：ジョブ全体の状態は<strong>末端（下流の無い）タスク</strong>で決まる。<strong>Succeeded with failures</strong> は、一部のタスクが失敗しても<strong>末端のタスクがすべて成功</strong>したときの状態。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/run-if">https://docs.databricks.com/aws/en/jobs/run-if</a> ・ <a href="https://docs.databricks.com/aws/en/jobs/monitor">https://docs.databricks.com/aws/en/jobs/monitor</a> ・ <a href="https://docs.databricks.com/api/workspace/jobs/create">https://docs.databricks.com/api/workspace/jobs/create</a></p>
+<hr />
+<h2>4. 再試行・タイムアウト・通知</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>再試行（Retries）</strong></td>
+<td>タスクの設定で<strong>追加</strong>する。<strong>ほとんどの構成で、失敗したタスクは既定では再試行されない</strong>。サーバーレスのジョブは<strong>再試行が自動で最適化</strong>される。継続ジョブは<strong>指数バックオフ</strong></td>
+</tr>
+<tr>
+<td><strong>再試行間隔</strong></td>
+<td><strong>ミリ秒</strong>。<strong>失敗した実行の開始時刻から再試行の開始時刻まで</strong></td>
+</tr>
+<tr>
+<td><strong>タイムアウト</strong></td>
+<td>最大実行時間。超えると状態は <strong>Timed Out</strong>。<strong>既定は 0（タイムアウト無し）</strong></td>
+</tr>
+<tr>
+<td><strong>Warning（期待完了時間）</strong></td>
+<td>実行時間の警告のしきい値。超えるとイベントが発生し、通知を出せる</td>
+</tr>
+<tr>
+<td><strong>再試行とタイムアウトの併用</strong></td>
+<td><strong>タイムアウトは各再試行ごとに適用</strong>される</td>
+</tr>
+<tr>
+<td><strong>通知</strong></td>
+<td>タスク単位・ジョブ単位で設定</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml">tasks:
+  - task_key: load
+    notebook_task: {notebook_path: ../src/load.py}
+    max_retries: 2                       # 再試行の回数
+    min_retry_interval_millis: 60000     # 再試行の間隔（ミリ秒）
+    timeout_seconds: 5400                # 90 分
+</code></pre>
+<p>〔補足：YAML のキー <code>max_retries</code>・<code>min_retry_interval_millis</code>・<code>retry_on_timeout</code> は Jobs API のタスクの項目名で、バンドルのキーは REST API の作成リクエストの項目に対応する、というドキュメントの記述にもとづく。回数の既定値（0）と「タイムアウト時に再試行するか」の既定は、今回確認したページには無い〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：状態が <strong>Timed Out</strong> になった（例：45 分で打ち切り）→ 直すのは<strong>タスクのタイムアウトのしきい値</strong>。「最大同時実行数」「上流の依存」「クラスターの自動終了」ではない。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>再試行</strong>は<strong>タスクの自動再実行</strong>、<strong>修復実行</strong>は<strong>手動</strong>の再実行（5 節）。別物。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/configure-task">https://docs.databricks.com/aws/en/jobs/configure-task</a></p>
+<hr />
+<h2>5. 修復実行（Repair run）</h2>
+<p><strong>失敗した実行</strong>を、<strong>失敗・キャンセルされたタスクと、それに依存するタスクだけ</strong>再実行する手動の操作。成功したタスクは再実行しない（時間と計算を節約）。</p>
+<ul>
+<li>再実行は<strong>ジョブの現在の設定</strong>を使う。修復の前にノートブックのパスやクラスター設定を直しておけば、それが反映される。</li>
+<li>各タスクは<strong>最初のステップから</strong>再開する。</li>
+<li>修復の画面で入力した<strong>パラメーター</strong>は既存の値を上書きする。</li>
+<li><strong>2つ以上のタスク</strong>を持つジョブだけで使える。1タスクのジョブは <strong>Run now</strong>。</li>
+<li><strong>タスクは冪等にならない</strong>：Lakeflow Jobs はタスクの冪等性を保証しない。途中まで書いたタスクを再実行すると<strong>重複</strong>しうる。<strong>上書き（overwrite）や MERGE</strong> で書くのが安全。</li>
+<li><strong>共有ジョブクラスター</strong>では、修復で <code>_v1</code> のような接尾辞の<strong>新しいクラスター</strong>が作られる。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>再試行（retry）</th>
+<th>修復（repair）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>発動</td>
+<td><strong>自動</strong>（タスクの設定）</td>
+<td><strong>手動</strong>（失敗した実行に対して）</td>
+</tr>
+<tr>
+<td>対象</td>
+<td>そのタスク</td>
+<td>失敗・キャンセル＋<strong>依存するタスク</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/repair-job-failures">https://docs.databricks.com/aws/en/jobs/repair-job-failures</a></p>
+<hr />
+<h2>6. 条件分岐：If/else condition</h2>
+<p><strong>真偽値の条件</strong>でタスクグラフを分岐させるタスク。<strong>1つの演算子と2つのオペランド</strong>。オペランドは<strong>ジョブパラメーター・タスクパラメーター・タスク値</strong>を参照できる（例：<code>{{tasks.process_records.values.bad_records}} &gt; 0</code>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算子</th>
+<th>比較</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>==</code> <code>!=</code></td>
+<td><strong>文字列</strong>として比較（<code>12.0 == 12</code> は <strong>false</strong>）</td>
+</tr>
+<tr>
+<td><code>&gt;</code> <code>&gt;=</code> <code>&lt;</code> <code>&lt;=</code></td>
+<td><strong>数値</strong>として比較（<code>12.0 &gt;= 12</code> は true）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>参照できるタスク値は<strong>数値・文字列・真偽値</strong>だけ。それ以外の型は式が<strong>失敗</strong>する。数値以外は文字列に変換して比較される（真偽値 <code>true</code> は <code>&quot;true&quot;</code>）。</li>
+<li><strong>下流のタスクは既定で <code>(true)</code> の結果に依存</strong>する。条件が<strong>偽</strong>のときに動かすなら、Depends on で <strong><code>(false)</code></strong> を選ぶ。</li>
+<li><strong>上流の失敗</strong>に応じた分岐は If/else ではなく <strong>Run if</strong>。</li>
+<li>条件の値を供給する上流タスクが<strong>無効</strong>だと、このタスクは失敗する。</li>
+</ul>
+<pre><code class="language-yaml">- task_key: check_quality
+  condition_task: {op: GREATER_THAN, left: &quot;{{tasks.validate.values.bad_rows}}&quot;, right: &quot;0&quot;}
+  depends_on: [{task_key: validate}]
+- task_key: quarantine
+  depends_on: [{task_key: check_quality, outcome: &quot;true&quot;}]
+  notebook_task: {notebook_path: ../src/quarantine.py}
+- task_key: publish
+  depends_on: [{task_key: check_quality, outcome: &quot;false&quot;}]
+  notebook_task: {notebook_path: ../src/publish.py}
+</code></pre>
+<p>〔補足：<code>condition_task</code> の <code>op</code> の値（<code>GREATER_THAN</code> など）と <code>outcome</code> の書き方は Jobs API の項目名で、今回取得したページでは確認していない〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>==</code> は<strong>文字列比較</strong>なので <code>12.0 == 12</code> は偽。数値として比べたいなら <code>&gt;=</code> と <code>&lt;=</code> を組み合わせるなど、<strong>数値比較の演算子</strong>を使う。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/if-else">https://docs.databricks.com/aws/en/jobs/if-else</a></p>
+<hr />
+<h2>7. ループ：For each</h2>
+<p>配列の<strong>各要素に対して</strong>、<strong>ネストしたタスク</strong>を実行する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Inputs</strong></td>
+<td><strong>JSON の配列</strong>。入力欄に直接なら最大 <strong>5,000 文字</strong>。<strong>タスク値の参照</strong>（<code>{{tasks.&lt;name&gt;.values.&lt;value&gt;}}</code>、最大 48 KB）や<strong>ジョブパラメーター</strong>（<code>{{job.parameters.&lt;name&gt;}}</code>、最大 10,000 文字）も使える</td>
+</tr>
+<tr>
+<td><strong>Concurrency</strong></td>
+<td>並列に実行する反復の数。<strong>既定は 1</strong>（逐次）</td>
+</tr>
+<tr>
+<td>ネストするタスク</td>
+<td>通常のタスク。<strong>For each の中に For each は置けない</strong></td>
+</tr>
+<tr>
+<td>現在の要素</td>
+<td><code>{{input}}</code>（要素）、<code>{{input.&lt;key&gt;}}</code>（オブジェクトの項目。例 <code>{{input.table}}</code>）</td>
+</tr>
+<tr>
+<td>下流</td>
+<td>ネストしたタスクの<strong>タスク値</strong>を、反復の順に並んだ<strong>1つのリスト</strong>として読める</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml">- task_key: list_tables
+  notebook_task: {notebook_path: ../src/list_tables.py}      # タスク値 tables に [&quot;a&quot;,&quot;b&quot;,&quot;c&quot;] をセット
+- task_key: load_each
+  depends_on: [{task_key: list_tables}]
+  for_each_task:
+    inputs: &quot;{{tasks.list_tables.values.tables}}&quot;
+    concurrency: 3
+    task:
+      task_key: load_one
+      notebook_task:
+        notebook_path: ../src/load_table.py
+        base_parameters: {table: &quot;{{input}}&quot;}
+</code></pre>
+<ul>
+<li>実行履歴では、反復の表を**「失敗した反復のみ」**で絞り込める。</li>
+<li>入力を供給する上流タスクが<strong>無効</strong>だと、For each は失敗する。</li>
+<li>巨大な配列は、<strong>ルックアップテーブル</strong>を使う方法がドキュメントで示されている。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：For each の<strong>並列度の既定は 1</strong>（逐次）。並列にしたいなら Concurrency を上げる。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/for-each">https://docs.databricks.com/aws/en/jobs/for-each</a></p>
+<hr />
+<h2>8. パラメーターとタスク値</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>仕組み</th>
+<th>用途</th>
+<th>参照</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ジョブパラメーター</strong></td>
+<td>ジョブ全体で共有する値（実行時に上書き可）</td>
+<td><code>{{job.parameters.&lt;name&gt;}}</code></td>
+</tr>
+<tr>
+<td><strong>タスクパラメーター</strong></td>
+<td>タスクごとの値</td>
+<td>ノートブックのウィジェット等</td>
+</tr>
+<tr>
+<td><strong>タスク値（task values）</strong></td>
+<td><strong>タスク間でデータを渡す</strong>（件数・ファイル一覧・判定結果）</td>
+<td><code>{{tasks.&lt;task_key&gt;.values.&lt;name&gt;}}</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>If/else と For each は<strong>タスク値</strong>と相性がよい（上流が値を作り、下流が分岐・ループする）。</li>
+<li>ジョブパラメーターは動的値の参照で <strong>10,000 文字</strong>まで。</li>
+</ul>
+<hr />
+<h2>9. ジョブのトリガーの種類</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>トリガー</th>
+<th>動作</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Scheduled（スケジュール）</strong></td>
+<td><strong>時間ベース</strong>で起動</td>
+<td>一時停止・再開できる</td>
+</tr>
+<tr>
+<td><strong>File arrival（ファイル到着）</strong></td>
+<td><strong>Unity Catalog のストレージ</strong>に新しいファイルが届くと起動</td>
+<td>到着しない間は<strong>コンピュートを使わない</strong></td>
+</tr>
+<tr>
+<td><strong>Table update（テーブル更新）</strong></td>
+<td>監視するテーブルが<strong>更新</strong>されると起動</td>
+<td>条件で「いずれか」「すべて」</td>
+</tr>
+<tr>
+<td><strong>Continuous（継続）</strong></td>
+<td>実行が<strong>完了または失敗するたびに</strong>新しい実行を開始</td>
+<td><strong>常に動いている</strong>。<strong>他のトリガーとは併用できない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ワークスペース全体で、有効なトリガーは最大 <strong>12,000</strong>（一時停止中は数えない）。</li>
+<li><strong>ジョブは既定で同時に1実行</strong>（<code>max_concurrent_runs = 1</code>）。キューが無効だと、上限を超えた実行は<strong>スキップ</strong>される。</li>
+</ul>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/triggers">https://docs.databricks.com/aws/en/jobs/triggers</a></p>
+<hr />
+<h2>10. スケジュールトリガー</h2>
+<ul>
+<li><strong>Simple</strong>：時間単位と間隔を選ぶ（最初の実行時刻は<strong>選べず</strong>スケジューラーが決める）。<strong>Advanced</strong>：頻度・開始時刻・タイムゾーンを細かく指定でき、<strong>Quartz cron 構文</strong>を直接書ける。</li>
+<li><strong>最小間隔は 10 秒</strong>（cron に関わらず）。</li>
+<li><strong>タイムゾーンと夏時間</strong>：夏時間のあるゾーンでは、毎時のジョブが<strong>夏時間の切り替え前後でスキップされたり 1〜2 時間ずれたりする</strong>。<strong>厳密な毎時</strong>が必要なら <strong>UTC</strong>。</li>
+<li>スケジューラーは<strong>低遅延向けではない</strong>。ネットワークやクラウドの問題で<strong>数分遅れる</strong>ことがあり、遅れた実行はサービス復旧後すぐ始まる。</li>
+<li>Jobs API の <code>schedule</code> は <code>quartz_cron_expression</code> と <code>timezone_id</code> が必須。<code>pause_status</code> の既定は <code>UNPAUSED</code>。<strong><code>periodic</code></strong>（<code>interval</code> と <code>unit</code>：MINUTES／HOURS／DAYS／WEEKS）のトリガーもある。</li>
+</ul>
+<pre><code class="language-yaml">schedule:
+  quartz_cron_expression: &quot;0 0 2 * * ?&quot;     # 毎日 02:00:00（Quartz は秒から始まる）
+  timezone_id: UTC
+  pause_status: UNPAUSED
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：Quartz の cron は<strong>先頭が秒</strong>（<code>秒 分 時 日 月 曜日</code>）。Unix の cron（分から）と同じ書き方では1つずれる。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/scheduled">https://docs.databricks.com/aws/en/jobs/scheduled</a> ・ <a href="https://docs.databricks.com/api/workspace/jobs/create">https://docs.databricks.com/api/workspace/jobs/create</a></p>
+<hr />
+<h2>11. ファイル到着トリガーとテーブル更新トリガー</h2>
+<h3>ファイル到着トリガー</h3>
+<pre><code class="language-yaml">trigger:
+  pause_status: UNPAUSED
+  file_arrival:
+    url: s3://my-bucket/vendor-drops/          # 外部ロケーションのルートまたはサブパス
+    min_time_between_triggers_seconds: 900
+    wait_after_last_change_seconds: 60
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>要件</td>
+<td><strong>Unity Catalog が有効</strong>。場所は <strong>Unity Catalog のボリュームまたは外部ロケーション</strong>。<strong>場所への READ</strong> とジョブへの <strong>CAN MANAGE</strong>。<strong>外部ロケーションでファイルイベントを有効</strong>にするのを推奨（外部ロケーションの所有者か MANAGE が必要）</td>
+</tr>
+<tr>
+<td>検出</td>
+<td><strong>約1分ごとに</strong>確認（ベストエフォート）。<strong>サブディレクトリも再帰的</strong>に確認。パスに<strong>ワイルドカードは使えない</strong>。外部テーブルや管理ストレージの場所を含めない</td>
+</tr>
+<tr>
+<td>上限（<strong>ファイルイベント無し</strong>）</td>
+<td>ワークスペースあたり最大 <strong>50 ジョブ</strong>。場所のファイル数は最大 <strong>10,000</strong>（サブパス指定ならサブパスについて）</td>
+</tr>
+<tr>
+<td>上限（ファイルイベント有り）</td>
+<td>ファイル数の上限は<strong>無い</strong>（ドキュメントの記載）</td>
+</tr>
+<tr>
+<td><strong>Minimum time between triggers</strong></td>
+<td>クールダウン。この秒数につき<strong>最大1回</strong>の実行。API では <strong>60 秒以上</strong></td>
+</tr>
+<tr>
+<td><strong>Wait after last change</strong></td>
+<td><strong>デバウンス</strong>。新しい到着のたびにタイマーがリセットされ、静まってから起動。API では <strong>60 秒以上</strong></td>
+</tr>
+<tr>
+<td>課金</td>
+<td>クラウドのファイル一覧のコスト以外に<strong>追加料金なし</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>テーブル更新トリガー</h3>
+<pre><code class="language-yaml">trigger:
+  table_update:
+    table_names: [main.silver.orders, main.silver.customers]
+    condition: ALL_UPDATED          # または ANY_UPDATED
+    min_time_between_triggers_seconds: 120
+    wait_after_last_change_seconds: 60
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象</td>
+<td>Unity Catalog の <strong>Delta・Iceberg の管理テーブル</strong>、Delta の外部テーブル、<strong>マテリアライズドビュー・ストリーミングテーブル</strong>、（依存先が対応するテーブルの）ビュー。<strong>更新・マージ・削除</strong>を検知</td>
+</tr>
+<tr>
+<td><strong>ANY</strong>／<strong>ALL</strong></td>
+<td>**「いずれかのテーブルが更新」<strong>で起動（<code>ANY_UPDATED</code>）／</strong>「すべてのテーブルが更新」**されて起動（<code>ALL_UPDATED</code>）。複数テーブルのときのみ</td>
+</tr>
+<tr>
+<td>権限</td>
+<td>ジョブの <strong>Run as</strong> の主体に、監視対象への <strong>SELECT</strong>（テーブルは<strong>USE CATALOG・USE SCHEMA</strong> も）。無いと評価に失敗してジョブは動かない</td>
+</tr>
+<tr>
+<td>上限</td>
+<td>1トリガーあたり最大 <strong>25 テーブル</strong>。<strong>10 テーブルを超える</strong>監視は、<strong>ファイルイベントの有効化</strong>が全テーブルで必要</td>
+</tr>
+<tr>
+<td><code>read_files</code> を使うビュー・非 Unity Catalog・フェデレーションに依存するビュー</td>
+<td>トリガーは作れるが<strong>実行は起動されない</strong></td>
+</tr>
+<tr>
+<td>時間の設定</td>
+<td><strong>最小間隔</strong>が先に効き、その後に<strong>最終更新後の待ち</strong>（例：最小 120 秒＋待ち 60 秒）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：テーブル更新トリガーで「<strong>すべての上流テーブルが更新されてから</strong>後続を動かす」なら <strong>ALL_UPDATED</strong>。1つでも更新されたら起動するのは <strong>ANY_UPDATED</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：ファイル到着の<strong>待ち時間</strong>の2つ（<strong>最小間隔＝クールダウン</strong>／<strong>最終変更後の待ち＝デバウンス</strong>）を取り違えない。前者は起動の<strong>頻度の上限</strong>、後者は到着が<strong>落ち着くまで待つ</strong>。</p>
+</blockquote>
+<p>出典：<a href="https://docs.databricks.com/aws/en/jobs/file-arrival-triggers">https://docs.databricks.com/aws/en/jobs/file-arrival-triggers</a> ・ <a href="https://docs.databricks.com/aws/en/jobs/trigger-table-update">https://docs.databricks.com/aws/en/jobs/trigger-table-update</a></p>
+<hr />
+<h2>12. 時間ベースかデータ駆動か</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>選ぶトリガー</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>毎日 02:00 に必ず実行（レポートの締め）</td>
+<td><strong>Scheduled</strong></td>
+<td>時刻が要件</td>
+</tr>
+<tr>
+<td>外部ベンダーが<strong>不定期</strong>にファイルを置く／何も来ない日がある</td>
+<td><strong>File arrival</strong></td>
+<td>来たときだけ処理し、<strong>待機中のコンピュートコストが無い</strong>・空振りの実行が無い</td>
+</tr>
+<tr>
+<td>上流のパイプラインが更新したテーブルに追従</td>
+<td><strong>Table update</strong>（複数なら ANY／ALL）</td>
+<td>依存関係に合わせて起動</td>
+</tr>
+<tr>
+<td>ストリーミング的に常時処理（ジョブを落としたくない）</td>
+<td><strong>Continuous</strong></td>
+<td>完了・失敗のたびに再起動</td>
+</tr>
+<tr>
+<td>人が判断して実行</td>
+<td>手動</td>
+<td>自動化の要件を満たさない</td>
+</tr>
+<tr>
+<td>「5 分ごとに<strong>ポーリング</strong>して新ファイルを探す」</td>
+<td>（避ける）</td>
+<td>来ない間も実行・コストが発生。ファイル到着トリガーで代替</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>判断の軸</strong>：<strong>データがいつ来るか予測できるか</strong>（できれば Scheduled）、<strong>来たときだけ処理したいか</strong>（File arrival／Table update）、<strong>上流との依存</strong>があるか。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「新しいファイルの到着に合わせて動かし、<strong>アイドルの間のコンピュートコストは避ける</strong>」→ <strong>ファイル到着</strong>。<strong>Scheduled を短い間隔で回す</strong>（空振りの実行が増える）、<strong>Continuous</strong>（常に動く）、<strong>手動</strong>は不適切。</p>
+</blockquote>
+<hr />
+<h2>13. バンドルでのジョブの定義例</h2>
+<pre><code class="language-yaml">resources:
+  jobs:
+    nightly_etl:
+      name: nightly-etl
+      schedule:
+        quartz_cron_expression: &quot;0 0 2 * * ?&quot;
+        timezone_id: UTC
+      tasks:
+        - task_key: bronze
+          pipeline_task: {pipeline_id: ${resources.pipelines.orders_pipeline.id}}
+        - task_key: gold_dashboard
+          depends_on: [{task_key: bronze}]
+          dashboard_task: {dashboard_id: ${resources.dashboards.sales.id}}
+</code></pre>
+<p>〔補足：<code>pipeline_task</code>・<code>dashboard_task</code> のキー名は Jobs API の項目名に対応するというドキュメントの記述にもとづく。個別のキーは今回確認したページには無い〕</p>
+<hr />
+<h2>14. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>上流の失敗時だけ通知タスクを動かす</td>
+<td>Run if：<strong>At least one failed</strong></td>
+</tr>
+<tr>
+<td>成否によらず後片付けを実行</td>
+<td>Run if：<strong>All done</strong></td>
+</tr>
+<tr>
+<td>上流の件数で後続を分岐</td>
+<td><strong>If/else condition</strong>（タスク値を参照）</td>
+</tr>
+<tr>
+<td>テーブル一覧を1つずつ処理</td>
+<td><strong>For each</strong>（Concurrency を上げれば並列）</td>
+</tr>
+<tr>
+<td>3回まで自動で再実行</td>
+<td>タスクの<strong>再試行</strong>（間隔はミリ秒）</td>
+</tr>
+<tr>
+<td>失敗した実行を、失敗分と依存分だけ手動で再実行</td>
+<td><strong>修復実行</strong>（2タスク以上のジョブ）</td>
+</tr>
+<tr>
+<td>タスクが 45 分で Timed Out、60 分かかる</td>
+<td><strong>タスクのタイムアウトしきい値</strong>を上げる</td>
+</tr>
+<tr>
+<td>不定期のファイル到着で起動、待機中のコスト無し</td>
+<td><strong>File arrival</strong></td>
+</tr>
+<tr>
+<td>2つのテーブルが<strong>両方</strong>更新されたら起動</td>
+<td><strong>Table update（ALL_UPDATED）</strong></td>
+</tr>
+<tr>
+<td>毎時が夏時間でずれる</td>
+<td>タイムゾーンを <strong>UTC</strong> に</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-transform.html">データの変換とモデリング（メダリオン・PySpark/SQL の変換・ゴールド層のオブジェクト・データ品質）</a></div><div><a href="05-cicd.html">CI/CD の実装（Git フォルダ・Declarative Automation Bundles・Databricks CLI）</a> →</div></div>
+</div></body></html>
