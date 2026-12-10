@@ -105,7 +105,7 @@ Created symlink '/etc/systemd/system/default.target' → '/usr/lib/systemd/syste
 | --- | --- | --- | --- |
 | `systemctl status UNIT` | 詳細（状態・PID・メモリ・直近のログ） | 動作中は 0、停止中は **3** | 人が読む |
 | `systemctl is-active UNIT` | `active` `inactive` `failed` など1語 | 動作中は 0、それ以外は非0（停止は **3**） | `if systemctl is-active -q sshd` |
-| `systemctl is-enabled UNIT` | `enabled` `disabled` `masked` `static` など | 有効なら 0、無効は **1** | 自動起動の確認 |
+| `systemctl is-enabled UNIT` | `enabled` `disabled` `masked` `static` など | 有効なら 0、無効は **非0**（実測では 1） | 自動起動の確認 |
 
 実機の出力（`hello.service` はこの検証用に作ったテスト用ユニット）。
 
@@ -137,10 +137,10 @@ active
 | 出力 | 意味 | 終了コード |
 | --- | --- | --- |
 | `enabled` | 自動起動する（`.wants/` などのリンクがある） | 0 |
-| `disabled` | 自動起動しない | 1 |
+| `disabled` | 自動起動しない | 非0（実測 1） |
 | `static` | 単独では有効化できない。他のユニットから呼ばれて動く（`[Install]` 節が無い） | 0 |
-| `masked` | **起動できない**ように封じてある | 1 |
-| `not-found` | そのユニットが無い | 4 |
+| `masked` | **起動できない**ように封じてある | 非0（実測 1） |
+| `not-found` | そのユニットが無い | 非0（実測 4） |
 
 ```console
 # systemctl is-enabled ssh.service
@@ -412,7 +412,7 @@ $ uptime
 | `13:43:59` | 現在時刻 |
 | `up 3 days, 8:05` | 起動してからの経過時間 |
 | `0 users` | ログイン中のユーザー数 |
-| `load average: 1.73, 1.39, 0.94` | **直近 1分・5分・15分の平均負荷**（実行中または実行待ちのプロセス数の平均） |
+| `load average: 1.73, 1.39, 0.94` | **直近 1分・5分・15分の平均負荷**（実行中・実行待ちに加えて、ディスク I/O などを待つ割り込めない待機（`D`）のプロセスも数えた数の平均。`uptime(1)`） |
 
 > **引っかけ**：ロードアベレージの目安は、**CPU コア数と比べる**。4コアで 4.0 なら飽和の入り口、1コアで 4.0 なら4倍の待ち。数字だけで判断しない。
 
@@ -525,7 +525,7 @@ QUIT
 | `systemctl set-default` は `/etc/systemd/system/default.target` のシンボリックリンクを作る | 実出力（Debian 13、systemd 257）。`systemctl(1)` |
 | Debian 13 の既定は `graphical.target`、AlmaLinux 10 のコンテナは `multi-user.target` | `ls -l /usr/lib/systemd/system/default.target`、`systemctl get-default` の実出力（Debian 13 / AlmaLinux 10.3） |
 | `isolate` は新しいターゲットに無いプロセスを直ちに止める | `systemctl(1)` の `isolate` の項 |
-| `status` は停止中 3、`is-active` は inactive で 3、`is-enabled` は disabled で 1、`not-found` は 4 | 実出力の `echo $?`。`systemctl(1)` の `is-enabled` の表 |
+| `status` は停止中 3、`is-active` は inactive で 3、`is-enabled` は disabled で 0 以外（実測 1）、`not-found` は 4 | 実出力の `echo $?`。`systemctl(1)` の `is-enabled` の表は disabled・masked を「> 0」とし、終了コードの表（LSB）は 3＝not active、4＝no such unit。 |
 | `static` は `[Install]` 節が無く、単独では有効化できない | `systemctl(1)` の `is-enabled` の表（実出力 `systemd-journald.service`） |
 | `enable` は `[Install]` に従ってシンボリックリンクを作る。起動はしない。`--now` で同時起動 | `systemctl(1)` の `enable` の項、実出力 |
 | `mask` は `/dev/null` へのリンクを作り手動起動も禁止する。同名ファイルが `/etc/systemd/system/` にあると失敗する | `systemctl(1)` の `mask` の項。実出力（`Failed to mask unit: File ... already exists`） |
@@ -535,8 +535,9 @@ QUIT
 | `tmux` のプレフィックスは `C-b`、デタッチは `C-b d` | `tmux(1)` |
 | `ps` の UNIX 形式と BSD 形式、`-eo` による列指定 | `ps(1)`、実出力 |
 | `top` の `k` `r` キーと `-b -n 1` | `top(1)` |
-| `uptime` のロードアベレージは直近 1・5・15分 | `uptime(1)`、実出力 |
+| `uptime` のロードアベレージは直近 1・5・15分。数えるのは実行可能＋割り込めない待機（`D`）のプロセス | `uptime(1)`、実出力（再確認で追記。初稿は「実行中・実行待ち」だけだった） |
 | `pgrep` の `-l -a -x -f -u -c` | `pgrep(1)`、実出力 |
 | `kill` の既定は SIGTERM。SIGKILL と SIGSTOP は捕捉できない | `kill(1)`、`signal(7)`、`kill -l` の実出力 |
 | 停止中のプロセスは SIGTERM に反応せず残った | 実出力（`killall sleep` のあと停止中の PID が残った）、`signal(7)` |
 | `killall` は完全一致、`pkill` は既定で部分一致（`-x` で完全一致） | `killall(1)`（psmisc）、`pkill(1)` |
+| 〔再確認 2026-12-11〕シグナル番号（`kill -l`：CONT=18、STOP=19、TSTP=20、TERM=15）、`is-active` / `status` が停止中で 3、`is-enabled` の表、`pgrep` の `-x -f -a -l -c`、`nohup` の `nohup.out`、`killall` の一致、`ps` の STAT、`jobs` の `+` `-`、停止中のプロセスは SIGTERM を保留して SIGCONT で終了する | Debian 13 の man ページ（systemctl uptime nohup killall pkill pgrep ps bash）と、使い捨てコンテナでの実行（`kill -STOP` → `kill -TERM` → `ps` は `T` のまま → `kill -CONT` で消えた）。誤りは `uptime` の説明（`D` 状態も数える）と、`is-enabled` の終了コードが man では「> 0」である点の2件 |

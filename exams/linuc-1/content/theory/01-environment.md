@@ -135,7 +135,7 @@ lrwxrwxrwx 1 root root 16 Apr 13  2026 /usr/sbin/shutdown -> ../bin/systemctl
 
 `systemctl halt` の説明に「ハードウェアの電源は入ったまま」と明記されている。**電源を切りたいなら `poweroff`**。
 
-`shutdown` の時刻指定は `now`、`+分`、`hh:mm`。予約中に新規ログインを拒む `/run/nologin` が作られる。実際の動作。
+`shutdown` の時刻指定は `now`、`+分`、`hh:mm`。**時刻を省くと `+1`（1分後）とみなされる**。時刻を指定した場合は、停止の **5分前** に新規ログインを拒む `/run/nologin` が作られる（`shutdown(8)`）。実際の動作。
 
 ```console
 # shutdown +30
@@ -381,6 +381,7 @@ WAYLAND_DISPLAY=wayland-0 DISPLAY=:0
 | `reboot` `halt` `poweroff` `shutdown` は `systemctl` へのシンボリックリンク | `ls -l /usr/sbin/reboot` などの実出力（Debian 13）。`systemctl(1)` |
 | `halt` は電源を入れたまま OS を止める。電源断は `poweroff` | `systemctl(1)` の `halt` の項（`leaving the hardware powered on. Use systemctl poweroff ...`） |
 | `shutdown +30` と `--show` `-c` の動作 | 実出力（Debian 13、systemd 257）。`shutdown(8)` |
+| 時刻を省いた `shutdown` は `+1`、`/run/nologin` は停止の5分前に作られる | `shutdown(8)`（再確認で追記。初稿は「予約中」と書いていた） |
 | `shutdown -h` は `--poweroff` と同じ、`-H` が halt | `shutdown --help` の実出力（`-h  Equivalent to --poweroff, overridden by --halt`） |
 | Debian のインストーラーは tasksel でタスクを選び、既定のデスクトップは GNOME | https://www.debian.org/releases/stable/amd64/ch06s03.en.html |
 | AlmaLinux 10 の環境グループ（Server with GUI、Server、Minimal Install、Workstation、Virtualization Host、Custom Operating System） | `dnf group list` の実出力（AlmaLinux 10.3、dnf 4.20.0）。`dnf(8)` |
@@ -390,3 +391,4 @@ WAYLAND_DISPLAY=wayland-0 DISPLAY=:0
 | XWayland は X サーバーかつ Wayland クライアントで、旧来の X クライアントとの中継役 | `Xwayland(1)`（Debian 13 の xwayland パッケージ） |
 | GDM は GNOME、SDDM は KDE Plasma のディスプレイマネージャ | Debian の `gdm3` `sddm` パッケージの説明（`apt-cache show`）。デスクトップ環境との組み合わせは各プロジェクトの公式ドキュメントによる一般的な構成 |
 | 手元の Wayland セッションの `WAYLAND_DISPLAY=wayland-0` と `DISPLAY=:0` | 手元の端末での実出力（読み取りのみ） |
+| 〔再確認 2026-12-11〕`ssh -i -p -l`、`scp -P`（`-p` は時刻保存）、`~.`、`shutdown` の既定が `-P`・`-h`・`-k`・`-c`、`hostnamectl` の 64 文字、`IGNOREEOF`、AlmaLinux 10 でも `reboot` `halt` `poweroff` `shutdown` が `systemctl` へのリンク、`dnf group list` の環境グループ | Debian 13 の man ページ（ssh scp shutdown systemctl hostnamectl bash）の本文と、AlmaLinux 10.3（イメージ digest `sha256:ccf2…7375`）の `ls -l`・`dnf group list` の実出力。Debian 13 は `docker.io/library/debian` の digest `sha256:a64d…cab`。誤りは「`/run/nologin` は予約中」（正しくは停止の5分前）の1件 |

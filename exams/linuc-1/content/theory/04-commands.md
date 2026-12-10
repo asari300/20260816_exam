@@ -226,7 +226,7 @@ $ history -d 1
 | `HISTFILESIZE` | **履歴ファイル**に保存する行数 |
 | `HISTFILE` | 履歴ファイルの場所（既定 `~/.bash_history`） |
 
-> **引っかけ**：履歴は **終了時にまとめて書かれる**。複数の端末で同時に使うと、**最後に閉じたシェルの内容で上書き**（追記）されて、他の端末の履歴が混ざったり失われたりする。シェルが異常終了すると書かれない。
+> **引っかけ**：履歴は **終了時にまとめて書かれる**。複数の端末で同時に使うと、`shopt histappend` が **無効（bash の既定）なら、最後に閉じたシェルの内容で上書き**されて、先に閉じた端末の履歴が失われる。Debian の既定の `~/.bashrc` は `shopt -s histappend` を入れているので追記になる（`/etc/skel/.bashrc`、Debian 13 で確認）。シェルが異常終了すると書かれない。
 >
 > **引っかけ**：パスワードをコマンドの引数に書くと、履歴に残る。
 
@@ -889,7 +889,7 @@ LinuC 11.0 の項目の一覧には無く、LPIC-1 の目標にだけ挙がる�
 | `PATH` にカレントが無い場合は `./` が要る。`.` / `source` は今のシェルで実行 | 実出力、`bash(1)` |
 | 127 は `command not found`、126 は実行権なし | 実出力の `echo $?`、`bash(1)` の COMMAND EXECUTION |
 | 履歴は終了時に `~/.bash_history` に書かれる | 実出力（`exit` 後に `cat ~/.bash_history`）。`bash(1)` の HISTFILE |
-| `HISTSIZE` と `HISTFILESIZE` の違い | `bash(1)`、Debian の `/etc/skel/.bashrc`（`HISTSIZE=1000`） |
+| `HISTSIZE` と `HISTFILESIZE` の違い。履歴ファイルは `histappend` が無効なら最後に閉じたシェルが書き直す | `bash(1)`、Debian の `/etc/skel/.bashrc`（`HISTSIZE=1000` `HISTFILESIZE=2000` `shopt -s histappend`。実機で読み取り） |
 | man のセクション番号の意味 | `man(1)` |
 | `less` のキー（`f` `b` `g` `G` `/` `n` `N` `q`） | `less(1)` |
 | `sort -n` `-k` `-t` `-u` `-h`、`uniq` が隣接のみ | `sort(1)`、`uniq(1)`、実出力 |
@@ -903,3 +903,4 @@ LinuC 11.0 の項目の一覧には無く、LPIC-1 の目標にだけ挙がる�
 | `/usr/bin/vi -> /etc/alternatives/vi -> /usr/bin/vim.tiny`、`editor` は nano | `ls -l`、`update-alternatives --display editor` の実出力（Debian 13） |
 | `EDITOR` を環境変数で指定する | `bash(1)` の環境変数。各コマンド（`crontab(1)` `visudo(8)`）の説明 |
 | Version 10.0 の範囲にあった `cut` `tr` などの項目名が 11.0 に無い | LinuC の旧版・現行版の出題範囲ページの突き合わせ（コマンド名だけを比較。取得日 2026-12-10） |
+| 〔再確認 2026-12-11〕`sort -k2` と `-k2,2n`、`uniq -u -d`、`head -n -4` `tail -n +5` `head -c`、`sed 's/X/-/2'`、`grep -c -o -w -x -l -L`、終了コード 126・127・2、`set -C` と `>|`、`xargs` が空入力でも1回実行、`man -f -w -k`、Debian の `/etc/skel/.bashrc`（HISTSIZE=1000・HISTFILESIZE=2000・histappend）、AlmaLinux 10 は `/etc/profile` で HISTSIZE=1000 | Debian 13 と AlmaLinux 10.3 の実行結果。誤りは履歴ファイルの上書きの説明（`histappend` が無効のときだけ）の1件 |

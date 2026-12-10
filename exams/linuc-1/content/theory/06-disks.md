@@ -721,3 +721,4 @@ ext4.img: LABEL="data" UUID="2f8d9683-bdaa-404c-bb6b-62fc5f49272e" BLOCK_SIZE="1
 | GPT の既定のパーティション数 128 | `gdisk(8)`（`The default partition table size is 128 entries`）。`fdisk(8)` にも「パーティション数は多くのツールで 128 に制限される」とある |
 | GPT の 8 ZiB 級の上限 | 64 ビットのセクタ番号 × 512 バイトからの**計算**（\(2^{64} \times 512\) バイト = 8 ZiB）。**UEFI 仕様書の記載は未確認**（試験では「実質無制限」の程度で足りる） |
 | リムーバブルメディアの自動マウント先（`/media/ユーザー名/ラベル`）、SSD の `fstrim`、HDD/SSD の一般的な特徴 | 一般的な説明。`fstrim(8)` の存在のみ確認。**自動マウントの挙動はデスクトップ環境に依存し、この環境では確認していない** |
+| 〔再確認 2026-12-11〕`mkfs` の既定 ext2、`mount` の `user` `users` は `noexec,nosuid,nodev` を伴う・`noauto` は `-a` の対象外・`nofail`・`defaults` の中身、`fstab` の第5・第6フィールド、`lvextend -r`、`resize2fs` の拡大と縮小の条件、`xfs_growfs` は拡張専用、`mkfs.xfs -f`、`modprobe` は `-` と `_` を区別しない、`fdisk` の `o` `g` `t` `w` `q` | Debian 13 の man ページと `fdisk` の実行。誤りは見つからなかった（FAT32 の 4 GiB は「4 GiB 未満」が正確だが未確認のまま） |

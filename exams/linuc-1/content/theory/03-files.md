@@ -475,7 +475,7 @@ d1/d2/
 d1/d2/f3.txt
 ```
 
-最近の GNU `tar` は、**展開時は圧縮形式を自動判別**するので `tar xf` だけで足りる。ただし **作るときは圧縮方式のオプションが要る**。絶対パスで作ると、展開時に先頭の `/` は取り除かれる（安全のため）。
+最近の GNU `tar` は、**展開時は圧縮形式を自動判別**するので `tar xf` だけで足りる。ただし **作るときは圧縮方式のオプションが要る**。絶対パスを指定して作ると、**作る時点で**先頭の `/` が取り除かれ（`tar: Removing leading '/' from member names`）、アーカイブの中の名前は相対パスになる（安全のため。実機で確認）。
 
 単体の圧縮コマンド。同じ入力（1〜20000 の連番、106 KiB）で比べた。
 
@@ -496,7 +496,7 @@ $ ls -l big.txt* | awk '{print $5, $9}'
 
 `-k`（keep）を付けないと、**元のファイルは圧縮後に消える**。`gunzip` も既定では `.gz` を消して元に戻す。
 
-> **引っかけ**：`tar` の `-f` の直後はアーカイブ名。`tar czf a.tar.gz src` は正しいが、`tar cfz a.tar.gz src` と書くと `-f` に `z` が渡って **`z` というファイルをアーカイブにしてしまう**。
+> **引っかけ**：`tar` の `-f` の直後はアーカイブ名。ハイフン付きで `tar -czf a.tar.gz src` は正しいが、`tar -cfz a.tar.gz src` と書くと `-f` に `z` が渡って、**`z` というファイルにアーカイブを書いてしまう**（`a.tar.gz` と `src` は入力のファイル名として扱われ、`a.tar.gz` が無ければエラー。実機で確認）。ハイフン無しの旧式 `tar cfz a.tar.gz src` は、`f` の引数を後ろの語から取るので正常に動く（実機で確認）。
 >
 > **引っかけ**：`tar` は **アーカイブ（まとめる）、`gzip` は圧縮**。`.tar.gz`（`.tgz`）は「tar でまとめて gzip で圧縮した」という二重の拡張子。`file` コマンドで中身の形式が判別できる（`gzip compressed data`、`bzip2 compressed data`、`XZ compressed data`）。
 
@@ -764,6 +764,7 @@ lrwxrwxrwx sbin -> usr/sbin
 | `rm` `rmdir` `mkdir -p` の挙動 | 実出力（Debian 13、coreutils） |
 | bash 5.2 で `echo .*` が `.` `..` を含まない | 実出力（`echo .*` が `.hidden` のみ）。`bash(1)` の `globskipdots` |
 | `find` の `-delete` は条件の後ろ。`-exec {} \;` と `{} +` の違い、`-print0` と `xargs -0` | `find(1)`、実出力 |
+| `tar -cfz` は `z` というファイルに書く（`-f` の引数が同じ語の `z`）。ハイフン無しの `tar cfz a.tar.gz src` は動く。絶対パスの先頭 `/` は作成時に外れる | 実出力（Debian 13、tar 1.35）。初稿は「展開時に外れる」「`tar cfz` は誤り」と書いていたのを直した |
 | `tar` のオプション、圧縮サイズの比較（gzip 45,012・bzip2 25,147・xz 4,956） | `tar(1)`、`gzip(1)`、`bzip2(1)`、`xz(1)`、実出力 |
 | ハードリンクはディレクトリに作れない、iノードが同じでリンク数が増える、元を消しても残る | 実出力（`ln: d: hard link not allowed for directory`、`ls -li`）。`ln(1)` |
 | `ln -sfn` でディレクトリへのシンボリックリンクを張り替える | `ln(1)`（`-n`, `--no-dereference`）、実出力 |
@@ -773,3 +774,4 @@ lrwxrwxrwx sbin -> usr/sbin
 | FHS の各ディレクトリの役割（`/srv` はサイトのデータ、`/opt` は追加パッケージ、`/media` など） | `hier(7)` |
 | `/bin` `/sbin` `/lib` が `/usr` へのシンボリックリンク | `ls -l /` の実出力（Debian 13、AlmaLinux 10） |
 | `dpkg -S /bin/ls` が当たらない | 実出力（`dpkg-query: no path found matching pattern /bin/ls`）。`dpkg-query(1)` |
+| 〔再確認 2026-12-11〕`find -mtime` の 0・1・2・+1・+2、`tar cfz` と `tar -cfz`、絶対パスの先頭 `/`、`tar xf` の自動判別（xz・bzip2）、`cp -a` はリンクをリンクのまま、`chmod` の `1770` と `00755`、`umask 027`、`ln -sf` と `-sfn`、`find -size +100k` `-perm -4000`、`chown` の権限、`chgrp` は所有者かつ所属グループだけ、スティッキー、SGID ディレクトリ、読み取り専用ファイルの削除は親ディレクトリの権限、root は `000` を読める | Debian 13 の使い捨てコンテナでの実行（ユーザー alice・bob を作って実行）。誤りは「`tar` の先頭 `/` は展開時に外れる」（作成時）と「`tar cfz` は誤り」（ハイフン無しなら動く）の2件 |

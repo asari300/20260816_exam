@@ -189,3 +189,4 @@ $ head -2 /usr/share/common-licenses/GPL-2 | tail -1
 | GPL-2 の「or any later version」と第9条 | GPL-2 の第9条（`If the Program specifies a version number of this License which applies to it and "any later version"...`）。**「v2 or later」ならば v3 の条件を選べる**（実出力） |
 | BSD の 2条項と3条項の違い、強弱の整理 | 一般的な解説に基づく。BSD 3条項の3つ目の条件は opensource.org のページで確認。**2条項との差（宣伝条項に当たる3つ目が無い）は確認していない** |
 | `/usr/share/common-licenses` の中身 | 実出力（Debian 13） |
+| 〔再確認 2026-12-11〕GPL-2 は 1991年6月、GPL-3 は 2007年6月29日、LGPL-2.1 は 1999年2月、AGPL-3 は 2007年11月19日で第13条がネットワーク越しの相互作用、Apache 2.0 の第3条（特許）と第4条（再配布の (a)〜(d)）、MPL 2.0 の 3.3 | Debian 13 の `/usr/share/common-licenses/` の本文。誤りは見つからなかった |

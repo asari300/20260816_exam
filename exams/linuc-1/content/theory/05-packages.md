@@ -654,3 +654,4 @@ RPM-GPG-KEY-EPEL-10
 | AlmaLinux 10 のコンテナでは `crb` が最初から `enabled` だった | `dnf repolist --all` の実出力 |
 | Debian 13 に `apt-key` が無い | `which apt-key`、`man -w apt-key` の実出力（何も返らない／`No manual entry`） |
 | `rpm -q --whatrequires` で逆依存を調べる | `rpm(8)`（実機では未実行） |
+| 〔再確認 2026-12-11〕`dpkg` の `-i -r -P -V --configure`、`apt upgrade` は削除しない・`full-upgrade` は削除もする、Debian 13 の `sources.list` 無し・`apt-key` 無し、AlmaLinux 10 の `rpm -F` `-U` の man の記述、`rpm -V` の `M` `U` `G` `S` `5` `T`（`chmod` `chown` `chgrp` と追記で実験）、`rpm -K` が `digests signatures OK`、`dnf check-update` が 100、`dnf provides` が `*bin/ss` と `/usr/bin/tree` で当たる、`yum -> dnf-3` | Debian 13 と AlmaLinux 10.3 の man ページと実行結果。誤りは見つからなかった |
