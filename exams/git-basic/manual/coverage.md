@@ -9,8 +9,8 @@
 | --- | ---: | ---: | --- | --- | --- |
 | 01-objects オブジェクトと参照 | 9 | 20 | 4種類のオブジェクト（blob・tree・commit・tag）と内容アドレス | 1・1-1〜1-3 |  Z-OBJ-001, Z-OBJ-002, Z-OBJ-003, Z-OBJ-010, S-OBJ-001, S-OBJ-008, S-OBJ-007 |
 | | | | 参照（ブランチ・タグ・HEAD）と `refs/` の実体 | 2 |  Z-OBJ-004, S-OBJ-002 |
-| | | | ハッシュ方式（sha1／sha256）と ref の保存形式（files／reftable）、`init.defaultBranch` | 2-1 |  Z-OBJ-006, S-OBJ-006, S-OBJ-011 |
-| | | | 作業ツリー・index・リポジトリ、`status --short` と `diff` の対応 | 3 |  Z-OBJ-009, S-OBJ-004, S-OBJ-005 |
+| | | | ハッシュ方式（sha1／sha256）と ref の保存形式（files／reftable）、`init.defaultBranch` | 2-1 |  Z-OBJ-006, S-OBJ-011 |
+| | | | 作業ツリー・index・リポジトリ、`status --short` と `diff` の対応 | 3 |  Z-OBJ-009, S-OBJ-004 |
 | | | | detached HEAD | 3-1 |  Z-OBJ-005, S-OBJ-003, S-OBJ-009, S-OBJ-012 |
 | 02-setup 設定とリポジトリの開始 | 7 | 15 | 設定のスコープと優先順位、`--show-origin` | 1 |  Z-SET-001, Z-SET-002, S-SET-001 |
 | | | | `user.name`／`user.email`、`user.useConfigOnly` | 1-1 |  S-SET-006 |
@@ -59,23 +59,23 @@
 | | | | リモートブランチの削除、`fetch --prune` | 5 |  Z-RMT-007, Z-RMT-008, S-RMT-010 |
 | | | | 軽量タグと注釈付きタグ、`push` はタグを送らない、`--follow-tags`、タグの付け替え | 6 |  Z-RMT-009, S-RMT-008, S-RMT-009, S-RMT-012 |
 | 09-advanced 大きめの運用 | 10 | 22 | `worktree`（同じブランチは二重に開けない・`prune`） | 1 |  Z-ADV-001, Z-ADV-002, S-ADV-001, S-ADV-002 |
-| | | | サブモジュール（gitlink・`.gitmodules`・`protocol.file.allow`・`update --init`） | 2・2-1 |  Z-ADV-003, Z-ADV-004, Z-ADV-005, S-ADV-004, S-ADV-005, S-ADV-006 |
+| | | | サブモジュール（gitlink・`.gitmodules`・`protocol.file.allow`・`update --init`） | 2・2-1 |  Z-ADV-004, Z-ADV-005, S-ADV-004, S-ADV-005 |
 | | | | フック（`pre-commit`・`commit-msg`・`--no-verify`・`core.hooksPath`、clone されない） | 3 |  Z-ADV-006, Z-ADV-007, Z-ADV-008, S-ADV-007, S-ADV-008, S-ADV-009 |
 | | | | 署名（SSH・`-S`・`tag -s`・`verify-commit`・`%G?`） | 4 |  Z-ADV-009, S-ADV-010 |
 | | | | pack 化・`gc`・`gc.auto` | 5 |  S-ADV-012 |
 | | | | `--depth`（`file://`）・`--filter=blob:none`・`sparse-checkout` | 6 |  Z-ADV-012, Z-ADV-013, S-ADV-011 |
 | 10-github-collab GitHub での共同作業 | 12 | 26 | Git と GitHub の違い、公開範囲、HTTPS／SSH 認証 | 1・1-1・1-2 |  Z-GHC-014, Z-GHC-009 |
 | | | | GitHub flow | 2 |  Z-GHC-013 |
-| | | | Issue を閉じるキーワードと条件 | 3 |  S-GHC-001, S-GHC-002, S-GHC-003, S-GHC-004 |
+| | | | Issue を閉じるキーワードと条件 | 3 |  S-GHC-001, S-GHC-002, S-GHC-003 |
 | | | | PR（base／head・draft・共有リポジトリ型と fork 型）、`refs/pull/ID/head` | 4・4-1 |  Z-GHC-002, Z-GHC-010, S-GHC-011 |
-| | | | レビュー3種、CODEOWNERS | 5 |  Z-GHC-005, Z-GHC-006, Z-GHC-007, S-GHC-008, S-GHC-009 |
+| | | | レビュー3種、CODEOWNERS | 5 |  Z-GHC-005, Z-GHC-007, S-GHC-008, S-GHC-009 |
 | | | | マージ3方法が履歴に残すもの、squash のあとのブランチ再利用 | 6 |  S-GHC-005, S-GHC-006, S-GHC-007 |
 | | | | ブランチ保護と rulesets | 7 |  S-GHC-013 |
 | | | | fork と upstream の同期 | 8・8-1 |  Z-GHC-008, S-GHC-012 |
 | | | | 署名の Verified | 9 |  S-GHC-014 |
-| 11-github-safety GitHub Actions と安全な運用 | 8 | 17 | ワークフローの構造・用語・最小の例 | 1・1-1 |  Z-GHS-001, Z-GHS-002 |
-| | | | イベント（`pull_request` と `pull_request_target` の違いなど） | 1-2 |  Z-GHS-005, Z-GHS-006, S-GHS-001, S-GHS-002 |
-| | | | `GITHUB_TOKEN` と `permissions` | 2 |  S-GHS-004 |
+| 11-github-safety GitHub Actions と安全な運用 | 8 | 17 | ワークフローの構造・用語・最小の例 | 1・1-1 |  Z-GHS-001, Z-GHS-002, Z-GHS-015 |
+| | | | イベント（`pull_request` と `pull_request_target` の違いなど） | 1-2 |  Z-GHS-005, Z-GHS-006, Z-GHS-014, S-GHS-001, S-GHS-002 |
+| | | | `GITHUB_TOKEN` と `permissions` | 2 |  S-GHS-004, Z-GHS-013 |
 | | | | secrets（fork に渡らない・マスキング・コマンドライン引数） | 3-1 |  S-GHS-003 |
 | | | | スクリプトインジェクション・SHA 固定・self-hosted runner | 3-2 |  S-GHS-005, S-GHS-006, Z-GHS-007, Z-GHS-012 |
 | | | | コミットした秘密は履歴に残る、対応の順序 | 4 |  S-GHS-007 |
