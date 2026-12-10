@@ -350,7 +350,7 @@ Providers required by configuration:
 | `version` | 状態ファイルの形式の版（4） |
 | `terraform_version` | 最後に書いた Terraform の版 |
 | `serial` | 更新のたびに増える通し番号 |
-| `lineage` | その状態の「出自」を表す UUID。別の状態と取り違えていないかの検査に使う |
+| `lineage` | その状態の「出自」を表す UUID（状態ごとに固定。移行しても変わらない。実行で確認：`init -migrate-state` の前後で同じ値） |
 | `outputs` / `resources` | 出力値と、リソースごとの属性・プロバイダー・依存 |
 
 ### 状態と秘密（重要）
