@@ -101,15 +101,16 @@ cards:
   importance: A
   topics:
   - フック
-  - 決定的な強制
-  question: 請求システムで、承認番号が未検証のまま payout ツールが呼ばれる事故が繰り返された。順序を確実に守らせるため、payout の呼び出しを、承認番号が検証されるまで[[]]。
+  - PostToolUse
+  - 監査
+  question: payout ツールで実行された呼び出しを、監査のためにすべて記録しておきたい。モデルが書き忘れても漏れが出ないよう、記録は[[]]で行う。
   choices:
-  - システムプロンプトに「必ず先に検証する」と書き足す
-  - 検証の手順を示す few-shot の例を足す
-  - ループの反復回数の上限を下げる
-  - PreToolUse フックで拒否する
+  - システムプロンプトに「呼び出すたびに記録する」と書き足す
+  - 記録用のツールを足し、毎回呼ぶ例を few-shot で示す
+  - 応答の文章から呼び出しを後で推測して拾い直す
+  - PostToolUse フックのコードに書く
   answer: 4
-  explanation: Dは条件を満たさない呼び出しをコードで止めるので、順序が決定的に守られる。AとBはモデルの振る舞いに頼る確率的な方法で、守る確率が高くても失敗率は 0 にならず、金銭に関わる誤りには不十分。Cは暴走を止める安全策で、呼び出しの順序を保証しない。
+  explanation: Dはフックがモデルの判断を通さず、ツールが実行されるたびにアプリ側のコードで走るので、記録に漏れが出ない。AとBはモデルが従うかどうかに頼るので、書き忘れや呼び忘れが残る。Cは文章からの推測なので、取りこぼしや誤認が出る。
 - id: S-AGENT-008
   field: エージェント設計とオーケストレーション
   importance: B
@@ -227,15 +228,15 @@ cards:
   importance: A
   topics:
   - coordinator
-  - 分解
-  question: 「都市の渋滞対策」の調査で、各 subagent は正しく仕事を終えたが、報告に公共交通と自転車の話が無かった。最初に疑うのは[[]]である。
+  - 反復的な見直し
+  question: 統合された調査結果を点検すると、主題の下位の領域の一部が丸ごと欠けていた。抜けを埋める進め方は、coordinator が[[]]ことである。
   choices:
-  - いずれかの subagent の検索の失敗
-  - coordinator のタスク分解が、主題の一部の領域だけに狭く切られていたこと
-  - 統合担当の要約が長すぎたこと
-  - 反復回数の上限が小さすぎたこと
+  - 全 subagent を同じ指示で最初からやり直させる
+  - 足りない領域に絞った問い合わせで subagent に再委任し、必要なら統合をやり直す
+  - 欠けた領域を推測で補って報告に書き足す
+  - 抜けには触れず、いまの結果をそのまま報告する
   answer: 2
-  explanation: Bが原因。各 subagent が正しく動いても、割り当てが狭ければ全体の網羅性が欠ける。対策は、分解の際に主題の下位の領域を書き出して確認することと、統合後にギャップを見直すこと。Aは各 subagent が成功している前提と合わない。Cは抜けの原因ではない。Dは終了条件の話で、領域の抜けとは別。
+  explanation: Bは抜けの評価、絞った再委任、統合のやり直しを繰り返す反復的な見直しで、できている部分の重複作業も避けられる。Aは問題のない部分までやり直すので無駄が大きい。Cは根拠のない内容を報告に混ぜる。Dは抜けを利用者に伝えないまま渡す。
 - id: S-AGENT-017
   field: エージェント設計とオーケストレーション
   importance: B
@@ -506,16 +507,16 @@ cards:
   field: ツール設計と MCP 連携
   importance: A
   topics:
-  - ツール説明
-  - 重複
-  question: analyze_content と analyze_document という、名前も説明もほぼ同じ2つのツールが取り違えられる。最初に直すのは、[[]]ことである。
+  - ツール定義
+  - input_examples
+  question: 予約ツールの日付パラメータに、モデルが形式の違う文字列を渡して失敗する。説明に書いても揺れが残るので、ツール定義に有効な入力例の配列を渡す[[]]フィールドを足す。
   choices:
-  - 反復回数の上限を下げる
-  - tool_choice を none にする
-  - 名前と説明を、入力形式・境界・使い分けが分かるように書き直し、機能の重なりをなくす
-  - 似たツールをさらに増やして細かく選ばせる
+  - tool_choice
+  - stop_sequences
+  - input_examples
+  - cache_control
   answer: 3
-  explanation: Cは選択の根本原因である説明の曖昧さを直す。Aは終了条件の話で、選択に効かない。Bはツールを呼ばせなくなり、選択の問題を解決しない。Dは選択をさらに難しくする。
+  explanation: Cは任意のフィールドで、input_schema に合う入力例を渡して、形式や省略できる項目の使い方を示す。Aはどのツールを呼ぶかの制御で、パラメータの形式には効かない。Bは応答を止める文字列の指定。Dはプロンプトキャッシュの指定で、入力の形式とは関係がない。
 - id: S-TOOL-003
   field: ツール設計と MCP 連携
   importance: A
@@ -603,15 +604,17 @@ cards:
   field: ツール設計と MCP 連携
   importance: A
   topics:
-  - ツール配分
-  question: 検索担当の subagent に多数のツールを持たせたところ、ツールの選択が不安定になり、専門外のツールの誤用も出た。直すのは、その役割に[[]]ことである。
+  - Agent SDK
+  - MCP
+  - allowedTools
+  question: Agent SDK で、MCP サーバー github のツールをすべて事前に許可したい。allowedTools に[[]]を書く。
   choices:
-  - 必要なツールだけに絞る（横断で要る軽いものだけ例外にする）
-  - すべてのツールの説明を長くする
-  - tool_choice を auto にする
-  - 統合担当にも全ツールを持たせる
+  - mcp__github__*
+  - github.*
+  - mcp:github:all
+  - github:*
   answer: 1
-  explanation: Aが原則。ツールが多いと選択の判断が複雑になり精度が下がるので、AgentDefinition の tools で絞る。Bは選択肢の多さを変えない。Cは既定値で、選択肢の数の問題を解決しない。Dはむしろ誤用の範囲を広げる。
+  explanation: Aは MCP のツール名の形 mcp__<サーバー名>__<ツール名> に、ワイルドカードの * を付けたもの。B・C・Dは MCP のツール名の形式に合わないので、どのツールにも一致しない。
 - id: S-TOOL-010
   field: ツール設計と MCP 連携
   importance: A
@@ -631,15 +634,15 @@ cards:
   importance: B
   topics:
   - MCP
-  - ツール説明
-  question: 社内の検索 MCP ツールを入れたのに、Claude がいつも組み込みの Grep を選ぶ。MCP ツールの説明は1行だけだった。直すのは、説明に[[]]ことである。
+  - tool search
+  question: MCP サーバーを多数つないだ Claude Code では、tool search により、起動時にはツール名とサーバーの[[]]だけが読み込まれる。サーバー作者はここに、どんな仕事のときにそのサーバーのツールを探すべきかを書く。
   choices:
-  - ツール名を大文字だけにする
-  - 出力の上限を増やす
-  - 何ができ、何を返し、組み込みツールとどう違うかを具体的に書く
-  - サーバーを user スコープに移す
+  - resources の一覧
+  - 入力スキーマの全文
+  - instructions
+  - prompts の一覧
   answer: 3
-  explanation: Cが対策。説明が短いと Claude は慣れた組み込みツールを選ぶ。Aは選択の手がかりにならない。Bは出力の大きさの話で、選択に関係しない。Dはスコープの話で、選択に関係しない。
+  explanation: Cはサーバー全体についての説明で、Claude がどのようなときにそのサーバーのツールを検索すべきか判断する手がかりになる。Bのスキーマは必要になったときに読み込まれる。AとDは MCP の別の機能で、tool search の手がかりではない。
 - id: S-TOOL-012
   field: ツール設計と MCP 連携
   importance: A
@@ -841,15 +844,15 @@ cards:
   importance: A
   topics:
   - rules
-  - グロブ
-  question: Terraform の .tf ファイルが、リポジトリのあちこちのディレクトリに散らばっている。.tf を扱うときだけ読み込むルールにするため、paths には[[]]を書く。
+  - ユーザー階層
+  question: 自分のすべてのプロジェクトに効かせたい個人の規約を、チームのリポジトリには入れずにルールファイルとして置く。置き場所は[[]]である。
   choices:
-  - terraform/
-  - /*.tf
-  - '**/*.tf'
-  - '*.md'
+  - .claude/rules/
+  - CLAUDE.local.md
+  - ~/.claude/rules/
+  - .claude/settings.json
   answer: 3
-  explanation: Cは場所に関係なく拡張子で一致する。Aは特定のディレクトリだけで、他の場所の .tf を逃す。Bは直下の .tf だけに一致する。Dは Markdown ファイルを指す。
+  explanation: Cのユーザー階層の ~/.claude/rules/ は、手元のすべてのプロジェクトに効き、リポジトリには入らない。Aはプロジェクトのルールでチームに共有される。BはこのプロジェクトだけにCLAUDE.local.mdで効かせる個人の指示で、全プロジェクトには効かない。Dは設定ファイルで、規約の文章を置く場所ではない。
 - id: S-CODE-005
   field: Claude Code の設定とワークフロー
   importance: A
@@ -883,14 +886,15 @@ cards:
   importance: A
   topics:
   - plan mode
-  question: 認証方式を2つの候補から選び、複数のサービスの設定を書き換える必要がある。方針が定まっていないので、まず[[]]で調査と計画を立てる。
+  - CLI
+  question: plan mode で起動するための CLI の指定は、--permission-mode [[]]である。
   choices:
-  - 直接実行
-  - plan mode
-  - 非対話モード（-p）
-  - bare モード（--bare）
+  - acceptEdits
+  - plan
+  - bypassPermissions
+  - dontAsk
   answer: 2
-  explanation: Bは編集の前に探索と設計ができ、高くつくやり直しを避けられる。Aは範囲が明確な単純な変更に向く。Cは CI 向けの実行方法。Dは自動読み込みを省いて起動を速くするモードで、計画とは関係がない。
+  explanation: Bが plan mode で、調査と計画を立てて承認を得てから変更に入る。A・C・Dは別の権限モードで、計画だけを立てて承認を待つモードではない。
 - id: S-CODE-008
   field: Claude Code の設定とワークフロー
   importance: A
@@ -910,15 +914,15 @@ cards:
   importance: A
   topics:
   - CI
-  - 非対話
-  question: git diff の出力を claude に渡してレビューさせるスクリプトを CI で動かす。標準入力から受け取って結果を出力して終了させるため、[[]]を付ける。
+  - --max-turns
+  question: CI の claude -p が際限なく長引いて費用が膨らんだ。print mode でエージェントのターン数に上限を付けるフラグは --[[]]である。
   choices:
-  - -c
-  - -r
-  - -p
-  - -n
+  - max-tokens
+  - timeout
+  - max-turns
+  - max-steps
   answer: 3
-  explanation: Cは --print の短い形で、対話せずに実行して結果を出力する。Aは直近の会話を続けるフラグ。Bは会話を再開するフラグ。Dはセッションに名前を付けるフラグ。
+  explanation: Cが print mode のターン数の上限を決めるフラグ。費用の上限なら --max-budget-usd もある。A・B・Dは print mode のターン数を制限するフラグではない。
 - id: S-CODE-010
   field: Claude Code の設定とワークフロー
   importance: A
@@ -1606,16 +1610,16 @@ cards:
   field: コンテキスト管理と信頼性
   importance: A
   topics:
-  - エラー伝播
-  - 構造化
-  question: 文書分析の subagent が、権限エラーで一部の文書を読めなかった。coordinator が回復の判断をできるよう、subagent が返すのは[[]]である。
+  - 自動メモリ
+  - MEMORY.md
+  question: 利用者の訂正や好みから Claude 自身が学んだ内容をメモに書き溜め、次のセッションの開始時に先頭部分が読み込まれる Claude Code の仕組みは[[]]である。
   choices:
-  - 「エラー」という一律の状態だけ
-  - 失敗の種類・試した対象・部分的な結果・代替案を構造化したもの
-  - 失敗を隠した空の結果
-  - スタックトレースの全文だけ
+  - CLAUDE.local.md
+  - 自動メモリ（MEMORY.md）
+  - .claude/rules/
+  - skill
   answer: 2
-  explanation: Bなら、coordinator は再試行・代替・縮退を選べる。Aは回復の手がかりが無い。Cは成功と誤解させる。Dは coordinator が使える判断材料にならず、試した対象や代替案が無い。
+  explanation: Bは Claude が自分で書く学習内容で、セッション開始時に MEMORY.md の先頭 200 行か 25KB が読み込まれる。A・C・Dは人が書く指示や手順で、Claude が自分で書き溜めるものではない。
 - id: S-CTX-010
   field: コンテキスト管理と信頼性
   importance: B
@@ -1634,16 +1638,16 @@ cards:
   field: コンテキスト管理と信頼性
   importance: B
   topics:
-  - エラー伝播
-  - 局所回復
-  question: subagent が使うツールが一時的にタイムアウトした。まず行うのは、[[]]ことである。
+  - memory tool
+  - クライアント側
+  question: Claude API の memory tool で、Claude が /memories 配下のファイルの作成や読み取りを要求したとき、その操作を実際に実行するのは[[]]である。
   choices:
-  - すぐに coordinator へ上げて全体を止める
-  - 失敗を隠して空の結果を返す
-  - 別の subagent に黙って同じ作業を渡す
-  - 自分の中で再試行し、解決できなければ試した内容と部分結果を添えて coordinator に伝える
+  - Claude のモデルの内部
+  - Anthropic のサーバー
+  - MCP サーバー
+  - アプリケーション側のコード
   answer: 4
-  explanation: Dが局所回復の原則。一時的な失敗は自分で直し、解決できないものだけを上へ伝える。Aは coordinator の負担を増やし、全体を不必要に止める。Bは成功と誤解させる。Cは coordinator が状況を知れず、重複や衝突が起きる。
+  explanation: Dが正しい。memory tool はクライアント側で動き、Claude は操作を要求するだけで、アプリが自分の保存先に対して実行して tool_result で結果を返す。A・B・Cは操作を実行する場所ではない。
 - id: S-CTX-012
   field: コンテキスト管理と信頼性
   importance: B

@@ -130,7 +130,9 @@ cards:
   importance: B
   topics:
   - subagent
-  text: subagent の途中のツール呼び出しや中間結果は subagent の中に留まり、親の会話に返るのは subagent の [[最終メッセージ]] である。
+  - tool_result
+  text: subagent の途中のツール呼び出しや中間結果は subagent の中に留まる。subagent の最終メッセージは、親の会話では Agent ツールの [[tool_result]] として返る。
+  note: content 配列のブロックの type で答える。
 - id: Z-AGENT-018
   field: エージェント設計とオーケストレーション
   importance: A
@@ -166,7 +168,8 @@ cards:
   topics:
   - subagent
   - 定義の優先
-  text: agents オプションでプログラムから定義した subagent は、[[.claude/agents/]] のファイルで定義した subagent より優先される。
+  text: 同名の subagent が、プロジェクトの [[.claude/agents/]] と、ユーザーの ~/.claude/agents/ の両方にあるとき、優先されるのはプロジェクトの側である。
+  note: プロジェクト側のディレクトリで答える。
 - id: Z-AGENT-023
   field: エージェント設計とオーケストレーション
   importance: A
@@ -222,8 +225,9 @@ cards:
   importance: B
   topics:
   - フック
-  - コンテキスト
-  text: フックはアプリのプロセスの中で動く自分のコードなので、フック自体は [[コンテキスト]] を消費しない。
+  - timeout
+  text: 設定ファイルに書くコマンドフックで timeout を省略したときの既定は [[600]] 秒である（UserPromptSubmit では 30 秒に下がる）。
+  note: 秒数を半角数字で答える。
 - id: Z-AGENT-031
   field: エージェント設計とオーケストレーション
   importance: B
@@ -252,7 +256,8 @@ cards:
   topics:
   - タスク分解
   - prompt chaining
-  text: 手順が予測できる複数観点の処理を、各ステップの出力を次の入力にして決まった順に進める分解方式を [[prompt chaining]] という。
+  text: 手順が予測できる複数観点の処理を、各ステップの出力を次の入力にして決まった順に進める分解方式を [[prompt chaining|プロンプトチェーン]] という。
+  note: 英語表記でもカタカナ表記でもよい。
 - id: Z-TOOL-001
   field: ツール設計と MCP 連携
   importance: A
@@ -289,8 +294,9 @@ cards:
   topics:
   - エラー
   - 空の結果
-  text: 検索が成功して該当が0件だったときは、isError を付けず [[成功]] の結果として返し、タイムアウトなどの調べられなかった場合と区別する。
-  note: 0件は「調べた結果が0件だった」という情報で、エラーではない。
+  - isError
+  text: 検索が成功して該当が0件だったとき、結果の isError は [[false]] にする。タイムアウトなど調べられなかった場合は [[true]] にして、両者を区別する。
+  note: isError の値で答える。0件は「調べた結果が0件だった」という情報で、エラーではない。
 - id: Z-TOOL-006
   field: ツール設計と MCP 連携
   importance: B
@@ -316,7 +322,8 @@ cards:
   topics:
   - MCP
   - トランスポート
-  text: ローカルのプロセスとして動く MCP サーバーとつなぐトランスポートは [[stdio]] で、リモートのサーバーには [[Streamable HTTP]] を使う。
+  text: claude mcp add の --transport で、リモートの Streamable HTTP サーバーを指す値は [[http]]、ローカルのプロセスとして動くサーバーを指す値は [[stdio]] である。
+  note: --transport に渡す値で答える（sse は非推奨）。
 - id: Z-TOOL-010
   field: ツール設計と MCP 連携
   importance: A
@@ -399,17 +406,18 @@ cards:
   importance: B
   topics:
   - ツール定義
-  - 名前空間
-  text: ツールが増えても境界が分かるよう、ツール名をサービス名で始める命名（github_list_prs など）を [[名前空間|プレフィックス]] による整理という。
-  note: 日本語で答える。
+  - 名前
+  text: Claude API のツール名に使えるのは英数字・アンダースコア・ハイフンで、長さは最大 [[128]] 文字である。
+  note: 半角数字で答える。
 - id: Z-TOOL-022
   field: ツール設計と MCP 連携
   importance: B
   topics:
+  - MCP
   - エラー
-  - 種類
-  text: ツールのエラーを transient、validation、permission と区別するとき、返金の期限切れのような業務ルール違反は [[business]] にあたり、再試行しても結果は変わらない。
-  note: 分類名は設計上の慣習（公式の仕様ではない）。英語で答える。
+  - JSON-RPC
+  text: MCP の仕様の例では、未知のツール名を呼んだときのプロトコルエラー（JSON-RPC エラー）のコードは [[-32602]] である。
+  note: コードを半角で答える。
 - id: Z-CODE-001
   field: Claude Code の設定とワークフロー
   importance: A
@@ -458,7 +466,8 @@ cards:
   topics:
   - CLAUDE.md
   - 階層
-  text: プロジェクトの CLAUDE.md は、リポジトリ直下の ./CLAUDE.md か、[[.claude/CLAUDE.md]] に置く。
+  text: プロジェクトの CLAUDE.md は、./CLAUDE.md か、.claude ディレクトリの下の [[.claude/CLAUDE.md|./.claude/CLAUDE.md]] に置く。
+  note: リポジトリ直下からの相対パスで答える。
 - id: Z-CODE-008
   field: Claude Code の設定とワークフロー
   importance: B
@@ -485,7 +494,8 @@ cards:
   topics:
   - rules
   - paths
-  text: paths の無いルールは [[起動時]] に読み込まれ、paths のあるルールは一致するファイルを扱うときだけ読み込まれる。
+  text: paths の無いルールは、.claude/CLAUDE.md と同じ [[優先度|優先順位]] で起動時に読み込まれ、paths のあるルールは一致するファイルを扱うときだけ読み込まれる。
+  note: 起動時に読み込まれるルールの、CLAUDE.md との関係で答える。
 - id: Z-CODE-012
   field: Claude Code の設定とワークフロー
   importance: B
@@ -526,7 +536,8 @@ cards:
   topics:
   - skills
   - 優先順位
-  text: 同名の skill が個人とプロジェクトの両方にあるとき、勝つのは [[個人]] の skill である。
+  text: 同名の skill が ~/.claude/skills/ とプロジェクトの .claude/skills/ の両方にあるとき、実行されるのは [[~/.claude/skills/]] の側の skill である。
+  note: ディレクトリで答える。
 - id: Z-CODE-018
   field: Claude Code の設定とワークフロー
   importance: B
@@ -567,7 +578,7 @@ cards:
   topics:
   - CI
   - GitHub Actions
-  text: GitHub で Claude Code を動かす公式のアクションは [[anthropics/claude-code-action]] で、CLI のフラグはワークフローの [[claude_args]] で渡す。
+  text: GitHub で Claude Code を動かす公式のアクションは [[anthropics/claude-code-action|claude-code-action]] で、CLI のフラグはワークフローの [[claude_args]] で渡す。
 - id: Z-CODE-024
   field: Claude Code の設定とワークフロー
   importance: B
@@ -581,7 +592,7 @@ cards:
   topics:
   - rules
   - グロブ
-  text: 場所を問わず .tf ファイルに一致させるルールの paths には、[[**/*.tf]] のようなグロブを書く。
+  text: rules の paths のパターンで、ベースディレクトリ直下の .md だけに一致するのは [[/*.md]]、サブフォルダも含めどこの .md にも一致するのは [[*.md]] である。
 - id: Z-PROMPT-001
   field: プロンプト設計と構造化出力
   importance: A
@@ -630,7 +641,7 @@ cards:
   topics:
   - スキーマ
   - 制約
-  text: strict や構造化出力のスキーマでは oneOf は使えず、複数の型のどれかを許すには [[anyOf]] を使う。
+  text: strict や構造化出力のスキーマでは oneOf は使えず、その代わりに使うキーワードは [[anyOf]] である。
 - id: Z-PROMPT-008
   field: プロンプト設計と構造化出力
   importance: B
@@ -651,8 +662,10 @@ cards:
   importance: A
   topics:
   - 構造化出力
-  - 検証
-  text: スキーマに従わせると JSON の構文・型・必須項目の誤りはなくなるが、明細の合計が総額と合わないような [[意味]] の誤りはなくならない。
+  - strict
+  - 上限
+  text: 'strict: true にできるツールは1リクエストに最大 [[20]] 個で、strict のスキーマ全体の任意パラメータは合計で最大 [[24]] 個までである。'
+  note: 順に、半角数字で答える。
 - id: Z-PROMPT-011
   field: プロンプト設計と構造化出力
   importance: B
@@ -664,23 +677,26 @@ cards:
   field: プロンプト設計と構造化出力
   importance: A
   topics:
-  - 明示的な基準
-  - 誤検出
-  text: 「確信度が高いものだけ報告して」と頼むより、報告する問題と報告しない問題の [[カテゴリ]] を具体的に書くほうが、誤検出が減る。
+  - Batches
+  - 上限
+  text: Message Batches API の1つのバッチは、最大 [[100000]] 件のリクエスト、または [[256]] MB のどちらか先に達する大きさまでである。
+  note: 順に、件数と MB。件数はカンマなしの半角数字で答える。
 - id: Z-PROMPT-013
   field: プロンプト設計と構造化出力
   importance: B
   topics:
-  - 誤検出
-  - 信頼
-  text: 誤検出の多いカテゴリが信頼を壊しているときは、そのカテゴリを一時的に [[無効]] にして信頼を回復し、その間にプロンプトを改善する。
+  - プロンプト
+  - 長い資料
+  text: プロンプトに20K トークン以上の長い資料を入れるとき、公式の助言は、資料をプロンプトの [[先頭]] に置き、質問や指示はその後ろに置くことである。
+  note: 先頭か末尾かで答える。
 - id: Z-PROMPT-014
   field: プロンプト設計と構造化出力
   importance: B
   topics:
-  - 明示的な基準
-  - severity
-  text: 深刻度の判定がぶれるときは、水準ごとに具体的な [[コード例]] を付けて定義する。
+  - プロンプト
+  - XML タグ
+  text: 複数の資料を渡すときは、各資料を document タグで包み、本文を入れる [[document_content]] タグと、出典などを入れる [[source]] タグを子に持たせる。
+  note: 順に、タグ名で答える。
 - id: Z-PROMPT-015
   field: プロンプト設計と構造化出力
   importance: B
@@ -692,7 +708,8 @@ cards:
   importance: B
   topics:
   - few-shot
-  text: few-shot の例は、関連性が高く、[[多様]] で、構造が揃っていることが大切である。
+  text: few-shot の例に求められる3つの性質は、relevant（関連性が高い）、[[diverse|多様]]、structured（example タグで包んで構造を揃える）である。
+  note: 英語1語、またはその訳で答える。
 - id: Z-PROMPT-017
   field: プロンプト設計と構造化出力
   importance: B
@@ -704,9 +721,10 @@ cards:
   field: プロンプト設計と構造化出力
   importance: A
   topics:
-  - レビュー
-  - 独立レビュー
-  text: 自分が生成したコードの見落としを減らすには、生成時の推論の文脈を持たない [[独立]] したインスタンスにレビューさせる。
+  - Batches
+  - 保持期間
+  text: Message Batches API の結果は、バッチの作成から [[29]] 日間ダウンロードできる。それより後はバッチを見られても結果は取れない。
+  note: 日数を半角数字で答える。
 - id: Z-PROMPT-019
   field: プロンプト設計と構造化出力
   importance: B
@@ -748,9 +766,10 @@ cards:
   field: プロンプト設計と構造化出力
   importance: B
   topics:
-  - スキーマ
-  - 正規化
-  text: 元の文書の書式が不揃いでも出力を揃えるため、日付や通貨の [[正規化]] 規則をプロンプト側に併記する。
+  - few-shot
+  - 個数
+  text: 公式の助言では、few-shot の例は最良の結果のために [[3]] 個から [[5]] 個を入れるのが目安である。
+  note: 順に、下限と上限を半角数字で答える。
 - id: Z-PROMPT-025
   field: プロンプト設計と構造化出力
   importance: A
@@ -785,7 +804,8 @@ cards:
   topics:
   - citations
   - 構造化出力
-  text: citations を有効にした文書があるとき、構造化出力の [[output_config.format]] を同時に指定すると 400 エラーになる。
+  text: citations を有効にした文書があるとき、リクエストの output_config の [[format]] を同時に指定すると、400 エラーになる。
+  note: output_config の下のフィールド名で答える。
 - id: Z-CTX-005
   field: コンテキスト管理と信頼性
   importance: B
@@ -833,28 +853,35 @@ cards:
   importance: B
   topics:
   - コンテキスト
-  - 内訳
-  text: コンテキストウィンドウには、システムプロンプト、全メッセージ（ツール結果を含む）、ツール定義、そして [[出力]] までが数えられる。
+  - フック
+  - 上限
+  text: フックが additionalContext などで会話に差し込む文字列は、1つあたり [[10000]] 文字が上限で、超えるとファイルに退避され、先頭の抜粋だけが残る。
+  note: カンマなしの半角数字で答える。
 - id: Z-CTX-012
   field: コンテキスト管理と信頼性
   importance: B
   topics:
   - ツール出力
   - 絞り込み
-  text: 大きな応答を返しうるツールには、ページ分割、範囲指定、フィルタ、[[切り詰め]] を既定値付きで付けて、文脈の消費を抑える。
+  - MCP
+  text: Claude Code は、MCP ツールの成功した出力が既定の上限 [[25000]] トークンを超えるとファイルに保存する。この上限は環境変数 [[MAX_MCP_OUTPUT_TOKENS]] で変えられる。
+  note: 順に、既定の上限（カンマなしの半角数字）と環境変数名で答える。
 - id: Z-CTX-013
   field: コンテキスト管理と信頼性
   importance: A
   topics:
   - エラー伝播
-  text: subagent が失敗したとき coordinator に返す文脈は、失敗の種類、試した問い合わせ、[[部分的な結果]]、代替案である。
+  - maxTurns
+  text: subagent が maxTurns に達して止まると、Agent ツールの結果の出力には、未完を示す [[partial|部分的]] の印が付いて返る。
+  note: 英語1語、またはその訳で答える。
 - id: Z-CTX-014
   field: コンテキスト管理と信頼性
   importance: A
   topics:
-  - エラー伝播
-  - 空の結果
-  text: 検索が失敗したのに空の結果を成功として返すと、coordinator は「調べたが [[該当なし]] だった」と誤解し、失敗を知らないまま結論を出す。
+  - 自動メモリ
+  - MEMORY.md
+  text: Claude Code の自動メモリ MEMORY.md は、セッション開始時に先頭の [[200]] 行か 25KB のどちらか先に達するところまで読み込まれる。
+  note: 行数を半角数字で答える。
 - id: Z-CTX-015
   field: コンテキスト管理と信頼性
   importance: B
@@ -868,14 +895,15 @@ cards:
   topics:
   - 探索
   - subagent
-  text: 「テストファイルをすべて探して」のような特定の問いは [[subagent]] に調べさせ、冗長な出力をメインの会話から隔離して、返るのは要約だけにする。
+  text: 特定の問い（「テストファイルをすべて探して」など）の冗長な出力をメインの会話から隔離し、要約だけ返させるための、組み込みの読み取り中心の探索用 subagent は [[Explore]] である。
+  note: 組み込みの subagent の名前で答える。
 - id: Z-CTX-017
   field: コンテキスト管理と信頼性
   importance: A
   topics:
   - 探索
   - スクラッチパッド
-  text: 探索で見つけた重要な発見（クラス名、依存関係、決定事項）をファイルに書き残し、後続の質問で参照する作業メモを [[スクラッチパッド]] という。
+  text: 探索で見つけた重要な発見（クラス名、依存関係、決定事項）をファイルに書き残し、後続の質問で参照する作業メモを [[スクラッチパッド|scratchpad]] という。
 - id: Z-CTX-018
   field: コンテキスト管理と信頼性
   importance: B

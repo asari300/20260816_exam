@@ -61,3 +61,63 @@
 
 - 再解答の記録と、その不一致の裁定。
 - 生成物（site / dist / reports）は統合側で作る。
+
+## 再解答と、公式の例題との距離の見直し
+
+### 再解答（verify/ を新設）
+- 独立した解き手が答えを伏せたパックを解いた結果を、そのまま `verify/cloze_answers.yaml` `verify/mcq_answers.yaml` に写した（穴埋め125・穴埋め選択125）。
+- 初回の突合: 穴埋め選択 125/125 一致。穴埋め 138/147 か所一致、不一致9。
+- 不一致9件の扱い（a=カードを直す、b=別名を宣言、c=再解答の誤りとして裁定）:
+  - Z-AGENT-034 b: `[[prompt chaining|プロンプトチェーン]]`（英語名とカタカナ名の両方が使われる）。
+  - Z-TOOL-005 a: 答えが「成功」だと「空」とも言える。isError の値（false / true）を問う形に直した。
+  - Z-TOOL-009 a: Streamable HTTP と http で割れた。`claude mcp add --transport` に渡す値（http / stdio）を問う形に直した。
+  - Z-CODE-002 c: @import の再帰は最大4段（https://code.claude.com/docs/en/memory に four hops）。再解答の5は誤り。`adjudicated:` に理由付きで記録。
+  - Z-CODE-007 b: `.claude/CLAUDE.md` と `./.claude/CLAUDE.md` は同じ場所の2通りの書き方。別名として宣言。
+  - Z-CODE-023 b: `anthropics/claude-code-action` と `claude-code-action`（組織名付きか否か）。別名として宣言。
+  - Z-CTX-011 a / Z-CTX-012 a: 「出力」「切り詰め」のような一般語で答えが割れた。数値と名前で決まる事実（フック出力の上限 10000 文字、MCP 出力の既定上限 25000 トークンと MAX_MCP_OUTPUT_TOKENS）に差し替えた。
+  - Z-CTX-016 a: subagent か Explore か決まらない。「組み込みの探索用 subagent」と書き、Explore を問う形にした。
+- 一致していても一般語で答えが割れうるとして指示された24枚の判断:
+  - 差し替え（数値・名前・固定の語に）: Z-AGENT-017（tool_result）、Z-AGENT-022（プロジェクト側の .claude/agents/）、Z-AGENT-030（コマンドフックの既定 timeout 600秒）、
+    Z-TOOL-021（ツール名は最大128文字）、Z-TOOL-022（未知のツール名は -32602）、Z-CODE-011（.claude/CLAUDE.md と同じ優先度）、Z-CODE-017（~/.claude/skills/ の側）、
+    Z-PROMPT-010（strict ツール20個・任意パラメータ24個）、Z-PROMPT-012（1バッチ 100000件・256MB）、Z-PROMPT-013（長い資料は先頭）、Z-PROMPT-014（document_content と source）、
+    Z-PROMPT-016（relevant・diverse・structured）、Z-PROMPT-018（バッチ結果は29日）、Z-PROMPT-024（few-shot は3〜5個）、
+    Z-CTX-004（output_config の format）、Z-CTX-014（MEMORY.md は先頭200行）。
+  - 変えずに残した: Z-PROMPT-009（「400」は固定の数値）、Z-CTX-006（ケースファクトは試験ガイドの固有の用語）。
+  - 別名か文言の補強のみ: Z-CTX-017（`[[スクラッチパッド|scratchpad]]`）、Z-PROMPT-007（「oneOf の代わりに」と書き、anyOf に決める）、Z-CODE-007 前述。
+  - 事実を公式ドキュメントで確認し、変更なし: Z-TOOL-015 / S-TOOL-015（tool search は既定で有効。起動時はツール名とサーバーの instructions だけ）、
+    Z-CODE-013（InstructionsLoaded）、Z-CODE-015（agent）、Z-CODE-016（disable-model-invocation）、Z-AGENT-028（onFailure: block）、
+    Z-CTX-004 / S-CTX-005（citations と output_config.format の併用は 400）。
+- 書き直した（再解答の記録を消し、新しい解き手に回す）: 穴埋め 23枚（Z-AGENT-017 Z-AGENT-022 Z-AGENT-030 Z-TOOL-005 Z-TOOL-009 Z-TOOL-021 Z-TOOL-022 Z-CODE-011 Z-CODE-017 Z-CODE-025
+  Z-PROMPT-010 Z-PROMPT-012 Z-PROMPT-013 Z-PROMPT-014 Z-PROMPT-016 Z-PROMPT-018 Z-PROMPT-024 Z-CTX-004 Z-CTX-011 Z-CTX-012 Z-CTX-013 Z-CTX-014 Z-CTX-016）と、
+  穴埋め選択 10枚（S-AGENT-007 S-AGENT-016 S-TOOL-002 S-TOOL-009 S-TOOL-011 S-CODE-004 S-CODE-007 S-CODE-009 S-CTX-009 S-CTX-011）。
+- 突合後（書き直し分は未解答）: 穴埋め選択 115/115 一致・未解答10、穴埋め 122/123 か所一致＋裁定済み1・未解決0・未解答23問。
+
+### 公式の例題との距離
+- 試験ガイドの例題12問と、原稿の穴埋め125・穴埋め選択125、理論書の例を突き合わせた。基準は「状況の構造と、正解・誤答の論理の両方が同じ」なら、題材が違っても差し替える。
+  原則を平易に問う（用語・値を問う）ものは残した。例題の文面は、このリポジトリのどこにも書いていない。
+- 差し替えた穴埋め選択（同じ原則を別の角度か、同じ分野の別のタスク項目に移した）:
+  - S-AGENT-007（前提条件を満たさない呼び出しをフックで止める）→ 実行された呼び出しを PostToolUse フックで監査ログに残す（何を記録するか、の角度）。
+  - S-AGENT-016（subagent は成功しているのに領域が抜けた）→ 抜けを見つけた後の反復的な見直し（再委任）。
+  - S-TOOL-002（似た2ツールの取り違え）→ 形式に敏感な入力に input_examples を足す。
+  - S-TOOL-011（説明が1行のツールが選ばれない）→ tool search で起動時に読み込まれるサーバーの instructions。
+  - S-TOOL-009（役割外のツールの絞り込みと軽い例外）→ allowedTools のワイルドカード mcp__github__*。
+  - S-CODE-004（散らばったファイル種別に paths のグロブ）→ ユーザー階層の ~/.claude/rules/。
+  - S-CODE-007（複数サービスにまたがる変更は plan mode）→ plan mode の起動の指定（--permission-mode plan）。
+  - S-CODE-009（CI が入力待ちで固まる→ -p）→ CI の費用とターン数の上限（--max-turns）。
+  - S-CTX-009（失敗を構造化して返す）→ 自動メモリ（MEMORY.md）の位置づけ。
+  - S-CTX-011（一時的な失敗は局所で再試行してから上げる）→ memory tool の操作を実行するのはクライアント側。
+- 差し替えた穴埋め: Z-CODE-025（散らばった .tf のグロブ）→ paths のパターンの書き分け（/*.md と *.md）、Z-CTX-013（失敗の文脈に含める4項目）→ maxTurns で止まった subagent の出力に付く partial の印。
+- 残したもの（判断）: S-CODE-001（規約が新メンバーに効かない原因）は、置き場所の階層を診断する問いで、誤答も CLAUDE.md の置き場所どうし。例題の「コマンドの置き場所」とは対象も誤答の論理も違う。
+  S-PROMPT-008・S-PROMPT-016・Z-PROMPT-019・Z-CODE-005・Z-TOOL-005 系は、同じ事実を平易に問うだけなので残した。
+- 理論書の例を言い換えた: 01章（分解が狭すぎる例を、領域の書き出しと対応づけの説明に）、02章（verify_fact の例、lookup_order の名前）、
+  03章（paths の例を SQL のマイグレーションに、plan mode の例を認証方式の入れ替えに）、04章（バッチか同期かの例を、チャット応答に）。
+
+### 検証
+- `examkit cards`: 択一125・穴埋め125・合計250。`examkit validate`: ERROR 0 / WARN 0。`examkit theory`: 6ページ。
+- 確認した公式ドキュメント: code.claude.com/docs/en/memory, /skills, /mcp, /hooks, /sub-agents, /cli-reference, /agent-sdk/subagents, /agent-sdk/hooks, /agent-sdk/mcp、
+  platform.claude.com/docs/en/build-with-claude/structured-outputs, /batch-processing, /prompt-engineering/claude-prompting-best-practices、
+  platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, /memory-tool、modelcontextprotocol.io/specification/2025-06-18/server/tools。
+
+### 残したこと
+- 書き直した33枚は、新しい解き手での再解答がまだ（突合の「未解答」）。
+- 書き直したカードの一部の事実（フック出力の上限、MCP の出力上限、ツール名の長さ、バッチの上限と保持期間、MEMORY.md の読み込み量など）は理論書に載っていない。理論書への追記は未実施。

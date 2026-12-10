@@ -34,7 +34,7 @@ Messages API のクライアントツールは、リクエストの `tools` に�
 ```json
 {
   "name": "get_invoice_status",
-  "description": "請求書番号（INV- で始まる 10 桁）から、支払い状況と入金予定日を返す。顧客の登録情報や注文の中身は返さない（それは lookup_account / lookup_order を使う）。番号が不明のときは呼ばず、利用者に尋ねる。存在しない番号では found=false を返す。",
+  "description": "請求書番号（INV- で始まる 10 桁）から、支払い状況と入金予定日を返す。顧客の登録情報や注文の中身は返さない（それは get_account_profile / get_shipment を使う）。番号が不明のときは呼ばず、利用者に尋ねる。存在しない番号では found=false を返す。",
   "input_schema": {
     "type": "object",
     "properties": {
@@ -63,7 +63,7 @@ Messages API のクライアントツールは、リクエストの `tools` に�
 | 入力の形式 | 「10 桁の英数字、先頭は INV-」 |
 | 例となる問い合わせ | 「この請求書は入金済み？」→ このツール |
 | 境界・エッジケース | 「顧客名だけが分かっている場合は呼ばない」 |
-| 似たツールとの使い分け | 「注文の明細は lookup_order」 |
+| 似たツールとの使い分け | 「出荷の明細は get_shipment」 |
 
 ### 重なりは誤選択を生む
 
@@ -158,7 +158,7 @@ Claude API の側にも対応する仕組みがある。`tool_result` ブロッ�
 | 原則 | 内容 |
 | --- | --- |
 | **役割に必要なツールだけ**を持たせる | subagent の `tools`（`AgentDefinition`）で絞る |
-| 高頻度で必要な**横断ツール**だけ例外的に許す | 例：統合担当に軽い `verify_fact` を持たせ、複雑な検証は coordinator 経由にする |
+| 高頻度で必要な**横断ツール**だけ例外的に許す | 例：レポート担当に、日付の書式を整える軽い `format_date` だけを持たせ、重い整形は coordinator 経由にする |
 | 汎用ツールを**制約付きの代替**に置き換える | 例：任意の URL を取れる `fetch_url` を、文書の URL を検証する `load_document` に |
 
 > **〔補足〕**：公式のドキュメントには、多数のツールを扱うための **tool search（必要なときにツール定義を読み込む）**も載っている。MCP のツールは Claude Code で既定でこの方式（起動時は名前だけ読み込む）。ただし、試験ガイドの意図は「役割ごとに絞る」設計の原則。
@@ -197,7 +197,7 @@ resp = client.messages.create(
 | --- | --- | --- |
 | 検索 | `web_search`、`load_document`（URL 検証付き） | 統合・レポート用ツール |
 | 文書分析 | `Read`、`Grep`、`extract_data_points` | Web 検索 |
-| 統合 | `verify_fact`（軽い照合） | 検索、書き込み |
+| 統合 | 発見の統合に要る軽い整形ツールだけ | 検索、書き込み |
 | coordinator | Agent ツール（subagent の起動）、少数の管理用ツール | 各専門の細かいツール |
 
 ---
