@@ -542,7 +542,7 @@ SELECT * FROM stock ORDER BY id;
                               ← id 1 は合計 0 になるので削除
 ```
 
-- 〔版〕**`MERGE` は 15 で追加**（14 では使えない：14 の節で確認）。**`WHEN NOT MATCHED BY SOURCE` と `RETURNING`（`merge_action()`）は 17 で追加**（17 のリリースノート）。
+- 〔版〕**`MERGE` は 15 で追加**（14.25 の実機で構文エラー）。**`WHEN NOT MATCHED BY SOURCE` と `RETURNING`（`merge_action()`）は 17 で追加**（17 のリリースノート）。
 
 ---
 
@@ -601,7 +601,19 @@ NOTICE:  truncate cascades to table "trc"
 
 ---
 
-@@V14_SQL@@
+## 旧版との違い（PostgreSQL 14 実機）
+
+```
+MERGE INTO v2 USING v2 x ON true WHEN MATCHED THEN DO NOTHING;
+ERROR:  syntax error at or near "MERGE"                    ← MERGE は 15 で追加
+INSERT INTO acct VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET bal = acct.bal + EXCLUDED.bal RETURNING *;
+  1 | 106                                                  ← ON CONFLICT … RETURNING は 14 でも動く
+SELECT CAST(3.7 AS int), 2.5::int, round(2.5), round(2.5::float8), substr('abcdef', 0, 3);
+ 4 | 3 | 3 | 2 | ab
+```
+
+- 〔版〕**`MERGE` は 14 には無い**（15 のリリースノート）。**`INSERT … ON CONFLICT`（9.5 から）は使える**。
+- **`round(2.5)` は `numeric` では 3、`double precision` では 2**（浮動小数点の丸めは偶数寄り。実機 14）。**整数への `CAST` は四捨五入**（`2.5::int` は 3）で、版による違いは確認していない。
 
 ---
 

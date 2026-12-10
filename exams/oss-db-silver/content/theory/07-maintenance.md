@@ -147,7 +147,7 @@ EXPLAIN SELECT * FROM v2 WHERE id = 100;
 ```
 
 - **統計が古い・無いと、プランナーが悪い計画（インデックスを使わないなど）を選ぶ**。**大量の `INSERT`／`UPDATE`／`DELETE` の後や `COPY` のロード後は `ANALYZE`**。
-- 〔版〕**`reltuples` が `-1`（«一度も VACUUM／ANALYZE されていない»）になるのは PostgreSQL 14 以降**。13 以前は `0`。〔補足：14 の節の実機で確認〕
+- 〔版〕**`reltuples` が `-1`（«一度も VACUUM／ANALYZE されていない»）になるのは PostgreSQL 14 以降**。13 以前は `0`。（14.25 の実機で `-1` を確認。「13 以前は 0」はリリースノートの grep では見つからず、〔補足〕として扱う）
 - `pg_stats` で列ごとの統計が見られる：
 
 ```
@@ -396,7 +396,7 @@ EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM v1 WHERE id = 6000;
 
 - **`EXPLAIN ANALYZE` は本当に実行する**（`INSERT`・`UPDATE`・`DELETE` も実行される）。**データを変えたくないなら `BEGIN; EXPLAIN ANALYZE …; ROLLBACK;`**（実機で、`DELETE` の `EXPLAIN ANALYZE` を `ROLLBACK` して元の件数 7000 を確認）。
 - **`actual`（実測）と `rows`（推定）が大きく食い違うなら、統計が古い**（`ANALYZE`）。
-- 〔版〕**`Index Searches`・`rows=1.00`（小数の行数）は 18 以降の表示**。**17 以前は `rows=1`** で `Index Searches` の行は出ない。〔補足：14 の節で実機を確認〕
+- 〔版〕**`Index Searches`・`rows=1.00`（小数の行数）は 18 以降の表示**。**14.25 の実機は `rows=1`** で `Index Searches` の行は出ない（15〜17 は未確認）。
 - **オプション**：`ANALYZE`・`VERBOSE`・`COSTS`・`BUFFERS`・`TIMING`・`FORMAT {TEXT|JSON|XML|YAML}`。
 - **インデックスがあっても使われない理由**：行の大部分を読むとき・統計が古いとき・小さな表のとき。**実験用に `SET enable_indexscan = off`・`enable_seqscan = off` で計画を切り替えて比較できる**：
 
@@ -448,7 +448,49 @@ SELECT current_database(), current_user, pg_backend_pid() IS NOT NULL;
 
 ---
 
-@@V14_MAINT@@
+## 旧版との違い（PostgreSQL 14 実機）
+
+```
+CREATE TABLE v2 (id int, c int);  INSERT INTO v2 SELECT g, g%10 FROM generate_series(1,20000) g;
+SELECT relname, reltuples, relpages FROM pg_class WHERE relname='v2';
+ v2 |        -1 |        0                         ← 一度も VACUUM・ANALYZE していないと -1
+EXPLAIN SELECT * FROM v2 WHERE id = 100;
+ Seq Scan on v2  (cost=0.00..340.43 rows=101 width=8)       ← 統計が無く、ページ数から推定
+ANALYZE v2;
+ v2 |     20000 |       89
+EXPLAIN SELECT * FROM v2 WHERE id = 100;
+ Seq Scan on v2  (cost=0.00..339.00 rows=1 width=8)
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM v2 WHERE id = 6000;
+ Index Scan using v2_id on v2  (cost=0.29..8.30 rows=1 width=8) (actual time=0.038..0.039 rows=1 loops=1)
+   Index Cond: (id = 6000)
+   Buffers: shared hit=1 read=2
+ Planning:
+   Buffers: shared hit=15 read=1
+ Planning Time: 0.212 ms
+ Execution Time: 0.052 ms
+```
+
+- 〔版〕**`reltuples` が `-1` になるのは「まだ一度も解析していない」印**（14 での実機。本書の 19 でも同じ読み方）。〔補足：13 以前は 0 だった〕
+- **14 の `EXPLAIN ANALYZE` は `actual … rows=1 loops=1`**（整数）。本書の 19 の出力にある小数表記（`rows=1.00`）や `Index Searches` の行は **新しい版で増えた表示**で、14 には無い。**読み方（見積もり `rows` と実測 `actual rows` の比較）は同じ**。
+
+```
+VACUUM (VERBOSE) v2;                                   （5000 行を DELETE した後）
+INFO:  table "v2": removed 5000 dead item identifiers in 23 pages
+INFO:  index "v2_id" now contains 15000 row versions in 57 pages
+INFO:  table "v2": found 5000 removable, 15000 nonremovable row versions in 89 out of 89 pages
+VACUUM FULL VERBOSE v2;
+INFO:  "v2": found 0 removable, 15000 nonremovable row versions in 89 pages
+CLUSTER VERBOSE v2 USING v2_id;
+INFO:  clustering "public.v2" using index scan on "v2_id"
+REPACK v2;
+ERROR:  syntax error at or near "REPACK"             ← REPACK は新しい版のコマンド（本書の 19 では動く）
+SHOW autovacuum_vacuum_insert_threshold;  → 1000     SHOW vacuum_failsafe_age;  → 1600000000
+SHOW autovacuum_vacuum_cost_delay;  → 2              SHOW log_autovacuum_min_duration;  → -1
+```
+
+- **VACUUM VERBOSE の文言は版で違う**（14 は `removed N dead item identifiers`／`found N removable, M nonremovable row versions`）。**意味は同じ：回収した死んだ行と、まだ必要な行**。
+- 〔版〕**`CLUSTER` と `VACUUM FULL` は 14 でも動く**。**REPACK は 19 のコマンド**（19 のリリースノート。14 では構文エラー）。
+- 14 でも **`autovacuum_vacuum_insert_threshold`（13 で追加）が効く**（既定 1000）。
 
 ---
 

@@ -837,7 +837,79 @@ $ psql -X -p 5435 -d shop -Atc "select count(*) from pitr_t"
 
 ### 旧名（PostgreSQL 14 以前）と 15 以降
 
-（旧名の実機確認は後述の追記で補う）
+実機 PostgreSQL 14.25（公式 Docker イメージ `postgres:14`）。新しい名前の関数は 14 には無く、**旧名の関数が動く**。
+
+```
+SELECT pg_backup_start('x');
+ERROR:  function pg_backup_start(unknown) does not exist
+SELECT pg_start_backup('x');                       -- 排他的バックアップ（引数1つ）
+ 0/2000028
+$ cat $PGDATA/backup_label
+START WAL LOCATION: 0/2000028 (file 000000010000000000000002)
+CHECKPOINT LOCATION: 0/2000060
+BACKUP METHOD: pg_start_backup                      ← 排他的。データディレクトリに backup_label が残る
+BACKUP FROM: primary
+START TIME: 2026-12-10 17:13:43 UTC
+LABEL: x
+START TIMELINE: 1
+SELECT pg_start_backup('y');
+ERROR:  a backup is already in progress
+HINT:  Run pg_stop_backup() and try again.
+SELECT * FROM pg_stop_backup();
+NOTICE:  WAL archiving is not enabled; you must ensure that all required WAL segments are copied through other means to complete the backup
+ 0/2000100                                          ← backup_label は消える
+SELECT pg_stop_backup();
+ERROR:  exclusive backup not in progress
+```
+
+```
+SELECT pg_start_backup('nonexcl', true, false);     -- 第3引数 false ＝ 非排他的
+ 0/3000028                                          ← backup_label は作られない
+SELECT pg_start_backup('second', true, false);
+ERROR:  a backup is already in progress in this session
+SELECT pg_is_in_backup();                           → f   （排他的バックアップだけを数える）
+SELECT * FROM pg_stop_backup(false, true) \gset     -- 同じセッションで呼ぶ
+ lsn = 0/3000100
+ labelfile = START WAL LOCATION: 0/3000028 (file 000000010000000000000003) …
+             BACKUP METHOD: streamed                ← 非排他的
+ spcmapfile = （空）
+SELECT pg_stop_backup(false, true);
+ERROR:  non-exclusive backup is not in progress
+HINT:  Did you mean to use pg_stop_backup('t')?
+```
+
+| 14 以前 | 15 以降 |
+| --- | --- |
+| `pg_start_backup(label [, fast [, exclusive]])` | `pg_backup_start(label [, fast])` |
+| `pg_stop_backup()`（排他的）／`pg_stop_backup(false [, wait_for_archive])`（非排他的） | `pg_backup_stop([wait_for_archive])` |
+| **排他的バックアップが既定**（データディレクトリに `backup_label`。クラッシュすると起動時に混乱する） | **排他的バックアップは廃止**（非排他的だけ） |
+
+- 〔版〕**排他的バックアップの廃止と関数名の変更は 15**（15 のリリースノート）。**試験範囲には旧名が載っているので、旧名と新名を対応づけて覚える**。
+- 非排他的は **開始したセッションを維持したまま** `pg_stop_backup(false)`（新名では `pg_backup_stop()`）を呼び、**戻り値の `labelfile` と `spcmapfile` を自分で `backup_label`・`tablespace_map` として保存**する。
+
+### 14 での復旧設定
+
+```
+$ pg_basebackup -h /tmp -p 5441 -D /tmp/b14 -X stream -c fast       -- backup_manifest も作られる
+$ printf "restore_command = 'cp /tmp/arch14/%f %p'\n" > /tmp/r14/recovery.conf
+$ pg_ctl -D /tmp/r14 start
+FATAL:  using recovery command file "recovery.conf" is not supported         ← 12 以降は起動しない
+$ rm /tmp/r14/recovery.conf; touch /tmp/r14/recovery.signal
+（postgresql.conf に restore_command、recovery_target = 'immediate'、recovery_target_action = 'promote'）
+LOG:  starting point-in-time recovery to earliest consistent point
+LOG:  consistent recovery state reached at 0/2000100
+LOG:  recovery stopping after reaching consistency
+LOG:  archive recovery complete
+SELECT pg_is_in_recovery(), count(*) FROM t;   → f | 1
+$ pg_basebackup -h /tmp -p 5441 -D /tmp/s14 -R -X stream -c fast;  ls /tmp/s14 | grep signal
+standby.signal                                       ← -R で作られる
+SHOW wal_level;   → replica        SHOW archive_mode;   → off
+SHOW recovery_target_action;   → pause
+SHOW data_checksums;   → off       SHOW log_checkpoints;   → off
+```
+
+- 〔版〕**14 でも `recovery.conf` は使えない**（12 で廃止。リリースノート）。**スタンバイは `standby.signal`、アーカイブ復旧は `recovery.signal`**、設定は `postgresql.conf` へ。
+- 14 でも **`recovery_target_action` の既定は `pause`**、`wal_level` の既定は `replica`、チェックサムは既定で無効（`initdb` の出力 `Data page checksums are disabled.`）。
 
 ---
 

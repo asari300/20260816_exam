@@ -346,4 +346,4 @@ PostgreSQL は特定の企業のものではなく、**PostgreSQL Global Develop
 | オープンソースの定義（自由な再配布・ソースコード・派生物） | <https://opensource.org/osd> |
 | SQLite はパブリックドメイン | <https://www.sqlite.org/copyright.html> |
 | MariaDB（と MySQL）は GPL の話題を FAQ で扱う | <https://mariadb.com/docs/general-resources/community/community/faq/licensing-questions/licensing-faq> |
-| 実機の出力（`version()`・`pg_am`・`pg_language`・`pg_available_extensions`・`xmin`/`ctid`） | PostgreSQL 19.0（公式 Docker イメージ `postgres:latest`）で実行 |
+| 実機の出力（`version()`・`pg_am`・`pg_language`・`pg_available_extensions`・`xmin`/`ctid`） | PostgreSQL 19.0（Debian 19.0-2.pgdg13+1。公式 Docker イメージ docker.io/library/postgres、イメージ ID d4bc84774cae、digest sha256:3fb624f672a1cb628d0bdc0f533cffad31345421eedf16ab1f85ed1ea0d07d2e）で実行。旧版との比較は 14.25（`postgres:14`） |

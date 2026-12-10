@@ -165,7 +165,7 @@ SELECT date_trunc('hour', timestamp '2026-12-10 13:45:30'), date_trunc('month', 
 | `justify_days`・`justify_hours` | 30日を1か月などに正規化 |
 
 - **`date_trunc('month', date)` の結果は `timestamptz`**（`date` を `timestamptz` に暗黙変換する。表示にオフセットが付く）。`timestamp` を渡せば `timestamp` で返る。
-- **`extract` の結果の型は版で変わった**（〔補足：14 以降 `numeric`、13 以前は `double precision`。14 の節で確認する〕）。
+- **`extract` の結果の型は版で変わった**（14 以降 `numeric`。`date_part` は `double precision`。下の「旧版との違い」）。
 
 ```
 SELECT age(timestamp '2026-12-10', timestamp '2000-01-15'), age(date '2026-12-10', date '2026-12-01'), make_date(2026, 12, 10), make_interval(days => 3), justify_days(interval '35 days'), 'infinity'::date;
@@ -298,7 +298,20 @@ ERROR:  invalid input syntax for type double precision: "x"
 
 ---
 
-@@V14_FUNC@@
+## 旧版との違い（PostgreSQL 14 実機）
+
+```
+SELECT extract(year FROM date '2026-12-10'), pg_typeof(extract(year FROM date '2026-12-10')), pg_typeof(date_part('year', date '2026-12-10'));
+ 2026 | numeric | double precision
+SELECT CAST(3.7 AS int), 2.5::int, round(2.5), round(2.5::float8), date_trunc('month', date '2026-12-10'), substr('abcdef', 0, 3), to_char(date '2026-12-10', 'FMMonth FMDD');
+ 4 | 3 | 3 | 2 | 2026-12-01 00:00:00+00 | ab | December 10
+SELECT 1 || 2;
+ERROR:  operator does not exist: integer || integer
+```
+
+- 〔版〕**`extract` の戻り値は 14 から `numeric`**（14 のリリースノート。**`date_part` は `double precision` のまま**）。13 以前は `extract` も `double precision`。
+- **`round(2.5)` は `numeric` で 3、`double precision` では 2**（実機 14）。
+- 本章の文字列・日付・型変換・集約・トランザクションの基本は 14 でも同じ結果（上の例は 19 と 14 で一致）。
 
 ---
 
@@ -597,4 +610,4 @@ WARNING:  you don't own a lock of type ExclusiveLock
 | 分離レベルと PostgreSQL での実際（READ UNCOMMITTED＝READ COMMITTED） | <https://www.postgresql.org/docs/19/transaction-iso.html> ・ <https://www.postgresql.org/docs/19/sql-set-transaction.html> |
 | 明示的ロック（テーブルロックのモード・行ロック・デッドロック・アドバイザリロック） | <https://www.postgresql.org/docs/19/explicit-locking.html> ・ <https://www.postgresql.org/docs/19/sql-lock.html> ・ <https://www.postgresql.org/docs/19/sql-select.html#SQL-FOR-UPDATE-SHARE> |
 | `deadlock_timeout`・`lock_timeout`・`statement_timeout` | <https://www.postgresql.org/docs/19/runtime-config-locks.html> ・ <https://www.postgresql.org/docs/19/runtime-config-client.html> |
-| 実機の出力 | PostgreSQL 19.0（公式 Docker イメージ）。旧版の差は PostgreSQL 14 で実行 |
+| 実機の出力 | PostgreSQL 19.0（公式 Docker イメージ）。旧版の差は PostgreSQL 14.25（公式 `postgres:14`）で実行 |

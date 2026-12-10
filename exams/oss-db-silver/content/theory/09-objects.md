@@ -272,7 +272,7 @@ SELECT conname, contype, pg_get_constraintdef(oid) FROM pg_constraint WHERE conr
 ```
 
 - `contype`：**`p`＝主キー・`f`＝外部キー・`u`＝一意・`c`＝CHECK・`n`＝NOT NULL・`x`＝排他**。
-- 〔版〕**`NOT NULL` が `pg_constraint` に入る（`contype = 'n'`）のは 18 以降**（18 のリリースノート。`NOT NULL` に名前を付けられる）。**17 以前は `pg_attribute.attnotnull` にだけ記録され、`pg_constraint` には出ない**〔補足：14 の節で確認する〕。
+- 〔版〕**`NOT NULL` が `pg_constraint` に入る（`contype = 'n'`）のは 18 以降**（18 のリリースノート。`NOT NULL` に名前を付けられる）。**17 以前は `pg_attribute.attnotnull` にだけ記録され、`pg_constraint` には出ない**（14.25 の実機で 0 行を確認。15〜17 は未確認）。
 
 ### 外部キーの動作（ON DELETE／ON UPDATE）
 
@@ -481,7 +481,7 @@ DROP INDEX ix_uc;
 - **`CREATE INDEX CONCURRENTLY` は失敗すると `INVALID` なインデックスが残る**（`pg_index.indisvalid = false`）。**`DROP` して作り直す**（または `REINDEX`）。**`CONCURRENTLY` はトランザクションブロックの中では使えない**。
 - **インデックスを増やすと `INSERT`／`UPDATE`／`DELETE` が遅くなり、ディスクも食う**。**使われていないものは `pg_stat_user_indexes.idx_scan = 0` で見つける**（07 章）。
 - **主キー・UNIQUE 制約には自動で一意インデックスができる**（`parent_pkey`・`parent_name_key`）。**`DROP INDEX` では消せず**（`cannot drop index ix_pkey because constraint ix_pkey on table ix requires it`）、**`ALTER TABLE … DROP CONSTRAINT`** で消す。
-- **`INCLUDE (列)`**：**キーではなく «付加列» をインデックスに載せ、`Index Only Scan` を可能にする**（〔補足：追加された版は 14 の節で確認する〕）。
+- **`INCLUDE (列)`**：**キーではなく «付加列» をインデックスに載せ、`Index Only Scan` を可能にする**（14.25 の実機で `INCLUDE` 付きの作成と `\d` の `Key? no` の表示を確認。追加された版そのものは 〔補足：未確認〕）。
 
 ---
 
@@ -745,7 +745,7 @@ DROP TABLE meas_2026q2;                                     -- パーティシ�
 - **範囲パーティションが重なると作れない**。**行に合うパーティションがない（DEFAULT もない）と挿入エラー**。
 - **主キー・一意制約は、パーティションキーの列を含む必要がある**。
 - **`DETACH PARTITION`** は古いデータの切り離し、**`ATTACH PARTITION`** は既存の表の取り込みに使う（**`DROP TABLE パーティション`** で一気に消せる。`DELETE` より速い）。
-- 〔版〕**宣言的パーティションは 10 で追加**（10 のリリースノート）、**11 でハッシュ分割が追加**（11 のリリースノート）など版ごとに拡張された。**14 の `DETACH PARTITION … CONCURRENTLY`**〔補足：14 の節で確認〕。
+- 〔版〕**宣言的パーティションは 10 で追加**（10 のリリースノート）、**11 でハッシュ分割が追加**（11 のリリースノート）など版ごとに拡張された。**14 の `DETACH PARTITION … CONCURRENTLY`**（14.25 の実機で成功）。
 
 ### 継承（INHERITS）
 
@@ -827,7 +827,7 @@ ALTER TABLE tt ALTER COLUMN big SET STORAGE EXTERNAL;      → e
 | **`e`（EXTERNAL）** | 外部格納のみ（圧縮しない。部分取り出しが速い） |
 | `m`（MAIN） | 圧縮優先（外部格納は最後の手段） |
 
-- 〔版〕**TOAST の圧縮方式の選択肢（`pglz`／`lz4`）は 14 で追加**。**既定は 18 まで `pglz`、19 で `lz4`**（19 のリリースノート）。実機 19.0 は `default_toast_compression = lz4`（上の `lz4`）。〔補足：14 までの既定が `pglz` であることは、14 の節で確認する〕
+- 〔版〕**TOAST の圧縮方式の選択肢（`pglz`／`lz4`）は 14 で追加**。**既定は 18 まで `pglz`、19 で `lz4`**（19 のリリースノート）。実機 19.0 は `default_toast_compression = lz4`（上の `lz4`）。14.25 の実機は `pglz`（`pg_column_compression` も `pglz`）。
 
 ---
 
@@ -852,7 +852,32 @@ SELECT obj_description('dm'::regclass), col_description('dm'::regclass, 1);
 
 ---
 
-@@V14_OBJ@@
+## 旧版との違い（PostgreSQL 14 実機）
+
+```
+CREATE TABLE gen2 (w int, h int, a int GENERATED ALWAYS AS (w*h));
+ERROR:  syntax error at or near ")"                        ← STORED が必須（仮想生成列は 18 で追加）
+CREATE TABLE gen3 (w int, h int, a int GENERATED ALWAYS AS (w*h) STORED);   → 成功。INSERT (2,3) → a = 6
+CREATE TABLE ntn (id int NOT NULL, x text);
+SELECT conname, contype FROM pg_constraint WHERE conrelid='ntn'::regclass;  → 0 行
+SELECT attname, attnotnull FROM pg_attribute WHERE attrelid='ntn'::regclass AND attnum>0;
+ id | t / x | f                                             ← NOT NULL は pg_attribute にだけある
+INSERT INTO ntn VALUES (NULL, 'a');
+ERROR:  null value in column "id" of relation "ntn" violates not-null constraint
+SHOW default_toast_compression;   → pglz
+SELECT pg_column_size(big), pg_column_compression(big) FROM tt;     -- repeat('abcdefghij', 1000)
+ 135 | pglz
+CREATE TABLE tt2 (id int, big text COMPRESSION lz4);                -- この Docker イメージは lz4 付き
+ 67 | lz4
+ALTER TABLE meas DETACH PARTITION meas_a CONCURRENTLY;   → 成功（14 で追加）
+SELECT pg_relation_filepath('in_ts');                    -- 表領域 ts14 の表
+ pg_tblspc/16442/PG_14_202107181/16396/16443            ← PG_<メジャー>_<カタログ版>
+```
+
+- 〔版〕**14 の生成列は `STORED` のみ**（12 で追加。18 で仮想が既定）。
+- 〔版〕**`NOT NULL` が `pg_constraint` に行を持つのは 18 から**（14 では 0 行）。`information_schema` や `pg_attribute.attnotnull` を見る。
+- 〔版〕**`default_toast_compression` は 14 で追加、既定は `pglz`**。本書の実機 19.0 の既定は `lz4`（19 のリリースノート）。**`COMPRESSION` 列オプションは 14 から**。
+- **`DETACH PARTITION … CONCURRENTLY` は 14 で追加**。識別列・宣言的パーティション・表領域のパス表記は 14 でも同じ。
 
 ---
 

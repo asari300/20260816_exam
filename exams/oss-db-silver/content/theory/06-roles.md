@@ -282,7 +282,7 @@ SELECT rolname FROM pg_roles WHERE rolname LIKE 'pg\_%' ORDER BY 1;
 | `pg_database_owner` | **現在のデータベースの所有者**に暗黙にメンバーになるロール |
 | `pg_checkpoint`・`pg_maintain` ほか | **`CHECKPOINT` の実行**（15）、**VACUUM 等の保守**（17）。**一覧は版で増える** |
 
-〔版〕**この一覧は 19.0 のもの**。`pg_read_all_data`／`pg_write_all_data` は 14、`pg_checkpoint` は 15、`pg_maintain` は 17 で追加された。〔補足：各ロールを追加したバージョンは、14 の一覧との比較で確認する（14 の節）〕
+〔版〕**この一覧は 19.0 のもの**。`pg_read_all_data`／`pg_write_all_data` は 14、`pg_checkpoint` は 15、`pg_maintain` は 17 で追加された。14.25 の実機の一覧（下の「14 での確認」）には `pg_checkpoint`・`pg_maintain` が無く、`pg_read_all_data`・`pg_write_all_data` は有る。15・16 の一覧そのものは確認していない。
 
 ---
 
@@ -521,7 +521,38 @@ ann=> CREATE TABLE public.ann_t (id int);     → 成功
 
 〔版〕**14 以前は `public` スキーマの所有者がスーパーユーザーで、`PUBLIC` に `CREATE` と `USAGE` が付いていた**（誰でも `public` にオブジェクトを作れた）。**15 で `PUBLIC` から `CREATE` を外し、所有者を `pg_database_owner` にした**（リリースノート）。
 
-@@V14_ROLES@@
+### 14 での確認
+
+実機 PostgreSQL 14.25。
+
+```
+\dn+ public
+ public | postgres | postgres=UC/postgres+| standard public schema
+        |          | =UC/postgres         |                       ← PUBLIC（=）に U（USAGE）と C（CREATE）
+\c perm ann
+CREATE TABLE public.ann_t (id int);      → 成功（権限を足していない一般ロールが public に作れる）
+SELECT rolname FROM pg_roles WHERE rolname LIKE 'pg\_%' ORDER BY 1;
+ pg_database_owner / pg_execute_server_program / pg_monitor / pg_read_all_data / pg_read_all_settings
+ pg_read_all_stats / pg_read_server_files / pg_signal_backend / pg_stat_scan_tables
+ pg_write_all_data / pg_write_server_files                         （11 個）
+SELECT * FROM pg_auth_members;           -- 列は roleid / member / grantor / admin_option の 4 つ
+GRANT staff TO ann WITH INHERIT FALSE;
+ERROR:  syntax error at or near "INHERIT"
+SHOW password_encryption;   → scram-sha-256
+```
+
+- 〔版〕**14 は `public` に誰でも作成できる**（15 で `PUBLIC` の `CREATE` が外れた）。
+- 〔版〕**14 の定義済みロール 11 個には `pg_checkpoint`（15 で追加）も `pg_maintain`（17 で追加）も無い**。`pg_read_all_data`・`pg_write_all_data`・`pg_database_owner` は 14 で追加（14 のリリースノート）。
+- 〔版〕**メンバーシップに `INHERIT`・`SET` の指定が付けられるのは 16 から**（14 の `pg_auth_members` には `admin_option` しか無い）。14 でメンバーの権限継承を切るには **ロールの属性 `NOINHERIT`** を使う：
+
+```
+ALTER ROLE ann NOINHERIT;
+\c perm ann
+SELECT * FROM t1;               -- staff が SELECT を持つ表
+ERROR:  permission denied for table t1                     ← staff の権限を自動では使えない
+SET ROLE staff;                                            ← 明示すると使える
+```
+
 
 ---
 

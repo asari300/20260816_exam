@@ -657,7 +657,43 @@ DROP PUBLICATION pub_one;   DROP PUBLICATION pub_ins;
 
 ---
 
-@@V14_ROUTINES@@
+## 旧版との違い（PostgreSQL 14 実機）
+
+```
+CREATE PROCEDURE p_add(p_id int, p_amt int) LANGUAGE plpgsql AS …
+  UPDATE acct SET bal = bal + p_amt WHERE id = p_id;  COMMIT;
+  UPDATE acct SET bal = bal + 1000 WHERE id = p_id;   ROLLBACK;
+CALL p_add(1, 5);   SELECT bal FROM acct;   → 105      ← COMMIT 済みの +5 だけが残る
+
+CREATE PUBLICATION p1 FOR ALL TABLES IN SCHEMA public;
+ERROR:  syntax error at or near "IN"                    ← 15 で追加
+CREATE PUBLICATION p2 FOR TABLE acct (id);
+ERROR:  syntax error at or near "("                     ← 列リストは 15 で追加
+CREATE PUBLICATION p3 FOR TABLE acct WHERE (id > 1);
+ERROR:  syntax error at or near "WHERE"                 ← 行フィルタは 15 で追加
+CREATE PUBLICATION p4 FOR TABLE acct;
+WARNING:  wal_level is insufficient to publish logical changes
+HINT:  Set wal_level to logical before creating subscriptions.
+\dRp+ p4
+ Owner | All tables | Inserts | Updates | Deletes | Truncates | Via root      ← 列は 8 つだけ
+Tables:  "public.acct"
+SHOW wal_level;  → replica      SHOW max_wal_senders;  → 10      SHOW wal_keep_size;  → 0
+SHOW synchronous_standby_names;  → （空）
+```
+
+```
+$ pg_basebackup -h /tmp -p 5441 -D /tmp/s14 -R -X stream -c fast      -- standby.signal が作られる
+$ pg_ctl -D /tmp/s14 start
+SELECT pg_is_in_recovery();                              → t
+SELECT application_name, state, sync_state FROM pg_stat_replication;   -- 主サーバーで
+ walreceiver | streaming | async
+$ pg_ctl -D /tmp/s14 promote   →  server promoted
+SELECT pg_is_in_recovery();                              → f
+```
+
+- **プロシージャ（`CREATE PROCEDURE`／`CALL`）の中の `COMMIT`・`ROLLBACK` は 11 から使える**（14 でも動作）。
+- 〔版〕**14 の `CREATE PUBLICATION` は `FOR TABLE`／`FOR ALL TABLES` のみ**。**`FOR TABLES IN SCHEMA`・列リスト・行フィルタは 15**。
+- **ストリーミングレプリケーションの流れ（`pg_basebackup -R` → `standby.signal` → `pg_ctl promote`）は 14 でも同じ**。**`wal_level` の既定は `replica` なので、論理レプリケーションには `logical` が要る**（`WARNING: wal_level is insufficient…`）。
 
 ---
 
