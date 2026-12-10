@@ -153,10 +153,35 @@ class Exam:
     def subtitle(self) -> str: return self.cfg.get("subtitle", "")
 
     @property
-    def years(self) -> list[str]: return list(self.cfg["years"])
+    def years(self) -> list[str]: return list(self.cfg.get("years") or [])
 
     @property
     def years_label(self) -> str: return self.cfg.get("years_label", "")
+
+    # 過去問を持たない試験（`kind: syllabus`）。公式のシラバス／試験ガイドだけが一次資料で、
+    # 問題は原稿のオリジナル問題のみ。過去問が前提の手順（抽出・画像・解説）は走らせない。
+    @property
+    def kind(self) -> str: return self.cfg.get("kind", "pastpapers")
+
+    @property
+    def has_questions(self) -> bool: return self.kind != "syllabus"
+
+    @property
+    def catalog_label(self) -> str:
+        """試験一覧に出す «何を元にした教材か»。"""
+        return self.years_label if self.has_questions else "過去問なし（シラバス準拠のオリジナル問題）"
+
+    @property
+    def syllabus_docs(self) -> list[dict]:
+        """`sources.syllabus`: {name, url, retrieved, note}。fetch が取得して SOURCES.md に載せる。"""
+        return list(self.sources.get("syllabus") or [])
+
+    def field_weight(self, name: str) -> str:
+        """分野の出題比率（シラバスが公表するときだけ）。例 `30%`。無ければ空文字。"""
+        for f in self.fields:
+            if f["name"] == name and f.get("weight") is not None:
+                return f"{f['weight']}%"
+        return ""
 
     def year_label(self, year: str) -> str:
         return self.cfg.get("year_labels", {}).get(year, year)
@@ -232,7 +257,7 @@ class Exam:
         return self.format.get("answer_kinds", [])
 
     @property
-    def sections(self) -> dict[str, dict]: return self.cfg["sections"]
+    def sections(self) -> dict[str, dict]: return self.cfg.get("sections") or {}
 
     def section_label(self, sec: str) -> str:
         return self.sections[sec].get("label", sec)
@@ -255,11 +280,11 @@ class Exam:
     @property
     def answers_total(self) -> int:
         """解答する問題の数。空欄ごとに採点する試験には無い概念なので任意。"""
-        return int(self.cfg["scoring"].get("answers_total", 0))
+        return int(self.cfg.get("scoring", {}).get("answers_total", 0))
 
     @property
     def pass_ratio(self) -> float:
-        return float(self.cfg["scoring"].get("pass_ratio", 0.6))
+        return float(self.cfg.get("scoring", {}).get("pass_ratio", 0.6))
 
     @property
     def questions_total(self) -> int:

@@ -234,7 +234,7 @@ def write_repo_index(root: Path, exams: list) -> Path:
         if not (e.site_dir / "index.html").exists():
             continue
         items.append(f'<li><a href="{e.slug}/index.html"><span class="t">{esc(e.title)}</span>'
-                     f'<span class="d">{esc(e.years_label)}</span></a></li>')
+                     f'<span class="d">{esc(e.catalog_label)}</span></a></li>')
     body = ("<h1>資格試験 学習教材</h1>"
             "<p>過去問PDFを一次資料として、理論書・解説・Ankiデッキを生成している。</p>"
             f'<ul class="cards">{"".join(items)}</ul>')

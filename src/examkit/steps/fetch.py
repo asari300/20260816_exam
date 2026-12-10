@@ -67,8 +67,8 @@ def fetch_all(exam, want: list[tuple[str, str]]) -> tuple[list[tuple[str, str, i
             failures.append(name)
             continue
 
-        # PDF であることを必ず確認してから書く
-        if not data.startswith(b"%PDF-"):
+        # PDF であることを必ず確認してから書く（シラバスにはHTMLもあるので拡張子が .pdf のものだけ）
+        if name.endswith(".pdf") and not data.startswith(b"%PDF-"):
             print(f"  FAIL  {name}: PDF ではない (先頭 {data[:8]!r})", file=sys.stderr)
             failures.append(name)
             continue
@@ -108,7 +108,40 @@ def write_sources(exam, rows: list[tuple[str, str, int]],
     (exam.sources_dir / "SOURCES.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+def write_sources_syllabus(exam, rows: list[tuple[str, str, int]]) -> None:
+    """過去問を持たない試験の SOURCES.md。取得日（exam.yaml の `retrieved`）を必ず載せる。"""
+    meta = {d["name"]: d for d in exam.syllabus_docs}
+    lines = ["# 出典 (SOURCES)", "",
+             exam.sources.get("provenance", "").rstrip(), "",
+             "| ファイル | サイズ | 取得日 | 内容 | URL |", "| --- | ---: | --- | --- | --- |"]
+    lines += [f"| `{name}` | {size:,} | {meta[name].get('retrieved', '')} | "
+              f"{meta[name].get('note', '')} | {url} |" for name, url, size in rows]
+    notes_text = exam.sources.get("notes", "").rstrip()
+    if notes_text:
+        lines += ["", "## 注記", "", notes_text, ""]
+    (exam.sources_dir / "SOURCES.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def main_syllabus(exam) -> int:
+    """過去問を持たない試験: シラバス／試験ガイドだけを取得する。"""
+    exam.pdf_dir.mkdir(parents=True, exist_ok=True)
+    docs = exam.syllabus_docs
+    if not docs:
+        print("  sources.syllabus が空（kind: syllabus の試験には取得先が要る）", file=sys.stderr)
+        return 1
+    rows, failures = fetch_all(exam, [(d["name"], d["url"]) for d in docs])
+    if failures:
+        print("  SOURCES.md は変更しませんでした（失敗あり）", file=sys.stderr)
+        print(f"失敗: {', '.join(failures)}", file=sys.stderr)
+        return 1
+    write_sources_syllabus(exam, rows)
+    print(f"  {len(rows)}/{len(docs)} ファイル -> {exam.rel(exam.pdf_dir)}")
+    return 0
+
+
 def main(exam) -> int:
+    if not exam.has_questions:
+        return main_syllabus(exam)
     exam.pdf_dir.mkdir(parents=True, exist_ok=True)
 
     want = targets(exam)
