@@ -26,6 +26,7 @@ import pymupdf
 from .anstable import nfkc
 
 ROW_TOL = 4.0
+ANS_X_TOL = 10.0   # 解答の列の中央値からこれ以上ずれたセルは解答ではない（pt）
 
 
 def _squash(s: str) -> str:
@@ -74,6 +75,7 @@ def read(path, cfg: dict, columns: dict[str, str]) -> tuple[dict[str, list[dict]
 
             for sec, rows in cols.items():
                 prev_no = None
+                parsed: list[tuple[str, int, str, list[tuple[float, str]]]] = []
                 for _y, cells in sorted(rows.items()):
                     cells = sorted(cells)
                     if (len(cells) > 1 and re.fullmatch(r"問\d+", cells[0][1])
@@ -95,16 +97,22 @@ def read(path, cfg: dict, columns: dict[str, str]) -> tuple[dict[str, list[dict]
                         no = prev_no
                     if no is None:
                         raise ValueError(f"{path}: {sec} 問番号の無い行 {label!r}")
-                    rest = [t for _x, t in cells[1:]]
-                    ans = next((t for t in rest if a_re.match(t)), None)
-                    if ans is None:
-                        raise ValueError(f"{path}: {sec} {label} の解答が読めない {rest}")
-                    pts = None
-                    if p_re:
-                        after = rest[rest.index(ans) + 1:]
-                        pts = next((int(t) for t in after if p_re.match(t)), None)
-                    out[sec].append({"no": no, "sub": sub, "answer": ans, "points": pts})
+                    parsed.append((label, no, sub, cells[1:]))
                     prev_no = no
+                if not parsed:
+                    continue
+                # 解答の列の位置は、その科目の行の «ラベルの次のセル» の x の中央値。配点が
+                # 同じ数字（1〜5）でも、解答が欠けた行で配点を解答と読まないようにする。
+                xs = sorted(r[0] for _l, _n, _s, rest in parsed for r in rest[:1])
+                ax = xs[len(xs) // 2] if xs else 0.0
+                for label, no, sub, rest in parsed:
+                    if not rest or not a_re.match(rest[0][1]) or abs(rest[0][0] - ax) > ANS_X_TOL:
+                        raise ValueError(f"{path}: {sec} {label} の解答が読めない "
+                                         f"{[t for _x, t in rest]}")
+                    pts = None
+                    if p_re and len(rest) > 1 and p_re.match(rest[1][1]):
+                        pts = int(rest[1][1])
+                    out[sec].append({"no": no, "sub": sub, "answer": rest[0][1], "points": pts})
     finally:
         doc.close()
     return out, notes

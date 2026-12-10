@@ -37,6 +37,7 @@ from pathlib import Path
 import pymupdf
 import yaml
 
+from ..config import answer_key
 from ..pdf import anscols, anslist, anstable
 
 ROW_TOL = 4.0   # 同一行とみなす y 差
@@ -525,10 +526,6 @@ def validate_symbols(exam, rec: dict) -> list[str]:
 # 問は小問 (a)(b) を持つことがあり、**解答の単位は小問**。キーは「15a」のように
 # 問番号＋小問の記号（小問の無い問は「1」）。
 
-def item_key(no: int, sub: str = "") -> str:
-    return f"{no}{sub}"
-
-
 def structure_columns(exam, sec: str, items: list[dict]) -> list[dict]:
     """問ごとの必須／選択を、exam.yaml の sections.<sec>.choose から決めて区分にまとめる。
 
@@ -581,7 +578,7 @@ def build_year_columns(exam, year: str) -> dict:
     for sec in exam.sections:
         sections[sec] = {}
         for it in read[sec]:
-            k = item_key(it["no"], it["sub"])
+            k = answer_key(it["no"], it["sub"])
             if k in sections[sec]:
                 raise ValueError(f"{pdf.name}: {sec} {k} が二度読めた")
             e = {"answers": [int(it["answer"])], "n_required": 1}

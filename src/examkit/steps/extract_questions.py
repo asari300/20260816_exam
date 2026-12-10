@@ -26,6 +26,7 @@ from pathlib import Path
 import pymupdf
 import yaml
 
+from ..config import answer_key, item_key
 from ..pdf import paren, plain
 from ..pdf.extract import doc_lines, split_questions
 from ..pdf.glyphfix import reference_library
@@ -34,9 +35,8 @@ from ..pdf.glyphfix import reference_library
 SUSPECT_RE = re.compile(r"[\x00-\x08\x0b-\x1f@唖姶愛挨穐葵茜]")
 
 
-def item_key(q: dict) -> str:
-    """問番号＋小問の記号。小問の無い試験では問番号だけ（`1`）。"""
-    return f"{q['no']}{q.get('sub', '')}"
+def _key(q: dict) -> str:
+    return answer_key(q["no"], q.get("sub", ""))
 
 
 def block_for(section: str, no: int, structure: dict) -> dict:
@@ -77,12 +77,13 @@ def parsed_questions(exam, pdf: Path, shared, section: str | None = None) -> dic
     """設問抽出器を版面 (`question_layout`) で選ぶ。**試験名では分岐しない。**"""
     # 返す辞書のキーは «問番号＋小問»（`1` / `15a`）。小問 (a)(b) を持つ版面だけが sub を持つ。
     if exam.question_layout == "paren":
-        lines, shapes = paren.doc_lines(pdf, exam.format.get("question_paren"))
+        cfg = exam.format.get("question_paren")
+        lines, shapes = paren.doc_lines(pdf, cfg)
         want = (exam.section_choices(section) or 5) if section else 5
-        return {item_key(q): q for q in paren.split_questions(lines, shapes, want)}
+        return {_key(q): q for q in paren.split_questions(lines, shapes, want, cfg)}
     if exam.question_layout == "kana":
-        return {item_key(q): q for q in plain.split_questions(plain.doc_lines(pdf))}
-    return {item_key(q): q for q in split_questions(doc_lines(pdf, shared))}
+        return {_key(q): q for q in plain.split_questions(plain.doc_lines(pdf))}
+    return {_key(q): q for q in split_questions(doc_lines(pdf, shared))}
 
 
 def has_figure(pdf: Path, pages: list[int]) -> bool:
@@ -110,10 +111,10 @@ def build(exam, year: str, shared, fields_all: dict) -> tuple[dict, list[str]]:
         want_choices = exam.section_choices(section)
         sec_fields = year_fields.get(section, {})
         parsed = parsed_questions(exam, pdf, shared, section)
-        parsed.update({item_key(q): q for q in load_manual(exam, year, section).values()})
+        parsed.update({_key(q): q for q in load_manual(exam, year, section).values()})
 
         # 項目（問番号＋小問）は正答表の並びで決める。小問の無い試験では 1..count と同じ。
-        ans_sec = ans["sections"][section]
+        ans_sec = {str(k): v for k, v in ans["sections"][section].items()}   # YAML の int キーも文字列に
         keys = sorted(ans_sec, key=lambda k: (int(re.match(r"\d+", k).group()), k)) \
             or [str(n) for n in range(1, count + 1)]
         missing = [k for k in keys if k not in parsed]
@@ -156,7 +157,7 @@ def build(exam, year: str, shared, fields_all: dict) -> tuple[dict, list[str]]:
                 errs.append(f"{year} {where_id}: 分野が未割り当て")
 
             rec = {
-                "id": f"{year}-{section}-{no:02d}{sub}",
+                "id": f"{year}-{section}-{item_key(q)}",
                 "year": year,
                 "section": section,
                 "no": no,
@@ -183,7 +184,9 @@ def build(exam, year: str, shared, fields_all: dict) -> tuple[dict, list[str]]:
             }
             if q.get("choices_ok") is False:
                 # 数式だけの選択肢は (1)〜(5) の印字がテキスト層で崩れる。本文は持たず画像が正。
-                rec["text_quality"] = "choices-image-only"
+                # suspect と両立するので、既にある印は消さず "+" で足す（利用側は != "clean" だけ見る）。
+                rec["text_quality"] = "+".join(
+                    t for t in (rec["text_quality"], "choices-image-only") if t != "clean")
             if sub:
                 # 小問 (a)(b) は同じ問の範囲を共有する。切り出し画像は問単位で1組だけ作る。
                 rec["image_id"] = f"{year}-{section}-{no:02d}"

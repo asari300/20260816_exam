@@ -23,18 +23,27 @@ import unicodedata
 
 import pymupdf
 
-from .extract import _join
 from .plain import _heading
 
-FIG_MIN_SIZE = 30.0          # これ未満の線・図形は数式の部品とみなす（pt）
-FIG_MIN_HITS = 10            # 問の範囲にこの数以上の図形があれば図表ありとみなす（目安。画像が正）
-HEAD_TOL = 10.0              # 見出し行より少し上に出る添字・上付きを同じ問とみなす幅（pt）
-PAGE_FOOT_Y = 676.0          # これより下は柱・ページ番号
-DROP_RE = re.compile(r"^(■|-\s*\d{1,3}\s*-$)")
-DECLARES_SUBS_RE = re.compile(r"\(a\)\s*及び\s*\(b\)\s*(?:の\s*問\s*)?に")
+# 既定値。試験ごとに違う値は exam.yaml の format.question_paren で上書きする。
+DEFAULTS = {
+    "fig_min_size": 30.0,   # これ未満の線・図形は数式の部品とみなす（pt）
+    "fig_min_hits": 10,     # 問の範囲にこの数以上の図形があれば図表ありとみなす（目安。画像が正）
+    "head_tol": 10.0,       # 見出し行より少し上に出る添字・上付きを同じ問とみなす幅（pt）
+    "page_foot_y": 676.0,   # これより下は柱・ページ番号
+    "drop": r"^(■|-\s*\d{1,3}\s*-$)",                       # 捨てる行（印・ページ番号）
+    "declares_subs": r"\(a\)\s*及び\s*\(b\)\s*(?:の\s*問\s*)?に",  # 小問に分かれる宣言
+    "sub_letters": "ab",    # 小問の記号（この順に並ぶ）
+}
+
+
+def _opts(cfg: dict | None) -> dict:
+    return {**DEFAULTS, **(cfg or {})}
+
+
 # 小問の見出し。行頭にあるか直後に空白が続くもの。「上記(a)の値」のような文中の参照は
 # どちらでもないので区別できる。
-SUB_MARK_RE = re.compile(r"\(([ab])\)")
+SUB_MARK_RE = re.compile(r"\(([a-z])\)")
 CHOICE_RE = re.compile(r"\(\s*([1-9])\s*\)")
 
 
@@ -48,7 +57,9 @@ def doc_lines(path, cfg: dict | None = None) -> tuple[list[dict], dict[int, list
     行は {"page", "y0", "y1", "text"}。`cfg.start` に当たる行より前（注意事項ページ）と、
     `cfg.skip` に当たる行（見出し・注記）は落とす。
     """
+    opt = _opts(cfg)
     cfg = cfg or {}
+    drop = re.compile(opt["drop"])
     start = re.compile(cfg["start"]) if cfg.get("start") else None
     skips = [re.compile(r) for r in cfg.get("skip", [])]
     lines: list[dict] = []
@@ -64,7 +75,7 @@ def doc_lines(path, cfg: dict | None = None) -> tuple[list[dict], dict[int, list
                     if not started:
                         started = bool(start.match(text))
                         continue
-                    if DROP_RE.match(text) or any(r.match(text) for r in skips):
+                    if drop.match(text) or any(r.match(text) for r in skips):
                         continue
                     lines.append({"page": pno, "y0": ln["bbox"][1], "y1": ln["bbox"][3],
                                   "text": text})
@@ -73,8 +84,8 @@ def doc_lines(path, cfg: dict | None = None) -> tuple[list[dict], dict[int, list
                 rects += [pymupdf.Rect(i["bbox"]) for i in page.get_image_info()]
                 # 分数線・括弧など数式の部品（短い線）は図としては数えない
                 shapes[pno] = [(r.y0, r.y1) for r in rects
-                               if r.y0 < PAGE_FOOT_Y and r.width < page.rect.width * 0.9
-                               and max(r.width, r.height) >= FIG_MIN_SIZE]
+                               if r.y0 < opt["page_foot_y"] and r.width < page.rect.width * 0.9
+                               and max(r.width, r.height) >= opt["fig_min_size"]]
     return lines, shapes
 
 
@@ -119,7 +130,10 @@ def _choices(text: str) -> tuple[str, dict[str, str]]:
 
 
 def split_questions(lines: list[dict], shapes: dict[int, list[tuple[float, float]]],
-                    want_choices: int = 5) -> list[dict]:
+                    want_choices: int = 5, cfg: dict | None = None) -> list[dict]:
+    opt = _opts(cfg)
+    head_tol, foot_y = opt["head_tol"], opt["page_foot_y"]
+    declares = re.compile(opt["declares_subs"])
     anchors: list[tuple[int, int, int]] = []
     expected = 1
     for i, row in enumerate(lines):
@@ -133,7 +147,7 @@ def split_questions(lines: list[dict], shapes: dict[int, list[tuple[float, float
     # 前に出ることがあり、順序だけで切ると前の問に混ざる（本文にも範囲にも）。
     # 本文に使うのは持ち主の見出し以降にストリームで出た行だけ（見出しより前に出た図の注記は
     # 範囲には数えるが、本文の途中に紛れさせない）。
-    keys = [(lines[idx]["page"], lines[idx]["y0"] - HEAD_TOL) for idx, _no, _e in anchors]
+    keys = [(lines[idx]["page"], lines[idx]["y0"] - head_tol) for idx, _no, _e in anchors]
     owned: dict[int, list[dict]] = {no: [] for _i, no, _e in anchors}
     bodies: dict[int, list[dict]] = {no: [] for _i, no, _e in anchors}
     for j, row in enumerate(lines):
@@ -169,7 +183,7 @@ def split_questions(lines: list[dict], shapes: dict[int, list[tuple[float, float
             hits[no] += 1
             sp = spans_by_no[no][pno]
             nxt = [s for s, n2 in owners if s > sp[0] and n2 != no]
-            limit = min(nxt) - 2 if nxt else PAGE_FOOT_Y
+            limit = min(nxt) - 2 if nxt else foot_y
             sp[1] = max(sp[1], min(y1, limit))
 
     for no, body in bodies.items():
@@ -182,20 +196,25 @@ def split_questions(lines: list[dict], shapes: dict[int, list[tuple[float, float
             # その場合は選択肢の本文を持たず（画像が正）、`choices_ok: False` で明示する。
             ok = len(choices) == want_choices
             return {**base, "sub": sub, "stem": stem, "choices_ok": ok,
-                    "has_figure": hits[no] >= FIG_MIN_HITS,
+                    "has_figure": hits[no] >= opt["fig_min_hits"],
                     "choices": choices if ok else {str(i): "" for i in range(1, want_choices + 1)}}
 
         # 小問に分けるのは «次の(a)及び(b)に答えよ» と宣言された問だけ。A問題の中の
         # 実験 (a)(b)(c)(d) のように、(a) で始まる箇所があっても小問ではない本文は分けない。
         whole, starts = _join_pos([r["text"] for r in body])
-        decl = DECLARES_SUBS_RE.search(whole)
+        decl = declares.search(whole)
         marks: list[tuple[str, int]] = []
         if decl:
-            for letter in "ab":
+            for letter in opt["sub_letters"]:
                 m = _sub_mark(whole, starts, letter, marks[-1][1] + 1 if marks else decl.end())
                 if not m:
                     break
                 marks.append((letter, m.start()))
+            if marks:   # 設定した記号の次の小問があれば、設定が足りない（黙って本文に混ぜない）
+                nxt = chr(ord(marks[-1][0]) + 1)
+                if _sub_mark(whole, starts, nxt, marks[-1][1] + 1):
+                    raise ValueError(f"問{no}: 小問 ({nxt}) があるが format.question_paren."
+                                     f"sub_letters={opt['sub_letters']!r} に無い")
         if len(marks) < 2:
             stem, choices = _choices(whole)
             out.append(item("", stem, choices))
