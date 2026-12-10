@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.01 Linux環境の利用とインストール（接続・停止・インストール・デスクトップ） | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.01 Linux環境の利用とインストール（接続・停止・インストール・デスクトップ）</nav>
+<h1>1.01 Linux環境の利用とインストール</h1>
+<p>101試験の主題1.01（重要度の小計 <strong>8</strong>）。項目は 1.01.1「Linux環境へのアクセスと基本操作」（重要度3）、1.01.2「Linuxシステムの基本インストール」（3）、1.01.3「デスクトップ環境の利用」（2）。
+実務では最初の一歩にあたる章で、<strong>どう入るか・どう抜けるか・どう止めるか</strong>と、<strong>入れるときに何を決めるか</strong>、<strong>画面が Wayland で動いているとき何が違うか</strong>を扱う。</p>
+<p>この教材の出力例は、Debian 13（trixie）と AlmaLinux 10 の使い捨てコンテナで実際に取ったもの。ユーザー名・ホスト名・パス・アドレスは <code>user</code> <code>host</code> <code>/home/user</code> <code>192.0.2.0/24</code> などに置き換えてある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.01.1</td>
+<td>SSH クライアントでのログインと切断（<code>ssh -i -p</code>、<code>logout</code> <code>exit</code> <code>^D</code>）</td>
+<td>1・2・3</td>
+</tr>
+<tr>
+<td>1.01.1</td>
+<td>コンソール・シリアルコンソール経由のログインと切断（<code>login</code>）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>1.01.1</td>
+<td>パスワード認証と秘密鍵（公開鍵）認証の違い</td>
+<td>3</td>
+</tr>
+<tr>
+<td>1.01.1</td>
+<td>シャットダウンと再起動（<code>shutdown</code> <code>reboot</code> <code>halt</code> <code>poweroff</code> <code>systemctl reboot/halt/poweroff</code>）</td>
+<td>4・5</td>
+</tr>
+<tr>
+<td>1.01.2</td>
+<td>ディストリビューションの選択</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.01.2</td>
+<td>UEFI/BIOS の設定でブートメディアの優先順位を変える</td>
+<td>7</td>
+</tr>
+<tr>
+<td>1.01.2</td>
+<td>インストーラーで決める項目（GUI/CLI・パッケージグループ・パーティション <code>/</code> と swap・言語とタイムゾーン・ネットワーク・ユーザー）</td>
+<td>8</td>
+</tr>
+<tr>
+<td>1.01.2</td>
+<td>インストール後の確認（<code>uname</code> <code>lsblk</code>）、ホスト名（<code>/etc/hostname</code> <code>hostnamectl</code>）</td>
+<td>9・10</td>
+</tr>
+<tr>
+<td>1.01.3</td>
+<td>ディスプレイマネージャ（GDM, SDDM）、Wayland コンポジタ（GNOME, KDE Plasma）、XWayland、環境変数（<code>WAYLAND_DISPLAY</code> <code>DISPLAY</code>）</td>
+<td>11〜15</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. Linux 環境への入り口は3つ</h2>
+<p>サーバーを触る入口は、実際には次の3つに絞られる。どれから入っても、行き着く先は <strong>ログインシェル</strong>（bash など）である。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>入口</th>
+<th>どんなとき</th>
+<th>ログインを受け付ける側</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ネットワーク越しの SSH</td>
+<td>普段の運用。クラウドも仮想マシンもまずこれ</td>
+<td><code>sshd</code>（サービス）</td>
+</tr>
+<tr>
+<td>ローカルコンソール</td>
+<td>画面とキーボードを直接つないだ機器、仮想マシンのコンソール画面</td>
+<td><code>getty</code> が出す <code>login:</code> プロンプト</td>
+</tr>
+<tr>
+<td>シリアルコンソール</td>
+<td>ネットワークが死んだとき、ディスプレイの無い組み込み・ラックのサーバー</td>
+<td>シリアルポートに張った <code>getty</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>コンソールとシリアルでは、<code>login:</code> に続けてユーザー名とパスワードを打つと、内部で <code>login</code> コマンドが認証してシェルを起動する。ここで出るシェルは <strong>ログインシェル</strong>（第 6 章で別の話題になるが、<code>logout</code> が使えるのはこの種類だけ）である。</p>
+<hr />
+<h2>2. SSH で入る（<code>ssh -i</code>、<code>-p</code>、<code>-l</code>）</h2>
+<p>書式は <code>ssh [オプション] [ユーザー@]ホスト [コマンド]</code>。試験で聞かれるオプションは3つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-i ファイル</code></td>
+<td>認証に使う <strong>秘密鍵</strong> のファイルを指定する</td>
+<td><code>ssh -i ~/.ssh/id_ed25519 user@host</code></td>
+</tr>
+<tr>
+<td><code>-p ポート</code></td>
+<td>接続先ポート。標準は 22</td>
+<td><code>ssh -p 2222 user@host</code></td>
+</tr>
+<tr>
+<td><code>-l ユーザー</code></td>
+<td>ログインするユーザー。<code>user@host</code> と同じ意味</td>
+<td><code>ssh -l user host</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>実際に Debian のコンテナで、鍵を作って同じホストへ入った出力（標準ポートなので <code>-p 22</code> は省略できるが、書式の確認のため付けた）。</p>
+<pre><code class="language-console">$ ssh -i ~/.ssh/id_lab -p 22 -o StrictHostKeyChecking=accept-new user@localhost 'hostname; whoami'
+Warning: Permanently added 'localhost' (ED25519) to the list of known hosts.
+host
+user
+</code></pre>
+<p>最初の <code>Warning: Permanently added ...</code> は、<strong>初めて接続するサーバーのホスト鍵を <code>~/.ssh/known_hosts</code> に記録した</strong>という通知。この記録があると、次回以降にサーバーの鍵が変わった（なりすましの疑い）ときに警告が出る。通常は <code>-o StrictHostKeyChecking=accept-new</code> を付けずに、指紋の確認を求める問い合わせに <code>yes</code> と答える。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>-p</code>（小文字）は <code>ssh</code> ではポート指定。ファイル転送の <code>scp</code> では <strong><code>-P</code>（大文字）がポート</strong>で、<code>-p</code> は「更新時刻などを保つ」という別の意味になる（<code>scp</code> は 1.09.4）。<code>ssh</code> と <code>scp</code> でポートの大文字小文字が逆になっている点は定番の出題。<code>scp</code> の <code>-l</code> は転送帯域の上限（Kbit/s）、<code>-i</code> は <code>ssh</code> と同じ秘密鍵のファイル指定（<code>scp(1)</code>）。</p>
+</blockquote>
+<p>SSH で入ったあとの終了は次の節。詳しい設定（<code>~/.ssh/config</code>、鍵の生成）は 1.12.3 の範囲で、102試験で学ぶ。</p>
+<hr />
+<h2>3. 認証の2種類：パスワード認証と公開鍵認証</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>パスワード認証</th>
+<th>公開鍵認証</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>持ち物・知識</td>
+<td>パスワード（覚えているもの）</td>
+<td><strong>秘密鍵のファイル</strong>（持っているもの）。多くは鍵にパスフレーズも付ける</td>
+</tr>
+<tr>
+<td>サーバーに置くもの</td>
+<td>ハッシュ化したパスワード（<code>/etc/shadow</code>）</td>
+<td><strong>公開鍵</strong>（<code>~/.ssh/authorized_keys</code> の1行）</td>
+</tr>
+<tr>
+<td>ネットワークに流れるもの</td>
+<td>暗号化された通信路の中でパスワードを送る</td>
+<td>秘密鍵は送らない。鍵を持つ証明だけを送る</td>
+</tr>
+<tr>
+<td>弱点</td>
+<td>総当たり・使い回し</td>
+<td>秘密鍵の漏洩・紛失</td>
+</tr>
+<tr>
+<td>この教材での扱い</td>
+<td>ここでは違いだけ</td>
+<td>鍵の作成と配置は 1.12.3</td>
+</tr>
+</tbody>
+</table></div>
+<p>「あらかじめ提供された秘密鍵を使う」場面とは、クラウドで <strong>インスタンスを作るときに渡された鍵ファイル</strong>を <code>ssh -i</code> に指定して入るような場合。鍵のパーミッションが緩い（他人が読める）と OpenSSH は <strong>使用を拒否する</strong>ので、<code>chmod 600</code> が必要（実際の挙動は 1.12.3）。</p>
+<p>パスワード認証を禁止したサーバーに、鍵なしで入ろうとするとこうなる。</p>
+<pre><code class="language-console">$ ssh -p 22 -o PasswordAuthentication=no user@localhost true
+user@localhost: Permission denied (publickey,password).
+</code></pre>
+<p>括弧の中の <code>publickey,password</code> は、<strong>サーバー側が受け付ける認証方式の一覧</strong>。クライアントが <code>PasswordAuthentication=no</code> と指定したので、使えるのは鍵だけになり、鍵が無くて拒否された。</p>
+<hr />
+<h2>4. ログアウトと切断：<code>logout</code>、<code>exit</code>、<code>^D</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>意味</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>exit</code></td>
+<td>今のシェルを終了する</td>
+<td>どのシェルでも使える（ログインシェルでも、サブシェルでも）</td>
+</tr>
+<tr>
+<td><code>logout</code></td>
+<td>ログインシェルを終了する</td>
+<td><strong>ログインシェル以外では使えない</strong></td>
+</tr>
+<tr>
+<td><code>^D</code>（Ctrl+D）</td>
+<td>入力の終わり（EOF）をシェルに送る。空の行で押すと終了</td>
+<td><code>IGNOREEOF</code> が設定されていると、指定回数押さないと終了しない</td>
+</tr>
+<tr>
+<td><code>~.</code></td>
+<td><strong>応答しなくなった SSH 接続を切る</strong></td>
+<td>行頭で <code>~</code> に続けて <code>.</code>。通信が止まって <code>exit</code> も効かないとき</td>
+</tr>
+</tbody>
+</table></div>
+<p>ログインシェルかどうかは <code>shopt login_shell</code> で確認できる。実際の出力。</p>
+<pre><code class="language-console">$ bash -lc 'shopt login_shell'
+login_shell    	on
+$ bash -c 'shopt login_shell'
+login_shell    	off
+$ bash -c logout
+bash: line 1: logout: not login shell: use `exit'
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>^D</code> は「ログアウトキー」ではない。<strong>EOF を送る</strong>キーで、シェルは EOF を受けると終了する。同じキーを <code>cat</code> に使えば入力の終わりになり、別の意味になる。</p>
+</blockquote>
+<hr />
+<h2>5. 停止と再起動：<code>shutdown</code>、<code>reboot</code>、<code>halt</code>、<code>poweroff</code>、<code>systemctl</code></h2>
+<p>systemd のシステムでは、<code>reboot</code> <code>halt</code> <code>poweroff</code> <code>shutdown</code> はどれも実体が <strong><code>systemctl</code> へのシンボリックリンク</strong>で、呼ばれた名前で動作を切り替える。Debian 13 で確認した。</p>
+<pre><code class="language-console">$ ls -l /usr/sbin/reboot /usr/sbin/halt /usr/sbin/poweroff /usr/sbin/shutdown
+lrwxrwxrwx 1 root root 16 Apr 13  2026 /usr/sbin/halt -&gt; ../bin/systemctl
+lrwxrwxrwx 1 root root 16 Apr 13  2026 /usr/sbin/poweroff -&gt; ../bin/systemctl
+lrwxrwxrwx 1 root root 16 Apr 13  2026 /usr/sbin/reboot -&gt; ../bin/systemctl
+lrwxrwxrwx 1 root root 16 Apr 13  2026 /usr/sbin/shutdown -&gt; ../bin/systemctl
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>systemctl reboot</code>（<code>reboot</code>）</td>
+<td>停止処理のあと <strong>再起動</strong></td>
+</tr>
+<tr>
+<td><code>systemctl poweroff</code>（<code>poweroff</code>）</td>
+<td>停止処理のあと <strong>電源を切る</strong></td>
+</tr>
+<tr>
+<td><code>systemctl halt</code>（<code>halt</code>）</td>
+<td>停止処理のあと <strong>OS を止める（電源は入ったまま）</strong></td>
+</tr>
+<tr>
+<td><code>shutdown [オプション] 時刻 [メッセージ]</code></td>
+<td>時刻を指定して停止。既定は電源断（<code>-P</code>）。<code>-r</code> 再起動、<code>-H</code> ホルト、<code>-c</code> 予約の取り消し</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>systemctl halt</code> の説明に「ハードウェアの電源は入ったまま」と明記されている。<strong>電源を切りたいなら <code>poweroff</code></strong>。なお <code>systemctl suspend</code> は電源を切らずに中断（スリープ）する別の操作（<code>systemctl(1)</code>）。</p>
+<p><code>shutdown</code> の時刻指定は <code>now</code>、<code>+分</code>、<code>hh:mm</code>。<strong>時刻を省くと <code>+1</code>（1分後）とみなされる</strong>。時刻を指定した場合は、停止の <strong>5分前</strong> に新規ログインを拒む <code>/run/nologin</code> が作られる（<code>shutdown(8)</code>）。実際の動作。</p>
+<pre><code class="language-console"># shutdown +30
+Shutdown scheduled for Thu 2026-12-10 14:19:01 UTC, use 'shutdown -c' to cancel.
+# shutdown --show
+Shutdown scheduled for Thu 2026-12-10 14:19:01 UTC, use 'shutdown -c' to cancel.
+# shutdown -c
+# shutdown --show
+No scheduled shutdown.
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>今すぐ再起動</td>
+<td><code>shutdown -r now</code> / <code>systemctl reboot</code> / <code>reboot</code></td>
+</tr>
+<tr>
+<td>10分後に電源断</td>
+<td><code>shutdown -h +10</code>（<code>-h</code> は <code>--poweroff</code> と同じ）</td>
+</tr>
+<tr>
+<td>予約の取り消し</td>
+<td><code>shutdown -c</code></td>
+</tr>
+<tr>
+<td>本当には止めず、警告だけ配る</td>
+<td><code>shutdown -k</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>halt</code> は電源を切らない。<code>shutdown -h</code> の <code>-h</code> は「halt」の略だが、systemd の <code>shutdown</code> では <strong><code>-h</code> は <code>--poweroff</code> と同じ</strong>（<code>-H</code> が halt）。「halt = 電源断」と思い込むと誤る。</p>
+</blockquote>
+<hr />
+<h2>6. ディストリビューションの選び方</h2>
+<p>試験範囲は特定のディストリビューションに偏らない（「Linuxのすべてのディストリビューションに共通」の知識が前提）が、実際には <strong>Debian 系</strong>と <strong>RPM 系</strong>の2系統を対で覚える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>系統</th>
+<th>代表例</th>
+<th>パッケージ形式</th>
+<th>高レベルのツール</th>
+<th>この教材の試験範囲</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Debian 系</td>
+<td>Debian、Ubuntu</td>
+<td><code>.deb</code></td>
+<td><code>apt</code>、低レベルは <code>dpkg</code></td>
+<td>1.05.1</td>
+</tr>
+<tr>
+<td>RPM 系</td>
+<td>RHEL、AlmaLinux、Rocky Linux、Fedora</td>
+<td><code>.rpm</code></td>
+<td><code>dnf</code>、低レベルは <code>rpm</code></td>
+<td>1.05.2</td>
+</tr>
+</tbody>
+</table></div>
+<p>選ぶ視点は、<strong>使うソフト・サポート期間・社内の標準・クラウドで用意されているイメージ</strong>。試験では「Debian 系／RPM 系のどちらの話か」を判別できることが先に問われる。</p>
+<hr />
+<h2>7. UEFI/BIOS とブートメディアの優先順位</h2>
+<p>PC やサーバーは電源を入れると、まず <strong>ファームウェア</strong>（BIOS または UEFI）が起動し、<strong>どの装置から OS を読み込むか</strong>を、設定された優先順位に従って探す。インストールは ISO イメージを書き込んだ USB メモリや DVD、仮想マシンの仮想 CD から始めるので、<strong>ブートメディアを内蔵ディスクより先に</strong>する必要がある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>BIOS（レガシー）</th>
+<th>UEFI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>起動の入口</td>
+<td>ディスク先頭の MBR</td>
+<td><strong>ESP（EFI System Partition）</strong> の中の EFI プログラム</td>
+</tr>
+<tr>
+<td>パーティション形式</td>
+<td>主に MBR</td>
+<td>主に GPT</td>
+</tr>
+<tr>
+<td>設定の出し方</td>
+<td>起動直後に所定のキー（機種ごとに違う）で設定画面を開く</td>
+<td>同様。メーカー固有のブートメニューキーもある</td>
+</tr>
+</tbody>
+</table></div>
+<p>ESP とパーティション形式は 1.06.2 で扱う。この章で押さえるのは、**インストール後は内蔵ディスクを優先に戻す（そうしないと毎回インストーラーが起動する）**という運用の点。</p>
+<hr />
+<h2>8. インストーラーで決める項目</h2>
+<p>どのディストリビューションのインストーラーも、おおむね次を決める。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>決める項目</th>
+<th>内容・選び方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>インストール形態（GUI/CLI）</td>
+<td>デスクトップを入れるか、コマンドラインだけのサーバーにするか。サーバー用途では CLI のほうが小さく、攻撃面も狭い</td>
+</tr>
+<tr>
+<td>パッケージグループ</td>
+<td>まとめて入れるソフトの束。下の表</td>
+</tr>
+<tr>
+<td>パーティション分割</td>
+<td>基本は <strong><code>/</code>（ルート）と swap</strong>。<code>/home</code> <code>/var</code> を分ける設計は 1.06.2</td>
+</tr>
+<tr>
+<td>言語・地域・タイムゾーン</td>
+<td>表示言語、キーボード、タイムゾーン（日本なら Asia/Tokyo）</td>
+</tr>
+<tr>
+<td>ネットワークの初期設定</td>
+<td>DHCP か固定 IP か、ホスト名</td>
+</tr>
+<tr>
+<td>ユーザー作成とパスワード</td>
+<td>管理者ユーザーと、必要なら root のパスワード</td>
+</tr>
+</tbody>
+</table></div>
+<p>パッケージグループの名前は系統で違う。<strong>Debian 系は tasksel の「タスク」</strong>、<strong>RPM 系は dnf の「環境グループ」</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>系統</th>
+<th>仕組み</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Debian</td>
+<td>インストーラーの最後に <code>tasksel</code> が出す選択肢（デスクトップ環境、SSH サーバー、標準システムユーティリティなど）。<strong>既定のデスクトップは GNOME</strong> と公式の手引きにある</td>
+<td>Debian desktop environment、SSH server、standard system utilities</td>
+</tr>
+<tr>
+<td>AlmaLinux / RHEL 系</td>
+<td><code>dnf group list</code> に <strong>環境グループ</strong>（Environment Groups）が出る</td>
+<td>Server with GUI、Server、Minimal Install、Workstation、Virtualization Host、Custom Operating System</td>
+</tr>
+</tbody>
+</table></div>
+<p>AlmaLinux 10 での実際の出力（抜粋）。</p>
+<pre><code class="language-console"># dnf group list
+Available Environment Groups:
+   Server with GUI
+   Server
+   Minimal Install
+   Workstation
+   Virtualization Host
+   Custom Operating System
+</code></pre>
+<p>サーバー用途の目安は <code>Minimal Install</code>（最小）か <code>Server</code>。<code>dnf group info</code> では、<code>Minimal Install</code> の必須グループは <code>Core</code> だけ、<code>Server</code> の必須グループは <code>Container Management</code>・<code>Core</code>・<code>Hardware Support</code>・<code>Headless Management</code>・<code>Server product core</code>・<code>Standard</code> で、<code>Server</code> のほうが多い。GUI を入れた <code>Server with GUI</code> や <code>Workstation</code> はデスクトップ用途。<strong>Minimal Install では起動ターゲットが <code>multi-user.target</code></strong>（テキストモード）になり、GUI を入れると <code>graphical.target</code> になる（1.02.1）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：パッケージグループは <strong>後からでも追加できる</strong>。インストール時に GUI を入れなかったからといって、GUI が一生使えないわけではない。入れ直しも不要。</p>
+</blockquote>
+<hr />
+<h2>9. インストール後の基本確認：<code>uname</code>、<code>lsblk</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>確認できること</th>
+<th>よく使うオプション</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>uname</code></td>
+<td>カーネル情報</td>
+<td><code>-r</code> カーネルのバージョン、<code>-m</code> ハードウェア（<code>x86_64</code> など）、<code>-s</code> カーネル名、<code>-n</code> ホスト名、<code>-a</code> 全部</td>
+</tr>
+<tr>
+<td><code>lsblk</code></td>
+<td>ブロックデバイス（ディスクとパーティション）の一覧と、<strong>マウント先</strong></td>
+<td><code>-f</code> ファイルシステムの種類・ラベル・UUID、<code>-o 列名</code> 表示列の指定</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ uname -s -r -m
+Linux 6.18.58.1-microsoft-standard-WSL2 x86_64
+$ uname -n
+host
+</code></pre>
+<p><code>lsblk</code> の出力はディスクの接続状況で決まる。WSL2 上のコンテナで取ったものを示す（実機では <code>sda1</code> <code>sda2</code> のようにパーティションが <code>└─</code> で続き、<code>MOUNTPOINTS</code> に <code>/</code> や <code>/boot</code> などが並ぶ）。</p>
+<pre><code class="language-console">$ lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS
+NAME   SIZE TYPE MOUNTPOINTS
+sda  722.9M disk
+sdb   97.4M disk
+sdc     64G disk [SWAP]
+</code></pre>
+<p><code>lsblk</code> は root でなくても使える。<code>TYPE</code> には <code>disk</code>、<code>part</code>（パーティション）、<code>lvm</code>（LVM の論理ボリューム）、<code>rom</code> などが出る。LVM は 1.06.2。</p>
+<hr />
+<h2>10. ホスト名：<code>/etc/hostname</code> と <code>hostnamectl</code></h2>
+<p>ホスト名には3種類ある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>static（静的）</td>
+<td>管理者が設定した名前。<strong><code>/etc/hostname</code> に保存</strong>される。再起動しても残る</td>
+</tr>
+<tr>
+<td>transient（一時的）</td>
+<td>DHCP などネットワーク設定から受け取る仮の名前。static が設定されていれば使われない</td>
+</tr>
+<tr>
+<td>pretty（表示用）</td>
+<td>日本語や空白も使える自由な名前。表示用</td>
+</tr>
+</tbody>
+</table></div>
+<p>static と transient は、ドメイン名で使える文字に限られ、<strong>最大64文字</strong>。確認と設定は <code>hostnamectl</code>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>現在の状態を見る</td>
+<td><code>hostnamectl</code>（<code>status</code>）</td>
+</tr>
+<tr>
+<td>静的ホスト名だけを見る</td>
+<td><code>hostnamectl --static</code></td>
+</tr>
+<tr>
+<td>ホスト名を設定する</td>
+<td><code>hostnamectl set-hostname host01</code>（<code>/etc/hostname</code> が書き換わる）</td>
+</tr>
+<tr>
+<td>古いやり方</td>
+<td><code>hostname</code>（表示のみ、または再起動で消える設定）、<code>/etc/hostname</code> を直接編集して再起動</td>
+</tr>
+</tbody>
+</table></div>
+<p>Debian 系も RHEL 系も、<strong>ホスト名は <code>/etc/hostname</code></strong> に書く（古い RHEL 6 系の <code>/etc/sysconfig/network</code> は使わない）。<code>/etc/hosts</code> は名前と IP アドレスの対応表、<code>/etc/machine-id</code> はマシン固有の ID で、どちらもホスト名の保存先ではない（<code>hostname(5)</code>）。</p>
+<hr />
+<h2>11. デスクトップの2つの世代：X11 と Wayland</h2>
+<p>Linux の GUI は、長く <strong>X Window System（X11）</strong> が土台だった。<strong>Wayland</strong> はその後継にあたる新しい仕組みで、現行の主要なデスクトップ環境は Wayland のセッションで動く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>X11</th>
+<th>Wayland</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>画面の管理役</td>
+<td><strong>X サーバー</strong>（Xorg）。ウィンドウマネージャーやコンポジタとは別プログラム</td>
+<td><strong>コンポジタ</strong>（画面合成と入力処理を1つで担う）が表示サーバーを兼ねる</td>
+</tr>
+<tr>
+<td>クライアントのつなぎ方</td>
+<td>環境変数 <strong><code>DISPLAY</code></strong>（例 <code>:0</code>）が指す X サーバーに接続</td>
+<td>環境変数 <strong><code>WAYLAND_DISPLAY</code></strong>（例 <code>wayland-0</code>）が指す <strong>ソケット</strong>に接続</td>
+</tr>
+<tr>
+<td>通信路</td>
+<td>ネットワーク越しにも使える設計（X のリモート表示）</td>
+<td><strong>UNIX ドメインソケット</strong>（同じ機械の中）</td>
+</tr>
+<tr>
+<td>代表的な実装</td>
+<td>Xorg</td>
+<td>GNOME の Mutter、KDE Plasma の KWin など（デスクトップ環境が組み込む）</td>
+</tr>
+</tbody>
+</table></div>
+<p>Wayland の通信路は、公式の文書に「UNIX ドメインのストリームソケットで、エンドポイントは通常 <code>wayland-0</code> という名前で、<code>WAYLAND_DISPLAY</code> で変えられる」とある。</p>
+<hr />
+<h2>12. ディスプレイマネージャ：GDM と SDDM</h2>
+<p><strong>ディスプレイマネージャ</strong>は、グラフィカルなログイン画面を出し、<strong>ユーザー認証とログインセッションの開始</strong>をするプログラム。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ディスプレイマネージャ</th>
+<th>組み合わせるデスクトップ</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GDM</strong></td>
+<td><strong>GNOME</strong></td>
+<td>Debian では <code>gdm3</code> パッケージ</td>
+</tr>
+<tr>
+<td><strong>SDDM</strong></td>
+<td><strong>KDE Plasma</strong></td>
+<td>Debian では <code>sddm</code> パッケージ</td>
+</tr>
+</tbody>
+</table></div>
+<p>ログイン画面で <strong>セッションの種類</strong>（Wayland か X11 か）を選べる構成が多い。どちらが既定かはデスクトップ環境とディストリビューションの版による。</p>
+<p><code>graphical.target</code>（1.02.1）が既定のシステムでは、起動するとディスプレイマネージャのサービスが立ち上がり、ログイン画面が出る。<code>multi-user.target</code> ではディスプレイマネージャは起動しない。</p>
+<hr />
+<h2>13. デスクトップ環境：GNOME と KDE Plasma</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>デスクトップ環境</th>
+<th>Wayland コンポジタ</th>
+<th>ディスプレイマネージャ</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GNOME</strong></td>
+<td>GNOME Shell（Mutter）</td>
+<td>GDM</td>
+<td>Debian の既定。RHEL 系の標準</td>
+</tr>
+<tr>
+<td><strong>KDE Plasma</strong></td>
+<td>KWin</td>
+<td>SDDM</td>
+<td>設定項目が多い</td>
+</tr>
+</tbody>
+</table></div>
+<p>試験で聞かれるのは「<strong>GNOME と KDE Plasma は、それぞれ Wayland セッションで GUI 環境を提供できる</strong>」という関係。個別の操作手順は範囲外。</p>
+<hr />
+<h2>14. XWayland：古い X11 アプリを Wayland で動かす</h2>
+<p>Wayland のセッションでも、<strong>X11 専用に作られた古いアプリケーション</strong>を動かしたい。そのために Wayland コンポジタが <strong>XWayland</strong> を起動する。XWayland は <strong>X サーバーであると同時に Wayland のクライアント</strong>で、旧来の X クライアントと Wayland サーバーとの間の中継役を果たす（<code>Xwayland(1)</code>）。通常は Wayland サーバーが自動で起動し、アプリのウィンドウは他の Wayland ウィンドウと同じように並ぶ。</p>
+<p>つまり Wayland のデスクトップでは、<strong>ネイティブな Wayland アプリと、XWayland 経由の X11 アプリが同居する</strong>。</p>
+<hr />
+<h2>15. 出力先を決める環境変数：<code>WAYLAND_DISPLAY</code> と <code>DISPLAY</code></h2>
+<p>GUI アプリは起動時に、この2つの環境変数を見て <strong>どこへ描くか</strong>を決める。Wayland セッションの手元端末で実際に取った値。</p>
+<pre><code class="language-console">$ echo &quot;WAYLAND_DISPLAY=$WAYLAND_DISPLAY DISPLAY=$DISPLAY&quot;
+WAYLAND_DISPLAY=wayland-0 DISPLAY=:0
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>変数</th>
+<th>値の意味</th>
+<th>意味するもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WAYLAND_DISPLAY</code></td>
+<td><code>wayland-0</code></td>
+<td>Wayland のソケット名。設定されていれば Wayland のセッション</td>
+</tr>
+<tr>
+<td><code>DISPLAY</code></td>
+<td><code>:0</code></td>
+<td>X のディスプレイ番号 <code>0</code>。<strong>Wayland セッションでも、XWayland が提供する X 用に設定される</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：Wayland セッションでも <code>DISPLAY</code> が設定されているのは正常で、XWayland 経由の X11 アプリ用。<code>DISPLAY</code> が空でなくても、そのデスクトップが X11 とは限らない。判別は <code>WAYLAND_DISPLAY</code> が設定されているか（またはセッションの種類を示す <code>XDG_SESSION_TYPE</code>）で行う。</p>
+<p><strong>引っかけ</strong>：X11 時代の <code>xhost</code> や <code>xauth</code>（X サーバーへのアクセス制御）や、<code>/etc/X11/xorg.conf</code> による設定は、Wayland のネイティブなアプリには効かない。この教材の範囲（Version 11.0）では、X11 の設定ファイルを書く作業は項目に挙がっておらず、Wayland の利用が中心になっている。</p>
+</blockquote>
+<hr />
+<h2>16. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>応答しなくなった SSH を抜けたい</td>
+<td><code>~.</code>（行頭で）</td>
+</tr>
+<tr>
+<td><code>logout</code> が「not login shell」と言う</td>
+<td><code>exit</code> を使う</td>
+</tr>
+<tr>
+<td>電源まで切りたい</td>
+<td><code>poweroff</code>（<code>halt</code> は電源が入ったまま）</td>
+</tr>
+<tr>
+<td>30分後に再起動する予約を取り消したい</td>
+<td><code>shutdown -c</code></td>
+</tr>
+<tr>
+<td><code>ssh</code> でポートを指定</td>
+<td><code>-p</code>（<code>scp</code> は <code>-P</code>）</td>
+</tr>
+<tr>
+<td>RPM 系で GUI なしのサーバーを作る</td>
+<td>環境グループ <code>Minimal Install</code> か <code>Server</code></td>
+</tr>
+<tr>
+<td>ホスト名を永続的に変える</td>
+<td><code>hostnamectl set-hostname</code>（実体は <code>/etc/hostname</code>）</td>
+</tr>
+<tr>
+<td>Wayland か X11 か判別</td>
+<td><code>WAYLAND_DISPLAY</code> の有無（<code>DISPLAY</code> は Wayland でも立つ）</td>
+</tr>
+<tr>
+<td>古い X11 アプリが Wayland で動く理由</td>
+<td><strong>XWayland</strong>（X サーバー兼 Wayland クライアント）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（101-500）のみで問われる点（カードにしない）</h2>
+<p>この主題に当たる範囲で、LinuC の項目に名前が無く LPIC-1 の目標にだけ挙がるものは次のとおり。LinuC の範囲外なので、問題には使わない。</p>
+<ul>
+<li><strong>SysV init と runlevel</strong>（<code>/etc/inittab</code>、<code>telinit</code>、<code>runlevel</code>、<code>/etc/init.d/</code>）。LinuC 11.0 は systemd のターゲットだけを扱う（1.02.1）。</li>
+<li><strong>X11 の設定と起動</strong>（<code>/etc/X11/xorg.conf</code>、<code>xhost</code>、<code>xauth</code>）。LinuC 11.0 は Wayland が中心。</li>
+<li><strong>アクセシビリティ</strong>（スクリーンリーダー、拡大鏡、スティッキーキー）。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ssh</code> の <code>-i</code> は秘密鍵、<code>-p</code> はポート、<code>-l</code> はログイン名</td>
+<td><code>ssh(1)</code>（Debian 13、OpenSSH 10.0p2）。実機で <code>-i -p</code> の接続を確認</td>
+</tr>
+<tr>
+<td><code>~.</code> は SSH 接続を切る</td>
+<td><code>ssh(1)</code> の ESCAPE CHARACTERS の節（<code>~.  Disconnect.</code>）</td>
+</tr>
+<tr>
+<td><code>logout</code> はログインシェルでしか使えない</td>
+<td><code>bash -c logout</code> の実出力 <code>not login shell: use 'exit'</code>（Debian 13、bash 5.2）。<code>bash(1)</code> の <code>logout</code></td>
+</tr>
+<tr>
+<td><code>^D</code> は EOF。<code>IGNOREEOF</code> で終了回数を変えられる</td>
+<td><code>bash(1)</code> の <code>IGNOREEOF</code></td>
+</tr>
+<tr>
+<td><code>reboot</code> <code>halt</code> <code>poweroff</code> <code>shutdown</code> は <code>systemctl</code> へのシンボリックリンク</td>
+<td><code>ls -l /usr/sbin/reboot</code> などの実出力（Debian 13）。<code>systemctl(1)</code></td>
+</tr>
+<tr>
+<td><code>halt</code> は電源を入れたまま OS を止める。電源断は <code>poweroff</code></td>
+<td><code>systemctl(1)</code> の <code>halt</code> の項（<code>leaving the hardware powered on. Use systemctl poweroff ...</code>）</td>
+</tr>
+<tr>
+<td><code>shutdown +30</code> と <code>--show</code> <code>-c</code> の動作</td>
+<td>実出力（Debian 13、systemd 257）。<code>shutdown(8)</code></td>
+</tr>
+<tr>
+<td>時刻を省いた <code>shutdown</code> は <code>+1</code>、<code>/run/nologin</code> は停止の5分前に作られる</td>
+<td><code>shutdown(8)</code>（再確認で追記。初稿は「予約中」と書いていた）</td>
+</tr>
+<tr>
+<td><code>shutdown -h</code> は <code>--poweroff</code> と同じ、<code>-H</code> が halt</td>
+<td><code>shutdown --help</code> の実出力（<code>-h  Equivalent to --poweroff, overridden by --halt</code>）</td>
+</tr>
+<tr>
+<td>Debian のインストーラーは tasksel でタスクを選び、既定のデスクトップは GNOME</td>
+<td>https://www.debian.org/releases/stable/amd64/ch06s03.en.html</td>
+</tr>
+<tr>
+<td>AlmaLinux 10 の環境グループ（Server with GUI、Server、Minimal Install、Workstation、Virtualization Host、Custom Operating System）</td>
+<td><code>dnf group list</code> の実出力（AlmaLinux 10.3、dnf 4.20.0）。<code>dnf(8)</code></td>
+</tr>
+<tr>
+<td><code>uname</code> の <code>-s -r -m -n</code>、<code>lsblk</code> の <code>-f -o</code></td>
+<td><code>uname(1)</code>、<code>lsblk(8)</code>（実出力 Debian 13）</td>
+</tr>
+<tr>
+<td>ホスト名の3種類（static/transient/pretty）と64文字の制限、<code>hostnamectl set-hostname</code> で変更</td>
+<td><code>hostnamectl(1)</code>。実機の <code>hostnamectl set-hostname</code> はコンテナのファイルが固定されていて実行不可（<code>Device or resource busy</code>）のため、man ページに拠る</td>
+</tr>
+<tr>
+<td>Wayland の通信は UNIX ドメインのストリームソケットで、名前は通常 <code>wayland-0</code>、<code>WAYLAND_DISPLAY</code> で変更</td>
+<td>https://wayland.freedesktop.org/docs/html/ch04.html（Wire Format）</td>
+</tr>
+<tr>
+<td>XWayland は X サーバーかつ Wayland クライアントで、旧来の X クライアントとの中継役</td>
+<td><code>Xwayland(1)</code>（Debian 13 の xwayland パッケージ）</td>
+</tr>
+<tr>
+<td>GDM は GNOME、SDDM は KDE Plasma のディスプレイマネージャ</td>
+<td>Debian の <code>gdm3</code> <code>sddm</code> パッケージの説明（<code>apt-cache show</code>）。デスクトップ環境との組み合わせは各プロジェクトの公式ドキュメントによる一般的な構成</td>
+</tr>
+<tr>
+<td><code>/etc/hostname</code> がホスト名の設定ファイル</td>
+<td><code>hostname(5)</code>（Debian 13、systemd 257）。再確認で追記</td>
+</tr>
+<tr>
+<td><code>scp</code> の <code>-P</code> はポート、<code>-l</code> は帯域（Kbit/s）、<code>-i</code> は秘密鍵、<code>-p</code> は時刻・モードの保存</td>
+<td><code>scp(1)</code>（Debian 13）。再確認で追記</td>
+</tr>
+<tr>
+<td>手元の Wayland セッションの <code>WAYLAND_DISPLAY=wayland-0</code> と <code>DISPLAY=:0</code></td>
+<td>手元の端末での実出力（読み取りのみ）</td>
+</tr>
+<tr>
+<td>〔再確認 2026-12-11〕<code>ssh -i -p -l</code>、<code>scp -P</code>（<code>-p</code> は時刻保存）、<code>~.</code>、<code>shutdown</code> の既定が <code>-P</code>・<code>-h</code>・<code>-k</code>・<code>-c</code>、<code>hostnamectl</code> の 64 文字、<code>IGNOREEOF</code>、AlmaLinux 10 でも <code>reboot</code> <code>halt</code> <code>poweroff</code> <code>shutdown</code> が <code>systemctl</code> へのリンク、<code>dnf group list</code> の環境グループ</td>
+<td>Debian 13 の man ページ（ssh scp shutdown systemctl hostnamectl bash）の本文と、AlmaLinux 10.3（イメージ digest <code>sha256:ccf2…7375</code>）の <code>ls -l</code>・<code>dnf group list</code> の実出力。Debian 13 は <code>docker.io/library/debian</code> の digest <code>sha256:a64d…cab</code>。誤りは「<code>/run/nologin</code> は予約中」（正しくは停止の5分前）の1件</td>
+</tr>
+<tr>
+<td><strong>カード検証 2026-12-11</strong>：<code>dnf group info &quot;Minimal Install&quot;</code> の Mandatory Groups は <code>Core</code> のみ、<code>dnf group info Server</code> は上記の6つ</td>
+<td>実出力（AlmaLinux 10.3、<code>docker.io/library/almalinux@sha256:ccf2…7375</code>）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-boot-process.html">1.02 システムの起動とプロセス管理（起動の流れ・systemd・ジョブとシグナル）</a> →</div></div>
+</div></body></html>

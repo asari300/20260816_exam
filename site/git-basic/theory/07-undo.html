@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>取り消しと復旧（reset・revert・reflog・stash・clean） | Git と GitHub の基礎</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 取り消しと復旧（reset・revert・reflog・stash・clean）</nav>
+<h1>取り消しと復旧（reset・revert・reflog・stash・clean）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>「何を取り消したいか」から、<strong>reset／revert／restore／amend</strong> を選べる。</li>
+<li><code>reset --soft</code>／<code>--mixed</code>／<code>--hard</code> が <strong>HEAD・index・作業ツリーのどれを動かすか</strong> を説明できる。</li>
+<li>間違って <code>reset --hard</code> やブランチ削除をしても、<strong>reflog から戻せる条件と戻せない条件</strong> を言える。</li>
+<li><code>stash</code> と <code>clean</code> を、<strong>未追跡ファイル</strong> の扱いに注意して使える。</li>
+</ul>
+<p>教材全体での比重は <strong>9%</strong>（教材独自の配分）。実機は git 2.53.0。1 章のモデル（作業ツリー・index・HEAD・ブランチ）と 3 章の <code>restore</code> が前提。</p>
+<hr />
+<h2>1. まず「どの取り消しか」を決める</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>取り消したいもの</th>
+<th>使うもの</th>
+<th>履歴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作業ツリーの未ステージの編集</td>
+<td><code>git restore ファイル</code>（3 章）</td>
+<td>触らない</td>
+</tr>
+<tr>
+<td>ステージ（index）への登録</td>
+<td><code>git restore --staged ファイル</code></td>
+<td>触らない</td>
+</tr>
+<tr>
+<td><strong>まだ共有していない</strong> 直前のコミット</td>
+<td><code>git reset</code>（または <code>commit --amend</code>）</td>
+<td><strong>書き換える</strong>（ブランチを巻き戻す）</td>
+</tr>
+<tr>
+<td><strong>共有済みの</strong> コミットの内容を打ち消す</td>
+<td><strong><code>git revert</code></strong></td>
+<td><strong>新しいコミットを足す</strong>（過去は変えない）</td>
+</tr>
+<tr>
+<td>作業を一時的に脇へ置く</td>
+<td><code>git stash</code></td>
+<td>コミットではない</td>
+</tr>
+<tr>
+<td>追跡していないファイルを消す</td>
+<td><code>git clean</code></td>
+<td>触らない</td>
+</tr>
+<tr>
+<td>消えたコミット・ブランチを取り戻す</td>
+<td><code>git reflog</code> から探す</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>「共有済みなら revert、手元だけなら reset」</strong> が基本。reset は履歴を巻き戻すので、push 済みのものに使うと相手の履歴とつながらなくなる（6 章の黄金律）。</p>
+<hr />
+<h2>2. git reset：ブランチを動かす</h2>
+<p><code>git reset モード コミット</code> は、<strong>今いるブランチの指す先を、指定したコミットへ動かす</strong>。モードで <strong>index と作業ツリーまで揃えるか</strong> が変わる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th><strong>HEAD（ブランチ）</strong></th>
+<th><strong>index</strong></th>
+<th><strong>作業ツリー</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--soft</code></td>
+<td>動く</td>
+<td><strong>そのまま</strong>（巻き戻した分は «ステージ済み» に見える）</td>
+<td>そのまま</td>
+</tr>
+<tr>
+<td><code>--mixed</code>（<strong>既定</strong>）</td>
+<td>動く</td>
+<td><strong>HEAD に合わせる</strong></td>
+<td>そのまま</td>
+</tr>
+<tr>
+<td><code>--hard</code></td>
+<td>動く</td>
+<td>HEAD に合わせる</td>
+<td><strong>HEAD に合わせる</strong>（<strong>未コミットの変更を捨てる</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>同じ状態（<code>c1</code>→<code>c2</code>→<code>c3</code> の3コミット、さらに追跡中の <code>memo.txt</code> を未コミットで編集、未追跡の <code>untracked.txt</code> あり）から、3つのモードで <code>HEAD~1</code> へ戻した。</p>
+<pre><code>$ git init -q rs &amp;&amp; cd rs
+$ echo 1 &gt; f.txt; echo m1 &gt; memo.txt; git add .; git commit -qm 'c1'; echo 2 &gt; f.txt; git commit -qam 'c2'; echo 3 &gt; f.txt; git commit -qam 'c3'
+$ echo local &gt;&gt; memo.txt; echo new &gt; untracked.txt; git log --oneline; git status --short
+29dce3b c3
+1c332e9 c2
+aca0f2b c1
+ M memo.txt
+?? untracked.txt
+$ git reset --soft HEAD~1; git log --oneline; git status --short; git diff --staged --stat; cat f.txt
+1c332e9 c2
+aca0f2b c1
+M  f.txt
+ M memo.txt
+?? untracked.txt
+ f.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+3
+$ git reset HEAD~1; git log --oneline; git status --short; git diff --stat; cat f.txt
+Unstaged changes after reset:
+M	f.txt
+M	memo.txt
+1c332e9 c2
+aca0f2b c1
+ M f.txt
+ M memo.txt
+?? untracked.txt
+ f.txt    | 2 +-
+ memo.txt | 1 +
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+3
+$ git reset --hard HEAD~1; git log --oneline; git status --short; cat f.txt memo.txt
+HEAD is now at 1c332e9 c2
+1c332e9 c2
+aca0f2b c1
+?? untracked.txt
+2
+m1
+$ cat .git/ORIG_HEAD | cut -c1-7; git reflog -3
+29dce3b
+1c332e9 HEAD@{0}: reset: moving to HEAD~1
+29dce3b HEAD@{1}: commit: c3
+1c332e9 HEAD@{2}: commit: c2
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li><strong><code>--soft</code></strong>：ログは <code>c2</code> まで戻ったが、<code>f.txt</code> は <code>M </code>（<strong>ステージ済み</strong>）で、内容は <code>3</code> のまま。「コミットだけ取り消して、直前のコミットの中身は残したい（やり直したい）」ときに使う。</li>
+<li><strong><code>--mixed</code></strong>（既定）：<code>f.txt</code> は <code> M</code>（<strong>ステージされていない変更</strong>）として作業ツリーに残る。出力の <code>Unstaged changes after reset:</code> は «index を戻したあと、作業ツリーに残っている変更» の一覧。</li>
+<li><strong><code>--hard</code></strong>：<code>f.txt</code> が <code>2</code>、<strong><code>memo.txt</code> の未コミットの編集（<code>local</code>）も消えて <code>m1</code> に戻った</strong>。未追跡の <code>untracked.txt</code> は <strong>残る</strong>（<code>reset</code> は追跡中のファイルだけを扱う）。</li>
+<li><code>--hard</code> の実行後、<code>.git/ORIG_HEAD</code> に動く前の位置（<code>29dce3b</code>）が記録され、reflog にも <code>reset: moving to HEAD~1</code> が残った（実行で確かめた：<code>--soft</code> と <code>--mixed</code> でも、動く前のコミットが <code>ORIG_HEAD</code> に記録された）。</li>
+</ul>
+<h3>2-1. reset --hard から戻る</h3>
+<pre><code>$ git reset --hard HEAD@{1}; git log --oneline; cat memo.txt
+HEAD is now at 29dce3b c3
+29dce3b c3
+1c332e9 c2
+aca0f2b c1
+m1
+</code></pre>
+<ul>
+<li><code>git reset --hard HEAD@{1}</code> で、<strong>動かす前のコミット（<code>c3</code>）に戻れた</strong>（<code>HEAD@{1}</code> は «1つ前の HEAD の位置»）。コミットしていた内容は reflog から取り戻せる。</li>
+<li><strong>しかし <code>memo.txt</code> の未コミットの編集は戻らなかった</strong>（<code>m1</code> のまま）。<strong>一度もコミットや stash に入っていない変更は、<code>reset --hard</code> や <code>restore</code> で消えたら復元できない</strong>。ここが最大の落とし穴。</li>
+<li>パスを付けた <code>git reset コミット -- ファイル</code> は «そのファイルの index を指定コミットに合わせる»（<code>HEAD</code> なら unstage）。HEAD は動かない（3 章の <code>restore --staged</code> と同じ）。</li>
+</ul>
+<hr />
+<h2>3. git revert：打ち消すコミットを足す</h2>
+<p><code>git revert コミット</code> は、<strong>そのコミットの変更を逆にしたコミットを新しく作る</strong>。過去の履歴は変えないので、<strong>共有済みのブランチでも安全</strong>。</p>
+<pre><code>$ git init -q rv &amp;&amp; cd rv
+$ echo 1 &gt; f.txt; git add f.txt; git commit -qm 'c1'; echo 2 &gt; f.txt; git commit -qam 'c2: 2 にする'; echo 3 &gt; g.txt; git add g.txt; git commit -qm 'c3: g を追加'
+$ git revert HEAD~1 --no-edit
+[main 86c8958] Revert &quot;c2: 2 にする&quot;
+ Date: Fri Jan 2 04:00:00 2026 +0000
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ git log --oneline; cat f.txt
+86c8958 Revert &quot;c2: 2 にする&quot;
+92d5d9b c3: g を追加
+9470189 c2: 2 にする
+89f6da0 c1
+1
+$ git show --format=%B -s HEAD
+Revert &quot;c2: 2 にする&quot;
+
+This reverts commit 94701897631d91b50ad649fdb6fd89aef3707cee.
+
+$ git revert -n HEAD~1; git status --short; git reset -q --hard
+D  g.txt
+</code></pre>
+<ul>
+<li><code>c2</code> を revert すると、<strong><code>Revert &quot;c2: 2 にする&quot;</code> という新しいコミット</strong>ができ、<code>f.txt</code> は <code>1</code> に戻った（<code>c3</code> の <code>g.txt</code> はそのまま。<strong>途中のコミットだけを打ち消せる</strong>）。メッセージに <code>This reverts commit …</code> が入る。</li>
+<li><code>-n</code>（<code>--no-commit</code>）は <strong>コミットせず</strong> 変更だけを作業ツリーと index に出す（上は <code>g.txt</code> の削除が <code>D </code> で出た）。複数を1コミットにまとめたいときに使う。</li>
+<li>範囲 <code>A..B</code> も渡せる。<strong>衝突したら rebase などと同じ <code>--continue</code>／<code>--abort</code></strong>。</li>
+</ul>
+<h3>3-1. マージコミットの revert と、その罠</h3>
+<p>マージコミットは親が2つあるので、<strong>どちら側へ戻すか（<code>-m 親の番号</code>）</strong> が要る。</p>
+<pre><code>$ git init -q rm &amp;&amp; cd rm
+$ echo base &gt; b.txt; git add b.txt; git commit -qm 'base'
+$ git switch -q -c feature; echo f &gt; feat.txt; git add feat.txt; git commit -qm 'feature: 機能を追加'; git switch -q main
+$ echo m &gt; m.txt; git add m.txt; git commit -qm 'main: m'
+$ git merge -q --no-ff feature -m 'feature を取り込む'; ls
+b.txt
+feat.txt
+m.txt
+$ git revert HEAD --no-edit
+error: commit 3f1c10241f7531ea29596fdfe45981b6024b7579 is a merge but no -m option was given.
+fatal: revert failed
+(終了コード 128)
+$ git revert -m 1 HEAD --no-edit; ls; git log --oneline
+[main 8ebac99] Revert &quot;feature を取り込む&quot;
+ Date: Fri Jan 2 21:00:00 2026 +0000
+ 1 file changed, 1 deletion(-)
+ delete mode 100644 feat.txt
+b.txt
+m.txt
+8ebac99 Revert &quot;feature を取り込む&quot;
+3f1c102 feature を取り込む
+db843ba main: m
+13b51d7 feature: 機能を追加
+21787f0 base
+$ git merge feature; ls
+Already up to date.
+b.txt
+m.txt
+# feature に新しいコミットを足してからもう一度マージ
+$ git switch -q feature; echo g &gt; g.txt; git add g.txt; git commit -qm 'feature: g を追加'; git switch -q main; git merge -q feature -m '再マージ'; ls
+b.txt
+g.txt
+m.txt
+# 戻すには、まず «マージの取り消し» そのものを取り消す
+$ git log --oneline --first-parent
+89494a1 再マージ
+8ebac99 Revert &quot;feature を取り込む&quot;
+3f1c102 feature を取り込む
+db843ba main: m
+21787f0 base
+$ git revert HEAD~1 --no-edit 2&gt;&amp;1 | head -2; ls
+[main 6d72e0a] Reapply &quot;feature を取り込む&quot;
+ Date: Sat Jan 3 06:00:00 2026 +0000
+b.txt
+feat.txt
+g.txt
+m.txt
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li><code>-m</code> なしだと <code>is a merge but no -m option was given</code> で失敗。<strong><code>-m 1</code>（第1親＝マージ先の <code>main</code>）側を基準</strong>にして revert すると、<code>feature</code> の追加分（<code>feat.txt</code>）が消えた。</li>
+<li><strong>このあと同じブランチを <code>git merge feature</code> しても <code>Already up to date.</code></strong> で何も入らない。<strong>マージ済みという記録（親リンク）は revert しても残る</strong>ため、Git は «もう取り込んだ» と判断する。</li>
+<li><code>feature</code> に新しいコミット（<code>g.txt</code>）を足して再マージしても、<strong>入るのは新しい分だけ</strong>（<code>g.txt</code> のみ。<strong>元の <code>feat.txt</code> は戻ってこない</strong>）。</li>
+<li><strong>元の内容を戻したいときは、«マージの revert» そのものを revert する</strong>。上の最後は <code>Reapply &quot;feature を取り込む&quot;</code> というコミットができ、<code>feat.txt</code> が戻った。</li>
+<li>〔版〕2.53 では、revert を revert したメッセージが <code>Reapply &quot;…&quot;</code> になった（古い版では <code>Revert &quot;Revert …&quot;</code>）〔補足：古い版の表示はこの環境では確かめていない〕。</li>
+</ul>
+<hr />
+<h2>4. git reflog：動いた記録から取り戻す</h2>
+<p><strong>HEAD やブランチが動いた履歴</strong>（コミット・reset・切替・rebase …）を、<strong>ローカルだけに</strong>記録している。リポジトリごとの手元の記録で、<code>push</code> や <code>clone</code> では渡らない。</p>
+<pre><code>$ git init -q rl &amp;&amp; cd rl
+$ for i in 1 2 3 4; do echo $i &gt; f.txt; git add f.txt; git commit -qm &quot;c$i&quot;; done; git log --oneline
+c3e2a86 c4
+7820722 c3
+10d706e c2
+e6caeb7 c1
+$ git reset -q --hard HEAD~2; git log --oneline
+10d706e c2
+e6caeb7 c1
+$ git reflog
+10d706e HEAD@{0}: reset: moving to HEAD~2
+c3e2a86 HEAD@{1}: commit: c4
+7820722 HEAD@{2}: commit: c3
+10d706e HEAD@{3}: commit: c2
+e6caeb7 HEAD@{4}: commit (initial): c1
+$ git reset -q --hard 'HEAD@{1}'; git log --oneline
+c3e2a86 c4
+7820722 c3
+10d706e c2
+e6caeb7 c1
+$ git switch -q -c work; echo w &gt; w.txt; git add w.txt; git commit -qm 'work: w'; git switch -q main; git branch -D work
+Deleted branch work (was 2f661fe).
+$ git reflog | head -4
+c3e2a86 HEAD@{0}: checkout: moving from work to main
+2f661fe HEAD@{1}: commit: work: w
+c3e2a86 HEAD@{2}: checkout: moving from main to work
+c3e2a86 HEAD@{3}: reset: moving to HEAD@{1}
+$ git branch work-restored 'HEAD@{1}'; git log --oneline -1 work-restored
+2f661fe work: w
+$ git reflog show main | head -3; git log -g --format='%gd %gs' -2
+c3e2a86 main@{0}: reset: moving to HEAD@{1}
+10d706e main@{1}: reset: moving to HEAD~2
+c3e2a86 main@{2}: commit: c4
+HEAD@{0} checkout: moving from work to main
+HEAD@{1} commit: work: w
+$ git config gc.reflogExpire; echo &quot;(終了コード $?)&quot;
+(終了コード 1)
+</code></pre>
+<ul>
+<li><code>HEAD@{n}</code> は «n 回前の HEAD の位置»、<code>ブランチ@{n}</code> はそのブランチの n 回前の位置。時間でも指せる（<code>HEAD@{yesterday}</code>）。</li>
+<li><code>reset --hard HEAD~2</code> で <code>c3</code>・<code>c4</code> が消えたように見えたが、reflog に <strong><code>c4</code> が残っていた</strong>。<code>git reset --hard 'HEAD@{1}'</code> で戻った。</li>
+<li><strong>ブランチを <code>-D</code> で消しても</strong>、そのコミットは <code>HEAD@{1}: commit: work: w</code> として reflog に残り、<code>git branch 名前 'HEAD@{1}'</code> で名前を付け直せた（<code>@{n}</code> の番号は <strong>操作を重ねるたびにずれる</strong>ので、<code>reflog</code> を見て確かめてから）。</li>
+<li>設定が無い（<code>gc.reflogExpire</code> を設定していない）ときの期限は、<code>man git-config</code> によれば <strong>既定で 90 日（到達不能なエントリは 30 日）</strong>。それを過ぎると <code>git gc</code> などで消える。</li>
+</ul>
+<h3>4-1. reflog も消えたあとは</h3>
+<pre><code>$ git switch -q -c tmp; echo z &gt; z.txt; git add z.txt; git commit -qm 'tmp: z'; git switch -q main; git branch -D tmp
+Deleted branch tmp (was 88e6c29).
+$ git reflog expire --expire=now --all
+$ git fsck --lost-found | head -3
+dangling commit 88e6c29bebabf14cda16d61555ecc694c6575a26
+$ git gc --prune=now -q; git fsck --lost-found | head -3; echo '(出力なし = 到達不能なオブジェクトが消えた)'
+(出力なし = 到達不能なオブジェクトが消えた)
+</code></pre>
+<ul>
+<li><strong>ブランチも reflog もなくなっても、オブジェクトは <code>gc</code> が消すまで残る</strong>。<code>git fsck --lost-found</code> は <strong>どこからも指されていないオブジェクト</strong>（<code>dangling commit</code>）を一覧する。それを <code>git branch 名前 ハッシュ</code> で救える。</li>
+<li><code>git gc --prune=now</code> のあとは、その <code>dangling</code> が消えた（<code>fsck</code> の出力が空）。<strong>通常の <code>gc</code> は «2週間より古い» 到達不能オブジェクトだけを消す</strong>（<code>man git-gc</code> の <code>--prune</code> の既定）ので、すぐには消えない。</li>
+<li>結論：<strong>コミットされた内容は、ふつうは取り戻せる</strong>。<strong>戻せないのは、一度もコミット・stash に入っていない作業ツリーの変更</strong>。</li>
+</ul>
+<hr />
+<h2>5. git stash：作業を脇へ置く</h2>
+<p><strong>未コミットの変更を保存して、作業ツリーを HEAD の状態に戻す</strong>。ブランチを切り替える前などに使う。</p>
+<pre><code>$ git init -q st &amp;&amp; cd st
+$ printf 'a\nb\n' &gt; f.txt; echo m &gt; m.txt; git add .; git commit -qm 'c1'
+$ echo edit &gt;&gt; f.txt; echo staged &gt;&gt; m.txt; git add m.txt; echo new &gt; n.txt; git status --short
+ M f.txt
+M  m.txt
+?? n.txt
+$ git stash
+Saved working directory and index state WIP on main: 0186cc8 c1
+$ git status --short; git stash list
+?? n.txt
+stash@{0}: WIP on main: 0186cc8 c1
+$ git stash show --stat; git stash show -p | head -8
+ f.txt | 1 +
+ m.txt | 1 +
+ 2 files changed, 2 insertions(+)
+diff --git a/f.txt b/f.txt
+index 422c2b7..d4950d6 100644
+--- a/f.txt
++++ b/f.txt
+@@ -1,2 +1,3 @@
+ a
+ b
++edit
+$ git switch -q -c other; echo o &gt; o.txt; git add o.txt; git commit -qm 'other'; git switch -q main
+$ git stash pop -q; git status --short; git stash list
+ M f.txt
+ M m.txt
+?? n.txt
+$ git add m.txt; git stash -q; git stash pop --index -q; git status --short
+ M f.txt
+M  m.txt
+?? n.txt
+</code></pre>
+<ul>
+<li>既定の <code>git stash</code> は <strong>追跡中のファイルの、ステージ済みと未ステージの変更</strong>を保存する。<strong><code>n.txt</code>（未追跡）は残った</strong>（<code>?? n.txt</code> のまま）。</li>
+<li><code>git stash list</code> で一覧（<code>stash@{0}</code> が最新）。<code>git stash show -p</code> で中身。</li>
+<li><strong><code>git stash pop</code> は戻して一覧から消す</strong>。<code>apply</code> は戻すが一覧に残す。</li>
+<li><strong>既定の <code>pop</code> は «ステージ済みだったか» を戻さない</strong>（<code>m.txt</code> は <code>M </code> ではなく <code> M</code> で戻った。ただし <strong>新規ファイルを <code>git add</code> してあった場合は、<code>--index</code> なしでも <code>A </code> のまま戻る</strong>。実行で確かめた）。<strong><code>--index</code> を付けるとステージ状態も戻る</strong>（<code>M  m.txt</code>）。</li>
+</ul>
+<h3>5-1. 未追跡ファイルと衝突</h3>
+<pre><code>$ git stash -u -m '作業中の途中'; git status --short; git stash list; ls
+Saved working directory and index state On main: 作業中の途中
+stash@{0}: On main: 作業中の途中
+f.txt
+m.txt
+$ git stash pop -q; git status --short
+ M f.txt
+ M m.txt
+?? n.txt
+$ git stash -u -q; echo conflicting &gt;&gt; f.txt; git commit -qam 'f を別に変更'; git stash pop
+Auto-merging f.txt
+CONFLICT (content): Merge conflict in f.txt
+On branch main
+Changes to be committed:
+  (use &quot;git restore --staged &lt;file&gt;...&quot; to unstage)
+	modified:   m.txt
+
+Unmerged paths:
+  (use &quot;git restore --staged &lt;file&gt;...&quot; to unstage)
+  (use &quot;git add &lt;file&gt;...&quot; to mark resolution)
+	both modified:   f.txt
+
+Untracked files:
+  (use &quot;git add &lt;file&gt;...&quot; to include in what will be committed)
+	n.txt
+
+The stash entry is kept in case you need it again.
+$ git status --short; git stash list
+UU f.txt
+M  m.txt
+?? n.txt
+stash@{0}: WIP on main: 0186cc8 c1
+$ git reset -q --hard; git stash list
+stash@{0}: WIP on main: 0186cc8 c1
+$ git stash drop
+Dropped refs/stash@{0} (37db2e179672918b6b9beb3c77c3e6c138820501)
+$ git stash list | wc -l
+0
+</code></pre>
+<ul>
+<li><strong><code>git stash -u</code></strong>（<code>--include-untracked</code>）で <strong>未追跡のファイル（<code>n.txt</code>）も</strong> 一緒に保存される（<code>ls</code> に <code>n.txt</code> が無い）。<code>-a</code>（<code>--all</code>）は <strong>無視されているファイル（<code>.gitignore</code> 対象）まで</strong>含める。<code>-m</code> でメッセージを付けられる。</li>
+<li><strong>pop で衝突すると、stash は消えずに残る</strong>（<code>The stash entry is kept in case you need it again.</code>）。解決してから <code>git stash drop</code> で消す。衝突を放置すると、stash を二重に適用してしまう事故が起きる。</li>
+<li><code>git stash drop</code> で1つ消す、<code>git stash clear</code> で全部消す。drop したときに表示されるハッシュ（<code>Dropped refs/stash@{0} (…)</code>）が分かれば、あとから <code>git stash apply ハッシュ</code> で戻せる（実行で確かめた：drop が表示したハッシュを <code>git stash apply</code> に渡すと、変更が作業ツリーに戻った）。</li>
+</ul>
+<pre><code>$ echo a &gt;&gt; f.txt; git stash -q; git stash branch from-stash; git status --short; git branch --show-current; git stash list | wc -l
+Switched to a new branch 'from-stash'
+On branch from-stash
+Changes not staged for commit:
+  (use &quot;git add &lt;file&gt;...&quot; to update what will be committed)
+  (use &quot;git restore &lt;file&gt;...&quot; to discard changes in working directory)
+	modified:   f.txt
+
+Untracked files:
+  (use &quot;git add &lt;file&gt;...&quot; to include in what will be committed)
+	n.txt
+
+no changes added to commit (use &quot;git add&quot; and/or &quot;git commit -a&quot;)
+Dropped refs/stash@{0} (b88cb90287e79f5618c3da888cd58feda01f9cd7)
+ M f.txt
+?? n.txt
+from-stash
+0
+$ git add -A; git commit -qm 'stash から復元'; git switch -q main
+</code></pre>
+<ul>
+<li><strong><code>git stash branch 新ブランチ</code></strong> は、<strong>stash した時点のコミットから新しいブランチを作って適用し、成功したら stash を消す</strong>。«stash したあとで他のコミットが進んで衝突する» ときの逃げ道。</li>
+</ul>
+<hr />
+<h2>6. git clean：未追跡ファイルを消す</h2>
+<pre><code>$ git init -q cl &amp;&amp; cd cl
+$ echo t &gt; tracked.txt; printf '*.log\n' &gt; .gitignore; git add .; git commit -qm c1
+$ echo u &gt; untracked.txt; mkdir newdir; echo x &gt; newdir/x.txt; echo l &gt; build.log
+$ git clean
+fatal: clean.requireForce is true and -f not given: refusing to clean
+(終了コード 128)
+$ git clean -n
+Would remove untracked.txt
+$ git clean -nd
+Would remove newdir/
+Would remove untracked.txt
+$ git clean -nx
+Would remove build.log
+Would remove untracked.txt
+$ git clean -fd; ls; git status --short --ignored
+Removing newdir/
+Removing untracked.txt
+build.log
+tracked.txt
+!! build.log
+$ echo l &gt; build.log; git clean -fdx; ls -a | grep -c log
+Removing build.log
+0
+</code></pre>
+<ul>
+<li><strong>安全装置</strong>：<code>clean.requireForce</code> が既定で true。<strong><code>-f</code> を付けないと拒否する</strong>。</li>
+<li><strong>必ず先に <code>-n</code>（<code>--dry-run</code>）で何が消えるか確認する</strong>。</li>
+<li>既定は <strong>未追跡の「ファイルだけ」</strong>。<strong>ディレクトリは <code>-d</code></strong> を付けないと対象にならない（<code>-n</code> だけでは <code>newdir/</code> が出なかった）。</li>
+<li><strong><code>.gitignore</code> で無視されているファイル（<code>build.log</code>）は <code>-x</code> を付けて初めて対象</strong>（<code>-n</code> では出なかった）。<code>-fdx</code> で無視されたものも含めて <strong>綺麗に全部消える</strong>。<strong>ビルド成果物を含め取り返せない</strong>ので注意。</li>
+<li><code>git clean</code> は <strong>一度もコミットされていないものを消す</strong>。<code>reflog</code> でも戻せない。</li>
+</ul>
+<hr />
+<h2>7. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>使うもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>直前のコミットのメッセージ・内容を直したい（未共有）</td>
+<td><code>git commit --amend</code>（3 章）</td>
+</tr>
+<tr>
+<td>直前のコミットを取り消して、変更は残したい</td>
+<td><code>git reset --soft HEAD~1</code>（または <code>--mixed</code>）</td>
+</tr>
+<tr>
+<td>コミットも変更もすべて捨てたい</td>
+<td><code>git reset --hard コミット</code>（<strong>未コミットの変更も消える</strong>）</td>
+</tr>
+<tr>
+<td>公開済みのコミットの影響をなくしたい</td>
+<td><code>git revert コミット</code></td>
+</tr>
+<tr>
+<td>公開済みのマージを取り消したい</td>
+<td><code>git revert -m 1 マージコミット</code>（のちに再マージするなら revert の revert）</td>
+</tr>
+<tr>
+<td>reset してしまった</td>
+<td><code>git reflog</code> → <code>git reset --hard 'HEAD@{n}'</code></td>
+</tr>
+<tr>
+<td>ブランチを消してしまった</td>
+<td><code>git reflog</code> で探す → <code>git branch 名前 ハッシュ</code></td>
+</tr>
+<tr>
+<td>作業を保留してブランチを移りたい</td>
+<td><code>git stash</code>（新規ファイルも持つなら <code>-u</code>）→ 戻ったら <code>pop</code></td>
+</tr>
+<tr>
+<td>stash を pop したら衝突した</td>
+<td>解決 → <code>git stash drop</code></td>
+</tr>
+<tr>
+<td>未追跡ファイルを掃除したい</td>
+<td><code>git clean -n</code> で確認 → <code>-fd</code></td>
+</tr>
+<tr>
+<td>どこからも指されていないコミットを探す</td>
+<td><code>git fsck --lost-found</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. 落としやすい点</h2>
+<ol>
+<li><strong><code>reset --hard</code> は未コミットの変更を永久に捨てる</strong>。reflog は «コミットされた» 内容しか戻せない。</li>
+<li><strong>reset のモードの既定は <code>--mixed</code></strong>。<code>--soft</code>：index と作業ツリーを残す、<code>--mixed</code>：index だけ戻す、<code>--hard</code>：全部戻す。</li>
+<li><strong><code>reset</code> は追跡中のファイルだけを扱う</strong>。未追跡のファイルは <code>--hard</code> でも残る。</li>
+<li><strong>共有済みのコミットに <code>reset</code> を使わない</strong>。<strong><code>revert</code></strong> を使う。</li>
+<li><strong>マージの <code>revert</code> は «マージ済み» の記録を消さない</strong>。同じブランチを再マージしても元の内容は戻らない。<strong>revert の revert</strong> が要る。</li>
+<li><strong><code>git revert</code> は <code>-m</code> なしだとマージコミットで失敗する</strong>。</li>
+<li><strong><code>stash</code> は未追跡ファイルを持たない</strong>（<code>-u</code> で持つ）。<code>pop</code> は index の状態を戻さない（<code>--index</code>）。</li>
+<li><strong>stash の <code>pop</code> が衝突すると stash は消えない</strong>。解決したら自分で <code>drop</code>。</li>
+<li><strong><code>git clean</code> は <code>-n</code> で確認してから <code>-f</code></strong>。<code>-x</code> は <code>.gitignore</code> の対象まで消す。</li>
+<li><strong>reflog はローカルだけ</strong>で、期限（既定 90 日）がある。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（URL か実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>reset の <code>--soft</code>／<code>--mixed</code>／<code>--hard</code> が動かすもの</td>
+<td><a href="https://git-scm.com/docs/git-reset">https://git-scm.com/docs/git-reset</a>・実行：<code>resetmodes</code> ブロック</td>
+</tr>
+<tr>
+<td><code>reset --hard</code> は未コミットの変更を捨て、未追跡のファイルは残す</td>
+<td>実行：<code>resetmodes</code>・<code>resetfile</code> ブロック</td>
+</tr>
+<tr>
+<td><code>ORIG_HEAD</code> に動く前の位置が残る</td>
+<td>実行：<code>resetmodes</code> ブロック。<a href="https://git-scm.com/docs/gitrevisions">https://git-scm.com/docs/gitrevisions</a></td>
+</tr>
+<tr>
+<td><code>git reset --hard HEAD@{1}</code> で戻る（コミット済みの分だけ）</td>
+<td>実行：<code>resetfile</code>・<code>reflog</code> ブロック</td>
+</tr>
+<tr>
+<td><code>revert</code> は逆のコミットを新しく作る。<code>-n</code> はコミットしない</td>
+<td><a href="https://git-scm.com/docs/git-revert">https://git-scm.com/docs/git-revert</a>・実行：<code>revert</code> ブロック</td>
+</tr>
+<tr>
+<td>マージコミットの revert には <code>-m</code> が要る。revert 後の再マージでは元の変更が戻らず、revert の revert（<code>Reapply</code>）で戻る</td>
+<td><a href="https://git-scm.com/docs/git-revert">https://git-scm.com/docs/git-revert</a>・実行：<code>revertmerge</code> ブロック</td>
+</tr>
+<tr>
+<td>reflog は HEAD とブランチの動きの記録、<code>@{n}</code>・<code>git log -g</code>・ブランチ復旧</td>
+<td><a href="https://git-scm.com/docs/git-reflog">https://git-scm.com/docs/git-reflog</a>・実行：<code>reflog</code> ブロック</td>
+</tr>
+<tr>
+<td><code>gc.reflogExpire</code> の既定は 90 日、<code>gc.reflogExpireUnreachable</code> は 30 日</td>
+<td><code>man git-config</code>・<a href="https://git-scm.com/docs/git-config">https://git-scm.com/docs/git-config</a></td>
+</tr>
+<tr>
+<td><code>fsck --lost-found</code> は到達不能なオブジェクトを出し、<code>gc --prune=now</code> で消える。通常の prune は2週間より古いものだけ</td>
+<td><a href="https://git-scm.com/docs/git-fsck">https://git-scm.com/docs/git-fsck</a>・<a href="https://git-scm.com/docs/git-gc">https://git-scm.com/docs/git-gc</a>・実行：<code>fsck</code> ブロック</td>
+</tr>
+<tr>
+<td><code>stash</code> は既定で未追跡を持たない。<code>-u</code>／<code>-a</code>、<code>pop --index</code>、<code>apply</code>、<code>branch</code></td>
+<td><a href="https://git-scm.com/docs/git-stash">https://git-scm.com/docs/git-stash</a>・実行：<code>stash</code>／<code>stashu</code>／<code>stashbr</code> ブロック</td>
+</tr>
+<tr>
+<td>pop が衝突すると stash は残る</td>
+<td>実行：<code>stashu</code> ブロック</td>
+</tr>
+<tr>
+<td><code>clean</code> は <code>-f</code> が要る、<code>-n</code> で確認、<code>-d</code>・<code>-x</code> の意味</td>
+<td><a href="https://git-scm.com/docs/git-clean">https://git-scm.com/docs/git-clean</a>・<code>man git-config</code>（<code>clean.requireForce</code>）・実行：<code>clean</code> ブロック</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="06-rebase.html">リベース・cherry-pick・履歴の整理（rebase・rebase -i・--onto・cherry-pick）</a></div><div><a href="08-remote.html">リモートとタグ（remote・fetch・pull・push・追跡ブランチ・tag）</a> →</div></div>
+</div></body></html>

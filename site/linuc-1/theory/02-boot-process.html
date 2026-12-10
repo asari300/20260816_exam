@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.02 システムの起動とプロセス管理（起動の流れ・systemd・ジョブとシグナル） | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.02 システムの起動とプロセス管理（起動の流れ・systemd・ジョブとシグナル）</nav>
+<h1>1.02 システムの起動とプロセス管理</h1>
+<p>101試験の主題1.02（重要度の小計 <strong>7</strong>）。項目は 1.02.1「ブートプロセスとsystemd」（重要度3）と 1.02.2「プロセスの生成、監視、終了」（4）。
+重要度の大半は <strong><code>systemctl</code> の使い分け</strong>と <strong>プロセスを見る・止める・残すコマンド</strong>に集まる。実機で最も使う操作なので、コマンドを手で打てる状態にしておく。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.02.1</td>
+<td>UEFI/BIOS からブート完了までの手順</td>
+<td>1</td>
+</tr>
+<tr>
+<td>1.02.1</td>
+<td>ブートターゲット（<code>multi-user.target</code> <code>graphical.target</code>）の変更（<code>systemctl get-default</code> <code>set-default</code> <code>isolate</code>）</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>1.02.1</td>
+<td>サービスやユニットの状態確認（<code>systemctl status</code> <code>is-active</code> <code>is-enabled</code>）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>1.02.1</td>
+<td>実行状態の制御（<code>systemctl start</code> <code>stop</code> <code>restart</code>）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>1.02.1</td>
+<td>自動起動と無効化（<code>systemctl enable</code> <code>disable</code> <code>mask</code> <code>unmask</code>）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.02.2</td>
+<td>フォアグラウンドとバックグラウンド（<code>&amp;</code> <code>bg</code> <code>fg</code> <code>jobs</code>）</td>
+<td>9</td>
+</tr>
+<tr>
+<td>1.02.2</td>
+<td>セッション切断後も継続（<code>nohup</code> <code>tmux</code>）</td>
+<td>10</td>
+</tr>
+<tr>
+<td>1.02.2</td>
+<td>プロセスの監視（<code>top</code> <code>ps</code> <code>pstree</code> <code>uptime</code>）と検索（<code>pgrep</code>）</td>
+<td>11・12</td>
+</tr>
+<tr>
+<td>1.02.2</td>
+<td>シグナルの送信（<code>kill</code> <code>pkill</code> <code>killall</code>）</td>
+<td>13</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 起動の流れ</h2>
+<p>電源を入れてからログインできるまでを順に並べると、次のようになる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>担当</th>
+<th>やること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>ファームウェア</strong>（UEFI または BIOS）</td>
+<td>ハードウェアの自己診断。設定された順序で起動装置を探す</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>ブートローダー</strong>（多くは GRUB）</td>
+<td>ディスクから <strong>カーネル</strong>と <strong>initramfs</strong> を読み込み、起動オプションを渡す</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>カーネル</strong></td>
+<td>ハードウェアを初期化し、initramfs を一時的なルートとして展開する</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>initramfs</strong></td>
+<td>本物のルートファイルシステムをマウントするのに必要なドライバを用意し、ルートを切り替える</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>systemd</strong>（PID 1）</td>
+<td>最初のプロセスとして起動し、<code>default.target</code> に必要なユニットを並列に起動する</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>ログインの受付</strong></td>
+<td><code>getty</code>（コンソール）、<code>sshd</code>、ディスプレイマネージャなどが動く</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>systemd</code> は「システムの起動後、最初に動くプロセス（PID 1）」で、<code>/sbin/init</code> からもたどれる。実際に確認できる（コンテナ内、PID 1 が systemd）。</p>
+<pre><code class="language-console">$ pstree -p 1
+systemd(1)-+-dbus-daemon(39)
+           |-sshd(51)
+           |-systemd-journal(17)
+</code></pre>
+<p><code>bootup(7)</code> には「<code>default.target</code> は通常 <code>graphical.target</code> か <code>multi-user.target</code> の別名で、GUI を使うか、テキストコンソールだけかに応じて決まる」と書かれている。</p>
+<hr />
+<h2>2. ターゲット：起動後の «到達点»</h2>
+<p>systemd の管理対象は <strong>ユニット</strong>（unit）で、種類は拡張子で分かる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>拡張子</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>サービス</td>
+<td><code>.service</code></td>
+<td>デーモンやコマンド（<code>sshd.service</code>）</td>
+</tr>
+<tr>
+<td>ターゲット</td>
+<td><code>.target</code></td>
+<td>ユニットの束＝ <strong>到達点</strong>（<code>multi-user.target</code>）</td>
+</tr>
+<tr>
+<td>タイマー</td>
+<td><code>.timer</code></td>
+<td>時刻や間隔で別ユニットを起動（1.10.2）</td>
+</tr>
+<tr>
+<td>ソケット</td>
+<td><code>.socket</code></td>
+<td>接続を受けてサービスを起動</td>
+</tr>
+<tr>
+<td>マウント</td>
+<td><code>.mount</code></td>
+<td>ファイルシステムのマウント</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ターゲット</strong>は、昔の「ランレベル」にあたる。LinuC で押さえるのは次の2つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ターゲット</th>
+<th>意味</th>
+<th>旧ランレベル（参考）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>multi-user.target</code></td>
+<td><strong>ネットワークありのテキストモード</strong>（CLI）。サーバーの標準</td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>graphical.target</code></td>
+<td><strong>GUI</strong>（ディスプレイマネージャが動く）。<code>multi-user</code> の内容を含む</td>
+<td>5</td>
+</tr>
+</tbody>
+</table></div>
+<p>ユニットファイルは次の場所にある。<strong>管理者が置くもの・上書きするものは <code>/etc/systemd/system/</code></strong>、パッケージが置くものは <code>/usr/lib/systemd/system/</code>。同名があれば <code>/etc</code> が優先される（<code>systemd.unit(5)</code>）。これは Debian 系も RPM 系も同じ。</p>
+<hr />
+<h2>3. 既定のターゲットを見る・変える（<code>get-default</code>、<code>set-default</code>、<code>isolate</code>）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>動作</th>
+<th>効くタイミング</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>systemctl get-default</code></td>
+<td><strong>次回起動時</strong>の既定ターゲットを表示</td>
+<td>－</td>
+</tr>
+<tr>
+<td><code>systemctl set-default ターゲット</code></td>
+<td>既定ターゲットを変える（<code>default.target</code> のシンボリックリンクを張り替える）</td>
+<td><strong>次回の起動から</strong></td>
+</tr>
+<tr>
+<td><code>systemctl isolate ターゲット</code></td>
+<td>そのターゲットと依存先を起動し、<strong>他は止める</strong></td>
+<td><strong>今すぐ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># systemctl get-default
+graphical.target
+# systemctl set-default multi-user.target
+Created symlink '/etc/systemd/system/default.target' → '/usr/lib/systemd/system/multi-user.target'.
+# systemctl get-default
+multi-user.target
+# systemctl set-default graphical.target
+Removed '/etc/systemd/system/default.target'.
+Created symlink '/etc/systemd/system/default.target' → '/usr/lib/systemd/system/graphical.target'.
+</code></pre>
+<p><code>set-default</code> が <strong><code>/etc/systemd/system/default.target</code> というシンボリックリンクを作り直している</strong>のがメッセージから読める。Debian ではパッケージ既定が <code>graphical.target</code> なので、何も設定していない状態の <code>get-default</code> は <code>graphical.target</code> になる。AlmaLinux 10 のコンテナ（Minimal 相当）では <code>multi-user.target</code> だった。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>set-default</code> は <strong>今動いている状態を変えない</strong>。すぐ GUI を止めたいなら <code>isolate multi-user.target</code>。<code>isolate</code> は <code>systemctl(1)</code> に「危険な操作。現在使っているグラフィカル環境や端末を含め、新しいターゲットに無いプロセスを直ちに止める」と書かれている。<strong><code>isolate</code> では次回起動の既定は変わらない</strong>。</p>
+</blockquote>
+<hr />
+<h2>4. 状態を確かめる（<code>status</code>、<code>is-active</code>、<code>is-enabled</code>）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>答え</th>
+<th>終了コード</th>
+<th>スクリプトでの使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>systemctl status UNIT</code></td>
+<td>詳細（状態・PID・メモリ・直近のログ）</td>
+<td>動作中は 0、停止中は <strong>3</strong></td>
+<td>人が読む</td>
+</tr>
+<tr>
+<td><code>systemctl is-active UNIT</code></td>
+<td><code>active</code> <code>inactive</code> <code>failed</code> など1語</td>
+<td>動作中は 0、それ以外は非0（停止は <strong>3</strong>）</td>
+<td><code>if systemctl is-active -q sshd</code></td>
+</tr>
+<tr>
+<td><code>systemctl is-enabled UNIT</code></td>
+<td><code>enabled</code> <code>disabled</code> <code>masked</code> <code>static</code> など</td>
+<td>有効なら 0、無効は <strong>非0</strong>（実測では 1）</td>
+<td>自動起動の確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機の出力（<code>hello.service</code> はこの検証用に作ったテスト用ユニット）。</p>
+<pre><code class="language-console"># systemctl status hello.service --no-pager
+○ hello.service - Hello demo
+     Loaded: loaded (/etc/systemd/system/hello.service; disabled; preset: enabled)
+     Active: inactive (dead)
+# echo $?
+3
+# systemctl start hello.service
+# systemctl status hello.service --no-pager
+● hello.service - Hello demo
+     Loaded: loaded (/etc/systemd/system/hello.service; disabled; preset: enabled)
+     Active: active (running) since Thu 2026-12-10 13:43:46 UTC; 15ms ago
+   Main PID: 756 ((sleep))
+      Tasks: 1 (limit: 307)
+     Memory: 1.7M (peak: 1.7M)
+     CGroup: /system.slice/hello.service
+             └─756 &quot;(sleep)&quot;
+# systemctl is-active hello.service
+active
+</code></pre>
+<p><code>status</code> の <code>Loaded:</code> 行の3つ目の語（<code>disabled</code>）が <strong><code>is-enabled</code> の答え</strong>、<code>Active:</code> 行が <strong><code>is-active</code> の答え</strong>。<strong>「今動いているか」と「次の起動で自動起動するか」は別々の状態</strong>で、<code>start</code> しただけでは <code>enable</code> されない。</p>
+<p><code>is-enabled</code> が返す語の意味。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出力</th>
+<th>意味</th>
+<th>終了コード</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enabled</code></td>
+<td>自動起動する（<code>.wants/</code> などのリンクがある）</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>disabled</code></td>
+<td>自動起動しない</td>
+<td>非0（実測 1）</td>
+</tr>
+<tr>
+<td><code>static</code></td>
+<td>単独では有効化できない。他のユニットから呼ばれて動く（<code>[Install]</code> 節が無い）</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>masked</code></td>
+<td><strong>起動できない</strong>ように封じてある</td>
+<td>非0（実測 1）</td>
+</tr>
+<tr>
+<td><code>not-found</code></td>
+<td>そのユニットが無い</td>
+<td>非0（実測 4）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># systemctl is-enabled ssh.service
+enabled
+# systemctl is-enabled systemd-journald.service
+static
+# systemctl is-enabled nosuch.service
+not-found
+</code></pre>
+<hr />
+<h2>5. 動かす・止める（<code>start</code>、<code>stop</code>、<code>restart</code>）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>動作</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>systemctl start UNIT</code></td>
+<td>起動する</td>
+<td>止まっているサービスを動かす</td>
+</tr>
+<tr>
+<td><code>systemctl stop UNIT</code></td>
+<td>停止する</td>
+<td>メンテナンスの前</td>
+</tr>
+<tr>
+<td><code>systemctl restart UNIT</code></td>
+<td>停止してから起動し直す</td>
+<td>設定変更を反映させる。<strong>接続が一度切れる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>これらは <strong>今の状態だけ</strong>を変える。再起動すると元に戻る。<code>reload</code>（設定の再読み込み、プロセスは落とさない）や <code>try-restart</code> もある。</p>
+<hr />
+<h2>6. 自動起動を決める（<code>enable</code>、<code>disable</code>、<code>mask</code>、<code>unmask</code>）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>動作</th>
+<th>メッセージ（実出力）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>systemctl enable UNIT</code></td>
+<td>次回起動から自動起動する。<strong>すぐには起動しない</strong></td>
+<td><code>Created symlink '/etc/systemd/system/multi-user.target.wants/hello.service' → ...</code></td>
+</tr>
+<tr>
+<td><code>systemctl disable UNIT</code></td>
+<td>自動起動をやめる。<strong>動作中のものは止まらない</strong></td>
+<td><code>Removed '/etc/systemd/system/multi-user.target.wants/hello.service'.</code></td>
+</tr>
+<tr>
+<td><code>systemctl mask UNIT</code></td>
+<td><code>/dev/null</code> へのリンクにして、<strong>手動でも起動できなくする</strong></td>
+<td><code>Created symlink '/etc/systemd/system/ssh.service' → '/dev/null'.</code></td>
+</tr>
+<tr>
+<td><code>systemctl unmask UNIT</code></td>
+<td>mask を解く</td>
+<td><code>Removed '/etc/systemd/system/ssh.service'.</code></td>
+</tr>
+<tr>
+<td><code>enable --now</code> / <code>disable --now</code></td>
+<td><strong>有効化と同時に起動／無効化と同時に停止</strong></td>
+<td>－</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>enable</code> が <strong><code>[Install]</code> 節の <code>WantedBy=</code> に従って、指定ターゲットの <code>.wants/</code> ディレクトリにシンボリックリンクを作るだけ</strong>であることが、メッセージから分かる。</p>
+<pre><code class="language-console"># systemctl enable --now hello.service
+Created symlink '/etc/systemd/system/multi-user.target.wants/hello.service' → '/etc/systemd/system/hello.service'.
+# systemctl is-active hello
+active
+# systemctl disable --now hello.service
+Removed '/etc/systemd/system/multi-user.target.wants/hello.service'.
+# systemctl is-active hello
+inactive
+</code></pre>
+<p><code>mask</code> すると、手動での <code>start</code> も拒否される。</p>
+<pre><code class="language-console"># systemctl mask ssh.service
+Created symlink '/etc/systemd/system/ssh.service' → '/dev/null'.
+# systemctl start ssh.service
+Failed to start ssh.service: Unit ssh.service is masked.
+# systemctl is-enabled ssh.service
+masked
+# systemctl unmask ssh.service
+Removed '/etc/systemd/system/ssh.service'.
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>disable</code> は <code>mask</code> より弱い。<code>disable</code> したサービスは、<strong>他のサービスの依存関係や手動の <code>start</code> では動いてしまう</strong>。「絶対に動かしたくない」なら <code>mask</code>。</p>
+<p><strong>引っかけ</strong>：<code>mask</code> は <code>/etc/systemd/system/</code> に <code>/dev/null</code> へのリンクを作る操作なので、<strong>同名のユニットファイルが <code>/etc/systemd/system/</code> に既にあると失敗する</strong>（実機で <code>File '/etc/systemd/system/hello.service' already exists</code>）。パッケージが <code>/usr/lib/systemd/system/</code> に置いたユニットは問題なく mask できる。</p>
+<p><strong>引っかけ</strong>：<code>enable</code> と <code>start</code> は別物。<code>enable</code> だけでは、<strong>次の起動まで動かない</strong>。<code>disable</code> だけでは、<strong>今動いているものは止まらない</strong>。</p>
+</blockquote>
+<hr />
+<h2>7. Debian 系と RPM 系の違い</h2>
+<p>起動と systemd の範囲では、2系統でほとんど違いが無い。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>Debian 系</th>
+<th>RPM 系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>systemctl</code> の使い方</td>
+<td>同じ</td>
+<td>同じ</td>
+</tr>
+<tr>
+<td>ユニットの置き場所</td>
+<td><code>/usr/lib/systemd/system/</code>（パッケージ）、<code>/etc/systemd/system/</code>（管理者）</td>
+<td>同じ</td>
+</tr>
+<tr>
+<td>インストール直後の既定ターゲット</td>
+<td>GUI を入れると <code>graphical.target</code>（パッケージの既定も <code>graphical</code>）</td>
+<td><strong>Minimal Install やコンテナは <code>multi-user.target</code></strong>、<code>Server with GUI</code> は <code>graphical.target</code></td>
+</tr>
+<tr>
+<td>パッケージのインストール直後にサービスが動くか</td>
+<td><strong>インストール時に起動・有効化する</strong>パッケージが多い（Debian のパッケージ設定の流儀）。コンテナの公式イメージなどでは <code>policy-rc.d</code> が起動を抑止する（実機で <code>policy-rc.d denied execution of stop</code> と表示された）</td>
+<td><strong>systemd のプリセット</strong>（<code>systemctl preset</code>）に従う。RHEL 系の既定は「無効」が基本なので、<strong><code>systemctl enable --now</code> が要る</strong>ことが多い</td>
+</tr>
+</tbody>
+</table></div>
+<p>最後の行は、Debian 系の <code>apt install nginx</code> 直後に nginx が動いている一方、RPM 系の <code>dnf install nginx</code> 直後は止まっていることが多い、という体感の違いに当たる。一般則であって例外はあるので、<strong>サービスを入れたら <code>systemctl status</code> で状態を確認する</strong>習慣をつけておく。</p>
+<hr />
+<h2>8. プロセスとは</h2>
+<p>動いているプログラムの実体を <strong>プロセス</strong>といい、<strong>PID</strong>（プロセスID）で識別する。親子関係があり、すべての祖先が PID 1（<code>systemd</code>）。子を作ることを fork と呼ぶ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状態（<code>ps</code> の STAT 列の頭文字）</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>R</code></td>
+<td>実行中、または実行待ち</td>
+</tr>
+<tr>
+<td><code>S</code></td>
+<td>待機中（入力や時間を待っている）。大半はこれ</td>
+</tr>
+<tr>
+<td><code>D</code></td>
+<td>割り込めない待機（ディスク I/O 待ちなど）</td>
+</tr>
+<tr>
+<td><code>T</code></td>
+<td><strong>停止中</strong>（<code>Ctrl+Z</code> や <code>SIGSTOP</code>）</td>
+</tr>
+<tr>
+<td><code>Z</code></td>
+<td>ゾンビ（終了したが、親が終了状態を回収していない）</td>
+</tr>
+</tbody>
+</table></div>
+<p>STAT の2文字目以降にも意味がある（<code>s</code> セッションリーダー、<code>+</code> フォアグラウンドのプロセスグループ、<code>&lt;</code> 優先度が高い、<code>N</code> 低い、など）。</p>
+<hr />
+<h2>9. ジョブ制御：<code>&amp;</code>、<code>jobs</code>、<code>bg</code>、<code>fg</code></h2>
+<p><strong>ジョブ</strong>は「今のシェルが管理しているプロセス（グループ）」。シェルごとに番号（<code>%1</code> <code>%2</code>）が付く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>コマンド &amp;</code></td>
+<td><strong>バックグラウンド</strong>で起動（プロンプトがすぐ戻る）</td>
+</tr>
+<tr>
+<td><code>Ctrl+Z</code></td>
+<td>フォアグラウンドのジョブを <strong>一時停止（SIGTSTP）</strong></td>
+</tr>
+<tr>
+<td><code>jobs</code>（<code>-l</code> で PID も）</td>
+<td>ジョブ一覧と状態（Running / Stopped）</td>
+</tr>
+<tr>
+<td><code>bg %番号</code></td>
+<td>停止中のジョブを <strong>バックグラウンドで再開</strong></td>
+</tr>
+<tr>
+<td><code>fg %番号</code></td>
+<td>ジョブを <strong>フォアグラウンドに戻す</strong></td>
+</tr>
+<tr>
+<td><code>kill %番号</code></td>
+<td>ジョブにシグナルを送る</td>
+</tr>
+</tbody>
+</table></div>
+<p>実際に端末（擬似端末）で動かした記録。</p>
+<pre><code class="language-console">$ sleep 300 &amp;
+[1] 997
+$ sleep 301 &amp;
+[2] 998
+$ jobs
+[1]-  Running                 sleep 300 &amp;
+[2]+  Running                 sleep 301 &amp;
+$ kill -STOP %1
+$ jobs
+[1]+  Stopped                 sleep 300
+[2]-  Running                 sleep 301 &amp;
+$ bg %1
+[1]+ sleep 300 &amp;
+$ jobs -l
+[1]-   997 Running                 sleep 300 &amp;
+[2]+   998 Running                 sleep 301 &amp;
+$ fg %2
+sleep 301
+^Z
+[2]+  Stopped                 sleep 301
+$ jobs
+[1]-  Running                 sleep 300 &amp;
+[2]+  Stopped                 sleep 301
+$ kill %1 %2
+$ jobs
+[1]-  Terminated              sleep 300
+[2]+  Terminated              sleep 301
+</code></pre>
+<p><code>jobs</code> の表示にある <code>+</code> と <code>-</code> は、<strong><code>+</code> が「カレントジョブ」（<code>%+</code>、番号なしの <code>fg</code> <code>bg</code> の対象）、<code>-</code> が「その1つ前」</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：ジョブ番号（<code>[1]</code>、<code>%1</code>）は <strong>そのシェルの中だけの番号</strong>。別の端末で <code>fg %1</code> しても同じジョブにはならない。PID はシステム全体で一意。</p>
+</blockquote>
+<hr />
+<h2>10. ログアウトしても残す：<code>nohup</code> と <code>tmux</code></h2>
+<p>端末を閉じたり SSH が切れたりすると、シェルは <strong>SIGHUP</strong>（ハングアップ）を子に送り、普通のプロセスは終了する。残したいときの方法は2つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>仕組み</th>
+<th>向いている場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nohup コマンド &amp;</code></td>
+<td><strong>SIGHUP を無視</strong>して起動する。標準出力が端末なら <code>nohup.out</code> に出力を追記する</td>
+<td>長い処理を1つ放っておく</td>
+</tr>
+<tr>
+<td><code>tmux</code></td>
+<td>端末のセッションそのものをサーバー側に保持。切断しても中身が動き続け、<strong>あとで再接続</strong>できる</td>
+<td>対話的な作業、複数ウィンドウ</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>nohup</code> の実際の出力。<strong>標準出力が端末のとき</strong>だけ <code>nohup.out</code> ができる。</p>
+<pre><code class="language-console">$ nohup sleep 502 &amp;
+[1] 1055
+nohup: ignoring input and appending output to 'nohup.out'
+$ ls -l nohup.out
+-rw------- 1 root root 0 Dec 10 13:46 nohup.out
+</code></pre>
+<p>出力を自分でリダイレクトしておけば <code>nohup.out</code> は作られず、メッセージも出ない（標準出力が端末でないので）。</p>
+<pre><code class="language-console">$ nohup sleep 501 &gt; out.log 2&gt;&amp;1 &amp;
+</code></pre>
+<p><code>tmux</code> の基本操作。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>コマンドまたはキー</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新しいセッション</td>
+<td><code>tmux new -s 名前</code>（<code>tmux</code> だけでも可）</td>
+</tr>
+<tr>
+<td><strong>デタッチ</strong>（離れる。中身は動き続ける）</td>
+<td><strong><code>Ctrl+b</code> を押してから <code>d</code></strong>（プレフィックスキーは既定で <code>Ctrl+b</code>）</td>
+</tr>
+<tr>
+<td>セッション一覧</td>
+<td><code>tmux ls</code></td>
+</tr>
+<tr>
+<td><strong>アタッチ</strong>（戻る）</td>
+<td><code>tmux attach -t 名前</code>（<code>tmux a</code>）</td>
+</tr>
+<tr>
+<td>セッションを終了</td>
+<td><code>tmux kill-session -t 名前</code>、またはシェルで <code>exit</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ tmux new-session -d -s work &quot;sleep 600&quot;
+$ tmux ls
+work: 1 windows (created Thu Dec 10 13:46:34 2026)
+$ tmux kill-session -t work
+$ tmux ls
+no server running on /tmp/tmux-0/default
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>nohup</code> は <strong>ジョブ制御の代わりではない</strong>。<code>&amp;</code> を付けなければフォアグラウンドで動く。また <code>nohup</code> したプロセスは、<code>SIGHUP</code> は無視するが <strong><code>SIGTERM</code> や <code>SIGKILL</code> では終了する</strong>（実機で <code>kill -HUP</code> に耐え、<code>killall</code> で終了した）。</p>
+</blockquote>
+<hr />
+<h2>11. プロセスを見る：<code>ps</code>、<code>pstree</code>、<code>top</code>、<code>uptime</code></h2>
+<h3><code>ps</code>：スナップショット</h3>
+<p><code>ps</code> の書式には、<strong>UNIX 形式</strong>（ハイフン付き <code>-ef</code>）と <strong>BSD 形式</strong>（ハイフンなし <code>aux</code>）の2系統があり、混ぜて書いてもほぼ同じ情報が出る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>形式</th>
+<th>例</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UNIX</td>
+<td><code>ps -ef</code></td>
+<td>全プロセスを、親PID（PPID）付きで表示</td>
+</tr>
+<tr>
+<td>BSD</td>
+<td><code>ps aux</code></td>
+<td>全ユーザーの全プロセスを、CPU・メモリ使用率付きで表示</td>
+</tr>
+<tr>
+<td>列の指定</td>
+<td><code>ps -eo pid,ppid,stat,ni,comm</code></td>
+<td>必要な列だけを選ぶ</td>
+</tr>
+<tr>
+<td>ユーザー指定</td>
+<td><code>ps -u ユーザー</code></td>
+<td>そのユーザーのプロセス</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ ps -ef | head -4
+UID          PID    PPID  C STIME TTY          TIME CMD
+root           1       0  2 13:42 ?        00:00:01 /sbin/init
+root          16       1  0 13:42 ?        00:00:00 /usr/lib/systemd/systemd-journald
+message+      42       1  0 13:42 ?        00:00:00 /usr/bin/dbus-daemon --system ...
+$ ps -eo pid,ppid,stat,ni,comm | head -4
+    PID    PPID STAT  NI COMMAND
+      1       0 Ss     0 systemd
+     17       1 Ss     0 systemd-journal
+     39       1 Ss     0 dbus-daemon
+</code></pre>
+<p><code>TTY</code> が <code>?</code> のものは、端末を持たない（デーモン）。</p>
+<h3><code>pstree</code>：親子関係</h3>
+<pre><code class="language-console">$ pstree -p
+systemd(1)-+-atd(46)
+           |-dbus-daemon(42)
+           |-sshd(609)
+           |-systemd-journal(16)
+           `-systemd-logind(43)
+</code></pre>
+<p><code>-p</code> で PID を表示する。</p>
+<h3><code>top</code>：リアルタイム監視</h3>
+<p><code>top</code> は一定間隔で更新し続ける。主な画面項目は、1行目（<code>uptime</code> と同じ）、<code>Tasks</code>（プロセス数の内訳）、<code>%Cpu(s)</code>、<code>MiB Mem</code> <code>MiB Swap</code>、そして一覧（<code>PID USER PR NI VIRT RES SHR S %CPU %MEM TIME+ COMMAND</code>）。<strong>バッチモード</strong>にするとスクリプトでも使える。</p>
+<pre><code class="language-console">$ top -b -n 1 | head -4
+top - 13:46:34 up 3 days,  8:08,  1 user,  load average: 1.06, 1.27, 0.97
+Tasks:  15 total,   1 running,  13 sleeping,   1 stopped,   0 zombie
+%Cpu(s):  3.0 us,  1.8 sy,  0.0 ni, 94.1 id,  0.0 wa,  0.0 hi,  1.2 si,  0.0 st
+MiB Mem :   7941.9 total,    169.9 free,   4781.4 used,   4123.9 buff/cache
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>top</code> の対話キー</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>q</code></td>
+<td>終了</td>
+</tr>
+<tr>
+<td><code>k</code></td>
+<td>PID を指定して <strong>シグナルを送る</strong></td>
+</tr>
+<tr>
+<td><code>r</code></td>
+<td>PID を指定して <strong>nice 値を変える</strong>（renice）</td>
+</tr>
+<tr>
+<td><code>M</code> / <code>P</code></td>
+<td>メモリ順／CPU 順に並べ替え</td>
+</tr>
+<tr>
+<td><code>h</code></td>
+<td>ヘルプ</td>
+</tr>
+</tbody>
+</table></div>
+<h3><code>uptime</code>：稼働時間と負荷</h3>
+<pre><code class="language-console">$ uptime
+ 13:43:59 up 3 days,  8:05,  0 users,  load average: 1.73, 1.39, 0.94
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>13:43:59</code></td>
+<td>現在時刻</td>
+</tr>
+<tr>
+<td><code>up 3 days, 8:05</code></td>
+<td>起動してからの経過時間</td>
+</tr>
+<tr>
+<td><code>0 users</code></td>
+<td>ログイン中のユーザー数</td>
+</tr>
+<tr>
+<td><code>load average: 1.73, 1.39, 0.94</code></td>
+<td><strong>直近 1分・5分・15分の平均負荷</strong>（実行中・実行待ちに加えて、ディスク I/O などを待つ割り込めない待機（<code>D</code>）のプロセスも数えた数の平均。<code>uptime(1)</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：ロードアベレージの目安は、<strong>CPU コア数と比べる</strong>。4コアで 4.0 なら飽和の入り口、1コアで 4.0 なら4倍の待ち。数字だけで判断しない。</p>
+</blockquote>
+<hr />
+<h2>12. プロセスを探す：<code>pgrep</code></h2>
+<p><code>pgrep</code> は、<strong>名前などの条件に合うプロセスの PID を出力する</strong>。<code>ps | grep</code> と違い、<code>grep</code> 自身を拾わない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>（なし）</td>
+<td>名前（プロセス名）に部分一致する PID</td>
+<td><code>pgrep sshd</code></td>
+</tr>
+<tr>
+<td><code>-l</code></td>
+<td>PID とプロセス名</td>
+<td><code>pgrep -l sleep</code></td>
+</tr>
+<tr>
+<td><code>-a</code></td>
+<td>PID とコマンドライン全体</td>
+<td><code>pgrep -a sleep</code></td>
+</tr>
+<tr>
+<td><code>-x</code></td>
+<td><strong>名前が完全一致</strong>するものだけ</td>
+<td><code>pgrep -x sleep</code></td>
+</tr>
+<tr>
+<td><code>-f</code></td>
+<td><strong>コマンドライン全体</strong>に対して照合</td>
+<td><code>pgrep -f &quot;sleep 800&quot;</code></td>
+</tr>
+<tr>
+<td><code>-u ユーザー</code></td>
+<td>そのユーザーのプロセスだけ</td>
+<td><code>pgrep -u root -l sleep</code></td>
+</tr>
+<tr>
+<td><code>-c</code></td>
+<td>一致した数を表示</td>
+<td><code>pgrep -c sleep</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ sleep 800 &amp;
+$ pgrep -u root -l sleep
+1044 sleep
+$ pgrep -f &quot;sleep 800&quot; -a
+1044 sleep 800
+$ pgrep -c sleep
+2
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>pgrep -f</code> は <strong>自分自身のコマンドライン（<code>bash -c 'pgrep -f ...'</code> など）にも一致しうる</strong>。シェルを <code>-c</code> で起動して検索パターンを渡す場面では、パターンを含む親シェルを拾って、意図しない相手に <code>kill</code> を送ってしまうことがある（実機で検証中に実際に起きた）。</p>
+</blockquote>
+<hr />
+<h2>13. シグナルを送る：<code>kill</code>、<code>pkill</code>、<code>killall</code></h2>
+<p><strong>シグナル</strong>は、プロセスに送る «合図»。<code>kill</code> コマンドは名前に反して、<strong>シグナルを送るコマンド</strong>で、既定は SIGTERM（終了してくださいという依頼）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>番号</th>
+<th>名前</th>
+<th>意味</th>
+<th>無視・捕捉できるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>SIGHUP</code></td>
+<td>端末の切断。デーモンには <strong>設定の再読み込み</strong>を促す用途も</td>
+<td>できる</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>SIGINT</code></td>
+<td><code>Ctrl+C</code>。中断</td>
+<td>できる</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>SIGQUIT</code></td>
+<td><code>Ctrl+\</code>。終了（コアダンプ）</td>
+<td>できる</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>SIGKILL</code></td>
+<td><strong>強制終了</strong>。プロセスは後始末できない</td>
+<td><strong>できない</strong></td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>SIGTERM</code></td>
+<td><strong>終了の依頼</strong>。<code>kill</code> の既定。後始末ができる</td>
+<td>できる</td>
+</tr>
+<tr>
+<td>18</td>
+<td><code>SIGCONT</code></td>
+<td>停止中のプロセスを再開</td>
+<td>－</td>
+</tr>
+<tr>
+<td>19</td>
+<td><code>SIGSTOP</code></td>
+<td>停止（<code>Ctrl+Z</code> は SIGTSTP＝20、こちらは捕捉できない）</td>
+<td><strong>できない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ kill -l 15 9 1 2 18 19 3
+TERM
+KILL
+HUP
+INT
+CONT
+STOP
+QUIT
+</code></pre>
+<p><code>kill -l 番号</code> で名前、<code>kill -l 名前</code> で番号がわかる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>指定の仕方</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kill [-シグナル] PID...</code></td>
+<td><strong>PID</strong> で指定</td>
+<td><code>kill 1234</code>、<code>kill -9 1234</code>、<code>kill -KILL 1234</code></td>
+</tr>
+<tr>
+<td><code>pkill [-シグナル] パターン</code></td>
+<td><strong>名前（パターン）</strong> で指定。<code>-f</code> <code>-u</code> <code>-x</code> は <code>pgrep</code> と同じ</td>
+<td><code>pkill -x sleep</code>、<code>pkill -u user</code></td>
+</tr>
+<tr>
+<td><code>killall [-シグナル] 名前</code></td>
+<td><strong>名前に完全一致</strong>する全プロセス（<code>psmisc</code> パッケージ）</td>
+<td><code>killall sleep</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>シグナルを省略すると <strong>SIGTERM（15）</strong>。まず <code>kill PID</code>（15）で終了を依頼し、応じないときだけ <code>kill -9 PID</code> にする。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>kill -9</code> は最後の手段。<strong>後始末（一時ファイルの削除、ロックの解除、データの書き戻し）が行われない</strong>ので、データが壊れうる。</p>
+<p><strong>引っかけ</strong>：<strong>停止中（<code>T</code>）のプロセスは SIGTERM に反応しない</strong>（シグナルは保留される）。実機でも、<code>Ctrl+Z</code> で止めた <code>sleep</code> は <code>killall sleep</code> のあとも残った。<code>kill -CONT</code> で再開するか、<code>kill -9</code> で消す。</p>
+<p><strong>引っかけ</strong>：<code>killall</code> は Linux では <strong>名前が完全一致するプロセスをすべて</strong>終わらせる（Solaris の <code>killall</code> は「全プロセスを終了」でまったく別物）。<code>pkill</code> は **部分一致（正規表現）**が既定で、<code>-x</code> を付けたときだけ完全一致。</p>
+</blockquote>
+<hr />
+<h2>14. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>次回から GUI なしで起動したい</td>
+<td><code>systemctl set-default multi-user.target</code></td>
+</tr>
+<tr>
+<td>今すぐ GUI を止めたい</td>
+<td><code>systemctl isolate multi-user.target</code>（既定は変わらない）</td>
+</tr>
+<tr>
+<td>起動もしたいし、次回も自動起動したい</td>
+<td><code>systemctl enable --now</code></td>
+</tr>
+<tr>
+<td>絶対に動かしたくない</td>
+<td><code>systemctl mask</code></td>
+</tr>
+<tr>
+<td>サービスが動いているか1語で知りたい</td>
+<td><code>systemctl is-active</code></td>
+</tr>
+<tr>
+<td>自動起動するか知りたい</td>
+<td><code>systemctl is-enabled</code></td>
+</tr>
+<tr>
+<td>ジョブを一時停止して後ろで再開</td>
+<td><code>Ctrl+Z</code> → <code>bg</code></td>
+</tr>
+<tr>
+<td>SSH が切れても処理を続けたい</td>
+<td><code>nohup ... &amp;</code> または <code>tmux</code></td>
+</tr>
+<tr>
+<td>プロセス名から PID だけ欲しい</td>
+<td><code>pgrep -x 名前</code></td>
+</tr>
+<tr>
+<td>名前で全部止めたい</td>
+<td><code>killall 名前</code> / <code>pkill -x 名前</code></td>
+</tr>
+<tr>
+<td><code>kill</code> で死なない</td>
+<td>停止中でないか確認 → <code>kill -9</code>（最後に）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（101-500）のみで問われる点（カードにしない）</h2>
+<ul>
+<li><strong>ブートローダー</strong>：GRUB（<code>grub-install</code>、<code>grub-mkconfig</code>、<code>/boot/grub/grub.cfg</code>）、カーネルへのパラメータ渡し。LinuC の項目名には無い。</li>
+<li><strong>起動ログの確認</strong>：<code>dmesg</code>、<code>journalctl -b</code>。</li>
+<li><strong>SysV init</strong>：<code>/etc/inittab</code>、<code>/etc/init.d/</code>、<code>telinit</code>、<code>runlevel</code>、<code>wall</code>。</li>
+<li><strong>プロセスの優先度</strong>：<code>nice</code>、<code>renice</code>（<code>top</code> の <code>r</code> キーも同じ操作）。LinuC は 1.02.2 に優先度の項目が無い。</li>
+<li><strong><code>free</code></strong>（メモリ使用量）、<strong><code>watch</code></strong>（コマンドの定期実行）、<strong><code>screen</code></strong>（<code>tmux</code> と同種）。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>起動時、systemd は <code>default.target</code> の依存先を起動する。<code>default.target</code> は通常 <code>graphical.target</code> か <code>multi-user.target</code> の別名</td>
+<td><code>bootup(7)</code>（Debian 13）</td>
+</tr>
+<tr>
+<td><code>systemctl set-default</code> は <code>/etc/systemd/system/default.target</code> のシンボリックリンクを作る</td>
+<td>実出力（Debian 13、systemd 257）。<code>systemctl(1)</code></td>
+</tr>
+<tr>
+<td>Debian 13 の既定は <code>graphical.target</code>、AlmaLinux 10 のコンテナは <code>multi-user.target</code></td>
+<td><code>ls -l /usr/lib/systemd/system/default.target</code>、<code>systemctl get-default</code> の実出力（Debian 13 / AlmaLinux 10.3）</td>
+</tr>
+<tr>
+<td><code>isolate</code> は新しいターゲットに無いプロセスを直ちに止める</td>
+<td><code>systemctl(1)</code> の <code>isolate</code> の項</td>
+</tr>
+<tr>
+<td><code>status</code> は停止中 3、<code>is-active</code> は inactive で 3、<code>is-enabled</code> は disabled で 0 以外（実測 1）、<code>not-found</code> は 4</td>
+<td>実出力の <code>echo $?</code>。<code>systemctl(1)</code> の <code>is-enabled</code> の表は disabled・masked を「&gt; 0」とし、終了コードの表（LSB）は 3＝not active、4＝no such unit。</td>
+</tr>
+<tr>
+<td><code>static</code> は <code>[Install]</code> 節が無く、単独では有効化できない</td>
+<td><code>systemctl(1)</code> の <code>is-enabled</code> の表（実出力 <code>systemd-journald.service</code>）</td>
+</tr>
+<tr>
+<td><code>enable</code> は <code>[Install]</code> に従ってシンボリックリンクを作る。起動はしない。<code>--now</code> で同時起動</td>
+<td><code>systemctl(1)</code> の <code>enable</code> の項、実出力</td>
+</tr>
+<tr>
+<td><code>mask</code> は <code>/dev/null</code> へのリンクを作り手動起動も禁止する。同名ファイルが <code>/etc/systemd/system/</code> にあると失敗する</td>
+<td><code>systemctl(1)</code> の <code>mask</code> の項。実出力（<code>Failed to mask unit: File ... already exists</code>）</td>
+</tr>
+<tr>
+<td><code>jobs</code> <code>bg</code> <code>fg</code> <code>&amp;</code> <code>Ctrl+Z</code> の動作</td>
+<td>擬似端末で取得した実出力（bash 5.2、Debian 13）。<code>bash(1)</code> の JOB CONTROL</td>
+</tr>
+<tr>
+<td>ジョブ制御は制御端末が無いと使えない（<code>no job control</code>）</td>
+<td>擬似端末なしの実行でのエラー出力（実出力）</td>
+</tr>
+<tr>
+<td><code>nohup</code> は標準出力が端末のときだけ <code>nohup.out</code> を作る</td>
+<td><code>nohup(1)</code>、擬似端末での実出力</td>
+</tr>
+<tr>
+<td><code>tmux</code> のプレフィックスは <code>C-b</code>、デタッチは <code>C-b d</code></td>
+<td><code>tmux(1)</code></td>
+</tr>
+<tr>
+<td><code>ps</code> の UNIX 形式と BSD 形式、<code>-eo</code> による列指定</td>
+<td><code>ps(1)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>top</code> の <code>k</code> <code>r</code> キーと <code>-b -n 1</code></td>
+<td><code>top(1)</code></td>
+</tr>
+<tr>
+<td><code>uptime</code> のロードアベレージは直近 1・5・15分。数えるのは実行可能＋割り込めない待機（<code>D</code>）のプロセス</td>
+<td><code>uptime(1)</code>、実出力（再確認で追記。初稿は「実行中・実行待ち」だけだった）</td>
+</tr>
+<tr>
+<td><code>pgrep</code> の <code>-l -a -x -f -u -c</code></td>
+<td><code>pgrep(1)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>kill</code> の既定は SIGTERM。SIGKILL と SIGSTOP は捕捉できない</td>
+<td><code>kill(1)</code>、<code>signal(7)</code>、<code>kill -l</code> の実出力</td>
+</tr>
+<tr>
+<td>停止中のプロセスは SIGTERM に反応せず残った</td>
+<td>実出力（<code>killall sleep</code> のあと停止中の PID が残った）、<code>signal(7)</code></td>
+</tr>
+<tr>
+<td><code>killall</code> は完全一致、<code>pkill</code> は既定で部分一致（<code>-x</code> で完全一致）</td>
+<td><code>killall(1)</code>（psmisc）、<code>pkill(1)</code></td>
+</tr>
+<tr>
+<td>〔再確認 2026-12-11〕シグナル番号（<code>kill -l</code>：CONT=18、STOP=19、TSTP=20、TERM=15）、<code>is-active</code> / <code>status</code> が停止中で 3、<code>is-enabled</code> の表、<code>pgrep</code> の <code>-x -f -a -l -c</code>、<code>nohup</code> の <code>nohup.out</code>、<code>killall</code> の一致、<code>ps</code> の STAT、<code>jobs</code> の <code>+</code> <code>-</code>、停止中のプロセスは SIGTERM を保留して SIGCONT で終了する</td>
+<td>Debian 13 の man ページ（systemctl uptime nohup killall pkill pgrep ps bash）と、使い捨てコンテナでの実行（<code>kill -STOP</code> → <code>kill -TERM</code> → <code>ps</code> は <code>T</code> のまま → <code>kill -CONT</code> で消えた）。誤りは <code>uptime</code> の説明（<code>D</code> 状態も数える）と、<code>is-enabled</code> の終了コードが man では「&gt; 0」である点の2件</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-environment.html">1.01 Linux環境の利用とインストール（接続・停止・インストール・デスクトップ）</a></div><div><a href="03-files.html">1.03 ファイル・ディレクトリの操作と管理（パーミッション・基本操作・リンク・FHS）</a> →</div></div>
+</div></body></html>

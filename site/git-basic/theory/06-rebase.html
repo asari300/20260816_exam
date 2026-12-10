@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>リベース・cherry-pick・履歴の整理（rebase・rebase -i・--onto・cherry-pick） | Git と GitHub の基礎</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ リベース・cherry-pick・履歴の整理（rebase・rebase -i・--onto・cherry-pick）</nav>
+<h1>リベース・cherry-pick・履歴の整理（rebase・rebase -i・--onto・cherry-pick）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>rebase</code> が <strong>コミットを «付け替える» のではなく «作り直す»</strong> ことを説明し、いつ使ってよいか判断できる。</li>
+<li>rebase 中の衝突で、<code>ours</code>／<code>theirs</code> が <strong>merge と逆</strong> であることを前提に解決できる。</li>
+<li>対話的リベースで、コミットの <strong>まとめ・並べ替え・メッセージ修正・削除</strong> ができる。</li>
+<li>特定のコミットだけを <code>cherry-pick</code> で別のブランチへ持っていける。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。実機は git 2.53.0。マージは 5 章、取り消し全般は 7 章、force push は 8 章。</p>
+<hr />
+<h2>1. rebase：コミットを別の土台に作り直す</h2>
+<p><code>git rebase 土台</code> は、<strong>今のブランチにあって土台に無いコミットを一時的に外し、土台の先端から順に «もう一度適用»</strong> する。</p>
+<pre><code class="language-text"> 前:   A ── B ── (main)             後:   A ── B ── X' ── Y' ── (feature)
+        \                                       (main = B)
+         X ── Y ── (feature)
+</code></pre>
+<pre><code>$ git init -q rb &amp;&amp; cd rb
+$ printf 'a\nb\nc\n' &gt; f.txt; git add f.txt; git commit -qm 'A: f を作る'
+$ git switch -q -c feature; echo x &gt; x.txt; git add x.txt; git commit -qm 'X: x を追加'; echo y &gt; y.txt; git add y.txt; git commit -qm 'Y: y を追加'; git switch -q main
+$ echo g &gt; g.txt; git add g.txt; git commit -qm 'B: g を追加（main）'
+$ git log --oneline --graph --all --decorate
+* 0dd77bc (HEAD -&gt; main) B: g を追加（main）
+| * df688ac (feature) Y: y を追加
+| * 8d9af10 X: x を追加
+|/  
+* 316cd65 A: f を作る
+$ git switch -q feature; git rebase main
+Rebasing (1/2)
+Rebasing (2/2)
+Successfully rebased and updated refs/heads/feature.
+$ git log --oneline --graph --all --decorate
+* c9c57e5 (HEAD -&gt; feature) Y: y を追加
+* 873cf24 X: x を追加
+* 0dd77bc (main) B: g を追加（main）
+* 316cd65 A: f を作る
+$ git switch -q main; git merge feature; git log --oneline --graph --decorate
+Updating 0dd77bc..c9c57e5
+Fast-forward
+ x.txt | 1 +
+ y.txt | 1 +
+ 2 files changed, 2 insertions(+)
+ create mode 100644 x.txt
+ create mode 100644 y.txt
+* c9c57e5 (HEAD -&gt; main, feature) Y: y を追加
+* 873cf24 X: x を追加
+* 0dd77bc B: g を追加（main）
+* 316cd65 A: f を作る
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li>履歴が <strong>枝分かれから一直線</strong>になった。<code>feature</code> の2コミットは土台の <code>main</code>（<code>B</code>）の上に並んだ。</li>
+<li><strong>コミットのハッシュが変わった</strong>：<code>X</code> <code>Y</code>（<code>8d9af10</code> <code>df688ac</code>）は、<code>873cf24</code> <code>c9c57e5</code> になった。<strong>親が違えば別のコミット</strong>（1 章：commit は親の名前を含む）。内容（差分）とメッセージ・作者・作者日時は同じだが、<strong>別物</strong>。古いコミットは名札を失っただけで残っている（5 節の復旧）。</li>
+<li>そのあと <code>main</code> から <code>git merge feature</code> すると、<strong><code>main</code> は <code>feature</code> の祖先なので fast-forward</strong>（5 章）。履歴が一直線のまま取り込める。«rebase してから ff» が «履歴を一直線にしたい» ときの定番。</li>
+<li><code>Rebasing (1/2)…</code> と出るのが <strong>1コミットずつ適用している</strong>様子。</li>
+</ul>
+<h3>1-1. merge との使い分け</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>merge</th>
+<th>rebase</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>履歴</td>
+<td><strong>枝分かれと合流が残る</strong>（マージコミット）</td>
+<td><strong>一直線</strong>（枝分かれが消える）</td>
+</tr>
+<tr>
+<td>既存のコミット</td>
+<td><strong>変えない</strong></td>
+<td><strong>作り直す</strong>（ハッシュが変わる）</td>
+</tr>
+<tr>
+<td>衝突の解決</td>
+<td><strong>1回</strong>で済む</td>
+<td><strong>コミットごと</strong>に起きうる</td>
+</tr>
+<tr>
+<td>共有済みのブランチ</td>
+<td><strong>安全</strong></td>
+<td><strong>危険</strong>（下の黄金律）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>rebase は既定ではマージコミットを再現せず、一直線に並べ直す</strong>（実行で確かめた：<code>F</code> と <code>G</code> を <code>MG</code> でマージした <code>g</code> を <code>main</code> へ rebase すると、<code>MG</code> が消えて <code>F</code>・<code>G</code> が一列に並んだ）。<strong>すでに土台に同じ変更がある（cherry-pick 済みなど）コミットは自動で飛ばされる</strong>（<code>skipped previously applied commit</code> の hint。実行で確かめた）。</li>
+</ul>
+<blockquote>
+<p><strong>黄金律</strong>：<strong>他の人が取得した可能性のあるコミットを、rebase してはいけない</strong>。ハッシュが変わるので、相手の履歴とつながらなくなる。<strong>まだ自分しか持っていない（push していない、または自分専用のブランチ）コミットなら、自由に整えてよい</strong>。push 済みのものを書き換えたときは force push が要る（8 章）。</p>
+</blockquote>
+<hr />
+<h2>2. rebase 中の衝突：ours と theirs が逆</h2>
+<p>衝突すると rebase は止まる。<strong>今いるのは «適用中の1コミット» の途中</strong>。</p>
+<pre><code>$ git init -q rc &amp;&amp; cd rc
+$ printf 'title: base\nbody: keep\n' &gt; doc.txt; git add doc.txt; git commit -qm 'doc'
+$ git switch -q -c feature; sed -i 's/title: base/title: FEATURE/' doc.txt; git commit -qam 'feature: title を FEATURE に'; git switch -q main
+$ sed -i 's/title: base/title: MAIN/' doc.txt; git commit -qam 'main: title を MAIN に'
+$ git switch -q feature
+$ git rebase main
+Rebasing (1/1)
+Auto-merging doc.txt
+CONFLICT (content): Merge conflict in doc.txt
+error: could not apply 97558f4... feature: title を FEATURE に
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: &quot;git add/rm &lt;conflicted_files&gt;&quot;, then run &quot;git rebase --continue&quot;.
+hint: You can instead skip this commit: run &quot;git rebase --skip&quot;.
+hint: To abort and get back to the state before &quot;git rebase&quot;, run &quot;git rebase --abort&quot;.
+hint: Disable this message with &quot;git config set advice.mergeConflict false&quot;
+Could not apply 97558f4... # feature: title を FEATURE に
+(終了コード 1)
+$ git status | head -8
+interactive rebase in progress; onto ee22e1a
+Last command done (1 command done):
+   pick 97558f4 # feature: title を FEATURE に
+No commands remaining.
+You are currently rebasing branch 'feature' on 'ee22e1a'.
+  (fix conflicts and then run &quot;git rebase --continue&quot;)
+  (use &quot;git rebase --skip&quot; to skip this patch)
+  (use &quot;git rebase --abort&quot; to check out the original branch)
+$ cat doc.txt
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+title: MAIN
+=======
+title: FEATURE
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; 97558f4 (feature: title を FEATURE に)
+body: keep
+$ git checkout --ours doc.txt; cat doc.txt; git checkout --theirs doc.txt; cat doc.txt
+Updated 1 path from the index
+title: MAIN
+body: keep
+Updated 1 path from the index
+title: FEATURE
+body: keep
+# 解決：両方を残す
+$ printf 'title: MAIN+FEATURE\nbody: keep\n' &gt; doc.txt; git add doc.txt; git rebase --continue
+[detached HEAD 5530232] feature: title を FEATURE に
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+Successfully rebased and updated refs/heads/feature.
+$ git log --oneline --graph --decorate
+* 5530232 (HEAD -&gt; feature) feature: title を FEATURE に
+* ee22e1a (main) main: title を MAIN に
+* 7ad3735 doc
+$ git switch -q main
+</code></pre>
+<p>読み取れること。</p>
+<ul>
+<li><code>git status</code> は <strong><code>interactive rebase in progress</code></strong>（通常の rebase でも2.53ではこう表示された。実行で確かめると、<code>.git/rebase-merge/</code> に <code>interactive</code> というファイルが作られていた。2.53 の rebase は内部で対話的リベースと同じ仕組みを使うため〔補足：実装の経緯は未確認〕）と、残りのコマンド数、次にすることを示す。</li>
+<li>マーカーの <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</code> 側（上）が <strong>土台側（<code>main</code> の内容）</strong>、<code>&gt;&gt;&gt;&gt;&gt;&gt;&gt; 97558f4 (…)</code> の側（下）が <strong>今適用しようとしているコミット（自分のブランチの変更）</strong>。</li>
+<li>したがって <strong><code>git checkout --ours</code> は土台側（<code>MAIN</code>）、<code>--theirs</code> は自分のコミット側（<code>FEATURE</code>）</strong>。<strong>merge では今いるブランチが ours だった（5 章）ので、意味が逆</strong>。理由は、rebase が «土台の上に自分のコミットを1つずつ適用していく» ため、<strong>作業中の HEAD は土台側</strong>だから。</li>
+<li>解決の手順は merge と同じ：<strong>マーカーを消す → <code>git add</code> → <code>git rebase --continue</code></strong>（コミットはここで作られる）。別のコマンド：</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>git rebase --continue</code></td>
+<td>解決して次のコミットへ進む</td>
+</tr>
+<tr>
+<td><code>git rebase --skip</code></td>
+<td><strong>今のコミットを捨てて</strong>次へ</td>
+</tr>
+<tr>
+<td><code>git rebase --abort</code></td>
+<td><strong>rebase を始める前の状態に戻す</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ git switch -q -c f2 main~1; sed -i 's/title: base/title: F2/' doc.txt; git commit -qam 'f2: title'
+$ git rebase main
+Rebasing (1/1)
+Auto-merging doc.txt
+CONFLICT (content): Merge conflict in doc.txt
+error: could not apply 5d4f64f... f2: title
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: &quot;git add/rm &lt;conflicted_files&gt;&quot;, then run &quot;git rebase --continue&quot;.
+hint: You can instead skip this commit: run &quot;git rebase --skip&quot;.
+hint: To abort and get back to the state before &quot;git rebase&quot;, run &quot;git rebase --abort&quot;.
+hint: Disable this message with &quot;git config set advice.mergeConflict false&quot;
+Could not apply 5d4f64f... # f2: title
+(終了コード 1)
+$ git rebase --abort; git status | head -2; git log --oneline -2
+On branch f2
+nothing to commit, working tree clean
+5d4f64f f2: title
+7ad3735 doc
+</code></pre>
+<ul>
+<li><code>--abort</code> 後は <strong>元のブランチ（<code>f2</code>）の元のコミット（<code>5d4f64f</code>）に戻る</strong>（ハッシュが同じ）。迷ったら止めて戻れる。</li>
+</ul>
+<hr />
+<h2>3. 対話的リベース：履歴を整える（git rebase -i）</h2>
+<p><code>git rebase -i 範囲の手前</code> を実行すると、<strong>やることの一覧（todo）がエディタで開く</strong>。1行が1コミット（古い順）で、先頭の語を書き換えて保存すると、その通りに履歴が作り直される。</p>
+<pre><code>$ cat ../todo.txt
+pick 56bef09 # WIP 1
+pick 18e1d74 # typo
+pick eb1f5c9 # feature part
+pick d945e86 # fix typo
+pick 10f67d1 # docs
+
+# Rebase 81b1782..10f67d1 onto 81b1782 (5 commands)
+#
+# Commands:
+# p, pick &lt;commit&gt; = use commit
+# r, reword &lt;commit&gt; = use commit, but edit the commit message
+# e, edit &lt;commit&gt; = use commit, but stop for amending
+# s, squash &lt;commit&gt; = use commit, but meld into previous commit
+# f, fixup [-C | -c] &lt;commit&gt; = like &quot;squash&quot; but keep only the previous
+#                    commit's log message, unless -C is used, in which case
+#                    keep only this commit's message; -c is same as -C but
+#                    opens the editor
+# x, exec &lt;command&gt; = run command (the rest of the line) using shell
+# b, break = stop here (continue rebase later with 'git rebase --continue')
+# d, drop &lt;commit&gt; = remove commit
+# l, label &lt;label&gt; = label current HEAD with a name
+# t, reset &lt;label&gt; = reset HEAD to a label
+# m, merge [-C &lt;commit&gt; | -c &lt;commit&gt;] &lt;label&gt; [# &lt;oneline&gt;]
+#         create a merge commit using the original merge commit's
+#         message (or the oneline, if no original merge commit was
+#         specified); use -c &lt;commit&gt; to reword the commit message
+# u, update-ref &lt;ref&gt; = track a placeholder for the &lt;ref&gt; to be updated
+#                       to this position in the new commits. The &lt;ref&gt; is
+#                       updated at the end of the rebase
+#
+# These lines can be re-ordered; they are executed from top to bottom.
+#
+# If you remove a line here THAT COMMIT WILL BE LOST.
+#
+# However, if you remove everything, the rebase will be aborted.
+#
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pick</code></td>
+<td>そのまま使う</td>
+</tr>
+<tr>
+<td><code>reword</code></td>
+<td>使うが、<strong>メッセージを編集</strong></td>
+</tr>
+<tr>
+<td><code>edit</code></td>
+<td>そこで止まる（中身を直して <code>commit --amend</code> → <code>rebase --continue</code>）</td>
+</tr>
+<tr>
+<td><code>squash</code></td>
+<td><strong>1つ前のコミットに合体</strong>。メッセージも結合して編集</td>
+</tr>
+<tr>
+<td><code>fixup</code></td>
+<td>1つ前に合体。<strong>メッセージは前のものだけ使う</strong></td>
+</tr>
+<tr>
+<td><code>drop</code></td>
+<td><strong>そのコミットを捨てる</strong>（行を消すのと同じ）</td>
+</tr>
+<tr>
+<td><code>exec</code></td>
+<td>シェルのコマンドを実行（各コミットでテストするなど）</td>
+</tr>
+</tbody>
+</table></div>
+<p>行の順番を入れ替えると <strong>コミットの順番が変わる</strong>。<strong>行を全部消すと中止</strong>される。</p>
+<p>次の履歴を整理した。5つを、<code>WIP 1</code> は <strong>reword</strong>、<code>typo</code> と <code>fix typo</code> は <strong>fixup</strong>、<code>docs</code> は <strong>drop</strong>、<code>feature part</code> はそのまま。編集は環境変数 <code>GIT_SEQUENCE_EDITOR</code>（todo を編集するコマンド）と <code>GIT_EDITOR</code>（メッセージ用）に小さなスクリプトを指定して自動化した（実際には手で編集する）。</p>
+<pre><code>$ git init -q ia &amp;&amp; cd ia
+$ echo 1 &gt; f.txt; git add f.txt; git commit -qm '初期'
+$ echo WIP &gt; w.txt; git add w.txt; git commit -qm 'WIP 1'
+$ echo t &gt;&gt; w.txt; git commit -qam 'typo'
+$ echo F &gt;&gt; w.txt; git commit -qam 'feature part'
+$ echo t2 &gt;&gt; w.txt; git commit -qam 'fix typo'
+$ echo doc &gt; d.txt; git add d.txt; git commit -qm 'docs'
+$ git log --oneline
+10f67d1 docs
+d945e86 fix typo
+eb1f5c9 feature part
+18e1d74 typo
+56bef09 WIP 1
+81b1782 初期
+$ GIT_SEQUENCE_EDITOR=../tools/seq.sh GIT_EDITOR=../tools/msg.sh git rebase -i HEAD~5
+Rebasing (1/5)
+[detached HEAD f1909b2] 機能 f を追加する
+ Date: Fri Jan 2 19:00:00 2026 +0000
+ 1 file changed, 1 insertion(+)
+ create mode 100644 w.txt
+Rebasing (2/5)
+Rebasing (3/5)
+Rebasing (4/5)
+Rebasing (5/5)
+Successfully rebased and updated refs/heads/main.
+$ git log --oneline
+6b7f6f1 feature part
+96b9cab 機能 f を追加する
+81b1782 初期
+</code></pre>
+<ul>
+<li>結果は2コミット。<code>WIP 1</code> は新しいメッセージ <code>機能 f を追加する</code> になり、<code>typo</code> はそこに溶けた。<strong><code>fix typo</code> は «1つ前（<code>feature part</code>）» に溶けた</strong>（下の落とし穴）。<code>docs</code> は消えた。</li>
+<li><strong><code>fixup</code> と <code>squash</code> は «リストの1つ前のコミット» に合体する</strong>。<code>pick</code> の順番を並べ替えたときは、合体先も変わる。</li>
+<li>合体してもファイルの内容は残る：<code>typo</code>・<code>fix typo</code> の変更は <strong>差分としては合体先に取り込まれている</strong>（コミットが消えるのではなく、内容が前のコミットの一部になる）。</li>
+</ul>
+<h3>3-1. 直し忘れの印を付ける：--fixup と --autosquash</h3>
+<p><strong>あとで特定のコミットに合体したいと分かっているなら、先に印を付けて commit</strong> できる。</p>
+<pre><code>$ git init -q as &amp;&amp; cd as
+$ echo 1 &gt; f.txt; git add f.txt; git commit -qm 'f を作る'; echo 2 &gt; g.txt; git add g.txt; git commit -qm 'g を作る'; echo 3 &gt; h.txt; git add h.txt; git commit -qm 'h を作る'
+$ echo 22 &gt; g.txt; git add g.txt; git commit -q --fixup=HEAD~1
+$ git log --oneline
+a0ad339 fixup! g を作る
+acfc17d h を作る
+6840672 g を作る
+046f05f f を作る
+$ GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash --root
+Rebasing (1/4)
+Rebasing (2/4)
+Rebasing (3/4)
+Rebasing (4/4)
+Successfully rebased and updated refs/heads/main.
+$ git log --oneline; git show --stat --format=%s HEAD~1 | tail -3
+5427aba h を作る
+bbf855f g を作る
+046f05f f を作る
+
+ g.txt | 1 +
+ 1 file changed, 1 insertion(+)
+</code></pre>
+<ul>
+<li><code>git commit --fixup=コミット</code> は、メッセージが <strong><code>fixup! 対象の件名</code></strong> のコミットを作る。</li>
+<li><code>git rebase -i --autosquash</code> は、<strong>todo の中でその行を対象の直後に自動で並べ、<code>fixup</code> にしてくれる</strong>。上は <code>GIT_SEQUENCE_EDITOR=true</code> で todo をそのまま採用した（手で開いて確認するのが普通）。<code>--root</code> は最初のコミットを含めて全部を対象にする。</li>
+<li>結果は4コミットが3コミットになり、<code>g を作る</code> に <code>g.txt</code> の修正が溶けた。</li>
+<li>設定 <code>rebase.autoSquash</code>（既定で <code>--autosquash</code> になる）もある（実行で確かめた：<code>-c rebase.autoSquash=true</code> で <code>--autosquash</code> なしの <code>rebase -i --root</code> が <code>fixup!</code> のコミットを対象に合体させ、3コミットが2コミットになった）。</li>
+</ul>
+<hr />
+<h2>4. --onto：土台を指定して付け替える</h2>
+<p>3 引数の形 <strong><code>git rebase --onto 新しい土台 古い土台 対象</code></strong> は、<strong>«古い土台の次から対象までのコミット» を新しい土台の上に載せ替える</strong>。</p>
+<pre><code>$ git init -q on &amp;&amp; cd on
+$ echo m &gt; m.txt; git add m.txt; git commit -qm 'M1'
+$ git switch -q -c topicA; echo a &gt; a.txt; git add a.txt; git commit -qm 'A1'
+$ git switch -q -c topicB; echo b1 &gt; b1.txt; git add b1.txt; git commit -qm 'B1'; echo b2 &gt; b2.txt; git add b2.txt; git commit -qm 'B2'
+$ git switch -q main; echo m2 &gt; m2.txt; git add m2.txt; git commit -qm 'M2'
+$ git log --oneline --graph --all --decorate
+* 3f4bc20 (HEAD -&gt; main) M2
+| * b61b7f2 (topicB) B2
+| * d94f3a2 B1
+| * 1d1cf9c (topicA) A1
+|/  
+* 6470555 M1
+$ git rebase --onto main topicA topicB
+Rebasing (1/2)
+Rebasing (2/2)
+Successfully rebased and updated refs/heads/topicB.
+$ git log --oneline --graph --all --decorate
+* 9cce560 (HEAD -&gt; topicB) B2
+* 35b663b B1
+* 3f4bc20 (main) M2
+| * 1d1cf9c (topicA) A1
+|/  
+* 6470555 M1
+</code></pre>
+<ul>
+<li>左端のコミット <code>A1</code>（<code>topicA</code>）の上に <code>topicB</code> が作られていたが、<code>topicB</code> の2コミット（<code>B1</code>・<code>B2</code>）だけを <strong><code>main</code> の上に</strong> 載せ替えた。<code>topicA</code> は元のまま。</li>
+<li>「<strong>作業ブランチを間違ったブランチから切ってしまった</strong>」「<strong>途中のブランチ（A）は取り込まず、その上の作業（B）だけ先に出したい</strong>」ときの形。</li>
+</ul>
+<hr />
+<h2>5. 失敗したら戻る：ORIG_HEAD と reflog</h2>
+<p>rebase や reset のような <strong>大きく動かす操作の前の位置は、<code>ORIG_HEAD</code> に記録される</strong>。</p>
+<pre><code>$ git reflog -3
+9cce560 HEAD@{0}: rebase (finish): returning to refs/heads/topicB
+9cce560 HEAD@{1}: rebase (pick): B2
+35b663b HEAD@{2}: rebase (pick): B1
+$ git reset --hard ORIG_HEAD; git log --oneline --graph --all --decorate | head -4
+HEAD is now at b61b7f2 B2
+* 3f4bc20 (main) M2
+| * b61b7f2 (HEAD -&gt; topicB) B2
+| * d94f3a2 B1
+| * 1d1cf9c (topicA) A1
+</code></pre>
+<ul>
+<li><code>git reflog</code> には <code>rebase (pick): B2</code> のように <strong>操作の記録</strong>が残る。<strong>rebase をやり直したいときは <code>git reset --hard ORIG_HEAD</code></strong> で、元の <code>B2</code>（<code>b61b7f2</code>）に戻れた（<code>topicB</code> が元の位置に）。</li>
+<li>ただし <strong><code>ORIG_HEAD</code> は次の大きな操作で上書きされる</strong>。確実に戻すなら reflog（7 章）から <code>HEAD@{n}</code> で探す。</li>
+<li><strong><code>reset --hard</code> は未コミットの変更も捨てる</strong>ので、作業ツリーを綺麗にしてから使う（7 章）。</li>
+</ul>
+<hr />
+<h2>6. cherry-pick：特定のコミットだけを持ってくる</h2>
+<p><code>git cherry-pick コミット</code> は、<strong>そのコミットの差分を、今いるブランチへ «新しいコミット» として適用</strong>する。</p>
+<pre><code>$ git init -q cp &amp;&amp; cd cp
+$ echo base &gt; f.txt; git add f.txt; git commit -qm 'base'
+$ git switch -q -c develop; echo 1 &gt; a.txt; git add a.txt; git commit -qm 'develop: a'; echo bugfix &gt; fix.txt; git add fix.txt; git commit -qm 'develop: バグ修正'; echo 2 &gt; b.txt; git add b.txt; git commit -qm 'develop: b'
+$ git switch -q main
+$ git cherry-pick develop~1
+[main 9672163] develop: バグ修正
+ Date: Sun Jan 4 18:00:00 2026 +0000
+ 1 file changed, 1 insertion(+)
+ create mode 100644 fix.txt
+$ git log --oneline --graph --all --decorate
+* 9672163 (HEAD -&gt; main) develop: バグ修正
+| * ee21179 (develop) develop: b
+| * 1bf833d develop: バグ修正
+| * cb58ff9 develop: a
+|/  
+* ad88010 base
+$ git cherry-pick -x develop~2; git log -1 --format=%B
+[main fc46b02] develop: a
+ Date: Sun Jan 4 16:00:00 2026 +0000
+ 1 file changed, 1 insertion(+)
+ create mode 100644 a.txt
+develop: a
+
+(cherry picked from commit cb58ff94f47b1739cb2687ef120cdd99121a6992)
+
+$ git switch -q -c rel main~2
+$ git cherry-pick -n develop~2; git status --short; git diff --staged --stat; git reset -q --hard
+A  a.txt
+ a.txt | 1 +
+ 1 file changed, 1 insertion(+)
+$ git cherry-pick develop~2..develop; git log --oneline
+[rel 20a0e3d] develop: バグ修正
+ Date: Sun Jan 4 18:00:00 2026 +0000
+ 1 file changed, 1 insertion(+)
+ create mode 100644 fix.txt
+[rel 99ceece] develop: b
+ Date: Sun Jan 4 20:00:00 2026 +0000
+ 1 file changed, 1 insertion(+)
+ create mode 100644 b.txt
+99ceece develop: b
+20a0e3d develop: バグ修正
+ad88010 base
+$ git switch -q main; git merge -q --no-ff -m 'develop を取り込む' develop; git cherry-pick HEAD 2&gt;&amp;1 | head -3
+error: commit 7bf1d47868d3b6a01c863efc4c0abb4f3cb870c8 is a merge but no -m option was given.
+fatal: cherry-pick failed
+$ git switch -q -c rel2 main~1; git cherry-pick -m 1 main; git log --oneline -2
+[rel2 fe8c123] develop を取り込む
+ Date: Mon Jan 5 10:00:00 2026 +0000
+ 1 file changed, 1 insertion(+)
+ create mode 100644 b.txt
+fe8c123 develop を取り込む
+fc46b02 develop: a
+</code></pre>
+<ul>
+<li>元の <code>develop</code> の「バグ修正」は残ったまま、<code>main</code> に <strong>同じ変更の別のコミット</strong>ができた（ハッシュが違う）。作者・作者日時は元のまま（<code>Date:</code> が元の日時）。</li>
+<li><strong><code>-x</code></strong> は、メッセージの末尾に <strong><code>(cherry picked from commit …)</code></strong> を付ける。<strong>どこから来たかの記録</strong>で、公開済みのブランチ間で使うのが慣習。</li>
+<li><strong><code>-n</code></strong>（<code>--no-commit</code>）は <strong>コミットせず index に入れるだけ</strong>（<code>A  a.txt</code>）。複数をまとめて1コミットにしたいときに使う。</li>
+<li><strong><code>A..B</code> の範囲</strong>を渡すと、<code>A</code> の次から <code>B</code> までを順に適用する（<strong><code>A</code> 自身は含まない</strong>）。上は <code>develop~2..develop</code>（バグ修正と b の2つ）。</li>
+<li><strong>マージコミットには <code>-m 親の番号</code> が要る</strong>：なければ <code>is a merge but no -m option was given</code>。<code>-m 1</code> は «第1親を基準にした差分を適用する» の意味。</li>
+<li>衝突したら rebase と同様に <strong><code>--continue</code>／<code>--skip</code>／<code>--abort</code></strong>。<strong>cherry-pick の衝突では <code>--ours</code> が今いるブランチ（HEAD）側、<code>--theirs</code> が持ってきたコミット側</strong>（実行で確かめた：main の <code>M</code> に <code>o</code> の <code>O</code> を cherry-pick して衝突させると、<code>checkout --ours</code> で <code>M</code>、<code>--theirs</code> で <code>O</code> になった）。</li>
+<li><strong>同じ変更を cherry-pick とマージの両方で入れると、あとのマージで衝突や重複が起きうる</strong>〔補足：一般的な性質。実行は未確認〕。</li>
+</ul>
+<hr />
+<h2>7. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>どうする</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>まだ push していない自分のブランチを main の先端に載せたい</td>
+<td><code>git rebase main</code>（その後 <code>merge --ff-only</code>）</td>
+</tr>
+<tr>
+<td>共有済みのブランチを最新に追従させたい</td>
+<td><strong>rebase せず</strong> <code>merge</code>（または相手が方針を決める）</td>
+</tr>
+<tr>
+<td>rebase で衝突した</td>
+<td>解決して <code>add</code> → <code>rebase --continue</code>。無理なら <code>--abort</code></td>
+</tr>
+<tr>
+<td>rebase 中の <code>--ours</code> は？</td>
+<td><strong>土台側</strong>。自分のコミットは <code>--theirs</code></td>
+</tr>
+<tr>
+<td>作業中の細かいコミットをまとめたい</td>
+<td><code>git rebase -i</code>（<code>fixup</code>／<code>squash</code>）</td>
+</tr>
+<tr>
+<td>直前のコミットのメッセージだけ直す</td>
+<td><code>git commit --amend</code>（3 章）</td>
+</tr>
+<tr>
+<td>数個前のコミットのメッセージを直す</td>
+<td><code>git rebase -i</code> で <code>reword</code></td>
+</tr>
+<tr>
+<td>不要なコミットを消したい</td>
+<td><code>git rebase -i</code> で <code>drop</code></td>
+</tr>
+<tr>
+<td>あるコミットだけ別のブランチに欲しい</td>
+<td><code>git cherry-pick -x コミット</code></td>
+</tr>
+<tr>
+<td>ブランチを間違った土台から切った</td>
+<td><code>git rebase --onto 正しい土台 間違った土台 ブランチ</code></td>
+</tr>
+<tr>
+<td>rebase を失敗した、元に戻したい</td>
+<td>進行中なら <code>--abort</code>。終わった後は <code>reset --hard ORIG_HEAD</code>（または reflog）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. 落としやすい点</h2>
+<ol>
+<li><strong>rebase でハッシュが変わる</strong>。push 済みのコミットに使うと履歴が分岐する。</li>
+<li><strong>rebase 中の <code>ours</code> は土台側、<code>theirs</code> は自分のコミット</strong>（merge と逆）。</li>
+<li><strong><code>fixup</code>／<code>squash</code> は «リストの1つ前» に合体する</strong>。並べ替えたら合体先も変わる。</li>
+<li><strong><code>rebase -i</code> で行を全部消すと中止、一部の行を消すとそのコミットが失われる</strong>（<code>drop</code> と同じ）。</li>
+<li><strong><code>cherry-pick</code> は «移動» ではなく «複製»</strong>。元のブランチのコミットは残る。</li>
+<li><strong><code>cherry-pick A..B</code> は A を含まない</strong>。</li>
+<li><strong>マージコミットの cherry-pick は <code>-m</code> が必須</strong>。</li>
+<li><strong>途中で止まったまま別の作業をしない</strong>。<code>git status</code> に <code>rebase in progress</code> が出ていないか見る。</li>
+<li><strong><code>ORIG_HEAD</code> はすぐ上書きされる</strong>。大事なときは reflog で確かめる。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（URL か実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>rebase はコミットを土台の上に作り直し、ハッシュが変わる。祖先になるので後の merge は fast-forward</td>
+<td><a href="https://git-scm.com/docs/git-rebase">https://git-scm.com/docs/git-rebase</a>・実行：<code>rebase</code> ブロック</td>
+</tr>
+<tr>
+<td>rebase 中の衝突では <code>HEAD</code> 側（<code>--ours</code>）が土台、自分のコミットが <code>--theirs</code></td>
+<td><a href="https://git-scm.com/docs/git-rebase">https://git-scm.com/docs/git-rebase</a>（衝突の節）・実行：<code>rbconflict</code> ブロック</td>
+</tr>
+<tr>
+<td><code>--continue</code>・<code>--skip</code>・<code>--abort</code></td>
+<td><a href="https://git-scm.com/docs/git-rebase">https://git-scm.com/docs/git-rebase</a>・実行：<code>rbconflict</code>／<code>abort</code> ブロック</td>
+</tr>
+<tr>
+<td>対話的リベースの todo のコマンド（pick・reword・edit・squash・fixup・drop・exec …）</td>
+<td>実行：<code>todo</code> ブロック（Git が出す一覧）。<a href="https://git-scm.com/docs/git-rebase">https://git-scm.com/docs/git-rebase</a>（Interactive mode）</td>
+</tr>
+<tr>
+<td><code>fixup</code> は1つ前のコミットに合体しメッセージは前のものを使う、<code>drop</code> で捨てる、<code>reword</code> でメッセージ変更</td>
+<td>実行：<code>interactive</code> ブロック</td>
+</tr>
+<tr>
+<td><code>commit --fixup</code> と <code>rebase -i --autosquash</code> で自動的に並べて fixup にする</td>
+<td><a href="https://git-scm.com/docs/git-commit">https://git-scm.com/docs/git-commit</a>・<a href="https://git-scm.com/docs/git-rebase">https://git-scm.com/docs/git-rebase</a>・実行：<code>autosquash</code> ブロック</td>
+</tr>
+<tr>
+<td><code>rebase --onto 新 古 対象</code> は、古い土台の次から対象までを新しい土台へ載せ替える</td>
+<td><a href="https://git-scm.com/docs/git-rebase">https://git-scm.com/docs/git-rebase</a>・実行：<code>onto</code> ブロック</td>
+</tr>
+<tr>
+<td><code>ORIG_HEAD</code> は大きく動かす操作の前の位置、reflog に操作が残る</td>
+<td><a href="https://git-scm.com/docs/gitrevisions">https://git-scm.com/docs/gitrevisions</a>・実行：<code>recover</code> ブロック</td>
+</tr>
+<tr>
+<td>cherry-pick は新しいコミットを作る（作者日時は元のまま）、<code>-x</code>・<code>-n</code>・範囲・マージには <code>-m</code></td>
+<td><a href="https://git-scm.com/docs/git-cherry-pick">https://git-scm.com/docs/git-cherry-pick</a>・実行：<code>cherry</code> ブロック</td>
+</tr>
+<tr>
+<td><code>GIT_SEQUENCE_EDITOR</code> は todo の編集コマンド</td>
+<td><a href="https://git-scm.com/docs/git-var">https://git-scm.com/docs/git-var</a>（<code>GIT_SEQUENCE_EDITOR</code> の項。<code>man git-rebase</code> にも記述）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-branch-merge.html">ブランチとマージ・衝突の解決（branch・switch・merge・conflict）</a></div><div><a href="07-undo.html">取り消しと復旧（reset・revert・reflog・stash・clean）</a> →</div></div>
+</div></body></html>

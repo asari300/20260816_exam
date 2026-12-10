@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VACUUM・統計・システム情報（VACUUM・ANALYZE・autovacuum・統計ビュー・EXPLAIN・システムカタログ） | OSS-DB Exam Silver</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ VACUUM・統計・システム情報（VACUUM・ANALYZE・autovacuum・統計ビュー・EXPLAIN・システムカタログ）</nav>
+<h1>VACUUM・統計・システム情報（VACUUM・ANALYZE・autovacuum・統計ビュー・EXPLAIN・システムカタログ）</h1>
+<p>試験範囲 <strong>S2.5「基本的な運用管理作業」のうち、VACUUM・統計情報・システム情報</strong>（S2.5 の重要度 7 のうち、この章に半分の <strong>3.5</strong>。全体の <strong>3.5%</strong>。S2.6 という項目はない）。<strong>VACUUM と VACUUM FULL の違い</strong>、<strong>ANALYZE の役割</strong>、<strong>統計ビューの名前</strong>がよく問われる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験範囲の項目（番号と用語だけ）</th>
+<th>この章の節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VACUUM・VACUUM FULL・ANALYZE・autovacuum</td>
+<td>1〜4</td>
+</tr>
+<tr>
+<td>REINDEX・CLUSTER（と 19 の REPACK）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>データベース・テーブルのサイズ</td>
+<td>6</td>
+</tr>
+<tr>
+<td>統計情報ビュー・ <code>pg_stat_activity</code>・<code>pg_locks</code></td>
+<td>7</td>
+</tr>
+<tr>
+<td>実行計画（EXPLAIN）</td>
+<td>8</td>
+</tr>
+<tr>
+<td>システムカタログ・<code>information_schema</code>・バージョン確認</td>
+<td>9</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機は PostgreSQL 19.0。出力の見た目が版で変わる箇所は〔版〕で示す。</p>
+<hr />
+<h2>1. なぜ VACUUM が要るのか（MVCC の後始末）</h2>
+<p>PostgreSQL の MVCC は、<strong>更新・削除で古い行を消さずに «不要になった行（dead tuple）» として残す</strong>（01 章）。<strong>そのままでは領域が増え続ける</strong>ので、<strong>VACUUM が不要な行を回収して再利用できるようにする</strong>。</p>
+<pre><code>DELETE FROM v1 WHERE id &lt;= 5000;
+DELETE 5000
+SELECT n_live_tup, n_dead_tup FROM pg_stat_user_tables WHERE relname='v1';
+ n_live_tup | n_dead_tup
+------------+------------
+       5000 |       5000
+SELECT pg_size_pretty(pg_relation_size('v1'));
+ 1384 kB                               ← 削除してもファイルは縮まない
+</code></pre>
+<p><code>VACUUM</code> を実行：</p>
+<pre><code>VACUUM (VERBOSE) v1;
+INFO:  vacuuming &quot;maint.public.v1&quot;
+INFO:  finished vacuuming &quot;maint.public.v1&quot;: index scans: 1
+pages: 0 removed, 173 remain, 173 scanned (100.00% of total), 0 eagerly scanned
+tuples: 5000 removed, 5000 remain, 0 are dead but not yet removable
+...
+visibility map: 173 pages set all-visible, 86 pages set all-frozen (0 were all-visible)
+...
+SELECT n_live_tup, n_dead_tup, last_vacuum, vacuum_count FROM pg_stat_user_tables WHERE relname='v1';
+ n_live_tup | n_dead_tup |          last_vacuum          | vacuum_count
+------------+------------+-------------------------------+--------------
+       5000 |          0 | 2026-12-10 16:51:40.843019+00 |            1
+SELECT pg_size_pretty(pg_relation_size('v1'));
+ 1384 kB                               ← 通常の VACUUM でもファイルは縮まない
+INSERT INTO v1 SELECT g, repeat('y',100) FROM generate_series(10001, 12000) g;
+SELECT pg_size_pretty(pg_relation_size('v1'));
+ 1384 kB                               ← 回収した領域に新しい行が入った（ファイルは増えない）
+</code></pre>
+<ul>
+<li><strong>通常の <code>VACUUM</code> は不要行の領域を «再利用可能» にするだけで、ファイルは OS に返さない</strong>（<strong>末尾が空なら縮む</strong>ことがある）。<strong>ほかのセッションの読み書きを妨げない</strong>（<code>SHARE UPDATE EXCLUSIVE</code> ロック）。</li>
+<li><code>tuples: 5000 removed, 5000 remain, 0 are dead but not yet removable</code> の <strong>«not yet removable»</strong> は、<strong>古いトランザクションがまだ見ている行は回収できない</strong>という意味。<strong>長いトランザクションを放置すると VACUUM が効かない</strong>。</li>
+</ul>
+<p><strong>VACUUM の主な役割</strong>：</p>
+<ol>
+<li><strong>不要行の回収</strong>（領域の再利用）</li>
+<li><strong>可視性マップ（visibility map）の更新</strong>（<code>all-visible</code> が付いたページは、インデックスオンリースキャンや次の VACUUM で飛ばせる）</li>
+<li><strong>XID の凍結</strong>（freeze。トランザクション ID の周回〔約 21 億〕対策。<code>relfrozenxid</code> を進める）</li>
+<li><strong>統計の更新</strong>（<code>VACUUM ANALYZE</code> のとき）</li>
+</ol>
+<hr />
+<h2>2. VACUUM FULL</h2>
+<pre><code>VACUUM FULL VERBOSE v1;
+INFO:  repacking &quot;public.v1&quot; in physical order
+INFO:  &quot;public.v1&quot;: found 0 removable, 7000 nonremovable row versions in 173 pages
+VACUUM
+SELECT pg_size_pretty(pg_relation_size('v1'));
+ 968 kB                                ← 1384 kB から縮んだ
+</code></pre>
+<ul>
+<li><strong><code>VACUUM FULL</code> は表を «新しいファイルに作り直す»</strong>（実機：<code>relfilenode</code> が変わった）。<strong>不要行を取り除いて詰め、ファイルを小さくして OS に返す</strong>。</li>
+<li><strong>作り直しの間、表に <code>ACCESS EXCLUSIVE</code> ロックがかかり、読み書きとも待たされる</strong>。<strong>元の表と同じ大きさの空きディスクが一時的に必要</strong>。<strong>インデックスも作り直される</strong>。</li>
+<li><strong>通常運用では多用しない</strong>（大量の削除の後など、<strong>ファイルを縮めたいとき</strong>だけ）。</li>
+</ul>
+<pre><code>SELECT relfilenode FROM pg_class WHERE relname='v1';   16927
+VACUUM v1;            → relfilenode 16927（変わらない）
+VACUUM FULL v1;       → relfilenode 16933（変わった）
+SELECT pg_relation_filepath('v1');
+ base/16912/16933                      ← 16912 が DB の OID、16933 が relfilenode
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>VACUUM</strong></th>
+<th><strong>VACUUM FULL</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>不要行</td>
+<td>領域を<strong>再利用可能にする</strong></td>
+<td><strong>取り除いて詰める</strong></td>
+</tr>
+<tr>
+<td>ファイルのサイズ</td>
+<td><strong>縮まない</strong>（末尾が空なら縮むことがある）</td>
+<td><strong>縮む</strong>（新しいファイルを作る）</td>
+</tr>
+<tr>
+<td>ロック</td>
+<td><strong><code>SHARE UPDATE EXCLUSIVE</code></strong>（読み書きできる）</td>
+<td><strong><code>ACCESS EXCLUSIVE</code></strong>（読み書きできない）</td>
+</tr>
+<tr>
+<td>必要なディスク</td>
+<td>ほぼ不要</td>
+<td><strong>表のサイズ分の空き</strong></td>
+</tr>
+<tr>
+<td>実行中のほかの操作</td>
+<td>通常どおり</td>
+<td><strong>待たされる</strong></td>
+</tr>
+<tr>
+<td><code>relfilenode</code></td>
+<td>変わらない</td>
+<td><strong>変わる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>VACUUM のオプション</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>VERBOSE</code></td>
+<td>詳細を表示</td>
+</tr>
+<tr>
+<td><code>ANALYZE</code></td>
+<td><strong>VACUUM の後に ANALYZE</strong> も実行</td>
+</tr>
+<tr>
+<td><code>FULL</code></td>
+<td>上の VACUUM FULL</td>
+</tr>
+<tr>
+<td><code>FREEZE</code></td>
+<td>行を積極的に凍結（<code>vacuum_freeze_min_age = 0</code> 相当）</td>
+</tr>
+<tr>
+<td><code>INDEX_CLEANUP</code></td>
+<td>インデックスの掃除をするか（<code>auto</code>/<code>on</code>/<code>off</code>）</td>
+</tr>
+<tr>
+<td><code>PARALLEL n</code></td>
+<td>インデックスの掃除を並列で実行</td>
+</tr>
+<tr>
+<td><code>DISABLE_PAGE_SKIPPING</code></td>
+<td>可視性マップによるページのスキップをしない</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>VACUUM (ANALYZE) v1;       VACUUM (FULL, ANALYZE) v1;     VACUUM (INDEX_CLEANUP off) v1;
+VACUUM (FREEZE) v1;        VACUUM (PARALLEL 2) v1;        VACUUM v1, v2;
+VACUUM (VERBOSE, ANALYZE) nosuch;
+ERROR:  relation &quot;nosuch&quot; does not exist
+</code></pre>
+<p>（上はすべて実機で成功。<strong>表名を省略すると、データベース内の全テーブルが対象</strong>。括弧なしの古い書き方 <code>VACUUM FULL VERBOSE ANALYZE tbl</code> も使える。）</p>
+<ul>
+<li><strong><code>vacuumdb</code></strong> コマンド（03 章のクライアントユーティリティ）は、これらを SQL を書かずに実行する（<code>vacuumdb -z</code> で <code>VACUUM ANALYZE</code>、<code>-f</code> で FULL、<code>-a</code> で全 DB）。</li>
+</ul>
+<hr />
+<h2>3. ANALYZE と統計情報</h2>
+<p><strong>ANALYZE</strong> は <strong>テーブルの内容を標本調査して、プランナー（問い合わせの計画を立てる部分）が使う統計を <code>pg_statistic</code>（ビュー <code>pg_stats</code>）と <code>pg_class.reltuples</code>／<code>relpages</code> に保存</strong>する。</p>
+<pre><code>CREATE TABLE v2 (id int, c int);
+INSERT INTO v2 SELECT g, g%10 FROM generate_series(1,20000) g;
+EXPLAIN SELECT * FROM v2 WHERE id = 100;
+ Seq Scan on v2  (cost=0.00..340.43 rows=101 width=8)         ← 統計がないので推定が粗い（実際は1行）
+SELECT relname, reltuples, relpages FROM pg_class WHERE relname='v2';
+ v2      |        -1 |        0
+ANALYZE v2;
+SELECT relname, reltuples, relpages FROM pg_class WHERE relname='v2';
+ v2      |     20000 |       89
+EXPLAIN SELECT * FROM v2 WHERE id = 100;
+ Seq Scan on v2  (cost=0.00..339.00 rows=1 width=8)           ← rows=1 に改善
+</code></pre>
+<ul>
+<li><strong>統計が古い・無いと、プランナーが悪い計画（インデックスを使わないなど）を選ぶ</strong>。<strong>大量の <code>INSERT</code>／<code>UPDATE</code>／<code>DELETE</code> の後や <code>COPY</code> のロード後は <code>ANALYZE</code></strong>。</li>
+<li>〔版〕<strong><code>reltuples</code> が <code>-1</code>（«一度も VACUUM／ANALYZE されていない»）になるのは PostgreSQL 14 以降</strong>。13 以前は <code>0</code>。（14.25 の実機で <code>-1</code> を確認。「13 以前は 0」はリリースノートの grep では見つからず、〔補足〕として扱う）</li>
+<li><code>pg_stats</code> で列ごとの統計が見られる：</li>
+</ul>
+<pre><code>SELECT attname, n_distinct, null_frac, avg_width FROM pg_stats WHERE tablename='v1' ORDER BY attname;
+ attname | n_distinct | null_frac | avg_width
+---------+------------+-----------+-----------
+ id      |         -1 |         0 |         4          ← -1 は «すべて異なる値»
+ val     |          2 |         0 |       101
+</code></pre>
+<ul>
+<li><strong><code>ANALYZE tbl (列名)</code></strong> で列を指定でき、<strong><code>ANALYZE</code></strong> だけなら全テーブル。<strong><code>ANALYZE VERBOSE</code></strong> は標本の件数を表示（<code>scanned 121 of 121 pages, containing 7000 live rows ...</code>）。</li>
+<li>標本の精度は <strong><code>default_statistics_target</code></strong>（既定 100）と、列ごとの <code>ALTER TABLE … ALTER COLUMN … SET STATISTICS n</code>。</li>
+</ul>
+<hr />
+<h2>4. autovacuum</h2>
+<p><strong>バックグラウンドで自動的に VACUUM と ANALYZE を実行する</strong>仕組み。<strong>既定で有効</strong>。</p>
+<pre><code>SELECT name, setting, unit, context FROM pg_settings WHERE name LIKE 'autovacuum%' OR name IN ('track_counts','vacuum_freeze_min_age','vacuum_freeze_table_age') ORDER BY 1;
+                name                |  setting  | unit |  context
+------------------------------------+-----------+------+------------
+ autovacuum                         | on        |      | sighup
+ autovacuum_analyze_scale_factor    | 0.1       |      | sighup
+ autovacuum_analyze_threshold       | 50        |      | sighup
+ autovacuum_freeze_max_age          | 200000000 |      | postmaster
+ autovacuum_max_workers             | 3         |      | sighup           ← 19.0 の実機。14 では postmaster（再起動が必要）
+ autovacuum_naptime                 | 60        | s    | sighup
+ autovacuum_vacuum_cost_delay       | 2         | ms   | sighup
+ autovacuum_vacuum_insert_threshold | 1000      |      | sighup
+ autovacuum_vacuum_scale_factor     | 0.2       |      | sighup
+ autovacuum_vacuum_threshold        | 50        |      | sighup
+ track_counts                       | on        |      | superuser
+ vacuum_freeze_min_age              | 50000000  |      | user
+ vacuum_freeze_table_age            | 150000000 |      | user
+</code></pre>
+<p>（表は抜粋。）</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パラメータ</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>autovacuum</code></td>
+<td>autovacuum の有効・無効（<strong>既定 on</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>autovacuum_naptime</code></strong></td>
+<td>autovacuum の起動間隔（<strong>既定 60 秒</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>autovacuum_vacuum_threshold</code></strong> + <strong><code>autovacuum_vacuum_scale_factor</code></strong></td>
+<td><strong>不要行がこの数を超えると VACUUM</strong>：<strong>50 + 0.2 × 行数</strong></td>
+</tr>
+<tr>
+<td><code>autovacuum_analyze_threshold</code> + <code>autovacuum_analyze_scale_factor</code></td>
+<td><strong>変更された行がこの数を超えると ANALYZE</strong>：<strong>50 + 0.1 × 行数</strong></td>
+</tr>
+<tr>
+<td><code>autovacuum_max_workers</code></td>
+<td>同時に動くワーカーの数（既定 3）。〔版〕<strong>14 では context が postmaster で、変更に再起動が要る</strong>（14.25 の実機で確認）。18 以降は <code>autovacuum_worker_slots</code> の範囲で再起動なしに変えられる（<a href="https://www.postgresql.org/docs/release/18.0/">https://www.postgresql.org/docs/release/18.0/</a>）</td>
+</tr>
+<tr>
+<td><code>autovacuum_freeze_max_age</code></td>
+<td><strong>XID の年齢がこの値を超えると、無効にしていても強制的に freeze のための VACUUM</strong>（既定 2 億。<strong>変更に再起動が要る</strong>）</td>
+</tr>
+<tr>
+<td><code>track_counts</code></td>
+<td>統計の収集（<strong>autovacuum に必須</strong>。既定 on）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>実機でのしきい値の確認</strong>：行数 20000 のテーブル <code>v2</code> に、5000 行の <code>UPDATE</code> をした。</p>
+<pre><code>SELECT 50 + 0.2 * 20000 AS vacuum_threshold, 50 + 0.1 * 20000 AS analyze_threshold;
+ vacuum_threshold | analyze_threshold
+------------------+-------------------
+           4050.0 |            2050.0
+UPDATE v2 SET c = c + 1 WHERE id &lt;= 5000;       -- 5000 行 &gt; 4050 なので VACUUM の対象
+SELECT n_dead_tup FROM pg_stat_user_tables WHERE relname='v2';
+ 5000
+（約1分後）
+SELECT relname, n_dead_tup, last_autovacuum IS NOT NULL AS av, autovacuum_count, last_autoanalyze IS NOT NULL AS aa, autoanalyze_count FROM pg_stat_user_tables WHERE relname='v2';
+ v2      |          0 | t  |                1 | t  |                 1
+</code></pre>
+<ul>
+<li>〔版〕<strong><code>autovacuum_vacuum_insert_threshold</code>（INSERT だけの表でも VACUUM する）は 13 で追加</strong>（13 のリリースノート）。</li>
+<li><strong>テーブルごとの設定</strong>は、<code>CREATE TABLE … WITH (autovacuum_enabled = false)</code> や <code>ALTER TABLE … SET (autovacuum_vacuum_scale_factor = 0.05)</code>。<strong>実験では <code>autovacuum_enabled = false</code> を使い、自動 VACUUM が割り込むのを防いだ</strong>。</li>
+<li>〔版〕<code>log_autovacuum_min_duration</code> の既定は <strong>15 以降 10 分</strong>（それ以前は無効）。04 章。</li>
+</ul>
+<p><strong>トランザクション ID の周回（wraparound）</strong>：XID は 32 ビット。<strong>古い行の <code>xmin</code> が新しい XID と比較不能になる前に、VACUUM が «凍結（freeze）» する</strong>。<strong>年齢</strong>は：</p>
+<pre><code>SELECT age(datfrozenxid), datname FROM pg_database ORDER BY 2;
+ age |  datname
+-----+-----------
+ 382 | maint
+ ...
+SELECT txid_current(), pg_current_xact_id();
+ 1036 | 1036
+SELECT relname, age(relfrozenxid) FROM pg_class WHERE relname='v1';
+ v1      |   2
+</code></pre>
+<ul>
+<li><strong><code>age(datfrozenxid)</code>／<code>age(relfrozenxid)</code> が <code>autovacuum_freeze_max_age</code>（2 億）に近づくと、強制的な VACUUM が走る</strong>。<strong>監視には <code>pg_database.datfrozenxid</code>・<code>pg_class.relfrozenxid</code></strong>。</li>
+</ul>
+<hr />
+<h2>5. REINDEX・CLUSTER・REPACK</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>内容</th>
+<th>ロック</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>REINDEX INDEX 名</code>／<code>TABLE 名</code>／<code>DATABASE 名</code></strong></td>
+<td><strong>インデックスを作り直す</strong>（肥大化・破損の対策）</td>
+<td><strong>書き込みを止める</strong>（<code>SHARE</code>）。通常は読み取りは可</td>
+</tr>
+<tr>
+<td><strong><code>REINDEX … CONCURRENTLY</code></strong></td>
+<td><strong>ほぼ止めずに</strong>作り直す（<strong>12 で追加</strong>）</td>
+<td>書き込みを妨げない（時間はかかる）</td>
+</tr>
+<tr>
+<td><strong><code>CLUSTER 表 USING インデックス</code></strong></td>
+<td><strong>インデックスの順に表を物理的に並べ替えて作り直す</strong>（一度だけ。以後の更新で崩れる）</td>
+<td><strong><code>ACCESS EXCLUSIVE</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>VACUUM FULL</code></strong></td>
+<td>表を詰めて作り直す（順序は変えない）</td>
+<td><code>ACCESS EXCLUSIVE</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>REINDEX INDEX v1_pkey;           REINDEX TABLE v1;
+REINDEX (VERBOSE) INDEX CONCURRENTLY v1_pkey;
+INFO:  index &quot;public.v1_pkey&quot; was reindexed
+CLUSTER v1 USING v1_pkey;
+\d v1
+Indexes:
+    &quot;v1_pkey&quot; PRIMARY KEY, btree (id) CLUSTER      ← 次回以降 CLUSTER v1 だけで同じインデックスを使う
+</code></pre>
+<ul>
+<li>〔版〕<strong>19 では新コマンド <code>REPACK</code></strong>（表を作り直して領域を回収し、並べ替えもできる）が入り、<strong><code>REPACK (CONCURRENTLY)</code> はテーブルへの読み書きを止めずに作り直せる</strong>（リリースノート）。実機では <code>CLUSTER VERBOSE</code>／<code>VACUUM FULL VERBOSE</code> の <code>INFO</code> も <strong><code>repacking &quot;public.v1&quot; in physical order</code></strong> と出る。<strong><code>REPACK 表 USING INDEX 名</code></strong> がインデックス順の並べ替え（<code>CLUSTER</code> 相当）。〔補足：<code>CLUSTER</code>／<code>VACUUM FULL</code> との関係の詳細は未確認。試験範囲は 14 まで〕</li>
+</ul>
+<pre><code>REPACK (VERBOSE) v2;
+INFO:  repacking &quot;public.v2&quot; in physical order
+REPACK
+REPACK v2 USING INDEX v2_id;
+REPACK
+</code></pre>
+<hr />
+<h2>6. サイズを調べる関数</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>pg_relation_size('表')</code></strong></td>
+<td><strong>メインフォーク（表そのもの）のサイズ</strong>（バイト）</td>
+</tr>
+<tr>
+<td><strong><code>pg_table_size('表')</code></strong></td>
+<td>表 ＋ TOAST ＋ 空き領域マップ・可視性マップ（<strong>インデックスは除く</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>pg_indexes_size('表')</code></strong></td>
+<td><strong>その表のインデックスの合計</strong></td>
+</tr>
+<tr>
+<td><strong><code>pg_total_relation_size('表')</code></strong></td>
+<td><strong>表 ＋ TOAST ＋ インデックス すべて</strong></td>
+</tr>
+<tr>
+<td><strong><code>pg_database_size('DB')</code></strong></td>
+<td><strong>データベース全体</strong></td>
+</tr>
+<tr>
+<td><code>pg_tablespace_size('表領域')</code></td>
+<td>表領域全体</td>
+</tr>
+<tr>
+<td><code>pg_size_pretty(bigint)</code></td>
+<td>読みやすい単位（kB・MB…）に整形</td>
+</tr>
+<tr>
+<td><code>pg_column_size(値)</code></td>
+<td>値が占めるバイト数</td>
+</tr>
+<tr>
+<td><code>pg_relation_filepath('表')</code></td>
+<td>データファイルのパス（<code>base/DBのOID/relfilenode</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>SELECT pg_size_pretty(pg_table_size('v1')) AS tbl, pg_size_pretty(pg_indexes_size('v1')) AS idx, pg_size_pretty(pg_total_relation_size('v1')) AS total;
+  tbl   |  idx   |  total
+--------+--------+---------
+ 976 kB | 176 kB | 1152 kB
+SELECT pg_size_pretty(pg_database_size('maint'));
+ 8975 kB
+</code></pre>
+<p>（<code>tbl + idx = total</code>。<code>pg_size_pretty</code> の引数が <code>integer</code> だと <strong><code>function pg_size_pretty(integer) is not unique</code></strong> になる。<code>bigint</code> か <code>numeric</code> にキャストする。）</p>
+<ul>
+<li>コマンドラインでは <strong><code>\l+</code></strong>（データベースのサイズ）・<strong><code>\dt+</code></strong>（テーブルのサイズ）・<code>\di+</code>（インデックス）。</li>
+</ul>
+<hr />
+<h2>7. 統計情報ビューと活動の監視</h2>
+<p><strong>統計の収集は <code>track_counts</code>（既定 on）</strong>。〔版〕<strong>14 以前は «統計コレクタ» という別プロセスが統計を集めていたが、15 で統計を共有メモリに置く方式に変わり、そのプロセスはなくなった</strong>（15 のリリースノート）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ビュー</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>pg_stat_activity</code></strong></td>
+<td><strong>現在のセッション</strong>（1行 = 1つのバックエンド）：<code>pid</code>・<code>usename</code>・<code>datname</code>・<code>state</code>・<code>query</code>・<code>wait_event</code></td>
+</tr>
+<tr>
+<td><strong><code>pg_stat_database</code></strong></td>
+<td><strong>データベース単位</strong>の統計：<code>xact_commit</code>・<code>xact_rollback</code>・<code>blks_read</code>・<code>blks_hit</code>・<code>tup_*</code>・<code>deadlocks</code></td>
+</tr>
+<tr>
+<td><strong><code>pg_stat_user_tables</code></strong>（<code>pg_stat_all_tables</code>・<code>pg_stat_sys_tables</code>）</td>
+<td><strong>テーブル単位</strong>：<code>seq_scan</code>・<code>idx_scan</code>・<code>n_tup_ins/upd/del</code>・<code>n_live_tup</code>・<code>n_dead_tup</code>・<code>last_vacuum</code>・<code>last_autovacuum</code>・<code>last_analyze</code>・<code>last_autoanalyze</code></td>
+</tr>
+<tr>
+<td><strong><code>pg_stat_user_indexes</code></strong></td>
+<td><strong>インデックス単位</strong>：<code>idx_scan</code>・<code>idx_tup_read</code>（使われていないインデックスを見つける）</td>
+</tr>
+<tr>
+<td><code>pg_statio_user_tables</code></td>
+<td>テーブルの I/O（ブロックの読み込みとヒット）</td>
+</tr>
+<tr>
+<td><code>pg_stat_bgwriter</code>・<code>pg_stat_checkpointer</code></td>
+<td>バックグラウンドライタ・チェックポイントの統計。〔版〕<strong><code>pg_stat_checkpointer</code> は 17 で追加</strong>（14 には無く、<code>relation does not exist</code> になる。14.25 の実機で確認。<a href="https://www.postgresql.org/docs/release/17.0/">https://www.postgresql.org/docs/release/17.0/</a>）</td>
+</tr>
+<tr>
+<td><code>pg_stat_archiver</code></td>
+<td>WAL アーカイブ（05 章）</td>
+</tr>
+<tr>
+<td><code>pg_stat_replication</code>・<code>pg_stat_wal_receiver</code></td>
+<td>レプリケーション（10 章）</td>
+</tr>
+<tr>
+<td><code>pg_stat_progress_vacuum</code> ほか</td>
+<td>VACUUM などの進捗</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>SELECT relname, seq_scan, idx_scan, n_tup_ins, n_tup_upd, n_tup_del, n_live_tup, n_dead_tup FROM pg_stat_user_tables WHERE relname IN ('v1','v2') ORDER BY 1;
+ relname | seq_scan | idx_scan | n_tup_ins | n_tup_upd | n_tup_del | n_live_tup | n_dead_tup
+---------+----------+----------+-----------+-----------+-----------+------------+------------
+ v1      |       15 |        7 |     12000 |         0 |      5000 |       7000 |          0
+ v2      |        0 |        0 |         0 |         0 |         0 |      20000 |          0
+</code></pre>
+<ul>
+<li><strong>他のセッションの更新は、統計に少し遅れて反映される</strong>（実機では、1万行を <code>INSERT</code> した直後の同じセッションで <code>n_live_tup</code> が <code>0</code> のままだった）。試験では «統計は非同期に集計される» と覚えておけばよい。〔補足：文書化されていない内部関数で即時に反映させたが、ここでは扱わない〕</li>
+<li><strong><code>pg_stat_reset()</code></strong> でカウンタをリセット。</li>
+</ul>
+<p><strong><code>pg_stat_activity</code></strong>：</p>
+<pre><code>SELECT pid, usename, datname, state, wait_event_type, left(query,40) AS q FROM pg_stat_activity WHERE backend_type='client backend' ORDER BY pid;
+ pid  | usename  | datname | state  | wait_event_type |                    q
+------+----------+---------+--------+-----------------+------------------------------------------
+ 4080 | postgres | maint   | active |                 | SELECT pid, usename, datname, state, wai
+SELECT backend_type, count(*) FROM pg_stat_activity GROUP BY 1 ORDER BY 1;
+         backend_type         | count
+------------------------------+-------
+ archiver                     |     1
+ autovacuum launcher          |     1
+ background writer            |     1
+ checkpointer                 |     1
+ client backend               |     1
+ io worker                    |     2
+ logical replication launcher |     1
+ walwriter                    |     1
+</code></pre>
+<ul>
+<li><strong><code>state</code></strong>：<code>active</code>（実行中）・<code>idle</code>（待機）・<strong><code>idle in transaction</code></strong>（<strong>トランザクションを開いたまま止まっている。VACUUM を妨げる</strong>）・<code>idle in transaction (aborted)</code> など。</li>
+<li>〔版〕<code>io worker</code> は <strong>非同期 I/O（AIO）サブシステムのワーカー</strong>で、<strong>18 で AIO が追加された</strong>（18 のリリースノート）ことで現れた（実機 19.0 の出力）。14 以前にはない。</li>
+</ul>
+<p><strong><code>pg_locks</code></strong>（ロックの状況）：</p>
+<pre><code>SELECT locktype, mode, granted, relation::regclass FROM pg_locks WHERE pid=pg_backend_pid() ORDER BY 1,2;
+  locktype  |      mode       | granted | relation
+------------+-----------------+---------+----------
+ relation   | AccessShareLock | t       | pg_locks
+ virtualxid | ExclusiveLock   | t       |
+</code></pre>
+<ul>
+<li><strong><code>granted = f</code></strong> の行は <strong>ロックを待っているセッション</strong>。ロックの種類は 11 章。</li>
+</ul>
+<hr />
+<h2>8. EXPLAIN</h2>
+<p><strong>問い合わせの実行計画を表示</strong>する。</p>
+<pre><code>EXPLAIN SELECT * FROM v1 WHERE id = 6000;
+ Index Scan using v1_pkey on v1  (cost=0.28..8.30 rows=1 width=105)
+   Index Cond: (id = 6000)
+EXPLAIN SELECT * FROM v1 WHERE val = 'y';
+ Seq Scan on v1  (cost=0.00..208.50 rows=1 width=105)
+   Filter: (val = 'y'::text)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Seq Scan</code></td>
+<td><strong>テーブル全体を順に読む</strong>（全件走査）</td>
+</tr>
+<tr>
+<td><code>Index Scan</code></td>
+<td><strong>インデックスで探してから表を読む</strong></td>
+</tr>
+<tr>
+<td><code>Index Only Scan</code></td>
+<td>インデックスだけで答えられる（可視性マップが使える）</td>
+</tr>
+<tr>
+<td><code>Bitmap Heap Scan</code></td>
+<td>ビットマップで複数のページをまとめて読む</td>
+</tr>
+<tr>
+<td><strong><code>cost=開始コスト..総コスト</code></strong></td>
+<td><strong>見積もりのコスト（任意の単位）</strong>。推定であり<strong>時間ではない</strong></td>
+</tr>
+<tr>
+<td><strong><code>rows</code></strong></td>
+<td><strong>推定の行数</strong>（統計から）</td>
+</tr>
+<tr>
+<td><code>width</code></td>
+<td>推定の1行の平均バイト数</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>EXPLAIN ANALYZE</code>＝実際に実行して実測値も出す</strong>：</p>
+<pre><code>EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM v1 WHERE id = 6000;
+ Index Scan using v1_pkey on v1  (cost=0.28..8.30 rows=1 width=105) (actual time=… rows=1.00 loops=1)
+   Index Cond: (id = 6000)
+   Index Searches: 1
+   Buffers: shared hit=2 read=1
+ Planning Time: 0.030 ms
+ Execution Time: 0.046 ms
+</code></pre>
+<ul>
+<li><strong><code>EXPLAIN ANALYZE</code> は本当に実行する</strong>（<code>INSERT</code>・<code>UPDATE</code>・<code>DELETE</code> も実行される）。<strong>データを変えたくないなら <code>BEGIN; EXPLAIN ANALYZE …; ROLLBACK;</code></strong>（実機で、<code>DELETE</code> の <code>EXPLAIN ANALYZE</code> を <code>ROLLBACK</code> して元の件数 7000 を確認）。</li>
+<li><strong><code>actual</code>（実測）と <code>rows</code>（推定）が大きく食い違うなら、統計が古い</strong>（<code>ANALYZE</code>）。</li>
+<li>〔版〕<strong><code>Index Searches</code>・<code>rows=1.00</code>（小数の行数）は 18 以降の表示</strong>。<strong>14.25 の実機は <code>rows=1</code></strong> で <code>Index Searches</code> の行は出ない（15〜17 は未確認）。</li>
+<li><strong>オプション</strong>：<code>ANALYZE</code>・<code>VERBOSE</code>・<code>COSTS</code>・<code>BUFFERS</code>・<code>TIMING</code>・<code>FORMAT {TEXT|JSON|XML|YAML}</code>。</li>
+<li><strong>インデックスがあっても使われない理由</strong>：行の大部分を読むとき・統計が古いとき・小さな表のとき。<strong>実験用に <code>SET enable_indexscan = off</code>・<code>enable_seqscan = off</code> で計画を切り替えて比較できる</strong>：</li>
+</ul>
+<pre><code>SET enable_indexscan = off; SET enable_bitmapscan = off;
+EXPLAIN SELECT * FROM v1 WHERE id = 6000;
+ Seq Scan on v1  (cost=0.00..208.50 rows=1 width=105)       ← 本番では設定しない（診断用）
+</code></pre>
+<hr />
+<h2>9. システムカタログと情報スキーマ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>pg_catalog</code> スキーマ</strong></td>
+<td><strong>PostgreSQL 独自のシステムカタログ</strong>（<code>pg_class</code>・<code>pg_database</code>・<code>pg_roles</code>・<code>pg_tables</code>・<code>pg_indexes</code>・<code>pg_settings</code>・<code>pg_stat_*</code> など）。<strong><code>search_path</code> に暗黙に含まれる</strong></td>
+</tr>
+<tr>
+<td><strong><code>information_schema</code></strong></td>
+<td><strong>SQL 標準のビュー</strong>（<code>tables</code>・<code>columns</code>・<code>table_privileges</code> など）。<strong>ほかの DBMS と互換性のある書き方で見られる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>SELECT count(*) FROM pg_catalog.pg_class;
+ 427
+SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY 2;
+ public       | v1
+ public       | v2
+SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY 1;
+SELECT indexname, indexdef FROM pg_indexes WHERE tablename='v2';
+ v2_id     | CREATE INDEX v2_id ON public.v2 USING btree (id)
+SELECT oid, relname, relkind FROM pg_class WHERE relname IN ('v2','v2_id');
+ 16955 | v2      | r
+ 16958 | v2_id   | i
+</code></pre>
+<ul>
+<li><strong><code>pg_class.relkind</code></strong>：<code>r</code>＝通常のテーブル・<code>i</code>＝インデックス・<code>S</code>＝シーケンス・<code>v</code>＝ビュー・<code>m</code>＝マテリアライズドビュー・<code>t</code>＝TOAST テーブル・<code>c</code>＝複合型・<code>f</code>＝外部テーブル・<code>p</code>＝パーティションテーブル。</li>
+<li><strong><code>pg_database</code></strong>（DB の OID → <code>base/OID</code> のディレクトリ）・<strong><code>pg_roles</code></strong>（ロール。<code>pg_authid</code> はパスワードを含むのでスーパーユーザーのみ）・<strong><code>pg_settings</code></strong>（04 章）・<code>pg_namespace</code>（スキーマ）・<code>pg_attribute</code>（列）・<code>pg_index</code>（インデックス）。</li>
+<li><strong>psql のメタコマンド</strong>（<code>\d</code> 系）は、内部でこれらのカタログを問い合わせている（<code>psql -E</code> で SQL が見える）。</li>
+</ul>
+<p><strong>バージョンとサーバーの情報</strong>：</p>
+<pre><code>SELECT version();
+ PostgreSQL 19.0 (Debian 19.0-2.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+SELECT current_setting('server_version'), current_setting('server_version_num');
+ 19.0 (Debian 19.0-2.pgdg13+1) | 190000
+SELECT current_database(), current_user, pg_backend_pid() IS NOT NULL;
+</code></pre>
+<ul>
+<li><strong><code>server_version_num</code></strong> は 10 以降 <code>メジャー×10000 + マイナー</code>（19.0 → <code>190000</code>）、9.x 以前は 3 桁（9.6.5 → <code>90605</code>）。〔補足：9.x の形式は公式ドキュメントの記述による。実機では未確認〕</li>
+<li><strong><code>SELECT * FROM pg_available_extensions</code></strong> で入れられる拡張を一覧（<code>amcheck</code>・<code>bloom</code>・<code>btree_gin</code>・<code>btree_gist</code> …）。</li>
+</ul>
+<hr />
+<h2>旧版との違い（PostgreSQL 14 実機）</h2>
+<pre><code>CREATE TABLE v2 (id int, c int);  INSERT INTO v2 SELECT g, g%10 FROM generate_series(1,20000) g;
+SELECT relname, reltuples, relpages FROM pg_class WHERE relname='v2';
+ v2 |        -1 |        0                         ← 一度も VACUUM・ANALYZE していないと -1
+EXPLAIN SELECT * FROM v2 WHERE id = 100;
+ Seq Scan on v2  (cost=0.00..340.43 rows=101 width=8)       ← 統計が無く、ページ数から推定
+ANALYZE v2;
+ v2 |     20000 |       89
+EXPLAIN SELECT * FROM v2 WHERE id = 100;
+ Seq Scan on v2  (cost=0.00..339.00 rows=1 width=8)
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM v2 WHERE id = 6000;
+ Index Scan using v2_id on v2  (cost=0.29..8.30 rows=1 width=8) (actual time=0.038..0.039 rows=1 loops=1)
+   Index Cond: (id = 6000)
+   Buffers: shared hit=1 read=2
+ Planning:
+   Buffers: shared hit=15 read=1
+ Planning Time: 0.212 ms
+ Execution Time: 0.052 ms
+</code></pre>
+<ul>
+<li>〔版〕<strong><code>reltuples</code> が <code>-1</code> になるのは「まだ一度も解析していない」印</strong>（14 での実機。本書の 19 でも同じ読み方）。〔補足：13 以前は 0 だった〕</li>
+<li><strong>14 の <code>EXPLAIN ANALYZE</code> は <code>actual … rows=1 loops=1</code></strong>（整数）。本書の 19 の出力にある小数表記（<code>rows=1.00</code>）や <code>Index Searches</code> の行は <strong>新しい版で増えた表示</strong>で、14 には無い。<strong>読み方（見積もり <code>rows</code> と実測 <code>actual rows</code> の比較）は同じ</strong>。</li>
+</ul>
+<pre><code>VACUUM (VERBOSE) v2;                                   （5000 行を DELETE した後）
+INFO:  table &quot;v2&quot;: removed 5000 dead item identifiers in 23 pages
+INFO:  index &quot;v2_id&quot; now contains 15000 row versions in 57 pages
+INFO:  table &quot;v2&quot;: found 5000 removable, 15000 nonremovable row versions in 89 out of 89 pages
+VACUUM FULL VERBOSE v2;
+INFO:  &quot;v2&quot;: found 0 removable, 15000 nonremovable row versions in 89 pages
+CLUSTER VERBOSE v2 USING v2_id;
+INFO:  clustering &quot;public.v2&quot; using index scan on &quot;v2_id&quot;
+REPACK v2;
+ERROR:  syntax error at or near &quot;REPACK&quot;             ← REPACK は新しい版のコマンド（本書の 19 では動く）
+SHOW autovacuum_vacuum_insert_threshold;  → 1000     SHOW vacuum_failsafe_age;  → 1600000000
+SHOW autovacuum_vacuum_cost_delay;  → 2              SHOW log_autovacuum_min_duration;  → -1
+</code></pre>
+<ul>
+<li><strong>VACUUM VERBOSE の文言は版で違う</strong>（14 は <code>removed N dead item identifiers</code>／<code>found N removable, M nonremovable row versions</code>）。<strong>意味は同じ：回収した死んだ行と、まだ必要な行</strong>。</li>
+<li>〔版〕<strong><code>CLUSTER</code> と <code>VACUUM FULL</code> は 14 でも動く</strong>。<strong>REPACK は 19 のコマンド</strong>（19 のリリースノート。14 では構文エラー）。</li>
+<li>14 でも <strong><code>autovacuum_vacuum_insert_threshold</code>（13 で追加）が効く</strong>（既定 1000）。</li>
+</ul>
+<hr />
+<h2>10. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問われ方</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>不要行を回収して再利用可能にする（ロックが軽い）</td>
+<td><strong><code>VACUUM</code></strong></td>
+</tr>
+<tr>
+<td>ファイルを縮めて OS に返す</td>
+<td><strong><code>VACUUM FULL</code></strong>（排他ロック・要空き容量）</td>
+</tr>
+<tr>
+<td>統計情報を更新</td>
+<td><strong><code>ANALYZE</code></strong>（<code>VACUUM ANALYZE</code> なら両方）</td>
+</tr>
+<tr>
+<td>自動で VACUUM／ANALYZE する仕組み</td>
+<td><strong>autovacuum</strong>（<code>track_counts</code> が必要）</td>
+</tr>
+<tr>
+<td>autovacuum の VACUUM のしきい値</td>
+<td><strong>50 + 0.2 × 行数</strong></td>
+</tr>
+<tr>
+<td>ANALYZE のしきい値</td>
+<td><strong>50 + 0.1 × 行数</strong></td>
+</tr>
+<tr>
+<td>インデックスの作り直し</td>
+<td><strong><code>REINDEX</code></strong>（止めずに行うなら <code>CONCURRENTLY</code>）</td>
+</tr>
+<tr>
+<td>表の物理的な並べ替え</td>
+<td><strong><code>CLUSTER</code></strong></td>
+</tr>
+<tr>
+<td>実行計画</td>
+<td><strong><code>EXPLAIN</code></strong>（実測は <code>EXPLAIN ANALYZE</code>。更新系は <code>ROLLBACK</code> で守る）</td>
+</tr>
+<tr>
+<td>現在のセッション</td>
+<td><strong><code>pg_stat_activity</code></strong></td>
+</tr>
+<tr>
+<td>テーブルごとの scan 回数・不要行</td>
+<td><strong><code>pg_stat_user_tables</code></strong></td>
+</tr>
+<tr>
+<td>使われていないインデックス</td>
+<td><strong><code>pg_stat_user_indexes</code></strong>（<code>idx_scan = 0</code>）</td>
+</tr>
+<tr>
+<td>表＋インデックスの全サイズ</td>
+<td><strong><code>pg_total_relation_size</code></strong></td>
+</tr>
+<tr>
+<td>インデックスを除いたサイズ</td>
+<td><strong><code>pg_table_size</code></strong>（メインだけなら <code>pg_relation_size</code>）</td>
+</tr>
+<tr>
+<td>XID 周回の対策</td>
+<td><strong>VACUUM による凍結</strong>（<code>age(datfrozenxid)</code> を監視）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VACUUM の目的（領域の回収・統計・可視性マップ・XID の周回対策）</td>
+<td><a href="https://www.postgresql.org/docs/19/routine-vacuuming.html">https://www.postgresql.org/docs/19/routine-vacuuming.html</a></td>
+</tr>
+<tr>
+<td><code>VACUUM</code> の構文とオプション（<code>VACUUM FULL</code> は排他ロックで新しいファイルに書く）</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-vacuum.html">https://www.postgresql.org/docs/19/sql-vacuum.html</a></td>
+</tr>
+<tr>
+<td><code>ANALYZE</code></td>
+<td><a href="https://www.postgresql.org/docs/19/sql-analyze.html">https://www.postgresql.org/docs/19/sql-analyze.html</a></td>
+</tr>
+<tr>
+<td>autovacuum のパラメータとしきい値の式</td>
+<td><a href="https://www.postgresql.org/docs/19/runtime-config-vacuum.html">https://www.postgresql.org/docs/19/runtime-config-vacuum.html</a> ・ <a href="https://www.postgresql.org/docs/19/routine-vacuuming.html#AUTOVACUUM">https://www.postgresql.org/docs/19/routine-vacuuming.html#AUTOVACUUM</a></td>
+</tr>
+<tr>
+<td><code>REINDEX</code>・<code>CLUSTER</code></td>
+<td><a href="https://www.postgresql.org/docs/19/sql-reindex.html">https://www.postgresql.org/docs/19/sql-reindex.html</a> ・ <a href="https://www.postgresql.org/docs/19/sql-cluster.html">https://www.postgresql.org/docs/19/sql-cluster.html</a></td>
+</tr>
+<tr>
+<td><code>REPACK</code>（19 で追加）</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-repack.html">https://www.postgresql.org/docs/19/sql-repack.html</a> ・ <a href="https://www.postgresql.org/docs/19/release-19.html">https://www.postgresql.org/docs/19/release-19.html</a></td>
+</tr>
+<tr>
+<td>サイズ関数</td>
+<td><a href="https://www.postgresql.org/docs/19/functions-admin.html#FUNCTIONS-ADMIN-DBSIZE">https://www.postgresql.org/docs/19/functions-admin.html#FUNCTIONS-ADMIN-DBSIZE</a></td>
+</tr>
+<tr>
+<td>統計ビュー（<code>pg_stat_activity</code>・<code>pg_stat_user_tables</code> など）</td>
+<td><a href="https://www.postgresql.org/docs/19/monitoring-stats.html">https://www.postgresql.org/docs/19/monitoring-stats.html</a></td>
+</tr>
+<tr>
+<td><code>pg_locks</code></td>
+<td><a href="https://www.postgresql.org/docs/19/view-pg-locks.html">https://www.postgresql.org/docs/19/view-pg-locks.html</a></td>
+</tr>
+<tr>
+<td><code>EXPLAIN</code> と読み方</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-explain.html">https://www.postgresql.org/docs/19/sql-explain.html</a> ・ <a href="https://www.postgresql.org/docs/19/using-explain.html">https://www.postgresql.org/docs/19/using-explain.html</a></td>
+</tr>
+<tr>
+<td>システムカタログ・<code>information_schema</code></td>
+<td><a href="https://www.postgresql.org/docs/19/catalogs.html">https://www.postgresql.org/docs/19/catalogs.html</a> ・ <a href="https://www.postgresql.org/docs/19/information-schema.html">https://www.postgresql.org/docs/19/information-schema.html</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td>PostgreSQL 19.0（公式 Docker イメージ）。旧版の差は PostgreSQL 14 で実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="06-roles.html">起動・停止・ロール・権限（pg_ctl・シグナル・CREATE ROLE・GRANT/REVOKE・スキーマ）</a></div><div><a href="08-sql.html">SQL文（SELECT・INSERT・UPDATE・DELETE・結合・集計・サブクエリ・WITH・ウィンドウ関数・MERGE）</a> →</div></div>
+</div></body></html>

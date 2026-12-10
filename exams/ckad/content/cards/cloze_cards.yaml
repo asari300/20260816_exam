@@ -1,0 +1,793 @@
+# 穴埋めカード（手書き）
+#
+# Certified Kubernetes Application Developer（CKAD）。試験問題は公表されておらず、受験で見た問題も使っていない。問題はすべてオリジナル。
+# 出典は content/theory とその確認済みの記述（kubernetes.io・helm.sh の公式ドキュメント）だけ。理論書で〔補足〕とされた箇所は使わない。
+# 空欄は本文中に `[[答え]]` と書く。1枚の空欄は1〜3か所。答えは一意に決まる短い語句・数値。
+# ID の記号  DES=設計とビルド  DEP=デプロイ  OBS=観測と保守  ENV=環境・構成・セキュリティ  NET=サービスとネットワーク
+cards:
+- id: Z-DES-001
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - Containerfile
+  - ARG
+  - ENV
+  text: Containerfile で、ビルド時だけ使う変数を宣言して `--build-arg` で値を渡せる命令は [[ARG]]、実行時のコンテナーにも環境変数として残る命令は [[ENV]] である。
+- id: Z-DES-002
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - ENTRYPOINT
+  - CMD
+  - command
+  - args
+  text: Pod の `command` はイメージの [[ENTRYPOINT]] を置き換え、`args` はイメージの [[CMD]] を置き換える。
+- id: Z-DES-003
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - .dockerignore
+  - ビルドの文脈
+  text: '`COPY . /src` で `.git` やビルド成果物までイメージに入れないために、除外するファイル名を書いておく、docker build と podman build のどちらも読むビルドの文脈のファイルは [[.dockerignore]] である。'
+  note: podman build は `.containerignore` も読み、両方あるときは `.containerignore` だけを使う（podman 5.7 で確認）。docker build が読むのは `.dockerignore` だけ。
+- id: Z-DES-004
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - マルチステージ
+  - COPY --from
+  text: マルチステージビルドで、`AS build` と名前を付けた前のステージの成果物だけを最終イメージへ持ってくるには、`COPY --[[from]]=build /out/app /usr/local/bin/app` と書く。
+- id: Z-DES-005
+  field: アプリケーションの設計とビルド
+  importance: B
+  topics:
+  - マルチステージ
+  - --target
+  text: マルチステージの Containerfile を、名前を付けたステージ build までで止めてイメージにするには、`podman build --[[target]] build -t app:build .` を実行する。
+- id: Z-DES-006
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - save
+  - load
+  - イメージの持ち運び
+  text: podman でも docker でも、レジストリを使わずにイメージを tar ファイルへ書き出すサブコマンドは `[[save]] -o app.tar app:1.0`、その tar からイメージを読み戻すサブコマンドは `[[load]] -i app.tar` である。
+- id: Z-DES-007
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - imagePullPolicy
+  - latest
+  text: '`imagePullPolicy` を書かなかったときの既定値は、タグが `:latest`（またはタグ無し）のイメージでは [[Always]]、`nginx:1.27` のように latest 以外のタグを付けたイメージでは [[IfNotPresent]] になる。'
+- id: Z-DES-008
+  field: アプリケーションの設計とビルド
+  importance: B
+  topics:
+  - imagePullPolicy
+  - Never
+  text: ノードに取り込んであるイメージが無ければ、レジストリへ取りに行かずに起動を失敗させたい。そのとき `imagePullPolicy` に指定する値は [[Never]] である。
+- id: Z-DES-009
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - imagePullSecrets
+  - docker-registry
+  text: プライベートなレジストリの認証情報は `kubectl create secret [[docker-registry]] regcred --docker-server=... --docker-username=... --docker-password=...` で Secret にし、Pod の spec の [[imagePullSecrets]] から名前で指す。
+- id: Z-DES-010
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - kubectl run
+  - command
+  - args
+  text: '`kubectl run app --image=busybox -- sleep 3600` の `--` 以降は Pod の [[args]] になり、`kubectl create job report --image=busybox -- echo done` の `--` 以降は Pod の [[command]] になる。'
+- id: Z-DES-011
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - Job
+  - backoffLimit
+  text: Job の Pod が失敗したときの再試行の回数の上限を決める項目は [[backoffLimit]] で、この項目を省略した通常の Job の既定値は [[6]] である。
+- id: Z-DES-012
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - Job
+  - completions
+  - parallelism
+  text: Job で、成功させたい Pod の総数を決める項目は [[completions]]、同時に動かす Pod の数を決める項目は [[parallelism]] である。
+- id: Z-DES-013
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - CronJob
+  - schedule
+  text: 毎日 2 時 30 分に実行する CronJob の `schedule` は、分・時・日・月・曜日の順に並べて `[[30]] [[2]] * * *` と書く。
+- id: Z-DES-014
+  field: アプリケーションの設計とビルド
+  importance: B
+  topics:
+  - Job
+  - restartPolicy
+  text: Job の Pod の `restartPolicy` には、Pod の既定値の Always を書けない。書けるのは Never と [[OnFailure]] のどちらかである。
+- id: Z-DES-015
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - DaemonSet
+  - 雛形
+  text: '`kubectl create` に DaemonSet の雛形は無いので、Deployment の雛形を作って `kind` を DaemonSet に直す。ノードごとに 1 つ動かす DaemonSet は、Pod の台数を指定する項目 [[replicas]] を持たないので、その行は消す。'
+- id: Z-DES-016
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - StatefulSet
+  - volumeClaimTemplates
+  - ヘッドレス Service
+  text: StatefulSet で Pod ごとに別の PVC を自動で作るには spec に [[volumeClaimTemplates]] を書き、`serviceName` が指す Service は `clusterIP:` に [[None]] を指定したヘッドレス Service にする。
+- id: Z-DES-017
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - マルチコンテナー
+  - localhost
+  text: 同じ Pod の中のコンテナー同士は IP とポートの空間を共有するので、アドレスに [[localhost]] を使って互いに通信できる。
+- id: Z-DES-018
+  field: アプリケーションの設計とビルド
+  importance: B
+  topics:
+  - init コンテナー
+  - STATUS
+  text: init コンテナーが 2 つある Pod で、1 つ目が完了して 2 つ目を実行している間、`kubectl get pod` の STATUS 列は [[Init:1/2]] と表示される。
+- id: Z-DES-020
+  field: アプリケーションの設計とビルド
+  importance: A
+  topics:
+  - PVC
+  - persistentVolumeClaim
+  text: Pod の `volumes` で PVC を使うときは、`persistentVolumeClaim:` の下に PVC の名前を [[claimName]] で書く。PVC は Pod と同じ名前空間のものしか指せない。
+- id: Z-DES-021
+  field: アプリケーションの設計とビルド
+  importance: B
+  topics:
+  - PVC
+  - kubectl explain
+  text: PVC には `kubectl create` の雛形が無いので、項目名は `kubectl [[explain]] pvc.spec` で確かめながら YAML を書く。
+- id: Z-DES-022
+  field: アプリケーションの設計とビルド
+  importance: B
+  topics:
+  - podman
+  - commit
+  - history
+  text: 動いているコンテナー tmp に手で入れた変更をそのままイメージ app:1.2 にするのは `podman [[commit]] tmp app:1.2`、イメージを作った各命令とサイズをレイヤーごとに見るのは `podman [[history]] app:1.0` である。
+- id: Z-DEP-001
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - ローリングアップデート
+  - maxSurge
+  - maxUnavailable
+  text: Deployment のローリングアップデートで、望むレプリカ数を超えて同時に作ってよい Pod の数を決める項目は [[maxSurge]]、更新中に足りなくなってよい Pod の数を決める項目は [[maxUnavailable]] である。
+- id: Z-DEP-002
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - ローリングアップデート
+  - maxUnavailable
+  text: 'replicas 4 の Deployment を、Pod の数を一度も 4 より減らさずに 1 つずつ入れ替えたい。`strategy.rollingUpdate` に `maxSurge: 1` と `maxUnavailable: [[0]]` を書く。'
+- id: Z-DEP-003
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - ローリングアップデート
+  - 切り上げ
+  - 切り下げ
+  text: replicas 6 の Deployment で `maxSurge` と `maxUnavailable` を書かずにローリングアップデートすると、更新中の Pod の数は最小 [[5]] 個、最大 [[8]] 個になる。
+- id: Z-DEP-004
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - rollout
+  - リビジョン
+  text: リビジョン 2 の Pod テンプレートを見るには `kubectl rollout history deployment/web --[[revision]]=2`、リビジョン 1 に戻すには `kubectl rollout undo deployment/web --[[to-revision]]=1` を実行する。
+- id: Z-DEP-005
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - rollout
+  - restart
+  text: ConfigMap を環境変数として取り込んだ Deployment で、ConfigMap の変更を反映するために Pod を作り直すコマンドは `kubectl rollout [[restart]] deployment/web` である。
+- id: Z-DEP-006
+  field: アプリケーションのデプロイ
+  importance: B
+  topics:
+  - progressDeadlineSeconds
+  - 既定値
+  text: 更新が進まない時間の上限を秒で決める Deployment の項目は [[progressDeadlineSeconds]] で、既定値は [[600]] 秒である。上限を超えても自動ではロールバックされない。
+- id: Z-DEP-007
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - ブルー／グリーン
+  - kubectl set selector
+  text: ブルー／グリーンで、`kubectl patch` を使わず、Service `myapp` の selector 専用のサブコマンドで `app=myapp,color=green` に書き換えるコマンドは `kubectl [[set selector]] service myapp 'app=myapp,color=green'` である。
+- id: Z-DEP-008
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - rollout status
+  - timeout
+  text: Deployment の更新の完了を最大 60 秒だけ待つには `kubectl rollout status deployment/web --[[timeout]]=60s` を実行する。完了前に時間切れになると、終了コードは 0 以外になる。
+- id: Z-DEP-009
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - Helm
+  - repo
+  - search
+  text: Helm でチャートのリポジトリを登録するのは `helm [[repo]] add bitnami <URL>`、登録済みのリポジトリからチャートを探すのは `helm [[search]] repo nginx` である。
+- id: Z-DEP-010
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - Helm
+  - install
+  - 名前空間
+  text: まだ無い名前空間 `dev` にチャートをインストールするには、`helm install web ./mychart -n dev --[[create-namespace]]` と書く。
+- id: Z-DEP-011
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - Helm
+  - values
+  - --set
+  text: Helm の values は、チャートの `values.yaml`、`-f` で渡したファイル、そしてコマンドラインで値を 1 つずつ渡す `--[[set]]` の順に優先度が強くなる。
+- id: Z-DEP-012
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - Helm
+  - upgrade
+  - reuse-values
+  text: '`helm upgrade` は既定では前回の `--set` を引き継がない。前回の values を残したまま一部だけ変えるには、`helm upgrade web ./mychart --[[reuse-values]] --set replicaCount=4` と書く。'
+- id: Z-DEP-013
+  field: アプリケーションのデプロイ
+  importance: B
+  topics:
+  - Helm
+  - uninstall
+  - 履歴
+  text: '`helm uninstall` はリリースの履歴も消す。履歴を残したままリリースを削除するには `helm uninstall web --[[keep-history]]` を使う。'
+- id: Z-DEP-014
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - Helm
+  - template
+  - lint
+  text: クラスターに触れずにチャートがレンダリングする YAML を出力するのは `helm [[template]] web ./mychart`、チャートの誤りを検査するのは `helm [[lint]] ./mychart` である。
+- id: Z-DEP-015
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - Helm
+  - get
+  text: インストール済みのリリース web に指定した values を見るのは `helm get [[values]] web`、クラスターに実際に入れたマニフェストを見るのは `helm get [[manifest]] web` である。
+- id: Z-DEP-016
+  field: アプリケーションのデプロイ
+  importance: B
+  topics:
+  - Helm
+  - v4
+  - rollback-on-failure
+  text: Helm v4 で、upgrade が失敗したときに直前に成功したリリースへ自動で戻す現行のフラグは `--[[rollback-on-failure]]` である（Helm v3 での名前 `--atomic` は、v4 では非推奨の別名）。
+- id: Z-DEP-017
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - Kustomize
+  - kubectl apply -k
+  text: '`kustomization.yaml` のあるディレクトリを適用するには `kubectl apply -[[k]] overlays/prod`、適用せずに結果の YAML を出力するには `kubectl [[kustomize]] overlays/prod` を実行する。'
+- id: Z-DEP-018
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - Kustomize
+  - overlay
+  - resources
+  text: overlay の `kustomization.yaml` で、`../../base` のディレクトリを土台として取り込むには、非推奨の `bases` ではなく [[resources]] の下に `- ../../base` と書く。
+- id: Z-DEP-019
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - Kustomize
+  - namePrefix
+  - namespace
+  text: 'kustomization.yaml で、すべてのリソースの名前に `prod-` を付けるには [[namePrefix]]: prod- を、すべてのリソースの名前空間を指定するには [[namespace]]: prod を書く。'
+- id: Z-DEP-020
+  field: アプリケーションのデプロイ
+  importance: A
+  topics:
+  - Kustomize
+  - images
+  text: 'base の YAML を直接編集せずに、イメージ nginx のタグだけを 1.27 に差し替えるには、overlay の kustomization.yaml の [[images]] に `name: nginx` と `[[newTag]]: "1.27"` を書く。'
+- id: Z-DEP-021
+  field: アプリケーションのデプロイ
+  importance: B
+  topics:
+  - Kustomize
+  - patches
+  text: overlay で base の Deployment の一部の項目だけを上書きするとき、パッチのファイルを kustomization.yaml に指定する項目は、非推奨の `patchesStrategicMerge` に代わる現行の [[patches]] である。
+- id: Z-DEP-022
+  field: アプリケーションのデプロイ
+  importance: B
+  topics:
+  - Kustomize
+  - labels
+  - includeSelectors
+  text: 'kustomization.yaml の `labels` で付けたラベルは、既定ではセレクターとテンプレートには付かない。セレクターにも付けるには `[[includeSelectors]]: true` を書く。'
+- id: Z-OBS-001
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - API の非推奨
+  - apiVersion
+  - CronJob
+  - HPA
+  text: 古いマニフェストを直すとき、CronJob の `batch/v1beta1`（v1.25 で配信停止）は [[batch/v1]] に、HorizontalPodAutoscaler の `autoscaling/v2beta2`（v1.26 で配信停止）は [[autoscaling/v2]] に書き換える。
+- id: Z-OBS-003
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - API の非推奨
+  - api-versions
+  - api-resources
+  text: このクラスターが配信している group/version の一覧は `kubectl api-[[versions]]`、リソースの種類ごとの短縮名・apiVersion・名前空間の要否・kind の一覧は `kubectl api-[[resources]]` で見る。
+- id: Z-OBS-004
+  field: アプリケーションの観測と保守
+  importance: B
+  topics:
+  - API の非推奨
+  - 警告
+  text: 非推奨の API を使うと、API サーバーの応答に警告が付く。kubectl でその警告をエラーとして扱い、終了コードを 0 以外にするには `kubectl apply -f old.yaml --[[warnings-as-errors]]` を使う。
+- id: Z-OBS-005
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - プローブ
+  - 既定値
+  text: プローブの既定値は、実行の間隔 `periodSeconds` が [[10]] 秒、応答を待つ時間 `timeoutSeconds` が [[1]] 秒、連続で何回失敗したら失敗と判定するかの `failureThreshold` が [[3]] 回である。
+- id: Z-OBS-006
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - プローブ
+  - httpGet
+  - exec
+  text: httpGet プローブは HTTP ステータスが 200 以上 [[400]] 未満のとき成功とみなし、exec プローブはコマンドの終了コードが [[0]] のとき成功とみなす。
+- id: Z-OBS-007
+  field: アプリケーションの観測と保守
+  importance: B
+  topics:
+  - プローブ
+  - successThreshold
+  text: プローブの `successThreshold`（失敗のあと何回連続で成功したら成功に戻るか）は、liveness プローブと startup プローブでは [[1]] にしか指定できない。
+- id: Z-OBS-008
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - terminationGracePeriodSeconds
+  - SIGTERM
+  text: Pod を終了するとき、SIGTERM を送ってから SIGKILL で強制終了するまでの猶予を決める spec の項目は [[terminationGracePeriodSeconds]] で、既定値は [[30]] 秒である。
+- id: Z-OBS-009
+  field: アプリケーションの観測と保守
+  importance: B
+  topics:
+  - lifecycle
+  - preStop
+  text: コンテナーが終了する直前に実行する処理を書く、`lifecycle` の下の項目は [[preStop]] である。
+- id: Z-OBS-010
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - kubectl top
+  - metrics-server
+  text: '`kubectl top pod web-1 --[[containers]]` でコンテナーごとの使用量を表示できる。この値は、クラスターに入れた [[metrics-server]] が提供する Metrics API から取得される。'
+- id: Z-OBS-011
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - kubectl events
+  - --for
+  text: 指定したリソース（例 `pod/web-1`）に関するイベントだけを表示するには `kubectl events --[[for]] pod/web-1` を実行する。
+- id: Z-OBS-012
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - jsonpath
+  - restartCount
+  text: Pod web-1 の最初のコンテナーの再起動回数だけを取り出すには、`kubectl get pod web-1 -o jsonpath='{.status.containerStatuses[0].[[restartCount]]}'` を実行する。
+- id: Z-OBS-013
+  field: アプリケーションの観測と保守
+  importance: B
+  topics:
+  - kubectl logs
+  - tail
+  text: Pod web-1 のログの最後の 50 行だけを読むには `kubectl logs web-1 --[[tail]]=50` を実行する。
+- id: Z-OBS-014
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - コンテナーのログ
+  - 標準出力
+  text: '`kubectl logs` で読めるコンテナーのログは、プロセスが標準エラー出力（stderr）と [[標準出力|stdout]] に書き出したものである。ファイルにだけ書いたログは読めない。'
+- id: Z-OBS-016
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - kubectl logs
+  - 複数コンテナー
+  text: Pod web-1 に複数のコンテナーがあるとき、ログを読むコンテナーを名前で指定する、1 文字のオプションは `kubectl logs web-1 -[[c]] sidecar` である。
+- id: Z-OBS-017
+  field: アプリケーションの観測と保守
+  importance: A
+  topics:
+  - kubectl run
+  - 一時 Pod
+  - restart
+  text: クラスターの中から疎通を確かめる一時の Pod は、`kubectl run tmp --image=busybox:1.37 --rm -it --restart=[[Never]] -- sh` で作ると、終了したときに自動で削除される。
+- id: Z-ENV-001
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - メモリの単位
+  - requests
+  text: メモリの requests に `400m` と書くと、`m` は 1000 分の 1 を表す接頭辞なので、意図した 400 メビバイトではなく、1 バイトにも満たない量の要求になる。400 メビバイトは [[400Mi]] と書く。
+- id: Z-ENV-002
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - limits
+  - CPU
+  text: コンテナーが CPU の limit を超えて使おうとしても終了はされず、CPU の割り当てが抑えられて処理が遅くなる。この現象を [[スロットリング|throttling]] という。
+- id: Z-ENV-003
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - QoS
+  - BestEffort
+  text: どのコンテナーにも requests も limits も書かない Pod の QoS クラスは [[BestEffort]] で、`kubectl get pod web-1 -o jsonpath='{.status.[[qosClass]]}'` で確かめられる。
+- id: Z-ENV-004
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - kubectl set resources
+  text: 作成済みの Deployment web のコンテナー web に、あとから requests と limits を設定するコマンドは `kubectl [[set resources]] deployment/web -c web --limits=cpu=500m,memory=256Mi` である。
+- id: Z-ENV-005
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - ResourceQuota
+  - '403'
+  text: ResourceQuota の合計を超える Pod の作成は、HTTP ステータスコード [[403]]（Forbidden）で拒否される。すでに動いている Pod は止められない。
+- id: Z-ENV-006
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: B
+  topics:
+  - ResourceQuota
+  - count/
+  text: 'ResourceQuota で名前空間内の Deployment の個数を制限するには `count/[[deployments.apps]]: "10"` と書き、PVC の要求容量の合計を制限するには [[requests.storage]]: 100Gi と書く。'
+- id: Z-ENV-007
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - ConfigMap
+  - --from-env-file
+  text: '`KEY=VALUE` の行を並べた `app.env` から、1 行を 1 つのキーとする ConfigMap を作るには `kubectl create configmap app-config --from-[[env-file]]=app.env` を使う。このオプションは `--from-file` や `--from-literal` と併用できない。'
+- id: Z-ENV-008
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - env
+  - configMapKeyRef
+  - secretKeyRef
+  text: ConfigMap のキー 1 つを環境変数にするには `env[].valueFrom` に [[configMapKeyRef]] を、Secret のキー 1 つを環境変数にするには `env[].valueFrom` に [[secretKeyRef]] を書く。
+- id: Z-ENV-009
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - ボリューム
+  - secretName
+  text: Pod の `volumes` で、ConfigMap を指す項目は `configMap:` の下の [[name]]、Secret を指す項目は `secret:` の下の [[secretName]] である。名前の項目の綴りが違う。
+- id: Z-ENV-010
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - Secret
+  - base64
+  - stringData
+  text: Secret の `data` の値は [[base64]] で符号化して書く。平文で書きたいときは `stringData` を使い、保存時に `data` に変換される。
+- id: Z-ENV-011
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - Secret
+  - base64
+  - 改行
+  text: Secret の値を手で base64 にするとき、値の末尾に改行が入らないよう `echo [[-n]] 's3cr3t' | base64` と書く。
+- id: Z-ENV-012
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - Secret
+  - kubernetes.io/tls
+  text: TLS の証明書と鍵を入れる Secret の type は [[kubernetes.io/tls]] で、必須のキーは `tls.crt` と [[tls.key]] である。
+- id: Z-ENV-013
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - kubectl set env
+  - ConfigMap
+  text: 既存の Deployment web に、ConfigMap `app-config` のすべてのキーを環境変数としてまとめて足すコマンドは `kubectl [[set env]] deployment/web --from=configmap/app-config` で、Pod テンプレートが変わるのでローリングアップデートが起きる。
+- id: Z-ENV-014
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - Downward API
+  - fieldRef
+  text: 'コンテナーに自分の Pod の名前を環境変数で渡すには `valueFrom` に [[fieldRef]]（`fieldPath: metadata.name`）を書き、コンテナーの `limits.memory` を渡すには `valueFrom` に [[resourceFieldRef]] を書く。'
+- id: Z-ENV-015
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - CRD
+  - カスタムリソース
+  text: CRD（CustomResourceDefinition）で定義した種類の、実際のオブジェクトのことを [[カスタムリソース|CR]] という。
+- id: Z-ENV-016
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: B
+  topics:
+  - CRD
+  - scope
+  text: CRD の `spec.scope` に、名前空間に属するカスタムリソースを定義するときは [[Namespaced]] を、名前空間を持たないものを定義するときは Cluster を書く。
+- id: Z-ENV-017
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - CRD
+  - kubectl explain
+  text: CRD で追加された種類 Widget の `spec` に書ける項目は、CRD のスキーマから `kubectl [[explain]] widget.spec` で調べられる。
+- id: Z-ENV-018
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - 認証
+  - クライアント証明書
+  text: クライアント証明書で認証するとき、証明書の [[CN]] フィールドがユーザー名に、[[O]] フィールドがグループになる。
+- id: Z-ENV-019
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - ServiceAccount
+  - serviceAccountName
+  text: Pod が使う ServiceAccount は spec の [[serviceAccountName]] で指定する。書かなかった Pod は、その名前空間の default ServiceAccount を使う。
+- id: Z-ENV-020
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - ServiceAccount
+  - automountServiceAccountToken
+  text: 'API を使わない Pod に ServiceAccount のトークンをマウントさせないためには、Pod の spec に [[automountServiceAccountToken]]: false を書く。ServiceAccount 側にも書けるが、Pod 側の指定が優先される。'
+- id: Z-ENV-021
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - 認証
+  - 認可
+  - '401'
+  - '403'
+  text: 認証に失敗したときの HTTP ステータスコードは [[401]]、認証は通ったが認可で許可されなかったときは [[403]] である。
+- id: Z-ENV-022
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - securityContext
+  - runAsNonRoot
+  - runAsUser
+  text: UID 0 で動くコンテナーの起動を拒否する securityContext の項目は [[runAsNonRoot]] で、プロセスを動かす UID を指定する項目は [[runAsUser]] である。
+- id: Z-ENV-023
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - securityContext
+  - fsGroup
+  text: 非 root で動くコンテナーがボリュームに書き込めるよう、ボリュームのグループ所有者を指定する Pod の securityContext の項目は [[fsGroup]] である。
+- id: Z-ENV-024
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - securityContext
+  - readOnlyRootFilesystem
+  text: コンテナーのルートファイルシステムを読み取り専用にする securityContext の項目は [[readOnlyRootFilesystem]] で、書き込みが要る場所には [[emptyDir]] をマウントする。
+- id: Z-ENV-025
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - capabilities
+  - NET_BIND_SERVICE
+  text: 'コンテナーの capabilities を `drop: ["ALL"]` ですべて外し、1024 未満のポートで待ち受けるのに必要な [[NET_BIND_SERVICE]] だけを `add` で戻す。名前に `CAP_` は付けない。'
+- id: Z-ENV-026
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - Pod Security Admission
+  - enforce
+  - warn
+  text: Pod Security Admission で、違反した Pod を拒否するモードは [[enforce]]、警告を出すだけで許可するモードは [[warn]] で、名前空間に `pod-security.kubernetes.io/<モード>=<レベル>` のラベルを付けて指定する。
+- id: Z-ENV-027
+  field: アプリケーションの環境・構成・セキュリティ
+  importance: A
+  topics:
+  - seccomp
+  - RuntimeDefault
+  text: コンテナーランタイムの既定の seccomp プロファイルを使うには、securityContext の `seccompProfile.type` に [[RuntimeDefault]] を指定する。
+- id: Z-NET-001
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - kubectl expose
+  - NodePort
+  text: Deployment web を全ノードのポートで公開する Service を作るコマンドは `kubectl expose deployment web --port=80 --type=[[NodePort]]` である。
+- id: Z-NET-002
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Service
+  - targetPort
+  text: 'Service が待ち受ける 80 番を、Pod のコンテナーが待ち受ける 8080 番へ転送するには、Service の ports に `port: 80` と [[targetPort]]: 8080 を書く。'
+- id: Z-NET-003
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Service
+  - ports
+  - name
+  text: Service の `ports` に複数のポートを書くときは、各ポートに [[name]] を必ず付ける。
+- id: Z-NET-004
+  field: サービスとネットワーク
+  importance: B
+  topics:
+  - NodePort
+  - nodePort
+  text: NodePort の Service で、全ノードで待ち受けるポートの番号を自動割り当てではなく固定したいときは、ports に [[nodePort]] を書く。
+- id: Z-NET-005
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - kubectl run
+  - expose
+  text: Pod を作るのと同時に、その Pod を選ぶ ClusterIP の Service も作るには `kubectl run web --image=nginx:1.27 --port=80 --[[expose]]` を実行する。
+- id: Z-NET-006
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Service
+  - 宛先
+  - readiness
+  text: Service の宛先になる Pod は、selector に合い、かつ Pod の状態（condition）の [[Ready]] が True の Pod だけである。readiness プローブに失敗した Pod は宛先から外れる。
+- id: Z-NET-007
+  field: サービスとネットワーク
+  importance: B
+  topics:
+  - ExternalName
+  - externalName
+  text: 'type: ExternalName の Service で、DNS が返すクラスター外の名前を書く spec の項目は [[externalName]] である。'
+- id: Z-NET-008
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - kubectl port-forward
+  - Service
+  text: 手元の端末からクラスター内の Service を試すには、`kubectl [[port-forward]] svc/web 8080:80` を実行して、ローカルの 8080 番にアクセスする。
+- id: Z-NET-009
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - 一時 Pod
+  - busybox
+  - wget
+  text: クラスター内から Service に HTTP で接続できるかを確かめる一時の Pod に busybox を使うとき、busybox には curl が無いので、`kubectl run tmp --image=busybox:1.37 --rm -it --restart=Never -- [[wget]] -qO- http://web` と書く。
+- id: Z-NET-010
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Ingress
+  - ingressClassName
+  text: Ingress の spec で、どの Ingress コントローラーが担当するかを IngressClass の名前で指定する項目は [[ingressClassName]] である。
+- id: Z-NET-011
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Ingress
+  - defaultBackend
+  text: Ingress のどのルールにも合わなかったリクエストの送り先を決める spec の項目は [[defaultBackend]] である。
+- id: Z-NET-012
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Ingress
+  - TLS
+  - secretName
+  text: Ingress で HTTPS を終端するには、spec の `tls` に `hosts` と、証明書と鍵を持つ type が `kubernetes.io/tls` の Secret を指す [[secretName]] を書く。Secret は Ingress と同じ名前空間に置く。
+- id: Z-NET-013
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Ingress
+  - pathType
+  text: Ingress の path `/foo` が `/foo/bar` に合うが `/foobar` には合わない一致のしかたは [[Prefix]]、`/foo` が `/foo/` にも合わない完全一致は [[Exact]] である。
+- id: Z-NET-014
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - kubectl create ingress
+  - Prefix
+  text: '`kubectl create ingress web --rule="foo.com/bar[[*]]=svc:8080"` のように、パスの末尾に付けると pathType が Prefix になる記号がある。付けなければ Exact になる。'
+- id: Z-NET-015
+  field: サービスとネットワーク
+  importance: B
+  topics:
+  - kubectl create ingress
+  - class
+  text: '`kubectl create ingress` で、Ingress の ingressClassName に nginx を指定するオプションは `--[[class]]=nginx` である。'
+- id: Z-NET-016
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Ingress
+  - backend
+  - port
+  text: Ingress の backend で、Service のポートを番号で指定する項目は `port` の下の [[number]]、ポートの名前で指定する項目は `port` の下の [[name]] である。
+- id: Z-NET-017
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Ingress
+  - Ingress コントローラー
+  text: Ingress のリソースを作っても、それだけでは通信は流れない。ルールを実際に処理する [[Ingress コントローラー|Ingress controller|Ingress Controller]]が別に動いている必要がある。
+- id: Z-NET-018
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - NetworkPolicy
+  - podSelector
+  text: NetworkPolicy が守る（隔離する）Pod を選ぶ spec の項目は [[podSelector]] で、空の `{}` を書くとその名前空間のすべての Pod が選ばれる。
+- id: Z-NET-019
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - NetworkPolicy
+  - policyTypes
+  text: NetworkPolicy で、受信と送信のどちらの方向を隔離するかを明示する spec の項目は [[policyTypes]] で、値には Ingress と Egress を書く。
+- id: Z-NET-020
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - NetworkPolicy
+  - ipBlock
+  text: NetworkPolicy の `from` や `to` に、ラベルではなく CIDR の範囲で相手を指定する項目は [[ipBlock]] である。
+- id: Z-NET-021
+  field: サービスとネットワーク
+  importance: B
+  topics:
+  - NetworkPolicy
+  - endPort
+  text: 'NetworkPolicy の `ports` で、開始のポートを `port: 32000` と書き、終了のポートを [[endPort]]: 32768 と書くと、ポートの範囲を指定できる。'
+- id: Z-NET-022
+  field: サービスとネットワーク
+  importance: B
+  topics:
+  - kubectl label
+  - overwrite
+  text: NetworkPolicy の許可と拒否を試すため、すでに `role=web` のラベルがある Pod client のラベルを付け替えるには `kubectl label pod client role=api --[[overwrite]]` を実行する。

@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>起動・停止・ロール・権限（pg_ctl・シグナル・CREATE ROLE・GRANT/REVOKE・スキーマ） | OSS-DB Exam Silver</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 起動・停止・ロール・権限（pg_ctl・シグナル・CREATE ROLE・GRANT/REVOKE・スキーマ）</nav>
+<h1>起動・停止・ロール・権限（pg_ctl・シグナル・CREATE ROLE・GRANT/REVOKE・スキーマ）</h1>
+<p>試験範囲 <strong>S2.5「運用管理」系のうち、サーバーの起動・停止とロール・権限</strong>に関する項目（S2.5 の重要度 7 のうち、この章に半分の <strong>3.5</strong>。全体の <strong>3.5%</strong>）。<code>pg_ctl</code> の停止モードの違い、ロールの属性、<code>GRANT</code>／<code>REVOKE</code> の対象と書式がよく問われる。コマンドラインツール（<code>createuser</code> など）は 03 章、<code>pg_hba.conf</code> は 04 章。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験範囲の項目（番号と用語だけ）</th>
+<th>この章の節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>サーバーの起動・停止（<code>pg_ctl</code>・シグナル）</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>接続の中断（<code>pg_cancel_backend</code>・<code>pg_terminate_backend</code>）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>ロールの作成・属性・メンバーシップ</td>
+<td>4・5</td>
+</tr>
+<tr>
+<td>権限の付与と取り消し（<code>GRANT</code>／<code>REVOKE</code>）</td>
+<td>6・7</td>
+</tr>
+<tr>
+<td>スキーマ・<code>search_path</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td>行レベルセキュリティ</td>
+<td>9</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機は PostgreSQL 19.0。<strong>15 で <code>public</code> スキーマの既定権限が変わった</strong>（8 節）ので、旧版の挙動は 14 で確かめた結果と並べる。</p>
+<hr />
+<h2>1. pg_ctl の停止モード</h2>
+<pre><code>pg_ctl stop [-D データ領域] [-m smart|fast|immediate] [-t 秒] [-W]
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>シグナル</th>
+<th>新規接続</th>
+<th>既存セッション</th>
+<th>次の起動</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>smart</strong></td>
+<td><strong>SIGTERM</strong></td>
+<td><strong>拒否</strong></td>
+<td><strong>終わるのを待つ</strong>（全員が切断するまで終了しない）</td>
+<td>そのまま起動</td>
+</tr>
+<tr>
+<td><strong>fast</strong>（<strong>既定</strong>）</td>
+<td><strong>SIGINT</strong></td>
+<td>拒否</td>
+<td><strong>実行中のトランザクションを中断（ロールバック）して切断</strong></td>
+<td>そのまま起動（チェックポイントを書いてから止まる）</td>
+</tr>
+<tr>
+<td><strong>immediate</strong></td>
+<td><strong>SIGQUIT</strong></td>
+<td>拒否</td>
+<td><strong>即座にプロセスを終了</strong>（チェックポイントなし）</td>
+<td><strong>クラッシュ回復（WAL の再生）が走る</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>実機の挙動</strong>（19.0）：</p>
+<pre><code>$ (psql -X -p 5433 -d shop -c &quot;select pg_sleep(30)&quot; &amp;)
+$ pg_ctl -D /tmp/pgdemo stop -m smart -t 3
+waiting for server to shut down...... failed
+pg_ctl: server does not shut down
+HINT: The &quot;-m fast&quot; option immediately disconnects sessions rather than
+waiting for session-initiated disconnection.
+$ psql -X -p 5433 -d shop -Atc &quot;select 1&quot;
+psql: error: connection to server on socket &quot;/var/run/postgresql/.s.PGSQL.5433&quot; failed: FATAL:  the database system is shutting down
+$ pg_ctl -D /tmp/pgdemo status | head -1
+pg_ctl: server is running (PID: 3738)
+$ pg_ctl -D /tmp/pgdemo stop -m fast
+waiting for server to shut down.... done
+server stopped
+</code></pre>
+<ul>
+<li><strong>smart は、既存セッションが残っている間は止まらない</strong>（<code>-t</code> の秒数で <code>pg_ctl</code> が諦めても、<strong>サーバー側は «停止待ち» のまま</strong>で、新規接続は <code>the database system is shutting down</code> で拒否され続ける）。セッションが切断した時点で停止する。</li>
+<li><strong>fast</strong> では、実行中のセッションに <code>FATAL: terminating connection due to administrator command</code> が返り、セッションは切れる。サーバーは<strong>シャットダウンチェックポイント</strong>を書いて止まる（ログに <code>checkpoint starting: shutdown fast</code>）。次の起動に回復処理は要らない。</li>
+<li><strong>immediate は異常終了と同じ</strong>。</li>
+</ul>
+<pre><code>$ pg_ctl -D /tmp/pgdemo stop -m immediate
+$ pg_controldata -D /tmp/pgdemo | sed -n 4p
+Database cluster state:               in production
+$ pg_ctl -D /tmp/pgdemo -o &quot;-p 5433&quot; -l /tmp/pgdemo/log.txt start
+LOG:  received immediate shutdown request
+LOG:  database system was not properly shut down; automatic recovery in progress
+LOG:  redo starts at 0/180000A8
+LOG:  redo done at 0/180010F0 ...
+LOG:  database system is ready to accept connections
+</code></pre>
+<ul>
+<li>止めた直後なのに <code>Database cluster state</code> が <strong><code>in production</code></strong> のまま（正常停止なら <code>shut down</code>）。次の起動でログに <strong><code>not properly shut down; automatic recovery in progress</code></strong> と出て WAL を再生した。<strong>コミット済みのデータは失われない</strong>（直前に <code>COMMIT</code> した行が残っていた）。</li>
+<li><strong><code>-m</code> を省略すると fast</strong>（9.5 以降。それ以前は smart）。〔補足：正確な切り替わりバージョンはリリースノートで未確認〕</li>
+</ul>
+<h3>起動と状態</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pg_ctl start -D … -l ログ -o &quot;オプション&quot;</code></td>
+<td>起動（<strong><code>-w</code> が既定で、接続できるまで待つ</strong>）。<code>-o</code> は <code>postgres</code> コマンドへ渡すオプション（<code>-o &quot;-p 5433&quot;</code>）</td>
+</tr>
+<tr>
+<td><code>pg_ctl status -D …</code></td>
+<td>稼働中なら <code>server is running (PID: …)</code> とコマンドライン。止まっていれば <code>no server running</code></td>
+</tr>
+<tr>
+<td><code>pg_ctl restart</code></td>
+<td>停止（<code>-m</code> 指定可）してから起動</td>
+</tr>
+<tr>
+<td><strong><code>pg_ctl reload</code></strong></td>
+<td><strong><code>SIGHUP</code> を送る</strong>。<strong>設定ファイル（<code>postgresql.conf</code>・<code>pg_hba.conf</code>・<code>pg_ident.conf</code>）を再読み込み</strong>（接続は切れない）。04 章の contexts を参照</td>
+</tr>
+<tr>
+<td><code>pg_ctl promote</code></td>
+<td><strong>スタンバイをプライマリへ昇格</strong>。スタンバイでなければ <code>server is not in standby mode</code> で失敗</td>
+</tr>
+<tr>
+<td><code>pg_ctl logrotate</code></td>
+<td>ログファイルを切り替える（<code>logging_collector</code> 利用時）</td>
+</tr>
+<tr>
+<td><code>pg_ctl kill シグナル名 PID</code></td>
+<td>プロセスにシグナルを送る</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ pg_ctl -D /tmp/pgdemo reload
+server signaled
+$ pg_ctl -D /tmp/pgdemo promote
+pg_ctl: cannot promote server; server is not in standby mode
+$ psql -X -p 5433 -Atc &quot;select pg_promote()&quot;
+ERROR:  recovery is not in progress
+HINT:  Recovery control functions can only be executed during recovery.
+</code></pre>
+<ul>
+<li><strong>データディレクトリの <code>postmaster.pid</code></strong> の1行目が postmaster の PID。停止すると削除される。<strong>immediate で止めると残る場合がある</strong>が、今回の実機（<code>ls</code> で確認）では消えていた。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>pg_ctl のモードの既定は fast</strong>。<strong>smart は「待つ」、fast は「切る」、immediate は「回復が走る」</strong>。</p>
+</blockquote>
+<hr />
+<h2>2. シグナルとサーバープロセス</h2>
+<p><code>postgres</code> の親（postmaster）プロセスへ送るシグナル：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>シグナル</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SIGHUP</strong></td>
+<td>設定ファイルの再読み込み（<code>pg_ctl reload</code> 相当）</td>
+</tr>
+<tr>
+<td><strong>SIGTERM</strong></td>
+<td>smart shutdown</td>
+</tr>
+<tr>
+<td><strong>SIGINT</strong></td>
+<td>fast shutdown</td>
+</tr>
+<tr>
+<td><strong>SIGQUIT</strong></td>
+<td>immediate shutdown</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>kill -9</code>（SIGKILL）は使わない</strong>（postmaster を即死させると、子プロセスが残るなど後始末ができず、共有メモリが残る）。公式ドキュメントも推奨しない。</li>
+</ul>
+<hr />
+<h2>3. セッションの中断</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>pg_cancel_backend(pid)</code></strong></td>
+<td><strong>実行中の問い合わせだけ</strong>を取り消す（<strong>セッションは残る</strong>）。<code>SIGINT</code> 相当</td>
+</tr>
+<tr>
+<td><strong><code>pg_terminate_backend(pid)</code></strong></td>
+<td><strong>セッションごと終了</strong>する。<code>SIGTERM</code> 相当</td>
+</tr>
+<tr>
+<td><code>pg_reload_conf()</code></td>
+<td>設定を再読み込み（SQL から <code>reload</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>$ psql -X -p 5433 -d shop -Atc &quot;select pid, state, left(query,30) from pg_stat_activity where query like 'select pg_sleep%'&quot;
+4013|active|select pg_sleep(60)
+$ psql -X -p 5433 -d shop -Atc &quot;select pg_cancel_backend(4013)&quot;
+t
+（長い問い合わせ側）ERROR:  canceling statement due to user request
+$ psql -X -p 5433 -d shop -Atc &quot;select pg_terminate_backend(…)&quot;
+t
+（セッション側）FATAL:  terminating connection due to administrator command
+</code></pre>
+<ul>
+<li><strong>使える人</strong>：スーパーユーザー、<strong>同じロールのセッション</strong>、または <strong><code>pg_signal_backend</code></strong> ロールのメンバー（スーパーユーザーのセッションは対象外）。</li>
+</ul>
+<hr />
+<h2>4. ロールの作成と属性</h2>
+<p><strong>PostgreSQL では、ユーザーとグループの区別がなく、すべて «ロール»</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CREATE ROLE 名</code></td>
+<td>ロールを作る。<strong>既定では <code>NOLOGIN</code>（ログインできない）</strong></td>
+</tr>
+<tr>
+<td><strong><code>CREATE USER 名</code></strong></td>
+<td><strong><code>CREATE ROLE 名 LOGIN</code></strong> と同じ（<strong>既定で LOGIN</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>CREATE GROUP 名</code></strong></td>
+<td><code>CREATE ROLE</code>（旧い書き方。互換のために残る）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>CREATE ROLE r1;   CREATE USER u1;   CREATE GROUP g1;
+SELECT rolname, rolcanlogin, rolsuper, rolinherit, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname IN ('r1','u1','g1') ORDER BY 1;
+ rolname | rolcanlogin | rolsuper | rolinherit | rolcreaterole | rolcreatedb
+---------+-------------+----------+------------+---------------+-------------
+ g1      | f           | f        | t          | f             | f
+ r1      | f           | f        | t          | f             | f
+ u1      | t           | f        | t          | f             | f
+</code></pre>
+<p>主な属性：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>属性</th>
+<th>反対</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SUPERUSER</code></td>
+<td><code>NOSUPERUSER</code>（既定）</td>
+<td>すべての権限検査をスキップ</td>
+</tr>
+<tr>
+<td><code>CREATEDB</code></td>
+<td><code>NOCREATEDB</code>（既定）</td>
+<td>DB を作れる</td>
+</tr>
+<tr>
+<td><code>CREATEROLE</code></td>
+<td><code>NOCREATEROLE</code>（既定）</td>
+<td>ロールを作れる〔補足：16 で、作成者が管理できるロールの範囲が変わった。詳細は未確認〕</td>
+</tr>
+<tr>
+<td><code>LOGIN</code></td>
+<td><code>NOLOGIN</code></td>
+<td>ログインできる</td>
+</tr>
+<tr>
+<td><code>REPLICATION</code></td>
+<td><code>NOREPLICATION</code></td>
+<td>レプリケーション接続ができる</td>
+</tr>
+<tr>
+<td><code>BYPASSRLS</code></td>
+<td><code>NOBYPASSRLS</code></td>
+<td>行レベルセキュリティを無視する</td>
+</tr>
+<tr>
+<td><code>INHERIT</code></td>
+<td><code>NOINHERIT</code></td>
+<td>所属ロールの権限を引き継ぐ（既定は INHERIT）</td>
+</tr>
+<tr>
+<td><code>PASSWORD '文字列'</code></td>
+<td><code>PASSWORD NULL</code></td>
+<td>パスワード（<code>password_encryption</code> で格納形式が決まる。04 章）</td>
+</tr>
+<tr>
+<td><code>CONNECTION LIMIT n</code></td>
+<td><code>-1</code>（無制限・既定）</td>
+<td>同時接続数の上限</td>
+</tr>
+<tr>
+<td><code>VALID UNTIL '日時'</code></td>
+<td><code>'infinity'</code></td>
+<td>パスワードの有効期限（<strong>認証にだけ効き、ロールが消えるわけではない</strong>）</td>
+</tr>
+<tr>
+<td><code>IN ROLE 親</code></td>
+<td></td>
+<td>作成と同時に親ロールのメンバーにする</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>CREATE ROLE dev1 LOGIN PASSWORD 'devpw' CREATEDB CONNECTION LIMIT 5 VALID UNTIL '2030-01-01';
+CREATE ROLE staff NOLOGIN;
+CREATE ROLE ann LOGIN IN ROLE staff;
+\du
+ Role name |                         Attributes
+-----------+------------------------------------------------------------
+ ann       |
+ dev1      | Create DB                                                 +
+           | 5 connections                                             +
+           | Password valid until 2030-01-01 00:00:00+00
+ g1        | Cannot login
+ postgres  | Superuser, Create role, Create DB, Replication, Bypass RLS
+ r1        | Cannot login
+ staff     | Cannot login
+ u1        |
+</code></pre>
+<p><strong>変更・削除</strong>：</p>
+<pre><code>ALTER ROLE dev1 NOCREATEDB;
+ALTER ROLE dev1 RENAME TO developer1;
+ALTER ROLE developer1 PASSWORD 'newpw' CONNECTION LIMIT -1;
+ALTER ROLE developer1 VALID UNTIL 'infinity';
+\du developer1
+ Role name  |          Attributes
+------------+-------------------------------
+ developer1 | Password valid until infinity
+</code></pre>
+<ul>
+<li><strong><code>\du</code>／<code>\du+</code></strong> で一覧。属性が全て既定なら空欄になる。</li>
+<li><strong><code>DROP ROLE</code></strong> は、そのロールが <strong>オブジェクトを所有している・権限を持っている</strong>と失敗する（6 節の実機）。<strong><code>REASSIGN OWNED BY 旧 TO 新</code></strong>（所有者を移す）→ <strong><code>DROP OWNED BY 旧</code></strong>（残りの権限・オブジェクトを削除）→ <strong><code>DROP ROLE</code></strong> の順で消す。<strong><code>DROP ROLE IF EXISTS</code></strong> は無くてもエラーにならず <code>NOTICE ... skipping</code>。</li>
+</ul>
+<hr />
+<h2>5. メンバーシップと INHERIT／SET</h2>
+<p><strong>ロールを別のロールの «メンバー» にして、権限をまとめて管理</strong>する。</p>
+<pre><code>GRANT staff TO ann;
+GRANT staff TO ann WITH INHERIT FALSE, SET TRUE;     -- 16 以降の書き方
+SELECT a.inherit_option, a.set_option, a.admin_option FROM pg_auth_members a JOIN pg_roles r ON r.oid=a.roleid WHERE r.rolname='staff';
+ inherit_option | set_option | admin_option
+----------------+------------+--------------
+ f              | t          | f
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>INHERIT</strong></td>
+<td><strong>メンバーが親の権限を «自動で» 使える</strong>（既定は、メンバー側ロールの <code>INHERIT</code> 属性に従う）</td>
+</tr>
+<tr>
+<td><strong>SET</strong></td>
+<td>メンバーが <strong><code>SET ROLE 親</code></strong> で親になれる</td>
+</tr>
+<tr>
+<td><strong>ADMIN</strong></td>
+<td>メンバーが親のメンバーシップを他者に与えられる（<code>WITH ADMIN OPTION</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>実機で確かめた違い</strong>（<code>staff</code> に <code>t1</code> の <code>SELECT</code> を付与）：</p>
+<pre><code>（INHERIT のとき）           ann:  SELECT * FROM t1;  → 2 行
+（INHERIT FALSE のとき）     ann:  SELECT count(*) FROM t1;  → ERROR:  permission denied for table t1
+                             ann:  SET ROLE staff;  SELECT count(*) FROM t1;  → 2
+SELECT current_user, session_user;   （SET ROLE staff のあと）
+ current_user | session_user
+--------------+--------------
+ staff        | ann
+</code></pre>
+<ul>
+<li><strong>INHERIT の無いメンバーは、親の権限が «自動では» 使えない</strong>が、<strong><code>SET ROLE 親</code> すれば親として振る舞える</strong>（<code>SET</code> オプションがあれば）。<code>SET ROLE</code> は <strong><code>current_user</code> だけを変え、<code>session_user</code>（ログインしたロール）は変わらない</strong>。<strong><code>RESET ROLE</code></strong> で戻る。</li>
+<li><strong>メンバーでないロールへの <code>SET ROLE</code> は拒否</strong>される：<code>ERROR: permission denied to set role &quot;developer1&quot;</code>。</li>
+<li><strong><code>REVOKE 親 FROM メンバー</code></strong> でメンバーシップを取り消す。</li>
+<li>〔版〕<strong>16 でメンバーシップごとに <code>INHERIT</code>／<code>SET</code> を指定できるようになり</strong>、<code>pg_auth_members</code> に <code>inherit_option</code>・<code>set_option</code> 列が増えた。<strong>15 以前は <code>INHERIT</code> はロールの属性だけで決まり</strong>、メンバーシップごとの指定は無かった。（14.25 の実機で <code>pg_auth_members</code> は 4 列で、<code>WITH INHERIT</code> は構文エラー。15 は未確認）</li>
+</ul>
+<h3>事前定義ロール（実機 19.0 の一覧）</h3>
+<p><code>pg_</code> で始まる名前は予約されていて、ユーザーが作れない。</p>
+<pre><code>SELECT rolname FROM pg_roles WHERE rolname LIKE 'pg\_%' ORDER BY 1;
+           rolname
+-----------------------------
+ pg_checkpoint
+ pg_create_subscription
+ pg_database_owner
+ pg_execute_server_program
+ pg_maintain
+ pg_monitor
+ pg_read_all_data
+ pg_read_all_settings
+ pg_read_all_stats
+ pg_read_server_files
+ pg_signal_autovacuum_worker
+ pg_signal_backend
+ pg_stat_scan_tables
+ pg_use_reserved_connections
+ pg_write_all_data
+ pg_write_server_files
+(16 rows)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ロール</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pg_read_all_data</code> / <code>pg_write_all_data</code></td>
+<td><strong>全テーブルの SELECT／書き込み</strong></td>
+</tr>
+<tr>
+<td><code>pg_read_all_settings</code> / <code>pg_read_all_stats</code></td>
+<td>全設定値／全統計の閲覧</td>
+</tr>
+<tr>
+<td><code>pg_monitor</code></td>
+<td>上の2つ ＋ <code>pg_stat_scan_tables</code> をまとめた監視用</td>
+</tr>
+<tr>
+<td><code>pg_read_server_files</code> / <code>pg_write_server_files</code> / <code>pg_execute_server_program</code></td>
+<td><strong>サーバー側のファイル・プログラムでの <code>COPY</code></strong> など（05 章）</td>
+</tr>
+<tr>
+<td><code>pg_signal_backend</code></td>
+<td><strong>他のセッションに <code>pg_cancel_backend</code>／<code>pg_terminate_backend</code></strong></td>
+</tr>
+<tr>
+<td><code>pg_database_owner</code></td>
+<td><strong>現在のデータベースの所有者</strong>に暗黙にメンバーになるロール</td>
+</tr>
+<tr>
+<td><code>pg_checkpoint</code>・<code>pg_maintain</code> ほか</td>
+<td><strong><code>CHECKPOINT</code> の実行</strong>（15）、<strong>VACUUM 等の保守</strong>（17）。<strong>一覧は版で増える</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>〔版〕<strong>この一覧は 19.0 のもの</strong>。<code>pg_read_all_data</code>／<code>pg_write_all_data</code> は 14、<code>pg_checkpoint</code> は 15、<code>pg_maintain</code> は 17 で追加された。14.25 の実機の一覧（下の「14 での確認」）には <code>pg_checkpoint</code>・<code>pg_maintain</code> が無く、<code>pg_read_all_data</code>・<code>pg_write_all_data</code> は有る。15・16 の一覧そのものは確認していない。</p>
+<hr />
+<h2>6. GRANT と REVOKE</h2>
+<p><strong>構文</strong>：</p>
+<pre><code>GRANT  権限[, ...] ON 対象 TO ロール[, ...] [WITH GRANT OPTION]
+REVOKE [GRANT OPTION FOR] 権限[, ...] ON 対象 FROM ロール[, ...] [CASCADE | RESTRICT]
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対象</th>
+<th>付けられる権限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>テーブル</strong>（ビュー・シーケンスも）</td>
+<td><code>SELECT</code>・<code>INSERT</code>・<code>UPDATE</code>・<code>DELETE</code>・<code>TRUNCATE</code>・<code>REFERENCES</code>・<code>TRIGGER</code>・（17 以降）<code>MAINTAIN</code>。<strong><code>ALL</code></strong> で全部</td>
+</tr>
+<tr>
+<td><strong>列</strong></td>
+<td><code>SELECT</code>・<code>INSERT</code>・<code>UPDATE</code>・<code>REFERENCES</code>（<code>GRANT UPDATE (name) ON t1 TO …</code>）</td>
+</tr>
+<tr>
+<td><strong>シーケンス</strong></td>
+<td><code>USAGE</code>・<code>SELECT</code>・<code>UPDATE</code></td>
+</tr>
+<tr>
+<td><strong>データベース</strong></td>
+<td><strong><code>CONNECT</code></strong>・<strong><code>CREATE</code></strong>（スキーマの作成）・<code>TEMPORARY</code></td>
+</tr>
+<tr>
+<td><strong>スキーマ</strong></td>
+<td><strong><code>USAGE</code></strong>（中のオブジェクトを参照する）・<strong><code>CREATE</code></strong>（中にオブジェクトを作る）</td>
+</tr>
+<tr>
+<td><strong>関数</strong></td>
+<td><strong><code>EXECUTE</code></strong></td>
+</tr>
+<tr>
+<td>表領域・言語・型 など</td>
+<td><code>CREATE</code>・<code>USAGE</code> など</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>GRANT SELECT ON t1 TO staff;
+GRANT INSERT, UPDATE (name) ON t1 TO developer1;
+\dp t1
+                                    Access privileges
+ Schema | Name | Type  |     Access privileges      |    Column privileges    | Policies
+--------+------+-------+----------------------------+-------------------------+----------
+ public | t1   | table | postgres=arwdDxtm/postgres+| name:                  +|
+        |      |       | staff=r/postgres          +|   developer1=w/postgres |
+        |      |       | developer1=a/postgres      |                         |
+</code></pre>
+<p><strong><code>\dp</code> の読み方</strong>：<code>ロール=権限文字/付与した人</code>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>文字</th>
+<th>権限</th>
+<th></th>
+<th>文字</th>
+<th>権限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>r</code></td>
+<td>SELECT（read）</td>
+<td></td>
+<td><code>D</code></td>
+<td>TRUNCATE</td>
+</tr>
+<tr>
+<td><code>a</code></td>
+<td>INSERT（append）</td>
+<td></td>
+<td><code>x</code></td>
+<td>REFERENCES</td>
+</tr>
+<tr>
+<td><code>w</code></td>
+<td>UPDATE（write）</td>
+<td></td>
+<td><code>t</code></td>
+<td>TRIGGER</td>
+</tr>
+<tr>
+<td><code>d</code></td>
+<td>DELETE</td>
+<td></td>
+<td><code>m</code></td>
+<td>MAINTAIN（17 以降）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>postgres=arwdDxtm/postgres</code> は <strong>所有者の既定の全権限</strong>（19.0 は <code>m</code> を含む）。<strong><code>=r/postgres</code> のように «=» の左が空</strong>だと <strong>PUBLIC（全員）<strong>への付与。</strong><code>*</code></strong>（<code>ann=r*/postgres</code>）は <strong><code>WITH GRANT OPTION</code></strong>（他人に再付与できる）。</li>
+<li>〔版〕<code>MAINTAIN</code> 権限と <code>m</code> は <strong>17 で追加</strong>。</li>
+<li><strong>所有者は常に全権限を持つ</strong>が、<strong>所有者自身でも <code>REVOKE</code> すれば自分の権限を落とせる</strong>。<strong>所有者の変更は <code>ALTER TABLE … OWNER TO</code></strong>（スーパーユーザーか、新旧どちらの所有者のメンバーであること）。</li>
+</ul>
+<p><strong>確かめ</strong>：<code>has_table_privilege</code>・<code>has_schema_privilege</code>・<code>has_database_privilege</code>、または <code>information_schema.role_table_grants</code>（表単位）・<code>column_privileges</code>（列単位）：</p>
+<pre><code>SELECT grantee, privilege_type FROM information_schema.role_table_grants WHERE table_name='t1' ORDER BY 1,2;
+  grantee   | privilege_type
+------------+----------------
+ developer1 | INSERT
+ postgres   | DELETE
+ ...
+ staff      | SELECT
+SELECT has_table_privilege('staff', 't1', 'SELECT') AS staff_select, has_table_privilege('developer1', 't1', 'SELECT') AS dev_select;
+ staff_select | dev_select
+--------------+------------
+ t            | f
+</code></pre>
+<ul>
+<li><code>GRANT INSERT, UPDATE (name) ON t1</code> は、<strong>表全体の <code>INSERT</code></strong> と <strong>列 <code>name</code> だけの <code>UPDATE</code></strong> を付ける。<code>column_privileges</code> には <code>name</code> の <code>UPDATE</code> と、全列の <code>INSERT</code> が並ぶ。</li>
+</ul>
+<p><strong>取り消し</strong>：</p>
+<pre><code>REVOKE SELECT ON t1 FROM staff;
+GRANT SELECT ON t1 TO PUBLIC;
+GRANT SELECT ON t1 TO ann WITH GRANT OPTION;
+REVOKE GRANT OPTION FOR SELECT ON t1 FROM ann;     -- 再付与の権利だけ取り消す
+REVOKE ALL ON t1 FROM PUBLIC, ann, developer1;
+\dp t1
+ public | t1   | table | postgres=arwdDxtm/postgres |                   |
+</code></pre>
+<ul>
+<li><strong><code>REVOKE ALL ON 表 FROM ロール</code></strong> で、表の権限は全て外れるが、<strong>列の権限（<code>name:</code> の行）も同時に消えた</strong>（上の出力で <code>Column privileges</code> が空）。</li>
+<li><strong><code>DROP ROLE</code> は、権限が残っていると失敗する</strong>：</li>
+</ul>
+<pre><code>DROP ROLE ann;
+ERROR:  role &quot;ann&quot; cannot be dropped because some objects depend on it
+DETAIL:  privileges for schema public
+owner of table ann_t
+owner of default privileges on new relations belonging to role ann in schema public
+owner of table ann_t2
+REASSIGN OWNED BY ann TO postgres;
+DROP OWNED BY ann;
+DROP ROLE ann;
+</code></pre>
+<p><strong>一括付与</strong>：<strong><code>GRANT SELECT ON ALL TABLES IN SCHEMA public TO staff</code></strong>。<strong>付与した時点で存在するテーブルだけ</strong>が対象。<strong>将来作るテーブルには効かない</strong>ので、<strong><code>ALTER DEFAULT PRIVILEGES</code></strong>（下）を使う。</p>
+<h3>ALTER DEFAULT PRIVILEGES</h3>
+<pre><code>ALTER DEFAULT PRIVILEGES FOR ROLE ann IN SCHEMA public GRANT SELECT ON TABLES TO staff;
+（ann が）CREATE TABLE public.ann_t2 (id int);
+\dp public.ann_t*
+ Schema |  Name  | Type  | Access privileges
+--------+--------+-------+-------------------
+ public | ann_t  | table |
+ public | ann_t2 | table | staff=r/ann      +
+        |        |       | ann=arwdDxtm/ann
+</code></pre>
+<ul>
+<li><strong>設定後に <code>ann</code> が作った表 <code>ann_t2</code> にだけ <code>staff</code> の <code>SELECT</code> が付く</strong>（設定前に作った <code>ann_t</code> には付かない）。<code>FOR ROLE</code> を省くと <strong>実行したロール自身が今後作るもの</strong>が対象。</li>
+</ul>
+<h3>PUBLIC と既定の権限</h3>
+<ul>
+<li><strong><code>PUBLIC</code></strong> は <strong>すべてのロールを表す疑似ロール</strong>。</li>
+<li><strong>新規オブジェクトの既定権限</strong>：
+<ul>
+<li>データベース：<strong><code>PUBLIC</code> に <code>CONNECT</code> と <code>TEMPORARY</code></strong></li>
+<li><strong>関数：<code>PUBLIC</code> に <code>EXECUTE</code></strong>（<code>\df+</code> の <code>Access privileges</code> が空＝既定）</li>
+<li><strong>テーブルなど：<code>PUBLIC</code> に何も付かない</strong></li>
+</ul>
+</li>
+</ul>
+<pre><code>\l perm
+ Name |  Owner   | ... |   Access privileges
+------+----------+-----+-----------------------
+ perm | postgres | ... | =T/postgres          +     ← PUBLIC に TEMPORARY(T)。CONNECT(c) は REVOKE 前は =Tc
+      |          |     | postgres=CTc/postgres+
+      |          |     | staff=c/postgres
+</code></pre>
+<p>（<code>REVOKE CONNECT ON DATABASE perm FROM PUBLIC</code> の後。<code>C</code>＝CREATE、<code>T</code>＝TEMPORARY、<code>c</code>＝CONNECT。）</p>
+<pre><code>CREATE FUNCTION f1() RETURNS int LANGUAGE sql AS 'select 1';
+\df+ f1       →  Access privileges 列が空（＝既定：PUBLIC に EXECUTE）
+REVOKE EXECUTE ON FUNCTION f1() FROM PUBLIC;
+\df+ f1       →  postgres=X/postgres
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>データベースには既定で PUBLIC に <code>CONNECT</code> が付いている</strong>。特定ユーザーだけに接続を許したいなら、まず <strong><code>REVOKE CONNECT ON DATABASE … FROM PUBLIC</code></strong>。ロールに <code>CONNECT</code> を付けるだけでは、<strong>PUBLIC 経由で全員が接続できる</strong>。同様に<strong>関数は既定で全員が実行できる</strong>。</p>
+</blockquote>
+<hr />
+<h2>7. 所有者と権限のまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>必要なもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>オブジェクトの変更・削除</td>
+<td><strong>所有者</strong>（またはそのロールのメンバー）か <strong>スーパーユーザー</strong></td>
+</tr>
+<tr>
+<td>テーブルの参照</td>
+<td>その表の <code>SELECT</code> ＋ <strong>スキーマの <code>USAGE</code></strong></td>
+</tr>
+<tr>
+<td>スキーマにオブジェクトを作る</td>
+<td>スキーマの <code>CREATE</code></td>
+</tr>
+<tr>
+<td>データベースにスキーマを作る</td>
+<td><strong>データベースの <code>CREATE</code></strong></td>
+</tr>
+<tr>
+<td>データベースへ接続</td>
+<td><strong>データベースの <code>CONNECT</code></strong>（PUBLIC 既定付与）＋ <strong><code>pg_hba.conf</code> の許可</strong> ＋ ロールの <code>LOGIN</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>実機：</p>
+<pre><code>perm=&gt; CREATE SCHEMA ann_s;
+ERROR:  permission denied for database perm
+perm=&gt; CREATE TABLE public.ann_t (id int);
+ERROR:  permission denied for schema public       ← 19.0 の public スキーマでは一般ユーザーは作れない
+</code></pre>
+<hr />
+<h2>8. スキーマと search_path</h2>
+<p><strong>スキーマ</strong>＝データベースの中の名前空間。同じ名前のテーブルを別スキーマに置ける。名前が <strong><code>スキーマ名.オブジェクト名</code></strong>。</p>
+<pre><code>SHOW search_path;
+   search_path
+-----------------
+ &quot;$user&quot;, public
+SELECT current_schemas(false), current_schema();
+ current_schemas | current_schema
+-----------------+----------------
+ {public}        | public
+</code></pre>
+<ul>
+<li><strong><code>search_path</code> の既定は <code>&quot;$user&quot;, public</code></strong>：<strong>ログインしたロール名と同名のスキーマ</strong>があればそれを先に探し、<strong>無ければ <code>public</code></strong>。上の <code>current_schemas(false)</code> は <strong>実在するスキーマだけ</strong>を返すので <code>{public}</code> になる。</li>
+<li><strong>オブジェクトの作成先は、<code>search_path</code> の最初に実在するスキーマ</strong>（<code>current_schema()</code>）。</li>
+<li><strong>同じ名前があれば、先に見つかったほうが使われる</strong>：</li>
+</ul>
+<pre><code>SELECT * FROM tt;
+ERROR:  relation &quot;tt&quot; does not exist            ← s1・s2 のどちらも search_path に無い
+SET search_path = s2, public;
+SELECT * FROM tt;
+ v
+----
+ s2
+SELECT current_schema();
+ s2
+</code></pre>
+<ul>
+<li><strong><code>SET search_path</code></strong> はそのセッションだけ。<strong><code>ALTER ROLE … SET search_path = …</code></strong> と <strong><code>ALTER DATABASE … SET …</code></strong> で既定を保存できる（04 章の優先順位）。<strong><code>\drds</code></strong> で確認：</li>
+</ul>
+<pre><code>\drds
+ Role  | Database |        Settings
+-------+----------+------------------------
+ staff |          | search_path=s1
+       | perm     | search_path=s2, public
+</code></pre>
+<p><strong>スキーマの操作</strong>：</p>
+<pre><code>CREATE SCHEMA AUTHORIZATION staff;        -- ロール名と同じ名前のスキーマを、そのロールの所有で作る
+DROP SCHEMA s1;
+ERROR:  cannot drop schema s1 because other objects depend on it
+DETAIL:  table s1.tt depends on schema s1
+HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+DROP SCHEMA s1 CASCADE;
+NOTICE:  drop cascades to table s1.tt
+ALTER SCHEMA s2 RENAME TO s2new;
+ALTER TABLE t1 SET SCHEMA s2new;          -- テーブルを別スキーマへ移す
+</code></pre>
+<ul>
+<li><strong>中身があるスキーマは <code>DROP SCHEMA</code> できない</strong>（<code>CASCADE</code> で中ごと削除）。</li>
+</ul>
+<h3>public スキーマの権限</h3>
+<pre><code>\dn+ public
+  Name  |       Owner       |           Access privileges            |      Description
+--------+-------------------+----------------------------------------+------------------------
+ public | pg_database_owner | pg_database_owner=UC/pg_database_owner+| standard public schema
+        |                   | =U/pg_database_owner                   |
+</code></pre>
+<ul>
+<li>19.0（と <strong>15 以降</strong>）では、<strong><code>public</code> スキーマの所有者は <code>pg_database_owner</code></strong>（＝データベースの所有者）で、<strong>PUBLIC には <code>USAGE</code> のみ</strong>（<code>=U</code>）。<strong>一般ユーザーは <code>public</code> にオブジェクトを作れない</strong>：</li>
+</ul>
+<pre><code>ann=&gt; CREATE TABLE public.ann_t (id int);
+ERROR:  permission denied for schema public
+postgres=# GRANT CREATE ON SCHEMA public TO ann;
+ann=&gt; CREATE TABLE public.ann_t (id int);     → 成功
+</code></pre>
+<p>〔版〕<strong>14 以前は <code>public</code> スキーマの所有者がスーパーユーザーで、<code>PUBLIC</code> に <code>CREATE</code> と <code>USAGE</code> が付いていた</strong>（誰でも <code>public</code> にオブジェクトを作れた）。<strong>15 で <code>PUBLIC</code> から <code>CREATE</code> を外し、所有者を <code>pg_database_owner</code> にした</strong>（リリースノート）。</p>
+<h3>14 での確認</h3>
+<p>実機 PostgreSQL 14.25。</p>
+<pre><code>\dn+ public
+ public | postgres | postgres=UC/postgres+| standard public schema
+        |          | =UC/postgres         |                       ← PUBLIC（=）に U（USAGE）と C（CREATE）
+\c perm ann
+CREATE TABLE public.ann_t (id int);      → 成功（権限を足していない一般ロールが public に作れる）
+SELECT rolname FROM pg_roles WHERE rolname LIKE 'pg\_%' ORDER BY 1;
+ pg_database_owner / pg_execute_server_program / pg_monitor / pg_read_all_data / pg_read_all_settings
+ pg_read_all_stats / pg_read_server_files / pg_signal_backend / pg_stat_scan_tables
+ pg_write_all_data / pg_write_server_files                         （11 個）
+SELECT * FROM pg_auth_members;           -- 列は roleid / member / grantor / admin_option の 4 つ
+GRANT staff TO ann WITH INHERIT FALSE;
+ERROR:  syntax error at or near &quot;INHERIT&quot;
+SHOW password_encryption;   → scram-sha-256
+</code></pre>
+<ul>
+<li>〔版〕<strong>14 は <code>public</code> に誰でも作成できる</strong>（15 で <code>PUBLIC</code> の <code>CREATE</code> が外れた）。</li>
+<li>〔版〕<strong>14 の定義済みロール 11 個には <code>pg_checkpoint</code>（15 で追加）も <code>pg_maintain</code>（17 で追加）も無い</strong>。<code>pg_read_all_data</code>・<code>pg_write_all_data</code>・<code>pg_database_owner</code> は 14 で追加（14 のリリースノート）。</li>
+<li>〔版〕<strong>メンバーシップに <code>INHERIT</code>・<code>SET</code> の指定が付けられるのは 16 から</strong>（14 の <code>pg_auth_members</code> には <code>admin_option</code> しか無い）。14 でメンバーの権限継承を切るには <strong>ロールの属性 <code>NOINHERIT</code></strong> を使う：</li>
+</ul>
+<pre><code>ALTER ROLE ann NOINHERIT;
+\c perm ann
+SELECT * FROM t1;               -- staff が SELECT を持つ表
+ERROR:  permission denied for table t1                     ← staff の権限を自動では使えない
+SET ROLE staff;                                            ← 明示すると使える
+</code></pre>
+<hr />
+<h2>9. 行レベルセキュリティ（RLS）</h2>
+<p><strong>行ごとにアクセスを制限</strong>する。テーブルで RLS を有効にし、ポリシーを作る。</p>
+<pre><code>ALTER TABLE t1 ENABLE ROW LEVEL SECURITY;
+CREATE POLICY p1 ON t1 USING (id = 1);
+GRANT SELECT ON t1 TO staff;
+-- rls_user（staff のメンバー）で
+SELECT * FROM t1;
+ id | name | secret
+----+------+--------
+  1 | a    | x
+-- 所有者（postgres）で
+SELECT * FROM t1;
+ id | name | secret
+----+------+--------
+  1 | a    | x
+  2 | b    | y
+SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname='t1';
+ relrowsecurity | relforcerowsecurity
+----------------+---------------------
+ t              | f
+</code></pre>
+<ul>
+<li><strong>所有者とスーパーユーザー、<code>BYPASSRLS</code> 属性のロールは、RLS を受けない</strong>（上の最後の <code>SELECT</code> で所有者は 2 行見えた）。<strong>所有者にも適用したいときは <code>ALTER TABLE … FORCE ROW LEVEL SECURITY</code></strong>。</li>
+<li><strong>ポリシーがない状態で RLS を有効にすると、所有者以外は何も見えない</strong>（既定拒否）。</li>
+<li><code>USING (…)</code> は <strong>既存の行の可視条件</strong>、<code>WITH CHECK (…)</code> は <strong>挿入・更新後の行が満たすべき条件</strong>。</li>
+</ul>
+<hr />
+<h2>10. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問われ方</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>接続中のセッションが終わるのを待って止める</td>
+<td><strong><code>pg_ctl stop -m smart</code></strong></td>
+</tr>
+<tr>
+<td>接続を切ってすぐ止める（正常なチェックポイントあり）</td>
+<td><strong><code>-m fast</code>（既定）</strong></td>
+</tr>
+<tr>
+<td>回復が必要になる停止</td>
+<td><strong><code>-m immediate</code></strong></td>
+</tr>
+<tr>
+<td>設定の再読み込み</td>
+<td><strong><code>pg_ctl reload</code></strong>／<strong><code>SELECT pg_reload_conf()</code></strong>／<code>SIGHUP</code></td>
+</tr>
+<tr>
+<td>問い合わせだけ取り消す／セッションを終わらせる</td>
+<td><strong><code>pg_cancel_backend</code></strong>／<strong><code>pg_terminate_backend</code></strong></td>
+</tr>
+<tr>
+<td>ログインできるロール</td>
+<td><strong><code>CREATE USER</code></strong>（<code>CREATE ROLE … LOGIN</code>）</td>
+</tr>
+<tr>
+<td>ロールの既定</td>
+<td><strong><code>NOLOGIN</code>（<code>CREATE ROLE</code>）</strong></td>
+</tr>
+<tr>
+<td>権限を一括管理</td>
+<td><strong>グループ的なロールを作り、<code>GRANT ロール TO メンバー</code></strong></td>
+</tr>
+<tr>
+<td>権限を取り消すのに残る PUBLIC 権限</td>
+<td><strong><code>REVOKE … FROM PUBLIC</code></strong></td>
+</tr>
+<tr>
+<td>将来作るオブジェクトへの権限</td>
+<td><strong><code>ALTER DEFAULT PRIVILEGES</code></strong></td>
+</tr>
+<tr>
+<td>ロールを消す前の後始末</td>
+<td><strong><code>REASSIGN OWNED</code></strong> → <strong><code>DROP OWNED</code></strong> → <code>DROP ROLE</code></td>
+</tr>
+<tr>
+<td>表が見えない（権限は付けたのに）</td>
+<td><strong>スキーマの <code>USAGE</code></strong> と <strong><code>search_path</code></strong> を疑う</td>
+</tr>
+<tr>
+<td>15 以降の <code>public</code> スキーマ</td>
+<td><strong>一般ユーザーは作れない</strong>（所有者は <code>pg_database_owner</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>サーバーの停止（SIGTERM=smart・SIGINT=fast・SIGQUIT=immediate）</td>
+<td><a href="https://www.postgresql.org/docs/19/server-shutdown.html">https://www.postgresql.org/docs/19/server-shutdown.html</a></td>
+</tr>
+<tr>
+<td><code>pg_ctl</code> のコマンドと停止モード</td>
+<td><a href="https://www.postgresql.org/docs/19/app-pg-ctl.html">https://www.postgresql.org/docs/19/app-pg-ctl.html</a></td>
+</tr>
+<tr>
+<td><code>pg_cancel_backend</code>・<code>pg_terminate_backend</code>・<code>pg_reload_conf</code>・<code>pg_promote</code></td>
+<td><a href="https://www.postgresql.org/docs/19/functions-admin.html">https://www.postgresql.org/docs/19/functions-admin.html</a></td>
+</tr>
+<tr>
+<td>ロールの属性・メンバーシップ</td>
+<td><a href="https://www.postgresql.org/docs/19/user-manag.html">https://www.postgresql.org/docs/19/user-manag.html</a> ・ <a href="https://www.postgresql.org/docs/19/role-attributes.html">https://www.postgresql.org/docs/19/role-attributes.html</a> ・ <a href="https://www.postgresql.org/docs/19/role-membership.html">https://www.postgresql.org/docs/19/role-membership.html</a></td>
+</tr>
+<tr>
+<td><code>CREATE ROLE</code>・<code>CREATE USER</code>・<code>CREATE GROUP</code>・<code>ALTER ROLE</code>・<code>DROP ROLE</code></td>
+<td><a href="https://www.postgresql.org/docs/19/sql-createrole.html">https://www.postgresql.org/docs/19/sql-createrole.html</a> ほか</td>
+</tr>
+<tr>
+<td>事前定義ロール</td>
+<td><a href="https://www.postgresql.org/docs/19/predefined-roles.html">https://www.postgresql.org/docs/19/predefined-roles.html</a></td>
+</tr>
+<tr>
+<td><code>GRANT</code>・<code>REVOKE</code>・権限の表示（<code>\dp</code> の文字）</td>
+<td><a href="https://www.postgresql.org/docs/19/sql-grant.html">https://www.postgresql.org/docs/19/sql-grant.html</a> ・ <a href="https://www.postgresql.org/docs/19/ddl-priv.html">https://www.postgresql.org/docs/19/ddl-priv.html</a></td>
+</tr>
+<tr>
+<td><code>ALTER DEFAULT PRIVILEGES</code>・<code>REASSIGN OWNED</code>・<code>DROP OWNED</code></td>
+<td><a href="https://www.postgresql.org/docs/19/sql-alterdefaultprivileges.html">https://www.postgresql.org/docs/19/sql-alterdefaultprivileges.html</a> ほか</td>
+</tr>
+<tr>
+<td>スキーマ・<code>search_path</code>・<code>public</code> スキーマの使い方</td>
+<td><a href="https://www.postgresql.org/docs/19/ddl-schemas.html">https://www.postgresql.org/docs/19/ddl-schemas.html</a></td>
+</tr>
+<tr>
+<td>15 で <code>public</code> スキーマの <code>CREATE</code> を外し所有者を <code>pg_database_owner</code> に</td>
+<td><a href="https://www.postgresql.org/docs/15/release-15.html">https://www.postgresql.org/docs/15/release-15.html</a></td>
+</tr>
+<tr>
+<td>行レベルセキュリティ</td>
+<td><a href="https://www.postgresql.org/docs/19/ddl-rowsecurity.html">https://www.postgresql.org/docs/19/ddl-rowsecurity.html</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td>PostgreSQL 19.0（公式 Docker イメージ）。旧版の差は PostgreSQL 14 で実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-backup.html">バックアップとリストア（pg_dump・pg_restore・pg_dumpall・COPY・pg_basebackup・WALアーカイブ・PITR）</a></div><div><a href="07-maintenance.html">VACUUM・統計・システム情報（VACUUM・ANALYZE・autovacuum・統計ビュー・EXPLAIN・システムカタログ）</a> →</div></div>
+</div></body></html>

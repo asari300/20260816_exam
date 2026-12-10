@@ -20,6 +20,8 @@ import zlib
 
 import genanki
 
+from .cloze import CODE_BOLD, FENCE_RE
+
 MATH_RE = re.compile(r"\$\$(.+?)\$\$|\$(.+?)\$", re.S)
 
 
@@ -40,8 +42,8 @@ def _esc_math(s: str) -> str:
     return s.replace("<", r"\lt ").replace(">", r"\gt ").replace("&", r"\&")
 
 
-def to_anki_html(src: str) -> str:
-    """原稿 1 フィールドぶんを Anki のフィールド HTML にする。"""
+def _inline(src: str) -> str:
+    """数式の外をエスケープし、`$...$` を MathJax の区切りにする（強調・改行は含まない）。"""
     out: list[str] = []
     pos = 0
     for m in MATH_RE.finditer(src):
@@ -52,6 +54,29 @@ def to_anki_html(src: str) -> str:
             out.append(r"\(" + _esc_math(m.group(2).strip()) + r"\)")
         pos = m.end()
     out.append(_esc_text(src[pos:]))
+    return "".join(out)
+
+
+def _code_html(body: str) -> str:
+    """コードブロック1つぶん。字下げは `<pre>` が保つ。強調は裏面の答え（CODE_BOLD）だけ。"""
+    html = _inline(body.replace("\r\n", "\n").replace("\t", "    "))
+    html = html.replace(CODE_BOLD[0], "<b>").replace(CODE_BOLD[1], "</b>").replace("\n", "<br>")
+    return f'<pre class="code">{html}</pre>'
+
+
+def to_anki_html(src: str) -> str:
+    """原稿 1 フィールドぶんを Anki のフィールド HTML にする。
+
+    行頭の ``` で挟んだ範囲は、字下げ・連続する空白・`**` をそのまま保つコードブロックにする。
+    """
+    blocks: list[str] = []
+
+    def hold(m) -> str:
+        blocks.append(m.group(1))
+        return f"\x00{len(blocks) - 1}\x00"
+
+    src = FENCE_RE.sub(hold, src)
+    out = [_inline(src)]
 
     # 強調は数式をまたぐ（`**常に $x$**`）ので、連結してから1回だけ変換する。
     html = BOLD_RE.sub(r"<b>\1</b>", "".join(out))
@@ -59,7 +84,8 @@ def to_anki_html(src: str) -> str:
     html = html.replace("\r\n", "\n").replace("\r", "\n")
     html = re.sub(r"\n{2,}", "<br><br>", html)
     html = html.replace("\n", "<br>").replace("\t", " ")
-    return re.sub(r"[ 　]+", " ", html).strip()
+    html = re.sub(r"[ 　]+", " ", html).strip()
+    return re.sub(r"\x00(\d+)\x00", lambda m: _code_html(blocks[int(m.group(1))]), html)
 
 
 def tag(*parts: str) -> str:
@@ -113,6 +139,9 @@ font-size:19px;line-height:1.8;text-align:left;color:#1a1a1a;background:#fff;pad
 .id{font-size:.7em;color:#8a94a0}
 .extra{margin-top:.9em;padding-top:.7em;border-top:1px solid #e2e6ea;
 font-size:.88em;color:#5b6570}
+pre.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85em;line-height:1.5;
+white-space:pre;overflow-x:auto;margin:.6em 0;padding:.5em .8em;
+border-left:3px solid #0b5fa5;background:rgba(127,127,127,.12)}
 hr#answer{border:0;border-top:2px solid #0b5fa5;margin:1em 0}
 """
 
@@ -134,7 +163,8 @@ def build_apkg(exam, groups: dict[str, list[dict]], path):
     namespace = exam.anki["guid_namespace"]
     models = {kind: genanki.Model(mid, exam.notetype(kind), fields=FIELDS,
                                   templates=TEMPLATES, css=CARD_CSS)
-              for kind, mid in exam.anki["model_ids"].items()}
+              for kind, mid in exam.anki["model_ids"].items()
+              if kind in exam.anki["decks"]}          # decks に挙げた種類だけ作る
 
     class Note(genanki.Note):
         @property

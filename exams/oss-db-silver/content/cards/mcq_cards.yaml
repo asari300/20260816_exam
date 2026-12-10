@@ -1,0 +1,2055 @@
+# 穴埋め選択（四肢択一・空欄に入る語句や結果を選ぶ）
+#
+# OSS-DB Exam Silver。過去問・例題は公表されていないので、問題はすべてオリジナル。
+# `question` の中に空の空欄 `[[]]` をちょうど1つ置く。表面では □? になり、選択肢は A. / B. / … の記号で出る。
+# SQL の実行結果を問うカードは、スクリプトを実機（PostgreSQL 19.0、版で違うものは 14.25 も）で実行した結果を使っている。
+# ID は S-<記号>-連番。記号は cloze_cards.yaml と同じ。解説は選択肢を内容で指す。
+cards:
+- id: S-OSS-001
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - MVCC
+  - ctid
+  question: |-
+    次のスクリプトを実行すると、最後の SELECT は ctid が [[]] の行を返す。
+    CREATE TABLE t (id int);
+    INSERT INTO t VALUES (1);
+    UPDATE t SET id = 2;
+    SELECT ctid, id FROM t;
+  choices:
+  - (1,1)
+  - (0,0)
+  - (0,1)
+  - (0,2)
+  answer: 4
+  explanation: UPDATE は同じ位置を上書きせず、同じページの次の位置に新しい版を作る。最初の INSERT で (0,1) にあった古い版は、VACUUM に回収されるまでページに残る。(0,1) のままなら上書きされたことになるが、PostgreSQL はそうしない。ページ番号は 0 のままで、(1,1) のように別のページへ移ることはない。行番号は 1 から数えるので (0,0) は存在しない。
+- id: S-OSS-002
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - バグ報告
+  question: バグを pgsql-bugs に報告するとき、本文に書くべきでないものは [[]] である。
+  choices:
+  - どの関数のどこが壊れていそうかという原因の推測
+  - SELECT version() の出力
+  - 前提の CREATE TABLE と INSERT を含む再現手順
+  - エラーメッセージをそのまま写した文面
+  answer: 1
+  explanation: 公式は「事実だけを書く」ことを求めており、何が悪いかの推測は書かない。エラーメッセージは「落ちた」と要約せず、そのまま写す。バージョンは SELECT version() などで示す。再現手順は、CREATE TABLE と INSERT を含めて、最初から再現できる形にする。
+- id: S-OSS-004
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - マイナーバージョン
+  - バージョンアップ
+  question: PostgreSQL 16.2 のサーバーを同じメジャーバージョンの 16.9 へ更新する。必要な作業は [[]] だけである。
+  choices:
+  - ロジカルレプリケーションで新しいクラスタへ移すこと
+  - pg_upgrade でデータディレクトリを変換すること
+  - サーバーを停止してバイナリを入れ替え、起動し直すこと
+  - pg_dumpall でダンプして新しいクラスタへ復元すること
+  answer: 3
+  explanation: 同じメジャーバージョンの中ではデータディレクトリの形式が変わらないので、マイナーバージョンアップはバイナリの入れ替えだけで済む。ダンプとリストア、pg_upgrade、ロジカルレプリケーションは、どれもメジャーバージョンを上げるときの方法である。
+- id: S-OSS-005
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: B
+  topics:
+  - メジャーバージョン
+  - バージョンアップ
+  question: PostgreSQL のメジャーバージョンアップの方法として、成り立たないものは [[]] である。
+  choices:
+  - 古いデータディレクトリを、新しいメジャーバージョンのバイナリでそのまま起動する
+  - ロジカルレプリケーションで新しいクラスタへ表を複製して切り替える
+  - pg_dumpall でダンプし、新しいクラスタに psql で復元する
+  - pg_upgrade を使ってデータディレクトリを引き継ぐ
+  answer: 1
+  explanation: メジャーバージョンが変わると内部の保存形式が変わるので、データディレクトリはそのままでは使えない。ダンプとリストア、pg_upgrade、ロジカルレプリケーションは、いずれも公式に挙げられている移行の方法である。
+- id: S-OSS-006
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: A
+  topics:
+  - ライセンス
+  - PostgreSQL
+  question: 自社の商用製品に PostgreSQL を組み込んで販売する。PostgreSQL License のもとで必要なのは [[]] だけである。
+  choices:
+  - 改変部分のソースコードを PGDG に提出すること
+  - 著作権表示と許諾文・無保証の文を残すこと
+  - 自社製品のソースコード全体を公開すること
+  - 売上に応じたロイヤルティを支払うこと
+  answer: 2
+  explanation: PostgreSQL License は BSD や MIT に近い許容的なライセンスで、著作権表示と許諾文を残せば、商用製品への組み込みも自由である。ソースコードの公開義務があるのは、GPL のようなコピーレフトのライセンスである。改変の提出義務やロイヤルティの規定はない。
+- id: S-OSS-007
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: B
+  topics:
+  - ライセンス
+  - Apache
+  question: 許容的なライセンスのうち、利用許諾に加えて特許の実施許諾を明示するのは [[]] である。
+  choices:
+  - Apache License 2.0
+  - 3条項 BSD ライセンス
+  - PostgreSQL License
+  - MIT License
+  answer: 1
+  explanation: Apache License 2.0 には、特許の実施許諾（Grant of Patent License）の条項がある。MIT License、3条項 BSD ライセンス、PostgreSQL License は、著作権表示と許諾文を残すことを条件にした簡潔な条文で、特許についての明示的な条項は持たない。
+- id: S-OSS-008
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: B
+  topics:
+  - サポート期間
+  - バージョン
+  question: PostgreSQL のサポートポリシーとして正しいのは、[[]]。
+  choices:
+  - 偶数のメジャーバージョンだけが長期サポート版として扱われる
+  - どのメジャーバージョンも最初のリリースから5年間サポートされる
+  - 次のメジャーバージョンが出た時点で前のメジャーバージョンは終了する
+  - マイナーバージョンごとにリリースから5年間サポートされる
+  answer: 2
+  explanation: 公式は、メジャーバージョンを最初のリリースから5年間サポートすると定めている。偶数だけを長期サポートにするような区別はない。5年の単位はマイナーではなくメジャーバージョンである。新しいメジャーバージョンが出ても、前のバージョンは5年間は修正を受けられる。
+- id: S-OSS-010
+  field: OSS-DBとPostgreSQLの一般知識
+  importance: B
+  topics:
+  - 手続き言語
+  - pg_language
+  question: 新しく作ったクラスタの pg_language に、最初から登録されていない言語は [[]] である。
+  choices:
+  - SQL
+  - C
+  - PL/Python
+  - PL/pgSQL
+  answer: 3
+  explanation: 初期状態の pg_language には c・internal・plpgsql・sql だけがあり、PL/pgSQL は最初から使える。PL/Python など他の手続き言語は、別にパッケージを入れて CREATE EXTENSION で追加する。
+- id: S-RDB-001
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - 関係演算
+  question: 2つの表のうち、一方にあって他方に無い行を取り出す関係演算は、SQL では [[]] で表せる。
+  choices:
+  - CROSS JOIN
+  - UNION
+  - EXCEPT
+  - INTERSECT
+  answer: 3
+  explanation: 差（一方にあって他方に無い行）は EXCEPT に当たる。INTERSECT は両方にある行を取り出す共通、UNION は2つの行を合わせる和、CROSS JOIN はすべての組み合わせを作る直積で、いずれも差ではない。
+- id: S-RDB-004
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - ACID
+  - 原子性
+  question: 口座振替で、引き落としの更新だけが反映され、入金の更新が反映されない状態を防ぐトランザクションの性質は [[]] である。
+  choices:
+  - 永続性
+  - 独立性
+  - 一貫性
+  - 原子性
+  answer: 4
+  explanation: 全部が実行されるか全部が実行されないかを保証するのは原子性である。一貫性は、実行の前後で制約を満たした状態が保たれること、独立性は同時に動く他のトランザクションの影響を受けないこと、永続性は確定した結果が障害後も失われないことで、片方だけ反映されることを直接防ぐ性質ではない。
+- id: S-RDB-005
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - ACID
+  - 永続性
+  - WAL
+  question: COMMIT の完了を通知された直後にサーバーがクラッシュしても更新が失われない、という永続性を PostgreSQL で支えるのは [[]] である。
+  choices:
+  - VACUUM による不要行の回収
+  - ANALYZE による統計の更新
+  - TOAST による大きな値の分割保存
+  - WAL への先行書き込み
+  answer: 4
+  explanation: 変更内容を先にログへ書く WAL があるので、クラッシュ後でも確定済みの更新を再生できる。VACUUM は不要行を回収する仕組み、TOAST は大きな値を別の表に分けて持つ仕組み、ANALYZE はプランナ用の統計を更新するコマンドで、いずれも永続性を保証するものではない。
+- id: S-RDB-006
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: A
+  topics:
+  - SQL
+  - DCL
+  question: SQL の分類で DCL（権限の付与・剥奪）に当たる文は [[]] である。
+  choices:
+  - ALTER TABLE
+  - TRUNCATE
+  - GRANT
+  - CREATE ROLE
+  answer: 3
+  explanation: DCL に当たるのは GRANT と REVOKE である。CREATE ROLE はロールというオブジェクトを作る DDL で、権限の付与ではない。ALTER TABLE は表の定義を変える DDL、TRUNCATE は表を空にする構造に近い操作で、どちらも DCL ではない。
+- id: S-RDB-007
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - 正規化
+  - 第3正規形
+  question: 顧客表（customer_id が主キーで、候補キーはそれだけ。ほかの列は name・zip・city）で、city は zip だけで決まる。city を zip の表に切り出して取り除く従属は [[]] である。
+  choices:
+  - 結合従属
+  - 多値従属
+  - 部分関数従属
+  - 推移的関数従属
+  answer: 4
+  explanation: 非キー列（zip）で別の非キー列（city）が決まるのは推移的関数従属で、取り除くと第3正規形に近づく。候補キーが customer_id の1列だけなので、候補キーの一部だけに従属する部分関数従属は起こらない。多値従属と結合従属は第4・第5正規形で扱うもので、この zip と city の関係ではない。
+- id: S-RDB-008
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - 正規化
+  - 第2正規形
+  question: 候補キーがすべて1列だけの表は、第1正規形を満たせば自動的に第 [[]] 正規形も満たす。
+  choices:
+  - '2'
+  - '3'
+  - '4'
+  - '5'
+  answer: 1
+  explanation: 第2正規形は、非キー列が候補キーの一部だけに従属することを禁じる形で、候補キーがすべて1列なら、その一部だけに従属するということが起こり得ないので、第1正規形を満たせば第2正規形も満たす。主キーが1列でも、主キー以外の候補キーが複合なら、その一部に従属する非キー列が起こりうる。第3正規形は推移的関数従属が別に起こりうるので、自動では満たされない。
+- id: S-RDB-009
+  field: リレーショナルデータベースとSQLの一般知識
+  importance: B
+  topics:
+  - DBMS
+  - 同時実行制御
+  question: 複数の利用者が同時にアクセスしてもデータに矛盾を起こさないようにする DBMS の役割は [[]] である。
+  choices:
+  - データ独立性
+  - 機密保護
+  - 障害回復
+  - 同時実行制御
+  answer: 4
+  explanation: 同時実行制御は、PostgreSQL では MVCC とロックで実現する。障害回復は異常終了後に確定済みの更新を失わないこと、機密保護は権限のある人だけが見られる・変えられること、データ独立性はアプリが物理的な格納方法に依存しないことで、同時アクセスの矛盾とは別の役割である。
+- id: S-CLU-001
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - initdb
+  - root
+  question: |-
+    root ユーザーで initdb を実行すると、次のエラーで失敗した。
+    initdb: error: cannot be run as root
+    正しい対処は [[]] ことである。
+  choices:
+  - -U root を付けて、データベースのスーパーユーザー名を root にする
+  - データディレクトリの権限を 777 にする
+  - -g を付けて、グループにデータディレクトリを読ませる
+  - 専用の OS ユーザー（慣例では postgres）でログインし直して実行する
+  answer: 4
+  explanation: サーバープロセスは root では動かせないので、専用の OS ユーザーで initdb を実行する。-U はデータベースのスーパーユーザー名を決めるオプションで、OS のユーザーは変わらない。データディレクトリの権限は 0700（グループ読み取りを許すなら 0750）が条件で、777 ではサーバーが起動しない。-g はグループの読み取りを許す権限にするだけで、root での実行の制限とは関係がない。
+- id: S-CLU-002
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - データディレクトリ
+  - 権限
+  question: |-
+    pg_ctl start で起動すると、ログに次のメッセージが出て起動に失敗した。対処は [[]] である。
+    FATAL:  data directory "/tmp/pgx" has invalid permissions
+    DETAIL:  Permissions should be u=rwx (0700) or u=rwx,g=rx (0750).
+  choices:
+  - データディレクトリの権限を 0700 にする（chmod 700）
+  - initdb を -A trust で実行し直す
+  - pg_resetwal で WAL をリセットする
+  - データディレクトリの所有者を root にする
+  answer: 1
+  explanation: メッセージのとおり、データディレクトリの権限は 0700（グループ読み取りを許すなら 0750）でなければ起動しない。所有者は、サーバーを動かす OS ユーザーでなければならない。pg_resetwal は WAL や pg_control が壊れたときの最後の手段で、権限の問題には効かない。initdb の実行し直しは、既存のデータを壊すうえ、空でないディレクトリには実行できない。
+- id: S-CLU-003
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - createdb
+  - template0
+  - エンコーディング
+  question: |-
+    データベースの既定のロケールが en_US.utf8 のクラスタで、次のコマンドが失敗した。
+    createdb -E EUC_JP euc
+    createdb: error: database creation failed: ERROR:  encoding "EUC_JP" does not match locale "en_US.utf8"
+    成功させるコマンドは [[]] である。
+  choices:
+  - createdb -E EUC_JP -O postgres euc
+  - createdb -E EUC_JP -f euc
+  - createdb -E EUC_JP -T template0 --locale=C euc
+  - createdb -E EUC_JP -T template1 --locale=C euc
+  answer: 3
+  explanation: template1 のコピーは template1 と同じ文字コード・ロケールでなければならず、文字コードやロケールを変えるときは template0 をコピー元にする（-T template0）。template1 をコピー元にしたまま --locale=C を付けても、template1 の文字コードは UTF8 なので「新しい文字コードがテンプレートと合わない」というエラーになる。-O は所有者の指定で、ロケールの食い違いは解決しない。-f は createdb のオプションではない。
+- id: S-CLU-004
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - createdb
+  - template1
+  question: |-
+    createdb -T template1 busy を実行すると、次のエラーで失敗した。原因は [[]] ことである。
+    createdb: error: database creation failed: ERROR:  source database "template1" is being accessed by other users
+  choices:
+  - template1 に表が作られている
+  - template1 に別のセッションが接続している
+  - busy という名前のデータベースがすでにある
+  - template1 の datallowconn が false になっている
+  answer: 2
+  explanation: CREATE DATABASE はコピー元のデータベースに他の接続があると失敗する。template1 に表があっても、コピーされるだけで失敗はしない。同名のデータベースがある場合は already exists という別のエラーになる。datallowconn が false なのは template0 で、コピー元にするのは問題なく、接続だけができない。
+- id: S-CLU-005
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - template0
+  - 接続
+  question: |-
+    psql -d template0 で接続しようとすると、次のエラーになった。原因は template0 の [[]] である。
+    FATAL:  database "template0" is not currently accepting connections
+  choices:
+  - datistemplate が false になっていること
+  - 所有者がスーパーユーザーでないこと
+  - datallowconn が false になっていること
+  - ロケールが C であること
+  answer: 3
+  explanation: template0 は pg_database の datallowconn が false で、接続できない。datistemplate はテンプレートとしてコピーしてよいかを表す列で、template0 では true である。ロケールや所有者は、接続の可否とは関係がない。
+- id: S-CLU-006
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - template1
+  - 拡張機能
+  question: 今後作るすべてのデータベースに、最初から拡張機能 pg_trgm を入れたい。CREATE EXTENSION pg_trgm を実行するデータベースは [[]] である。
+  choices:
+  - postgres
+  - template0
+  - template1
+  - 既存の全データベース
+  answer: 3
+  explanation: 新しいデータベースは template1 をコピーして作られるので、template1 に作ったオブジェクトは以後のデータベースに入る。template0 は変えてはならない予備のテンプレートで、接続もできない。postgres や既存のデータベースに入れても、これから作るデータベースにはコピーされない。
+- id: S-CLU-007
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - createuser
+  - SQL
+  question: PostgreSQL 14 で createuser -e alice を実行したとき、内部で実行される CREATE ROLE 文は [[]] である。
+  choices:
+  - CREATE ROLE alice NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOLOGIN;
+  - CREATE ROLE alice SUPERUSER CREATEDB CREATEROLE INHERIT LOGIN;
+  - CREATE GROUP alice NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT LOGIN;
+  - CREATE ROLE alice NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT LOGIN;
+  answer: 4
+  explanation: createuser は何も指定しなければ、特別な権限のないログイン可能なロールを作る（14.25 で確認）。NOLOGIN になるのは --no-login を付けたとき、スーパーユーザーになるのは -s を付けたときである。createuser は CREATE GROUP ではなく CREATE ROLE を使う。新しい版（19.0 で確認）では、末尾に NOREPLICATION NOBYPASSRLS も付くので、版を指定している。
+- id: S-CLU-008
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - psql
+  - 変数
+  question: |-
+    次のコマンドは構文エラーになる。変数 :'name' を展開させるには、SQL を [[]] ことである。
+    psql -v name=alice -c "select :'name'"
+  choices:
+  - -c ではなく、標準入力か -f のファイルで渡す
+  - :'name' を '$name' に書き換える
+  - -v ではなく -V で変数を指定する
+  - -c の前に -X を付ける
+  answer: 1
+  explanation: psql の変数展開（:name、:'name'）は、-c で渡した文字列の中では行われず、そのままサーバーに送られるので構文エラーになる。標準入力や -f のファイルで渡せば展開される。-V は psql のバージョンを表示するオプションで、変数の指定は -v か \set である。'$name' はシェルの書き方で、psql では使えない。-X は ~/.psqlrc を読まないだけで、変数展開には関係がない。
+- id: S-CLU-009
+  field: クラスタの作成と標準付属ツール
+  importance: A
+  topics:
+  - psql
+  - メタコマンド
+  question: ビュー v を作ったが、psql の \dt の一覧に出ない。ビューを一覧するメタコマンドは [[]] である。
+  choices:
+  - \di
+  - \dv
+  - \ds
+  - \dx
+  answer: 2
+  explanation: \dt は通常の表だけを出し、ビューは \dv で一覧する。\ds はシーケンス、\di はインデックス、\dx はインストール済みの拡張機能の一覧である。
+- id: S-CLU-010
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - pg_isready
+  - 終了コード
+  question: 監視スクリプトで pg_isready の終了コードが 2 だった。これは [[]] ことを表す。
+  choices:
+  - 接続を受け付けている
+  - 接続の試行をしなかった
+  - サーバーが接続を拒否している
+  - サーバーから応答がない
+  answer: 4
+  explanation: pg_isready の終了コードは、0 が接続を受け付けている、1 が接続を拒否している（起動処理中など）、2 が応答がない、3 が接続の試行をしなかった（引数が不正など）である。
+- id: S-CLU-011
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - pg_resetwal
+  question: WAL ファイルが壊れてサーバーが起動できない。最後の手段として pg_resetwal を使う前に、変更される値だけを確認するには、[[]] を付けて実行する。
+  choices:
+  - -n
+  - -D
+  - -f
+  - -v
+  answer: 1
+  explanation: pg_resetwal -n（--dry-run）は、実際には変更せず、再構築した値と変更予定の値を表示する。-f は安全でない状況でも強制するオプションで、実行して変更してしまう。-D はデータディレクトリを指定するだけである。
+- id: S-CLU-012
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - initdb
+  - trust
+  - pg_hba.conf
+  question: initdb を -A も --auth-local も --auth-host も指定せずに実行すると、pg_hba.conf のローカル接続の認証方式は [[]] になり、警告が出る。
+  choices:
+  - md5
+  - trust
+  - peer
+  - scram-sha-256
+  answer: 2
+  explanation: 認証方式を指定しないと、ローカル接続は trust（パスワード不要）になり、警告が出る。公式はパスワードを付けて -A scram-sha-256 を使うことを勧めている。peer・md5・scram-sha-256 は、指定すれば選べるが、initdb の既定ではない。
+- id: S-CLU-013
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - psql
+  - \password
+  question: psql で、パスワードを画面に表示せずに入力させ、ハッシュ化してサーバーへ送ってロールのパスワードを変更するメタコマンドは [[]] である。
+  choices:
+  - \password
+  - \set
+  - \copy
+  - \conninfo
+  answer: 1
+  explanation: \password は入力を表示せず、ハッシュ化した形で送るので、SQL の ALTER ROLE ... PASSWORD のように平文がログや履歴に残りにくい。\conninfo は接続情報の表示、\copy はクライアント側のファイルとの入出力、\set は psql の変数の設定である。
+- id: S-CLU-014
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - psql
+  - \gexec
+  question: |-
+    次の SELECT の結果の各行を、そのまま SQL として実行して2つの表を作るには、文の末尾に [[]] を付ける。
+    SELECT format('CREATE TABLE gx%s(id int)', g) FROM generate_series(1,2) g
+  choices:
+  - \gexec
+  - \gset
+  - \g
+  - \watch
+  answer: 1
+  explanation: \gexec は問い合わせの結果の各行を SQL として実行する。\gset は結果を psql の変数に入れ、\watch はクエリを一定間隔で繰り返し、\g は直前のクエリを実行するだけで、結果を SQL として実行はしない。
+- id: S-CLU-015
+  field: クラスタの作成と標準付属ツール
+  importance: B
+  topics:
+  - psql
+  - メタコマンド
+  question: 関数 f1 の定義（CREATE OR REPLACE FUNCTION ...）を表示するメタコマンドは [[]] である。
+  choices:
+  - \dx f1
+  - \sv f1
+  - \sf f1
+  - \df f1
+  answer: 3
+  explanation: \sf は関数の定義を表示する。\df は関数の名前・戻り値の型・引数の型を一覧するだけで、本体は出ない。\sv はビューの定義を表示するコマンドである。\dx は拡張機能の一覧である。
+- id: S-CFG-001
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - 設定
+  - reload
+  - context
+  question: postgresql.conf に書き込んだ値が、pg_ctl reload だけで反映されるパラメータは [[]] である。
+  choices:
+  - log_line_prefix
+  - max_connections
+  - listen_addresses
+  - shared_buffers
+  answer: 1
+  explanation: log_line_prefix は pg_settings の context が sighup なので、再読み込みで反映される。listen_addresses・shared_buffers・max_connections は context が postmaster で、サーバーの再起動が必要である。
+- id: S-CFG-002
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - SET
+  - ROLLBACK
+  question: |-
+    次のスクリプトの最後の SHOW work_mem は [[]] を表示する。ただし、work_mem の既定値は 4MB で、セッションに他の設定はない。
+    BEGIN;
+    SET work_mem = '64MB';
+    ROLLBACK;
+    SHOW work_mem;
+  choices:
+  - 4MB
+  - '0'
+  - エラーになる
+  - 64MB
+  answer: 1
+  explanation: SET はトランザクションの中で実行すると、ROLLBACK で取り消される。COMMIT すれば 64MB が残るが、ここは ROLLBACK なので元の 4MB に戻る。SET LOCAL なら COMMIT でも元に戻る、という別の性質と取り違えやすい。work_mem に 0 の設定はなく、SET が失敗することもない。
+- id: S-CFG-003
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - ALTER
+  question: ALTER SYSTEM SET work_mem = '1MB' を、BEGIN と COMMIT で囲んだトランザクションブロックの中で実行すると、[[]]。
+  choices:
+  - 'ERROR: ALTER SYSTEM cannot run inside a transaction block になる'
+  - BEGIN の中で設定され、COMMIT の時点で postgresql.auto.conf に書き込まれる
+  - そのセッションだけに有効な設定になり、postgresql.auto.conf には書き込まれない
+  - 実行はできるが、ROLLBACK すれば postgresql.auto.conf への書き込みも取り消される
+  answer: 1
+  explanation: ALTER SYSTEM はトランザクションブロックの中では実行できず、エラーになる。ファイルへ書き込む操作なので、COMMIT や ROLLBACK で取り消す対象にならない。セッションだけの設定は SET で行う。
+- id: S-CFG-004
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - ALTER
+  question: postgresql.auto.conf に work_mem = '64MB'、ALTER DATABASE sales SET work_mem = '32MB'、ALTER ROLE rep SET work_mem = '48MB' が設定されている。ロール rep でデータベース sales に接続して SHOW work_mem を実行すると、[[]] と表示される。
+  choices:
+  - 4MB
+  - 32MB
+  - 48MB
+  - 64MB
+  answer: 3
+  explanation: ロール単位の設定は、データベース単位の設定より優先され、どちらもサーバー全体の設定より優先される。この接続では ALTER ROLE rep ... IN DATABASE sales の設定がないので、ロールの 48MB になる。4MB は何も設定しないときの既定値、32MB は ALTER DATABASE の値、64MB は ALTER SYSTEM の値である。
+  column: ロールの設定が優先されるのは、ALTER ROLE ... IN DATABASE ... SET のような「ロールとデータベースの組」の設定がないときである。組の設定があれば、それが最優先になる。
+- id: S-CFG-005
+  field: 設定ファイルと接続認証
+  importance: A
+  topics:
+  - pg_hba.conf
+  - 評価順
+  question: |-
+    pg_hba.conf に次の2行がこの順で並んでいる。ロール bad が正しいパスワードで 127.0.0.1 から接続すると、[[]]。
+    host  all  all  127.0.0.1/32  scram-sha-256
+    host  all  bad  127.0.0.1/32  reject
+  choices:
+  - 2行目の reject が優先されるので、拒否される
+  - パスワード認証に成功しても、reject の行も調べられて拒否される
+  - どちらにも一致し、衝突するので pg_hba.conf が読み込まれない
+  - 1行目が先に一致するので、接続できる
+  answer: 4
+  explanation: pg_hba.conf は上から順に見て、最初に一致した行だけを使う。1行目の all all が bad にも一致するので、パスワード認証だけが行われ、reject の行は評価されない。特定のユーザーを拒否したいときは、reject の行をその前に置く。
+- id: S-CFG-006
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - pg_hba.conf
+  - エラー
+  question: |-
+    次のエラーは、pg_hba.conf に [[]] ことを示す。
+    FATAL:  no pg_hba.conf entry for host "::1", user "ann", database "postgres"
+  choices:
+  - ann のパスワードが間違っている
+  - IPv6 の接続（::1）に一致する行が1つもない
+  - ann の認証方式が peer になっている
+  - ann に対する reject の行がある
+  answer: 2
+  explanation: no pg_hba.conf entry は、どの行にも一致せず、既定で拒否されたときのメッセージである。::1 は IPv6 のループバックなので、IPv4 の 127.0.0.1/32 の行には一致しない。reject の行に一致したときは「pg_hba.conf rejects connection」、パスワードが違うときは「password authentication failed」、peer が失敗したときは「Peer authentication failed」という別のメッセージになる。
+- id: S-CFG-007
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - peer
+  - pg_ident.conf
+  question: |-
+    Unix ソケットで接続したロール ann が、次のエラーで拒否された。OS のユーザー名は postgres で、pg_hba.conf の local 行の認証方式は peer である。接続を許すには、[[]]。
+    FATAL:  Peer authentication failed for user "ann"
+  choices:
+  - ann の password_encryption を md5 にして、パスワードの保存形式を変える
+  - ann に SUPERUSER 属性を付けて、peer 認証の判定を省略させる
+  - pg_ident.conf にマップを書き、pg_hba.conf の peer の後ろに map=マップ名 を付ける
+  - ALTER SYSTEM で listen_addresses を * にして、ソケットの待ち受けを広げる
+  answer: 3
+  explanation: peer 認証は OS のユーザー名と同名のロールだけを認める。OS ユーザー postgres をロール ann として認めるには、pg_ident.conf のマップを使う。listen_addresses は TCP/IP の待ち受けの設定で、Unix ソケットの peer 認証には関係がない。password_encryption は保存形式の設定で、peer の判定は変わらない。SUPERUSER 属性を付けても、peer 認証の判定は OS のユーザー名との照合なので変わらない。
+- id: S-CFG-008
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - pg_hba.conf
+  - SCRAM
+  - MD5
+  question: ロール olduser のパスワードを、password_encryption = md5 のまま ALTER ROLE で設定した。pg_hba.conf の対象の行の認証方式が scram-sha-256 のとき、正しいパスワードで接続すると [[]]。
+  choices:
+  - 自動で SCRAM 形式に書き換えられて成功する
+  - そのまま認証に成功する
+  - password authentication failed で拒否される
+  - pg_hba.conf が読み込まれないので接続できない
+  answer: 3
+  explanation: scram-sha-256 の行は、MD5 形式で保存されたパスワードのロールを認証できない。サーバーログには「does not have a valid SCRAM secret」と出る。逆に md5 の行は、SCRAM 形式のロールも認証できる。パスワードを SCRAM で保存し直すには、password_encryption を scram-sha-256 にして ALTER ROLE でパスワードを設定し直す。
+- id: S-CFG-009
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - log_statement
+  question: log_statement を mod にしたとき、サーバーログに記録される文は [[]] である。
+  choices:
+  - SELECT * FROM t
+  - BEGIN
+  - SHOW work_mem
+  - UPDATE t SET a = 2
+  answer: 4
+  explanation: mod は DDL に加えて INSERT・UPDATE・DELETE・TRUNCATE・COPY FROM を記録する。SELECT や SHOW のような参照系の文と、BEGIN のようなトランザクション制御の文は、all にしないと記録されない。
+- id: S-CFG-010
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - postgresql.conf
+  - reload
+  - エラー
+  question: postgresql.conf の末尾に、存在しない設定名 foo_bar = 1 と、有効な work_mem = '9MB' を書き足して pg_ctl reload した。このとき、[[]]。
+  choices:
+  - foo_bar は警告のあと保存され、work_mem は適用される
+  - work_mem も含めて何も適用されず、ログにエラーが出て古い設定のまま動き続ける
+  - foo_bar だけが無視され、work_mem は適用される
+  - サーバーが停止する
+  answer: 2
+  explanation: 設定ファイルにエラーがあると、reload ではファイル全体が適用されず、サーバーは止まらずに古い設定のまま動く。ログには「contains errors; no changes were applied」と出る。起動時にエラーがあると、サーバーは起動しない。エラーは pg_file_settings の error 列でも確認できる。
+- id: S-CFG-011
+  field: 設定ファイルと接続認証
+  importance: B
+  topics:
+  - ログ
+  - 重大度
+  question: log_min_messages に指定できる重大度を、軽い順に並べたものとして正しいのは [[]] である。
+  choices:
+  - INFO・NOTICE・WARNING・ERROR・LOG・FATAL・PANIC
+  - INFO・NOTICE・LOG・WARNING・ERROR・FATAL・PANIC
+  - NOTICE・INFO・WARNING・ERROR・LOG・FATAL・PANIC
+  - INFO・NOTICE・WARNING・LOG・ERROR・FATAL・PANIC
+  answer: 1
+  explanation: log_min_messages では LOG の順位が ERROR と FATAL の間にあり、LOG は ERROR より重大として扱われる。client_min_messages では LOG が NOTICE より軽い。NOTICE と INFO の順番を入れ替えた並びも、INFO が NOTICE より軽いので誤りである。
+- id: S-BAK-001
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - pg_restore
+  - プレーン形式
+  question: pg_dump をオプションなしで実行して作ったダンプ shop.sql を pg_restore -d shop2 shop.sql で復元しようとすると、[[]]。
+  choices:
+  - shop2 を自動的に作り直したうえで、ダンプに含まれるすべてのオブジェクトを復元して、データも入る
+  - 警告が出るが、そのまま最後まで復元されて、表の定義も行のデータも shop2 に入る
+  - input file appears to be a text format dump のエラーになる
+  - エラーは出ずに復元されるが、表の定義だけが復元されて、行のデータは復元されない
+  answer: 3
+  explanation: オプションなしの pg_dump が作るプレーン形式は SQL スクリプトで、pg_restore では復元できず、psql で復元する。pg_restore で復元できるのは、カスタム・ディレクトリ・tar 形式のアーカイブである。
+- id: S-BAK-002
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - バックアップ方式
+  question: 稼働中のデータベース shop を、サーバーを止めずに、あとで表を選んで復元できる形でバックアップしたい。使うコマンドは [[]] である。
+  choices:
+  - pg_dump -Fc
+  - cp -r で PGDATA をコピーする
+  - pg_dumpall
+  - pg_dump -Fp
+  answer: 1
+  explanation: カスタム形式（-Fc）のダンプは、pg_restore で表を選んで復元できる。プレーン形式（-Fp）は psql で全体を流すもので、選択的に復元できない。pg_dumpall は全データベースをテキストで出すもので、-Fc のような形式の選択はない。稼働中の cp -r は、コピー中にファイルが変わって整合しない。
+- id: S-BAK-003
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - pg_dumpall
+  - ロール
+  - 移行
+  question: データベース shop を別のクラスタへ移す。pg_dump の出力には含まれないので、先にロールを移しておく必要がある。ロールだけを出力するコマンドは [[]] である。
+  choices:
+  - pg_dumpall -r
+  - pg_dump -Fc shop
+  - pg_dump -r shop
+  - pg_basebackup -R
+  answer: 1
+  explanation: pg_dump はロールを出力しないので、pg_dumpall -r（または -g）でロールを取る。ロールがないと、復元時に OWNER や GRANT の文がエラーになる。pg_dump に -r というオプションはない。pg_basebackup -R は、スタンバイ用の設定を書くオプションである。
+- id: S-BAK-004
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - PITR
+  - バックアップ
+  question: 誤って DROP TABLE を実行したので、削除の直前の時点までデータベースを戻したい。この復旧ができるのは、[[]] を取っていた場合である。
+  choices:
+  - 毎晩の pg_dumpall のダンプだけ
+  - ベースバックアップと、それ以降の WAL アーカイブ
+  - データベースのクローンを作ったスタンバイだけで、WAL のアーカイブがない状態
+  - 毎晩の pg_dump のダンプだけ
+  answer: 2
+  explanation: ポイントインタイムリカバリには、ベースバックアップと、それ以降の WAL アーカイブが要る。pg_dump や pg_dumpall のダンプは取った時点にしか戻せない。WAL をアーカイブしていなければ、ベースバックアップ以降の任意の時点には戻せない。
+- id: S-BAK-005
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - COPY
+  - \copy
+  question: |-
+    一般のロール plain がサーバー上のファイルへ COPY TO を実行すると、次のエラーになった。一般のロールが自分の手元（psql を動かしている側）にファイルを書き出す方法は [[]] である。
+    ERROR:  permission denied to COPY to a file
+  choices:
+  - psql の \copy t TO 'ファイル' を使う
+  - COPY t TO 'ファイル' に WITH (FORMAT csv) を付ける
+  - COPY t TO PROGRAM 'cat > ファイル' を使う
+  - pg_dump -a -t t を使う
+  answer: 1
+  explanation: \copy は psql がクライアント側のファイルに書き出し、サーバーとの間は COPY TO STDOUT でやりとりするので、表への権限だけで使える。WITH (FORMAT csv) は形式の指定で、権限の問題は変わらない。TO PROGRAM は、さらに強い権限のロールだけが使える。pg_dump -a は、データを COPY 形式のスクリプトとして出すもので、CSV ファイルとは別物である。
+- id: S-BAK-006
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - COPY
+  - CSV
+  - 'NULL'
+  question: |-
+    次のスクリプトを実行したとき、最後の SELECT は [[]] を返す。
+    CREATE TABLE t (id int, note text);
+    COPY t FROM STDIN WITH (FORMAT csv);
+    1,
+    2,""
+    3,x
+    \.
+    SELECT count(*) FROM t WHERE note IS NULL;
+  choices:
+  - '0'
+  - '1'
+  - '2'
+  - '3'
+  answer: 2
+  explanation: CSV 形式では、引用符のない空の項目が NULL、引用符で囲んだ空の項目（""）が空文字列として読み込まれる。id が 1 の行だけが NULL なので件数は 1 になる。2 になるのは、空文字列も NULL と取り違えたときである。
+- id: S-BAK-007
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - pg_basebackup
+  - エラー
+  question: |-
+    pg_basebackup -D /tmp/bk1 を実行すると、次のエラーで失敗した。原因は [[]] ことである。
+    pg_basebackup: error: directory "/tmp/bk1" exists but is not empty
+  choices:
+  - wal_level が minimal になっている
+  - pg_hba.conf に replication の行がない
+  - 出力先のディレクトリにすでにファイルがある
+  - データディレクトリの権限が 0700 でない
+  answer: 3
+  explanation: pg_basebackup の出力先は、存在しないか空のディレクトリでなければならない。pg_hba.conf に replication の行がない場合は「no pg_hba.conf entry」という認証のエラーになる。wal_level が minimal だと、レプリケーション接続自体が拒否される。権限の問題は、サーバー起動時に出るエラーである。
+- id: S-BAK-008
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - pg_basebackup
+  - tar
+  question: pg_basebackup -D /tmp/bk2 -Ft -X stream を実行すると、/tmp/bk2 に作られるファイルは [[]] である。
+  choices:
+  - PGDATA と同じ構成のディレクトリ一式
+  - base.dump と toc.dat
+  - base.tar と、WAL を含む backup_label だけ
+  - base.tar・pg_wal.tar・backup_manifest
+  answer: 4
+  explanation: tar 形式では、PGDATA が base.tar、-X stream で受け取った WAL が pg_wal.tar にまとまり、検査用の backup_manifest も作られる。PGDATA と同じ構成のディレクトリ一式ができるのは、既定のプレーン形式である。base.dump や toc.dat は、pg_dump のアーカイブの構成物である。
+- id: S-BAK-009
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - recovery.conf
+  - バージョン
+  question: |-
+    PostgreSQL 14 で、ベースバックアップに recovery.conf を作って起動すると、次のエラーで起動に失敗した。復旧するための正しい手順は [[]] ことである。
+    FATAL:  using recovery command file "recovery.conf" is not supported
+  choices:
+  - recovery.conf を削除し、設定を postgresql.conf に移して recovery.signal を作る
+  - standby.signal を作り、recovery.conf はそのままにして起動する
+  - recovery.conf を backup_label に改名して、バックアップからの復旧として認識させる
+  - recovery.conf をデータ領域の外へ移し、そこから読み込ませるように起動オプションを付ける
+  answer: 1
+  explanation: 12 以降は recovery.conf が廃止され、置いたままだと起動しない。復旧の設定は postgresql.conf（または postgresql.auto.conf）に書き、アーカイブリカバリは recovery.signal を置いて始める。standby.signal はスタンバイとして動かすためのファイルで、PITR 用ではない。recovery.conf が PGDATA にあるかぎり起動できないので、場所や名前を変えても、設定が読み込まれる保証はない。
+- id: S-BAK-010
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - archive_command
+  - WAL
+  question: archive_command が失敗（0 以外の終了コード）し続けると、[[]]。
+  choices:
+  - サーバーがすぐに停止する
+  - WAL が pg_wal に溜まり続け、ディスクが埋まることがある
+  - 古い WAL が自動的に削除されて、アーカイブはあきらめられる
+  - アーカイブ先が自動的に別のディレクトリへ切り替わる
+  answer: 2
+  explanation: archive_command が成功するまでサーバーは再試行を続け、アーカイブできていない WAL を pg_wal に残す。失敗が続けばディスクが埋まるので、pg_stat_archiver の failed_count とサーバーログで気づく。WAL を勝手に捨てたり、アーカイブ先を切り替えたりはしない。
+- id: S-BAK-011
+  field: バックアップとリストア
+  importance: A
+  topics:
+  - 低レベルAPI
+  - pg_start_backup
+  - バージョン
+  question: PostgreSQL 14 で、非排他的な低レベルバックアップを始める SQL は [[]] である。
+  choices:
+  - SELECT pg_start_backup('lbl');
+  - SELECT pg_start_backup('lbl', true, false);
+  - SELECT pg_create_restore_point('lbl');
+  - SELECT pg_backup_start('lbl', true);
+  answer: 2
+  explanation: 14 の pg_start_backup は第3引数 exclusive を false にすると非排他的になり、14 では引数が1つだけだと排他的バックアップが始まる。pg_backup_start は 15 で付いた名前で、14 では function does not exist のエラーになる。pg_create_restore_point は復旧目標の名前を付ける関数で、バックアップは始まらない。
+- id: S-BAK-012
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - PITR
+  - recovery_target
+  question: PITR の復旧で、postgresql.auto.conf に recovery_target_time と recovery_target_xid の両方を書いて起動すると、[[]]。
+  choices:
+  - multiple recovery targets specified のエラーで起動しない
+  - 両方の条件を満たす位置まで復旧する
+  - 後ろに書いた recovery_target_xid だけが使われる
+  - 先に達した目標で復旧が止まる
+  answer: 1
+  explanation: 復旧目標（recovery_target・recovery_target_lsn・recovery_target_name・recovery_target_time・recovery_target_xid）は、同時に1つしか指定できず、複数あると起動時にエラーになる。
+- id: S-BAK-013
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - pg_restore
+  - エラー
+  question: すでに同じオブジェクトがあるデータベースへ、pg_restore を -e なしで実行すると、[[]]。
+  choices:
+  - 既存のオブジェクトを自動的に DROP してから作り直し、エラーを出さずに最後まで終わる
+  - 既存のオブジェクトを無視して、エラーを出さずに最後まで終わる
+  - 最初のエラーで復元を止め、そこまでの変更もまとめて取り消す
+  - エラーを出しながら続行し、最後に errors ignored on restore と報告する
+  answer: 4
+  explanation: 'pg_restore は既定ではエラーを報告して続行し、最後に warning: errors ignored on restore を出す。最初のエラーで止めるのは -e、全体を1つのトランザクションにして取り消すのは -1、先に DROP するのは --clean（--if-exists と併用）である。'
+- id: S-BAK-014
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - archive_mode
+  - 再起動
+  question: WAL アーカイブを始めるため、archive_mode を off から on に変えて archive_command も設定した。反映させるには、[[]] が必要である。
+  choices:
+  - SELECT pg_switch_wal() の実行
+  - pg_ctl reload だけ
+  - サーバーの再起動
+  - CHECKPOINT の実行
+  answer: 3
+  explanation: archive_mode は pg_settings の context が postmaster なので、変更にはサーバーの再起動が必要である。archive_command だけなら context が sighup で、reload で反映される。pg_switch_wal() は WAL セグメントを切り替える関数、CHECKPOINT はチェックポイントを取る文で、設定の反映とは関係がない。
+- id: S-BAK-015
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - ファイルシステムバックアップ
+  question: サーバーを稼働させたまま、PGDATA を cp -r でコピーしてバックアップとした。この方法の問題点は、[[]] ことである。
+  choices:
+  - コピーしたあと、pg_dump でダンプし直す必要がある
+  - コピー中にファイルが変化するので、そのままでは整合したバックアップにならない
+  - コピーできるのは pg_wal ディレクトリだけである
+  - コピーを復元できるのは、別のメジャーバージョンのクラスタだけである
+  answer: 2
+  explanation: 稼働中のファイルコピーは、コピーの途中でファイルが更新されるので整合しない。一貫した内容にするには、サーバーを止めてコピーするか、ファイルシステムの一貫したスナップショットを使うか、pg_basebackup や低レベル API を使う。物理バックアップは、同じメジャーバージョン・同じ構成にしか戻せない。
+- id: S-BAK-016
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - COPY
+  - 表定義
+  question: COPY t TO '/tmp/t.csv' WITH (FORMAT csv) で取れるものは、[[]] である。
+  choices:
+  - データベース全体の論理バックアップ
+  - t の行のデータだけで、列の型や制約などの定義は含まれない
+  - t に付いたインデックスと制約
+  - t の CREATE TABLE と行のデータの両方
+  answer: 2
+  explanation: COPY は表のデータをファイルや標準入出力とやりとりするだけで、表の定義（DDL）は含まれない。定義も含めてバックアップするには pg_dump を使う。
+- id: S-BAK-017
+  field: バックアップとリストア
+  importance: B
+  topics:
+  - pg_dumpall
+  - 出力形式
+  question: pg_dumpall -Fc を実行すると invalid option -- 'F' で失敗する。理由は、pg_dumpall が [[]] からである。
+  choices:
+  - 出力形式を選べず、常にテキストの SQL を出力する
+  - スーパーユーザーでは形式の指定が拒否される
+  - ダンプの対象が1つのデータベースに限られる
+  - カスタム形式には -Z で圧縮方式を併記しなければならない
+  answer: 1
+  explanation: pg_dumpall の出力は常にテキスト形式の SQL スクリプトで、形式を選ぶ -F はない。そのため復元は psql で行う。カスタム形式やディレクトリ形式で取りたいときは、データベースごとに pg_dump -Fc を使い、ロールは pg_dumpall -g で別に取る。
+- id: S-ROL-001
+  field: 起動・停止・ロール・権限
+  importance: A
+  topics:
+  - pg_ctl
+  - smart
+  question: 接続中のセッションが残っている状態で pg_ctl stop -m smart -t 3 を実行すると、[[]]。
+  choices:
+  - セッションが強制的に切断されて、サーバーがすぐに停止する
+  - pg_ctl は待ちきれずに失敗を報告するが、サーバーは停止待ちのまま新規接続を拒否し続ける
+  - 3 秒たつと immediate に自動で切り替わって、サーバーが停止する
+  - 新規接続は受け付けたまま、停止の要求だけが取り消される
+  answer: 2
+  explanation: smart は既存のセッションがすべて終わるのを待つ。-t は pg_ctl が待つ秒数だけを決めるので、時間切れで pg_ctl が失敗を返してもサーバー側は停止待ちのままで、新規接続は the database system is shutting down で拒否される。セッションを強制的に切るのは fast である。
+- id: S-ROL-002
+  field: 起動・停止・ロール・権限
+  importance: A
+  topics:
+  - pg_ctl
+  - 停止モード
+  question: 実行中のトランザクションを中断して接続を切り、シャットダウンチェックポイントを書いてから停止させたい。pg_ctl stop に指定するオプションは [[]] である。
+  choices:
+  - -m fast
+  - -m restart
+  - -m immediate
+  - -m smart
+  answer: 1
+  explanation: fast は実行中のトランザクションをロールバックして切断し、チェックポイントを書いて止まるので、次の起動に回復処理が要らない。smart は切断を待つだけ、immediate はチェックポイントを書かずに止まり、次の起動でクラッシュ回復が走る。restart は stop のモードではなく、別のサブコマンドである。
+- id: S-ROL-003
+  field: 起動・停止・ロール・権限
+  importance: A
+  topics:
+  - pg_cancel_backend
+  question: 長時間実行中の問い合わせを取り消したいが、そのセッション自体は切断したくない。使う関数は [[]] である。
+  choices:
+  - pg_terminate_backend(pid)
+  - pg_switch_wal()
+  - pg_cancel_backend(pid)
+  - pg_reload_conf()
+  answer: 3
+  explanation: pg_cancel_backend は実行中の問い合わせだけを取り消し、セッションは残る。取り消された側には canceling statement due to user request が出る。pg_terminate_backend はセッションごと切断する。pg_reload_conf は設定の再読み込み、pg_switch_wal は WAL の切り替えで、セッションには作用しない。
+- id: S-ROL-004
+  field: 起動・停止・ロール・権限
+  importance: A
+  topics:
+  - GRANT
+  - スキーマ
+  - エラー
+  question: |-
+    ロール ann に、スキーマ s1 の表 t への SELECT を GRANT したが、ann が SELECT * FROM s1.t を実行すると次のエラーになった。解消する GRANT は [[]] である。
+    ERROR:  permission denied for schema s1
+  choices:
+  - GRANT CONNECT ON DATABASE postgres TO ann
+  - GRANT SELECT ON ALL TABLES IN SCHEMA s1 TO ann
+  - GRANT CREATE ON SCHEMA s1 TO ann
+  - GRANT USAGE ON SCHEMA s1 TO ann
+  answer: 4
+  explanation: スキーマ内のオブジェクトを使うには、そのスキーマへの USAGE が要る。メッセージが for schema になっているので、表の権限ではなくスキーマの権限が足りない。CREATE はスキーマ内にオブジェクトを作る権限で、参照には足りない。表の権限は付与済みである。CONNECT はデータベースへの接続の権限で、接続はできている。
+- id: S-ROL-005
+  field: 起動・停止・ロール・権限
+  importance: A
+  topics:
+  - GRANT
+  - 将来の表
+  question: スキーマ s1 に GRANT SELECT ON ALL TABLES IN SCHEMA s1 TO ann を実行した後で、s1 に表 t3 を作った。ann が t3 を SELECT すると、[[]]。
+  choices:
+  - permission denied for table t3 になる
+  - t3 にも SELECT 権限が自動で付いているので、成功する
+  - permission denied for schema s1 になる
+  - 表が空なら成功する
+  answer: 1
+  explanation: ALL TABLES IN SCHEMA への GRANT は、実行した時点で存在する表だけが対象になる。あとから作る表にも付けるには ALTER DEFAULT PRIVILEGES を使う。ann はスキーマの USAGE を持っているので、エラーは表についてのものになる。
+- id: S-ROL-007
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - DROP
+  question: 表を所有しているロール own を DROP ROLE own で削除すると、[[]]。
+  choices:
+  - 表の所有者が自動的に postgres に付け替えられて、ロール own の削除が成功し、表はそのまま残る
+  - cannot be dropped because some objects depend on it のエラーになる
+  - own が所有する表も一緒に削除されて、ロールの削除も成功する（連鎖して消えるので、後始末は要らない）
+  - 表は残るが所有者のないオブジェクトになり、ロールの削除は成功する（後で所有者を付け直す）
+  answer: 2
+  explanation: オブジェクトを所有しているロールは削除できない。先に REASSIGN OWNED BY own TO 別のロール で所有者を移し、続けて DROP OWNED BY own で残りの権限を片付けてから、DROP ROLE を実行する。
+- id: S-ROL-008
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - CREATE
+  question: CREATE ROLE grp; で作ったロールで psql を使って接続しようとすると、[[]]。
+  choices:
+  - role "grp" is not permitted to log in のエラーになる
+  - パスワードを聞かれて、入力すると接続できる
+  - pg_hba.conf の設定次第で、trust にすれば接続できる
+  - 接続はできるが、権限は何も持っていない状態になる
+  answer: 1
+  explanation: CREATE ROLE の既定は NOLOGIN なので、pg_hba.conf の設定にかかわらず接続できない。ログインさせるには ALTER ROLE grp LOGIN とするか、最初から CREATE USER で作る。
+- id: S-ROL-009
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - RLS
+  - 所有者
+  question: 表 t で ENABLE ROW LEVEL SECURITY を実行し、CREATE POLICY で SELECT 用のポリシーを作った。表の所有者がその表を SELECT すると、[[]]。ただし、所有者にも RLS を適用する設定はしていない。
+  choices:
+  - permission denied のエラーになる
+  - ポリシーの USING を満たす行だけが見える
+  - 何も行が見えない
+  - ポリシーを受けずに、全行が見える
+  answer: 4
+  explanation: 表の所有者は、既定では行レベルセキュリティを受けない。所有者にも適用するには ALTER TABLE ... FORCE ROW LEVEL SECURITY を実行する。ポリシーのない状態で RLS を有効にすると、所有者以外は何も見えない。
+- id: S-ROL-010
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - RLS
+  - 既定拒否
+  question: 表 rl に ENABLE ROW LEVEL SECURITY を実行しただけで、ポリシーを1つも作らなかった。SELECT 権限を持つ一般のロール bob が SELECT * FROM rl を実行すると、[[]]。
+  choices:
+  - permission denied for table rl のエラーになる
+  - 0 行が返る
+  - 警告が出て全行が返る
+  - 全行が返る
+  answer: 2
+  explanation: ポリシーがない状態で RLS を有効にすると既定拒否になり、所有者などを除いて、どの行も見えない。エラーにはならず、結果が 0 行になる点に注意する。SELECT 権限があるので permission denied にもならない。
+- id: S-ROL-011
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - search_path
+  question: 既定の search_path のまま、スキーマ ann を持つロール ann が CREATE TABLE x(a int) を実行すると、表 x は [[]] スキーマに作られる。
+  choices:
+  - public
+  - ann
+  - pg_catalog
+  - information_schema
+  answer: 2
+  explanation: search_path の既定値は "$user", public で、ロール名と同名のスキーマが実在すれば、それが先頭になる。表は search_path の最初に実在するスキーマに作られるので、ann スキーマに入る。ann スキーマがなければ public に作られる。
+- id: S-ROL-012
+  field: 起動・停止・ロール・権限
+  importance: B
+  topics:
+  - バージョン
+  - public
+  - CREATE
+  question: PostgreSQL 14 で、新しく作った一般のロール ann が、何も GRANT されていない状態で CREATE TABLE public.ann_t(a int) を実行すると、[[]]。
+  choices:
+  - CREATEDB 属性がなければ失敗する
+  - 成功する。14 では PUBLIC が public スキーマの CREATE を持つ
+  - permission denied for schema public で失敗する
+  - 作成できるのは ann と同名のスキーマの中だけである
+  answer: 2
+  explanation: 14 までは public スキーマの CREATE が PUBLIC に付いていて、どのロールも public に表を作れる。15 以降は PUBLIC から外されたので、この文は permission denied になる。バージョンによって結果が違う項目である。
+- id: S-MNT-001
+  field: VACUUM・統計・システム情報
+  importance: A
+  topics:
+  - VACUUM
+  - サイズ
+  question: 表 v1 の行のうち、ファイルの先頭側の半分（id が小さい側）を DELETE したあとで、VACUUM v1（FULL なし）を実行した。残った行はファイルの後ろ側にある。pg_relation_size('v1') の値は、VACUUM の前と比べて [[]]。
+  choices:
+  - 0 になる
+  - 変わらない
+  - 約半分に縮む
+  - 2 倍に増える
+  answer: 2
+  explanation: 通常の VACUUM は、不要な行の領域を再利用できるようにするだけで、ファイルを小さくして OS へ返すことは、ふつうはない（ファイルの末尾のページがすべて空になったときだけは末尾が切り詰められるので、問いでは消す行を先頭側にしている）。実際に実行すると、サイズは前後で 1417216 バイトのまま変わらなかった。ファイルを縮めるのは VACUUM FULL である。
+- id: S-MNT-002
+  field: VACUUM・統計・システム情報
+  importance: A
+  topics:
+  - VACUUM
+  question: VACUUM FULL v1 を実行すると、pg_class.relfilenode が変わるのは、VACUUM FULL が [[]] からである。
+  choices:
+  - 表を新しいファイルに作り直す
+  - 古いファイルの名前を変更する
+  - 統計情報を別のファイルへ移す
+  - インデックスだけを作り直す
+  answer: 1
+  explanation: VACUUM FULL は不要行を取り除いた内容を新しいファイルに書き出すので、relfilenode が変わる。通常の VACUUM では relfilenode は変わらない。
+- id: S-MNT-003
+  field: VACUUM・統計・システム情報
+  importance: A
+  topics:
+  - VACUUM
+  - トランザクション
+  - エラー
+  question: トランザクションブロックの中で VACUUM を実行すると、[[]]。
+  choices:
+  - VACUUM cannot run inside a transaction block のエラーになる
+  - 実行はされるが、ROLLBACK すれば VACUUM の結果も取り消される
+  - COMMIT するまで実行が保留され、COMMIT のときに実行される
+  - 警告だけが出て、VACUUM はそのまま実行される
+  answer: 1
+  explanation: VACUUM と VACUUM FULL は、トランザクションブロックの中では実行できない。REINDEX ... CONCURRENTLY も同じで、cannot run inside a transaction block になる。
+- id: S-MNT-004
+  field: VACUUM・統計・システム情報
+  importance: A
+  topics:
+  - EXPLAIN
+  question: |-
+    次のスクリプトの最後の SELECT は [[]] を返す。ただし、v1 には id が 9000 を超える行が 1000 行あり、最初の件数は 5000 だった。
+    BEGIN;
+    EXPLAIN ANALYZE DELETE FROM v1 WHERE id > 9000;
+    ROLLBACK;
+    SELECT count(*) FROM v1;
+  choices:
+  - '0'
+  - '1000'
+  - '4000'
+  - '5000'
+  answer: 4
+  explanation: EXPLAIN ANALYZE は文を実際に実行するので、DELETE も行われる。ただし ROLLBACK でトランザクションを取り消したので、件数は元の 5000 に戻る。ROLLBACK がなければ 4000 になる。EXPLAIN だけ（ANALYZE なし）なら、実行されないので件数は変わらない。
+- id: S-MNT-005
+  field: VACUUM・統計・システム情報
+  importance: A
+  topics:
+  - EXPLAIN
+  - 見積もり
+  question: EXPLAIN の出力にある cost=0.28..8.30 について、正しい説明は [[]] である。
+  choices:
+  - 実際にかかった時間（ミリ秒）の測定値
+  - 実行時に使ったメモリ量（キロバイト）
+  - 読み込んだページ数の測定値
+  - 開始コストと総コストの見積もりで、時間そのものではない
+  answer: 4
+  explanation: cost は、プランナーが統計から出した見積もりで、任意の単位である。開始コストと総コストを「..」でつないで表示する。実測値が出るのは EXPLAIN ANALYZE の actual の部分である。
+- id: S-MNT-006
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - 統計
+  - ANALYZE
+  question: 大量のデータを COPY で読み込んだ直後、問い合わせの実行計画が悪くなった。まず実行する対処は [[]] である。
+  choices:
+  - VACUUM FULL を実行して表を詰める
+  - pg_stat_reset() を実行する
+  - pg_reload_conf() を実行する
+  - ANALYZE を実行して統計情報を更新する
+  answer: 4
+  explanation: 統計が古いと、プランナーが悪い計画を選ぶので、ロードのあとは ANALYZE で統計を更新する。VACUUM FULL は領域の問題への対処で、統計の更新が目的ではない。pg_reload_conf は設定の再読み込みである。pg_stat_reset は統計カウンタをゼロにするだけで、プランナーの統計は作り直さない。
+- id: S-MNT-007
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - autovacuum
+  - 設定
+  question: autovacuum を止めても、トランザクション ID の周回を防ぐため、強制的に VACUUM が動くことがある。そのきっかけを決めるパラメータは [[]] である。
+  choices:
+  - autovacuum_freeze_max_age
+  - track_counts
+  - autovacuum_naptime
+  - vacuum_cost_delay
+  answer: 1
+  explanation: テーブルの XID の年齢が autovacuum_freeze_max_age（既定 2 億）を超えると、autovacuum が無効でも、XID の周回を防ぐための VACUUM が走る。autovacuum_naptime は起動間隔、vacuum_cost_delay は VACUUM の負荷を抑えるための待ち時間、track_counts は統計の収集の設定で、いずれも強制の VACUUM を決めるものではない。
+- id: S-MNT-008
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - サイズ
+  - 関数
+  question: インデックスを除いた、表と TOAST だけのサイズを返す関数は [[]] である。
+  choices:
+  - pg_table_size
+  - pg_total_relation_size
+  - pg_indexes_size
+  - pg_database_size
+  answer: 1
+  explanation: pg_table_size は、表と TOAST（と空き領域マップ・可視性マップ）のサイズで、インデックスを含まない。pg_total_relation_size はインデックスも含んだ合計、pg_indexes_size はインデックスの合計だけ、pg_database_size はデータベース全体のサイズを返す。
+- id: S-MNT-009
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - pg_stat_activity
+  question: 長時間動いている問い合わせとその実行しているロールを調べるときに見るビューは [[]] である。
+  choices:
+  - pg_stat_database
+  - pg_stat_user_tables
+  - pg_stat_activity
+  - pg_locks
+  answer: 3
+  explanation: pg_stat_activity は、現在の接続ごとに usename・state・query などを1行ずつ返す。pg_stat_database はデータベース単位、pg_stat_user_tables は表単位の集計である。pg_locks はロックの情報で、問い合わせの文字列を含まない。
+- id: S-MNT-011
+  field: VACUUM・統計・システム情報
+  importance: B
+  topics:
+  - autovacuum
+  - バージョン
+  - 再起動
+  question: autovacuum_max_workers を変更したとき、PostgreSQL 14 で反映させる方法は [[]] である。
+  choices:
+  - pg_ctl reload
+  - SELECT pg_reload_conf()
+  - SET autovacuum_max_workers
+  - サーバーの再起動
+  answer: 4
+  explanation: 14 では autovacuum_max_workers の context が postmaster なので、変更にはサーバーの再起動が必要である（18 以降は、上限の範囲で再起動なしに変更できる）。reload や pg_reload_conf では反映されず、SET はセッション用の設定で、postmaster の設定は SET できない。
+- id: S-SQL-001
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - LEFT
+  question: |-
+    店舗 shop は A・B・C の3行、商品 item は A に2件、B に2件（C に商品はなく、sid が NULL の商品が1件）ある。次の問い合わせの結果の行数は [[]] である。
+    SELECT s.sname, count(i.iid) FROM shop s LEFT JOIN item i ON i.sid = s.sid GROUP BY s.sname;
+  choices:
+  - 2 行
+  - 3 行
+  - 4 行
+  - 5 行
+  answer: 2
+  explanation: LEFT JOIN は左の表の行をすべて残すので、商品のない C も 0 件として結果に入り、3 行になる。INNER JOIN なら A と B の 2 行だけである。sid が NULL の商品は、どの店舗とも結合されず、結果に出ない。
+- id: S-SQL-002
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - 外部結合
+  - WHERE
+  - 'ON'
+  question: |-
+    次の2つの問い合わせの結果の行数は、(1) が 2 行、(2) が 3 行になる。この違いの理由は、[[]] からである。
+    (1) SELECT s.sname, i.iid FROM shop s LEFT JOIN item i ON i.sid = s.sid WHERE i.price > 150;
+    (2) SELECT s.sname, i.iid FROM shop s LEFT JOIN item i ON i.sid = s.sid AND i.price > 150;
+  choices:
+  - (1) は WHERE が結合のあとに右側の NULL の行を落とし、(2) は ON が結合の条件にとどまる
+  - (2) は WHERE を省略した分だけ、結果が2つの表の直積（すべての組み合わせ）になる
+  - (1) の price > 150 が、右側の NULL の行を真として扱って残してしまう
+  - (1) は WHERE があるので内部結合になり、(2) は ON に書いたので外部結合になる
+  answer: 1
+  explanation: 外部結合のあとに WHERE で右側の列を比較すると、結合で補われた NULL の行が条件を満たさず落ちるので、実質は内部結合と同じになる。右側の条件を ON に書けば、左の行は残る。直積にはならず、price > 150 は NULL に対して真にならない。
+- id: S-SQL-003
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - NOT
+  question: |-
+    shop の sid は 1・2・3、item の sid は 1・1・2・2・NULL である。次の問い合わせは [[]] を返す。
+    SELECT sname FROM shop WHERE sid NOT IN (SELECT sid FROM item);
+  choices:
+  - sid が 1 と 2 の 2 行
+  - sid が 3 の 1 行
+  - 0 行
+  - エラーになる
+  answer: 3
+  explanation: NOT IN の副問い合わせの結果に NULL があると、どの行についても比較の結果が真にならず（NULL か偽になる）、結果は 0 行になる。sid が 3 の店舗を取りたいときは NOT EXISTS を使う。NOT EXISTS で書くと、sid が 3 の 1 行が返る。
+- id: S-SQL-004
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - 集計
+  - 'NULL'
+  question: item の price が 100・300・NULL・200・50 の5行のとき、SELECT count(*), count(price), sum(price) の結果は、[[]] である。
+  choices:
+  - 4、4、650
+  - 5、5、650
+  - 5、4、NULL
+  - 5、4、650
+  answer: 4
+  explanation: count(*) は行数なので 5、count(price) と sum(price) は NULL を除いて 4 件、合計 650 になる。sum が NULL を返すのは、対象の行が1つもないときだけである。
+- id: S-SQL-005
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - ORDER
+  question: price が 100・300・NULL・200・50 の5行を ORDER BY price DESC で並べると、先頭の行は [[]] である。
+  choices:
+  - 300 の行
+  - NULL の行
+  - 50 の行
+  - 100 の行
+  answer: 2
+  explanation: PostgreSQL では NULL は最も大きい値として扱われるので、降順では NULL が先頭になる。昇順では NULL が最後になる。変えるには NULLS LAST や NULLS FIRST を指定する。
+- id: S-SQL-006
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - DISTINCT
+  question: |-
+    item に (iid, sid, price) の行が (10,1,100)、(11,1,300)、(12,2,NULL)、(13,2,200) とある。次の問い合わせは、sid が 2 の行として iid が [[]] の行を返す。
+    SELECT DISTINCT ON (sid) sid, iid FROM item ORDER BY sid, price DESC;
+  choices:
+  - '10'
+  - '11'
+  - '12'
+  - '13'
+  answer: 3
+  explanation: DISTINCT ON は、ORDER BY で先頭になる行を残す。price DESC では NULL が先頭になるので、sid が 2 のグループでは price が NULL の iid 12 が残る。最高額の 200 の iid 13 を取りたいなら NULLS LAST を付ける。
+- id: S-SQL-007
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - 整数除算
+  question: SELECT 7/2, -7/2, 7%3 の結果は、[[]] である。
+  choices:
+  - 4、-4、1
+  - 3、-4、2
+  - 3、-3、1
+  - 3.5、-3.5、1
+  answer: 3
+  explanation: 整数どうしの割り算は整数になり、0 の方向に切り捨てるので、7/2 は 3、-7/2 は -3 になる。% は余りで、7%3 は 1 である。小数にするには 7.0/2 のように、どちらかを numeric にする。
+- id: S-SQL-008
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - 'NULL'
+  - 関数
+  question: SELECT concat('a', NULL, 'b'), 'a' || NULL の結果は、[[]] である。
+  choices:
+  - NULL と NULL
+  - ab と NULL
+  - ab と a
+  - エラー
+  answer: 2
+  explanation: concat 関数は NULL を無視して連結するので ab になる。|| 演算子は、どちらかが NULL なら結果が NULL になる。
+- id: S-SQL-009
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: A
+  topics:
+  - GROUP
+  question: item の列は iid・sid・price（主キーは iid）である。SELECT sid, price FROM item GROUP BY sid を実行すると、[[]]。
+  choices:
+  - price のグループ内の最初の値が代表として表示される
+  - price が GROUP BY にも集計関数にも含まれないというエラーになる
+  - sid が NULL の行だけが返り、他の行は返らない
+  - 警告が出るだけで、price も含めた結果が返る
+  answer: 2
+  explanation: GROUP BY を使う問い合わせでは、SELECT の列は GROUP BY にあるか、集計関数の中になければならない。例外は、主キーで GROUP BY したときの同じ表の他の列である。この場合は sid でグループ化しているので、price はエラーになる。
+- id: S-SQL-010
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: B
+  topics:
+  - UPDATE
+  - RETURNING
+  question: item の sid が 1 の行（iid 10 の価格 100、iid 11 の価格 300）に対して、UPDATE item SET price = price * 2 WHERE sid = 1 RETURNING iid, price を実行すると、[[]] が返る。
+  choices:
+  - 何も返らず、UPDATE 2 とだけ表示される
+  - 更新された行の件数だけ
+  - (10, 200) と (11, 600)
+  - (10, 100) と (11, 300)
+  answer: 3
+  explanation: RETURNING は更新後の値を返す。更新前の値を返すわけではなく、件数だけでもない。DELETE や INSERT でも、RETURNING でその行を受け取れる。
+- id: S-SQL-011
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: B
+  topics:
+  - TRUNCATE
+  - トランザクション
+  question: |-
+    5 行ある item に対して、次のスクリプトを実行した後の SELECT count(*) の結果は [[]] である。
+    BEGIN;
+    TRUNCATE item;
+    ROLLBACK;
+    SELECT count(*) FROM item;
+  choices:
+  - エラーになる
+  - '5'
+  - '1'
+  - '0'
+  answer: 2
+  explanation: PostgreSQL の TRUNCATE はトランザクションの中で実行でき、ROLLBACK で取り消せる。そのため、行は元の 5 行のままである。
+- id: S-SQL-012
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: B
+  topics:
+  - 'ON'
+  question: shop の sid=3 の行がすでにあるとき、INSERT INTO shop VALUES (3,'Z') ON CONFLICT (sid) DO UPDATE SET sname = EXCLUDED.sname RETURNING sid, sname の結果は [[]] である。
+  choices:
+  - duplicate key value のエラーになる
+  - (3, Z) が返り、既存の行の sname が Z に更新される
+  - 何も返らず、既存の行は変わらない
+  - 行が 2 つになり、sid が 3 の行が重複する
+  answer: 2
+  explanation: ON CONFLICT ... DO UPDATE は、衝突した行を更新し、EXCLUDED は挿入しようとした値を指す。RETURNING で更新後の行が返る。何もしないのは DO NOTHING で、ON CONFLICT なしの INSERT が重複した場合は、duplicate key のエラーになる。
+- id: S-SQL-013
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: B
+  topics:
+  - バージョン
+  - サブクエリ
+  - エラー
+  question: PostgreSQL 14 で、SELECT * FROM (SELECT 1 AS x); を実行すると、[[]]。
+  choices:
+  - 列の数が合わないエラーになる
+  - 副問い合わせは FROM に書けないというエラーになる
+  - x が 1 の 1 行が返る
+  - subquery in FROM must have an alias のエラーになる
+  answer: 4
+  explanation: 14 では FROM 句の副問い合わせに別名が必要で、(SELECT 1 AS x) AS t のように付ける。この別名が省略できるのは 16 以降である。
+- id: S-SQL-014
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: B
+  topics:
+  - バージョン
+  - MERGE
+  question: PostgreSQL 14 で MERGE INTO ... USING ... ON ... WHEN NOT MATCHED THEN INSERT を実行すると、[[]]。
+  choices:
+  - 条件に合う行がなければ INSERT される
+  - syntax error at or near "MERGE" になる
+  - 警告が出て、INSERT だけが実行される
+  - UPDATE だけが実行される
+  answer: 2
+  explanation: MERGE は 15 で追加された構文で、14 には存在せず構文エラーになる。14 では INSERT ... ON CONFLICT で同じことをする。
+- id: S-SQL-015
+  field: SQL文（SELECT・INSERT・UPDATE・DELETE）
+  importance: B
+  topics:
+  - UNION
+  - 集合演算
+  question: shop の sid が 1・2・3、item の sid が 1・1・2・2・NULL のとき、SELECT sid FROM shop EXCEPT SELECT sid FROM item の結果は [[]] である。
+  choices:
+  - sid が 1・2・3・NULL の 4 行
+  - sid が 3 の 1 行
+  - sid が 1 と 2 の 2 行
+  - sid が NULL の 1 行
+  answer: 2
+  explanation: EXCEPT は、前の問い合わせにあって後ろにない行（差集合）を返す。1 と 2 は item にもあるので除かれ、3 だけが残る。NOT IN と違い、集合演算は NULL を1つの値として扱うので、NULL があっても結果に影響しない。
+- id: S-OBJ-001
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - float
+  - numeric
+  question: SELECT 0.1::float8 + 0.2::float8 = 0.3::float8, 0.1::numeric + 0.2::numeric = 0.3::numeric の結果は、[[]] である。
+  choices:
+  - t と t
+  - f と t
+  - f と f
+  - t と f
+  answer: 2
+  explanation: float8 は2進数の近似値なので、0.1 + 0.2 は 0.3 と一致しない。numeric は十進数を正確に扱うので、一致する。
+- id: S-OBJ-002
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - char
+  - varchar
+  question: |-
+    次の SQL の結果は [[]] である。
+    SELECT 'abcdef'::varchar(3), 'abcdef'::char(3);
+  choices:
+  - エラーになる
+  - abcdef と abcdef
+  - abc と abc
+  - abcdef と abc
+  answer: 3
+  explanation: キャストでは、長すぎる値は黙って切り詰められる。INSERT で 3 文字までの varchar の列に 'abcd' を入れると、value too long for type character varying のエラーになる。
+- id: S-OBJ-003
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - 整数
+  - オーバーフロー
+  question: SELECT 2147483647 + 1 を実行すると、[[]]。
+  choices:
+  - integer out of range のエラーになる
+  - 2147483648 が返る
+  - NULL が返る
+  - -2147483648 が返る
+  answer: 1
+  explanation: リテラルは integer 型で、integer どうしの足し算が範囲を超えるとエラーになる。2147483647::bigint + 1 のように bigint にすれば、2147483648 が返る。
+- id: S-OBJ-004
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - タイムゾーン
+  question: セッションのタイムゾーンが UTC のとき、SELECT '2024-01-01 00:00:00+09'::timestamptz の結果は [[]] と表示される。
+  choices:
+  - '2024-01-01 00:00:00+09'
+  - '2024-01-01 09:00:00+00'
+  - '2023-12-31 15:00:00+00'
+  - '2024-01-01 00:00:00+00'
+  answer: 3
+  explanation: +09 は UTC より 9 時間進んでいるので、UTC では 9 時間前の 2023-12-31 15:00:00 になる。timestamptz は内部では UTC で持ち、表示するセッションのタイムゾーンへ変換する。timestamp（タイムゾーンなし）にキャストすると +09 は捨てられ、2024-01-01 00:00:00 になる。
+- id: S-OBJ-005
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - jsonb
+  - json
+  question: SELECT '{"a":1, "a":2}'::jsonb の結果は [[]] である。
+  choices:
+  - '{"a": 1}'
+  - エラーになる
+  - '{"a": 2}'
+  - '{"a": 1, "a": 2}'
+  answer: 3
+  explanation: jsonb は重複したキーのうち後の値だけを残し、空白も整える。json 型なら、入力の文字列がそのまま保存される。
+- id: S-OBJ-006
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - jsonb
+  - 演算子
+  question: SELECT pg_typeof('{"a":1}'::jsonb -> 'a'), pg_typeof('{"a":1}'::jsonb ->> 'a') の結果は、[[]] である。
+  choices:
+  - jsonb と jsonb
+  - integer と text
+  - text と jsonb
+  - jsonb と text
+  answer: 4
+  explanation: -> は json／jsonb 型のまま、->> は text 型で値を取り出す。値が数値でも、-> の結果は jsonb である。
+- id: S-OBJ-007
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - UNIQUE
+  - 'NULL'
+  question: 列 a が UNIQUE の表に、a が NULL の行を2行 INSERT すると、[[]]。
+  choices:
+  - 警告が出るが、2行とも入る
+  - 2行とも拒否される
+  - 1行目だけ入り、2行目はエラーになる
+  - 2行とも入る
+  answer: 4
+  explanation: NULL どうしは等しくないので、UNIQUE 制約の列には NULL を何個でも入れられる。PRIMARY KEY の列は NULL 不可である。
+- id: S-OBJ-008
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - 外部キー
+  - エラー
+  question: 子の表 ch が親の表 par を ON DELETE の指定なしで参照している。子から参照されている親の行を DELETE すると、[[]]。
+  choices:
+  - 子の外部キー列が自動的に NULL になって、親の行は削除される（子の行は残る）
+  - 親の行だけが削除され、子の行は参照先のない孤立した行として残る
+  - foreign key constraint のエラーになり、削除されない
+  - 子の行も一緒に削除され、親の行も削除される。エラーにはならない
+  answer: 3
+  explanation: ON DELETE を省略すると NO ACTION になり、子から参照されている親の行は削除できず、エラーになる。子も一緒に消すのは CASCADE、NULL にするのは SET NULL の指定である。
+- id: S-OBJ-009
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - 外部キー
+  - 'NULL'
+  question: 外部キー列 pid（par の id を参照）に、NULL を INSERT すると、[[]]。
+  choices:
+  - 成功する
+  - 参照先がないというエラーになる
+  - NOT NULL にしないとエラーになる
+  - 警告が出て NULL が 0 に置き換わる
+  answer: 1
+  explanation: 外部キー列は NULL を許し、NULL の行は参照先の検査の対象外になる。NULL を禁止したいときは、列に NOT NULL も付ける。
+- id: S-OBJ-010
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - ALTER
+  question: すでに行のあるテーブル a1 に、ALTER TABLE a1 ADD COLUMN y int NOT NULL を実行すると、[[]]。
+  choices:
+  - y が NULL の既存の行がすべて削除されて、列が追加される
+  - 既存の行の y には 0 が入って、列が追加される
+  - column "y" contains null values のエラーになる
+  - NOT NULL の指定が無視されて、列が追加される
+  answer: 3
+  explanation: 既存の行の新しい列は NULL になるので、DEFAULT なしの NOT NULL は追加できない。ADD COLUMN y int NOT NULL DEFAULT 0 とすれば、既存の行にも 0 が入って追加される。
+- id: S-OBJ-012
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - シーケンス
+  - ROLLBACK
+  question: 識別列 id を持つ表で、INSERT ... DEFAULT VALUES を、(1) 成功、(2) ROLLBACK したトランザクション、(3) 成功、の順に実行した。表に残った行の id は、[[]] である。
+  choices:
+  - 2 と 3
+  - 1 と 2 と 3
+  - 1 と 2
+  - 1 と 3
+  answer: 4
+  explanation: シーケンスはロールバックされても戻らない。ROLLBACK した挿入が番号 2 を取り出して使わなかったので、番号に欠番ができ、次の行は 3 になる。
+- id: S-OBJ-013
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - シーケンス
+  - 関数
+  question: CREATE SEQUENCE sq START 10 INCREMENT 5 の後、SELECT nextval('sq'), nextval('sq'), currval('sq') の結果は [[]] である。
+  choices:
+  - 10、10、10
+  - 10、15、10
+  - 15、20、20
+  - 10、15、15
+  answer: 4
+  explanation: 最初の nextval は開始値の 10、次は 15 を返す。currval はこのセッションで最後に nextval が返した値で、15 である。
+- id: S-OBJ-015
+  field: データ型・表定義・各種オブジェクト
+  importance: A
+  topics:
+  - 生成列
+  - バージョン
+  question: PostgreSQL 14 で、列 a int GENERATED ALWAYS AS (w*h) の定義から、STORED を省略すると、[[]]。
+  choices:
+  - 警告が出て、通常の列になる
+  - STORED を補って作成される
+  - 参照時に計算される仮想列になる
+  - 構文エラーになる
+  answer: 4
+  explanation: 14 の生成列は STORED（計算結果を格納する）だけで、STORED の指定が必須である。仮想生成列が使えるのは 18 以降である。
+- id: S-OBJ-016
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - ビュー
+  - 更新
+  question: GROUP BY を含むビュー v2 に INSERT すると、[[]]。
+  choices:
+  - 元の表に行が追加される
+  - 集計の結果が更新されて、元の表にも反映される
+  - ビューの定義そのものが書き換わって、そのうえでその行が追加される
+  - cannot insert into view のエラーになる
+  answer: 4
+  explanation: GROUP BY や集計を含むビューは自動では更新できない。単純なビュー（1つの表からの SELECT）への INSERT は、元の表に反映される。INSTEAD OF トリガーを付ければ、更新できる。
+- id: S-OBJ-017
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - ビュー
+  - CHECK
+  question: ビュー v3 が SELECT * FROM sl WHERE amt > 2 WITH CHECK OPTION で定義されている。v3 に amt が 1 の行を INSERT すると、[[]]。
+  choices:
+  - amt が 3 に補正されて追加される
+  - new row violates check option のエラーになる
+  - sl に行が追加されるが、v3 から見えない
+  - 行は追加されず、エラーも出ない
+  answer: 2
+  explanation: WITH CHECK OPTION があると、ビューの条件を満たさない行は、ビュー経由で追加も更新もできない。CHECK OPTION がなければ、行は元の表に入るが、ビューには見えない。
+- id: S-OBJ-018
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - マテリアライズドビュー
+  question: マテリアライズドビュー mv は sl の集計である。sl に行を INSERT した直後に SELECT * FROM mv を実行すると、[[]]。
+  choices:
+  - INSERT 前の集計結果のまま
+  - INSERT を反映した最新の集計結果
+  - 参照できないエラーになる
+  - 反映するまで待たされる
+  answer: 1
+  explanation: マテリアライズドビューは結果を保存していて、REFRESH MATERIALIZED VIEW を実行するまで更新されない。通常のビューは、参照のたびに問い合わせを実行するので、常に最新である。
+- id: S-OBJ-019
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - マテリアライズドビュー
+  - CONCURRENTLY
+  question: 一意インデックスのないマテリアライズドビューに REFRESH MATERIALIZED VIEW CONCURRENTLY を実行すると、[[]]。
+  choices:
+  - 一意インデックスが自動で作られる
+  - 参照を止めずに更新される
+  - 通常の REFRESH にひそかに切り替わる
+  - 一意インデックスを作るよう示すエラーになる
+  answer: 4
+  explanation: CONCURRENTLY を使うには、一意インデックス（WHERE 句なし）が必要で、なければ cannot refresh materialized view concurrently のエラーになる。
+- id: S-OBJ-020
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - インデックス
+  - 式
+  question: 列 b に通常の B-tree インデックスがあるとき、WHERE lower(b) = 'n5' の問い合わせの計画は [[]] になる。
+  choices:
+  - Hash 結合
+  - Bitmap Heap Scan だけ
+  - インデックスを使わない Seq Scan
+  - その B-tree インデックスを使う Index Scan
+  answer: 3
+  explanation: 列そのものへのインデックスは、列に関数を適用した式の検索には使えない。lower(b) にインデックスを作る（式インデックス）と使われる。同じ理由で、WHERE a + 1 = 5 も列 a のインデックスを使えない。
+- id: S-OBJ-021
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - インデックス
+  - CONCURRENTLY
+  question: CREATE INDEX CONCURRENTLY を、BEGIN と ROLLBACK で囲んだトランザクションブロックの中で実行すると、[[]]。
+  choices:
+  - 通常の CREATE INDEX に自動で切り替わって、ブロック内で作成され、ROLLBACK で取り消される
+  - COMMIT するまでインデックスは使えないが、作成はできる。ROLLBACK すれば消える
+  - ROLLBACK でインデックスの作成も取り消され、何も残らない。作成中は書き込みを止めない
+  - cannot run inside a transaction block のエラーになる
+  answer: 4
+  explanation: CREATE INDEX CONCURRENTLY は、トランザクションブロックの中では実行できない。通常の CREATE INDEX は書き込みを止めるが、CONCURRENTLY は書き込みを止めずに作る。
+- id: S-OBJ-022
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - パーティション
+  - エラー
+  question: 2024-01-01 から 2024-02-01 未満のパーティションだけがある RANGE パーティション表に、2024-02-01 の行を INSERT すると、[[]]。
+  choices:
+  - 親の表そのものに行が直接入って、パーティションには入らない
+  - 新しいパーティションが自動で作られて、2024-02-01 の行がそこに入り、以降の行もそこに入る
+  - no partition of relation found for row のエラーになる
+  - 最も近い範囲のパーティションに自動的に入り、そこで範囲が広がる
+  answer: 3
+  explanation: 範囲は FROM を含み、TO を含まないので、2024-02-01 はどのパーティションにも入らず、DEFAULT パーティションもないとエラーになる。パーティションは自動では作られず、親の表自体は行を持たない。
+- id: S-OBJ-023
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - パーティション
+  - 主キー
+  question: RANGE (d) でパーティション分割する表に、PRIMARY KEY (id) だけを定義して作ると、[[]]。
+  choices:
+  - 主キーが無視されて作成される
+  - パーティションごとに id が一意になる
+  - 作成でき、全パーティションをまたいで id が一意になる
+  - 主キーにパーティションキー d が含まれないので、エラーになる
+  answer: 4
+  explanation: パーティション表の一意制約・主キーには、パーティションキーの列をすべて含める必要がある。PRIMARY KEY (id, d) なら作れる。
+- id: S-OBJ-024
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - 継承
+  question: 表 pa を継承する表 chi に1行、pa に1行が入っている。SELECT count(*) FROM pa と SELECT count(*) FROM ONLY pa の結果は、順に [[]] である。
+  choices:
+  - 2 と 1
+  - 2 と 2
+  - 1 と 1
+  - 1 と 2
+  answer: 1
+  explanation: 継承元の表への問い合わせは、既定では子の表の行も含む。ONLY を付けると、その表自身の行だけが対象になる。
+- id: S-OBJ-025
+  field: データ型・表定義・各種オブジェクト
+  importance: B
+  topics:
+  - 表領域
+  - DROP
+  question: 表 inx が置かれている表領域 tsx を、そのまま DROP TABLESPACE tsx で削除すると、[[]]。
+  choices:
+  - inx は残り、表領域だけが削除される
+  - tablespace "tsx" is not empty のエラーになる
+  - inx が pg_default に移されて削除される
+  - inx ごと削除される
+  answer: 2
+  explanation: 表領域は、中にオブジェクトがあると削除できない。先に表を削除するか、ALTER TABLE ... SET TABLESPACE で移してから削除する。
+- id: S-RTN-003
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - PL/pgSQL
+  - 例外
+  question: PL/pgSQL の関数の中で 1/0 を実行したとき、division by zero のエラーを捕まえて -1 を返すようにする。そのために関数に書くのは [[]] である。
+  choices:
+  - BEGIN ... EXCEPTION WHEN division_by_zero THEN RETURN -1; END
+  - TRY ... CATCH ... END TRY と、他の言語のようにブロックで囲む
+  - IF 1/0 IS NULL THEN RETURN -1; END IF; と、IS NULL でエラーの有無を調べる
+  - ON ERROR RETURN -1; と、文の末尾にエラーの処理を書く
+  answer: 1
+  explanation: PL/pgSQL では、ブロックの EXCEPTION 節に WHEN 条件名 THEN の形でエラーを処理する。ON ERROR や TRY/CATCH という構文はない。1/0 は評価の時点でエラーになるので、IS NULL で調べることはできない。
+- id: S-RTN-004
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - プロシージャ
+  - COMMIT
+  question: プロシージャ pc の中で、UPDATE a、COMMIT、UPDATE b、ROLLBACK の順に実行した。CALL pc() の後に残るのは、[[]] である。
+  choices:
+  - UPDATE b の変更だけ
+  - どちらの変更も残らない
+  - UPDATE a の変更だけ
+  - UPDATE a と UPDATE b の両方の変更
+  answer: 3
+  explanation: プロシージャの中では COMMIT と ROLLBACK でトランザクションを制御できる。COMMIT で UPDATE a が確定し、その後の ROLLBACK で UPDATE b が取り消される。関数の中では、COMMIT も ROLLBACK も実行できない。
+- id: S-RTN-005
+  field: 関数・手続き・レプリケーション
+  importance: B
+  topics:
+  - プロシージャ
+  - トランザクション制御
+  - エラー
+  question: 内部で COMMIT を実行するプロシージャを、BEGIN で始めたトランザクションブロックの中から CALL すると、[[]]。
+  choices:
+  - COMMIT は無視されて、プロシージャは最後まで実行される
+  - ROLLBACK するまで COMMIT が保留される
+  - COMMIT がブロック全体を確定する
+  - invalid transaction termination のエラーになる
+  answer: 4
+  explanation: プロシージャの中で COMMIT や ROLLBACK を使えるのは、CALL が明示的なトランザクションブロックの外から呼ばれたときだけで、BEGIN の内側ではエラーになる。
+- id: S-RTN-006
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - トリガー
+  - BEFORE
+  - 'NULL'
+  question: BEFORE DELETE の行トリガーが RETURN NULL を返す関数を呼んでいる表に対して、DELETE FROM t WHERE id = 2 を実行すると、[[]]。
+  choices:
+  - 行が削除される
+  - 行が削除され、ログが残る
+  - 行は削除されず、DELETE 0 になる
+  - エラーになる
+  answer: 3
+  explanation: BEFORE 行トリガーが NULL を返すと、その行に対する操作が取りやめになる。AFTER トリガーの戻り値は無視される。
+- id: S-RTN-007
+  field: 関数・手続き・レプリケーション
+  importance: A
+  topics:
+  - トリガー
+  - BEFORE
+  - NEW
+  question: BEFORE INSERT の行トリガー関数が NEW.bal := NEW.bal * 2 と書き換えて RETURN NEW している。bal が 10 の行を INSERT すると、表に入る値は [[]] である。
+  choices:
+  - エラーになる
+  - 'NULL'
+  - '20'
+  - '10'
+  answer: 3
+  explanation: BEFORE トリガーが NEW を書き換えて返すと、その値が実際に格納される。AFTER トリガーでは NEW の書き換えは行に反映されない。
+- id: S-RTN-008
+  field: 関数・手続き・レプリケーション
+  importance: B
+  topics:
+  - トリガー
+  - ビュー
+  - エラー
+  question: ビュー vv に対して、CREATE TRIGGER ... BEFORE INSERT ON vv FOR EACH ROW を作ろうとすると、[[]]。
+  choices:
+  - AFTER に自動で読み替えられて作成され、INSERT の後に1行ずつ実行される。BEFORE の指定は無視される
+  - 作成でき、INSERT の前に1行ずつ実行されて、新しい行の値を書き換えることもできる。ビューにも問題なく付けられる
+  - 作成はできるが、INSERT のときには実行されずに無視されて、何も起こらないまま INSERT だけが実行される
+  - Views cannot have row-level BEFORE or AFTER triggers のエラーになる
+  answer: 4
+  explanation: ビューの行トリガーは INSTEAD OF だけで、BEFORE や AFTER の行トリガーは付けられない。
+- id: S-RTN-009
+  field: 関数・手続き・レプリケーション
+  importance: B
+  topics:
+  - DO
+  - 匿名ブロック
+  question: 無名コードブロックを実行する DO 文で、本体を BEGIN RETURN 5; END と書いて実行すると、[[]]。
+  choices:
+  - RETURN に値は付けられないというエラーになる
+  - 5 が NOTICE として表示される
+  - 5 が返る
+  - 何も表示されず、成功する
+  answer: 1
+  explanation: DO は名前のない一度きりのコードブロックで、値を返さない（RETURNS void の関数と同じ）。結果を表示したいなら RAISE NOTICE を使う。
+- id: S-RTN-010
+  field: 関数・手続き・レプリケーション
+  importance: B
+  topics:
+  - ストリーミングレプリケーション
+  - 基本
+  question: スタンバイのデータ領域を用意するとき、pg_basebackup に -R を付ける目的は [[]] ためである。
+  choices:
+  - バックアップ中に WAL を取らない
+  - standby.signal と primary_conninfo の設定を作る
+  - プライマリの wal_level を logical にする
+  - ベースバックアップを圧縮する
+  answer: 2
+  explanation: -R（--write-recovery-conf）は、スタンバイとして起動するための standby.signal と、postgresql.auto.conf の primary_conninfo を書く。圧縮は -z や -Z、WAL の取り方は -X の指定である。
+- id: S-RTN-011
+  field: 関数・手続き・レプリケーション
+  importance: B
+  topics:
+  - 同期レプリケーション
+  question: 同期レプリケーションで、同期スタンバイが停止してしまったとき、プライマリで INSERT をコミットすると [[]]。
+  choices:
+  - 自動的に非同期に切り替わる
+  - すぐにコミットされる
+  - エラーになってロールバックされる
+  - スタンバイの応答が得られず、コミットが待たされ続ける
+  answer: 4
+  explanation: 同期レプリケーションでは、コミットはスタンバイの確認を待つので、同期スタンバイが止まると待ち続ける。synchronous_standby_names を空にして reload すれば、待ちが解除される。
+- id: S-RTN-012
+  field: 関数・手続き・レプリケーション
+  importance: B
+  topics:
+  - レプリケーションスロット
+  question: スタンバイが長く止まったまま、プライマリにそのスタンバイ用のレプリケーションスロットが残っている。このとき起きやすいのは、[[]] ことである。
+  choices:
+  - 未送信の WAL が pg_wal に溜まり続け、ディスクが埋まる
+  - プライマリが読み取り専用になる
+  - プライマリの WAL が毎回すぐにアーカイブされる
+  - スロットが自動的に削除される
+  answer: 1
+  explanation: スロットは、スタンバイが受け取るまで WAL を捨てない。そのため、使わなくなったスロットは pg_drop_replication_slot で削除する。
+- id: S-RTN-013
+  field: 関数・手続き・レプリケーション
+  importance: B
+  topics:
+  - 論理レプリケーション
+  - 物理レプリケーション
+  question: 次のうち、物理（ストリーミング）レプリケーションではできず、論理レプリケーションならできることは、[[]] である。
+  choices:
+  - スタンバイを pg_ctl promote で昇格させる
+  - ベースバックアップから同じクラスタを複製する
+  - 一部の表だけを複製する
+  - スタンバイで読み取りの問い合わせを実行する
+  answer: 3
+  explanation: 論理レプリケーションは、PUBLICATION で選んだ表だけを複製できる。物理レプリケーションはクラスタ全体を複製する。読み取りができる hot_standby、昇格、ベースバックアップからの複製は、物理レプリケーションの機能である。
+- id: S-FTX-001
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - 文字列
+  - substr
+  question: SELECT substr('abcdef', 2, 3), substr('abcdef', 0, 3) の結果は、[[]] である。
+  choices:
+  - cde と ab
+  - bcd と ab
+  - bcd と abc
+  - bc と abc
+  answer: 2
+  explanation: substr の開始位置は 1 から数える。2 から 3 文字なら bcd になる。開始が 0 のときは、位置 0・1・2 のうち、実在する 1 と 2 の2文字だけが返り、ab になる。
+- id: S-FTX-002
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - 文字列
+  - バイト数
+  question: SELECT length('日本語'), octet_length('日本語') の結果は、データベースの文字コードが UTF-8 のとき [[]] である。
+  choices:
+  - 9 と 3
+  - 9 と 9
+  - 3 と 3
+  - 3 と 9
+  answer: 4
+  explanation: length は文字数なので 3、octet_length はバイト数で、日本語の1文字は UTF-8 で 3 バイトなので 9 になる。
+- id: S-FTX-003
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - 数値
+  - round
+  question: SELECT round(2.5), round(2.5::float8) の結果は、[[]] である。
+  choices:
+  - 3 と 3
+  - 3 と 2
+  - 2 と 3
+  - 2 と 2
+  answer: 2
+  explanation: numeric の round は 0 から離れる方向に丸めるので 3、double precision は偶数への丸めになり 2 になる。数値の型で丸め方が違う。（double precision の丸めは環境に依存するが、多くの環境では偶数への丸めになり、14.25 でも 2 だった。）
+- id: S-FTX-005
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - 日付
+  - 演算
+  question: SELECT date '2024-03-31' - date '2024-03-01' の結果は [[]] である。
+  choices:
+  - 30 days
+  - 1 month
+  - '30'
+  - '31'
+  answer: 3
+  explanation: date どうしの引き算は日数を integer で返すので、30 になる。interval で返るのは、timestamp どうしの引き算である。
+- id: S-FTX-006
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - 型
+  - extract
+  - バージョン
+  question: PostgreSQL 14 で、pg_typeof(extract(year FROM date '2024-03-31')) と pg_typeof(date_part('year', date '2024-03-31')) の結果は、順に [[]] である。
+  choices:
+  - integer と integer
+  - numeric と double precision
+  - numeric と numeric
+  - double precision と double precision
+  answer: 2
+  explanation: extract の戻り値は 14 で numeric になり、date_part は double precision のままである。13 以前は、extract も double precision だった。
+- id: S-FTX-007
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - SAVEPOINT
+  - ROLLBACK
+  question: |-
+    表 a には 2 行（bal は 100 と 200）ある。次のスクリプトの SELECT は [[]] を返す。
+    BEGIN;
+    UPDATE a SET bal = 0;
+    SAVEPOINT s1;
+    DELETE FROM a;
+    ROLLBACK TO s1;
+    SELECT count(*), sum(bal) FROM a;
+    COMMIT;
+  choices:
+  - 2 と 0
+  - 2 と 300
+  - 0 と 0
+  - 0 と NULL
+  answer: 1
+  explanation: ROLLBACK TO s1 は SAVEPOINT 以降の処理（DELETE）だけを取り消す。SAVEPOINT より前の UPDATE は残るので、2 行とも bal が 0 のまま、sum は 0 になる。トランザクション全体を取り消すのは ROLLBACK である。
+- id: S-FTX-008
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - トランザクション
+  - エラー
+  question: トランザクションの中で INSERT が主キーの重複でエラーになった後、同じトランザクションで SELECT 1 を実行すると、[[]]。
+  choices:
+  - 警告が出て 1 が返る
+  - 1 が返る
+  - current transaction is aborted のエラーになる
+  - エラーになった INSERT だけが自動で取り消され、続行できる
+  answer: 3
+  explanation: トランザクションの中でエラーが起きると、そのトランザクションは中断状態になり、ROLLBACK するまで他の文は受け付けられない。SAVEPOINT を使っていれば、ROLLBACK TO でその時点に戻って続けられる。
+- id: S-FTX-009
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - 分離レベル
+  - READ
+  question: READ COMMITTED で、セッションAが同じ行を2回 SELECT し、その間にセッションBが値を更新して COMMIT した。Aの2回目の SELECT は [[]]。
+  choices:
+  - Bが COMMIT するまで待たされる
+  - serialization failure のエラーになる
+  - Bが更新した新しい値を返す
+  - 1回目と同じ古い値を返す
+  answer: 3
+  explanation: READ COMMITTED は、文ごとにその時点でコミット済みの最新の内容を見るので、反復不能読み取りが起きる。1回目と同じ値を返すのは REPEATABLE READ である。通常の SELECT が書き込みを待たされることはない。
+- id: S-FTX-010
+  field: 組み込み関数とトランザクション
+  importance: A
+  topics:
+  - 分離レベル
+  - REPEATABLE
+  question: REPEATABLE READ のトランザクションが、ある行を SELECT した後、別のセッションがその行を更新して COMMIT した。このトランザクションが、同じ行を UPDATE すると、[[]]。
+  choices:
+  - 他のセッションがコミットした新しい値を読み直したうえで、その行への UPDATE が成功する
+  - 最初の SELECT で見た古い値を基準にして UPDATE が成功し、他のセッションが COMMIT した更新を上書きして消してしまう
+  - 相手のセッションがもう COMMIT 済みでも、ロック待ちのまま止まり続けて戻ってこない
+  - could not serialize access due to concurrent update のエラーになる
+  answer: 4
+  explanation: REPEATABLE READ では、トランザクションの開始時のスナップショットを使うので、他のセッションが更新してコミットした行は更新できず、エラーになる。アプリケーション側でトランザクションをやり直す必要がある。
+- id: S-FTX-011
+  field: 組み込み関数とトランザクション
+  importance: B
+  topics:
+  - 分離レベル
+  - SET
+  question: BEGIN の後に SELECT 1 を実行し、続けて SET TRANSACTION ISOLATION LEVEL SERIALIZABLE を実行すると、[[]]。
+  choices:
+  - 現在のトランザクションの分離レベルは変わらず、次に始めるトランザクションから SERIALIZABLE が使われるようになる
+  - そのトランザクションの途中から SERIALIZABLE に切り替わり、以降の文にだけ新しい分離レベルが適用される
+  - must be called before any query のエラーになる
+  - 警告だけが出て、分離レベルの指定は無視され、元のレベルのまま続く
+  answer: 3
+  explanation: トランザクションの分離レベルは、最初の問い合わせを実行する前に決める必要がある。BEGIN ISOLATION LEVEL SERIALIZABLE のように、開始時に指定してもよい。
+- id: S-FTX-012
+  field: 組み込み関数とトランザクション
+  importance: B
+  topics:
+  - ロック
+  - lock_timeout
+  question: 別のセッションが FOR UPDATE で行ロックを持っている行を、SET lock_timeout = '300ms' のあとで UPDATE すると、[[]]。
+  choices:
+  - 300 ミリ秒待ったあと、canceling statement due to lock timeout のエラーになる
+  - ロックを無視して、そのまま行を更新できる
+  - ロックが解放されるまで、時間の制限なしに待ち続ける
+  - 待たずにすぐに could not obtain lock on row のエラーになる
+  answer: 1
+  explanation: lock_timeout は、ロック待ちの上限の時間を決め、超えるとその文がエラーになる。待たずに即エラーにするのは NOWAIT で、そのときのメッセージは could not obtain lock on row になる。
+- id: S-FTX-013
+  field: 組み込み関数とトランザクション
+  importance: B
+  topics:
+  - ロック
+  - SELECT
+  question: 別のセッションが FOR UPDATE で行ロックを持っている行を、通常の SELECT で読むと、[[]]。
+  choices:
+  - 空の結果が返る
+  - 待たされずに読める
+  - ロックが解放されるまで待たされる
+  - could not obtain lock のエラーになる
+  answer: 2
+  explanation: PostgreSQL は MVCC で動くので、通常の SELECT は行ロックの影響を受けず、待たされない。FOR UPDATE や FOR SHARE をつけた SELECT は、ロックを取ろうとして待たされる。
+- id: S-FTX-014
+  field: 組み込み関数とトランザクション
+  importance: B
+  topics:
+  - 条件式
+  - 'NULL'
+  - greatest
+  question: SELECT greatest(1, NULL, 3), least(1, NULL, 3) の結果は、[[]] である。
+  choices:
+  - 3 と NULL
+  - NULL と 1
+  - NULL と NULL
+  - 3 と 1
+  answer: 4
+  explanation: greatest と least は、引数のうち NULL を無視して比較し、すべてが NULL のときだけ NULL を返す。

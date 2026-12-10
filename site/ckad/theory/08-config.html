@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ConfigMap と Secret（作り方・環境変数とファイルでの使い方・更新の反映・Downward API） | Certified Kubernetes Application Developer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ConfigMap と Secret（作り方・環境変数とファイルでの使い方・更新の反映・Downward API）</nav>
+<h1>ConfigMap と Secret</h1>
+<p>「アプリケーションの環境・構成・セキュリティ」（25%）のうち、ConfigMap と Secret の2項目。対象は Kubernetes v1.37。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ConfigMap を理解する</td>
+<td>1・2・4</td>
+</tr>
+<tr>
+<td>Secret を作って使う</td>
+<td>3・4・5</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. ConfigMap と Secret の違い</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>ConfigMap</th>
+<th>Secret</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>用途</td>
+<td>設定（機密でないもの）</td>
+<td>機密（パスワード・トークン・証明書・鍵）</td>
+</tr>
+<tr>
+<td>中身</td>
+<td><code>data</code>（UTF-8 の文字列）・<code>binaryData</code>（バイナリ。base64）</td>
+<td><code>data</code>（<strong>base64</strong>）・<code>stringData</code>（平文で書ける。保存時に <code>data</code> に変換）</td>
+</tr>
+<tr>
+<td>保存</td>
+<td>平文</td>
+<td><strong>base64 で符号化されるだけ</strong>（暗号化ではない）。既定では etcd に<strong>暗号化されずに</strong>保存される。保存時暗号化（Encryption at Rest）と RBAC で守る</td>
+</tr>
+<tr>
+<td>上限</td>
+<td>1 MiB</td>
+<td>1 MiB</td>
+</tr>
+<tr>
+<td>型</td>
+<td>なし</td>
+<td><code>Opaque</code>（既定）・<code>kubernetes.io/tls</code>・<code>kubernetes.io/dockerconfigjson</code>・<code>kubernetes.io/basic-auth</code>・<code>kubernetes.io/ssh-auth</code>・<code>kubernetes.io/service-account-token</code>・<code>bootstrap.kubernetes.io/token</code></td>
+</tr>
+<tr>
+<td>不変化</td>
+<td><code>immutable: true</code></td>
+<td>同じ</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>キーに使える文字は英数字・<code>-</code>・<code>_</code>・<code>.</code>（ConfigMap）。名前は DNS サブドメインの形式。</li>
+<li>どちらも<strong>名前空間のリソース</strong>。<strong>Pod は同じ名前空間のものしか参照できない</strong>。</li>
+<li><strong>base64 は暗号ではない</strong>。<code>kubectl get secret x -o yaml</code> で値を見られる人は、<code>base64 -d</code> で戻せる。</li>
+</ul>
+<hr />
+<h2>2. ConfigMap を作る・使う</h2>
+<h3>作る</h3>
+<pre><code class="language-bash">kubectl create configmap app-config --from-literal=LOG_LEVEL=info --from-literal=MODE=prod
+kubectl create configmap app-config --from-file=app.properties                  # キーはファイル名、値はファイルの中身
+kubectl create configmap app-config --from-file=conf=app.properties             # キー名を指定（キー=ファイル）
+kubectl create configmap app-config --from-file=./conf-dir/                     # ディレクトリ内のすべてのファイル
+kubectl create configmap app-config --from-env-file=app.env                     # KEY=VALUE の行を、それぞれ1つのキーに
+kubectl create configmap app-config --from-literal=A=1 --dry-run=client -o yaml &gt; cm.yaml
+kubectl get configmap app-config -o yaml
+kubectl describe configmap app-config
+</code></pre>
+<p>実機（kubectl v1.37.4）で確認した動作：</p>
+<ul>
+<li><strong><code>--from-env-file</code> は <code>--from-file</code>・<code>--from-literal</code> と同時に使えない</strong>（<code>error: from-env-file cannot be combined with from-file or from-literal</code>）。</li>
+<li><code>--from-file=app.properties</code> のキーは <code>app.properties</code>、<code>--from-file=conf=app.properties</code> のキーは <code>conf</code>。ディレクトリを渡すと、<strong>ファイルごとに1つのキー</strong>。</li>
+<li><code>--from-env-file=app.env</code>（<code>LOG_LEVEL=info</code> と <code>MODE=prod</code> の2行）は、キー <code>LOG_LEVEL</code> と <code>MODE</code> を作る。</li>
+</ul>
+<pre><code class="language-yaml">apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  LOG_LEVEL: info                 # 1行の値
+  app.properties: |               # ファイルのような複数行の値
+    mode=prod
+    retries=3
+</code></pre>
+<h3>使う：4通り</h3>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: app
+spec:
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo $LOG_LEVEL $(cat /etc/app/app.properties); sleep 3600&quot;]
+    env:
+    - name: LOG_LEVEL                  # ① 1つのキーを環境変数に（名前は変えられる）
+      valueFrom:
+        configMapKeyRef:
+          name: app-config
+          key: LOG_LEVEL
+    envFrom:                           # ② 全キーを環境変数に
+    - configMapRef:
+        name: app-config
+      prefix: CFG_                     # 任意：変数名の前に付ける
+    volumeMounts:
+    - name: cfg                        # ③ ファイルとしてマウント
+      mountPath: /etc/app
+      readOnly: true
+  volumes:
+  - name: cfg
+    configMap:
+      name: app-config
+      items:                           # 任意：一部のキーだけ・ファイル名を変える
+      - key: app.properties
+        path: app.properties
+</code></pre>
+<ul>
+<li>④ もう1つは、<code>command</code>／<code>args</code> の中で環境変数を <code>$(LOG_LEVEL)</code> の形で参照する（<code>env</code> で定義した変数が使える）。シェルを通す（<code>sh -c</code>）なら <code>$LOG_LEVEL</code>。</li>
+<li><strong>ボリュームに入れると、ConfigMap の各キーが <code>mountPath</code> の下のファイル</strong>（ファイル名がキー名）になる。<code>items</code> で一部のキーだけにできる。<code>items</code> を省略すると全部のキー。</li>
+<li><strong>ボリュームの <code>mountPath</code> に既存のディレクトリを指定すると、その中身が隠れる</strong>。1ファイルだけ置くなら <code>subPath</code>（ただし更新は反映されない）。</li>
+<li><strong>同じ名前の環境変数が複数あるときの優先</strong>：<code>envFrom</code> を複数並べて同じキーがあれば、<strong>後ろのソースが勝つ</strong>。<code>env</code> で定義した同名の変数は、<strong><code>envFrom</code> より優先される</strong>（公式の API リファレンスの <code>envFrom</code> の説明）。</li>
+<li><strong>環境変数の名前</strong>は、v1.37 の公式の説明では「<code>=</code> 以外の印字可能な ASCII 文字」。それ以外の名前のキーは環境変数にならない（Pod は起動する）。</li>
+</ul>
+<h3>更新の反映</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>取り込み方</th>
+<th>ConfigMap を変えたとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>環境変数（<code>env</code>・<code>envFrom</code>）</td>
+<td><strong>反映されない</strong>（Pod を作り直すまで古いまま）</td>
+</tr>
+<tr>
+<td>ボリューム</td>
+<td><strong>最終的に反映される</strong>（kubelet の同期周期とキャッシュ分の遅れ。数十秒から1分程度）</td>
+</tr>
+<tr>
+<td>ボリュームの <code>subPath</code></td>
+<td><strong>反映されない</strong></td>
+</tr>
+<tr>
+<td><code>immutable: true</code></td>
+<td><strong>変更できない</strong>（作り直す）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>環境変数で取り込んでいるときの再読み込みは <code>kubectl rollout restart deployment/web</code>。</li>
+<li>ConfigMap の名前を <code>app-config-v2</code> のように<strong>世代で分けて</strong>、Deployment の参照を書き換える方法（Kustomize の <code>configMapGenerator</code> はこれを自動でする。4 章）。</li>
+</ul>
+<hr />
+<h2>3. Secret を作る・使う</h2>
+<h3>作る</h3>
+<pre><code class="language-bash">kubectl create secret generic db --from-literal=password='s3cr3t' --from-literal=user=app
+kubectl create secret generic db --from-file=ca.crt=./ca.crt              # ファイルから（値は base64 される）
+kubectl create secret generic db --from-env-file=db.env
+kubectl create secret generic basic --from-literal=username=u --from-literal=password=p --type=kubernetes.io/basic-auth
+kubectl create secret tls web-tls --cert=tls.crt --key=tls.key             # 型は kubernetes.io/tls。PEM を検査する
+kubectl create secret docker-registry regcred --docker-server=registry.example.com --docker-username=u --docker-password=p
+kubectl get secret db -o jsonpath='{.data.password}' | base64 -d           # 値を取り出す
+kubectl get secret db -o yaml
+</code></pre>
+<ul>
+<li><strong><code>kubectl create secret</code> の種類は <code>generic</code>・<code>tls</code>・<code>docker-registry</code></strong>（<code>kubectl create secret --help</code>）。型を指定するのは <code>generic</code> の <code>--type</code>。</li>
+<li><code>docker-registry</code> は型 <code>kubernetes.io/dockerconfigjson</code> の Secret を作る（キー <code>.dockerconfigjson</code>）。Pod の <code>imagePullSecrets</code> から使う（1 章 9 節）。</li>
+<li><code>kubectl create secret tls</code> は PEM の形式を検査する（実機で、中身が PEM でないと <code>tls: failed to find any PEM data in certificate input</code> になることを確認）。</li>
+<li>実機で <code>kubectl create secret generic db --from-literal=password=s3cr3t --dry-run=client -o yaml</code> は <code>data.password: czNjcjN0</code>（base64）を出す。</li>
+</ul>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Secret
+metadata:
+  name: db
+type: Opaque
+stringData:                       # 平文で書ける。保存時に data（base64）に変換される
+  password: s3cr3t
+  user: app
+# data:                           # data に書くときは base64 の値（echo -n 's3cr3t' | base64）
+#   password: czNjcjN0
+</code></pre>
+<ul>
+<li><strong><code>echo -n</code></strong>（改行なし）で base64 する。改行が入ると値が変わる。</li>
+<li><code>stringData</code> と <code>data</code> の両方に同じキーがあると、<code>stringData</code> が優先。</li>
+</ul>
+<h3>使う</h3>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: app-secret
+spec:
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 3600&quot;]
+    env:
+    - name: DB_PASSWORD                # ① 1つのキーを環境変数に
+      valueFrom:
+        secretKeyRef:
+          name: db
+          key: password
+    envFrom:                           # ② 全キーを環境変数に
+    - secretRef:
+        name: db
+    volumeMounts:
+    - name: creds                      # ③ ファイルとしてマウント
+      mountPath: /etc/creds
+      readOnly: true
+  volumes:
+  - name: creds
+    secret:
+      secretName: db                   # ConfigMap は name、Secret は secretName
+      defaultMode: 0400                # ファイルの権限（8進）。既定は 0644
+</code></pre>
+<ul>
+<li><strong>ConfigMap のボリュームは <code>configMap.name</code>、Secret のボリュームは <code>secret.secretName</code></strong>。取り違えやすい。</li>
+<li><strong>ボリュームのほうが安全</strong>とされる（環境変数は <code>describe</code>・プロセスの環境・子プロセスやログに出やすい）。</li>
+<li>ボリュームの Secret は <strong>tmpfs（メモリ上）に置かれ、ノードのディスクには書かれない</strong>〔補足：この点は公式の Secret の記述では確認できていない〕。</li>
+<li><strong>更新の反映は ConfigMap と同じ</strong>：ボリュームは最終的に反映、環境変数と <code>subPath</code> は反映されない。</li>
+</ul>
+<h3>型ごとの必須キー</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>必須のキー</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kubernetes.io/tls</code></td>
+<td><code>tls.crt</code>・<code>tls.key</code></td>
+<td>Ingress の <code>tls</code> で使う。API サーバーは存在を検査する（値の中身は検査しない）</td>
+</tr>
+<tr>
+<td><code>kubernetes.io/dockerconfigjson</code></td>
+<td><code>.dockerconfigjson</code></td>
+<td><code>imagePullSecrets</code> 用</td>
+</tr>
+<tr>
+<td><code>kubernetes.io/basic-auth</code></td>
+<td><code>username</code>・<code>password</code> のどちらか（または両方）</td>
+<td></td>
+</tr>
+<tr>
+<td><code>kubernetes.io/ssh-auth</code></td>
+<td><code>ssh-privatekey</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>Opaque</code></td>
+<td>なし</td>
+<td>任意の名前・値</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. 実技の型と、よくある障害</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>確認と対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod が <code>CreateContainerConfigError</code></td>
+<td><strong>参照する ConfigMap／Secret／キーが無い</strong>（<code>configMapKeyRef</code>・<code>secretKeyRef</code>）</td>
+<td><code>kubectl describe pod</code> の Events（<code>configmap &quot;x&quot; not found</code>・<code>couldn't find key</code>）。作る・名前やキーを直す。<code>optional: true</code> なら無くても起動する</td>
+</tr>
+<tr>
+<td>Pod が <code>ContainerCreating</code> のまま</td>
+<td><strong>ボリュームの参照先</strong>（ConfigMap・Secret）が無い</td>
+<td>Events の <code>FailedMount</code>（<code>configmap &quot;x&quot; not found</code>）</td>
+</tr>
+<tr>
+<td>ConfigMap を変えたのに反映されない</td>
+<td>環境変数は再起動まで／<code>subPath</code> は更新されない</td>
+<td><code>kubectl rollout restart</code>、ボリュームで取り込む</td>
+</tr>
+<tr>
+<td>アプリが値を読めない</td>
+<td>キー名の違い・環境変数の名前・マウント先のパス</td>
+<td><code>kubectl exec pod -- env</code>・<code>kubectl exec pod -- ls /etc/app</code></td>
+</tr>
+<tr>
+<td>別の名前空間の ConfigMap を参照したい</td>
+<td><strong>できない</strong>（同じ名前空間のみ）</td>
+<td>同じ名前空間に作る</td>
+</tr>
+<tr>
+<td><code>base64: invalid input</code></td>
+<td>Secret の値の貼り付けの誤り・改行</td>
+<td><code>echo -n</code> を使う</td>
+</tr>
+<tr>
+<td>Secret の値が改行付き</td>
+<td><code>echo</code> で改行が入った</td>
+<td><code>echo -n 値 | base64</code> で作り直す</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">kubectl exec app -- env | sort | grep -E &quot;LOG_LEVEL|DB_&quot;
+kubectl exec app -- cat /etc/app/app.properties
+kubectl get pod app -o jsonpath='{.spec.containers[0].envFrom}{&quot;\n&quot;}'
+kubectl set env deployment/web --from=configmap/app-config        # Deployment に環境変数を一括で追加
+kubectl set env deployment/web --from=secret/db --prefix=DB_
+kubectl set env deployment/web LOG_LEVEL=debug                    # 1つ設定
+kubectl set env deployment/web --list                             # 設定済みの環境変数を見る
+</code></pre>
+<ul>
+<li><strong><code>kubectl set env</code> も Pod テンプレートを変えるので、ローリングアップデートが起きる</strong>。</li>
+</ul>
+<hr />
+<h2>5. Downward API：Pod 自身の情報をコンテナーに渡す</h2>
+<p>Pod のメタデータやリソース設定を、環境変数やファイルとしてコンテナーに見せる。API を呼ばずに、自分の名前や IP を知れる。</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: who-am-i
+  labels:
+    app: demo
+spec:
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo $POD_NAME $POD_IP $NODE_NAME $MEM_LIMIT; cat /etc/podinfo/labels; sleep 3600&quot;]
+    env:
+    - name: POD_NAME
+      valueFrom:
+        fieldRef:
+          fieldPath: metadata.name
+    - name: POD_IP
+      valueFrom:
+        fieldRef:
+          fieldPath: status.podIP
+    - name: NODE_NAME
+      valueFrom:
+        fieldRef:
+          fieldPath: spec.nodeName
+    - name: MEM_LIMIT
+      valueFrom:
+        resourceFieldRef:
+          containerName: app
+          resource: limits.memory
+    resources:
+      limits:
+        memory: 128Mi
+    volumeMounts:
+    - name: podinfo
+      mountPath: /etc/podinfo
+  volumes:
+  - name: podinfo
+    downwardAPI:
+      items:
+      - path: labels
+        fieldRef:
+          fieldPath: metadata.labels
+</code></pre>
+<ul>
+<li><strong><code>fieldRef</code></strong> で取れるもの：<code>metadata.name</code>・<code>metadata.namespace</code>・<code>metadata.uid</code>・<code>metadata.labels['キー']</code>・<code>metadata.annotations['キー']</code>・<code>spec.nodeName</code>・<code>spec.serviceAccountName</code>・<code>status.podIP</code>・<code>status.hostIP</code>（<code>podIPs</code>・<code>hostIPs</code> もある）。<code>metadata.labels</code> 全体と <code>metadata.annotations</code> 全体は、<strong>ボリュームでのみ</strong>取れる。</li>
+<li><strong><code>resourceFieldRef</code></strong> で取れるもの：<code>limits.cpu</code>・<code>requests.cpu</code>・<code>limits.memory</code>・<code>requests.memory</code>・<code>limits.ephemeral-storage</code>・<code>requests.ephemeral-storage</code>（hugepages も）。</li>
+<li><strong>ラベルと注釈を変えたとき</strong>：ボリュームは更新されるが、環境変数は更新されない。</li>
+</ul>
+<hr />
+<h2>6. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ConfigMap と Secret</td>
+<td>機密でない設定／機密（ただし base64 で暗号化ではない）。どちらも 1 MiB まで</td>
+</tr>
+<tr>
+<td><code>env</code> と <code>envFrom</code></td>
+<td>1つのキーを名前を付けて／全キーをキー名のまま（<code>prefix</code> も可）</td>
+</tr>
+<tr>
+<td><code>configMapKeyRef</code> と <code>configMapRef</code></td>
+<td>1キーの参照（<code>env</code> の中）／全キーの参照（<code>envFrom</code> の中）。Secret は <code>secretKeyRef</code>／<code>secretRef</code></td>
+</tr>
+<tr>
+<td>ボリュームの <code>configMap.name</code> と <code>secret.secretName</code></td>
+<td>同じ「名前の指定」だが、フィールド名が違う</td>
+</tr>
+<tr>
+<td><code>data</code> と <code>stringData</code></td>
+<td>base64 の値／平文（保存時に <code>data</code> へ変換）</td>
+</tr>
+<tr>
+<td>環境変数とボリュームの更新</td>
+<td>反映されない／最終的に反映（<code>subPath</code> は反映されない）</td>
+</tr>
+<tr>
+<td><code>--from-literal</code>・<code>--from-file</code>・<code>--from-env-file</code></td>
+<td>1つの値／ファイル（キーはファイル名か指定）／<code>KEY=VALUE</code> の行。<code>--from-env-file</code> は他と併用不可</td>
+</tr>
+<tr>
+<td><code>kubectl create secret</code> の3種類</td>
+<td><code>generic</code>・<code>tls</code>・<code>docker-registry</code></td>
+</tr>
+<tr>
+<td><code>immutable: true</code></td>
+<td>変更も元に戻すこともできない（作り直す）。API サーバーの負荷が下がる</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ConfigMap（<code>data</code>・<code>binaryData</code>・キーの文字・名前空間・1 MiB・利用の4通り・<code>items</code>・更新の反映と <code>subPath</code>・<code>immutable</code>）</td>
+<td>https://kubernetes.io/docs/concepts/configuration/configmap/</td>
+</tr>
+<tr>
+<td>Secret（型の一覧・<code>stringData</code>・TLS・<code>docker-registry</code>・ボリュームと環境変数・<code>subPath</code> は更新されない・暗号化されずに保存・不変）</td>
+<td>https://kubernetes.io/docs/concepts/configuration/secret/</td>
+</tr>
+<tr>
+<td>Secret の使い方（ボリューム・環境変数・<code>kubectl</code> での作成）</td>
+<td>https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/</td>
+</tr>
+<tr>
+<td>ConfigMap を使った Pod の設定の手順</td>
+<td>https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/</td>
+</tr>
+<tr>
+<td><code>envFrom</code> が複数あるとき後ろが優先・<code>env</code> の同名は <code>envFrom</code> より優先</td>
+<td>https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/ （Container の <code>envFrom</code>）</td>
+</tr>
+<tr>
+<td>環境変数の定義（名前は <code>=</code> 以外の印字可能な ASCII）・<code>command</code>／<code>args</code> 中の <code>$(VAR)</code></td>
+<td>https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/ ・ https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/</td>
+</tr>
+<tr>
+<td>Downward API（<code>fieldRef</code>・<code>resourceFieldRef</code> の一覧）</td>
+<td>https://kubernetes.io/docs/concepts/workloads/pods/downward-api/</td>
+</tr>
+<tr>
+<td><code>kubectl create configmap</code>／<code>secret</code>（<code>--from-env-file</code> の併用不可・<code>tls</code> の PEM 検査・<code>docker-registry</code> の出力）・<code>kubectl set env</code></td>
+<td>手元の kubectl v1.37.4 を実行して確認（<code>--dry-run=client</code>）</td>
+</tr>
+<tr>
+<td>ボリュームの <code>defaultMode</code></td>
+<td>https://kubernetes.io/docs/concepts/storage/volumes/</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（Secret ボリュームが tmpfs であること）はカードにしない。</p>
+
+<div class="pager"><div>← <a href="07-resources.html">リソース要求と制限（requests・limits・QoS・LimitRange・ResourceQuota）</a></div><div><a href="09-access-extend.html">認証・認可・アドミッション制御と ServiceAccount、CRD とオペレーターの利用</a> →</div></div>
+</div></body></html>

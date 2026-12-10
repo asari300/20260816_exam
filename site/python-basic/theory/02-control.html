@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>制御構造 | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 制御構造</nav>
+<h1>制御構造</h1>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li>条件分岐とループを組み合わせたプログラムを、実行せずにトレース（変数の値を順に追うこと）できる</li>
+<li><code>range()</code> が作る数列を、開始・終了・刻みから正確に言える</li>
+<li>ループの <code>else</code> が<strong>いつ実行されるか</strong>を説明できる</li>
+<li><code>match</code> 文が <code>if</code>–<code>elif</code> と<strong>どこが違うか</strong>を説明し、パターンを書ける</li>
+</ul>
+<hr />
+<h2>1. 条件分岐 if / elif / else</h2>
+<pre><code class="language-python">def grade(score):
+    if score &gt;= 80:
+        return &quot;A&quot;
+    elif score &gt;= 60:
+        return &quot;B&quot;
+    else:
+        return &quot;C&quot;
+
+print([grade(s) for s in (95, 80, 79, 60, 59)])
+</code></pre>
+<pre><code class="language-text">['A', 'A', 'B', 'B', 'C']
+</code></pre>
+<ul>
+<li>条件は<strong>上から順に</strong>調べ、最初に真になった枝だけを実行し、残りは調べない。<code>elif</code> と <code>else</code> は省略できる。</li>
+<li>条件には、真偽値でなくても<strong>どんな値</strong>でも書ける。偽値（<code>0</code> <code>&quot;&quot;</code> <code>[]</code> <code>None</code> など。第1章）は偽、それ以外は真。</li>
+<li>「どの枝も実行されない」ことがある（<code>else</code> が無く、すべての条件が偽のとき）。</li>
+</ul>
+<pre><code class="language-python">items = []
+if items:
+    print(&quot;あり&quot;)
+else:
+    print(&quot;空&quot;)
+
+x = None
+if x is None:
+    print(&quot;未設定&quot;)
+if not x:
+    print(&quot;偽値（None でも 0 でも空でも入る）&quot;)
+</code></pre>
+<pre><code class="language-text">空
+未設定
+偽値（None でも 0 でも空でも入る）
+</code></pre>
+<p><strong>条件式</strong>（三項演算子）は、式として値を返す。</p>
+<pre><code class="language-python">age = 20
+label = &quot;成人&quot; if age &gt;= 18 else &quot;未成年&quot;
+print(label)
+print(&quot;A&quot; if age &gt; 30 else &quot;B&quot; if age &gt; 10 else &quot;C&quot;)
+</code></pre>
+<pre><code class="language-text">成人
+B
+</code></pre>
+<p><code>値1 if 条件 else 値2</code> の形で、条件が真なら値1、偽なら値2。</p>
+<p>条件の中で代入記号 <code>=</code> を書いても（<code>if x = 5:</code>）、<strong>構文エラー</strong>になる。比較は <code>==</code>。</p>
+<pre><code class="language-python">try:
+    compile(&quot;if x = 5:\n    pass&quot;, &quot;t&quot;, &quot;exec&quot;)
+except SyntaxError as e:
+    print(type(e).__name__)
+</code></pre>
+<pre><code class="language-text">SyntaxError
+</code></pre>
+<h3>複数の条件を組み合わせる</h3>
+<pre><code class="language-python">x = 15
+if x &gt; 10 and x &lt; 20:
+    print(&quot;10 より大きく 20 より小さい&quot;)
+if 10 &lt; x &lt; 20:
+    print(&quot;連鎖比較でも同じ&quot;)
+if x % 3 == 0 or x % 5 == 0:
+    print(&quot;3 か 5 の倍数&quot;)
+if x == 5 or 15:
+    print(&quot;常に真（15 が真だから）&quot;)
+if x in (5, 15):
+    print(&quot;x は 5 か 15&quot;)
+</code></pre>
+<pre><code class="language-text">10 より大きく 20 より小さい
+連鎖比較でも同じ
+3 か 5 の倍数
+常に真（15 が真だから）
+x は 5 か 15
+</code></pre>
+<p><code>x == 5 or 15</code> は <code>(x == 5) or 15</code> と読まれ、右辺の <code>15</code> が真なので<strong>いつでも真</strong>になる。複数の候補との比較は <code>x in (5, 15)</code> と書く。</p>
+<p>ブロックは入れ子にできる。インデントの深さがそのまま構造になる。</p>
+<pre><code class="language-python">n = 12
+if n &gt; 0:
+    if n % 2 == 0:
+        print(&quot;正の偶数&quot;)
+    else:
+        print(&quot;正の奇数&quot;)
+else:
+    print(&quot;0 以下&quot;)
+</code></pre>
+<pre><code class="language-text">正の偶数
+</code></pre>
+<hr />
+<h2>2. while ループ</h2>
+<pre><code class="language-python">n = 3
+while n &gt; 0:
+    print(n)
+    n -= 1
+print(&quot;終了&quot;, n)
+</code></pre>
+<pre><code class="language-text">3
+2
+1
+終了 0
+</code></pre>
+<p>条件が真の間、ブロックを繰り返す。<strong>ループを制御する変数</strong>（ここでは <code>n</code>）を、ループの前で初期化し、ループの中で更新する。更新を忘れると<strong>無限ループ</strong>になる。</p>
+<pre><code class="language-python">total = 0
+for text in [&quot;3&quot;, &quot;4&quot;, &quot;stop&quot;, &quot;9&quot;]:
+    if text == &quot;stop&quot;:
+        break
+    total += int(text)
+print(total)
+</code></pre>
+<pre><code class="language-text">7
+</code></pre>
+<p>入力の終わりを示す特別な値を<strong>番兵</strong>（sentinel）という。上は <code>&quot;stop&quot;</code> が番兵。<code>while True:</code> で無限ループを書き、中で <code>break</code> する形もよく使う。</p>
+<h3>break / continue / pass</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>文</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>break</code></td>
+<td><strong>一番内側の</strong>ループを、その場で終わらせる</td>
+</tr>
+<tr>
+<td><code>continue</code></td>
+<td>今回の残りを飛ばして、次の繰り返し（<code>while</code> なら条件の判定）へ進む</td>
+</tr>
+<tr>
+<td><code>pass</code></td>
+<td>何もしない。ブロックに文が1つは要る所に置く</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-python">for i in range(1, 8):
+    if i % 2 == 0:
+        continue
+    if i &gt; 5:
+        break
+    print(i, end=&quot; &quot;)
+print()
+
+def todo():
+    pass
+
+class Empty:
+    pass
+
+print(todo(), Empty.__name__)
+</code></pre>
+<pre><code class="language-text">1 3 5 
+None Empty
+</code></pre>
+<p><code>continue</code> を <code>while</code> で使うときは、<strong>更新の文より前に置くと更新が飛ばされて</strong>無限ループになりやすい。</p>
+<h3>代入式（ウォルラス演算子 <code>:=</code>、3.8 で追加）</h3>
+<p><strong>式の中で名前に値を束縛できる</strong>。値を一度だけ計算して、条件にも本体にも使いたいときに便利だ。</p>
+<pre><code class="language-python">data = [4, 8, 15, 16]
+if (n := len(data)) &gt; 3:
+    print(&quot;3 つより多い:&quot;, n)
+
+import io
+f = io.StringIO(&quot;a\nb\n\nc\n&quot;)
+while (line := f.readline().strip()) != &quot;&quot;:
+    print(&quot;行:&quot;, line)
+</code></pre>
+<pre><code class="language-text">3 つより多い: 4
+行: a
+行: b
+</code></pre>
+<pre><code class="language-python">for src in [&quot;x := 1&quot;, &quot;(x := 1)&quot;, &quot;y = x := 1&quot;]:
+    try:
+        compile(src, &quot;t&quot;, &quot;exec&quot;)
+        print(&quot;ok  &quot;, src)
+    except SyntaxError:
+        print(&quot;error&quot;, src)
+</code></pre>
+<pre><code class="language-text">error x := 1
+ok   (x := 1)
+error y = x := 1
+</code></pre>
+<p>代入式は、<strong>単独の文としては書けない</strong>（括弧で囲めば式文になる）。右辺の代入に使うときも括弧が要る。</p>
+<hr />
+<h2>3. for ループと range</h2>
+<p><code>for</code> は、<strong>反復可能オブジェクト</strong>（iterable。リスト・タプル・文字列・辞書・集合・<code>range</code>・ファイル・ジェネレータなど）から<strong>要素を1つずつ取り出して</strong>、ループ変数に束縛する。</p>
+<pre><code class="language-python">for ch in &quot;abc&quot;:
+    print(ch, end=&quot; &quot;)
+print()
+for key in {&quot;x&quot;: 1, &quot;y&quot;: 2}:
+    print(key, end=&quot; &quot;)
+print()
+for i, v in enumerate([&quot;a&quot;, &quot;b&quot;], start=1):
+    print(i, v)
+for a, b in zip([1, 2, 3], &quot;xy&quot;):
+    print(a, b)
+</code></pre>
+<pre><code class="language-text">a b c 
+x y 
+1 a
+2 b
+1 x
+2 y
+</code></pre>
+<ul>
+<li>辞書をそのまま回すと<strong>キー</strong>が取れる（値は <code>.values()</code>、組は <code>.items()</code>。第4章）。</li>
+<li><code>enumerate(列, start=n)</code> は <code>(番号, 要素)</code> の組を作る。<code>zip(a, b)</code> は<strong>短いほう</strong>に合わせて止まる。</li>
+<li>ループ変数は、<code>for</code> が終わっても<strong>残る</strong>。要素が空のときは、一度も束縛されない。</li>
+</ul>
+<pre><code class="language-python">for i in range(3):
+    pass
+print(i)
+for j in []:
+    pass
+try:
+    print(j)
+except NameError as e:
+    print(&quot;NameError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">2
+NameError: name 'j' is not defined
+</code></pre>
+<p><code>zip</code> は、長さが違うときにエラーにしたい場合 <code>strict=True</code>（3.10 で追加）を渡す。</p>
+<pre><code class="language-python">try:
+    list(zip([1, 2, 3], &quot;xy&quot;, strict=True))
+except ValueError as e:
+    print(&quot;ValueError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">ValueError: zip() argument 2 is shorter than argument 1
+</code></pre>
+<h3>range(): 整数の数列</h3>
+<p><code>range(stop)</code>、<code>range(start, stop)</code>、<code>range(start, stop, step)</code> の3つの形がある。<strong><code>stop</code> は含まない</strong>。<code>start</code> の既定は 0、<code>step</code> の既定は 1。</p>
+<pre><code class="language-python">print(list(range(5)))
+print(list(range(2, 6)))
+print(list(range(0, 10, 3)))
+print(list(range(5, 0, -1)))
+print(list(range(5, 5)), list(range(5, 0)))
+r = range(10, 0, -2)
+print(r, len(r), r[0], r[-1], 6 in r, list(r[1:3]))
+</code></pre>
+<pre><code class="language-text">[0, 1, 2, 3, 4]
+[2, 3, 4, 5]
+[0, 3, 6, 9]
+[5, 4, 3, 2, 1]
+[] []
+range(10, 0, -2) 5 10 2 True [8, 6]
+</code></pre>
+<ul>
+<li>「<code>stop</code> を含まない」ので、<code>range(n)</code> は <code>n</code> 個の要素（0 から n-1）を作る。<strong>境界の1つずれ</strong>（off-by-one）に注意。</li>
+<li><code>step</code> が負なら、<code>start &gt; stop</code> のときだけ要素ができる。<strong>step は 0 にできない</strong>（<code>ValueError</code>）。</li>
+<li><code>range</code> は<strong>数列を全部は作らず</strong>、必要な値をその都度計算する。添字も <code>in</code> も使え、巨大な範囲でもメモリを食わない（<code>len</code> は長さが <code>sys.maxsize</code> を超えると <code>OverflowError</code>）。リストにしたいときは <code>list(range(...))</code>。</li>
+<li><code>range</code> に浮動小数点数は渡せない（<code>TypeError</code>）。</li>
+</ul>
+<pre><code class="language-python">try:
+    range(0, 1, 0.1)
+except TypeError as e:
+    print(&quot;TypeError:&quot;, e)
+try:
+    range(1, 5, 0)
+except ValueError as e:
+    print(&quot;ValueError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">TypeError: 'float' object cannot be interpreted as an integer
+ValueError: range() arg 3 must not be zero
+</code></pre>
+<h3>入れ子のループ</h3>
+<pre><code class="language-python">for i in range(1, 4):
+    for j in range(1, 4):
+        if j &gt; i:
+            break
+        print(i * j, end=&quot; &quot;)
+    print()
+</code></pre>
+<pre><code class="language-text">1 
+2 4 
+3 6 9 
+</code></pre>
+<p>内側の <code>break</code> は内側のループだけを抜ける。外側まで一気に抜けたいときは、フラグを使うか、関数にして <code>return</code> する。</p>
+<pre><code class="language-python">def find_pair(rows, target):
+    for r, row in enumerate(rows):
+        for c, v in enumerate(row):
+            if v == target:
+                return (r, c)
+    return None
+
+print(find_pair([[1, 2], [3, 4]], 3), find_pair([[1, 2]], 9))
+</code></pre>
+<pre><code class="language-text">(1, 0) None
+</code></pre>
+<hr />
+<h2>4. ループの else</h2>
+<p><code>while</code> と <code>for</code> には <code>else</code> を付けられる。<strong>ループが <code>break</code> で中断されずに最後まで回ったときだけ</strong>実行される。</p>
+<pre><code class="language-python">def has_even(nums):
+    for n in nums:
+        if n % 2 == 0:
+            print(&quot;偶数あり:&quot;, n)
+            break
+    else:
+        print(&quot;偶数なし&quot;)
+
+has_even([1, 3, 4])
+has_even([1, 3, 5])
+has_even([])
+</code></pre>
+<pre><code class="language-text">偶数あり: 4
+偶数なし
+偶数なし
+</code></pre>
+<ul>
+<li>条件が最初から偽の <code>while</code> や、空の <code>for</code> も、「<code>break</code> されなかった」ので <code>else</code> が実行される。</li>
+<li>「探して見つからなかったとき」の処理を、フラグ変数なしで書ける。<code>else</code> は「ループが条件に当たらなかった」と読むとよい。</li>
+<li><code>return</code> や例外でループを抜けたときは、もちろん <code>else</code> も実行されない。</li>
+</ul>
+<pre><code class="language-python">n = 0
+while n &lt; 3:
+    n += 1
+else:
+    print(&quot;while の else:&quot;, n)
+</code></pre>
+<pre><code class="language-text">while の else: 3
+</code></pre>
+<hr />
+<h2>5. match 文（構造的パターンマッチ、3.10 で追加）</h2>
+<p><code>match</code> は、値を<strong>パターン</strong>と順に突き合わせ、最初に合った <code>case</code> のブロックを実行する。<code>if</code>–<code>elif</code> が「条件式の真偽」を調べるのに対して、<strong>値の形（構造）に合わせて取り出し（分解）もできる</strong>のが特徴だ。</p>
+<pre><code class="language-python">def http(status):
+    match status:
+        case 200:
+            return &quot;OK&quot;
+        case 301 | 302:
+            return &quot;リダイレクト&quot;
+        case 404:
+            return &quot;見つからない&quot;
+        case _:
+            return &quot;その他&quot;
+
+print([http(s) for s in (200, 302, 404, 500)])
+</code></pre>
+<pre><code class="language-text">['OK', 'リダイレクト', '見つからない', 'その他']
+</code></pre>
+<ul>
+<li><code>case 301 | 302</code> は <strong>or パターン</strong>（どちらかに合えばよい）。数や文字列のリテラルとは <code>==</code> で比べるので、<code>case 1:</code> は <code>1.0</code> にも <code>True</code> にも合う。<code>None</code> <code>True</code> <code>False</code> だけは <code>is</code> で比べる。</li>
+<li><code>case _</code> は<strong>ワイルドカード</strong>で、何にでも合う。既定の枝として最後に置く。どれにも合わず <code>_</code> も無いとき、<code>match</code> は何もせずに終わる（エラーにはならない）。</li>
+<li><code>match</code> と <code>case</code> は<strong>ソフトキーワード</strong>なので、変数名にも使える。</li>
+</ul>
+<h3>構造を分解する</h3>
+<pre><code class="language-python">def show(cmd):
+    match cmd:
+        case []:
+            return &quot;空&quot;
+        case [x]:
+            return f&quot;1つ: {x}&quot;
+        case [x, y]:
+            return f&quot;2つ: {x}, {y}&quot;
+        case [&quot;go&quot;, *rest]:
+            return f&quot;go と残り {rest}&quot;
+        case {&quot;type&quot;: &quot;point&quot;, &quot;x&quot;: px, &quot;y&quot;: py}:
+            return f&quot;点 ({px}, {py})&quot;
+        case str() as s:
+            return f&quot;文字列 {s!r}&quot;
+        case _:
+            return &quot;不明&quot;
+
+for c in ([], [1], [1, 2], [&quot;go&quot;, 3, 4], {&quot;type&quot;: &quot;point&quot;, &quot;x&quot;: 1, &quot;y&quot;: 2, &quot;z&quot;: 0}, &quot;hi&quot;, 3.5):
+    print(show(c))
+</code></pre>
+<pre><code class="language-text">空
+1つ: 1
+2つ: 1, 2
+go と残り [3, 4]
+点 (1, 2)
+文字列 'hi'
+不明
+</code></pre>
+<ul>
+<li><code>[x, y]</code> のような<strong>シーケンスパターン</strong>は、長さと要素に合わせて名前に束縛する。<code>*rest</code> は残りを集める。<strong>文字列とバイト列は、シーケンスパターンの対象にならない</strong>（1文字ずつには分解されない）。</li>
+<li><code>{&quot;key&quot;: 変数}</code> の<strong>マッピングパターン</strong>は、指定したキーを持つ辞書に合う。<strong>余分なキーがあっても合う</strong>。</li>
+<li><code>型()</code> が<strong>クラスパターン</strong>で、<code>isinstance</code> と同様に調べる（<code>str() as s</code> は「<code>str</code> なら <code>s</code> に束縛」）。</li>
+<li>ガード（<code>case パターン if 条件:</code>）で、パターンに合ったうえでさらに条件を付けられる。</li>
+</ul>
+<pre><code class="language-python">def sign(n):
+    match n:
+        case int() if n &lt; 0:
+            return &quot;負&quot;
+        case 0:
+            return &quot;零&quot;
+        case int():
+            return &quot;正&quot;
+
+print(sign(-3), sign(0), sign(8))
+</code></pre>
+<pre><code class="language-text">負 零 正
+</code></pre>
+<h3>パターンの落とし穴</h3>
+<p>**名前だけのパターンは「比較」ではなく「束縛」**になる。定数と比べたいときは、ドットを含む名前（<code>Color.RED</code>）か、リテラルを書く。</p>
+<pre><code class="language-python">RED = 1
+
+def bad(v):
+    match v:
+        case RED:
+            return &quot;RED に合った&quot;
+
+print(bad(99))
+</code></pre>
+<pre><code class="language-text">RED に合った
+</code></pre>
+<p><code>case RED:</code> は、<code>RED</code> の値と比べるのではなく、<strong>何にでも合って <code>RED</code> に束縛する</strong>（どんな値でも合ってしまう）。そのため、これより後ろに <code>case</code> を書くと構文エラーになる。</p>
+<pre><code class="language-python">src = &quot;&quot;&quot;
+match 1:
+    case x:
+        pass
+    case 2:
+        pass
+&quot;&quot;&quot;
+try:
+    compile(src, &quot;t&quot;, &quot;exec&quot;)
+except SyntaxError as e:
+    print(e.msg)
+</code></pre>
+<pre><code class="language-text">name capture 'x' makes remaining patterns unreachable
+</code></pre>
+<pre><code class="language-python">import enum
+
+class Color(enum.Enum):
+    RED = 1
+    GREEN = 2
+
+def name(c):
+    match c:
+        case Color.RED:
+            return &quot;赤&quot;
+        case Color.GREEN:
+            return &quot;緑&quot;
+
+print(name(Color.GREEN))
+</code></pre>
+<pre><code class="language-text">緑
+</code></pre>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>range(5)</code> は 1 から 5</td>
+<td><code>0, 1, 2, 3, 4</code>。<code>stop</code> は含まない。要素数は <code>stop - start</code>（step 1 のとき）</td>
+</tr>
+<tr>
+<td><code>range(5, 0)</code> が逆順</td>
+<td><strong>空</strong>。逆順は <code>range(5, 0, -1)</code></td>
+</tr>
+<tr>
+<td><code>if x == 1 or 2:</code></td>
+<td>常に真。<code>x in (1, 2)</code> と書く</td>
+</tr>
+<tr>
+<td><code>if x = 5:</code></td>
+<td>構文エラー。比較は <code>==</code></td>
+</tr>
+<tr>
+<td>ループ変数はループ内だけ</td>
+<td>ループの後も<strong>残る</strong>（空の反復なら未定義で <code>NameError</code>）</td>
+</tr>
+<tr>
+<td><code>for</code> の途中でリストを変更</td>
+<td>要素の飛ばしや重複が起きる。コピーを回すか、新しいリストを作る（第4章）</td>
+</tr>
+<tr>
+<td><code>break</code> で外側まで抜ける</td>
+<td>一番<strong>内側</strong>だけ。関数にして <code>return</code>、またはフラグ</td>
+</tr>
+<tr>
+<td>ループの <code>else</code> は「ループが空のとき」</td>
+<td><strong><code>break</code> されなかったとき</strong>。空のループや条件が最初から偽でも実行される</td>
+</tr>
+<tr>
+<td><code>case RED:</code> で定数と比較</td>
+<td>束縛になり何にでも合う。<code>Color.RED</code> のようにドット付き、またはリテラル</td>
+</tr>
+<tr>
+<td><code>match</code> は <code>switch</code> と同じ</td>
+<td>値の等値比較だけでなく、構造の分解ができる。<strong>フォールスルーしない</strong>（合った枝だけ実行）</td>
+</tr>
+<tr>
+<td><code>zip</code> は全要素を回す</td>
+<td>短いほうで止まる。長さの違いをエラーにするには <code>strict=True</code>（3.10）</td>
+</tr>
+<tr>
+<td><code>while</code> で更新を忘れる</td>
+<td>無限ループ。<code>continue</code> の位置にも注意</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>if</code> <code>while</code> <code>for</code> 文の文法とループの <code>else</code></td>
+<td><a href="https://docs.python.org/3/reference/compound_stmts.html">https://docs.python.org/3/reference/compound_stmts.html</a></td>
+</tr>
+<tr>
+<td><code>break</code> <code>continue</code> <code>pass</code></td>
+<td><a href="https://docs.python.org/3/reference/simple_stmts.html">https://docs.python.org/3/reference/simple_stmts.html</a></td>
+</tr>
+<tr>
+<td><code>match</code> 文・パターンの種類・名前の束縛と値パターンの違い</td>
+<td><a href="https://docs.python.org/3/reference/compound_stmts.html#the-match-statement">https://docs.python.org/3/reference/compound_stmts.html#the-match-statement</a></td>
+</tr>
+<tr>
+<td><code>match</code> の導入（3.10）と設計の背景</td>
+<td><a href="https://peps.python.org/pep-0634/">https://peps.python.org/pep-0634/</a> ・ <a href="https://peps.python.org/pep-0636/">https://peps.python.org/pep-0636/</a></td>
+</tr>
+<tr>
+<td>代入式 <code>:=</code>（3.8）</td>
+<td><a href="https://peps.python.org/pep-0572/">https://peps.python.org/pep-0572/</a></td>
+</tr>
+<tr>
+<td><code>range</code> の振る舞い（遅延・添字・<code>in</code>・<code>step</code> の制約）</td>
+<td><a href="https://docs.python.org/3/library/stdtypes.html#range">https://docs.python.org/3/library/stdtypes.html#range</a></td>
+</tr>
+<tr>
+<td><code>enumerate</code> <code>zip</code>（<code>strict</code>、3.10 で追加）</td>
+<td><a href="https://docs.python.org/3/library/functions.html#zip">https://docs.python.org/3/library/functions.html#zip</a> ・ <a href="https://docs.python.org/3/library/functions.html#enumerate">https://docs.python.org/3/library/functions.html#enumerate</a></td>
+</tr>
+<tr>
+<td>チュートリアルの制御構造の章</td>
+<td><a href="https://docs.python.org/3/tutorial/controlflow.html">https://docs.python.org/3/tutorial/controlflow.html</a></td>
+</tr>
+<tr>
+<td>条件式（<code>A if C else B</code>）</td>
+<td><a href="https://docs.python.org/3/reference/expressions.html#conditional-expressions">https://docs.python.org/3/reference/expressions.html#conditional-expressions</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-model.html">実行モデル・字句・型と演算子</a></div><div><a href="03-strings.html">文字列と書式化</a> →</div></div>
+</div></body></html>

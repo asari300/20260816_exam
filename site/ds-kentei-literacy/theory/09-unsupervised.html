@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>教師なし学習・時系列・レコメンド（クラスタリング・アソシエーション・ネットワーク・時系列分析） | データサイエンティスト検定 リテラシーレベル</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 教師なし学習・時系列・レコメンド（クラスタリング・アソシエーション・ネットワーク・時系列分析）</nav>
+<h1>教師なし学習・時系列・レコメンド（クラスタリング・アソシエーション・ネットワーク・時系列分析）</h1>
+<p>スキルチェックリスト ver.6 の <strong>DS「クラスタリング」「ネットワーク分析」「レコメンド」「時系列分析」「性質・関係性（支持度・信頼度・リフト）」</strong>、モデルカリキュラム <strong>4-4（時系列データ解析）・4-9（教師なし学習）</strong> にあたる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題範囲のキーワード（言い換え）</th>
+<th>出どころ</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラスター分析（グループ化）と分類（判別）モデルの違い</td>
+<td>DS クラスタリング</td>
+<td>1</td>
+</tr>
+<tr>
+<td>階層／非階層クラスタリング、ソフト／ハードクラスタリング、デンドログラム</td>
+<td>DS クラスタリング</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>条件 X と事象 Y の関係を信頼度・支持度・リフト値で評価</td>
+<td>DS 性質・関係性</td>
+<td>4</td>
+</tr>
+<tr>
+<td>コンテンツベースフィルタリングと協調フィルタリングの違い</td>
+<td>DS レコメンド</td>
+<td>5</td>
+</tr>
+<tr>
+<td>ネットワーク分析：有向・無向グラフ、エッジ、ノード</td>
+<td>DS ネットワーク分析</td>
+<td>6</td>
+</tr>
+<tr>
+<td>時系列データとは、時系列グラフの周期性・トレンド、移動平均、回帰・相関の注意点（必須）</td>
+<td>DS 時系列分析／カリキュラム 4-4</td>
+<td>7・8</td>
+</tr>
+<tr>
+<td>時間軸で訓練／テストに分ける理由</td>
+<td>DS 時系列分析</td>
+<td>9</td>
+</tr>
+<tr>
+<td>長期トレンド・季節成分・周期性・ノイズ・定常性、季節調整・移動平均</td>
+<td>DS 時系列分析／カリキュラム 4-4</td>
+<td>8</td>
+</tr>
+<tr>
+<td>教師なし学習によるグルーピングの流れ</td>
+<td>カリキュラム 4-9</td>
+<td>2</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. クラスター分析とは</h2>
+<p><strong>クラスター分析（クラスタリング）</strong> は、<strong>正解ラベルなし</strong>で、似たデータを同じグループにまとめる教師なし学習。例：顧客セグメンテーション、店舗クラスタリング（カリキュラム 4-9）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>クラスタリング（教師なし）</th>
+<th>分類・判別（教師あり）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>グループ</td>
+<td><strong>データから見つける</strong>（事前に定義なし）</td>
+<td><strong>あらかじめ決められたクラス</strong> に振り分ける</td>
+</tr>
+<tr>
+<td>正解ラベル</td>
+<td>なし</td>
+<td>あり</td>
+</tr>
+<tr>
+<td>結果の評価</td>
+<td>解釈・シルエット係数など（正解が無い）</td>
+<td>正解率・F値など</td>
+</tr>
+</tbody>
+</table></div>
+<p>分析の流れ：必要なデータの確認・収集 → データの加工（クレンジング・サンプリング・簡単な説明変数の作成） → 階層／非階層クラスタリング → 結果の共有・提案。</p>
+<blockquote>
+<p><strong>前処理が重要</strong>：距離で類似度を測るので、<strong>単位の大きい変数に結果が支配される</strong>。クラスタリングの前に <strong>標準化</strong> する（第11章）。</p>
+</blockquote>
+<h2>2. 階層クラスタリングと非階層クラスタリング</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>階層クラスタリング</strong></th>
+<th><strong>非階層クラスタリング</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方法</td>
+<td>近いものから順に <strong>併合</strong> していき、<strong>樹形図（デンドログラム）</strong> を作る</td>
+<td>先に <strong>クラスター数 k を決め</strong>、割り当てと更新を繰り返す</td>
+</tr>
+<tr>
+<td>代表</td>
+<td>凝集型（ウォード法・最短距離法・最長距離法・群平均法）</td>
+<td><strong>k-means（k平均法）</strong></td>
+</tr>
+<tr>
+<td>クラスター数</td>
+<td>樹形図を <strong>後から切って</strong> 決める</td>
+<td><strong>事前に指定</strong></td>
+</tr>
+<tr>
+<td>データ量</td>
+<td>小規模向き（計算量・樹形図の見やすさ）</td>
+<td>大規模向き</td>
+</tr>
+<tr>
+<td>再現性</td>
+<td>同じ入力なら同じ結果</td>
+<td>初期値で結果が変わりうる（局所解）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>デンドログラムの読み方</h3>
+<ul>
+<li>縦軸（または横軸）の <strong>高さ ＝ 併合したときのクラスター間の距離</strong>。<strong>低い位置でつながる ＝ 似ている</strong>、高い位置まで離れて併合される ＝ 似ていない。</li>
+<li>水平線で樹形図を切ったとき、<strong>切った位置を横切る線の本数がクラスター数</strong>。大きな高低差（距離の跳び）の手前で切るのが目安。</li>
+<li><strong>横軸のデータの並び順は意味をもたない</strong>（左右入れ替えても同じ樹形図）。</li>
+</ul>
+<p><strong>数値例</strong> 1次元の点 1, 2, 6, 7, 15（最短距離法）：1と2、6と7を距離1で併合（高さ1）→ {1,2} と {6,7} を距離 <strong>4</strong> で併合（最短の2点 2 と 6）→ 15 を距離 <strong>8</strong>（7 と 15）で併合。併合の高さは 1, 1, 4, 8。高さ5の位置で切ると、{1,2,6,7} と {15} の <strong>2クラスター</strong>。</p>
+<h3>リンケージ（クラスター間距離の定義）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>クラスター間距離</th>
+<th>傾向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>最短距離法（単連結）</strong></td>
+<td>最も近い2点の距離</td>
+<td>鎖状に連なりやすい</td>
+</tr>
+<tr>
+<td><strong>最長距離法（完全連結）</strong></td>
+<td>最も遠い2点の距離</td>
+<td>同じ大きさのまとまり</td>
+</tr>
+<tr>
+<td><strong>群平均法</strong></td>
+<td>すべての点の組の距離の平均</td>
+<td>中間的</td>
+</tr>
+<tr>
+<td><strong>ウォード法</strong></td>
+<td>併合による <strong>クラスター内の平方和の増加</strong> が最小になる組を併合</td>
+<td>よく使われる</td>
+</tr>
+</tbody>
+</table></div>
+<h3>k-means（k平均法）</h3>
+<ol>
+<li><strong>k 個の中心</strong> を初期化する（k-means++ は中心を離して選ぶ）。</li>
+<li>各点を <strong>最も近い中心</strong> のクラスターに割り当てる。</li>
+<li>各クラスターの <strong>平均</strong> を新しい中心にする。</li>
+<li>変化が無くなるまで 2〜3 を繰り返す。</li>
+</ol>
+<ul>
+<li>目的関数は <strong>クラスター内の2乗距離の総和（inertia）</strong> を小さくすること。</li>
+<li><strong>事前に k を決める必要</strong>。丸い（凸・等方的な）クラスターを仮定。<strong>初期値で結果が変わる</strong>（局所最適）。<strong>外れ値・単位の違いに弱い</strong>。</li>
+<li>k の選び方：エルボー法（k を増やしたときの総和の減り方が鈍る点）、シルエット係数、など〔補足〕。</li>
+</ul>
+<h3>DBSCAN（密度ベース）〔補足〕</h3>
+<p>密度が高い領域をクラスターとし、<strong>どのクラスターにも属さない点を外れ値（ノイズ）</strong> として扱う。半径 eps と最小点数 min_samples を指定する。クラスター数は事前に決めなくてよく、<strong>丸くない形</strong> も見つけられる（scikit-learn のドキュメント）。</p>
+<h3>ハードとソフト</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>ハードクラスタリング</th>
+<th>ソフトクラスタリング</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>帰属</td>
+<td>各データが <strong>ちょうど1つ</strong> のクラスターに属する</td>
+<td>各データが <strong>複数のクラスターに確率（度合い）で</strong> 属する</td>
+</tr>
+<tr>
+<td>例</td>
+<td>k-means、階層クラスタリング</td>
+<td><strong>混合ガウスモデル（GMM）</strong> など</td>
+</tr>
+</tbody>
+</table></div>
+<h3>シルエット係数（クラスタリングの評価）〔補足〕</h3>
+<p>点ごとに a ＝ 同じクラスター内の平均距離、b ＝ <strong>最も近い別のクラスター</strong> までの平均距離として s ＝ (b − a)／max(a, b)。<strong>−1 〜 1</strong>。1 に近いほど良くまとまっている、0 付近は境界、負は誤った割り当ての疑い。<strong>数値例</strong>：a＝1、b＝5 → s ＝ 4/5 ＝ <strong>0.8</strong>。</p>
+<h2>3. 次元削減（教師なし学習）〔補足〕</h2>
+<p><strong>主成分分析（PCA）</strong> は、相関のある多数の変数を、<strong>分散が最大になる方向</strong> の少数の合成変数（主成分）にまとめる。高次元データの可視化・<strong>次元の呪い</strong>の緩和に使う。教師なし学習の一種で、主成分は共分散行列の固有ベクトル（第7章）。</p>
+<h2>4. アソシエーション分析（支持度・信頼度・リフト）</h2>
+<blockquote>
+<p><strong>支持度・信頼度・リフト</strong>　<code>F-DS-031</code></p>
+<div class="math-block">\[ Support(A \Rightarrow B) = P(A \cap B) \qquad Confidence = \dfrac{P(A \cap B)}{P(A)} \qquad Lift = \dfrac{Confidence}{P(B)} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>条件（前提となる商品・事象）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>結論（併せて買われる商品・事象）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P(A \cap B)\)</td>
+<td>A と B がともに現れる取引の割合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P(A)\)</td>
+<td>A が現れる取引の割合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P(B)\)</td>
+<td>B が現れる取引の割合</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 支持度はルールの出現頻度、信頼度は A を買った人が B も買う割合、リフトは B を単独で買う割合に比べた何倍か。</p>
+<p><strong>ポイント</strong>: リフト ＞ 1 なら A と B は正の関連、＝ 1 なら独立、＜ 1 なら負の関連。信頼度が高くても B 自体がよく売れるだけのこともあるのでリフトで確かめる。</p>
+</blockquote>
+<p><strong>数値例</strong> 取引100件、A（牛乳）を含む40件、B（パン）を含む50件、両方を含む30件：</p>
+<ul>
+<li>支持度 ＝ 30/100 ＝ <strong>0.30</strong></li>
+<li>信頼度（A→B） ＝ 30/40 ＝ <strong>0.75</strong></li>
+<li>リフト ＝ 0.75 / 0.50 ＝ <strong>1.5</strong>（B の単独の購入率 50% より 1.5倍、A を買った人は B も買いやすい）</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：信頼度が高くても、<strong>B 自体がよく売れているだけ</strong> のこともある。そこでリフト（＝信頼度÷B の購入率）で補正する。リフト＝1 は独立。</p>
+<p><strong>引っかけ</strong>：A→B と B→A の <strong>支持度は同じ</strong>（同時に買う割合）だが、<strong>信頼度は違う</strong>（分母が P(A) か P(B) か）。リフトは A→B と B→A で <strong>同じ値</strong>。</p>
+</blockquote>
+<h2>5. レコメンド（推薦）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>コンテンツベースフィルタリング</strong></th>
+<th><strong>協調フィルタリング</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>根拠</td>
+<td><strong>商品（アイテム）の特徴・属性</strong> と、ユーザーの好み</td>
+<td><strong>多くのユーザーの行動履歴</strong>（購入・評価）</td>
+</tr>
+<tr>
+<td>考え方</td>
+<td>«あなたが好んだ作品と似た内容のものを薦める»</td>
+<td>«あなたと好みが似た人が好んだものを薦める»</td>
+</tr>
+<tr>
+<td>長所</td>
+<td>新商品でも薦められる（特徴があれば）</td>
+<td>属性を作らなくても、意外な発見がある</td>
+</tr>
+<tr>
+<td>短所</td>
+<td>似たものばかりになる</td>
+<td><strong>新規ユーザー・新規商品に弱い（コールドスタート）</strong>〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<p>協調フィルタリングには、ユーザー間の類似度を使う <strong>ユーザーベース</strong> と、アイテム間の類似度を使う <strong>アイテムベース</strong> がある〔補足〕。類似度には <strong>コサイン類似度</strong>・相関係数などを使う。</p>
+<blockquote>
+<p><strong>ユークリッド距離とコサイン類似度</strong>　<code>F-DS-032</code></p>
+<div class="math-block">\[ d(\boldsymbol{a},\boldsymbol{b}) = \sqrt{\sum (a_{i}-b_{i})^{2}} \qquad \cos\theta = \dfrac{\boldsymbol{a}\cdot\boldsymbol{b}}{\|\boldsymbol{a}\|\,\|\boldsymbol{b}\|} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(d(\boldsymbol{a},\boldsymbol{b})\)</td>
+<td>2点間のユークリッド距離</td>
+<td>データの単位</td>
+</tr>
+<tr>
+<td>\(\boldsymbol{a}\)</td>
+<td>1つ目のベクトル（データ点）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\boldsymbol{b}\)</td>
+<td>2つ目のベクトル</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a_{i}\)</td>
+<td>a の i 番目の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b_{i}\)</td>
+<td>b の i 番目の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\cos\theta\)</td>
+<td>コサイン類似度（−1以上1以下。向きの近さ）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 距離は単位の大きな変数に支配されるので、クラスタリングの前に標準化する。コサイン類似度は長さを無視して向きだけを見るので、文書の類似度に向く。</p>
+<p><strong>ポイント</strong>: 距離は小さいほど近い、類似度は大きいほど近い。逆向きの指標なので混同しない。</p>
+</blockquote>
+<p><strong>数値例</strong> 点 (1,2) と (4,6) のユークリッド距離 ＝ √(3²＋4²) ＝ <strong>5</strong>。ベクトル (1,0) と (1,1) のコサイン類似度 ＝ 1/√2 ≒ <strong>0.707</strong>。</p>
+<h2>6. ネットワーク分析</h2>
+<ul>
+<li><strong>グラフ</strong> ＝ <strong>ノード（頂点）</strong> と <strong>エッジ（辺）</strong> の集まり。ノードは人・ページ・駅、エッジは友人関係・リンク・路線。</li>
+<li><strong>無向グラフ</strong>：エッジに向きがない（友人関係）。<strong>有向グラフ</strong>：向きがある（フォロー・リンク・メールの送信）。</li>
+<li>〔補足〕<strong>次数</strong> ＝ ノードにつながるエッジの数。<strong>中心性</strong> ＝ ネットワーク内での重要さの指標。ソーシャルネットワーク分析・経路探索に使う。</li>
+</ul>
+<h2>7. 時系列データとは</h2>
+<p><strong>時系列データ</strong> ＝ <strong>時間の順に並んだ観測値</strong>（日次売上・気温・株価・アクセス数）。<strong>観測の順序に意味がある</strong>。</p>
+<p>時系列グラフ（横軸が時間）で、次を確認する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>成分</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>（長期）トレンド</strong></td>
+<td>長い期間での増加・減少の傾向</td>
+</tr>
+<tr>
+<td><strong>季節成分</strong></td>
+<td>1年・1週間など <strong>決まった周期</strong> の繰り返し（夏に売れる）</td>
+</tr>
+<tr>
+<td><strong>周期性</strong></td>
+<td>周期的な変動（季節より不規則な景気循環などの長さの揺れも含む）</td>
+</tr>
+<tr>
+<td><strong>ノイズ（不規則変動）</strong></td>
+<td>説明できない偶然の変動</td>
+</tr>
+<tr>
+<td><strong>定常性</strong></td>
+<td>平均・分散などの性質が <strong>時間によらず一定</strong> であること。多くの時系列モデルが前提にする</td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. 時系列の基本的な扱い</h2>
+<blockquote>
+<p><strong>移動平均と指数平滑法</strong>　<code>F-DS-033</code></p>
+<div class="math-block">\[ MA_{t} = \dfrac{1}{k}\sum_{j=0}^{k-1} y_{t-j} \qquad \hat{y}_{t+1} = \alpha\, y_{t} + (1-\alpha)\,\hat{y}_{t} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(MA_{t}\)</td>
+<td>時点 t の k 期移動平均</td>
+<td>y と同じ</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>移動平均の期間の長さ</td>
+<td>期</td>
+</tr>
+<tr>
+<td>\(y_{t}\)</td>
+<td>時点 t の実績値</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(\hat{y}_{t+1}\)</td>
+<td>次の時点の予測値（指数平滑）</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(\hat{y}_{t}\)</td>
+<td>今の時点の予測値</td>
+<td>y の単位</td>
+</tr>
+<tr>
+<td>\(\alpha\)</td>
+<td>平滑化定数（0より大きく1以下。大きいほど直近を重視）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 移動平均は期間を長くするほど滑らかになるが遅れが大きい。季節の周期の長さで移動平均をとると季節変動がならされる。</p>
+<p><strong>ポイント</strong>: 指数平滑法は過去ほど重みが指数的に小さい。α が1に近いほど直前の実績を重視し、0に近いほど過去を重視する（ipa-ap R07H-AM-74 は、この向きを逆にした選択肢を誤りとしている）。</p>
+</blockquote>
+<p><strong>数値例</strong></p>
+<ul>
+<li>3期移動平均：系列 10, 12, 14, 13, 15 → (10＋12＋14)/3 ＝ <strong>12</strong>、(12＋14＋13)/3 ＝ <strong>13</strong>、(14＋13＋15)/3 ＝ <strong>14</strong>。</li>
+<li>指数平滑：α＝0.3、今期の予測 100、実績 110 → 次期予測 ＝ 0.3×110 ＋ 0.7×100 ＝ <strong>103</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手法</th>
+<th>効果・注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>移動平均</strong></td>
+<td>短期の変動（ノイズ）を <strong>ならして傾向を見る</strong>。<strong>期間を長くするほど滑らかになるが、反応が遅れる</strong></td>
+</tr>
+<tr>
+<td><strong>季節調整</strong></td>
+<td>季節成分を取り除き、トレンドや不規則変動を見やすくする。<strong>1周期の長さで移動平均</strong> をとると季節変動がならされる</td>
+</tr>
+<tr>
+<td><strong>指数平滑法</strong></td>
+<td>過去ほど重みを <strong>指数的に小さく</strong> して平均。<strong>直近の実績を重視</strong> したい場合に有効（ipa-ap R07H-AM-74）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ（ipa-ap R07H-AM-74）</strong>：«移動平均は期間を長くするほど短期の変化の影響が大きくなる» は誤り（長くするほど <strong>小さく</strong>なる）。«指数平滑法は、平滑化定数が0に近いほど直前を重視» も誤り（<strong>1に近いほど直前の実績を重視</strong>）。</p>
+</blockquote>
+<h3>時系列に回帰・相関を使うときの注意（必須）</h3>
+<ul>
+<li>トレンドをもつ2つの系列は、<strong>関係がなくても相関が高く出る</strong>（見せかけの相関）。時間の経過という第3の要因による。<strong>差分を取る・トレンドを除く</strong> などの前処理をする〔補足〕。</li>
+<li>観測が <strong>時間的に独立でない</strong>（前の値が次の値に影響する＝自己相関）ため、通常の回帰・検定の前提が崩れる〔補足〕。</li>
+</ul>
+<h2>9. 時間軸で分割する理由</h2>
+<p>時系列データでは、<strong>シャッフルして訓練／テストに分けない</strong>。<strong>過去のデータで学習し、未来のデータで評価</strong> する（時間軸での分割）。理由：</p>
+<ol>
+<li>現実の運用は <strong>未来を予測</strong> するので、評価も «未来» に対して行うべき。</li>
+<li>ランダムに分けると、<strong>時間的に近いデータが訓練とテストの両方に入り</strong>（自己相関）、精度が <strong>実際より良く見える</strong>（データ漏えい）。</li>
+<li>未来の情報で過去を予測する不自然な評価になる。</li>
+</ol>
+<p>scikit-learn の <code>TimeSeriesSplit</code> は、学習データがだんだん増え、常にその後の期間でテストする分割（第8章の根拠 URL）。</p>
+<hr />
+<h2>引っかけまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラスタリング / 分類</td>
+<td>教師なし（グループを見つける）／教師あり（決まったクラスへ）</td>
+</tr>
+<tr>
+<td>階層 / 非階層</td>
+<td>併合して樹形図・k は後で決める／k を先に決める（k-means）</td>
+</tr>
+<tr>
+<td>ハード / ソフト</td>
+<td>1つに所属／確率で複数に所属</td>
+</tr>
+<tr>
+<td>支持度 / 信頼度 / リフト</td>
+<td>同時出現の割合／A のうち B の割合／B 単独に比べた倍率</td>
+</tr>
+<tr>
+<td>コンテンツベース / 協調</td>
+<td>アイテムの特徴／多数のユーザーの行動</td>
+</tr>
+<tr>
+<td>有向 / 無向</td>
+<td>エッジに向きあり／なし</td>
+</tr>
+<tr>
+<td>移動平均の期間 長い / 短い</td>
+<td>滑らか・遅れ大／敏感・ノイズが残る</td>
+</tr>
+</tbody>
+</table></div>
+<h2>根拠（fact → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラスタリング・ネットワーク分析・レコメンド・時系列・支持度/信頼度/リフトの ★1 項目</td>
+<td>スキルチェックリスト ver.6 DS（https://www.datascientist.or.jp/common/docs/skillcheck_ver6.00.xlsx）</td>
+</tr>
+<tr>
+<td>4-4 時系列（トレンド・周期・ノイズ・季節調整・移動平均）、4-9 教師なし学習の流れ</td>
+<td>カリキュラム（https://www.mi.u-tokyo.ac.jp/consortium/pdf/model_literacy_20240222.pdf p.20・21）</td>
+</tr>
+<tr>
+<td>k-means（inertia・k 指定・凸クラスター・k-means++）、階層クラスタリング（併合・デンドログラム・ウォード／最長／群平均／最短）、DBSCAN（eps・min_samples・ノイズ）、シルエット係数の式</td>
+<td>https://scikit-learn.org/stable/modules/clustering.html</td>
+</tr>
+<tr>
+<td>時系列の分割（TimeSeriesSplit）、シャッフルしない理由、前処理の漏えい</td>
+<td>https://scikit-learn.org/stable/modules/cross_validation.html</td>
+</tr>
+<tr>
+<td>移動平均・指数平滑法の記述の正誤</td>
+<td>ipa-ap R07H-AM-74</td>
+</tr>
+<tr>
+<td>数値例</td>
+<td>Python による検算（支持度・信頼度・リフト、距離、コサイン類似度、移動平均、指数平滑）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕PCA、エルボー法、コールドスタート、ユーザーベース／アイテムベース、次数・中心性、自己相関による見せかけの相関、GMM をソフトクラスタリングの代表とする言い方は一般的な説明で、公式資料の項目文面ではない（scikit-learn は GMM が確率的な帰属を持つことは明示せず、一般論として記載）。カードには使わない。</p>
+
+<div class="pager"><div>← <a href="08-supervised.html">回帰・分類と評価指標（教師あり学習・過学習・交差検証・混同行列・ROC・決定木とアンサンブル）</a></div><div><a href="10-deep.html">深層学習・生成AI・非構造化データ（ニューラルネットワーク・CNN／RNN／Transformer・強化学習・LLM・自然言語・画像・音声）</a> →</div></div>
+</div></body></html>

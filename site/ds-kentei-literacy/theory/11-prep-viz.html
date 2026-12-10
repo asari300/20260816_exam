@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>前処理と可視化（外れ値・欠損・標準化・ダミー変数・特徴量・グラフの選び方と誤魔化されない読み方） | データサイエンティスト検定 リテラシーレベル</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 前処理と可視化（外れ値・欠損・標準化・ダミー変数・特徴量・グラフの選び方と誤魔化されない読み方）</nav>
+<h1>前処理と可視化（外れ値・欠損・標準化・ダミー変数・特徴量・グラフの選び方と誤魔化されない読み方）</h1>
+<p>スキルチェックリスト ver.6 の <strong>DS「データ準備」（サンプリング・データクレンジング・データ加工・特徴量エンジニアリング）、「データ可視化」</strong>（★1 の項目が多い）、モデルカリキュラム <strong>2-2（データを説明する）・2-3（データを扱う）・4-7（データハンドリング）</strong> にあたる。分析時間の大部分は前処理に使われる。<strong>どの処理をいつ・なぜ行うか</strong>、<strong>グラフをどう選び、どう読むか</strong> を問う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題範囲のキーワード（言い換え）</th>
+<th>出どころ</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>外れ値・異常値・欠損値の意味と、検出・除去・変換の対応（必須）</td>
+<td>DS データクレンジング</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>標準化とは何か、適切に標準化できる（必須）</td>
+<td>DS データ加工</td>
+<td>3</td>
+</tr>
+<tr>
+<td>名義尺度の変数をダミー変数に変換（必須）</td>
+<td>DS データ加工</td>
+<td>4</td>
+</tr>
+<tr>
+<td>二値化／離散化、対数変換、スケーリング／正規化、交互作用特徴量</td>
+<td>DS 特徴量エンジニアリング</td>
+<td>3・5</td>
+</tr>
+<tr>
+<td>サンプリングやアンサンブル平均でデータ量を減らす</td>
+<td>DS データ可視化 データ加工</td>
+<td>6</td>
+</tr>
+<tr>
+<td>可視化の目的の広がり、データ可視化の基本的な視点（特異点・相違性・傾向性・関連性）</td>
+<td>DS データ可視化</td>
+<td>7・11</td>
+</tr>
+<tr>
+<td>散布図の軸出し、積み上げ縦棒の層化（比較軸）の候補（必須）</td>
+<td>DS 軸出し</td>
+<td>8</td>
+</tr>
+<tr>
+<td>軸表現の基礎（Y軸の基準点は0）、強調表現（位置・サイズ ＞ 色）（必須）</td>
+<td>DS 表現・実装技法</td>
+<td>9</td>
+</tr>
+<tr>
+<td>情報濃度（データインク比）、相手や場に応じた表現</td>
+<td>DS 表現・実装技法</td>
+<td>10</td>
+</tr>
+<tr>
+<td>1〜3次元の図表化、多変量の可視化（平行座標・散布図行列・ヒートマップなど）</td>
+<td>DS 表現・実装技法</td>
+<td>8・11</td>
+</tr>
+<tr>
+<td>外れ値を見出すための表現手法</td>
+<td>DS 意味抽出</td>
+<td>11</td>
+</tr>
+<tr>
+<td>表形式データ（csv）、データの集計・並び替え・ランキング、BI ツール</td>
+<td>カリキュラム 2-3</td>
+<td>12</td>
+</tr>
+<tr>
+<td>不適切なグラフ表現（チャートジャンク）、A/B テスト</td>
+<td>カリキュラム 2-2</td>
+<td>10</td>
+</tr>
+<tr>
+<td>表計算ソフトでのフィルタ・ソート・欠損補完・ランダム抽出・集計・演算・データ変換（ジオコード変換など）</td>
+<td>DE データ加工 フィルタリング処理（★1）</td>
+<td>13</td>
+</tr>
+<tr>
+<td>読み取りたい特徴を見せるための統計量による加工</td>
+<td>DS データ可視化 データ加工</td>
+<td>14</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 外れ値・異常値・欠損値の違い</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>外れ値</strong></td>
+<td>ほかの値から <strong>大きく離れた値</strong>（統計的に離れている）</td>
+<td>年収の分布で 1 億円の人</td>
+</tr>
+<tr>
+<td><strong>異常値</strong></td>
+<td><strong>本来ありえない値</strong>、誤り（入力ミス・センサー故障）</td>
+<td>年齢 −5 歳、身長 3 m</td>
+</tr>
+<tr>
+<td><strong>欠損値</strong></td>
+<td><strong>値が存在しない</strong>（空欄・NULL・NaN）</td>
+<td>回答拒否・未入力・機器の停止</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：外れ値は «離れている» だけで <strong>誤りとは限らない</strong>（本当に高所得の人かもしれない）。異常値は «誤り» なので除く・直す。外れ値を機械的に除くと、<strong>重要な事象（不正取引・故障の兆候）を捨てる</strong> ことになる。</p>
+</blockquote>
+<h2>2. クレンジングの手順と対応</h2>
+<p><strong>検出</strong>：集計（最小・最大・平均）、ヒストグラム、<strong>箱ひげ図</strong>（四分位範囲の 1.5 倍の外側、第4章）、散布図、標準化して |z| が大きい（目安 3 超）値。</p>
+<p><strong>外れ値・異常値への対応</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対応</th>
+<th>内容・注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>除去</strong></td>
+<td>その行を除く。理由を記録する。サンプルが減る</td>
+</tr>
+<tr>
+<td><strong>変換</strong></td>
+<td>対数変換、<strong>丸め込み（上限・下限に置き換える：ウィンザー化）</strong>〔補足〕</td>
+</tr>
+<tr>
+<td><strong>補正</strong></td>
+<td>誤入力と分かれば正しい値に直す</td>
+</tr>
+<tr>
+<td>残してロバストな手法を使う</td>
+<td>中央値・MAE・ランダムフォレストなど</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>欠損値への対応</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対応</th>
+<th>内容・注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>削除</strong></td>
+<td>欠損のある行（または列）を除く。欠損に偏りがあると <strong>選択バイアス</strong>（第1章）</td>
+</tr>
+<tr>
+<td><strong>平均値・中央値・最頻値で補完</strong></td>
+<td>簡単だが、<strong>分散が小さく見える</strong>。数値は中央値、カテゴリは最頻値</td>
+</tr>
+<tr>
+<td><strong>前後の値で補間</strong>（時系列）</td>
+<td>前の値で埋める・線形補間</td>
+</tr>
+<tr>
+<td><strong>予測モデルで補完</strong></td>
+<td>他の変数から推定</td>
+</tr>
+<tr>
+<td>欠損フラグを特徴量にする</td>
+<td>欠損していること自体が情報（未回答など）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>欠損率</strong>　<code>F-DS-038</code></p>
+<div class="math-block">\[ r_{miss} = \dfrac{n_{miss}}{n} \times 100\ [\%] \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(r_{miss}\)</td>
+<td>欠損率</td>
+<td>%</td>
+</tr>
+<tr>
+<td>\(n_{miss}\)</td>
+<td>欠損している値の個数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>全体の個数（行数または値の総数）</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 列ごと・行ごとに出して、補完するか除外するかの判断材料にする。欠損の原因（ランダムか偏りがあるか）が処理方針を決める。</p>
+<p><strong>ポイント</strong>: 欠損のある行をただ除くと、選択バイアスを生むことがある。</p>
+</blockquote>
+<p><strong>数値例</strong> 欠損率：1,000 行中 50 行が欠損 → 50/1,000 ＝ <strong>5%</strong>。
+<strong>平均補完の副作用</strong>：データ 10, 20, 30, （欠損）→ 平均 20 で補完 → 10, 20, 30, 20。分散は 66.7 → <strong>50.0</strong>（n で割る場合。小さくなる）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：欠損値は «ゼロ» ではない。0 で埋めると «0という値があった» ことになり、平均が歪む。</p>
+</blockquote>
+<p><strong>そのほかのクレンジング</strong>〔補足〕：<strong>重複行の除去</strong>、<strong>表記ゆれの統一</strong>（全角／半角、略称）、<strong>名寄せ</strong>（同一人物・同一企業を同じ ID にまとめる。第12章）、型の修正（日付が文字列になっている）。</p>
+<h2>3. 標準化と正規化（スケーリング）</h2>
+<blockquote>
+<p><strong>標準化（z スコア）と偏差値</strong>　<code>F-DS-004</code></p>
+<div class="math-block">\[ z = \dfrac{x - \mu}{\sigma} \qquad T = 50 + 10\,z \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(z\)</td>
+<td>標準化得点（平均0・標準偏差1に直した値）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>元の値</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(\mu\)</td>
+<td>平均（母平均。標本では標本平均で代用）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(\sigma\)</td>
+<td>標準偏差（母標準偏差。標本では標本の標準偏差で代用）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(T\)</td>
+<td>偏差値（平均50・標準偏差10に直した値）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 標準化すると単位が消え、単位の異なる変数を比べられる。分布の形は変わらない（正規分布にはならない）。</p>
+<p><strong>ポイント</strong>: 偏差値70 ＝ z が +2。正規分布なら上位約2.3%。</p>
+</blockquote>
+<blockquote>
+<p><strong>最小最大スケーリング（正規化）</strong>　<code>F-DS-037</code></p>
+<div class="math-block">\[ x' = \dfrac{x - x_{min}}{x_{max} - x_{min}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x'\)</td>
+<td>変換後の値（0以上1以下）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>元の値</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(x_{min}\)</td>
+<td>変数の最小値</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(x_{max}\)</td>
+<td>変数の最大値</td>
+<td>x の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 外れ値があると、そのほかの値が狭い範囲に押し込まれる。学習データだけで最小・最大を求め、テストデータには同じ値を使う（標準化も同じ）。</p>
+<p><strong>ポイント</strong>: 「標準化（平均0・分散1）」と「正規化（0〜1）」は呼び方が混在する。式で区別する。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>標準化（z スコア）</th>
+<th>最小最大スケーリング（正規化）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>結果</td>
+<td>平均 0・標準偏差 1</td>
+<td><strong>0〜1</strong> の範囲</td>
+</tr>
+<tr>
+<td>外れ値の影響</td>
+<td>平均・標準偏差が動く</td>
+<td>最小・最大が決まるので <strong>強く受ける</strong>（ほかが狭く押し込まれる）</td>
+</tr>
+<tr>
+<td>向く場面</td>
+<td>距離・勾配を使う手法（k-means・回帰・ニューラルネット）、正規分布に近いデータ</td>
+<td>範囲が決まっている入力（画像の画素 0〜255）が必要な場合</td>
+</tr>
+<tr>
+<td>注意</td>
+<td>分布の形は変えない</td>
+<td>同上</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>数値例</strong> 値 10, 20, 40 を最小最大スケーリング → (v−10)/(40−10) ＝ <strong>0, 0.333, 1</strong>。</p>
+<ul>
+<li><strong>標準化が必要な理由</strong>：<strong>変数の単位（スケール）の違い</strong> で、距離を使う手法（k-means・k 近傍法）や、勾配降下法の収束が <strong>大きい単位の変数に支配</strong> されるのを避ける。木ベースの手法（決定木・ランダムフォレスト）はスケールの影響を受けにくい。</li>
+<li><strong>訓練データで求めた平均・標準偏差（または最小・最大）を、テストデータにも使う</strong>（テストで別に求めない）。全体で求めて分割すると <strong>データ漏えい</strong>（第8章）。</li>
+<li><strong>名称が混在</strong>：日本語の資料で «正規化» が標準化を指すこともある。<strong>式で判断する</strong>。</li>
+</ul>
+<h2>4. ダミー変数</h2>
+<p><strong>名義尺度（カテゴリ）の変数を、0/1 の変数に変換</strong> する。例：色 ∈ {赤, 青, 緑} → «赤か» «青か» «緑か» の 0/1 列（<strong>ワンホットエンコーディング</strong>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>元の値</th>
+<th>赤</th>
+<th>青</th>
+<th>緑</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>赤</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>青</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>回帰分析では、k 個のカテゴリに k−1 個のダミー変数</strong> にする（残る1つが基準）。全部入れると列の間で完全な従属関係が生じ（<strong>多重共線性</strong>）、係数が決まらない。</li>
+<li><strong>名義尺度に整数を振ってそのまま使うのは誤り</strong>（赤=1・青=2・緑=3 は «緑は赤の3倍» «青は赤と緑の中間» という順序・大小を持ち込んでしまう）。順序尺度なら整数にして順序を保つ。</li>
+</ul>
+<h2>5. 特徴量エンジニアリング</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>処理</th>
+<th>内容・効果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>二値化／離散化</strong></td>
+<td>数値を <strong>しきい値</strong> で 0/1 に（二値化）、<strong>区間に区切って</strong> カテゴリにする（離散化・ビン分割。年齢 → 20代・30代…）</td>
+</tr>
+<tr>
+<td><strong>対数変換</strong></td>
+<td>右に裾が長い分布を対称に近づける。<strong>掛け算の関係を足し算</strong> に（第7章）。<strong>0 や負の値には使えない</strong>（log(1+x) で対処）</td>
+</tr>
+<tr>
+<td><strong>スケーリング／正規化</strong></td>
+<td>上の第3節</td>
+</tr>
+<tr>
+<td><strong>交互作用特徴量</strong></td>
+<td><strong>2つの変数の積</strong>（x₁ × x₂）。«組合せで効果が変わる» 関係を線形モデルに入れる（例：広告 × 季節）</td>
+</tr>
+<tr>
+<td>日付から特徴を取り出す〔補足〕</td>
+<td>曜日・月・祝日フラグ</td>
+</tr>
+<tr>
+<td>集計特徴量〔補足〕</td>
+<td>顧客ごとの平均購入額・直近30日の回数</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：特徴量の作り方（要約統計量）は <strong>訓練データだけで</strong> 決めてテストに適用する。</p>
+</blockquote>
+<h2>6. サンプリング（データ量を減らす）</h2>
+<ul>
+<li>全データが重すぎるとき、<strong>サンプリング</strong> で <strong>適量</strong> にする（無作為に抽出）。</li>
+<li>時系列や図で、<strong>アンサンブル平均</strong>（同じ条件で得た複数の系列を、<strong>時点ごとに平均して1本にまとめる</strong>。計測の分野では <strong>加算平均</strong> とも呼ぶ）によって点数を減らす。1本の系列を窓でならす移動平均（第9章）とは別。</li>
+<li><strong>層別（層ごとに抽出）</strong> すれば、少数のグループも標本に残せる。</li>
+<li><strong>偏った抜き取りは禁物</strong>（第4章のサンプリングバイアス）。〔補足〕不均衡データでは、多数派を減らす（アンダーサンプリング）、少数派を増やす（オーバーサンプリング）。</li>
+</ul>
+<h2>7. 可視化の目的と基本の視点</h2>
+<p><strong>可視化の目的は広い</strong>：<strong>現場の作業支援</strong> のような単純なものから、<strong>大量データの中の要素間の関連性を動的に表示する</strong> ものまで。</p>
+<p><strong>データを可視化して «眺めて考える»</strong> ことは、データの性質を知る第一歩（基盤 ★1）。可視化の <strong>基本的な視点</strong>：<strong>特異点（外れた点）・相違性・傾向性・関連性</strong> を見出す。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比較したいこと</th>
+<th>向くグラフ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>比較</strong>（量の大小）</td>
+<td>棒グラフ（横棒・縦棒）</td>
+</tr>
+<tr>
+<td><strong>構成</strong>（全体に占める割合）</td>
+<td>積み上げ棒グラフ・円グラフ（少数の項目）</td>
+</tr>
+<tr>
+<td><strong>分布</strong>（ばらつき・山）</td>
+<td>ヒストグラム・箱ひげ図</td>
+</tr>
+<tr>
+<td><strong>変化</strong>（時間的推移）</td>
+<td>折れ線グラフ</td>
+</tr>
+<tr>
+<td><strong>関係</strong>（2つの量）</td>
+<td>散布図</td>
+</tr>
+<tr>
+<td>多変量の関係〔補足〕</td>
+<td>散布図行列・ヒートマップ・平行座標</td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. 軸出しと層化・多次元の図表</h2>
+<ul>
+<li><strong>散布図の軸出し</strong>：目的やデータに応じて、<strong>縦軸と横軸の候補を洗い出す</strong>（何と何の関係を見たいのかを先に挙げる）。</li>
+<li><strong>積み上げ縦棒グラフでの属性の選択（層化）</strong>：どの属性で <strong>層（比較軸）</strong> に分けるか、候補を出す。切り口を変えると、見える傾向が変わる。</li>
+<li><strong>1〜3次元の図表化</strong>：1次元（1変数：ヒストグラム）、2次元（散布図・棒グラフ）、3次元（色・大きさ・形で第3の変数を表す。3Dグラフは読み取りにくいので多用しない）。BI ツール・スプレッドシートで作る。</li>
+<li><strong>多変量の比較</strong>（1〜3次元を拡張）：</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>図</th>
+<th>見るもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>散布図行列</strong></td>
+<td>すべての変数の組の散布図を行列状に並べる</td>
+</tr>
+<tr>
+<td><strong>ヒートマップ</strong></td>
+<td>値の大小を <strong>色の濃淡</strong> で表す（相関係数行列・クロス集計に使う）</td>
+</tr>
+<tr>
+<td><strong>平行座標プロット</strong></td>
+<td>各変数を並行な軸にとり、<strong>1データを折れ線</strong> で結ぶ。多変量データのパターンを見る</td>
+</tr>
+<tr>
+<td>テーブルレンズ〔補足〕</td>
+<td>行列の表を大きく扱い、注目部分を拡大して見る手法</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>アニメーションで変化を見せる</strong>：人口動態のヒストグラムが経年で変わるなど。</li>
+<li><strong>外れ値を見出す表現</strong>：箱ひげ図・散布図。</li>
+</ul>
+<h2>9. 軸と強調の表現（必須）</h2>
+<p><strong>棒グラフ（コラムチャート）の Y 軸の基準点は 0 から始め、軸を切らない</strong>のが原則。棒の <strong>長さ（面積）が値に比例</strong> するので、途中から始めると <strong>差が誇張</strong> される。</p>
+<p><strong>数値例</strong> 売上 100 と 105 の差は 5%。縦軸を 98 から始めた棒グラフでは、棒の長さが 2 と 7（3.5倍）に見える。</p>
+<ul>
+<li><strong>折れ線グラフ</strong> は変化の傾きを見るので、軸を 0 から始めなくてもよい（ただし範囲は明示する）。</li>
+<li><strong>強調表現の効果</strong>：<strong>計量データ（量・大小）に対しては、位置とサイズの表現が、色の表現よりも効果的</strong>（人間は位置や長さの違いのほうが、色の濃淡の差より正確に読み取れる）。<strong>色は区別（カテゴリ）や強調</strong>に使う。</li>
+<li><strong>不適切な強調</strong>：不必要に太い・派手・立体・色数が多い。<strong>少数のものだけ目立たせて</strong>、残りは控えめにする。</li>
+<li>〔補足〕<strong>2軸グラフ</strong>（左右で別の目盛り）は、軸の取り方しだいで相関があるように見せられる。<strong>円グラフ</strong> は項目が多いと比較しにくい。</li>
+</ul>
+<h2>10. 情報濃度とチャートジャンク</h2>
+<ul>
+<li><strong>データインク比</strong>（エドワード・タフトの考え方）：<strong>グラフのインクのうち、データを表すインクの割合</strong>。装飾（立体効果・背景模様・過剰な罫線）を減らして、<strong>データを伝える部分を増やす</strong>。</li>
+<li><strong>チャートジャンク</strong>：データの理解に貢献しない <strong>不必要な視覚的要素</strong>（3D効果・不要なイラスト）。カリキュラムでも «不適切なグラフ表現» として挙がる。</li>
+<li><strong>相手や場に応じて情報濃度を判断</strong>：専門家の分析資料は濃く、経営層への説明は絞る。<strong>データ解析部門以外の相手に、データの意味を可視化して伝える重要性</strong>を理解する（必須）。</li>
+<li>スライド・プレゼンテーションでは、<strong>メッセージ（言いたいこと）をタイトルにして</strong>、1枚1メッセージにする〔補足〕。</li>
+</ul>
+<h2>11. 意味の抽出：外れ値・関連性を読む</h2>
+<ul>
+<li>分析・図表から、<strong>ばらつき・有意性・分布傾向・特異性・関連性・変曲点・関連度の高低</strong> といった直接的な意味合いを抽出する（必須）。</li>
+<li>ヒストグラムの <strong>区間（階級）の設定</strong> が不適切だと、分布の形が見えない（広すぎる→山が消える、狭すぎる→ギザギザ）。</li>
+<li><strong>クロス集計表の軸設定</strong>：何と何を掛け合わせるかで、偏りの見え方が変わる。</li>
+</ul>
+<h2>12. 表形式データを扱う（カリキュラム 2-3）</h2>
+<ul>
+<li><strong>データの取得</strong>：<strong>機械判読可能な形式</strong>（csv など）で作成・表記する（セルを結合しない、1行1レコード、ヘッダ行は1行）。</li>
+<li><strong>集計</strong>（和・平均）、<strong>並び替え</strong>、<strong>ランキング</strong>。<strong>データ解析ツール</strong>：スプレッドシート・BI ツール。</li>
+<li><strong>csv</strong>：カンマ区切りの表形式データ。文字コード・区切り文字・欠損の表記に注意（第14章）。</li>
+</ul>
+<h2>13. 表計算ソフトでの基本加工（DE ★1）</h2>
+<p>表計算ソフト（Excel など）で、次の基本的なデータ加工ができることが ★1。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>加工</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フィルタ</strong></td>
+<td>条件に合う行だけを表示する（都道府県＝東京）</td>
+</tr>
+<tr>
+<td><strong>ソート</strong></td>
+<td>列の値で並べ替える（金額の降順）</td>
+</tr>
+<tr>
+<td><strong>欠損補完</strong></td>
+<td>空欄を平均値・中央値・前後の値などで埋める（本章 第2節の副作用に注意）</td>
+</tr>
+<tr>
+<td><strong>ランダム抽出</strong></td>
+<td>乱数の列を作って並べ替え、上から必要な件数を取る（無作為抽出）</td>
+</tr>
+<tr>
+<td><strong>集計</strong></td>
+<td>合計・平均・件数、ピボットテーブルによるクロス集計</td>
+</tr>
+<tr>
+<td><strong>演算</strong></td>
+<td>数式で新しい列を作る（売上＝単価×数量、比率）</td>
+</tr>
+<tr>
+<td><strong>データ変換</strong></td>
+<td>数値を日付に直す（シリアル値→日時）、<strong>住所から緯度・経度に変換する（ジオコーディング。都道府県名から位置の座標を求める）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h2>14. 統計量でデータを加工して見せる（DS ★1）</h2>
+<p>読み取りたい特徴を見せるために、<strong>元の値でなく統計量に直して</strong> 図表にする。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>加工</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>規模の違うものを比べる</td>
+<td><strong>比率</strong>（人口あたり・構成比）に直す</td>
+</tr>
+<tr>
+<td>日々の細かい揺れを均して傾向を見る</td>
+<td><strong>移動平均</strong>（第9章）</td>
+</tr>
+<tr>
+<td>単位の違う系列を重ねて比べる</td>
+<td><strong>標準化</strong>（z スコア）や、基準時点を100とする <strong>指数化</strong></td>
+</tr>
+<tr>
+<td>外れ値の影響を避けて中心を見る</td>
+<td>平均でなく <strong>中央値</strong>、箱ひげ図（四分位）</td>
+</tr>
+<tr>
+<td>数が多すぎる点を減らす</td>
+<td><strong>サンプリング</strong>・<strong>アンサンブル平均</strong>（第6節）</td>
+</tr>
+<tr>
+<td>掛け算で増える量を直線で見る</td>
+<td><strong>対数</strong>（片対数グラフ。第7章）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>数値例</strong> 基準時点を100とする指数化：売上 200, 230, 260 → 100, 115, 130（前年比でなく «基準からの比»）。</p>
+<hr />
+<h2>引っかけまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>外れ値 / 異常値 / 欠損値</td>
+<td>離れた値／ありえない値／値が無い</td>
+</tr>
+<tr>
+<td>標準化 / 正規化（最小最大）</td>
+<td>平均0・標準偏差1／0〜1</td>
+</tr>
+<tr>
+<td>ダミー変数（回帰）</td>
+<td>k カテゴリで k−1 個</td>
+</tr>
+<tr>
+<td>位置・サイズ / 色</td>
+<td>量の比較に効果的／区別・強調に使う</td>
+</tr>
+<tr>
+<td>棒グラフ / 折れ線グラフ</td>
+<td>基準点0が原則／傾きを見るので必須ではない</td>
+</tr>
+<tr>
+<td>データインク比を上げる</td>
+<td>装飾を減らす</td>
+</tr>
+</tbody>
+</table></div>
+<h2>根拠（fact → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>外れ値・欠損値の対応、標準化、ダミー変数、特徴量エンジニアリング（二値化・離散化・対数変換・スケーリング・交互作用）、可視化の ★1 項目（軸出し・層化・基準点0・位置/サイズと色・データインク比・多変量）</td>
+<td>スキルチェックリスト ver.6 DS（https://www.datascientist.or.jp/common/docs/skillcheck_ver6.00.xlsx）</td>
+</tr>
+<tr>
+<td>2-2 データを説明する（棒グラフ・折線・散布図・ヒートマップ・箱ひげ図・A/B テスト・チャートジャンク）、2-3 データを扱う（csv・集計・並び替え・BI ツール）、4-7 データハンドリング（クレンジング・名寄せ）</td>
+<td>カリキュラム（https://www.mi.u-tokyo.ac.jp/consortium/pdf/model_literacy_20240222.pdf p.16・21）</td>
+</tr>
+<tr>
+<td>StandardScaler・MinMaxScaler・OneHotEncoder・KBinsDiscretizer・PolynomialFeatures（交互作用）・対数変換（log1p）、訓練データだけで学習する</td>
+<td>https://scikit-learn.org/stable/modules/preprocessing.html、https://scikit-learn.org/stable/modules/cross_validation.html</td>
+</tr>
+<tr>
+<td>数値例（欠損率・平均補完後の分散・最小最大スケーリング）</td>
+<td>Python による検算</td>
+</tr>
+<tr>
+<td>表計算ソフトの基本加工・統計量による加工（第13・14節）</td>
+<td>スキルチェックリスト ver.6 の ★1 項目（DE データ加工・DS データ可視化）の列挙に沿った教材の説明（正確さ B）。指数化の数値例は手計算（200,230,260→100,115,130）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕ウィンザー化、k−1 個のダミー変数（多重共線性）、ワンホットエンコーディングの名称、2軸グラフ・円グラフの注意、データインク比がタフトの概念であること、テーブルレンズの説明、不均衡データの標本抽出は一般的な説明で、公式資料の項目文面ではない。カードには使わない。</p>
+
+<div class="pager"><div>← <a href="10-deep.html">深層学習・生成AI・非構造化データ（ニューラルネットワーク・CNN／RNN／Transformer・強化学習・LLM・自然言語・画像・音声）</a></div><div><a href="12-database.html">データベースとSQL（リレーショナルモデル・正規化・SELECT・JOIN・集計・DWH・NoSQL）</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>サービスとネットワーク（Pod 間の通信・Service・EndpointSlice・kube-proxy・CoreDNS） | Certified Kubernetes Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ サービスとネットワーク（Pod 間の通信・Service・EndpointSlice・kube-proxy・CoreDNS）</nav>
+<h1>サービスとネットワーク（Pod 間の通信・Service・EndpointSlice・kube-proxy・CoreDNS）</h1>
+<p>「サービスとネットワーク」は公式カリキュラムで <strong>20%</strong>（PDF では &quot;Servicing and Networking&quot; と綴られているが、販売ページの &quot;Services &amp; Networking&quot; の誤植と見なす）。本章は前半で、<strong>Pod 間の接続・Service・DNS</strong> を扱う。Ingress・Gateway API・NetworkPolicy は次章（06-ingress-policy）。対象は Kubernetes v1.37。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod 間の接続を理解する</td>
+<td>1</td>
+</tr>
+<tr>
+<td>ClusterIP・NodePort・LoadBalancer の Service タイプとエンドポイントを使う</td>
+<td>2・3・4</td>
+</tr>
+<tr>
+<td>CoreDNS を理解して使う</td>
+<td>6・7</td>
+</tr>
+<tr>
+<td>ネットワークポリシーを定義して適用する／Gateway API／Ingress</td>
+<td>次章（06-ingress-policy）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. Kubernetes のネットワークモデル</h2>
+<p>Kubernetes は、次の4つの規則が成り立つネットワークを前提にする（実装は CNI プラグインが提供する）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>通信</th>
+<th>規則</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コンテナー ↔ 同じ Pod のコンテナー</td>
+<td><strong>同じネットワーク名前空間を共有</strong>する。互いに <code>localhost</code> で通信する（ポートは Pod 内で重複できない）</td>
+</tr>
+<tr>
+<td>Pod ↔ Pod（同じノード・別のノード）</td>
+<td><strong>NAT なし</strong>で、Pod の IP アドレスで直接通信できる</td>
+</tr>
+<tr>
+<td>ノード ↔ Pod</td>
+<td>NAT なしで通信できる</td>
+</tr>
+<tr>
+<td>Pod ↔ Service</td>
+<td>Service の<strong>仮想 IP</strong>（ClusterIP）を介する。実体は kube-proxy が各ノードに作る転送ルール</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Pod の IP は Pod ごとに一意で、Pod が作り直されると変わる</strong>。だから Pod を直接ではなく、Service 経由で参照する。</li>
+<li>アドレス空間は3つ：<strong>ノードのネットワーク</strong>・<strong>Pod の CIDR</strong>（CNI が割り当て。kubeadm の <code>--pod-network-cidr</code>）・<strong>Service の CIDR</strong>（kubeadm の既定は <code>10.96.0.0/12</code>＝<code>kubeadm init --service-cidr</code>。kube-apiserver 側のフラグは <code>--service-cluster-ip-range</code>）。互いに重ならないこと。</li>
+<li>Pod ネットワークは <strong>CNI プラグイン</strong>が作る。CNI が入っていない（または壊れた）ノードは <code>NotReady</code>、Pod は <code>ContainerCreating</code> のまま止まる。</li>
+</ul>
+<pre><code class="language-bash">kubectl get pods -o wide                       # Pod の IP とノード
+kubectl exec -it &lt;pod&gt; -- sh                   # Pod の中から疎通を確認
+kubectl exec &lt;pod&gt; -- wget -qO- -T 3 http://&lt;別の Pod の IP&gt;:80
+kubectl run tmp --rm -it --restart=Never --image=busybox:1.37 -- sh     # 使い捨ての調査用 Pod
+kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}{&quot;\t&quot;}{.spec.podCIDR}{&quot;\n&quot;}{end}'   # ノードの Pod CIDR
+</code></pre>
+<hr />
+<h2>2. Service の基本</h2>
+<p><strong>Service は、ラベルセレクターで選んだ Pod の集合に、安定した仮想 IP と DNS 名を与える</strong>。Pod が増減・入れ替わっても、Service の宛先は自動で追従する。</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector:
+    app: web              # このラベルを持つ Pod が宛先
+  ports:
+  - name: http
+    port: 80              # Service が待ち受けるポート
+    targetPort: 8080      # Pod 側のポート（番号か、Pod で付けたポート名）
+    protocol: TCP
+</code></pre>
+<ul>
+<li>宛先は<strong>Service のセレクターに合い、かつ Ready の Pod だけ</strong>。Pod が readiness プローブに失敗すると宛先から外れる。</li>
+<li><code>targetPort</code> を省略すると <code>port</code> と同じになる。Pod の <code>ports[].name</code> を指定すると、Pod ごとに別の番号でも使える。</li>
+<li><code>ports</code> が複数ある場合は、各ポートに <code>name</code> が必須。</li>
+<li><strong>セレクターを書かない Service</strong>もある（外部の DB を指すときなど）。その場合は EndpointSlice を手で作る（4 節）。</li>
+</ul>
+<h3>2.1 雛形の作り方</h3>
+<pre><code class="language-bash">kubectl expose deployment web --port=80 --target-port=8080                  # Deployment のセレクターを引き継ぐ。タイプは既定 ClusterIP
+kubectl expose deployment web --port=80 --type=NodePort --name=web-np
+kubectl expose pod nginx --port=80 --name=nginx-svc
+kubectl create service clusterip web --tcp=80:8080                          # セレクターは app=web になる
+kubectl create service nodeport web --tcp=80:8080 --node-port=30080
+kubectl create service clusterip db --clusterip=None --tcp=5432            # ヘッドレス
+kubectl create service externalname ext --external-name=db.example.com
+</code></pre>
+<p><code>kubectl create service nodeport web --tcp=80:8080 --node-port=30080 --dry-run=client -o yaml</code> の実際の出力（kubectl v1.37.4）は次のとおり。ポートの名前が自動で <code>80-8080</code> になり、セレクターは <code>app: web</code> になる。</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: web
+  name: web
+spec:
+  ports:
+  - name: 80-8080
+    nodePort: 30080
+    port: 80
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: web
+  type: NodePort
+status:
+  loadBalancer: {}
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>kubectl create service</code> は<strong>セレクターを <code>app=&lt;名前&gt;</code> で固定</strong>する。Pod のラベルが違うなら、<code>kubectl expose</code>（元のリソースのセレクターを使う）か、YAML を編集する。<code>kubectl expose</code> は対象の Deployment などを API サーバーで引くので、事前に存在していること。</p>
+</blockquote>
+<h3>2.2 確認</h3>
+<pre><code class="language-bash">kubectl get svc web -o wide                                     # CLUSTER-IP・PORT(S)・SELECTOR
+kubectl describe svc web                                        # Endpoints（接続先 Pod の IP:ポート）
+kubectl get endpointslices -l kubernetes.io/service-name=web    # 宛先の実体
+kubectl get pods -l app=web -o wide                             # セレクターに合う Pod の一覧と照合
+kubectl port-forward svc/web 8080:80                            # 手元から Service に接続して試す
+</code></pre>
+<p><strong><code>Endpoints: &lt;none&gt;</code> は、セレクターに合う Ready の Pod が1つも無い</strong>ということ。原因は、セレクターのタイプミス・Pod のラベル違い・名前空間の違い・Pod が Ready でない、のいずれか（トラブルシューティングの章）。</p>
+<hr />
+<h2>3. Service のタイプ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>タイプ</th>
+<th>どこから届くか</th>
+<th>仕組み</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ClusterIP</strong>（既定）</td>
+<td>クラスター内だけ</td>
+<td>仮想 IP（クラスターの Service CIDR から払い出す）</td>
+<td>内部サービス</td>
+</tr>
+<tr>
+<td><strong>NodePort</strong></td>
+<td>クラスターの<strong>全ノードの IP:NodePort</strong></td>
+<td>ClusterIP に加えて、全ノードで同じポート（既定 <strong>30000〜32767</strong>）を開く</td>
+<td>簡易な外部公開、LB の背後</td>
+</tr>
+<tr>
+<td><strong>LoadBalancer</strong></td>
+<td>外部のロードバランサーの IP</td>
+<td>NodePort ＋ クラウド／実装が LB を作って外部 IP を割り当てる（<code>EXTERNAL-IP</code>）</td>
+<td>本番の外部公開</td>
+</tr>
+<tr>
+<td><strong>ExternalName</strong></td>
+<td>クラスター内の DNS 名</td>
+<td><strong>CNAME を返すだけ</strong>（プロキシも仮想 IP も無い）</td>
+<td>外部の名前に別名を付ける</td>
+</tr>
+<tr>
+<td><strong>ヘッドレス</strong>（<code>clusterIP: None</code>）</td>
+<td>クラスター内</td>
+<td><strong>仮想 IP を持たず</strong>、DNS が Pod の IP を直接返す</td>
+<td>StatefulSet・クライアント側の負荷分散</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Service
+metadata:
+  name: web-nodeport
+spec:
+  type: NodePort
+  selector:
+    app: web
+  ports:
+  - port: 80
+    targetPort: 8080
+    nodePort: 30080          # 省略すると 30000〜32767 から自動で割り当て
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-lb
+spec:
+  type: LoadBalancer
+  selector:
+    app: web
+  ports:
+  - port: 80
+    targetPort: 8080
+  externalTrafficPolicy: Local    # 送信元 IP を保つ（ノード上の Pod にだけ流す）
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  clusterIP: None                 # ヘッドレス
+  selector:
+    app: db
+  ports:
+  - port: 5432
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: external-db
+spec:
+  type: ExternalName
+  externalName: db.example.com
+</code></pre>
+<ul>
+<li><strong>LoadBalancer は、実装（クラウドのコントローラーや MetalLB など）が無いと <code>EXTERNAL-IP</code> が <code>&lt;pending&gt;</code> のまま</strong>。kubeadm だけの環境では自動では作られない。</li>
+<li><strong>NodePort の範囲は kube-apiserver の <code>--service-node-port-range</code></strong>（既定 30000〜32767）。範囲外は拒否される。NodePort は ClusterIP も持つ。</li>
+<li><code>externalTrafficPolicy</code>：<code>Cluster</code>（既定）は他ノードにも転送（送信元 IP が変わる）、<code>Local</code> はそのノード上の Pod にだけ流し、<strong>送信元 IP を保つ</strong>が、Pod が無いノードでは失敗する。<code>internalTrafficPolicy: Local</code> はクラスター内の通信を同じノードの Pod に限る。</li>
+<li><code>sessionAffinity: ClientIP</code> で、同じクライアントを同じ Pod に固定できる（既定の保持時間は 10800 秒＝3 時間）。</li>
+<li><strong><code>externalIPs</code> は v1.36 で非推奨</strong>。外部公開には LoadBalancer か Gateway API を使う。</li>
+<li><code>trafficDistribution</code>（v1.33 で安定版）：同じゾーン／ノードのエンドポイントを優先するヒント。値は <code>PreferSameZone</code>・<code>PreferSameNode</code>、<code>PreferClose</code> は <code>PreferSameZone</code> の古い別名（非推奨）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：ClusterIP の IP に <code>ping</code> が通らないのは正常。仮想 IP は ICMP に応答せず、<strong>Service のポート宛ての TCP/UDP だけ</strong>が転送される。</p>
+</blockquote>
+<h3>3.1 タイプの比較（取り違えやすい）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>ClusterIP</th>
+<th>NodePort</th>
+<th>LoadBalancer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>外部から届く</td>
+<td>いいえ</td>
+<td>はい（ノード IP:ポート）</td>
+<td>はい（外部 IP）</td>
+</tr>
+<tr>
+<td>ClusterIP を持つか</td>
+<td>はい</td>
+<td>はい</td>
+<td>はい</td>
+</tr>
+<tr>
+<td>NodePort を持つか</td>
+<td>いいえ</td>
+<td>はい</td>
+<td>通常はい（<code>allocateLoadBalancerNodePorts</code> で省ける）</td>
+</tr>
+<tr>
+<td>追加で必要なもの</td>
+<td>なし</td>
+<td>ノードに外から届く経路・ファイアウォール</td>
+<td>LB を作る実装</td>
+</tr>
+<tr>
+<td>関係</td>
+<td>基本</td>
+<td>ClusterIP を<strong>含む</strong></td>
+<td>NodePort を<strong>含む</strong>（入れ子の関係）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. EndpointSlice（宛先の実体）</h2>
+<p>Service の宛先（IP:ポートの一覧）を持つのが <strong>EndpointSlice</strong>（<code>discovery.k8s.io/v1</code>）。<strong>EndpointSlice コントローラーが、セレクターに合う Pod から自動で作る</strong>（Service 1つに複数のスライスができうる）。</p>
+<ul>
+<li><strong>旧 API の <code>Endpoints</code> は v1.33 で非推奨</strong>。<code>kubectl get endpoints</code> はまだ動くが、確認は <strong><code>kubectl get endpointslices</code></strong> を使う。</li>
+<li>スライスには、各エンドポイントの <code>ready</code>・<code>serving</code>・<code>terminating</code> の条件、ノード名、ゾーンが載る。</li>
+<li>Service の名前はラベル <code>kubernetes.io/service-name</code> で結び付く。</li>
+</ul>
+<p>セレクターの無い Service で、外部の宛先を手動で与える例：</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Service
+metadata:
+  name: legacy-db
+spec:
+  ports:
+  - name: pg
+    port: 5432
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: legacy-db-1
+  labels:
+    kubernetes.io/service-name: legacy-db
+addressType: IPv4
+ports:
+- name: pg
+  port: 5432
+  protocol: TCP
+endpoints:
+- addresses:
+  - 192.0.2.10
+</code></pre>
+<hr />
+<h2>5. kube-proxy（Service を実現する）</h2>
+<p>kube-proxy は各ノードで動き（kubeadm では DaemonSet）、API サーバーから Service と EndpointSlice を監視して、<strong>ClusterIP・NodePort 宛てのパケットを Pod に転送するルール</strong>をノードに書く。<strong>kube-proxy 自身がパケットを中継するわけではない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>仕組み</th>
+<th>v1.37 での状態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>iptables</code>（Linux の既定）</td>
+<td>netfilter の iptables ルール。Pod はランダムに近い選択</td>
+<td><strong>v1.37 の既定</strong></td>
+</tr>
+<tr>
+<td><code>ipvs</code></td>
+<td>カーネルの IPVS。多数の Service で高速</td>
+<td><strong>v1.35 で非推奨</strong>。v1.40 から既定で無効（<code>KubeProxyIPVS</code> フィーチャーゲートが既定 false になり、再び有効にもできる）、v1.43 で削除予定（公式ドキュメントと KEP-5495 の計画）</td>
+</tr>
+<tr>
+<td><code>nftables</code></td>
+<td>nftables ルール</td>
+<td>利用できる。将来の既定の候補（今後の版で既定が <code>nftables</code> に変わる予定と明記）</td>
+</tr>
+<tr>
+<td><code>kernelspace</code></td>
+<td>Windows 用</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>設定は <code>kube-system</code> の ConfigMap <strong><code>kube-proxy</code></strong>（<code>config.conf</code> の <code>mode</code>）。変更後は kube-proxy の DaemonSet を再起動：<code>kubectl -n kube-system rollout restart ds kube-proxy</code>。</li>
+<li><code>kubectl -n kube-system logs ds/kube-proxy</code> のログに使用中のモードが出る〔補足〕。</li>
+<li>ノードで <code>sudo iptables-save | grep &lt;サービス名&gt;</code>（iptables モード）でルールを確認できる。</li>
+<li>kube-proxy が動かない・落ちていると、<strong>ClusterIP 宛ての通信が通らない</strong>（Pod の IP 直接なら通る）。切り分けに使える事実。</li>
+<li>kube-proxy を持たない CNI（Cilium の置き換えモードなど）もある〔補足〕。</li>
+</ul>
+<hr />
+<h2>6. DNS：Service と Pod の名前</h2>
+<p>クラスターの DNS（既定は <strong>CoreDNS</strong>）が、Service と Pod に名前を付ける。クラスタードメインの既定は <code>cluster.local</code>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対象</th>
+<th>名前</th>
+<th>返すもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Service（ClusterIP）</td>
+<td><code>&lt;service&gt;.&lt;namespace&gt;.svc.cluster.local</code></td>
+<td>ClusterIP</td>
+</tr>
+<tr>
+<td>ヘッドレス Service</td>
+<td>同じ名前</td>
+<td><strong>Ready な Pod の IP の一覧</strong></td>
+</tr>
+<tr>
+<td>StatefulSet の Pod（ヘッドレス経由）</td>
+<td><code>&lt;pod&gt;.&lt;service&gt;.&lt;namespace&gt;.svc.cluster.local</code>（例 <code>db-0.db.dev.svc.cluster.local</code>）</td>
+<td>その Pod の IP</td>
+</tr>
+<tr>
+<td>Pod（IP から）</td>
+<td><code>&lt;IP のドットをハイフンに&gt;.&lt;namespace&gt;.pod.cluster.local</code>（例 <code>10-244-1-5.dev.pod.cluster.local</code>）</td>
+<td>Pod の IP</td>
+</tr>
+<tr>
+<td>ExternalName Service</td>
+<td><code>&lt;service&gt;.&lt;namespace&gt;.svc.cluster.local</code></td>
+<td>CNAME</td>
+</tr>
+<tr>
+<td>SRV レコード</td>
+<td><code>_&lt;ポート名&gt;._&lt;プロトコル&gt;.&lt;service&gt;.&lt;namespace&gt;.svc.cluster.local</code></td>
+<td>ポート番号とホスト名</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>同じ名前空間の中なら短い名前</strong>（<code>web</code>）で届く。<strong>別の名前空間なら <code>web.dev</code></strong>（または <code>web.dev.svc</code>）まで書く。</li>
+<li>Pod の <code>/etc/resolv.conf</code>（kubelet が作る）には、ネームサーバー（<strong><code>kube-dns</code> Service の ClusterIP</strong>）と、<code>search &lt;ns&gt;.svc.cluster.local svc.cluster.local cluster.local</code> と <code>options ndots:5</code> が入る。<strong>ドットが5個未満の名前は、search ドメインを順に付けて試す</strong>ため、短い名前が引ける（外部の名前の解決が遅くなる原因にもなる）。</li>
+<li>Pod の <code>dnsPolicy</code>：</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>dnsPolicy</code></th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ClusterFirst</code>（<strong>既定</strong>）</td>
+<td>クラスターのドメインに合わない問い合わせは、ノード由来の上流へ転送</td>
+</tr>
+<tr>
+<td><code>Default</code></td>
+<td><strong>ノードの <code>resolv.conf</code> を継承</strong>（名前に反して既定ではない）</td>
+</tr>
+<tr>
+<td><code>ClusterFirstWithHostNet</code></td>
+<td><code>hostNetwork: true</code> の Pod で、クラスター DNS を使いたいとき（<code>hostNetwork</code> の Pod が <code>ClusterFirst</code> のままだと <code>Default</code> と同じ動きになる）</td>
+</tr>
+<tr>
+<td><code>None</code></td>
+<td>Kubernetes は DNS を設定しない。<code>dnsConfig</code> で全部を指定</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: custom-dns
+spec:
+  dnsPolicy: None
+  dnsConfig:
+    nameservers:
+    - 192.0.2.53              # 最大 3 つ
+    searches:
+    - ns1.svc.cluster.local
+    options:
+    - name: ndots
+      value: &quot;2&quot;
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sleep&quot;, &quot;3600&quot;]
+</code></pre>
+<p>名前の引き方の確認：</p>
+<pre><code class="language-bash">kubectl apply -f https://k8s.io/examples/admin/dns/dnsutils.yaml     # 公式の調査用 Pod（イメージは agnhost:2.39。nslookup が入っている）
+kubectl exec -it dnsutils -- nslookup kubernetes.default
+kubectl exec -it dnsutils -- cat /etc/resolv.conf
+kubectl exec -it dnsutils -- nslookup web.dev
+</code></pre>
+<hr />
+<h2>7. CoreDNS</h2>
+<p>CoreDNS は <code>kube-system</code> の <strong>Deployment</strong>（kubeadm は既定で 2 レプリカ〔補足〕）で、<strong><code>kube-dns</code> という名前の Service</strong>（ClusterIP は Service CIDR の 10 番目のアドレス。既定なら <code>10.96.0.10</code>〔補足〕）の背後で動く。Pod のラベルは <code>k8s-app=kube-dns</code>。<strong>Service の名前が <code>kube-dns</code> なのは歴史的な理由で、実体は CoreDNS</strong>。</p>
+<p>設定は ConfigMap <strong><code>coredns</code></strong>（<code>kube-system</code>）の <code>Corefile</code>：</p>
+<pre><code class="language-text">.:53 {
+    errors
+    health {
+        lameduck 5s
+    }
+    ready
+    kubernetes cluster.local in-addr.arpa ip6.arpa {
+        pods insecure
+        fallthrough in-addr.arpa ip6.arpa
+        ttl 30
+    }
+    prometheus :9153
+    forward . /etc/resolv.conf
+    cache 30
+    loop
+    reload
+    loadbalance
+}
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プラグイン</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kubernetes</code></td>
+<td><strong>クラスターのドメイン（<code>cluster.local</code>）の名前</strong>を、API サーバーの情報から答える。<code>pods insecure</code> は Pod の IP 形式の名前を、確認なしで返す</td>
+</tr>
+<tr>
+<td><code>forward . /etc/resolv.conf</code></td>
+<td>クラスター外の名前を、<strong>ノードの <code>/etc/resolv.conf</code> のネームサーバー</strong>へ転送（別のアドレスにも変えられる）</td>
+</tr>
+<tr>
+<td><code>cache 30</code></td>
+<td>回答を 30 秒キャッシュ</td>
+</tr>
+<tr>
+<td><code>loop</code></td>
+<td>転送のループを検出して CoreDNS を止める</td>
+</tr>
+<tr>
+<td><code>reload</code></td>
+<td>ConfigMap の変更を自動で再読み込み（数分かかることがある）</td>
+</tr>
+<tr>
+<td><code>health</code>（8080）・<code>ready</code>（8181）・<code>prometheus</code>（9153）</td>
+<td>ヘルスチェックと準備確認・メトリクス</td>
+</tr>
+<tr>
+<td><code>errors</code>・<code>loadbalance</code></td>
+<td>エラーのログ・A/AAAA のラウンドロビン</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>特定のドメインだけ別の DNS に転送する（スタブドメイン）</strong>：Corefile にサーバーブロックを足す。</p>
+<pre><code class="language-text">consul.local:53 {
+    errors
+    cache 30
+    forward . 10.150.0.1
+}
+</code></pre>
+<p><strong>上流のネームサーバーを変える</strong>：<code>forward . 172.16.0.1</code> のように書き換える。</p>
+<pre><code class="language-bash">kubectl -n kube-system get configmap coredns -o yaml            # 現在の設定
+kubectl -n kube-system edit configmap coredns                   # 編集（reload が拾う。反映が遅ければ Deployment を再起動）
+kubectl -n kube-system rollout restart deployment coredns
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：CoreDNS は、スタブドメインやネームサーバーに <strong>FQDN（<code>ns.foo.com</code>）を使えない</strong>（IP アドレスで書く）。</p>
+</blockquote>
+<h3>7.1 DNS の切り分け手順（上から順に）</h3>
+<ol>
+<li><strong>Pod の <code>/etc/resolv.conf</code></strong> の <code>nameserver</code> が <code>kube-dns</code> Service の ClusterIP と一致するか。</li>
+<li><strong>CoreDNS の Pod が Running か</strong>：<code>kubectl get pods -n kube-system -l k8s-app=kube-dns</code>。</li>
+<li><strong>ログ</strong>：<code>kubectl logs -n kube-system -l k8s-app=kube-dns</code>（<code>loop</code> の検出や <code>SERVFAIL</code>・転送先への接続失敗が出る）。</li>
+<li><strong>Service があるか</strong>：<code>kubectl get svc -n kube-system</code>（<code>kube-dns</code>）。</li>
+<li><strong>エンドポイントが公開されているか</strong>：<code>kubectl get endpointslice -l kubernetes.io/service-name=kube-dns -n kube-system</code>。</li>
+<li><strong>Corefile の <code>kubernetes</code> プラグイン</strong>が有効か。<code>kubectl describe clusterrole system:coredns</code> で、CoreDNS の ServiceAccount が Service・EndpointSlice・Namespace を読める権限を持つか。</li>
+<li><strong>名前空間が合っているか</strong>：別の名前空間の Service は <code>&lt;service&gt;.&lt;namespace&gt;</code> で引く。</li>
+<li>CNI が壊れていて <strong>Pod から CoreDNS に届かない</strong>場合（<code>nslookup</code> がタイムアウトする）は、CoreDNS ではなくネットワークの問題。Pod の IP 同士で疎通するかを確かめる。</li>
+</ol>
+<ul>
+<li><strong>ループ</strong>：ノードの <code>/etc/resolv.conf</code> が <code>127.0.0.53</code>（systemd-resolved）を指していると、CoreDNS が自分自身へ転送してループし、<code>loop</code> プラグインが CoreDNS を止める。対処は、kubelet の <code>--resolv-conf</code> で実際の上流が書かれたファイル（<code>/run/systemd/resolve/resolv.conf</code>）を指すか、Corefile の <code>forward</code> に直接アドレスを書く。</li>
+<li>DNS を落とすと<strong>ほぼ全部の通信が名前で失敗する</strong>ので、試験の障害問題では早めに疑う。</li>
+</ul>
+<hr />
+<h2>8. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>port</code>・<code>targetPort</code>・<code>nodePort</code></td>
+<td>Service が待ち受ける／Pod が待ち受ける／全ノードで開く（30000〜32767）</td>
+</tr>
+<tr>
+<td>ClusterIP と ヘッドレス</td>
+<td>仮想 IP を持つ／持たず DNS が Pod の IP を直接返す</td>
+</tr>
+<tr>
+<td>ExternalName と他の Service</td>
+<td>セレクターもプロキシも無い。CNAME を返すだけ</td>
+</tr>
+<tr>
+<td>Endpoints と EndpointSlice</td>
+<td>旧 API（v1.33 で非推奨）／現行 API</td>
+</tr>
+<tr>
+<td>kube-proxy と CNI</td>
+<td>Service の転送ルールを作る／Pod 間の通信を作る</td>
+</tr>
+<tr>
+<td><code>kube-dns</code> と CoreDNS</td>
+<td>Service の名前（歴史的）／その背後のソフトウェア</td>
+</tr>
+<tr>
+<td><code>ClusterFirst</code> と <code>Default</code></td>
+<td>クラスター DNS 優先（既定）／ノードの resolv.conf を継承</td>
+</tr>
+<tr>
+<td>短い名前と FQDN</td>
+<td>同じ名前空間は短い名前でよい。別の名前空間は <code>&lt;svc&gt;.&lt;ns&gt;</code> 以上</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Service のタイプ・NodePort の範囲 30000〜32767（<code>--service-node-port-range</code>）・ExternalName・ヘッドレス・<code>externalTrafficPolicy</code>・<code>externalIPs</code> は v1.36 で非推奨・Endpoints は v1.33 で非推奨・<code>trafficDistribution</code></td>
+<td>https://kubernetes.io/docs/concepts/services-networking/service/</td>
+</tr>
+<tr>
+<td>kube-proxy のモード（v1.37 の既定は <code>iptables</code>、<code>ipvs</code> は v1.35 で非推奨）・セッションアフィニティの既定 10800 秒</td>
+<td>https://kubernetes.io/docs/reference/networking/virtual-ips/ 、ipvs の廃止日程は https://github.com/kubernetes/enhancements/blob/master/keps/sig-network/5495-deprecate-ipvs-mode-in-kube-proxy/README.md</td>
+</tr>
+<tr>
+<td>EndpointSlice</td>
+<td>https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/</td>
+</tr>
+<tr>
+<td>Service と Pod の DNS 名・<code>dnsPolicy</code>・<code>dnsConfig</code>・<code>ndots:5</code></td>
+<td>https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/</td>
+</tr>
+<tr>
+<td>DNS の切り分け手順（<code>dnsutils</code>・<code>k8s-app=kube-dns</code>・<code>system:coredns</code> の権限・ループ）</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/</td>
+</tr>
+<tr>
+<td>Corefile の例とスタブドメイン・上流ネームサーバー・FQDN 不可</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/dns-custom-nameservers/</td>
+</tr>
+<tr>
+<td>CoreDNS の概要</td>
+<td>https://kubernetes.io/docs/tasks/administer-cluster/coredns/</td>
+</tr>
+<tr>
+<td>kubeadm の Service CIDR の既定 <code>10.96.0.0/12</code>（<code>--service-cidr</code>）</td>
+<td>https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/kubelet-integration/</td>
+</tr>
+<tr>
+<td>ネットワークモデル（Pod 間 NAT なし）</td>
+<td>https://kubernetes.io/docs/concepts/services-networking/</td>
+</tr>
+<tr>
+<td>ServiceTrafficDistribution は v1.33 で安定版</td>
+<td>https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/</td>
+</tr>
+<tr>
+<td><code>kubectl create service</code>・<code>kubectl expose</code> の書式と出力</td>
+<td>手元で kubectl v1.37.4 を実行して確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（kubeadm の CoreDNS の既定レプリカ数・<code>kube-dns</code> の ClusterIP が 10 番目になること・kube-proxy を持たない CNI）は本章の根拠が足りない。カードにしない。</p>
+
+<div class="pager"><div>← <a href="04-scheduling.html">スケジューリングとリソース管理（requests/limits・アフィニティ・taint・優先度・静的 Pod）</a></div><div><a href="06-ingress-policy.html">外部公開とアクセス制御（Ingress・Gateway API・NetworkPolicy）</a> →</div></div>
+</div></body></html>

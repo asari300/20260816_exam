@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>例外 | Python プログラミング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 例外</nav>
+<h1>例外</h1>
+<p>この章を終えると、次のことができる。</p>
+<ul>
+<li>構文エラー・実行時エラー（例外）・論理エラーを区別し、典型的な操作と例外の組み合わせを言える</li>
+<li><code>try</code> / <code>except</code> / <code>else</code> / <code>finally</code> の実行の流れを、例外が起きた場合・起きなかった場合の両方でトレースできる</li>
+<li>例外の<strong>階層</strong>を理解して、<code>except</code> の並び順と、捕まえる範囲を決められる</li>
+<li><code>raise</code> で例外を送出・再送出し、独自の例外クラスを定義できる</li>
+</ul>
+<hr />
+<h2>1. 例外とは</h2>
+<p>プログラムの途中で処理を続けられない事態が起きると、Python は<strong>例外</strong>（exception）を送出（raise）して、通常の流れを中断する。どこにも捕まえる処理がなければ、プログラムは <strong>トレースバック</strong>（どこで何が起きたかの記録）を出して終了する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>エラーの種類</th>
+<th>起きるとき</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>構文エラー</strong>（<code>SyntaxError</code>）</td>
+<td><strong>実行前</strong>に、文法が間違っているとき</td>
+<td><code>if x = 1:</code> 、インデントの誤り</td>
+</tr>
+<tr>
+<td><strong>実行時エラー</strong>（例外）</td>
+<td>実行中に、操作が成り立たないとき</td>
+<td><code>1 / 0</code>、<code>int(&quot;a&quot;)</code>、存在しないキー</td>
+</tr>
+<tr>
+<td><strong>論理エラー</strong></td>
+<td>エラーは出ないが、<strong>結果が意図と違う</strong></td>
+<td><code>&lt;</code> と <code>&lt;=</code> の取り違え、計算式の誤り</td>
+</tr>
+</tbody>
+</table></div>
+<p>構文エラーは、そのファイルが<strong>動き出す前</strong>に見つかる。例外は、<strong>その行に到達したとき</strong>に初めて起きる。論理エラーは、プログラムが検出できないので、テスト（第12章）とデバッグで見つける。</p>
+<h3>よく出る組み込み例外</h3>
+<pre><code class="language-python">cases = {
+    &quot;ValueError&quot;: lambda: int(&quot;abc&quot;),
+    &quot;TypeError&quot;: lambda: &quot;1&quot; + 1,
+    &quot;ZeroDivisionError&quot;: lambda: 1 / 0,
+    &quot;IndexError&quot;: lambda: [1, 2][5],
+    &quot;KeyError&quot;: lambda: {&quot;a&quot;: 1}[&quot;b&quot;],
+    &quot;NameError&quot;: lambda: undefined_name,
+    &quot;AttributeError&quot;: lambda: &quot;abc&quot;.no_such,
+    &quot;FileNotFoundError&quot;: lambda: open(&quot;/no/such/file&quot;),
+    &quot;ModuleNotFoundError&quot;: lambda: __import__(&quot;no_such_module&quot;),
+    &quot;StopIteration&quot;: lambda: next(iter([])),
+    &quot;AssertionError&quot;: lambda: exec(&quot;assert 1 == 2&quot;),
+    &quot;RecursionError&quot;: lambda: (lambda f: f(f))(lambda f: f(f)),
+}
+for expected, fn in cases.items():
+    try:
+        fn()
+    except Exception as e:
+        print(f&quot;{expected:20}&quot;, type(e).__name__ == expected)
+</code></pre>
+<pre><code class="language-text">ValueError           True
+TypeError            True
+ZeroDivisionError    True
+IndexError           True
+KeyError             True
+NameError            True
+AttributeError       True
+FileNotFoundError    True
+ModuleNotFoundError  True
+StopIteration        True
+AssertionError       True
+RecursionError       True
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>例外</th>
+<th>起きる典型的な操作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ValueError</code></td>
+<td>型は正しいが<strong>値</strong>が不適切（<code>int(&quot;abc&quot;)</code>、<code>math.sqrt(-1)</code>）</td>
+</tr>
+<tr>
+<td><code>TypeError</code></td>
+<td><strong>型</strong>が不適切（<code>&quot;1&quot; + 1</code>、<code>len(5)</code>、引数の数の違い）</td>
+</tr>
+<tr>
+<td><code>ZeroDivisionError</code></td>
+<td>0 で割る（<code>/</code> <code>//</code> <code>%</code>）</td>
+</tr>
+<tr>
+<td><code>IndexError</code></td>
+<td>範囲外の<strong>添字</strong>（リスト・タプル・文字列）</td>
+</tr>
+<tr>
+<td><code>KeyError</code></td>
+<td>辞書に<strong>無いキー</strong></td>
+</tr>
+<tr>
+<td><code>NameError</code></td>
+<td>定義されていない名前</td>
+</tr>
+<tr>
+<td><code>AttributeError</code></td>
+<td>無い属性・メソッド（<code>&quot;abc&quot;.no_such</code>）</td>
+</tr>
+<tr>
+<td><code>FileNotFoundError</code></td>
+<td>存在しないファイルを開く（第10章）</td>
+</tr>
+<tr>
+<td><code>ModuleNotFoundError</code></td>
+<td>存在しないモジュールを <code>import</code>（<code>ImportError</code> の子）</td>
+</tr>
+<tr>
+<td><code>StopIteration</code></td>
+<td>尽きたイテレータに <code>next</code>（第6章）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. try と except</h2>
+<pre><code class="language-python">def to_int(text):
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
+print(to_int(&quot;42&quot;), to_int(&quot;x&quot;))
+
+for value in (&quot;10&quot;, &quot;0&quot;, &quot;abc&quot;, None):
+    try:
+        print(100 // int(value))
+    except ZeroDivisionError:
+        print(&quot;0 では割れない&quot;)
+    except (ValueError, TypeError) as e:
+        print(&quot;変換できない:&quot;, type(e).__name__)
+</code></pre>
+<pre><code class="language-text">42 None
+10
+0 では割れない
+変換できない: ValueError
+変換できない: TypeError
+</code></pre>
+<ul>
+<li><code>try:</code> のブロックで例外が起きると、その場で中断し、<strong>型が合う最初の <code>except</code></strong> に移る。合わなければ、さらに外へ伝わる。例外が起きなければ、<code>except</code> は読み飛ばされる。</li>
+<li><strong>1つの <code>except</code> に複数の型をタプルで書ける</strong>（<code>except (ValueError, TypeError):</code>）。</li>
+<li><strong><code>as 名前</code></strong> で、例外オブジェクトを変数に受け取れる。この変数は <strong><code>except</code> ブロックの終わりで削除される</strong>（ブロックの外では使えない）。</li>
+<li><strong>具体的な型だけを捕まえる</strong>。何でも握りつぶす <code>except:</code>（型なし）は、<code>KeyboardInterrupt</code>（Ctrl-C）や <code>SystemExit</code> まで捕まえてしまうので避ける。広く捕まえるなら <code>except Exception:</code>。</li>
+</ul>
+<pre><code class="language-python">try:
+    1 / 0
+except ZeroDivisionError as e:
+    err = e
+    print(&quot;中:&quot;, e)
+try:
+    print(e)
+except NameError as ne:
+    print(&quot;NameError:&quot;, ne)
+print(err.args)
+</code></pre>
+<pre><code class="language-text">中: division by zero
+NameError: name 'e' is not defined
+('division by zero',)
+</code></pre>
+<p><strong><code>except</code> の並びは、上から順に調べて最初に合ったものだけが実行される</strong>。親クラスの例外を先に書くと、子クラスの <code>except</code> には<strong>決して到達しない</strong>。具体的なもの（子）を先、一般的なもの（親）を後に書く。</p>
+<pre><code class="language-python">def classify(exc):
+    try:
+        raise exc
+    except Exception:
+        return &quot;Exception（広い）&quot;
+    except ValueError:
+        return &quot;ValueError（届かない）&quot;
+
+print(classify(ValueError(&quot;x&quot;)))
+
+def classify2(exc):
+    try:
+        raise exc
+    except ValueError:
+        return &quot;ValueError（狭い）&quot;
+    except Exception:
+        return &quot;Exception（広い）&quot;
+
+print(classify2(ValueError(&quot;x&quot;)), classify2(KeyError(&quot;k&quot;)))
+</code></pre>
+<pre><code class="language-text">Exception（広い）
+ValueError（狭い） Exception（広い）
+</code></pre>
+<h3>よくある誤り: <code>except A or B</code></h3>
+<pre><code class="language-python">try:
+    int(&quot;x&quot;)
+except ValueError or TypeError:
+    print(&quot;ValueError は捕まる&quot;)
+try:
+    len(5)
+except ValueError or TypeError:
+    print(&quot;ここには来ない&quot;)
+except Exception as e:
+    print(&quot;TypeError は捕まらない:&quot;, type(e).__name__)
+</code></pre>
+<pre><code class="language-text">ValueError は捕まる
+TypeError は捕まらない: TypeError
+</code></pre>
+<p><code>ValueError or TypeError</code> は、式として <code>ValueError</code>（真）に評価されるので、<code>ValueError</code> だけを指す。複数なら<strong>タプル</strong> <code>(ValueError, TypeError)</code>。</p>
+<p><strong>版による違い（3.14）</strong>: 3.14 から、<code>as</code> を使わなければ、タプルの括弧なしで <code>except ValueError, TypeError:</code> と書ける（PEP 758）。3.13 までは構文エラー。互換のため、括弧付きで書くのが無難。</p>
+<pre><code class="language-python">try:
+    compile(&quot;try:\n    pass\nexcept ValueError, TypeError:\n    pass&quot;, &quot;t&quot;, &quot;exec&quot;)
+    print(&quot;ok&quot;)
+except SyntaxError:
+    print(&quot;SyntaxError&quot;)
+</code></pre>
+<pre><code class="language-text">SyntaxError
+</code></pre>
+<pre><code class="language-python">try:
+    compile(&quot;try:\n    pass\nexcept ValueError, TypeError:\n    pass&quot;, &quot;t&quot;, &quot;exec&quot;)
+    print(&quot;ok&quot;)
+except SyntaxError:
+    print(&quot;SyntaxError&quot;)
+</code></pre>
+<pre><code class="language-text">ok
+</code></pre>
+<hr />
+<h2>3. else と finally</h2>
+<pre><code class="language-python">def run(x):
+    print(&quot;開始&quot;, x)
+    try:
+        r = 10 / x
+    except ZeroDivisionError:
+        print(&quot;except&quot;)
+        return &quot;失敗&quot;
+    else:
+        print(&quot;else&quot;)
+        return r
+    finally:
+        print(&quot;finally&quot;)
+
+print(run(2))
+print(run(0))
+</code></pre>
+<pre><code class="language-text">開始 2
+else
+finally
+5.0
+開始 0
+except
+finally
+失敗
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ブロック</th>
+<th>実行されるとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>try</code></td>
+<td>常に最初に実行（途中で例外が起きれば中断）</td>
+</tr>
+<tr>
+<td><code>except</code></td>
+<td><code>try</code> で<strong>合う型の例外が起きたとき</strong></td>
+</tr>
+<tr>
+<td><strong><code>else</code></strong></td>
+<td><code>try</code> が<strong>例外なく最後まで進んだとき</strong>（<code>except</code> の後に書く）</td>
+</tr>
+<tr>
+<td><strong><code>finally</code></strong></td>
+<td><strong>例外の有無にかかわらず、最後に</strong>（<code>return</code> や <code>break</code> で抜けるときも。<code>sys.exit()</code> でも実行される。<code>os._exit()</code> でプロセスを即座に終わらせたときと、強制終了では実行されない）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>else</code> は「例外が起きなかったときだけ実行したい処理」を置く場所。<code>else</code> の中で起きた例外は、同じ <code>try</code> の <code>except</code> では<strong>捕まらない</strong>。</li>
+<li><code>finally</code> は、ファイルを閉じるなどの<strong>後片付け</strong>に使う。例外が捕まらなくても、実行されてから例外が上へ伝わる。</li>
+</ul>
+<pre><code class="language-python">def f():
+    try:
+        return &quot;try&quot;
+    finally:
+        print(&quot;finally は return の前に実行される&quot;)
+
+print(f())
+
+for i in range(3):
+    try:
+        if i == 1:
+            continue
+        print(&quot;処理&quot;, i)
+    finally:
+        print(&quot;後片付け&quot;, i)
+</code></pre>
+<pre><code class="language-text">finally は return の前に実行される
+try
+処理 0
+後片付け 0
+後片付け 1
+処理 2
+後片付け 2
+</code></pre>
+<pre><code class="language-python">def g():
+    try:
+        raise ValueError(&quot;握りつぶされる&quot;)
+    finally:
+        return &quot;finally の return&quot;
+
+print(g())
+</code></pre>
+<pre><code class="language-text">finally の return
+</code></pre>
+<pre><code class="language-python">def g():
+    try:
+        raise ValueError(&quot;握りつぶされる&quot;)
+    finally:
+        return &quot;finally の return&quot;
+
+print(g())
+</code></pre>
+<pre><code class="language-text">main.py:5: SyntaxWarning: 'return' in a 'finally' block
+  return &quot;finally の return&quot;
+finally の return
+</code></pre>
+<p><strong><code>finally</code> の中の <code>return</code> は、送出中の例外を握りつぶし</strong>、<code>try</code> の <code>return</code> の値も上書きする。<code>finally</code> では <code>return</code> を書かない。<strong>3.14 から</strong>、<code>finally</code> の中の <code>return</code>（と <code>break</code> <code>continue</code> で <code>finally</code> を抜けること）は、コンパイル時に <code>SyntaxWarning</code> が出る（PEP 765）。上の2つ目の出力の先頭行がその警告。</p>
+<h3>実行の流れ（トレース）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>実行される順序</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>例外なし</td>
+<td><code>try</code> → <code>else</code> → <code>finally</code></td>
+</tr>
+<tr>
+<td>例外が起き、<code>except</code> で捕まる</td>
+<td><code>try</code>（途中まで）→ <code>except</code> → <code>finally</code></td>
+</tr>
+<tr>
+<td>例外が起きたが、どの <code>except</code> にも合わない</td>
+<td><code>try</code>（途中まで）→ <code>finally</code> → 例外が外へ伝わる</td>
+</tr>
+<tr>
+<td><code>except</code> の中で別の例外が起きる</td>
+<td><code>finally</code> を実行したのち、その例外が外へ</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. 例外の階層</h2>
+<p>組み込み例外はすべて<strong>クラス</strong>で、継承の木になっている。親クラスの <code>except</code> は、<strong>子クラスの例外も捕まえる</strong>。</p>
+<pre><code class="language-python">print(ZeroDivisionError.__mro__)
+print(KeyError.__mro__[1].__name__, FileNotFoundError.__mro__[1].__name__)
+for cls in (ZeroDivisionError, KeyError, IndexError, FileNotFoundError, KeyboardInterrupt, SystemExit, StopIteration):
+    print(cls.__name__.ljust(18), issubclass(cls, Exception), issubclass(cls, BaseException))
+print(issubclass(KeyError, LookupError), issubclass(IndexError, LookupError), issubclass(ZeroDivisionError, ArithmeticError))
+try:
+    [][0]
+except LookupError as e:
+    print(&quot;LookupError で IndexError も捕まる:&quot;, type(e).__name__)
+</code></pre>
+<pre><code class="language-text">(&lt;class 'ZeroDivisionError'&gt;, &lt;class 'ArithmeticError'&gt;, &lt;class 'Exception'&gt;, &lt;class 'BaseException'&gt;, &lt;class 'object'&gt;)
+LookupError OSError
+ZeroDivisionError  True True
+KeyError           True True
+IndexError         True True
+FileNotFoundError  True True
+KeyboardInterrupt  False True
+SystemExit         False True
+StopIteration      True True
+True True True
+LookupError で IndexError も捕まる: IndexError
+</code></pre>
+<p>主な階層（抜粋）:</p>
+<pre><code class="language-text">BaseException
+ ├─ KeyboardInterrupt, SystemExit, GeneratorExit
+ └─ Exception
+     ├─ ArithmeticError ─ ZeroDivisionError, OverflowError
+     ├─ LookupError ─ IndexError, KeyError
+     ├─ OSError ─ FileNotFoundError, PermissionError, ...
+     ├─ ValueError ─ UnicodeError ─ UnicodeDecodeError, UnicodeEncodeError
+     ├─ TypeError, AttributeError
+     ├─ NameError ─ UnboundLocalError
+     ├─ RuntimeError ─ RecursionError
+     └─ StopIteration, AssertionError, ImportError ─ ModuleNotFoundError, ...
+</code></pre>
+<ul>
+<li><strong><code>BaseException</code></strong> が頂点。Ctrl-C（<code>KeyboardInterrupt</code>）、<code>sys.exit()</code>（<code>SystemExit</code>）は <strong><code>Exception</code> の子ではない</strong>。だから <code>except Exception:</code> では捕まらず、プログラムを止められる。</li>
+<li>自分で例外クラスを作るときは、ふつう <strong><code>Exception</code></strong> を継承する（後述）。</li>
+</ul>
+<h3>例外オブジェクトの中身</h3>
+<pre><code class="language-python">try:
+    int(&quot;12x&quot;)
+except ValueError as e:
+    print(e.args, str(e), repr(e))
+try:
+    {&quot;a&quot;: 1}[&quot;zz&quot;]
+except KeyError as e:
+    print(e.args, str(e), e.args[0])
+try:
+    open(&quot;/no/such/file&quot;)
+except OSError as e:
+    print(type(e).__name__, e.errno, e.strerror, e.filename)
+e = ValueError(&quot;a&quot;, 2, [3])
+print(e.args, e.__traceback__)
+</code></pre>
+<pre><code class="language-text">(&quot;invalid literal for int() with base 10: '12x'&quot;,) invalid literal for int() with base 10: '12x' ValueError(&quot;invalid literal for int() with base 10: '12x'&quot;)
+('zz',) 'zz' zz
+FileNotFoundError 2 No such file or directory /no/such/file
+('a', 2, [3]) None
+</code></pre>
+<ul>
+<li><strong><code>args</code></strong> は、例外を作ったときの引数のタプル。<code>str(e)</code> は、引数が1つならその文字列。<strong><code>KeyError</code> の <code>str</code> は、キーに引用符が付く</strong>。<code>OSError</code> 系には <code>errno</code> <code>strerror</code> <code>filename</code> もある（値や文言は OS によって違う。上は Linux）。</li>
+<li>送出前の例外オブジェクトには、まだトレースバック（<code>__traceback__</code>）が無い（<code>None</code>）。</li>
+</ul>
+<hr />
+<h2>5. raise: 例外を送出する</h2>
+<pre><code class="language-python">def set_age(age):
+    if not isinstance(age, int):
+        raise TypeError(&quot;age は整数&quot;)
+    if age &lt; 0:
+        raise ValueError(f&quot;age は 0 以上: {age}&quot;)
+    return age
+
+for a in (5, -1, &quot;x&quot;):
+    try:
+        print(set_age(a))
+    except (TypeError, ValueError) as e:
+        print(type(e).__name__, e)
+
+try:
+    raise ValueError
+except ValueError as e:
+    print(repr(e), e.args)
+</code></pre>
+<pre><code class="language-text">5
+ValueError age は 0 以上: -1
+TypeError age は整数
+ValueError() ()
+</code></pre>
+<p><code>raise 例外クラス</code> と <code>raise 例外クラス(&quot;メッセージ&quot;)</code> が使える。クラスだけを渡すと、引数なしのインスタンスが作られる。</p>
+<h3>再送出（bare <code>raise</code>）</h3>
+<p><code>except</code> の中の <strong>引数なしの <code>raise</code></strong> は、いま処理中の例外を<strong>そのまま再送出</strong>する。ログを残すなど、一部の処理をしてから、上に任せたいときに使う。</p>
+<pre><code class="language-python">def process():
+    try:
+        {}[&quot;k&quot;]
+    except KeyError:
+        print(&quot;ログ: キーが無い&quot;)
+        raise
+
+try:
+    process()
+except KeyError as e:
+    print(&quot;呼び出し側で捕まえた:&quot;, repr(e))
+</code></pre>
+<pre><code class="language-text">ログ: キーが無い
+呼び出し側で捕まえた: KeyError('k')
+</code></pre>
+<h3>例外の伝播</h3>
+<p>捕まえられなかった例外は、<strong>呼び出した側へ次々と伝わっていく</strong>。途中の <code>finally</code> は実行される。</p>
+<pre><code class="language-python">def level3():
+    print(&quot;3 開始&quot;)
+    try:
+        return 1 / 0
+    finally:
+        print(&quot;3 finally&quot;)
+
+def level2():
+    print(&quot;2 開始&quot;)
+    level3()
+    print(&quot;2 終了（ここには来ない）&quot;)
+
+def level1():
+    try:
+        level2()
+    except ZeroDivisionError:
+        print(&quot;1 で捕まえた&quot;)
+    print(&quot;1 終了&quot;)
+
+level1()
+</code></pre>
+<pre><code class="language-text">2 開始
+3 開始
+3 finally
+1 で捕まえた
+1 終了
+</code></pre>
+<h3>連鎖: <code>raise ... from</code></h3>
+<pre><code class="language-python">def load(text):
+    try:
+        return int(text)
+    except ValueError as e:
+        raise RuntimeError(&quot;設定が読めない&quot;) from e
+
+try:
+    load(&quot;x&quot;)
+except RuntimeError as e:
+    print(repr(e), &quot;| cause:&quot;, repr(e.__cause__), &quot;| suppress:&quot;, e.__suppress_context__)
+
+try:
+    try:
+        1 / 0
+    except ZeroDivisionError:
+        raise KeyError(&quot;後から&quot;)
+except KeyError as e:
+    print(&quot;context:&quot;, repr(e.__context__), &quot;cause:&quot;, e.__cause__)
+
+try:
+    try:
+        1 / 0
+    except ZeroDivisionError:
+        raise KeyError(&quot;元を隠す&quot;) from None
+except KeyError as e:
+    print(&quot;context:&quot;, repr(e.__context__), &quot;suppress:&quot;, e.__suppress_context__)
+</code></pre>
+<pre><code class="language-text">RuntimeError('設定が読めない') | cause: ValueError(&quot;invalid literal for int() with base 10: 'x'&quot;) | suppress: True
+context: ZeroDivisionError('division by zero') cause: None
+context: ZeroDivisionError('division by zero') suppress: True
+</code></pre>
+<ul>
+<li><strong><code>raise 新 from 元</code></strong>: 元の例外を<strong>原因</strong>（<code>__cause__</code>）として明示する。トレースバックに「上の例外が直接の原因で」と出る。</li>
+<li><code>except</code> の中で別の例外を <code>raise</code> すると、元の例外が自動で <code>__context__</code> に残る（「処理中に別の例外が起きた」と出る）。</li>
+<li><strong><code>from None</code></strong>: 元の例外の表示を抑える。</li>
+</ul>
+<hr />
+<h2>6. 独自の例外クラス</h2>
+<p>アプリ固有の異常を表すために、<strong><code>Exception</code> のサブクラス</strong>を定義する。名前は <code>...Error</code> で終えるのが慣習。</p>
+<pre><code class="language-python">class AppError(Exception):
+    &quot;&quot;&quot;このアプリの例外の基底。&quot;&quot;&quot;
+
+class ValidationError(AppError):
+    def __init__(self, field, message):
+        super().__init__(f&quot;{field}: {message}&quot;)
+        self.field = field
+        self.message = message
+
+class NotFound(AppError):
+    pass
+
+def check(data):
+    if &quot;name&quot; not in data:
+        raise ValidationError(&quot;name&quot;, &quot;必須です&quot;)
+    if data[&quot;name&quot;] == &quot;&quot;:
+        raise NotFound(&quot;空の名前&quot;)
+
+for d in ({}, {&quot;name&quot;: &quot;&quot;}, {&quot;name&quot;: &quot;A&quot;}):
+    try:
+        check(d)
+        print(&quot;OK&quot;)
+    except ValidationError as e:
+        print(&quot;検証エラー:&quot;, e, &quot;| field =&quot;, e.field, &quot;| args =&quot;, e.args)
+    except AppError as e:
+        print(&quot;アプリのエラー:&quot;, type(e).__name__, e)
+
+print(ValidationError.__mro__[1].__name__, issubclass(NotFound, AppError), issubclass(NotFound, Exception))
+</code></pre>
+<pre><code class="language-text">検証エラー: name: 必須です | field = name | args = ('name: 必須です',)
+アプリのエラー: NotFound 空の名前
+OK
+AppError True True
+</code></pre>
+<ul>
+<li>基底の例外（<code>AppError</code>）を1つ作り、個別の例外をその子にすると、<strong>呼び出し側が <code>except AppError:</code> で一括して捕まえられる</strong>。</li>
+<li>詳しい情報を持たせたいときは、<code>__init__</code> で <code>super().__init__(...)</code> を呼んでメッセージを渡し、追加の属性を保存する。<code>__init__</code> で <code>super().__init__</code> を呼ばなければ、<code>args</code> には例外を作るときに渡した引数がそのまま入る。<code>super().__init__(...)</code> を呼ぶと、<code>args</code> はそこで渡した値に置き換わる（引数なしなら空になる）。<code>str(e)</code> に出したい文を自分で組み立てるときは、<code>super().__init__(文)</code> で渡す。</li>
+</ul>
+<pre><code class="language-python">class E1(Exception):
+    def __init__(self, field):
+        self.field = field
+
+class E2(Exception):
+    def __init__(self, field):
+        super().__init__(f&quot;bad {field}&quot;)
+
+class E3(Exception):
+    def __init__(self, field):
+        super().__init__()
+
+print(E1(&quot;x&quot;).args, E2(&quot;x&quot;).args, E3(&quot;x&quot;).args)
+</code></pre>
+<pre><code class="language-text">('x',) ('bad x',) ()
+</code></pre>
+<ul>
+<li>例外クラスの定義を <code>pass</code> だけで済ませても、十分に役に立つ。</li>
+</ul>
+<hr />
+<h2>7. 例外グループと <code>add_note</code>（3.11 から）</h2>
+<p><strong>3.11</strong> で、複数の関係ない例外をまとめて送出する <strong><code>ExceptionGroup</code></strong> と、それを選んで捕まえる <strong><code>except*</code></strong> が加わった。また、例外に補足の説明文を付ける <strong><code>add_note()</code></strong> も 3.11 で追加された。</p>
+<pre><code class="language-python">for name in (&quot;ExceptionGroup&quot;, &quot;BaseExceptionGroup&quot;):
+    print(name, name in dir(__builtins__))
+print(hasattr(ValueError(&quot;x&quot;), &quot;add_note&quot;))
+</code></pre>
+<pre><code class="language-text">ExceptionGroup False
+BaseExceptionGroup False
+False
+</code></pre>
+<pre><code class="language-python">try:
+    raise ExceptionGroup(&quot;まとめ&quot;, [ValueError(&quot;v&quot;), TypeError(&quot;t&quot;), KeyError(&quot;k&quot;)])
+except* ValueError as eg:
+    print(&quot;ValueError 側:&quot;, [repr(x) for x in eg.exceptions])
+except* (TypeError, KeyError) as eg:
+    print(&quot;残り:&quot;, sorted(type(x).__name__ for x in eg.exceptions))
+
+e = ValueError(&quot;元のメッセージ&quot;)
+e.add_note(&quot;補足1&quot;)
+e.add_note(&quot;補足2&quot;)
+print(e.__notes__)
+</code></pre>
+<pre><code class="language-text">ValueError 側: [&quot;ValueError('v')&quot;]
+残り: ['KeyError', 'TypeError']
+['補足1', '補足2']
+</code></pre>
+<p>3.10 では <code>ExceptionGroup</code> も <code>add_note</code> も存在しない（上の出力）。<code>except*</code> は、グループの中から<strong>該当する例外だけを取り出して</strong>それぞれの節で処理する。主に並行処理（<code>asyncio</code> のタスクグループ）で使う。</p>
+<hr />
+<h2>8. assert</h2>
+<p><code>assert 条件, メッセージ</code> は、条件が偽のとき <code>AssertionError</code> を送出する。<strong>プログラムの内部の前提を確かめる</strong>（ユーザー入力の検査には使わない）。</p>
+<pre><code class="language-python">def average(xs):
+    assert len(xs) &gt; 0, &quot;空のリストは不可&quot;
+    return sum(xs) / len(xs)
+
+print(average([1, 2, 3]))
+try:
+    average([])
+except AssertionError as e:
+    print(&quot;AssertionError:&quot;, e)
+</code></pre>
+<pre><code class="language-text">2.0
+AssertionError: 空のリストは不可
+</code></pre>
+<p><code>assert</code> の条件とメッセージを<strong>まとめて括弧で囲んで</strong>タプルにすると、空でないタプルは真なので、<strong>条件が何であっても通ってしまう</strong>（コンパイル時に <code>SyntaxWarning</code> が出るが、警告なので実行は続く。警告をエラーにする <code>python -W error</code> で実行すると <code>SyntaxError</code> で止まる）。<code>assert 条件, &quot;メッセージ&quot;</code> と、カンマを括弧の外に書く。</p>
+<pre><code class="language-python">import warnings
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter(&quot;always&quot;)
+    exec(&quot;assert (1 == 2, 'メッセージ')&quot;)
+print(&quot;通った&quot;, len(w), w[0].category.__name__)
+</code></pre>
+<pre><code class="language-text">通った 1 SyntaxWarning
+</code></pre>
+<p><code>python -O</code>（最適化）で実行すると、<code>assert</code> 文は<strong>削除される</strong>。だから、必ず必要な検査には <code>if</code> と <code>raise</code> を使う（第12章）。</p>
+<hr />
+<h2>落としやすい点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>落とし穴</th>
+<th>正しい理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>except:</code>（型なし）で何でも捕まえる</td>
+<td><code>KeyboardInterrupt</code> や <code>SystemExit</code> まで捕まえる。<code>except Exception:</code> を最低限に、できれば具体的な型を</td>
+</tr>
+<tr>
+<td><code>except Exception: pass</code></td>
+<td>エラーを<strong>握りつぶす</strong>。ログに残すか再送出する</td>
+</tr>
+<tr>
+<td>親を先に <code>except</code> する</td>
+<td>子の <code>except</code> に到達しない。具体的なものを先に書く</td>
+</tr>
+<tr>
+<td><code>except A or B:</code></td>
+<td><code>A</code> だけ。複数は <code>(A, B)</code> のタプル</td>
+</tr>
+<tr>
+<td><code>as e</code> の <code>e</code> を後で使う</td>
+<td><code>except</code> ブロックを出ると<strong>削除される</strong>。必要なら別の変数に入れる</td>
+</tr>
+<tr>
+<td><code>finally</code> の中で <code>return</code></td>
+<td>例外を握りつぶし、<code>try</code> の戻り値も上書きする</td>
+</tr>
+<tr>
+<td><code>else</code> に書いた処理の例外</td>
+<td>同じ <code>try</code> の <code>except</code> では<strong>捕まらない</strong></td>
+</tr>
+<tr>
+<td><code>KeyError</code> の表示を見て原因を判断</td>
+<td><code>str(KeyError(&quot;a&quot;))</code> は <code>'a'</code>（引用符付き）。<code>args[0]</code> で中身</td>
+</tr>
+<tr>
+<td><code>raise</code> と <code>raise e</code></td>
+<td>引数なしの <code>raise</code> は処理中の例外を再送出。<code>from</code> で原因を示す</td>
+</tr>
+<tr>
+<td><code>except</code> の中で別の例外を出して元が消える</td>
+<td><code>__context__</code> に残る。意図して示すなら <code>from 元</code>、隠すなら <code>from None</code></td>
+</tr>
+<tr>
+<td><code>assert</code> で入力検査</td>
+<td><code>-O</code> で消える。検査には <code>if</code> + <code>raise</code></td>
+</tr>
+<tr>
+<td>独自例外で <code>super().__init__()</code> を呼ばないと <code>args</code> が空になる</td>
+<td>空にならない。渡した引数が <code>args</code> に入る（引数なしで <code>super().__init__()</code> を呼ぶと空になる）。表示する文を自分で作るときは <code>super().__init__(文)</code></td>
+</tr>
+<tr>
+<td><code>StopIteration</code> と <code>RuntimeError</code></td>
+<td>ジェネレータ内で <code>StopIteration</code> を出すと <code>RuntimeError</code> に変わる（第6章）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>事実と出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>組み込み例外の一覧と階層・<code>args</code>・<code>__cause__</code> <code>__context__</code></td>
+<td><a href="https://docs.python.org/3/library/exceptions.html">https://docs.python.org/3/library/exceptions.html</a></td>
+</tr>
+<tr>
+<td><code>try</code> 文（<code>except</code> の順序・<code>else</code> <code>finally</code>・<code>finally</code> 内の <code>return</code>）</td>
+<td><a href="https://docs.python.org/3/reference/compound_stmts.html#the-try-statement">https://docs.python.org/3/reference/compound_stmts.html#the-try-statement</a></td>
+</tr>
+<tr>
+<td><code>raise</code> 文（再送出・<code>from</code>・連鎖）</td>
+<td><a href="https://docs.python.org/3/reference/simple_stmts.html#the-raise-statement">https://docs.python.org/3/reference/simple_stmts.html#the-raise-statement</a></td>
+</tr>
+<tr>
+<td><code>assert</code> 文と <code>-O</code></td>
+<td><a href="https://docs.python.org/3/reference/simple_stmts.html#the-assert-statement">https://docs.python.org/3/reference/simple_stmts.html#the-assert-statement</a></td>
+</tr>
+<tr>
+<td>警告をエラーにする <code>-W error</code>（SyntaxWarning が SyntaxError になる）</td>
+<td><a href="https://docs.python.org/3/using/cmdline.html#cmdoption-W">https://docs.python.org/3/using/cmdline.html#cmdoption-W</a></td>
+</tr>
+<tr>
+<td><code>finally</code> の中の <code>return</code> への警告（3.14）</td>
+<td><a href="https://peps.python.org/pep-0765/">https://peps.python.org/pep-0765/</a></td>
+</tr>
+<tr>
+<td>例外グループ・<code>except*</code>・<code>add_note</code>（3.11）</td>
+<td><a href="https://peps.python.org/pep-0654/">https://peps.python.org/pep-0654/</a> ・ <a href="https://peps.python.org/pep-0678/">https://peps.python.org/pep-0678/</a></td>
+</tr>
+<tr>
+<td><code>except</code> の括弧を省ける（3.14）</td>
+<td><a href="https://peps.python.org/pep-0758/">https://peps.python.org/pep-0758/</a></td>
+</tr>
+<tr>
+<td>チュートリアル（エラーと例外）</td>
+<td><a href="https://docs.python.org/3/tutorial/errors.html">https://docs.python.org/3/tutorial/errors.html</a></td>
+</tr>
+<tr>
+<td>実機の出力</td>
+<td><code>python:3.10-slim</code> 〜 <code>python:3.15-slim</code>（3.15.3）の公式イメージで実行</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="07-modules.html">モジュール・パッケージ・仮想環境</a></div><div><a href="09-classes.html">クラスとオブジェクト（継承・MRO・特殊メソッド・dataclass）</a> →</div></div>
+</div></body></html>

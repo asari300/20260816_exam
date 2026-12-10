@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitHub での共同作業（Issue・Pull Request・レビュー・fork・保護・マージ方法） | Git と GitHub の基礎</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ GitHub での共同作業（Issue・Pull Request・レビュー・fork・保護・マージ方法）</nav>
+<h1>GitHub での共同作業（Issue・Pull Request・レビュー・fork・保護・マージ方法）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>Git と GitHub の役割の違い</strong>を説明し、GitHub 上の共同作業が <strong>Git のブランチ・マージ・リモートの上に乗っている</strong>ことを前提に考えられる。</li>
+<li>Issue・PR・レビューの流れと、<strong>Issue を PR で自動的に閉じる条件</strong>を説明できる。</li>
+<li><strong>3つのマージ方法</strong>が履歴とハッシュに何をするかを、手元で再現して確かめた結果から言える。</li>
+<li>fork を最新に保ち、ブランチ保護と CODEOWNERS が何を強制するかを説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>12%</strong>（教材独自の配分）。</p>
+<p><strong>この章の根拠について</strong>：GitHub の機能は <strong>docs.github.com の記述</strong>（CC BY 4.0。出典の一覧は <code>sources/SOURCES.md</code>）を読んで自分の言葉でまとめたもの。<strong>GitHub 上では何も実行していない</strong>（<code>gh</code> も使っていない）。手元で確かめられる Git 側の挙動（マージ方法に相当する操作、fork の同期、<code>refs/pull</code> を取る refspec）だけを、ローカルのベアリポジトリで再現した。ページに書かれていなかった点は書かない、または〔補足〕とした。GitHub の機能は <strong>プランや設定で変わり、画面も頻繁に変わる</strong>ので、上限値・価格・ボタンの名前は扱わない。</p>
+<hr />
+<h2>1. Git と GitHub</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Git</th>
+<th>GitHub</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何か</td>
+<td>分散バージョン管理のソフトウェア（1〜9 章）</td>
+<td>Git リポジトリを <strong>ホストし、共同作業の機能</strong>（Issue・PR・レビュー・自動化）を足したサービス</td>
+</tr>
+<tr>
+<td>履歴の置き場所</td>
+<td>各自の手元に全履歴</td>
+<td>共有の «リモート»（8 章の <code>origin</code>）</td>
+</tr>
+<tr>
+<td>認証</td>
+<td>無い（ローカル操作は認証不要）</td>
+<td>ユーザー・組織・権限・2 要素認証など</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>PR・Issue・レビュー・Actions は Git の機能ではなく GitHub の機能</strong>。ブランチ・コミット・マージ・push は Git。したがって «GitHub で見える履歴の形» は、<strong>どの Git 操作で取り込んだか</strong>（6 節）で決まる。</p>
+<h3>1-1. リポジトリの公開範囲と標準的なファイル</h3>
+<ul>
+<li>公開範囲：<strong>public</strong>（インターネット上の誰でもアクセス可）、<strong>private</strong>（所有者と明示的に権限を与えた人など）、<strong>internal</strong>（組織内のリポジトリの一部で使える）。<strong>管理者権限のある人が変更できる</strong>（docs.github.com「About repositories」）。</li>
+<li><strong><code>SECURITY.md</code></strong> は «脆弱性の報告方法» を書くファイルで、公開リポジトリには置くことが勧められている（同上）。README・LICENSE・CONTRIBUTING も一般的な名前のファイルだが、<strong>この章の根拠にしたページには書かれていない</strong>〔補足：慣習としての記述〕。</li>
+<li>既定ブランチ（default branch）：GitHub が «主となるブランチ» として扱う。<strong>名前は Git の <code>init.defaultBranch</code> とは別の話</strong>（1 章）。Issue を自動で閉じる条件（3 節）などで «既定ブランチ» が効く。</li>
+</ul>
+<h3>1-2. GitHub への認証（Git 操作）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>URL の形</th>
+<th>認証</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTPS：<code>https://github.com/user/repo.git</code></td>
+<td><strong>パスワードの代わりに個人用アクセストークン</strong>を入れる、または <strong>credential helper</strong> に任せる</td>
+</tr>
+<tr>
+<td>SSH：<code>git@github.com:user/repo.git</code></td>
+<td><strong>鍵ペアを作って公開鍵を GitHub アカウントに登録</strong>する（秘密鍵のパスフレーズを使う）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>パスワードによる Git の認証は廃止された</strong>（docs.github.com「About remote repositories」）。«パスワードが通らない» の定番の原因。</li>
+<li>手元の資格情報は Git Credential Manager や GitHub CLI などに覚えさせられる（上記ページ）。<strong>トークンやキーをリポジトリにコミットしない</strong>（11 章）。</li>
+<li><code>git remote set-url</code>（8 章）で HTTPS と SSH を切り替えられる。</li>
+</ul>
+<hr />
+<h2>2. GitHub flow：ブランチ → PR → レビュー → マージ</h2>
+<p>docs.github.com が «GitHub flow» として示す流れ（ブランチ名や機能の細部は組織ごとに違う）。</p>
+<ol>
+<li><strong>ブランチを作る</strong>（既定ブランチから。短くて内容が分かる名前）</li>
+<li><strong>変更する</strong>（コミットは «1つの完結した変更»、メッセージは明確に）</li>
+<li><strong>PR（pull request）を作る</strong>（変更の要約と解決する問題を書き、関連する Issue をリンクする。早い段階の意見がほしいときは <strong>draft PR</strong>）</li>
+<li><strong>レビューのコメントに対応する</strong></li>
+<li><strong>マージする</strong></li>
+<li><strong>ブランチを削除する</strong>（PR とコミット履歴は残る）</li>
+</ol>
+<ul>
+<li>作業は <strong>別のブランチ</strong>で行い、<strong>既定ブランチはマージされるまで影響を受けない</strong>。無関係な変更は別のブランチ・別の PR に分ける。</li>
+<li>push は <strong>作業のバックアップ</strong>にもなる（リモートに複製が残る）。</li>
+<li>ここまでの手順の裏側は、5〜8 章のコマンド：<code>switch -c</code>・<code>commit</code>・<code>push -u</code>・<code>merge</code>・<code>push --delete</code>。</li>
+</ul>
+<hr />
+<h2>3. Issue と PR の連携</h2>
+<p><strong>Issue</strong> は «課題・要望・バグの記録»。PR の説明やコミットメッセージに <strong>キーワード</strong> を書くと、PR と Issue が結び付き、<strong>マージされたときに Issue が自動で閉じる</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容（docs.github.com「Linking a pull request to an issue」）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>キーワード</td>
+<td><strong>close／closes／closed、fix／fixes／fixed、resolve／resolves／resolved</strong>（大文字でもよい。後ろにコロンがあってもよい）</td>
+</tr>
+<tr>
+<td>同じリポジトリの Issue</td>
+<td><code>Closes #10</code></td>
+</tr>
+<tr>
+<td>別のリポジトリの Issue</td>
+<td><code>Fixes owner/repository#100</code></td>
+</tr>
+<tr>
+<td>複数</td>
+<td><strong>Issue ごとにキーワードと番号を書く</strong></td>
+</tr>
+<tr>
+<td>閉じる条件</td>
+<td><strong>PR がリポジトリの既定ブランチを対象にしている</strong>こと。<strong>他のブランチが対象だとキーワードは無視</strong>され、リンクもできず、マージしても Issue に影響しない</td>
+</tr>
+<tr>
+<td>書く場所</td>
+<td><strong>PR の説明</strong>に書くと PR と Issue が結び付く。<strong>コミットメッセージ</strong>でも、そのコミットが既定ブランチにマージされたとき Issue が閉じるが、その PR は «リンクされた PR» に出ない</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>本文の <code>#10</code> だけでは «参照» の言及にすぎず</strong>、キーワードが無いと自動では閉じない〔補足：言及と閉じるキーワードの区別は上記のページの記述の整理。言及だけの挙動は実行していない〕。</li>
+<li>キーワードの結び付きを解くには、PR の説明を編集してキーワードを消す。</li>
+</ul>
+<hr />
+<h2>4. Pull request とレビュー</h2>
+<p><strong>PR は «ブランチの変更を取り込む提案» と、その議論・レビューの場</strong>。変更を持つ側（<strong>head ブランチ</strong>）を、取り込み先（<strong>base ブランチ</strong>）へマージしてよいかをレビューする。</p>
+<ul>
+<li><strong>タブ</strong>：<strong>Conversation</strong>（説明・時系列・コメント・レビュー）、<strong>Commits</strong>（PR のブランチが時間とともにどう変わったか）、<strong>Checks</strong>（自動テストやビルドなどの結果）、<strong>Files changed</strong>（レビュアーが見る差分）。マージできない理由や足りない承認は <strong>merge status</strong> に出る。</li>
+<li><strong>draft PR</strong> は <strong>マージできず</strong>、コードオーナーへのレビュー依頼も自動では出ない。«レビュー可» に変えるとコードオーナーに依頼が出る。いつでも draft に戻せる。</li>
+<li><strong>協力の2つの形</strong>：
+<ul>
+<li><strong>共有リポジトリ型</strong>：push 権限のある人が、同じリポジトリにトピックブランチを作って PR を出す。</li>
+<li><strong>fork 型</strong>：<strong>読み取り権限があれば（所有者が許す場合）fork して</strong>、自分の fork に push し、そこから upstream へ PR を出す。upstream の許可なしに自分の fork へ push できる。</li>
+</ul>
+</li>
+<li><strong>Files changed の差分は、PR のページとブランチの比較ページで共通の祖先（merge base）が違う場合があり、同じブランチでも差分が変わることがある</strong>（docs.github.com「About pull requests」）。base が進んだあとは特に。4 章の <code>A..B</code> と <code>A...B</code> の違い（共通祖先からの片側の差分）が、PR の差分を考えるときの手がかりになる〔補足：PR の差分を三点形式で計算していると断言する記述はそのページに無い。比較の考え方の整理〕。</li>
+</ul>
+<h3>4-1. 手元で PR を取り込む（refs/pull）</h3>
+<p>GitHub は PR ごとに <strong><code>refs/pull/ID/head</code></strong>（PR の先端のコミット）という参照を作る。<strong>plain な git で取得できる</strong>：</p>
+<pre><code class="language-text">git fetch origin pull/ID/head:BRANCH_NAME
+</code></pre>
+<ul>
+<li><code>ID</code> は PR の番号、<code>BRANCH_NAME</code> は作られる手元のブランチ（docs.github.com「Checking out pull requests locally」）。</li>
+<li><strong><code>refs/pull/</code> は読み取り専用</strong>。<code>refs/pull/ID/head</code> への push は <code>deny updating a hidden ref</code> で失敗する。</li>
+<li>fork 側の PR でも同じ形で取れる。</li>
+</ul>
+<p>次は <strong>ローカルのベアリポジトリに <code>refs/pull/7/head</code> を手で作って模擬</strong>した結果（GitHub 上の実行ではない）。refspec の仕組み（8 章）で通常のブランチと同じように取れる。</p>
+<pre><code># GitHub が PR ごとに作る refs/pull/番号/head を、手元で模擬する（本物の GitHub では実行していない）
+$ git -C fork.git update-ref refs/pull/7/head $(git -C fork.git rev-parse fix-typo)
+$ git -C fork.git for-each-ref refs/pull
+b4e33ec4fb72fe09fb4ad9de3f9ee5169e98a85b commit	refs/pull/7/head
+$ git fetch origin pull/7/head:pr-7 2&gt;&amp;1 | tail -1; git log --oneline -1 pr-7
+ * [new ref]         refs/pull/7/head -&gt; pr-7
+b4e33ec fix-typo: 自分の修正
+$ git branch -r | grep -c pull; git show-ref | grep -c refs/pull
+0
+0
+</code></pre>
+<ul>
+<li><code>git fetch origin pull/7/head:pr-7</code> で、<code>refs/pull/7/head</code> が手元の <code>pr-7</code> ブランチになった。</li>
+<li><code>git branch -r</code> や <code>show-ref</code> に <code>refs/pull</code> が出ない：<strong>既定の fetch の refspec は <code>refs/heads/*</code> だけ</strong>を写すため（8 章の <code>fetch = +refs/heads/*:refs/remotes/origin/*</code>）。PR の ref は <strong>明示して取る</strong>。</li>
+</ul>
+<hr />
+<h2>5. レビューと CODEOWNERS</h2>
+<p><strong>レビューの3種類</strong>（docs.github.com「About pull request reviews」）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Comment</strong></td>
+<td>承認も変更要求もしない一般的な意見</td>
+</tr>
+<tr>
+<td><strong>Approve</strong></td>
+<td>«マージしてよい»</td>
+</tr>
+<tr>
+<td><strong>Request changes</strong></td>
+<td>マージ前に対応してほしい指摘</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>読み取り権限があれば PR をレビュー・コメントできる。<strong>«承認を必須にする» のはブランチ保護（7 節）の設定</strong>。レビューの機能だけでは強制されない。</li>
+<li><strong>CODEOWNERS</strong> ファイルで <strong>«このパスの変更は誰がレビューするか»</strong> を決める。PR が所有者のコードを変更すると、<strong>レビューが自動で依頼される</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容（docs.github.com「About code owners」）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>置き場所</td>
+<td><strong><code>.github/</code>・リポジトリのルート・<code>docs/</code></strong> のいずれかの <code>CODEOWNERS</code>。複数あれば <strong>この順で最初に見つかったもの</strong></td>
+</tr>
+<tr>
+<td>書き方</td>
+<td><strong>gitignore に近いパターン</strong> ＋ 所有者（<strong><code>@ユーザー名</code></strong>、<strong><code>@組織/チーム名</code></strong>、場合によりメールアドレス）。<strong>複数の所有者は同じ行に並べる</strong></td>
+</tr>
+<tr>
+<td>複数の行が一致</td>
+<td><strong>最後に一致した行が優先</strong>（順序が重要）</td>
+</tr>
+<tr>
+<td>使えない gitignore の機能</td>
+<td><code>#</code> のエスケープ、<code>!</code> の否定、<code>[ ]</code> の文字範囲</td>
+</tr>
+<tr>
+<td>どのブランチのファイルか</td>
+<td><strong>PR の base ブランチ</strong>のもの（fork から upstream への PR なら upstream のもの）</td>
+</tr>
+<tr>
+<td>条件</td>
+<td><strong>コードオーナーは書き込み（write）権限が必要</strong></td>
+</tr>
+<tr>
+<td>強制するには</td>
+<td><strong>ブランチ保護で «コードオーナーのレビューを必須» にする</strong>。所有者のうち <strong>誰か1人の承認</strong>で足りる</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>«CODEOWNERS を置いた＝承認が必須» ではない</strong>。必須にするのは保護の設定。</li>
+<li>CODEOWNERS ファイル自体を保護するには、そのファイルにも所有者を割り当てる（上記ページ）。</li>
+</ul>
+<hr />
+<h2>6. マージの3つの方法：履歴に何が残るか</h2>
+<p>PR をマージする方法は <strong>3つ</strong>（docs.github.com「About pull request merges」。<strong>書き込み権限が要り、リポジトリがその方法を許可している必要がある</strong>）。手元で <strong>同じ状況から3通りに再現した</strong>（<code>main</code> が先へ進み、<code>feature</code> が分岐している）。</p>
+<pre><code>$ git log --oneline --graph --all --decorate
+* e8e9b9d (HEAD -&gt; main) m2: main が先へ進んだ
+| * a159e9e (feature) f2: 機能を完成
+| * ca09520 f1: 機能の下地
+|/  
+* 0c64141 m1
+# 1. Merge commit（--no-ff に相当）
+$ git merge --no-ff feature -m 'PR #1 を取り込む'; git log --oneline --graph --decorate
+Merge made by the 'ort' strategy.
+ f1.txt | 1 +
+ f2.txt | 1 +
+ 2 files changed, 2 insertions(+)
+ create mode 100644 f1.txt
+ create mode 100644 f2.txt
+*   10651df (HEAD -&gt; main) PR #1 を取り込む
+|\  
+| * a159e9e (feature) f2: 機能を完成
+| * ca09520 f1: 機能の下地
+* | e8e9b9d m2: main が先へ進んだ
+|/  
+* 0c64141 m1
+$ git cat-file -p HEAD | grep -c '^parent'
+2
+# 2. Squash and merge（--squash ＋ commit に相当）
+$ git merge --squash feature -q; git commit -qm 'PR #1: 機能を追加'; git log --oneline --graph --decorate --all
+Automatic merge went well; stopped before committing as requested
+Squash commit -- not updating HEAD
+* 6c23e4f (HEAD -&gt; main) PR #1: 機能を追加
+* bd7679a m2: main が先へ進んだ
+| * fe29c44 (feature) f2: 機能を完成
+| * a2f60f8 f1: 機能の下地
+|/  
+* 8cca5c5 m1
+$ git branch --no-merged; git cat-file -p HEAD | grep -c '^parent'
+  feature
+1
+$ git show --stat --format=%s HEAD | tail -4
+
+ f1.txt | 1 +
+ f2.txt | 1 +
+ 2 files changed, 2 insertions(+)
+# 3. Rebase and merge（rebase してから fast-forward に相当）
+$ git log --format='%h %s' feature
+6c17bec f2: 機能を完成
+321d703 f1: 機能の下地
+2f970d1 m1
+$ git rebase -q main feature; git switch -q main; git merge -q --ff-only feature; git log --oneline --graph --decorate --all
+* 5aeafdb (HEAD -&gt; main, feature) f2: 機能を完成
+* e5c70af f1: 機能の下地
+* a76cf86 m2: main が先へ進んだ
+* 2f970d1 m1
+$ git branch --no-merged
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>docs の説明</th>
+<th>手元の再現で確かめたこと</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Merge commit</strong></td>
+<td>すべてのコミットを取り込み、<strong>マージコミットを足す</strong>（<code>--no-ff</code>）。«明示的な合流点» が残る</td>
+<td><strong>親が2つ</strong>のマージコミットができ、<code>feature</code> のコミットのハッシュは <strong>そのまま</strong></td>
+</tr>
+<tr>
+<td><strong>Squash and merge</strong></td>
+<td>PR の全コミットを <strong>1つのコミットにまとめて</strong> base へ。中間のコミットは残らない</td>
+<td>base に <strong>1コミット（親1つ）</strong>。<strong><code>feature</code> の元のコミットは base から辿れない</strong>ので、<code>git branch --no-merged</code> に残る</td>
+</tr>
+<tr>
+<td><strong>Rebase and merge</strong></td>
+<td><strong>各コミットを個別に</strong>足し、マージコミットは作らず <strong>線形の履歴</strong>。<strong>新しいコミット（新しい SHA）にし、コミッター情報は必ず更新</strong>される。<strong>最初から空のコミットは落とす</strong>（plain <code>git rebase</code> は既定で保持）</td>
+<td><code>feature</code> の2コミットが <strong>新しいハッシュで <code>main</code> の先頭に並び</strong>、履歴が一直線。マージコミットなし</td>
+</tr>
+</tbody>
+</table></div>
+<p>読み取れること。</p>
+<ul>
+<li><strong>履歴の形が変わる</strong>：merge commit は枝分かれが残り、squash は «1PR＝1コミット»、rebase は一直線で元のコミットは別のハッシュになる（6 章）。<strong>どれを使うかはチームの方針</strong>。</li>
+<li><strong>squash／rebase は、元のブランチのコミットと «別のコミット»</strong> を base に作る。ブランチ側から見ると <strong>取り込み済みと判定できない</strong>：squash の再現で <code>git branch --no-merged</code> に <code>feature</code> が残った（5 章の <code>--squash</code> と同じ）。<strong>削除は PR のあとに GitHub 側で行うか、手元では <code>-D</code></strong>。</li>
+<li><strong>PR のあとにブランチを使い回すと</strong>：</li>
+</ul>
+<pre><code># 続き：squash 後、同じ feature に新しいコミットを足して再び PR にすると
+$ git switch -q feature; echo f3 &gt; f3.txt; git add f3.txt; git commit -qm 'f3: 追加の修正'
+$ git log --oneline main..feature
+cd10aec f3: 追加の修正
+fe29c44 f2: 機能を完成
+a2f60f8 f1: 機能の下地
+$ git diff --stat main...feature
+ f1.txt | 1 +
+ f2.txt | 1 +
+ f3.txt | 1 +
+ 3 files changed, 3 insertions(+)
+# squash 済みのコミットは main 側に別のハッシュで入っているため、feature の古いコミットも「main に無い」扱いになる
+$ git rebase main 2&gt;&amp;1 | tail -3
+Rebasing (1/3)
+dropping a2f60f867612b2872874b3d075b5b86a57012ad3 f1: 機能の下地 -- patch contents already upstream
+Rebasing (2/3)
+dropping fe29c4488ee1f7459cf20fd35e4fb2767e7825e0 f2: 機能を完成 -- patch contents already upstream
+Rebasing (3/3)
+Successfully rebased and updated refs/heads/feature.
+</code></pre>
+<ul>
+<li>squash 済みの <code>feature</code> に新しいコミットを足すと、<code>main..feature</code> には <strong>古い2コミットも出る</strong>。<code>git diff main...feature</code> の差分にも <strong>古い変更が再び現れる</strong>（共通祖先が <code>m1</code> のままだから）。<strong>同じブランチを再利用すると、重複や衝突の原因になる</strong>（docs も «squash は短命なブランチ向き» と述べ、再利用での繰り返しの衝突を注意する）。ここでは <code>git rebase main</code> が <strong><code>patch contents already upstream</code> で古い2コミットを落とした</strong>ので、最新の <code>main</code> へ rebase してから PR にすれば解消する。</li>
+<li><strong>間接的なマージ</strong>：PR の head のコミットが、別の PR や直接の push で base から辿れるようになると、<strong>その PR も «マージ済み» になる</strong>。<strong>ブランチ保護の条件を満たしていなくても</strong>そうなる（docs.github.com の同ページ）。</li>
+<li>rebase and merge が自動でできないときは、<strong>手元で rebase して衝突を解決し、ブランチを push し直す</strong>。</li>
+</ul>
+<hr />
+<h2>7. ブランチの保護</h2>
+<p><strong>重要なブランチ（<code>main</code> など）に、マージ・push の条件をかける</strong>。docs.github.com「About protected branches」が挙げる主な項目：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>PR のレビューを必須にする</strong></td>
+<td>指定数の承認が必要。<strong>新しいコミットで古い承認を無効にする</strong>・<strong>コードオーナーの承認を必須にする</strong>・<strong>最後に push した人以外の承認を必須にする</strong>といったオプション。<strong>Changes requested のレビューは解消されるまでマージできない</strong></td>
+</tr>
+<tr>
+<td><strong>ステータスチェックを必須にする</strong></td>
+<td>必須の CI などが <strong>成功（またはスキップ・中立）</strong>。<strong>strict</strong> にすると «base に最新の状態であること» も要求</td>
+</tr>
+<tr>
+<td><strong>会話の解決を必須にする</strong></td>
+<td>PR のコメントがすべて解決済み</td>
+</tr>
+<tr>
+<td><strong>署名つきコミットを必須にする</strong></td>
+<td>署名され、検証できるコミットだけ push できる</td>
+</tr>
+<tr>
+<td><strong>線形の履歴を必須にする</strong></td>
+<td><strong>マージコミットを禁止</strong>（squash または rebase のマージだけ）</td>
+</tr>
+<tr>
+<td><strong>マージキュー</strong></td>
+<td>混み合うブランチへのマージを自動で順番待ちにし、最新状態でテストする</td>
+</tr>
+<tr>
+<td><strong>push できる人を制限する</strong></td>
+<td>指定したユーザー・チーム・アプリだけ</td>
+</tr>
+<tr>
+<td><strong>force push を許可／削除を許可</strong></td>
+<td><strong>既定ではどちらも禁止</strong></td>
+</tr>
+<tr>
+<td><strong>バイパスを許さない</strong></td>
+<td>管理者なども同じ制限を受ける</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>既定で保護されたブランチへの force push と削除は禁止</strong>。許可しても <strong>他のルールを上書きしない</strong>（線形履歴の保護があれば force push したマージコミットも拒否される）。8 章の <code>--force-with-lease</code> でも、<strong>保護されたブランチには通らない</strong>ことが多い。</li>
+<li><strong>既定では管理者（admin）はルールの制限を受けない</strong>。受けさせるには «バイパスを許さない» にする。<strong>「保護している」でも管理者には効かない設定</strong>がありうる。</li>
+<li><strong>ブランチ保護ルール</strong>は <strong>同時に1つしか適用されない</strong>（重なると予測しにくい）。<strong>ルールセット</strong>にはこの制限が無く、既存の保護ルールを変換できる（上記ページ）。</li>
+<li><strong>プランや所有者（個人／組織）で使える項目が違う</strong>（例：push の制限は組織所有のリポジトリなど）。<strong>使える機能は契約と設定を確認する</strong>〔この教材では各プランの内訳は扱わない〕。</li>
+</ul>
+<hr />
+<h2>8. fork と upstream</h2>
+<p><strong>fork は «別のリポジトリとして作られるコピー»</strong>（元は upstream）。<strong>独自の設定とアクセス権を持ちつつ、元との関連が保たれる</strong>。ブランチとは別物で、<strong>fork は自分の Issue・PR・Actions などを持つ</strong>。</p>
+<ul>
+<li>同じネットワーク内のリポジトリは <strong>Git のデータを共有</strong>するので、<strong>一方に push したコミットが、他の fork や upstream からアクセスできることがある</strong>（docs.github.com「About forks」）。</li>
+<li><strong>公開リポジトリの fork は公開、非公開リポジトリの fork は非公開</strong>。fork 単独では公開範囲を変えられない。</li>
+<li>PR の作者が許せば、<strong>upstream の保守者が PR のブランチに push できる</strong>（個人所有の fork の場合）。</li>
+<li><strong>fork ≠ clone</strong>：clone は手元へのコピー（8 章）、fork は GitHub 上のサーバー側のコピー。fork を <strong>clone して作業する</strong>のが普通。</li>
+</ul>
+<h3>8-1. fork を upstream に追従させる（Git の手順）</h3>
+<p>GitHub のページは «同期の手順» を書いていないので、<strong>Git の機能として</strong> 手元で再現した（upstream と fork はローカルのベアリポジトリ）。</p>
+<pre><code>$ git init -q --bare -b main upstream.git
+$ git clone -q upstream.git seed; cd seed; echo u1 &gt; u.txt; git add u.txt; git commit -qm 'upstream: u1'; git push -q origin main
+warning: You appear to have cloned an empty repository.
+$ git clone -q --bare upstream.git fork.git
+$ git clone -q fork.git me &amp;&amp; cd me
+$ git remote -v
+origin	/tmp/demo/c10/fork.git (fetch)
+origin	/tmp/demo/c10/fork.git (push)
+$ git remote add upstream ../upstream.git; git remote -v | grep upstream
+upstream	../upstream.git (fetch)
+upstream	../upstream.git (push)
+# --- upstream 側で別の人が進める ---
+$ echo u2 &gt; u.txt; git commit -qam 'upstream: u2'; git push -q origin main
+# --- 自分の fork を最新にする ---
+$ git switch -q -c fix-typo; echo my &gt; my.txt; git add my.txt; git commit -qm 'fix-typo: 自分の修正'; git switch -q main
+$ git fetch upstream; git status -sb
+From ../upstream
+ * [new branch]      main       -&gt; upstream/main
+## main...origin/main
+$ git merge --ff-only upstream/main; git push -q origin main; git status -sb
+Updating 5866af9..2e363bc
+Fast-forward
+ u.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+## main...origin/main
+$ git rebase main fix-typo -q; git push -q -u origin fix-typo; git log --oneline --graph --all --decorate | head -5
+* b4e33ec (HEAD -&gt; fix-typo, origin/fix-typo) fix-typo: 自分の修正
+* 2e363bc (upstream/main, upstream/HEAD, origin/main, origin/HEAD, main) upstream: u2
+* 5866af9 upstream: u1
+</code></pre>
+<ul>
+<li>fork を clone した <code>origin</code> に加えて、<strong>元のリポジトリを <code>upstream</code> という名前のリモートに追加</strong>する（名前は慣習）。</li>
+<li><code>git fetch upstream</code> で <code>upstream/main</code> が手に入り、<code>git status -sb</code> はまだ <code>origin/main</code> と同期（<strong>fetch しただけでは <code>main</code> は動かない</strong>。8 章）。</li>
+<li><code>git merge --ff-only upstream/main</code>（履歴を勝手に作らない）→ <code>git push origin main</code> で、<strong>自分の fork の <code>main</code> を upstream に揃えた</strong>。</li>
+<li>作業ブランチ <code>fix-typo</code> は <strong><code>git rebase main fix-typo</code></strong>（未 push のうちに）で最新の <code>main</code> の上へ載せ替えた。<strong>push 済みのものは force が要る</strong>（6・8 章）。</li>
+<li><strong>自分の fork の <code>main</code> に直接コミットしない</strong>のが無難：upstream と食い違い、同期が衝突する。</li>
+</ul>
+<hr />
+<h2>9. 署名の Verified</h2>
+<p><strong>GitHub は GPG・SSH・S/MIME の署名を検証できる</strong>（SSH は Git 2.34 以降、S/MIME は 2.19 以降）。9 章で実行した署名のコミットに対して、表示は次のようになる（docs.github.com「About commit signature verification」）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表示</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Verified</strong></td>
+<td>署名があり、GitHub が検証できた</td>
+</tr>
+<tr>
+<td><strong>Unverified</strong></td>
+<td>署名はあるが、GitHub が検証できなかった</td>
+</tr>
+<tr>
+<td>表示なし</td>
+<td>署名がない</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>GPG・SSH は公開鍵を GitHub のアカウントに追加</strong>して検証する。S/MIME は公開鍵のアップロードは不要。</li>
+<li><strong>vigilant mode</strong>（既定ではオフ）にすると、より厳しい表示（「Partially verified」など）になる。</li>
+<li>ブランチ保護で <strong>署名つきコミットを必須</strong>にできる（7 節）。</li>
+<li>ローカルの <code>git log --show-signature</code> が <code>Good</code> でも、<strong>GitHub 側に鍵を登録しないと Verified にならない</strong>（9 章の検証は «手元の許可リスト» が基準）。</li>
+</ul>
+<hr />
+<h2>10. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>どうする</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作業を始める</td>
+<td>既定ブランチから <code>git switch -c 内容が分かる名前</code></td>
+</tr>
+<tr>
+<td>早い段階で意見がほしい</td>
+<td><strong>draft PR</strong> にする</td>
+</tr>
+<tr>
+<td>PR で Issue を閉じたい</td>
+<td>PR の説明に <code>Closes #番号</code>（<strong>既定ブランチ宛</strong>であること）</td>
+</tr>
+<tr>
+<td>特定のパスのレビューを必ず通したい</td>
+<td><strong>CODEOWNERS</strong> ＋ ブランチ保護で «コードオーナーの承認を必須»</td>
+</tr>
+<tr>
+<td>履歴を一直線にしたい</td>
+<td><strong>Rebase and merge</strong>（または保護で «線形の履歴を必須»）</td>
+</tr>
+<tr>
+<td>PR を1コミットにまとめたい</td>
+<td><strong>Squash and merge</strong>（ブランチの再利用は避ける）</td>
+</tr>
+<tr>
+<td>枝分かれの記録を残したい</td>
+<td><strong>Merge commit</strong></td>
+</tr>
+<tr>
+<td>他人のリポジトリに貢献したい</td>
+<td><strong>fork ＋ PR</strong></td>
+</tr>
+<tr>
+<td>fork を最新にしたい</td>
+<td><code>git remote add upstream …</code> → <code>fetch upstream</code> → <code>merge --ff-only upstream/main</code> → <code>push</code></td>
+</tr>
+<tr>
+<td>PR の中身を手元で試したい</td>
+<td><code>git fetch origin pull/ID/head:ブランチ</code></td>
+</tr>
+<tr>
+<td><code>main</code> を事故から守りたい</td>
+<td>ブランチ保護（レビュー・ステータスチェック・force push 禁止）</td>
+</tr>
+<tr>
+<td>HTTPS の push でパスワードが通らない</td>
+<td><strong>トークン</strong>か credential helper、または SSH</td>
+</tr>
+</tbody>
+</table></div>
+<h2>11. 落としやすい点</h2>
+<ol>
+<li><strong>PR・Issue・Actions は Git の機能ではない</strong>。履歴の形を決めるのは <strong>マージ方法</strong>。</li>
+<li><strong><code>Closes #番号</code> は «既定ブランチ宛の PR» でしか効かない</strong>。</li>
+<li><strong>squash／rebase のマージは元のコミットを残さない</strong>。ブランチを使い回すと重複・衝突のもと。ブランチは取り込み済みと判定されない（<code>-d</code> 不可）。</li>
+<li><strong>レビューの «Approve» だけでは強制にならない</strong>。必須にするのはブランチ保護。</li>
+<li><strong>CODEOWNERS は base ブランチのものが使われる</strong>。最後に一致した行が勝つ。所有者は write 権限が必要。</li>
+<li><strong>管理者は既定で保護の制限を受けない</strong>。</li>
+<li><strong>既定の fetch は <code>refs/pull/*</code> を取らない</strong>。明示して取る。</li>
+<li><strong>fork に直接 <code>main</code> へコミットしない</strong>。upstream の同期が衝突する。</li>
+<li><strong>Verified には GitHub 側の鍵の登録が要る</strong>。</li>
+<li><strong>GitHub の機能名・画面・上限はプランや時期で変わる</strong>。概念を押さえ、細部は最新のドキュメントで確認する。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（URL か実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>リポジトリの公開範囲（public／private／internal）、SECURITY.md</td>
+<td><a href="https://docs.github.com/en/repositories/creating-and-managing-repositories/about-repositories">https://docs.github.com/en/repositories/creating-and-managing-repositories/about-repositories</a></td>
+</tr>
+<tr>
+<td>HTTPS／SSH の URL、トークンか鍵での認証、パスワード認証の廃止</td>
+<td><a href="https://docs.github.com/en/get-started/git-basics/about-remote-repositories">https://docs.github.com/en/get-started/git-basics/about-remote-repositories</a></td>
+</tr>
+<tr>
+<td>GitHub flow の6つの手順と原則</td>
+<td><a href="https://docs.github.com/en/get-started/using-github/github-flow">https://docs.github.com/en/get-started/using-github/github-flow</a></td>
+</tr>
+<tr>
+<td>Issue を閉じるキーワードの一覧・書式・既定ブランチ宛の条件・コミットメッセージの場合</td>
+<td><a href="https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue">https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue</a></td>
+</tr>
+<tr>
+<td>PR のタブ、draft PR、共有リポジトリ型と fork 型、PR とブランチ比較で merge base が違いうる</td>
+<td><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests">https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests</a></td>
+</tr>
+<tr>
+<td><code>git fetch origin pull/ID/head:BRANCH_NAME</code>、<code>refs/pull/</code> は読み取り専用</td>
+<td><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/checking-out-pull-requests-locally">https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/checking-out-pull-requests-locally</a></td>
+</tr>
+<tr>
+<td>既定の fetch の refspec は <code>refs/heads/*</code> だけで <code>refs/pull</code> は写らない／refspec で PR の ref を取れる（ローカルでの模擬）</td>
+<td>実行：<code>pullref</code> ブロック。8 章</td>
+</tr>
+<tr>
+<td>レビューの3種類（Comment・Approve・Request changes）、承認の必須化は保護の設定</td>
+<td><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews">https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews</a></td>
+</tr>
+<tr>
+<td>CODEOWNERS の場所・書き方・最後に一致した行が優先・base ブランチのファイル・write 権限・保護との関係</td>
+<td><a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners">https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners</a></td>
+</tr>
+<tr>
+<td>3つのマージ方法の定義（merge commit は <code>--no-ff</code>、squash は1コミット、rebase は新しい SHA・コミッター更新・空のコミットは落とす）、間接的なマージ、squash は短命なブランチ向き</td>
+<td><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/about-pull-request-merges">https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/about-pull-request-merges</a></td>
+</tr>
+<tr>
+<td>3つの方法に相当する Git 操作の結果（親の数・ハッシュ・<code>--no-merged</code>）、squash 後のブランチ再利用の重複</td>
+<td>実行：<code>methods</code>・<code>aftersquash</code> ブロック（ローカルでの再現。GitHub 上では未実行）</td>
+</tr>
+<tr>
+<td>ブランチ保護の項目、force push と削除は既定で禁止、管理者は既定で制限を受けない、保護ルールは同時に1つ、ルールセット</td>
+<td><a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches">https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches</a></td>
+</tr>
+<tr>
+<td>fork の定義、upstream、ネットワークでデータを共有、公開範囲、PR のブランチへの push の許可</td>
+<td><a href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/about-forks">https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/about-forks</a></td>
+</tr>
+<tr>
+<td><code>upstream</code> リモートを足して <code>fetch</code>→<code>merge --ff-only</code>→<code>push</code> で fork を同期する（Git の手順）</td>
+<td>実行：<code>fork</code> ブロック（ローカルのベアリポジトリ）。8 章</td>
+</tr>
+<tr>
+<td>GPG・SSH・S/MIME の署名の検証、Verified／Unverified、公開鍵の追加、vigilant mode</td>
+<td><a href="https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification">https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification</a></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="09-advanced.html">大きめの運用（worktree・submodule・フック・署名・gc・部分クローン）</a></div><div><a href="11-github-safety.html">GitHub Actions と安全な運用（ワークフローの基本・秘密情報・権限・Dependabot）</a> →</div></div>
+</div></body></html>

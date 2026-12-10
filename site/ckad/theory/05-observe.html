@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API の廃止・プローブ・kubectl による監視・コンテナーのログ | Certified Kubernetes Application Developer</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ API の廃止・プローブ・kubectl による監視・コンテナーのログ</nav>
+<h1>API の廃止・プローブ・kubectl による監視・コンテナーのログ</h1>
+<p>「アプリケーションの観測と保守」は公式カリキュラムで <strong>15%</strong>。本章が前半（API の廃止・プローブ・CLI での監視・ログ）、次章（06-debug）が最後の項目（デバッグ）。対象は Kubernetes v1.37。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え。原文は &quot;API depreciations&quot; と綴る）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API の非推奨（deprecation）を理解する</td>
+<td>1</td>
+</tr>
+<tr>
+<td>プローブとヘルスチェックを実装する</td>
+<td>2</td>
+</tr>
+<tr>
+<td>組み込みの CLI ツールでアプリケーションを監視する</td>
+<td>3</td>
+</tr>
+<tr>
+<td>コンテナーのログを使う</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Kubernetes でのデバッグ</td>
+<td>次章（06-debug）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. API の非推奨と廃止</h2>
+<p>Kubernetes の API は進化し、古い版は**非推奨（deprecated）→ 配信停止（removed）**になる。古い <code>apiVersion</code> で書いたマニフェストは、新しいクラスターでは適用できなくなる。</p>
+<h3>規則の要点</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>例</th>
+<th>規則</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>alpha（<code>v1alpha1</code>）</td>
+<td></td>
+<td>予告なしに<strong>どのリリースでも</strong>削除されうる</td>
+</tr>
+<tr>
+<td>beta（<code>v1beta1</code>）</td>
+<td></td>
+<td>導入から最長 9 か月または 3 マイナーリリース（長い方）で非推奨にし、非推奨から 9 か月または 3 リリース（長い方）で配信を止める</td>
+</tr>
+<tr>
+<td>GA（<code>v1</code>）</td>
+<td><code>apps/v1</code> <code>batch/v1</code></td>
+<td>非推奨にはできるが、<strong>メジャーバージョンの中では削除されない</strong>（現時点で GA の API を削除する予定は無い）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>よく出る「古い → 新しい」</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>リソース</th>
+<th>古い apiVersion（配信停止の版）</th>
+<th>現在</th>
+<th>主な変更点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Deployment・DaemonSet・StatefulSet・ReplicaSet</td>
+<td><code>extensions/v1beta1</code>・<code>apps/v1beta1</code>・<code>apps/v1beta2</code>（v1.16）</td>
+<td><strong><code>apps/v1</code></strong></td>
+<td><code>spec.selector</code> が必須で、作成後は変更不可</td>
+</tr>
+<tr>
+<td>NetworkPolicy</td>
+<td><code>extensions/v1beta1</code>（v1.16）</td>
+<td><strong><code>networking.k8s.io/v1</code></strong></td>
+<td></td>
+</tr>
+<tr>
+<td>Ingress</td>
+<td><code>extensions/v1beta1</code>・<code>networking.k8s.io/v1beta1</code>（v1.22）</td>
+<td><strong><code>networking.k8s.io/v1</code></strong></td>
+<td><code>spec.backend</code> → <code>spec.defaultBackend</code>・<code>serviceName</code> → <code>service.name</code>・<code>servicePort</code> → <code>service.port.number</code>／<code>.name</code>・<strong><code>pathType</code> が必須</strong></td>
+</tr>
+<tr>
+<td>CronJob</td>
+<td><code>batch/v1beta1</code>（v1.25）</td>
+<td><strong><code>batch/v1</code></strong></td>
+<td></td>
+</tr>
+<tr>
+<td>PodDisruptionBudget</td>
+<td><code>policy/v1beta1</code>（v1.25）</td>
+<td><strong><code>policy/v1</code></strong></td>
+<td>空の <code>selector: {}</code> が「全 Pod」に変わった</td>
+</tr>
+<tr>
+<td>HorizontalPodAutoscaler</td>
+<td><code>autoscaling/v2beta1</code>（v1.25）・<code>v2beta2</code>（v1.26）</td>
+<td><strong><code>autoscaling/v2</code></strong></td>
+<td><code>targetAverageUtilization</code> → <code>target.averageUtilization</code>＋<code>target.type: Utilization</code></td>
+</tr>
+<tr>
+<td>CustomResourceDefinition</td>
+<td><code>apiextensions.k8s.io/v1beta1</code>（v1.22）</td>
+<td><strong><code>apiextensions.k8s.io/v1</code></strong></td>
+<td></td>
+</tr>
+<tr>
+<td>PodSecurityPolicy</td>
+<td><code>policy/v1beta1</code>（v1.25 で削除）</td>
+<td><strong>機能ごと廃止</strong>（Pod Security Admission を使う）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>上の「配信停止」は<strong>そのバージョンのクラスターで古い apiVersion を書くと <code>no matches for kind ... in version ...</code> で失敗する</strong>という意味。マニフェストを直す。</li>
+<li>公式の一覧（Deprecated API Migration Guide）にあるのは<strong>配信停止になった版</strong>。「非推奨だがまだ動く」ものは、API サーバーの応答の警告（下記）で分かる。</li>
+</ul>
+<h3>見つける・直す</h3>
+<pre><code class="language-bash">kubectl apply -f old.yaml          # 非推奨の API を使うと、警告が出る:  Warning: ... is deprecated in v1.x+, unavailable in v1.y+; use ... instead
+kubectl apply -f old.yaml --warnings-as-errors      # 警告をエラーにする（検査向け）
+kubectl api-versions               # このクラスターが配信する group/version の一覧
+kubectl api-resources              # リソースの種類・短縮名・apiVersion・名前空間の要否・kind
+kubectl api-resources --api-group=apps
+kubectl explain deployment                         # 現在の apiVersion と項目
+kubectl explain deployment.spec.strategy --recursive
+kubectl explain hpa --api-version=autoscaling/v2   # 版を指定して見る
+</code></pre>
+<ul>
+<li><strong>現在の apiVersion は <code>kubectl api-resources</code>（APIVERSION 列）か <code>kubectl explain &lt;種類&gt;</code>（<code>GROUP:</code> と <code>VERSION:</code>）で確かめる</strong>。公式ドキュメントのサンプルをコピーするのが確実。</li>
+<li>古い YAML の直し方：①<code>apiVersion</code> を新しいものに ②その版で変わった項目を直す（上の「主な変更点」）③<code>kubectl apply --dry-run=server</code> で検査（サーバーの検証を通るので、受け付けられない版や項目が分かる）。</li>
+<li>変換用の <code>kubectl convert</code> は <strong>kubectl に入っていない</strong>（別途プラグインのインストールが必要）。実機の kubectl v1.37.4 で <code>unknown command &quot;convert&quot;</code> になることを確認した。公式は <code>kubectl convert -f &lt;file&gt; --output-version &lt;group&gt;/&lt;version&gt;</code> を紹介するが、既定値が最適とは限らないので結果を確認する。</li>
+<li>監視する側の手段（管理者向け）：API サーバーのメトリクス <code>apiserver_requested_deprecated_apis</code>、監査ログの注釈。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>apiVersion</code> の古いものは<strong>エラーが出るまで気づかない</strong>ことが多い。ドキュメントやブログの古いサンプル（<code>extensions/v1beta1</code> の Ingress、<code>apps/v1beta1</code> の Deployment）をそのまま使わない。</p>
+</blockquote>
+<hr />
+<h2>2. プローブとヘルスチェック</h2>
+<p>kubelet がコンテナーに定期的に問い合わせて、その結果で動作を変える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プローブ</th>
+<th>失敗したら</th>
+<th>問うこと</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>liveness</strong>（生存）</td>
+<td><strong>コンテナーを再起動</strong>（<code>restartPolicy</code> に従う）</td>
+<td>固まっていないか</td>
+<td>デッドロックなど、自力で戻らない異常</td>
+</tr>
+<tr>
+<td><strong>readiness</strong>（準備完了）</td>
+<td><strong>Service の宛先から外す</strong>（再起動しない）</td>
+<td>通信を受けてよいか</td>
+<td>起動直後・一時的な過負荷・依存先の待ち。<strong>コンテナーの全期間で動き続ける</strong></td>
+</tr>
+<tr>
+<td><strong>startup</strong>（起動）</td>
+<td>失敗が続くとコンテナーを再起動。<strong>成功するまで liveness と readiness は動かない</strong></td>
+<td>起動が終わったか</td>
+<td>起動が遅いアプリ</td>
+</tr>
+</tbody>
+</table></div>
+<h3>方式（どれか1つ）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>成功の条件</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>httpGet</code></td>
+<td>HTTP の応答が <strong>200〜399</strong></td>
+<td><code>path: /healthz</code>・<code>port: 8080</code>（<code>httpHeaders</code> も指定可）</td>
+</tr>
+<tr>
+<td><code>tcpSocket</code></td>
+<td>TCP で接続できる</td>
+<td><code>port: 3306</code></td>
+</tr>
+<tr>
+<td><code>exec</code></td>
+<td>コマンドの<strong>終了コードが 0</strong></td>
+<td><code>command: [&quot;cat&quot;, &quot;/tmp/healthy&quot;]</code></td>
+</tr>
+<tr>
+<td><code>grpc</code></td>
+<td>gRPC のヘルスチェックプロトコルで SERVING</td>
+<td><code>port: 2379</code>（名前付きポートは使えない）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>項目と既定値（v1.37 の API 定義で確認）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>既定</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>initialDelaySeconds</code></td>
+<td>0</td>
+<td>起動してから最初のプローブまでの待ち</td>
+</tr>
+<tr>
+<td><code>periodSeconds</code></td>
+<td><strong>10</strong></td>
+<td>実行の間隔</td>
+</tr>
+<tr>
+<td><code>timeoutSeconds</code></td>
+<td><strong>1</strong></td>
+<td>応答を待つ秒数</td>
+</tr>
+<tr>
+<td><code>failureThreshold</code></td>
+<td><strong>3</strong></td>
+<td>連続して何回失敗したら「失敗」と判定するか</td>
+</tr>
+<tr>
+<td><code>successThreshold</code></td>
+<td><strong>1</strong></td>
+<td>連続して何回成功したら「成功」に戻るか（<strong>liveness と startup は 1 のみ</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: probed
+spec:
+  containers:
+  - name: web
+    image: nginx:1.27
+    ports:
+    - name: http
+      containerPort: 80
+    startupProbe:                 # 起動を最大 30 × 5 = 150 秒待つ
+      httpGet:
+        path: /
+        port: http                # 名前付きポートも使える（grpc は不可）
+      failureThreshold: 30
+      periodSeconds: 5
+    livenessProbe:
+      httpGet:
+        path: /
+        port: http
+      periodSeconds: 10
+      failureThreshold: 3
+    readinessProbe:
+      tcpSocket:
+        port: 80
+      periodSeconds: 5
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: exec-probe
+spec:
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;touch /tmp/healthy; sleep 30; rm -f /tmp/healthy; sleep 600&quot;]
+    livenessProbe:
+      exec:
+        command: [&quot;cat&quot;, &quot;/tmp/healthy&quot;]
+      initialDelaySeconds: 5
+      periodSeconds: 5
+</code></pre>
+<ul>
+<li><strong>startup プローブが成功するまで、liveness と readiness は始まらない</strong>。遅い起動のアプリは、liveness の <code>initialDelaySeconds</code> を大きくするより startup プローブ（<code>failureThreshold × periodSeconds</code> が最大の待ち時間）が安全。</li>
+<li><strong>liveness と readiness は互いに待たない</strong>。readiness の前に待ちたいなら <code>initialDelaySeconds</code> か startup プローブ。</li>
+<li><strong><code>timeoutSeconds</code> の既定は 1 秒</strong>。応答の遅いエンドポイントは、これを延ばさないと失敗が続く。</li>
+<li><strong>liveness を、外部の依存先（DB など）の確認にしない</strong>。依存先が落ちると全 Pod が再起動を繰り返す。依存先の確認は readiness に。</li>
+<li>向きの違い：liveness の失敗 → <code>RESTARTS</code> が増える。readiness の失敗 → <code>READY 0/1</code>（再起動しない）、Service の Endpoints から外れる。</li>
+</ul>
+<pre><code class="language-bash">kubectl get pod probed                         # READY と RESTARTS
+kubectl describe pod probed                    # Events に Liveness probe failed / Readiness probe failed / Startup probe failed
+kubectl get endpointslices -l kubernetes.io/service-name=web     # Ready な Pod の IP だけが入る
+kubectl get pod probed -o jsonpath='{.status.containerStatuses[0].ready}{&quot;\n&quot;}'
+kubectl logs probed --previous                 # 再起動前のコンテナーのログ
+</code></pre>
+<h3>終了のしかた</h3>
+<ul>
+<li>Pod の終了：<code>terminationGracePeriodSeconds</code>（既定 <strong>30</strong>）の間に SIGTERM → 待つ → SIGKILL。<code>lifecycle.preStop</code>（終了の直前に実行）で後始末を入れられる。</li>
+<li><code>restartPolicy</code>：<code>Always</code>（既定）・<code>OnFailure</code>・<code>Never</code>。再起動の間隔は指数的に延びる（上限 5 分。<code>CrashLoopBackOff</code>）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：readiness の失敗では Pod は<strong>再起動されない</strong>。再起動するのは liveness（と startup の失敗）。<code>READY 0/1</code> の <code>Running</code> Pod が再起動を繰り返さないのは、readiness の失敗だから。</p>
+</blockquote>
+<hr />
+<h2>3. kubectl による監視</h2>
+<h3>状態を見る</h3>
+<pre><code class="language-bash">kubectl get pods                               # STATUS・READY・RESTARTS・AGE
+kubectl get pods -o wide                       # IP とノード
+kubectl get pods -w                            # 変化を追い続ける（-w は watch）
+kubectl get pods -l app=web --show-labels
+kubectl get pods --field-selector=status.phase=Running
+kubectl get pods --sort-by=.status.startTime
+kubectl get all                                # 名前空間の主要なリソースをまとめて（`all` に入らない種類もある）
+kubectl get deploy,rs,pod,svc -l app=web
+kubectl describe pod web-1                     # State・Last State・Reason・Exit Code・Events（末尾が最も大事）
+kubectl get pod web-1 -o yaml                  # 実際の spec と status
+kubectl get pod web-1 -o jsonpath='{.status.phase}{&quot;\n&quot;}'
+kubectl get pods -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeName,STATUS:.status.phase
+kubectl get events --sort-by=.lastTimestamp    # イベントを時系列で
+kubectl events --for pod/web-1                 # そのオブジェクトのイベントだけ
+kubectl events --types=Warning                 # 警告だけ
+</code></pre>
+<ul>
+<li><strong>Pod の <code>Status</code> 列は要約</strong>（<code>Running</code>・<code>CrashLoopBackOff</code>・<code>ImagePullBackOff</code> など）。本来の Pod の段階（<code>status.phase</code>）は <code>Pending</code>・<code>Running</code>・<code>Succeeded</code>・<code>Failed</code>・<code>Unknown</code> の5つ。</li>
+<li><code>describe</code> の <strong>Conditions</strong>（<code>PodScheduled</code>・<code>Initialized</code>・<code>ContainersReady</code>・<code>Ready</code>）で、どの段階で止まっているかが分かる。</li>
+<li>イベントは<strong>一定時間で消える</strong>（API サーバーの <code>--event-ttl</code> の既定は <strong>1 時間</strong>）。起きた直後に見る。</li>
+<li>名前空間を忘れずに：<code>-n 名前空間</code>、全名前空間は <code>-A</code>。問題文の最初の <code>kubectl config use-context</code> も忘れない。</li>
+</ul>
+<h3>使用量を見る：<code>kubectl top</code></h3>
+<pre><code class="language-bash">kubectl top pods                               # Pod の CPU（m = ミリコア）とメモリ
+kubectl top pods -A --sort-by=memory           # 全名前空間で、メモリの多い順（cpu でも）
+kubectl top pod web-1 --containers             # コンテナーごと
+kubectl top pods -l app=web --no-headers       # ラベルで絞り、見出しを消す
+kubectl top nodes                              # ノード
+</code></pre>
+<ul>
+<li><strong><code>kubectl top</code> は metrics-server（Metrics API）が必要</strong>。無いと <code>error: Metrics API not available</code>。</li>
+<li>値は<strong>実際の使用量</strong>。<code>requests</code>（予約）や <code>limits</code>（上限）とは別物（<code>kubectl describe node</code> の Allocated resources は requests の合計）。</li>
+<li>起動直後の Pod は値が出ない（収集が追いつくまで少し待つ）。</li>
+<li>限度に対する割合を知りたいときは、<code>kubectl get pod -o yaml</code> の <code>resources</code> と <code>top</code> を見比べる。</li>
+</ul>
+<h3>状態を表すフィールドの読み方</h3>
+<pre><code class="language-bash">kubectl get pod web-1 -o jsonpath='{.status.containerStatuses[0].restartCount}{&quot;\n&quot;}'
+kubectl get pod web-1 -o jsonpath='{.status.containerStatuses[0].lastState.terminated.reason}{&quot;\n&quot;}'   # OOMKilled など
+kubectl get pod web-1 -o jsonpath='{.status.conditions[?(@.type==&quot;Ready&quot;)].status}{&quot;\n&quot;}'
+kubectl get deploy web -o jsonpath='{.status.availableReplicas}/{.spec.replicas}{&quot;\n&quot;}'
+kubectl rollout status deploy/web              # 更新の進行
+kubectl wait --for=condition=Ready pod/web-1 --timeout=60s    # 条件を待つ（スクリプト向け）
+</code></pre>
+<hr />
+<h2>4. コンテナーのログ</h2>
+<p>コンテナーのログとして扱われるのは、<strong>標準出力（stdout）と標準エラー（stderr）に書かれたもの</strong>。ファイルに書くアプリは、サイドカーで標準出力に流すか、ログ用のイメージ設定で標準出力へ向ける。</p>
+<pre><code class="language-bash">kubectl logs web-1                            # 単一コンテナーの Pod
+kubectl logs web-1 -c sidecar                 # コンテナーを指定（-c）。init コンテナーも -c
+kubectl logs web-1 --all-containers --prefix  # 全コンテナー（init を含む）、行頭にコンテナー名
+kubectl logs web-1 --previous                 # 1つ前のインスタンス（再起動して消えたクラッシュ直前のログ）。-p
+kubectl logs web-1 -f                         # 流し続ける（-f は follow）
+kubectl logs web-1 --tail=50 --since=10m --timestamps
+kubectl logs -l app=web --tail=20 --max-log-requests=10     # ラベルで複数 Pod（同時取得の既定は 5）
+kubectl logs deploy/web                       # Deployment の（いずれかの）Pod
+kubectl logs job/report                       # Job の Pod
+kubectl logs web-1 &gt; web-1.log                # ファイルに保存（問題文の指定先に）
+</code></pre>
+<ul>
+<li><strong>クラッシュを繰り返す Pod は <code>--previous</code></strong>。現在のコンテナーは起動直後でログが空のことが多い。</li>
+<li>複数コンテナーの Pod で <code>-c</code> を付けないと、既定のコンテナー（<code>kubectl.kubernetes.io/default-container</code> 注釈があればそれ）か、選択を促すメッセージが出る。<code>Defaulted container &quot;app&quot; out of: app, sidecar</code> の表示に気づく。</li>
+<li>複数コンテナーの Pod の既定のコンテナーは、注釈 <code>kubectl.kubernetes.io/default-container</code> で決められる（公式の注釈の一覧にある）。</li>
+<li><code>kubectl logs deploy/web</code> は<strong>1つの Pod のログだけ</strong>。全 Pod が要るなら <code>-l app=web</code>。</li>
+<li><strong>ログの回転は kubelet が行う</strong>（<code>containerLogMaxSize</code> 既定 10Mi・<code>containerLogMaxFiles</code> 既定 5）。<code>kubectl logs</code> が読めるのは最新のファイルだけ。</li>
+<li>終了理由：</li>
+</ul>
+<pre><code class="language-bash">kubectl get pod web-1 -o jsonpath='{.status.containerStatuses[0].lastState.terminated}{&quot;\n&quot;}'   # reason と exitCode
+</code></pre>
+<p><code>terminationMessagePath</code>（既定 <code>/dev/termination-log</code>）に書いた内容は <code>describe</code> の <code>Message</code> に出る。<code>terminationMessagePolicy: FallbackToLogsOnError</code> にすると、そのファイルが無いときログの末尾を使う。</p>
+<ul>
+<li>ログ収集の定石（クラスター全体）は、DaemonSet のエージェントか、Pod のサイドカー。アプリの開発では「標準出力に書く」ことが基本。</li>
+</ul>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: logger
+spec:
+  containers:
+  - name: app
+    image: busybox:1.37
+    command: [&quot;sh&quot;, &quot;-c&quot;, &quot;while true; do echo \&quot;$(date) hello\&quot;; sleep 5; done&quot;]
+    terminationMessagePolicy: FallbackToLogsOnError
+</code></pre>
+<hr />
+<h2>5. 速く切り分ける早見表</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>知りたいこと</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>今の状態と再起動回数</td>
+<td><code>kubectl get pods</code></td>
+</tr>
+<tr>
+<td>なぜ Pending／起動しないか</td>
+<td><code>kubectl describe pod</code>（Events の末尾）</td>
+</tr>
+<tr>
+<td>アプリが何を出力したか</td>
+<td><code>kubectl logs</code>（落ちるなら <code>--previous</code>）</td>
+</tr>
+<tr>
+<td>直前の終了理由と終了コード</td>
+<td><code>describe</code> の <code>Last State</code>、または jsonpath の <code>lastState.terminated</code></td>
+</tr>
+<tr>
+<td>資源の使用量</td>
+<td><code>kubectl top pods</code>（metrics-server が必要）</td>
+</tr>
+<tr>
+<td>Service の宛先に入っているか</td>
+<td><code>kubectl get endpointslices -l kubernetes.io/service-name=名前</code></td>
+</tr>
+<tr>
+<td>名前空間の最近の出来事</td>
+<td><code>kubectl get events --sort-by=.lastTimestamp</code></td>
+</tr>
+<tr>
+<td>使うべき apiVersion</td>
+<td><code>kubectl explain 種類</code>／<code>kubectl api-resources</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>liveness / readiness / startup</td>
+<td>失敗時：再起動／宛先から外す／他のプローブを保留（失敗が続くと再起動）</td>
+</tr>
+<tr>
+<td><code>periodSeconds</code> / <code>timeoutSeconds</code> / <code>failureThreshold</code></td>
+<td>間隔／1回の待ち／連続失敗の回数（既定 10 秒・1 秒・3 回）</td>
+</tr>
+<tr>
+<td><code>initialDelaySeconds</code> と startup プローブ</td>
+<td>固定の待ち／起動を確認できるまで待つ</td>
+</tr>
+<tr>
+<td><code>kubectl logs</code> と <code>kubectl logs --previous</code></td>
+<td>今のコンテナー／直前に終わったコンテナー（再起動した後の調査用）</td>
+</tr>
+<tr>
+<td><code>kubectl top</code> と <code>describe node</code> の Allocated</td>
+<td>実使用量／requests の合計（予約量）</td>
+</tr>
+<tr>
+<td><code>status.phase</code> と STATUS 列</td>
+<td>5つの段階／理由を含む要約（<code>CrashLoopBackOff</code> など）</td>
+</tr>
+<tr>
+<td>非推奨と配信停止</td>
+<td>警告が出るがまだ使える／そのバージョンのクラスターで使えない</td>
+</tr>
+<tr>
+<td><code>--dry-run=client</code> と <code>=server</code></td>
+<td>クライアントだけで整形／サーバーの検証を通す（API の版の不一致や拒否が分かる）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>非推奨ポリシー（alpha・beta・GA の規則、GA は削除されない）</td>
+<td>https://kubernetes.io/docs/reference/using-api/deprecation-policy/</td>
+</tr>
+<tr>
+<td>配信停止になった API の一覧と移行先（Deployment・NetworkPolicy は v1.16、Ingress・CRD は v1.22、CronJob・PDB・HPA v2beta1 は v1.25、HPA v2beta2 は v1.26）・<code>kubectl convert</code> は別途インストール・<code>apiserver_requested_deprecated_apis</code>・クライアントの警告</td>
+<td>https://kubernetes.io/docs/reference/using-api/deprecation-guide/ ・ https://kubernetes.io/blog/2020/09/03/warnings/</td>
+</tr>
+<tr>
+<td>プローブの種類・方式（<code>httpGet</code> の 200〜399・<code>exec</code>・<code>tcpSocket</code>・<code>grpc</code>・名前付きポート）・readiness は全期間・liveness と readiness は互いに待たない・startup プローブ</td>
+<td>https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/</td>
+</tr>
+<tr>
+<td>プローブの既定値（<code>periodSeconds</code> 10・<code>timeoutSeconds</code> 1・<code>failureThreshold</code> 3・<code>successThreshold</code> 1）・<code>terminationGracePeriodSeconds</code> 30・<code>terminationMessagePath</code>・<code>terminationMessagePolicy</code></td>
+<td>v1.37.4 の OpenAPI 定義（<code>core.v1.Probe</code>・<code>core.v1.Container</code>・<code>core.v1.PodSpec</code>）</td>
+</tr>
+<tr>
+<td><code>--event-ttl</code> の既定は 1 時間</td>
+<td>https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/</td>
+</tr>
+<tr>
+<td>注釈 <code>kubectl.kubernetes.io/default-container</code></td>
+<td>https://kubernetes.io/docs/reference/labels-annotations-taints/</td>
+</tr>
+<tr>
+<td>ログ（標準出力と標準エラー・ログの回転の既定）</td>
+<td>https://kubernetes.io/docs/concepts/cluster-administration/logging/</td>
+</tr>
+<tr>
+<td><code>kubectl logs</code>・<code>get</code>・<code>events</code>・<code>top</code>・<code>explain</code>・<code>api-resources</code>・<code>api-versions</code>・<code>wait</code> のフラグ、<code>kubectl convert</code> が無いこと</td>
+<td>手元の kubectl v1.37.4 の <code>--help</code> と実行で確認</td>
+</tr>
+<tr>
+<td><code>kubectl top</code>（Metrics API・metrics-server）</td>
+<td>https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>kubectl get all</code> に入る種類の範囲と、<code>Defaulted container ...</code> のメッセージの文言は、公式ドキュメントで確認していない（カードにしない）。</p>
+
+<div class="pager"><div>← <a href="04-helm-kustomize.html">Helm と Kustomize（既存パッケージのデプロイと、環境ごとの差分の重ね方）</a></div><div><a href="06-debug.html">Kubernetes でのデバッグ（Pod の状態の読み方・exec／port-forward／debug・よくある障害の直し方）</a> →</div></div>
+</div></body></html>
