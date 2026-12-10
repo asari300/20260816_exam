@@ -293,6 +293,15 @@ hosted=1
 | `c17` | `201710L` |
 | `c23` | `202311L` |
 
+```c std=c99
+#include <stdio.h>
+int main(void) { printf("%ld\n", (long)__STDC_VERSION__); }
+```
+
+```text
+199901
+```
+
 ```c std=c11
 #include <stdio.h>
 int main(void) { printf("%ld\n", (long)__STDC_VERSION__); }
