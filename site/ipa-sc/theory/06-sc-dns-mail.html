@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DNSとメールのセキュリティ | 情報処理安全確保支援士試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ DNSとメールのセキュリティ</nav>
+<h1>DNSとメールのセキュリティ</h1>
+<p>5年で<strong>5問</strong>（DNSSEC・DMARC・カミンスキー攻撃・メール暗号の鍵の単位・IMAPS）。ほかにネットワーク分野でOP25B（R07H-17）・サブミッションポート（R06H-19）が出る。</p>
+<hr />
+<h2>1. DNSへの攻撃</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>攻撃</th>
+<th>内容</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DNSキャッシュポイズニング</strong></td>
+<td><strong>キャッシュDNSサーバ（フルリゾルバ）に偽のDNS情報を覚えさせ</strong>、利用者を偽サイトに誘導</td>
+<td><strong>送信元ポートのランダム化</strong>・DNSSEC</td>
+</tr>
+<tr>
+<td><strong>カミンスキー攻撃</strong></td>
+<td>キャッシュポイズニングの高速化手法。<strong>存在しないホスト名への問合せを連続して発生させ</strong>、その応答に**偽の権威情報（NS・グルーレコード）**を混ぜて、<strong>トランザクションIDを総当たり</strong>で当てる</td>
+<td><strong>問合せの送信元ポート番号をランダム化</strong>（R07H-04 の正解エ）・DNSSEC</td>
+</tr>
+<tr>
+<td><strong>オープンリゾルバ</strong></td>
+<td><strong>誰からの再帰問合せにも答える</strong>DNSサーバ。<strong>DRDoSの踏み台</strong>になる</td>
+<td>再帰問合せを<strong>内部だけに限定</strong></td>
+</tr>
+<tr>
+<td><strong>DNSリフレクタ攻撃（DRDoS）</strong></td>
+<td>送信元を偽装した問合せで、応答を標的に向ける</td>
+<td><a href="05-sc-attack.md">攻撃の章</a></td>
+</tr>
+<tr>
+<td><strong>ゾーン転送の悪用</strong></td>
+<td>許可していない相手がゾーン情報を取得</td>
+<td><strong>ゾーン転送先の制限</strong>（TSIG）</td>
+</tr>
+<tr>
+<td><strong>DNSトンネリング</strong></td>
+<td>DNSの問合せにデータを載せて<strong>C&amp;C通信・情報持出し</strong></td>
+<td>DNSログの監視</td>
+</tr>
+<tr>
+<td><strong>ドメインハイジャック</strong></td>
+<td>レジストラのアカウント乗っ取りなどでドメイン情報を書換え</td>
+<td>レジストリロック・多要素認証</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>カミンスキー攻撃の仕組み</strong>：DNSの問合せには、<strong>16ビットのトランザクションID</strong>があり、その<strong>値が応答と一致し、送信元ポートが一致すれば応答を受理</strong>する。<strong>ポート固定</strong>だとIDの65,536通りを当てるだけで済む。<strong>送信元ポートをランダム化</strong>すると、<strong>ポートの 約16ビット</strong>が加わり、<strong>偽の応答が受理される確率が大幅に下がる</strong>。</p>
+<p><strong>R07H-04 の誤りの選択肢</strong>：ア（DNSサーバを冗長化）は可用性の対策・イ（<strong>SPF</strong>は電子メールの送信元ドメインの詐称検知）・ウ（<strong>プレースホルダ</strong>はSQLインジェクションの対策）。いずれも<strong>キャッシュポイズニングの対策ではない</strong>。</p>
+<hr />
+<h2>2. DNSSEC（R05A-13）</h2>
+<p><strong>DNS応答に、デジタル署名を付けて、データの出所の正当性とデータの完全性を検証できる</strong>ようにする拡張。<strong>暗号化はしない（機密性は守らない）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>リソースレコード</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RRSIG</strong></td>
+<td><strong>リソースレコードセットに対する電子署名</strong></td>
+</tr>
+<tr>
+<td><strong>DNSKEY</strong></td>
+<td>ゾーンの<strong>公開鍵</strong>（<strong>ZSK</strong>：ゾーン署名鍵、<strong>KSK</strong>：鍵署名鍵）</td>
+</tr>
+<tr>
+<td><strong>DS</strong></td>
+<td><strong>子ゾーンのKSKのハッシュ</strong>を親ゾーンに登録し、<strong>信頼の連鎖</strong>を作る</td>
+</tr>
+<tr>
+<td><strong>NSEC/NSEC3</strong></td>
+<td><strong>«存在しないこと» を証明</strong>する（NSEC3はゾーン内の名前の列挙を難しくする）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>信頼の連鎖</strong>：<strong>ルート</strong>（信頼のアンカー）→ <strong>TLD</strong> → <strong>ドメイン</strong>と、<strong>DSとDNSKEY</strong>でたどって検証する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>役割</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>権威DNSサーバ</strong></td>
+<td><strong>ゾーンに署名</strong>し、RRSIG・DNSKEYとともに返す</td>
+</tr>
+<tr>
+<td><strong>リゾルバ（検証機能付きキャッシュDNSサーバ）</strong></td>
+<td><strong>応答のRRSIGを検証</strong>して、<strong>データ作成元の正当性・完全性</strong>を確認する（<strong>R05A-13 の正解エ</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R05A-13）：ア・ウは「<strong>公開鍵暗号で暗号化して盗聴を防ぐ</strong>」が誤り（DNSSECは暗号化しない）。イは「<strong>権威DNSサーバが受信時に署名を検証</strong>」が誤り（検証するのは<strong>リゾルバ</strong>。権威サーバは<strong>署名を付ける側</strong>）。<strong>通信経路の盗聴対策（機密性）は DoT（DNS over TLS）・DoH（DNS over HTTPS）</strong>。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>DNSSEC</th>
+<th>DoT/DoH</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>守るもの</td>
+<td><strong>データの真正性・完全性</strong></td>
+<td><strong>スタブとリゾルバ間の通信の機密性</strong></td>
+</tr>
+<tr>
+<td>方法</td>
+<td>署名</td>
+<td>TLSによる暗号化</td>
+</tr>
+<tr>
+<td>防げる攻撃</td>
+<td>キャッシュポイズニング</td>
+<td>盗聴</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. メールの送信ドメイン認証（R06A-10）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>検証するもの</th>
+<th>仕組み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SPF</strong>（Sender Policy Framework）</td>
+<td><strong>送信元の IP アドレス</strong>が、<strong>送信ドメインのDNS（TXT）に登録された許可リスト</strong>に含まれるか</td>
+<td><strong>エンベロープ上の送信者（MAIL FROM）のドメイン</strong>。メール転送で失敗しやすい</td>
+</tr>
+<tr>
+<td><strong>DKIM</strong>（DomainKeys Identified Mail）</td>
+<td>メールに付く<strong>電子署名</strong></td>
+<td><strong>送信側が署名</strong>（秘密鍵）、<strong>受信側がDNS（TXT）の公開鍵</strong>で検証。<strong>ヘッダ・本文の改ざん</strong>を検出。転送に強い</td>
+</tr>
+<tr>
+<td><strong>DMARC</strong>（Domain-based Message Authentication, Reporting and Conformance）</td>
+<td>SPF・DKIMの結果と、<strong>From:ヘッダのドメインのアライメント</strong></td>
+<td>**認証が失敗したときの処理方針（none・quarantine・reject）**を、<strong>送信側のドメイン管理者がDNSに宣言</strong>し、<strong>レポートを受け取る</strong></td>
+</tr>
+<tr>
+<td><strong>ARC</strong></td>
+<td>転送経路での認証結果の引継ぎ</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>BIMI</strong></td>
+<td>DMARC に合格したメールにロゴを表示</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>MTA-STS・TLS-RPT</strong></td>
+<td>メールサーバ間のTLSの強制と報告</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-10 の答え</strong>：イ <strong>DMARC</strong>。<strong>SPFとDKIMは «認証» の仕組み</strong>で、その結果が失敗したときに<strong>受信側にどう扱ってほしいかを指定する</strong>のが <strong>DMARC</strong>。<strong>SMTP-AUTH</strong> は<strong>メール送信時の利用者認証</strong>（送信ドメイン認証ではない）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>DMARCのポリシー</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>p=none</code></td>
+<td>何もしない（レポートだけ受け取る）。導入の最初</td>
+</tr>
+<tr>
+<td><code>p=quarantine</code></td>
+<td><strong>隔離</strong>（迷惑メールフォルダなど）</td>
+</tr>
+<tr>
+<td><code>p=reject</code></td>
+<td><strong>受信拒否</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. OP25Bとサブミッションポート（R07H-17・R06H-19）</h2>
+<p><strong>OP25B（Outbound Port 25 Blocking）</strong>：<strong>ISPが、自社の（動的IPアドレスの）顧客ネットワークから、外部のメールサーバへ向かうTCP 25番ポートの通信をブロックする</strong>。<strong>ボットに感染した端末から送られるスパムメールを、外部へ出さない</strong>ための対策。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目的</td>
+<td><strong>ISP管理下のネットワークから、ISP管理外のネットワークへ送信されるスパムメールを制限する</strong>（<strong>R07H-17 の正解イ</strong>）</td>
+</tr>
+<tr>
+<td>方向</td>
+<td><strong>ISP内 → 外</strong>（アウトバウンド）。受信側の対策ではない</td>
+</tr>
+<tr>
+<td>ICMPのDDoS対策ではない</td>
+<td>ア・ウ（ICMP DDoS）は無関係</td>
+</tr>
+<tr>
+<td>利用者の影響</td>
+<td><strong>ISPのメールサーバを使う</strong>か、<strong>サブミッションポート</strong>を使う</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>サブミッションポート（TCP 587）</strong>：<strong>メール送信（MUA → MSA）用</strong>のポート。**SMTP-AUTH（利用者認証）**を必須にして、<strong>迷惑メール対策</strong>に、<strong>SMTP のポート25の代わりに使う</strong>（<strong>R06H-19 の正解エ</strong>）。ア（FTPのデータ）・イ（HTTPのフォーム）・ウ（SSH）は誤り。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ポート</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>25</td>
+<td><strong>MTA間のメール転送</strong>（サーバ→サーバ）</td>
+</tr>
+<tr>
+<td><strong>587</strong></td>
+<td><strong>サブミッション</strong>（利用者→メールサーバ）。<strong>STARTTLS</strong>＋SMTP-AUTH</td>
+</tr>
+<tr>
+<td>465</td>
+<td><strong>SMTPS</strong>（暗黙のTLS。RFC 8314でサブミッションとして再推奨）</td>
+</tr>
+<tr>
+<td>110 / 995</td>
+<td>POP3 / POP3S</td>
+</tr>
+<tr>
+<td>143 / <strong>993</strong></td>
+<td>IMAP / <strong>IMAPS</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. メールの暗号化（R06H-16・R05A-16）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>暗号化する範囲</th>
+<th>公開鍵（証明書）を用意する単位</th>
+<th>信頼の仕組み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>PGP</strong></td>
+<td><strong>メール本文</strong>（エンドツーエンド）</td>
+<td><strong>メールアドレス（利用者）ごと</strong></td>
+<td>**信頼の輪（Web of Trust）**で相互に署名</td>
+</tr>
+<tr>
+<td><strong>S/MIME</strong></td>
+<td><strong>メール本文</strong>（エンドツーエンド）。<strong>CMS</strong></td>
+<td><strong>メールアドレス（利用者）ごと</strong>。<strong>X.509証明書</strong></td>
+<td><strong>認証局（PKI）</strong></td>
+</tr>
+<tr>
+<td><strong>SMTP over TLS</strong>（STARTTLS・SMTPS）</td>
+<td><strong>メールサーバ間の通信経路</strong></td>
+<td><strong>メールサーバごと</strong>（サーバ証明書）</td>
+<td>認証局</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06H-16 の答え</strong>：ア <strong>PGP＝メールアドレスごと／S/MIME＝メールアドレスごと／SMTP over TLS＝メールサーバごと</strong>。</p>
+<p><strong>エンドツーエンドの暗号化（PGP・S/MIME）は、メールサーバに平文を見られない</strong>。<strong>TLSは通信経路の暗号化だけ</strong>で、<strong>サーバ上では平文</strong>になる。</p>
+<p><strong>R05A-16（IMAPS）の答え</strong>：イ <strong>IMAPS</strong>。<strong>メール本文を含めて</strong>メールサーバとスマートフォンの間を暗号化する。ア <strong>APOP</strong>は<strong>パスワードだけをチャレンジレスポンスで保護</strong>（本文は平文）、ウ <strong>POP3</strong>は暗号化なし、エ <strong>SMTP Submission</strong>は<strong>送信</strong>用（受信ではない）。</p>
+<blockquote>
+<p><strong>覚え方</strong>：<strong>受信の暗号化は「S」付き（POP3S／IMAPS）</strong>。<strong>APOP</strong> はパスワードだけ。送信はサブミッション（587）＋STARTTLS。</p>
+</blockquote>
+<hr />
+<h2>6. その他のネットワークサービスの安全な代替（R05A-15）</h2>
+<p><strong>SSH（Secure Shell）</strong>：<strong>通信の暗号化・サーバ認証・利用者の認証</strong>を備え、<strong>遠隔のコンピュータに安全にログイン</strong>する（TCP 22）。Telnet・rlogin・FTPの代替。<strong>公開鍵認証</strong>が推奨される。**ポートフォワーディング（SSHトンネル）**でほかのプロトコルも保護できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア L2TP</td>
+<td><strong>レイヤ2のトンネリング</strong>（VPN）。暗号化は IPsec と組み合わせる</td>
+</tr>
+<tr>
+<td>イ LDAP</td>
+<td><strong>ディレクトリアクセス</strong>（認証情報の検索）</td>
+</tr>
+<tr>
+<td>ウ RADIUS</td>
+<td><strong>AAA</strong>（ネットワークアクセスの認証サーバ）</td>
+</tr>
+<tr>
+<td><strong>エ SSH</strong></td>
+<td><strong>遠隔ログインのプロトコル（暗号化＋認証）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>詳しくは<a href="07-sc-netsec.md">ネットワークセキュリティの章</a>。</p>
+
+<div class="pager"><div>← <a href="05-sc-attack.html">攻撃手法・マルウェア</a></div><div><a href="07-sc-netsec.html">ネットワークセキュリティ</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>令和3年度（2021年度） 午前Ⅱ 問24 | システムアーキテクト試験</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="stylesheet" href="../../assets/explain.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../../index.html">トップ</a> ／ <a href="../index.html">過去問解説</a> ／ <a href="index.html">令和3年度（2021年度）</a> ／ 午前Ⅱ 問24</nav>
+<h1>令和3年度（2021年度） 午前Ⅱ 問24</h1>
+<div class="qhead"><span class="tag">データベース</span><span class="tag req">必須問題</span><span class="tag">図表あり</span></div>
+<div class="qimg"><img src="../../assets/figs/R03-AM2-p12.png" alt="R03-AM2-24 問題文" loading="lazy"></div>
+<details><summary>抽出テキスト（検索・読み上げ用）</summary><div class="stem">ある月の“月末商品在庫”表と“当月商品出荷実績”表を使って，ビュー“商品別出荷実績”を定義した。このビューに SQL 文を実行した結果の値はどれか。
+
+月末商品在庫
+| 商品コード | 商品名 | 在庫数 |
+|---|---|---|
+| S001 | A | 100 |
+| S002 | B | 250 |
+| S003 | C | 300 |
+| S004 | D | 450 |
+| S005 | E | 200 |
+
+当月商品出荷実績
+| 商品コード | 商品出荷日 | 出荷数 |
+|---|---|---|
+| S001 | 2021-03-01 | 50 |
+| S003 | 2021-03-05 | 150 |
+| S001 | 2021-03-10 | 100 |
+| S005 | 2021-03-15 | 100 |
+| S005 | 2021-03-20 | 250 |
+| S003 | 2021-03-25 | 150 |
+
+〔ビュー“商品別出荷実績”の定義〕
+CREATE VIEW 商品別出荷実績 (商品コード，出荷実績数，月末在庫数)
+  AS SELECT 月末商品在庫.商品コード，SUM (出荷数)，在庫数
+    FROM 月末商品在庫 LEFT OUTER JOIN 当月商品出荷実績
+    ON 月末商品在庫.商品コード = 当月商品出荷実績.商品コード
+    GROUP BY 月末商品在庫.商品コード，在庫数
+
+〔SQL 文〕
+SELECT SUM (月末在庫数) AS 出荷商品在庫合計
+  FROM 商品別出荷実績 WHERE 出荷実績数 &lt;= 300</div><ul class="choices sym"><li><b class="clabel">ア</b>400</li><li><b class="clabel">イ</b>500</li><li><b class="clabel">ウ</b>600</li><li><b class="clabel">エ</b>700</li></ul></details>
+<details class="ans"><summary>正答と解説を表示</summary><div class="ansbody"><div class="correct">正答 ア</div><p><strong>外部結合では出荷のない商品の出荷実績数は NULL になり、WHERE で除かれる</strong></p><p>ビューは、在庫の表を左外部結合の左側に置き、商品コードごとに出荷数を合計する。出荷のない商品（S002、S004）は、SUM が NULL になる。NULL &lt;= 300 は真にならない（不明）ので、WHERE 句では除外される。ビューの内容は、S001 が 150（在庫 100）、S002 が NULL（250）、S003 が 300（300）、S004 が NULL（450）、S005 が 350（200）。出荷実績数 ≦ 300 の行は S001 と S003 で、月末在庫数の合計は 100 + 300 = 400。</p><h3>計算の手順</h3><ol class="steps"><li><span class="stepwhat">左外部結合して商品別に出荷数を合計する（ビューの中身）</span><span class="stepcalc">S001 = 50 + 100 = 150（在庫 100）、S002 = NULL（250）、S003 = 150 + 150 = 300（300）、S004 = NULL（450）、S005 = 100 + 250 = 350（200）</span></li><li><span class="stepwhat">出荷実績数 ≦ 300 で絞る（NULL は比較が真にならず除かれる）</span><span class="stepcalc">残るのは S001（150）と S003（300）</span></li><li><span class="stepwhat">月末在庫数を合計する</span><span class="stepcalc">100 + 300 = 400（答えはア）</span></li></ol><h3>選択肢ごとの検討</h3><ul class="choices sym"><li class="ok"><b class="clabel">ア</b>400<span class="why">正答。S001 の 100 と S003 の 300 の合計で 400。</span></li><li class=""><b class="clabel">イ</b>500<span class="why">条件に合う行は S001 と S003 だけで、その合計は 400。500 は条件に合わない行を含めた値で、正しい合計にならない。</span></li><li class=""><b class="clabel">ウ</b>600<span class="why">100 + 300 + 200 = 600 は、出荷実績数が 350 で条件に合わない S005 の在庫 200 を含めた値。</span></li><li class=""><b class="clabel">エ</b>700<span class="why">250 + 450 = 700 は、出荷実績数が NULL の S002 と S004 の在庫を数えた値。NULL は比較で真にならず、WHERE で除かれる。</span></li></ul><h3>関連</h3><p><a href="../../theory/06-sa-database.html">データベースの理論</a></p><p class="source">出典: <a href="../../../../exams/ipa-sa/sources/pdf/2021r03h_sa_am2_qs.pdf#page=13">2021r03h_sa_am2_qs.pdf p.13</a></p></div></details><div class="pager"><div>← <a href="AM2-23.html">午前Ⅱ 問23</a></div><div><a href="index.html">令和3年度（2021年度）の一覧</a></div><div><a href="AM2-25.html">午前Ⅱ 問25</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TCP・UDP・アプリケーション層プロトコル | ネットワークスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ TCP・UDP・アプリケーション層プロトコル</nav>
+<h1>TCP・UDP・アプリケーション層プロトコル</h1>
+<p>5年で<strong>18問</strong>（TCP・UDP 7問、アプリケーション層8問、IoT 3問）。**TCPの仕組み（状態・番号・MSS・輻輳制御）**と、<strong>DNS・HTTP・FTP・SMTPの基本動作</strong>が中心で、プロトコルの名前と役割の対応が問われる。</p>
+<hr />
+<h2>1. ポート番号とヘッダ</h2>
+<h3>TCPヘッダとUDPヘッダ（R06-10・R03-13）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>TCPヘッダ（最小20オクテット）</th>
+<th>UDPヘッダ（8オクテット）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>送信元ポート番号（16）・宛先ポート番号（16）</td>
+<td>送信元ポート番号（16）・宛先ポート番号（16）</td>
+</tr>
+<tr>
+<td>シーケンス番号（32）・確認応答番号（32）</td>
+<td>長さ（16）</td>
+</tr>
+<tr>
+<td>データオフセット・フラグ（SYN・ACK・FIN・RST・PSH・URG）・ウィンドウサイズ（16）</td>
+<td>チェックサム（16）</td>
+</tr>
+<tr>
+<td>チェックサム・緊急ポインタ・オプション</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>TCPとUDPの両方にある</strong>のは<strong>送信元ポート番号</strong>（と宛先ポート番号・チェックサム）。<strong>宛先IPアドレスとTTL</strong>は<strong>IPヘッダ</strong>、<strong>宛先MACアドレス</strong>は<strong>イーサネットヘッダ</strong>にある（誤答の選択肢）。</p>
+<h3>ポート番号</h3>
+<p>0〜1023は<strong>ウェルノウンポート</strong>、1024〜49151は登録ポート、49152〜65535は動的ポート（クライアントが使う一時ポート）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">ポート</th>
+<th>プロトコル</th>
+<th style="text-align:right">ポート</th>
+<th>プロトコル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">20・21</td>
+<td>FTP（データ・制御）</td>
+<td style="text-align:right">143 / 993</td>
+<td>IMAP / IMAPS</td>
+</tr>
+<tr>
+<td style="text-align:right">22</td>
+<td>SSH</td>
+<td style="text-align:right">161 / 162</td>
+<td>SNMP（問合せ / Trap）</td>
+</tr>
+<tr>
+<td style="text-align:right">23</td>
+<td>Telnet</td>
+<td style="text-align:right">179</td>
+<td>BGP</td>
+</tr>
+<tr>
+<td style="text-align:right">25</td>
+<td>SMTP</td>
+<td style="text-align:right">389 / 636</td>
+<td>LDAP / LDAPS</td>
+</tr>
+<tr>
+<td style="text-align:right">53</td>
+<td>DNS</td>
+<td style="text-align:right">443</td>
+<td>HTTPS</td>
+</tr>
+<tr>
+<td style="text-align:right">67 / 68</td>
+<td>DHCP（サーバ / クライアント）</td>
+<td style="text-align:right">465 / 587</td>
+<td>SMTPS / サブミッション</td>
+</tr>
+<tr>
+<td style="text-align:right">69</td>
+<td>TFTP</td>
+<td style="text-align:right">514</td>
+<td>syslog</td>
+</tr>
+<tr>
+<td style="text-align:right">80</td>
+<td>HTTP</td>
+<td style="text-align:right">520</td>
+<td>RIP</td>
+</tr>
+<tr>
+<td style="text-align:right">110 / 995</td>
+<td>POP3 / POP3S</td>
+<td style="text-align:right">1812 / 1813</td>
+<td>RADIUS（認証 / アカウンティング）</td>
+</tr>
+<tr>
+<td style="text-align:right">123</td>
+<td>NTP</td>
+<td style="text-align:right">5060 / 5061</td>
+<td>SIP / SIP over TLS</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. TCP（Transmission Control Protocol）</h2>
+<p><strong>コネクション型</strong>で、<strong>信頼性のある</strong>バイトストリームを提供する（順序制御・再送・フロー制御・輻輳制御）。</p>
+<h3>3ウェイハンドシェイクと状態遷移（R07-11）</h3>
+<pre><code class="language-text">クライアント                        サーバ
+  SYN  ───────────────────────▶   （LISTEN：待ち受け）
+       ◀───────────── SYN + ACK     （SYN-RECEIVED）
+  ACK  ───────────────────────▶   （ESTABLISHED）
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状態</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CLOSED</strong></td>
+<td>接続がない</td>
+</tr>
+<tr>
+<td><strong>LISTEN</strong></td>
+<td><strong>サーバがクライアントからの接続要求（SYN）を待っている</strong></td>
+</tr>
+<tr>
+<td><strong>SYN-SENT</strong></td>
+<td>クライアントがSYNを送り、SYN+ACKを待っている</td>
+</tr>
+<tr>
+<td><strong>SYN-RECEIVED</strong></td>
+<td>サーバがSYNを受け、SYN+ACKを返してACKを待っている</td>
+</tr>
+<tr>
+<td><strong>ESTABLISHED</strong></td>
+<td>接続確立。データを送受信できる</td>
+</tr>
+<tr>
+<td>FIN-WAIT-1・2 / CLOSE-WAIT / LAST-ACK / CLOSING</td>
+<td>終了処理中</td>
+</tr>
+<tr>
+<td><strong>TIME-WAIT</strong></td>
+<td><strong>先に閉じた側</strong>が、遅れて届くパケットを吸収するため、<strong>2MSL</strong>待つ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07-11</strong>：サーバがクライアントのSYN付きパケットを<strong>受け付ける</strong>のは <strong>LISTEN</strong>（ア）。SYN-RECEIVEDは «SYNを受けた後»、SYN-SENTはクライアント側、TIME-WAITは終了後の状態。</p>
+<p><strong>終了</strong>は、FIN→ACK→FIN→ACK の<strong>4ウェイ</strong>。</p>
+<h3>シーケンス番号と確認応答番号（R06-09）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>番号</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>シーケンス番号</strong></td>
+<td>そのセグメントの<strong>データの先頭バイトが、ストリームの何バイト目か</strong></td>
+</tr>
+<tr>
+<td><strong>確認応答番号（ACK番号）</strong></td>
+<td><strong>次に受け取りたいバイトの番号</strong>（＝受け取った最後のバイトの番号＋1）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>初期値は<strong>乱数</strong>（ISN）で、1ずつ増えるのではなく<strong>送ったデータのオクテット数だけ</strong>増える。SYN・FINは1を消費する。<strong>32ビット</strong>なので2^32で巻き戻る（65,535ではない）。</li>
+<li><strong>R06-09 の答え</strong>：続けて送るときの<strong>シーケンス番号＝直前のセグメントのシーケンス番号＋送ったデータのオクテット数</strong>（ア）。</li>
+<li>確認応答番号は<strong>受け取ったシーケンス番号＋受け取ったデータ長</strong>で、シーケンス番号そのものを返すのではない（エ×）。</li>
+</ul>
+<h3>フロー制御・輻輳制御・再送</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>制御</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フロー制御</strong>（スライディングウィンドウ）</td>
+<td>受信側が<strong>ウィンドウサイズ</strong>（受信バッファの空き）を通知し、送信側は確認応答を待たずにその範囲まで送る。受信側の処理能力に合わせる</td>
+</tr>
+<tr>
+<td><strong>輻輳制御</strong></td>
+<td>送信側が**輻輳ウィンドウ（cwnd）**を調整して、<strong>ネットワークの混雑</strong>に合わせる</td>
+</tr>
+<tr>
+<td><strong>再送制御</strong></td>
+<td>タイムアウト（RTO）、<strong>重複ACK 3回で高速再送</strong>、SACK</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>輻輳制御アルゴリズム（R05-04）</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>アルゴリズム</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スロースタート</strong></td>
+<td>cwndを<strong>指数的に</strong>増やす</td>
+</tr>
+<tr>
+<td><strong>輻輳回避</strong></td>
+<td>しきい値以降は<strong>線形に</strong>増やす</td>
+</tr>
+<tr>
+<td>Reno・NewReno</td>
+<td>損失を検出するとcwndを減らす（高速再送・高速回復）</td>
+</tr>
+<tr>
+<td><strong>CUBIC</strong></td>
+<td>三次関数で増やす（Linuxの既定）</td>
+</tr>
+<tr>
+<td><strong>BBR</strong></td>
+<td><strong>ボトルネックの帯域幅とRTT</strong>を推定して送信速度を決める（パケット損失を基準にしない。Google）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05-04</strong>：TCPの輻輳制御アルゴリズムは <strong>BBR</strong>。HMACは<strong>メッセージ認証コード</strong>、RSAは<strong>公開鍵暗号</strong>、SPFは<strong>最短経路優先</strong>（OSPFのアルゴリズム。メール認証のSPFとは別）で、どれもTCPの輻輳制御ではない。</p>
+<h3>MSS（最大セグメント長）（R05-05・R03-07）</h3>
+<blockquote>
+<p><strong>TCPの最大セグメント長（MSS）</strong>　<code>F-NW-015</code></p>
+<div class="math-block">\[ S_{MSS} = M - H_{IP} - H_{TCP} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S_{MSS}\)</td>
+<td>フラグメント化せず送れるTCPデータの最大長</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(M\)</td>
+<td>MTU（IPパケットの最大長）</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(H_{IP}\)</td>
+<td>IPヘッダ長</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(H_{TCP}\)</td>
+<td>TCPヘッダ長</td>
+<td>オクテット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ヘッダにオプションが無いとき（IPv4・TCPとも20）。</p>
+<p><strong>ポイント</strong>: R05-AM2-05・R03-AM2-07：MTU 1,500 − 20 − 20 = 1,460。MACヘッダ（14）とFCS（4）はMTUの外にあるので引かない（引くと 1,446 や 1,456 などの誤答になる）。</p>
+</blockquote>
+<p>MTU 1,500のイーサネットで、TCP・IPヘッダがそれぞれ20オクテットなら <strong>1,460オクテット</strong>（ウ）。<strong>MACヘッダ（14）とFCS（4）はMTUに含まれない</strong>ので引いてはいけない（選択肢の1,446はMACヘッダ14も引いた値、1,456はFCS4も引いた値、1,480はIPヘッダ20しか引いていない値で、いずれも誤り）。MSSは<strong>SYNのオプション</strong>で相手に通知する。PPPoE（MTU1,492）ではMSSは1,452。</p>
+<h3>Nagle・QUIC</h3>
+<ul>
+<li><strong>Nagleアルゴリズム</strong>：小さなデータをまとめて送る。<strong>遅延ACK</strong>と組み合わせると遅延が出ることがある。</li>
+<li><strong>QUIC</strong>：UDP上でTCP相当の信頼性・TLS 1.3を実現する。<strong>HTTP/3</strong>がこれを使う。</li>
+</ul>
+<hr />
+<h2>3. UDP</h2>
+<p><strong>コネクションレス</strong>で、順序・再送・フロー制御がない（<strong>信頼性は上位が担う</strong>）。ヘッダが小さく<strong>遅延が少ない</strong>ので、<strong>リアルタイム性が重要</strong>な用途に向く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用途</th>
+<th>プロトコル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>名前解決・設定・管理</td>
+<td>DNS・DHCP・SNMP・NTP・TFTP・RADIUS</td>
+</tr>
+<tr>
+<td>経路制御</td>
+<td>RIP</td>
+</tr>
+<tr>
+<td>音声・映像</td>
+<td><strong>RTP</strong>・SIPの一部・QUIC</td>
+</tr>
+<tr>
+<td>IoT</td>
+<td><strong>CoAP</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. DNS</h2>
+<p><strong>ドメイン名とIPアドレスを対応づける</strong>分散データベース。階層（ルート→TLD→ドメイン）構造。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>役割</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>権威DNSサーバ</strong>（コンテンツサーバ）</td>
+<td><strong>ゾーン</strong>の情報を持ち、問合せに<strong>権威をもって</strong>答える。**プライマリ（マスタ）<strong>と</strong>セカンダリ（スレーブ）**で二重化</td>
+</tr>
+<tr>
+<td><strong>キャッシュDNSサーバ</strong>（フルサービスリゾルバ）</td>
+<td>クライアントに代わって<strong>再帰問合せ</strong>し、結果を<strong>キャッシュ</strong>する</td>
+</tr>
+<tr>
+<td>スタブリゾルバ</td>
+<td>クライアント内のリゾルバ。キャッシュDNSサーバに再帰問合せを依頼</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問合せ</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>再帰問合せ</strong></td>
+<td>「答えが出るまで調べて返せ」とキャッシュDNSサーバに頼む</td>
+</tr>
+<tr>
+<td><strong>反復問合せ</strong></td>
+<td>「知らなければ次に聞く先を教える」。キャッシュDNSサーバが権威DNSサーバに順番にたどる</td>
+</tr>
+</tbody>
+</table></div>
+<p>通常は<strong>UDP 53</strong>。<strong>ゾーン転送</strong>（プライマリ→セカンダリ）と、応答が大きいときは<strong>TCP 53</strong>。</p>
+<h3>リソースレコード（R04-05・R03-02）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レコード</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A / AAAA</strong></td>
+<td>ホスト名→<strong>IPv4 / IPv6</strong>アドレス</td>
+</tr>
+<tr>
+<td><strong>NS</strong></td>
+<td>そのゾーンの<strong>権威DNSサーバ</strong></td>
+</tr>
+<tr>
+<td><strong>MX</strong></td>
+<td><strong>ドメイン宛の電子メールを受け付けるメールサーバ</strong>（優先度を数値で指定。<strong>小さいほど優先</strong>）。<strong>メールの送信（配送先の決定）だけ</strong>に使う</td>
+</tr>
+<tr>
+<td><strong>CNAME</strong></td>
+<td><strong>別名</strong>（正規名への別名）</td>
+</tr>
+<tr>
+<td><strong>PTR</strong></td>
+<td><strong>IPアドレス→ホスト名（逆引き）</strong>。in-addr.arpa</td>
+</tr>
+<tr>
+<td><strong>SOA</strong></td>
+<td><strong>ゾーンの管理情報</strong>（シリアル番号・更新間隔・再試行・有効期限・負のキャッシュTTL）</td>
+</tr>
+<tr>
+<td><strong>TXT</strong></td>
+<td>任意の文字列。<strong>SPF・DKIM・DMARC</strong>の情報を載せる</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R04-05・R03-02</strong>：<strong>電子メールの送信だけに使う</strong>のは <strong>MXレコード</strong>。<strong>MXで指定するのは、管理するドメインへの電子メールを受け付けるメールサーバ</strong>（イ）。ア「エラー通知先のメールアドレス」はSOAの管理者情報の一部、ウ「マスタDNSサーバ」はSOAのプライマリ名／NS、エ「メーリングリストのサーバ」はMXではない。</p>
+<h3>ホスト名とIPアドレスの対応（R03-09）</h3>
+<p><strong>1つのホスト名に複数のIPアドレス</strong>（Aレコードを複数置く。<strong>ラウンドロビン</strong>による負荷分散）も、<strong>複数のホスト名に同一のIPアドレス</strong>（別名・バーチャルホスト）も、<strong>どちらもできる</strong>（イ）。1対1とは限らない。</p>
+<hr />
+<h2>5. HTTP</h2>
+<p><strong>Webのプロトコル</strong>（TCP 80。HTTPSは443）。<strong>リクエスト</strong>と<strong>レスポンス</strong>のメッセージ。</p>
+<pre><code class="language-text">リクエスト行   GET /search?q=abc HTTP/1.1
+ヘッダー       Host: www.example.com
+               Content-Type: ...
+（空行）
+メッセージボディ  ← POSTのときはここにフォームの値
+</code></pre>
+<h3>GETとPOST（R07-06）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>メソッド</th>
+<th>フォームの入力データの位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GET</strong></td>
+<td><strong>リクエスト行（URLのクエリ文字列）</strong></td>
+</tr>
+<tr>
+<td><strong>POST</strong></td>
+<td><strong>メッセージボディ</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07-06 の答え</strong>：GETは<strong>リクエスト行</strong>、POSTは<strong>メッセージボディ</strong>（イ）。ヘッダーに入れる方式は通常ない。GETはURLに入力値が残る（ログ・履歴に残る）ので、秘密情報は<strong>POST</strong>で送る（とはいえPOSTも暗号化されるわけではないのでHTTPSが必要）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>メソッド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET・HEAD</td>
+<td>取得（HEADはヘッダーのみ）</td>
+</tr>
+<tr>
+<td>POST</td>
+<td>データの送信・処理の要求</td>
+</tr>
+<tr>
+<td>PUT・DELETE</td>
+<td>作成・置換／削除</td>
+</tr>
+<tr>
+<td>OPTIONS・CONNECT・TRACE</td>
+<td>機能の問合せ・トンネル・ループバック</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ステータス</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>200</td>
+<td>OK</td>
+</tr>
+<tr>
+<td>301・302</td>
+<td>恒久・一時的な転送（リダイレクト）</td>
+</tr>
+<tr>
+<td>304</td>
+<td>変更なし（キャッシュを使う）</td>
+</tr>
+<tr>
+<td>400・401・403・404</td>
+<td>不正な要求・要認証・禁止・存在しない</td>
+</tr>
+<tr>
+<td>500・503</td>
+<td>サーバ内部エラー・サービス利用不可</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>バージョン</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP/1.1</td>
+<td>持続的接続（keep-alive）、<strong>Hostヘッダ必須</strong>（バーチャルホスト）</td>
+</tr>
+<tr>
+<td>HTTP/2</td>
+<td><strong>多重化</strong>・ヘッダ圧縮・バイナリ。TCP</td>
+</tr>
+<tr>
+<td>HTTP/3</td>
+<td><strong>QUIC（UDP）</strong> 上</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Cookie</strong>：ステートレスなHTTPで状態を保持する（サーバが <strong>Set-Cookie</strong> で渡し、ブラウザが <strong>Cookie</strong> ヘッダで返す）。</p>
+<h3>WebDAV（R05-13）</h3>
+<p><strong>HTTPを拡張</strong>したプロトコルで、<strong>サーバ上のファイルの参照・作成・削除・移動・コピー・ロック・バージョン管理</strong>ができる（PROPFIND・MKCOL・COPY・MOVE・LOCKなどのメソッドを追加）。ネットワークドライブ的に使える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>実際は</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP上のSOAPで分散アプリを連携</td>
+<td><strong>SOAP・Webサービス</strong></td>
+</tr>
+<tr>
+<td>WebアプリからIMAPサーバにアクセス</td>
+<td><strong>Webメール</strong></td>
+</tr>
+<tr>
+<td>ftp://のURLでダウンロード</td>
+<td>ブラウザの<strong>FTP</strong>利用</td>
+</tr>
+</tbody>
+</table></div>
+<h3>マッシュアップ（R05-25）</h3>
+<p><strong>複数のWebサービス（API）を組み合わせて新しいサービスを作る</strong>こと。<strong>店舗案内のWebページに、他のサイトが提供する地図検索機能で得た情報を表示する</strong>のがマッシュアップの例（エ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実際は</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ブラウザにプラグインを組み込み動画を表示</td>
+<td>プラグイン（Flashなど）</td>
+</tr>
+<tr>
+<td><strong>Webページを切り替えずに地図をスクロール表示</strong></td>
+<td><strong>Ajax</strong>（非同期通信）</td>
+</tr>
+<tr>
+<td>鉄道経路検索結果に各社のWebページへのリンクを表示</td>
+<td>単なるリンク</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. FTP（R07-14）</h2>
+<p><strong>ファイル転送</strong>のプロトコル。<strong>制御用</strong>コネクション（TCP 21）と、<strong>データ転送用</strong>コネクション（アクティブモードではサーバのTCP 20から）の<strong>2本</strong>を使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>内容</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>アクティブ</strong></td>
+<td><strong>クライアントが</strong>自分のIPアドレスとポートを<strong>PORTコマンドで通知</strong>し、<strong>サーバがクライアントへデータ接続を張る</strong></td>
+<td><strong>PORT</strong></td>
+</tr>
+<tr>
+<td><strong>パッシブ</strong></td>
+<td><strong>クライアントが PASVコマンドで、サーバ側のデータ転送ポートを要求</strong>し、サーバが示したポートへ<strong>クライアントが接続する</strong>。<strong>FW・NATの内側</strong>にクライアントがいても使いやすい</td>
+<td><strong>PASV</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07-14</strong>：データ転送用コネクションを<strong>クライアント側から接続</strong>するために、<strong>サーバ側のデータ転送ポートを要求する</strong>のは <strong>PASV</strong>（ウ）。PORTは逆（クライアントのポートを通知）。ACCT＝アカウント情報、MODE＝転送モード（ストリーム・ブロック・圧縮）の指定。IPv6対応は <strong>EPSV/EPRT</strong>。</p>
+<p>関連：<strong>TFTP</strong>（UDP 69。認証なし）、<strong>FTPS</strong>（FTP over TLS）、<strong>SFTP</strong>（SSHによるファイル転送。FTPとは別物）。</p>
+<hr />
+<h2>7. 電子メール（R04-08）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プロトコル</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SMTP</strong>（TCP 25）</td>
+<td>メールの<strong>送信・配送</strong>（MUA→MTA、MTA→MTA）</td>
+</tr>
+<tr>
+<td><strong>サブミッション</strong>（TCP 587）</td>
+<td><strong>利用者からの送信</strong>を受け付ける。<strong>SMTP AUTH</strong>で認証</td>
+</tr>
+<tr>
+<td><strong>POP3</strong>（110）</td>
+<td>メールを<strong>受信（ダウンロード）</strong>。通常はサーバから削除</td>
+</tr>
+<tr>
+<td><strong>IMAP4</strong>（143）</td>
+<td>メールを<strong>サーバ上に置いたまま</strong>操作する（複数端末向き）</td>
+</tr>
+<tr>
+<td><strong>MIME</strong></td>
+<td>添付ファイル・日本語など<strong>非ASCIIの扱い</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>SMTPのコマンド</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>EHLO</strong>（HELO）</td>
+<td><strong>セッションの開始</strong>（クライアント名の通知）。<strong>拡張SMTP（ESMTP）では EHLO</strong>、基本のSMTPでは HELO</td>
+</tr>
+<tr>
+<td>MAIL FROM</td>
+<td>送信者（エンベロープFrom）を指定</td>
+</tr>
+<tr>
+<td>RCPT TO</td>
+<td>宛先を指定（複数可）</td>
+</tr>
+<tr>
+<td>DATA</td>
+<td>本文の送信（「.」だけの行で終了）</td>
+</tr>
+<tr>
+<td>RSET・QUIT</td>
+<td>取消し・終了</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R04-08</strong>：セッション開始は <strong>EHLO</strong>（イ）。DATA・MAIL・RCPTはセッション開始後に使う。</p>
+<p>メールの配送は、宛先ドメインの<strong>MXレコード</strong>を引いてメールサーバを決める。**不正中継（オープンリレー）**は、第三者のメールを無条件に中継する設定で、スパムに悪用される。OP25B・SPF・DKIM・DMARCは<a href="07-security.md">セキュリティ</a>の章。</p>
+<hr />
+<h2>8. IoTのプロトコル（R07-05・R05-08・R03-12）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プロトコル</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MQTT</strong></td>
+<td><strong>パブリッシュ/サブスクライブ</strong>型。<strong>ブローカー</strong>を介し、<strong>トピック</strong>に発行・購読する。TCP上（1883、TLSは8883）。軽量。QoS 0/1/2。<strong>R03-12 の答え</strong></td>
+</tr>
+<tr>
+<td><strong>CoAP</strong>（Constrained Application Protocol）</td>
+<td><strong>制約のあるデバイス</strong>（低電力・小メモリ）向けの<strong>軽量なREST型</strong>プロトコル。<strong>UDP上</strong>。<strong>パケット損失が発生しやすいネットワーク（LLN）で小電力デバイスが通信する</strong>のに向く。HTTP風にGET/POST/PUT/DELETEを持つが<strong>バイナリ</strong>。必要なら確認応答つき（Confirmable）で再送する（ポート5683）</td>
+</tr>
+<tr>
+<td>6LoWPAN</td>
+<td>IEEE 802.15.4（低消費電力無線）上で<strong>IPv6</strong>を使う</td>
+</tr>
+<tr>
+<td>BLE</td>
+<td>Bluetooth Low Energy。近距離・低消費電力</td>
+</tr>
+<tr>
+<td><strong>Wi-SUN</strong></td>
+<td>920MHz帯のスマートメータ向け無線（IEEE 802.15.4g）</td>
+</tr>
+<tr>
+<td>LPWA</td>
+<td>LoRaWAN・Sigfox・NB-IoTなど低電力・広域</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07-05・R05-08（CoAP）の誤りの選択肢</strong>：</p>
+<ul>
+<li>音声・映像などの<strong>リアルタイム性重視</strong>の通信に向く → <strong>RTP</strong>の領域。</li>
+<li><strong>大容量で高い信頼性</strong>が必要なデータの通信に向く → CoAPは小さなメッセージ向き。TCP/HTTPの領域。</li>
+<li><strong>テキストベース</strong>で100文字程度の短いメッセージ → <strong>HTTPのようなテキスト形式</strong>。CoAPは<strong>バイナリ</strong>。</li>
+</ul>
+<hr />
+<h2>9. 音声・リアルタイム通信（SIP・RTP）・その他</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プロトコル</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SIP</strong></td>
+<td><strong>セッションの確立・変更・終了</strong>（呼制御）。テキストベース。UDP/TCP 5060（TLSは5061）。<strong>INVITE・ACK・BYE・CANCEL・REGISTER</strong>。応答は 180 Ringing・200 OK など。メディアの条件はSDPで記述</td>
+</tr>
+<tr>
+<td><strong>RTP</strong></td>
+<td><strong>音声・映像の実データ</strong>を運ぶ。UDP上。シーケンス番号とタイムスタンプで並べ替え・再生タイミング</td>
+</tr>
+<tr>
+<td><strong>RTCP</strong></td>
+<td>RTPの品質（損失・ジッタ）の報告</td>
+</tr>
+<tr>
+<td><strong>NTP</strong></td>
+<td>時刻同期。UDP 123。階層（ストラタム）</td>
+</tr>
+<tr>
+<td><strong>LDAP</strong></td>
+<td>ディレクトリサービスへのアクセス（TCP 389）。IGMPやRIPとは別</td>
+</tr>
+</tbody>
+</table></div>
+<p>VoIPの品質指標とペイロード計算は<a href="06-nw-design.md">性能・管理の章</a>。</p>
+
+<div class="pager"><div>← <a href="04-nw-routing.html">ルーティングプロトコル（RIP・OSPF・BGP）</a></div><div><a href="06-nw-design.html">トラフィック理論・性能・音声品質・ネットワーク管理</a> →</div></div>
+</div></body></html>

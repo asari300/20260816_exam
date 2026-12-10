@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>セキュリティ（IoT・組込み） | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ セキュリティ（IoT・組込み）</nav>
+<h1>セキュリティ（IoT・組込み）</h1>
+<p>5年で <strong>17問</strong>（毎年3〜5問）。<strong>IoT・組込み機器に固有の論点</strong>（サイドチャネル攻撃・耐タンパ性・メモリ安全性・NOTICE）と、<strong>情報処理共通の用語</strong>（暗号・DNSSEC・IPsec・フォレンジックス）の2群。<strong>サイドチャネル攻撃は R07-14 と R06-14 で同型</strong>、<strong>NOTICE は R05-15 と R04-16 で同型</strong>、<strong>フォレンジックスの保全順序は R05-16 と R03-17 で同一問題</strong>。</p>
+<h2>出題の地図（令和3〜7年度・セキュリティ17問）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th style="text-align:right">問数</th>
+<th>代表的な出題（年度-問番号）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>組込み・IoT の脅威と対策（サイドチャネル・耐タンパ・メモリ安全性・NOTICE）</td>
+<td style="text-align:right">6</td>
+<td>サイドチャネル R07-14・R06-14／耐タンパ R07-24／メモリ安全性 R07-17／NOTICE R05-15・R04-16</td>
+</tr>
+<tr>
+<td>暗号・認証（共通鍵・ECC・エンベロープ・SAML）</td>
+<td style="text-align:right">4</td>
+<td>共通鍵の鍵数 R03-16／楕円曲線暗号 R06-15／エンベロープ暗号化 R03-18／SAML R05-14</td>
+</tr>
+<tr>
+<td>ネットワークのセキュリティ（DNSSEC・IPsec・NTP DDoS・Enhanced Open・第三者中継）</td>
+<td style="text-align:right">5</td>
+<td>DNSSEC R07-16／第三者中継 R07-15／NTP 増幅 R06-16／Enhanced Open R04-17／IPsec R04-18</td>
+</tr>
+<tr>
+<td>インシデント対応（フォレンジックス）</td>
+<td style="text-align:right">2</td>
+<td>保全順序 R05-16・R03-17</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. IoT・組込みシステムのセキュリティ</h2>
+<h3>なぜ組込み機器は狙われやすいか</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>特徴</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>長寿命・更新されにくい</strong></td>
+<td>10 年以上使われ、ファームウェアの更新手段が無い・面倒</td>
+</tr>
+<tr>
+<td><strong>資源が少ない</strong></td>
+<td>CPU・メモリが小さく、重い暗号・認証・ウイルス対策を入れにくい</td>
+</tr>
+<tr>
+<td><strong>物理的に攻撃者の手元に渡る</strong></td>
+<td>分解・解析・改ざん・プローブが可能（<strong>物理攻撃</strong>）</td>
+</tr>
+<tr>
+<td><strong>既定のパスワードのまま</strong></td>
+<td>弱い ID/パスワード（admin/admin）が悪用される。<strong>Mirai</strong> は Telnet の既定パスワードで IoT 機器に感染し、DDoS の踏み台にした</td>
+</tr>
+<tr>
+<td><strong>大量・広域・不特定多数に接続</strong></td>
+<td>1つの脆弱性が全台に影響</td>
+</tr>
+</tbody>
+</table></div>
+<h3>基本方針（IoT セキュリティガイドライン）</h3>
+<p><strong>方針 → 分析 → 設計 → 構築・接続 → 運用・保守</strong>の各段階で対策する。<strong>設計段階から</strong>（セキュリティ・バイ・デザイン）、<strong>出荷後の更新・脆弱性対応</strong>まで、<strong>ライフサイクル全体</strong>を考える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>推測されにくいパスワード・既定値の変更を強制</strong></td>
+<td>機器ごとに異なる初期パスワード</td>
+</tr>
+<tr>
+<td><strong>不要なポート・サービスの停止</strong></td>
+<td>Telnet・FTP の無効化</td>
+</tr>
+<tr>
+<td><strong>認証・暗号化（TLS）</strong></td>
+<td>通信相手の確認・盗聴防止</td>
+</tr>
+<tr>
+<td><strong>ファームウェアの署名と OTA 更新</strong></td>
+<td>改ざん防止・脆弱性修正</td>
+</tr>
+<tr>
+<td><strong>最小権限・分離</strong></td>
+<td>機能ごとのプロセス分離・TEE</td>
+</tr>
+<tr>
+<td><strong>ログとモニタリング</strong></td>
+<td>異常の検知</td>
+</tr>
+<tr>
+<td><strong>SBOM</strong>（ソフトウェア部品表）</td>
+<td>使っている OSS・ライブラリの把握 → 脆弱性が見つかったときに影響範囲を特定</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. 耐タンパ性とサイドチャネル攻撃</h2>
+<h3>耐タンパ性（R07-AM2-24）</h3>
+<p><strong>耐タンパ性（Tamper Resistance）= 機器の内部構造や動作状態の解析・改ざんを困難にする性質</strong>。<strong>物理的な攻撃</strong>に対抗する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ハードウェア的な対策</strong></td>
+<td>IC を<strong>樹脂で封止</strong>・<strong>シールド層</strong>・分解や開封を検知するセンサ（開封すると<strong>鍵を消去</strong>）・チップ内部に<strong>配線をスクランブル</strong></td>
+</tr>
+<tr>
+<td><strong>内部の秘密を守る</strong></td>
+<td><strong>鍵を専用の保護領域（セキュアエレメント・TPM・HSM）に格納</strong>し、外に取り出せない</td>
+</tr>
+<tr>
+<td><strong>デバッグポートの無効化</strong></td>
+<td><strong>JTAG・UART・SWD</strong> を出荷時に無効化（ロックヒューズ）または認証付きに</td>
+</tr>
+<tr>
+<td><strong>ソフトウェアの難読化</strong></td>
+<td>解析を困難にする（リバースエンジニアリング対策）</td>
+</tr>
+<tr>
+<td><strong>サイドチャネル対策</strong></td>
+<td>後述</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R07-AM2-24：正解 ア「内部構造や動作状態の解析を困難にする機構をもたせる」）：</p>
+<ul>
+<li>イ「障害を前提に冗長性」＝<strong>フォールトトレランス</strong>（耐障害性）。</li>
+<li>ウ「電気用品安全法の技術基準に適合」＝<strong>安全規制への準拠</strong>で、セキュリティの耐タンパ性ではない。</li>
+<li>エ「フィルターで電源ラインのノイズを抑制」＝<strong>EMC（耐ノイズ）対策</strong>。</li>
+</ul>
+</blockquote>
+<h3>サイドチャネル攻撃（R07-AM2-14・R06-AM2-14）</h3>
+<p><strong>暗号処理を行う機器（ICカード・IoT 機器）から</strong>、**正規の入出力（通信）ではなく、処理に伴って漏れる物理量（副次的な情報）**を観測して、<strong>内部の秘密情報（暗号鍵）を推定する攻撃</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観測する情報</th>
+<th>攻撃の名前</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>消費電力</strong></td>
+<td><strong>電力解析攻撃</strong>：<strong>SPA</strong>（単純電力解析：波形を直接読む）・<strong>DPA</strong>（差分電力解析：多数の波形を統計処理）</td>
+</tr>
+<tr>
+<td><strong>処理時間</strong></td>
+<td><strong>タイミング攻撃</strong></td>
+</tr>
+<tr>
+<td><strong>電磁波（漏洩電磁波）</strong></td>
+<td>電磁波解析</td>
+</tr>
+<tr>
+<td>音・熱・光</td>
+<td>音響解析・発光解析</td>
+</tr>
+<tr>
+<td><strong>エラーメッセージ・誤動作</strong></td>
+<td><strong>フォールト攻撃（故障利用攻撃）</strong>：電源・クロック・レーザーで<strong>意図的に誤動作</strong>（グリッチ）させ、誤った出力から鍵を解析する</td>
+</tr>
+<tr>
+<td>キャッシュ・分岐予測</td>
+<td><strong>マイクロアーキテクチャ攻撃</strong>（Spectre・Meltdown などの投機実行を使うもの）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>対策</strong>：<strong>定数時間実装</strong>（処理時間を一定に）、<strong>マスキング</strong>（中間値を乱数でランダム化）、<strong>ダミー処理・ノイズの付加</strong>、<strong>電磁シールド</strong>、<strong>フォールトの検出と鍵の消去</strong>。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>（R06-AM2-14：サイドチャネル攻撃）：</p>
+<ul>
+<li><strong>正解 ア</strong>：<strong>暗号アルゴリズムを実装した物理デバイスから得られる物理量（処理時間・消費電力）やエラーメッセージ</strong>から、秘密情報を得る。</li>
+<li>イ「<strong>不用意に捨てられた印刷物を紙ごみから探す</strong>」＝<strong>スキャベンジング（ごみ箱あさり）</strong>（ソーシャルエンジニアリング）。</li>
+<li>ウ「通信の2者の間に割り込み、すり替えて盗聴」＝<strong>中間者攻撃（MITM）</strong>。</li>
+<li>エ「入力パラメータに SQL 文の断片を送る」＝<strong>SQL インジェクション</strong>。
+R07-14 の他の選択肢：キーロガー（キー入力の記録）、スミッシング（SMS を使ったフィッシング）。</li>
+</ul>
+</blockquote>
+<hr />
+<h2>3. ソフトウェアの安全性：メモリ安全性（R07-AM2-17）</h2>
+<p><strong>メモリ安全性（Memory Safety）= プログラムが、割り当てられた範囲外のメモリに不正にアクセスしない性質</strong>。C・C++ は<strong>メモリを直接操作できる</strong>ので、次の脆弱性を作りやすい。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>脆弱性</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>バッファオーバーフロー</strong></td>
+<td>配列の境界を越えて書込み。リターンアドレスの書換えで<strong>任意コード実行</strong></td>
+</tr>
+<tr>
+<td><strong>解放後使用（Use After Free）</strong></td>
+<td>解放したメモリを使い続ける</td>
+</tr>
+<tr>
+<td><strong>メモリリーク</strong></td>
+<td>解放し忘れで枯渇（サービス停止）</td>
+</tr>
+<tr>
+<td><strong>二重解放・ダングリングポインタ・初期化漏れ</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R07-AM2-17：メモリ安全性を考慮した事例 = ウ）：</p>
+<ul>
+<li><strong>ウ（正解）</strong>：<strong>バッファオーバーフロー・メモリリークなどの潜在的な脆弱性を避けるため、メモリの保護機能（境界検査・所有権）を備えたプログラム言語（Rust など）を使う</strong>。</li>
+<li>ア「宇宙線によるメモリのエラーを避けるためにソフトの処理を多重化」＝<strong>ソフトエラー対策</strong>（機能安全）。</li>
+<li>イ「エラー検出・訂正機能付きのメモリ（ECC）」＝<strong>ハードウェアの信頼性対策</strong>。</li>
+<li>エ「ヒープ・スタックの必要量を静的解析で算出し、十分な空きを確保」＝<strong>メモリ不足（資源枯渇）の対策</strong>。
+<strong>メモリ安全性は «不正なアクセスの防止»</strong>（セキュリティ）であって、ハードの誤りや容量不足ではない。</li>
+</ul>
+</blockquote>
+<p><strong>対策</strong>：メモリ安全な言語（<strong>Rust</strong>・Go・Ada）、<strong>境界検査・静的解析・ファジング・サニタイザ（ASan）</strong>、スタックカナリア・<strong>ASLR</strong>・DEP（NX ビット）・<strong>MPU/MMU による保護</strong>、安全なコーディング規約（<strong>CERT C・MISRA C</strong>）。</p>
+<hr />
+<h2>4. 信頼の基点：セキュアブート・TPM・TEE</h2>
+<h3>セキュアブート</h3>
+<p><strong>起動時に、各段階のソフトウェアの電子署名を検証し、正規のものだけを実行する</strong>。<strong>信頼の基点（RoT：Root of Trust）</strong> からの<strong>信頼の連鎖（チェーン）</strong>。</p>
+<ol>
+<li><strong>ブート ROM</strong>（改変できない。ここが RoT）が、<strong>1次ブートローダーの署名を検証</strong>（<strong>公開鍵</strong>または公開鍵のハッシュを OTP/ヒューズに焼く）</li>
+<li>1次ブートローダーが2次ブートローダー（U-Boot）を検証</li>
+<li>U-Boot が <strong>OS カーネルとデバイスツリー</strong>を検証</li>
+<li>OS が<strong>アプリ</strong>を検証（dm-verity・IMA など）</li>
+</ol>
+<p><strong>どれかの署名が合わなければ起動を中止</strong>（または復旧モード）。<strong>改ざんされたファームウェアの実行を防ぐ</strong>。<strong>ロールバック防止</strong>（古い脆弱なバージョンに戻せないようにバージョンカウンタ）も併せて使う。</p>
+<h3>TPM と計測ブート</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TPM</strong>（Trusted Platform Module）</td>
+<td><strong>耐タンパのセキュリティチップ</strong>。<strong>鍵の生成と保管</strong>・<strong>暗号演算</strong>・乱数生成・<strong>PCR（プラットフォーム構成レジスタ）</strong>。鍵はチップの外に出ない</td>
+</tr>
+<tr>
+<td><strong>計測ブート（Measured Boot）</strong></td>
+<td>起動の各段階で<strong>ハッシュ値を計測して PCR に拡張（PCR ← Hash(PCR ‖ 測定値)）</strong>。<strong>検証せずに記録だけ</strong>し、あとで確認できる</td>
+</tr>
+<tr>
+<td><strong>リモートアテステーション</strong></td>
+<td><strong>TPM が署名した PCR の値</strong>をサーバに送り、機器の<strong>構成が正しいこと</strong>を遠隔で証明する</td>
+</tr>
+<tr>
+<td><strong>シーリング（封印）</strong></td>
+<td><strong>特定の PCR の状態のときだけ</strong>鍵を使えるようにする（ディスク暗号化の鍵）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>セキュアブート = 署名検証で不正なコードを実行させない（防止）／計測ブート = 測定を記録して検証できるようにする（検知・証明）</strong>。</p>
+<h3>信頼できる実行環境（TEE）と専用チップ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TEE</strong>（Trusted Execution Environment）</td>
+<td><strong>OS と分離された安全な実行領域</strong>。鍵・認証・生体情報を扱う。<strong>Arm TrustZone</strong>（セキュア世界と通常世界）・Intel SGX</td>
+</tr>
+<tr>
+<td><strong>セキュアエレメント（SE）・HSM</strong></td>
+<td><strong>耐タンパのチップ・装置</strong>。鍵の保管と署名・復号（SIM カード、IC カード、決済端末、車載 HSM）</td>
+</tr>
+<tr>
+<td><strong>PUF</strong>（物理的複製困難関数）</td>
+<td><strong>チップ固有の製造ばらつき</strong>から<strong>固有の鍵</strong>を生成。複製できない</td>
+</tr>
+<tr>
+<td><strong>eFuse・OTP</strong></td>
+<td>一度だけ書けるメモリ。鍵・設定・デバッグ無効化</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. 暗号技術</h2>
+<h3>共通鍵暗号と公開鍵暗号</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>鍵</th>
+<th>特徴</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>共通鍵暗号</strong></td>
+<td>暗号化・復号に<strong>同じ鍵</strong></td>
+<td><strong>高速</strong>。<strong>鍵の配送</strong>が課題。n 人で n(n−1)/2 本</td>
+<td><strong>AES</strong>（ブロック長 128 ビット・鍵長 128/192/256）・<strong>ChaCha20</strong></td>
+</tr>
+<tr>
+<td><strong>公開鍵暗号</strong></td>
+<td><strong>公開鍵と秘密鍵のペア</strong></td>
+<td>低速。鍵配送が楽。n 人で 2n 本</td>
+<td><strong>RSA</strong>（素因数分解の困難性）・<strong>楕円曲線暗号（ECC）</strong></td>
+</tr>
+<tr>
+<td><strong>ハイブリッド</strong></td>
+<td>公開鍵で共通鍵を配送し、データは共通鍵で暗号化</td>
+<td>TLS・S/MIME の基本</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3>共通鍵の本数（R03-AM2-16）</h3>
+<blockquote>
+<p><strong>共通鍵の本数</strong>　<code>F-ES-065</code></p>
+<div class="math-block">\[ K_{sym} = \dfrac{n(n - 1)}{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(K_{sym}\)</td>
+<td>共通鍵暗号で必要な鍵の総数</td>
+<td>本</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>通信する人（機器）の数</td>
+<td>人</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 全員が互いに1対1で秘密に通信する。</p>
+<p><strong>ポイント</strong>: R03-AM2-16：100 × 99 ÷ 2 = 4,950（イ）。公開鍵暗号なら 1人1組の鍵ペアで 2n = 200 本（公開鍵100と秘密鍵100）。</p>
+</blockquote>
+<blockquote>
+<p><strong>解き方</strong>：n = 100 人が<strong>相互に</strong>暗号化通信 → <strong>100 × 99 ÷ 2 = 4,950 本</strong>（イ）。ウ 9,900 は ×2（2人1組が一方向ずつ）、エ 10,000 は n²。<strong>組み合わせの数 C(n, 2) = n(n−1)/2</strong>。</p>
+</blockquote>
+<h3>楕円曲線暗号（R06-AM2-15）</h3>
+<p><strong>楕円曲線暗号（ECC）= 楕円曲線上の離散対数問題の困難性を利用した公開鍵暗号</strong>（ウ）。<strong>RSA より短い鍵で同等の強度</strong>（256 ビット ECC ≒ 3,072 ビット RSA）なので、<strong>メモリと CPU が小さい組込み機器に向く</strong>。<strong>TLS・デジタル署名（ECDSA）・鍵交換（ECDH）</strong> に使われる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AES に代わる共通鍵暗号</td>
+<td>× ECC は<strong>公開鍵</strong>暗号。AES が共通鍵暗号</td>
+</tr>
+<tr>
+<td>共通鍵暗号方式であり、デジタル署名にも利用</td>
+<td>× 公開鍵方式</td>
+</tr>
+<tr>
+<td>素因数分解問題の困難性を利用</td>
+<td>× これは <strong>RSA</strong>。ECC は<strong>楕円曲線上の離散対数問題</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>エンベロープ暗号化（R03-AM2-18）</h3>
+<p><strong>データを暗号化する鍵（DEK：データ暗号化鍵）を、別の鍵（KEK：鍵暗号化鍵）で暗号化して保管する</strong>（ア：暗号化鍵で平文を暗号化してから、その暗号化鍵を別の暗号化鍵で暗号化する）。クラウドの <strong>KMS</strong> で使われる。</p>
+<ul>
+<li>大量のデータは<strong>高速な共通鍵（DEK）</strong> で暗号化、DEK だけを<strong>マスター鍵（KEK）</strong> で保護。<strong>KEK を変更しても大量データの再暗号化は不要</strong>。<strong>鍵の管理が簡単</strong>。</li>
+<li>「公開鍵暗号でメールの受信者の公開鍵でメール本文を暗号化」（ウ）はハイブリッド暗号ではなく単純な公開鍵暗号。<strong>量子暗号</strong>（エ：光子で鍵を配送し盗聴を検知）も別物。</li>
+</ul>
+<h3>ハッシュ・署名・認証</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ハッシュ関数</strong>（SHA-256・SHA-3）</td>
+<td>任意の長さのデータを固定長に。<strong>一方向性・衝突困難性</strong></td>
+</tr>
+<tr>
+<td><strong>メッセージ認証コード（MAC／HMAC）</strong></td>
+<td><strong>共通鍵 + ハッシュ</strong>で、<strong>完全性と送信元</strong>を確認</td>
+</tr>
+<tr>
+<td><strong>デジタル署名</strong></td>
+<td><strong>秘密鍵で署名、公開鍵で検証</strong>。<strong>完全性・真正性・否認防止</strong>。ファームウェアの署名に使う</td>
+</tr>
+<tr>
+<td><strong>電子証明書（PKI）</strong></td>
+<td>公開鍵とその持ち主を CA が証明</td>
+</tr>
+<tr>
+<td><strong>乱数</strong></td>
+<td>暗号の鍵・ノンス用に<strong>真性乱数</strong>（ハードウェア RNG）。組込みは<strong>起動直後にエントロピーが足りない</strong>ことに注意</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. ネットワークのセキュリティ</h2>
+<h3>DNSSEC（R07-AM2-16）</h3>
+<p><strong>DNS 応答の改ざん・なりすまし（キャッシュポイズニング）を防ぐ</strong>ための拡張。<strong>デジタル署名</strong>で<strong>応答の真正性と完全性</strong>を検証する。<strong>暗号化（秘匿）はしない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>役割</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>権威 DNS サーバ</strong></td>
+<td><strong>ゾーンのデータに署名</strong>（RRSIG）を付けて応答。<strong>DNS 鍵（DNSKEY）</strong> を公開</td>
+</tr>
+<tr>
+<td><strong>DNS キャッシュサーバ（検証リゾルバ）</strong></td>
+<td><strong>応答の署名を DNSKEY で検証</strong>し、正しければキャッシュして PC に返す</td>
+</tr>
+<tr>
+<td><strong>PC（スタブリゾルバ）</strong></td>
+<td>通常は<strong>キャッシュサーバを信頼</strong>する（検証はしない）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R07-AM2-16：正解 ウ「権威 DNS サーバ C は DNS 応答にデジタル署名を付加し、DNS キャッシュサーバ A は DNS 鍵を用いて真正性と完全性を検証」）：署名を<strong>付ける</strong>のは<strong>権威サーバ</strong>（キャッシュサーバではない）、<strong>検証</strong>するのは<strong>キャッシュサーバ</strong>（PC ではない）。<strong>暗号化</strong>する DNSSEC ではない（暗号化は DoH・DoT）。</p>
+</blockquote>
+<h3>IPsec（R04-AM2-18）</h3>
+<p><strong>IP パケット（ネットワーク層）を暗号化・認証する</strong>プロトコル群。<strong>IPv4 でも IPv6 でも使える</strong>。TLS はトランスポート層（TCP 上）、SSH はアプリケーション層、PPP はデータリンク層。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AH</strong>（認証ヘッダ）</td>
+<td><strong>認証と改ざん検知</strong>（暗号化なし）</td>
+</tr>
+<tr>
+<td><strong>ESP</strong>（暗号化ペイロード）</td>
+<td><strong>暗号化 + 認証</strong></td>
+</tr>
+<tr>
+<td><strong>トランスポートモード／トンネルモード</strong></td>
+<td>ホスト間／ゲートウェイ間（拠点間 VPN）</td>
+</tr>
+<tr>
+<td><strong>IKE</strong></td>
+<td>鍵交換・SA（Security Association）の確立</td>
+</tr>
+</tbody>
+</table></div>
+<h3>無線 LAN の Enhanced Open（R04-AM2-17）</h3>
+<p><strong>不特定多数に開放された公衆無線 LAN（パスワードなし）では、通信が暗号化されず盗聴される</strong>。<strong>Wi-Fi Alliance の Enhanced Open</strong> は、<strong>OWE（Opportunistic Wireless Encryption）</strong> により、<strong>端末でパスワードを入力しなくても、端末とアクセスポイントの通信を暗号化できる</strong>（エ）。「パスワード入力で接続可能」は WPA2/3-Personal。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>規格</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WPA2-Personal</td>
+<td>PSK（パスワード）で認証・AES 暗号化</td>
+</tr>
+<tr>
+<td><strong>WPA3-Personal（SAE）</strong></td>
+<td>PSK の弱点（辞書攻撃・前方秘匿性）を改善</td>
+</tr>
+<tr>
+<td>WPA2/3-Enterprise</td>
+<td><strong>IEEE 802.1X</strong> + RADIUS（個別認証）</td>
+</tr>
+<tr>
+<td><strong>Enhanced Open（OWE）</strong></td>
+<td><strong>認証なしで暗号化だけ</strong>（公衆の開放 Wi-Fi）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>NTP を使った DRDoS（R06-AM2-16）</h3>
+<p><strong>増幅型の DDoS 攻撃（DRDoS・リフレクション攻撃）</strong>：</p>
+<ol>
+<li>攻撃者が<strong>送信元 IP アドレスを被害者に偽装</strong>した小さな要求（NTP の <strong>monlist</strong>：最近接続した 600 台のアドレスを返す）を、多数の NTP サーバに送る。</li>
+<li>NTP サーバが<strong>数百倍に増幅した大きな応答</strong>を被害者に送り、<strong>回線が溢れる</strong>。</li>
+</ol>
+<p><strong>NTP サーバの対策</strong>：<strong>monlist 機能を無効化</strong>する（ア）。ほかに<strong>NTP のバージョンの更新・問合せ元の制限（restrict）</strong>、<strong>送信元アドレスの偽装を防ぐフィルタ（ingress filtering：BCP 38）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>自ネットワーク外の NTP への時刻問合せを禁止</td>
+<td>サーバ自身の同期ができなくなる。踏み台になる経路と無関係</td>
+</tr>
+<tr>
+<td>ブロードキャスト宛のパケットを拒否</td>
+<td>DRDoS は<strong>ユニキャスト</strong>の偽装要求</td>
+</tr>
+<tr>
+<td>外部からの UDP は NTP だけ許可</td>
+<td>NTP こそ踏み台なので逆効果</td>
+</tr>
+</tbody>
+</table></div>
+<h3>第三者中継（R07-AM2-15）</h3>
+<p><strong>オープンリレー（第三者中継）</strong>＝<strong>外部の第三者が、自社のメールサーバを使って、無関係な宛先にメールを中継（送信）できてしまう</strong>状態。スパム送信に悪用される。</p>
+<blockquote>
+<p><strong>判定のしかた</strong>：メールログの<strong>接続元 IP</strong>・<strong>送信者ドメイン</strong>・<strong>受信者ドメイン</strong>を見て、<strong>接続元が社外で、送信者も受信者も自社でない</strong>ものが第三者中継。<strong>ウ（接続元 BBB.45.67.89 = 社外、送信者 a.b.d、受信者 a.b.e = ともに他社）</strong>。社内から社外への送信（ア）・社内同士（イ）・社外から自社宛（エ：正規の受信）は正常。</p>
+</blockquote>
+<h3>SAML（R05-AM2-14）</h3>
+<p><strong>SAML（Security Assertion Markup Language）= 異なるインターネットドメイン間でセキュリティ情報（認証・属性・認可）を共有して、シングルサインオン（SSO）に使うための、XML ベースの標準規格</strong>（イ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>取り違えやすいもの</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>他のサーバが利用者に代わってリソースにアクセスすることを許可する認証プロトコル</td>
+<td><strong>OAuth</strong></td>
+</tr>
+<tr>
+<td>利用者 ID として URL または XRI を使い、1つの ID で様々な Web サイトにログイン</td>
+<td><strong>OpenID</strong></td>
+</tr>
+<tr>
+<td>文書の属性や論理構造を定義する言語 SGML をインターネット用に最適化</td>
+<td><strong>XML</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>7. インシデント対応</h2>
+<h3>NOTICE（R05-AM2-15・R04-AM2-16）</h3>
+<p><strong>NOTICE（National Operation Towards IoT Clean Environment）</strong>：<strong>総務省・NICT・インターネットサービスプロバイダ（ISP）が連携</strong>して、2019 年 2 月から実施している取組。</p>
+<ol>
+<li><strong>NICT</strong> が、<strong>国内のグローバル IP アドレスをもつ IoT 機器</strong>に、<strong>容易に推測されるパスワード（ID/パスワード）で実際にログインを試み</strong>る（調査）。</li>
+<li><strong>脆弱な機器を特定</strong>する。</li>
+<li><strong>ISP</strong> を通じて、その機器の<strong>利用者に注意喚起</strong>する。</li>
+</ol>
+<blockquote>
+<p><strong>引っかけの型</strong>：他の選択肢はすべて別の取組・存在しない取組。</p>
+<ul>
+<li><strong>NICTER</strong>（ダークネット観測）：マルウェアに感染した IoT 機器のパケットを分析して機器の製造者に提供（R05-15 ア）。</li>
+<li>利用者の申告に基づく無料の侵入テスト（R05-15 ウ）、リリース前のテストベッド（R05-15 エ）、イントラネットの脆弱性診断（R04-16 ア）、スマートフォンのマルウェア通知（R04-16 ウ）、量子暗号での緊急情報（R04-16 エ）は、いずれも NOTICE ではない。
+<strong>NOTICE = 弱いパスワードの IoT 機器を調べて ISP 経由で利用者へ注意喚起</strong>。</li>
+</ul>
+</blockquote>
+<h3>デジタルフォレンジックスと証拠保全の順序（R05-AM2-16・R03-AM2-17）</h3>
+<p><strong>デジタルフォレンジックス</strong> = <strong>インシデントの原因・被害を明らかにするため、法的な証拠能力が保たれるように、電磁的記録を収集・分析する</strong>手法。<strong>証拠保全は、揮発性の高いものから先に</strong>行う（RFC 3227）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>順序</th>
+<th>揮発性</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>最も高い</strong></td>
+<td>CPU レジスタ・キャッシュ</td>
+</tr>
+<tr>
+<td>2</td>
+<td>高い</td>
+<td><strong>ルーティングテーブル・ARP キャッシュ・プロセステーブル・ネットワーク接続状態・主記憶</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td>中</td>
+<td>一時ファイル・スワップ</td>
+</tr>
+<tr>
+<td>4</td>
+<td>低い</td>
+<td><strong>ハードディスク上のファイル</strong></td>
+</tr>
+<tr>
+<td>5</td>
+<td>さらに低い</td>
+<td><strong>遠隔のログサーバのログ</strong></td>
+</tr>
+<tr>
+<td>6</td>
+<td>最も低い</td>
+<td>物理構成・ネットワークトポロジ・<strong>CD-ROM などのアーカイブ媒体</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>解き方</strong>（a〜d の順序）：<strong>d（ルーティングテーブル：メモリ上）→ c（サーバの HDD 上の表計算ファイル）→ a（遠隔ログサーバのログ）→ b（インストール用 CD）</strong>（エ）。
+「<strong>調査対象のマシンの中</strong>」にあるものは、電源が落ちたりプロセスが変わったりすると消える。<strong>遠隔のログサーバ</strong>は別の機器で保持される分、揮発性が低い。<strong>CD はほぼ不変</strong>なので最後。</p>
+</blockquote>
+<p><strong>留意点</strong>：稼働中のサーバは<strong>電源を切らない</strong>（主記憶の情報が消える）。<strong>ハッシュ値で完全性</strong>を証明し、<strong>複製（ディスクイメージ）に対して分析</strong>する。<strong>証拠の取扱い（連鎖保管 Chain of Custody）</strong> を記録する。</p>
+<hr />
+<h2>8. この章のまとめ</h2>
+<ol>
+<li><strong>サイドチャネル攻撃 = 消費電力・処理時間・電磁波・エラー出力から鍵を推定</strong>。対策は<strong>マスキング・定数時間・ノイズ</strong>。</li>
+<li><strong>耐タンパ性 = 内部構造・動作の解析を困難にする</strong>。冗長化（耐障害性）やノイズ対策とは別。</li>
+<li><strong>メモリ安全性 = メモリ保護機能をもつ言語（Rust など）でバッファオーバーフロー・リークを避ける</strong>。</li>
+<li><strong>セキュアブート = 署名検証の連鎖（信頼の基点から）</strong>／<strong>TPM = 鍵保管・PCR・アテステーション</strong>。</li>
+<li><strong>ECC = 公開鍵暗号（楕円曲線上の離散対数）</strong>／<strong>エンベロープ暗号化 = 鍵を別の鍵で暗号化</strong>／<strong>共通鍵 n(n−1)/2</strong>。</li>
+<li><strong>DNSSEC = 権威サーバが署名・キャッシュサーバが検証</strong>（暗号化ではない）。</li>
+<li><strong>NOTICE = 弱いパスワードの IoT 機器を調べ ISP 経由で注意喚起</strong>。</li>
+<li><strong>フォレンジックスは揮発性の高い順</strong>（メモリ上 → HDD → 遠隔ログ → 媒体）。</li>
+</ol>
+<blockquote>
+<p>前章：<a href="09-network.md">ネットワークとIoT通信</a></p>
+</blockquote>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>17問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-16.html">午前Ⅱ 問16</a></td>
+<td>必須</td>
+<td>共通鍵暗号方式において，100 人の送受信者のそれぞれが，相互に暗号化通信を行うときに必…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>外部から侵入されたサーバ及びそのサーバに接続されていた記憶媒体を調査対象としてディジタル…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>エンベロープ暗号化の説明はどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-16.html">午前Ⅱ 問16</a></td>
+<td>必須</td>
+<td>2019 年 2 月から総務省，情報通信研究機構 (NICT) 及びインターネットサービ…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>不特定多数の利用者に無料で開放されている公衆無線 LAN サービスのアクセスポイントと端…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>PC からサーバに対し，IPv6 を利用した通信を行う場合，ネットワーク層で暗号化を行う…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-14.html">午前Ⅱ 問14</a></td>
+<td>必須</td>
+<td>SAML (Security Assertion Markup Language) の説…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-15.html">午前Ⅱ 問15</a></td>
+<td>必須</td>
+<td>総務省及び国立研究開発法人情報通信研究機構 (NICT) が 2019 年 2 月から実…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-16.html">午前Ⅱ 問16</a></td>
+<td>必須</td>
+<td>外部から侵入されたサーバ及びそのサーバに接続されていた記憶媒体を調査対象としてデジタルフ…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-14.html">午前Ⅱ 問14</a></td>
+<td>必須</td>
+<td>サイドチャネル攻撃に該当するものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-15.html">午前Ⅱ 問15</a></td>
+<td>必須</td>
+<td>楕円曲線暗号に関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-16.html">午前Ⅱ 問16</a></td>
+<td>必須</td>
+<td>NTP を使った増幅型の DDoS 攻撃に対して，NTP サーバが踏み台にされることを防…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-14.html">午前Ⅱ 問14</a></td>
+<td>必須</td>
+<td>暗号化処理時における暗号化装置の消費電力を測定するなどして，当該装置内部の秘密情報を推定…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-15.html">午前Ⅱ 問15</a></td>
+<td>必須</td>
+<td>自社の中継用メールサーバで，接続元 IP アドレス，電子メールの送信者のメールアドレスの…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-16.html">午前Ⅱ 問16</a></td>
+<td>必須</td>
+<td>DNS キャッシュサーバ A と権威 DNS サーバ C に DNSSEC を導入した。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>組込みシステムにおける，ソフトウェアのメモリ安全性 (Memory Safety) を考…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-24.html">午前Ⅱ 問24</a></td>
+<td>必須</td>
+<td>IoT 機器においてもセキュリティ対応は重要であり，脆弱性対策の一つに耐タンパ性を高める…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="09-network.html">ネットワークとIoT通信</a></div><div><a href="11-kaihatsu.html">システム開発技術（組込み開発・設計モデル・デバッグ）</a> →</div></div>
+</div></body></html>

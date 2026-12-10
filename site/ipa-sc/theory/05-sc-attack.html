@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>攻撃手法・マルウェア | 情報処理安全確保支援士試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 攻撃手法・マルウェア</nav>
+<h1>攻撃手法・マルウェア</h1>
+<p>5年で<strong>14問</strong>（クリプトジャッキングとMiraiが各2回、SYN/ACKの観測が2回）。<strong>攻撃の名前と動作の対応</strong>を、<strong>何を（送信元・宛先・パケット）どうするか</strong>で見分ける。</p>
+<hr />
+<h2>1. DoS・DDoS攻撃</h2>
+<p><strong>可用性を損なう</strong>攻撃。多数の端末から行うものが <strong>DDoS</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>攻撃</th>
+<th>動作</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SYNフラッド</strong></td>
+<td><strong>送信元を偽った大量のSYN</strong>を送り、サーバの<strong>SYN-ACKに対する ACK を返さず</strong>、<strong>半開きの接続（SYN_RECV）でバックログ（メモリ）を枯渇</strong>させる</td>
+<td>R06A-06 のウ・R07H-01 のイ</td>
+</tr>
+<tr>
+<td><strong>Smurf攻撃</strong></td>
+<td><strong>ICMPエコー要求の送信元を攻撃対象のIPに偽装</strong>し、<strong>宛先をブロードキャストアドレス</strong>にして送る。<strong>ネットワーク内の全ホストが標的に応答</strong>して集中する</td>
+<td><strong>R06A-06 のア</strong></td>
+</tr>
+<tr>
+<td><strong>Ping of Death</strong></td>
+<td>規定を超える<strong>巨大なICMPパケット</strong>で、再構成時にバッファがあふれる（旧OSの脆弱性）</td>
+<td>R06A-06 のイ</td>
+</tr>
+<tr>
+<td><strong>Land攻撃</strong></td>
+<td>送信元と宛先を同じIPアドレス・ポートにして送る</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Teardrop</strong></td>
+<td>フラグメントのオフセットを重ねる</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>HTTP GET フラッド</strong></td>
+<td>大量のHTTPリクエストでWebサーバの処理能力を使い切る</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Slowloris・Slow HTTP DoS</strong></td>
+<td><strong>ヘッダ・ボディを非常にゆっくり送り続け</strong>、<strong>接続（セッション）を長時間占有</strong>する。<strong>少ない通信量</strong>でWebサーバの接続を使い切る</td>
+<td>R07H-01 のエ</td>
+</tr>
+<tr>
+<td><strong>ゼロデイ攻撃</strong></td>
+<td>脆弱性が見つかってから<strong>修正が提供されるまでの間</strong>に、その脆弱性を悪用する。<strong>DoS専用の用語ではない</strong></td>
+<td>R07H-01 のア</td>
+</tr>
+<tr>
+<td>メール爆弾</td>
+<td>大量のメールを送る</td>
+<td>R06A-06 のエ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Smurf攻撃の対策</strong>：<strong>ルータでダイレクテッドブロードキャスト（ブロードキャストへのICMP転送）を禁止</strong>する、ホストがブロードキャストへのICMPエコーに応答しない設定にする。</p>
+<p><strong>SYNフラッドの対策</strong>：<strong>SYN Cookie</strong>（状態を保持せず、SYN-ACKのシーケンス番号に情報を埋めて、ACKが来てから接続を確立する）・バックログの拡大・SYN受信のレート制限・FW/IPSの接続制限。</p>
+<h3>後方散乱（バックスキャッタ）の観測（R06H-05・R07A-07）</h3>
+<p><strong>送信元IP=A、送信元ポート=80/tcp、宛先=ホストに割り当てられていない未使用のIPアドレス</strong>の <strong>SYN/ACK を大量に観測</strong>した場合：</p>
+<ol>
+<li>SYN/ACK は、<strong>サーバ（IP=A のポート80）が SYN を受けて返す応答</strong>。</li>
+<li>しかし宛先は<strong>自組織で使っていない未使用アドレス</strong>＝<strong>攻撃者が送信元を偽装した SYN</strong>のアドレスにたまたま当たったもの。</li>
+<li>したがって、<strong>A に対して送信元を偽った SYN が大量に送られている</strong>＝<strong>SYNフラッド攻撃で A が攻撃されている</strong>。観測したのは、<strong>A が偽装された送信元に返した応答（後方散乱）</strong>。</li>
+</ol>
+<p><strong>答え：ア IPアドレス A を攻撃先とするサービス妨害攻撃</strong>。<strong>A は被害者（攻撃元ではない）</strong>。パスワードリスト攻撃は<strong>ログインの試行</strong>でありSYN/ACKとは無関係。</p>
+<blockquote>
+<p><strong>判定のコツ</strong>：<strong>応答パケット（SYN/ACK・RSTなど）が自分宛に届いたが心当たりがないとき</strong>は、<strong>応答の送信元が攻撃を受けている</strong>と推定する。</p>
+</blockquote>
+<hr />
+<h2>2. リフレクタ攻撃（DRDoS）（R07H-01・R06A-04）</h2>
+<p><strong>DRDoS（Distributed Reflection DoS）</strong>：**送信元IPを標的に偽装した要求（UDP）**を、**多数の第三者のサーバ（リフレクタ）**に送る。<strong>リフレクタが標的に応答を返し</strong>、標的がパケットで溢れる。**攻撃者の素性が隠れ、増幅（応答が要求より大きい）**も効く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プロトコル</th>
+<th>悪用</th>
+<th>ポート</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DNS</strong>（オープンリゾルバ）</td>
+<td><strong>ANY・EDNS0</strong> で応答を大きくする</td>
+<td>UDP 53</td>
+</tr>
+<tr>
+<td><strong>NTP</strong>（<code>monlist</code>）</td>
+<td><strong>レスポンスデータが大きくなる要求</strong>を送る</td>
+<td>UDP 123</td>
+</tr>
+<tr>
+<td>memcached</td>
+<td>巨大な増幅率</td>
+<td>UDP 11211</td>
+</tr>
+<tr>
+<td>SSDP・CLDAP・SNMP</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>リフレクタ攻撃（DRDoS）の増幅率</strong>　<code>F-SC-011</code></p>
+<div class="math-block">\[ A_{f} = \dfrac{S_{res}}{S_{req}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{f}\)</td>
+<td>増幅率</td>
+<td>倍</td>
+</tr>
+<tr>
+<td>\(S_{res}\)</td>
+<td>反射サーバが返す応答のサイズ</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(S_{req}\)</td>
+<td>攻撃者が送る要求のサイズ</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 応答が要求より大きいほど攻撃者に有利。NTP（monlist）・DNS（ANY・EDNS0）・memcached などが悪用された。送信元を標的に偽装したUDPで成立する。</p>
+</blockquote>
+<p><strong>R07H-01 の答え</strong>：ウ <strong>多数のDNSサーバに、送信元IPを標的に偽装した要求を送り、サーバの応答パケットで標的のリソースを枯渇させる</strong>。</p>
+<p><strong>R06A-04（NTPリフレクション攻撃）の答え</strong>：エ <strong>送信元を偽って、NTPサーバに、レスポンスデータが大きくなるリクエストを送信する</strong>。ア（標的NTPサーバへの高頻度の問合せ）・イ（時刻の書換え）・ウ（echo request）はNTPリフレクションではない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>送信元アドレスの偽装を防ぐ</strong>（ネットワークの出口）</td>
+<td><strong>BCP 38（ingress filtering）</strong>・uRPF</td>
+</tr>
+<tr>
+<td>サーバ側</td>
+<td><strong>オープンリゾルバにしない</strong>・<strong>NTPの monlist 無効化</strong>・応答のレート制限（RRL）・UDPサービスを外部に公開しない</td>
+</tr>
+<tr>
+<td>標的側</td>
+<td><strong>CDN・DDoS対策サービス</strong>での吸収・上流ISPでのフィルタ</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. マルウェア</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ウイルス</strong></td>
+<td>他のファイルに寄生して増殖</td>
+</tr>
+<tr>
+<td><strong>ワーム</strong></td>
+<td><strong>単独で</strong>ネットワーク経由で自己増殖</td>
+</tr>
+<tr>
+<td><strong>トロイの木馬</strong></td>
+<td>有益に見せかけて侵入。<strong>シェルを用いて、利用者に気付かれずに別のマルウェアをインストール</strong></td>
+</tr>
+<tr>
+<td><strong>ボット</strong></td>
+<td><strong>C&amp;C（Command and Control）サーバの指令</strong>で動く。<strong>ボットネット</strong>を構成</td>
+</tr>
+<tr>
+<td><strong>ランサムウェア</strong></td>
+<td><strong>ファイルを暗号化／画面をロックして、復号と引換えに金銭（暗号資産）を要求</strong></td>
+</tr>
+<tr>
+<td><strong>スパイウェア・情報窃取型</strong></td>
+<td>情報を盗んで外部へ送る</td>
+</tr>
+<tr>
+<td><strong>RAT</strong></td>
+<td>遠隔操作</td>
+</tr>
+<tr>
+<td><strong>ルートキット</strong></td>
+<td>侵入の痕跡（プロセス・ファイル）を隠す</td>
+</tr>
+<tr>
+<td><strong>ファイルレス</strong></td>
+<td>ディスクに実行ファイルを置かずメモリ・正規ツール（PowerShell）で動く</td>
+</tr>
+<tr>
+<td><strong>ポリモーフィック型・メタモーフィック型</strong></td>
+<td><strong>感染のたびにコードを変化させ</strong>、シグネチャ検知を回避</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Mirai（R05A-06・R07H-07）</h3>
+<p><strong>IoT機器（ルータ・Webカメラ）<strong>に感染する</strong>ボット</strong>。2016年に大規模なDDoS（DNSプロバイダ Dyn など）を起こした。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>特徴</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>感染方法</td>
+<td><strong>ランダムな宛先IPアドレス</strong>に **Telnet（23/2323）**で接続し、<strong>既定の弱い ID・パスワード</strong>で侵入</td>
+</tr>
+<tr>
+<td>動作</td>
+<td><strong>C&amp;Cサーバの指令に従って標的にDDoS攻撃</strong></td>
+</tr>
+<tr>
+<td>対策</td>
+<td><strong>既定のパスワードを変更</strong>・不要なポートを閉じる・ファームウェア更新</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>答え：エ ランダムな宛先IPアドレスを使用してIoT機器などに感染を広げ、C&amp;Cサーバの指令で標的にDDoS攻撃を行う</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢が説明しているもの</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア Webサーバプログラムの脆弱性を悪用して感染を広げ、Web ページを改ざんし、<strong>決められた日時に特定IPへDDoS</strong></td>
+<td>古い Web 改ざん型ワーム（Code Red 型）。Miraiは<strong>弱いパスワード</strong>で感染</td>
+</tr>
+<tr>
+<td>イ Webサーバの脆弱性で企業のWebページに<strong>不正なJavaScriptを挿入</strong>し、閲覧者を不正サイトへ誘導</td>
+<td><strong>ドライブバイダウンロード型</strong>（Gumblar 型）</td>
+</tr>
+<tr>
+<td>ウ ファイル共有ソフトのPC内でマルウェアを実行すると、<strong>PC内の情報をWebにアップロードして公開</strong></td>
+<td><strong>暴露ウイルス</strong>（Winnyの Antinny 型）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>クリプトジャッキング（R05A-05・R07H-05）</h3>
+<p><strong>他人のPC・サーバに不正アクセスやマルウェア感染によって侵入し、そのリソース（CPU・GPU）を使って暗号資産のマイニング（採掘）を行う</strong>攻撃。Webサイトに仕込んだ <strong>JavaScriptによるマイニング</strong>もある。被害は<strong>CPU 負荷の上昇・電力・クラウドの利用料金の増加</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢の説明</th>
+<th>正しい名前</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>暗号資産取引所へ不正ログインを繰り返して</strong>暗号資産を盗む</td>
+<td><strong>不正ログイン・アカウント乗っ取り</strong>（暗号資産の窃取）</td>
+</tr>
+<tr>
+<td><strong>巧妙に細工したメールで担当者をだまし、攻撃者の口座に送金させる</strong></td>
+<td><strong>ビジネスメール詐欺（BEC）</strong></td>
+</tr>
+<tr>
+<td><strong>PCを使用不能にして解除と引換えに暗号資産を要求</strong></td>
+<td><strong>ランサムウェア</strong></td>
+</tr>
+<tr>
+<td><strong>PCのリソースを使ってマイニング</strong></td>
+<td><strong>クリプトジャッキング</strong>（正解ア）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ドメインフロンティング（R07A-08）</h3>
+<p><strong>CDN（大規模な配信サービス）の仕組みを悪用して、通信先を隠蔽</strong>する。<strong>TLSのSNI／DNSでは正規の（遮断されにくい）ドメイン</strong>を指定し、<strong>暗号化されたHTTPのHostヘッダーに本当の宛先（攻撃者のサーバ）<strong>を書く。ネットワーク監視では</strong>正規のCDNへの通信</strong>に見え、<strong>C&amp;C通信の検知を回避</strong>できる。マルウェアが<strong>実際の通信先を隠蔽して攻撃者のサーバに接続</strong>するのに使う。</p>
+<p><strong>R07A-08 の答え</strong>：ア。イは <strong>DNSキャッシュポイズニング</strong>、ウは <strong>DNSリフレクタ（DRDoS）</strong>、エは<strong>ドメイン情報の書換え（ドメインハイジャック）</strong>。</p>
+<h3>コネクトバック（R07H-08）</h3>
+<p><strong>侵害したシステムから、攻撃者のサーバに対して通信を開始</strong>する。FWは通常<strong>内部→外部の通信を許可している</strong>ので、<strong>外部から内部への接続（ブロックされる）を避け</strong>、<strong>内部から外へつなぐ</strong>。<strong>リバースシェル</strong>とも呼ぶ。</p>
+<p><strong>R07H-08 の答え</strong>：ウ。アはランサムウェア、イはトロイの木馬、エはリバースエンジニアリング＋バックドア。</p>
+<hr />
+<h2>4. サイドチャネル攻撃（R07H-14）</h2>
+<p>**暗号アルゴリズムそのものではなく、実装から漏れる物理的な情報（処理時間・消費電力・電磁波・音）**を観測して、<strong>秘密鍵などを推測</strong>する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手法</th>
+<th>観測するもの</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>タイミング攻撃</strong></td>
+<td><strong>処理時間の差</strong></td>
+<td><strong>演算に処理を追加</strong>して、<strong>秘密情報の違いによる処理時間の差がでないようにする</strong>（定数時間実装）。<strong>R07H-14 の正解ア</strong></td>
+</tr>
+<tr>
+<td><strong>電力解析攻撃</strong>（SPA/DPA）</td>
+<td><strong>消費電力の変化</strong></td>
+<td><strong>コンデンサ</strong>で電力消費を平準化・<strong>ダミー演算・マスキング</strong>（イ）</td>
+</tr>
+<tr>
+<td><strong>電磁波解析・テンペスト</strong></td>
+<td><strong>機器から漏れる電磁波</strong>から画面・入力を復元</td>
+<td>シールド・電磁波の遮蔽</td>
+</tr>
+<tr>
+<td><strong>フォールト攻撃</strong>（故障利用攻撃）</td>
+<td><strong>電圧・クロック・レーザで誤動作</strong>させ、誤った出力と正しい出力から鍵を推測</td>
+<td><strong>自己診断で故障を検出</strong>し、<strong>検出したら秘密情報を破壊</strong>（ウ）</td>
+</tr>
+<tr>
+<td>物理的な改ざん（プロービング）</td>
+<td>内部のデータを直接読み書き</td>
+<td><strong>耐タンパ性</strong>（<strong>保護層</strong>で内部のデータの書換えを防ぐ）（エ）</td>
+</tr>
+<tr>
+<td>キャッシュタイミング・Spectre/Meltdown</td>
+<td>投機実行・キャッシュの時間差</td>
+<td>OS・CPUの対策</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>R07H-14</strong>：問われているのは<strong>タイミング攻撃</strong>。選択肢はそれぞれ別の攻撃への対策（<strong>電力解析・フォールト攻撃・物理的な改ざん</strong>）。<strong>«何を観測するか»で対策を対応づける</strong>。</p>
+</blockquote>
+<hr />
+<h2>5. AI（機械学習）への攻撃（R06A-02・R07A-05）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>攻撃</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>敵対的サンプル（Adversarial Examples）</strong></td>
+<td>入力（画像）に<strong>人間には知覚できない微小なノイズ</strong>を加え、<strong>AIに誤認識</strong>させる（停止標識を別のものと認識させる）。R06A-02 の正解イ</td>
+</tr>
+<tr>
+<td><strong>モデルインバージョン攻撃</strong></td>
+<td>AIモデルに<strong>入力データを調整しながら出力結果の取得を繰り返し</strong>て解析し、<strong>学習に使った元のデータ（顔画像など）を推測</strong>する（<strong>プライバシーの侵害</strong>）。R07A-05 の正解ア</td>
+</tr>
+<tr>
+<td><strong>メンバーシップ推論攻撃</strong></td>
+<td>ある<strong>データが学習に使われたか</strong>を推測する</td>
+</tr>
+<tr>
+<td><strong>モデル窃取（Model Extraction）</strong></td>
+<td>多数の入出力を観察して、<strong>同等の性能のモデルを模倣</strong>する（R07A-05 のイ）</td>
+</tr>
+<tr>
+<td><strong>データポイズニング</strong></td>
+<td><strong>学習データに悪意あるデータを混入</strong>して、誤った学習をさせる（R07A-05 のウ）</td>
+</tr>
+<tr>
+<td><strong>プロンプトインジェクション</strong>（生成AI）</td>
+<td>入力に命令を紛れ込ませて、AIの動作を乗っ取る</td>
+</tr>
+<tr>
+<td><strong>ジェイルブレイク</strong></td>
+<td>制限を回避して禁止された出力を引き出す</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>用語の取り違え（R06A-02）</strong>：<strong>Adaptively Chosen Message 攻撃</strong>は<strong>デジタル署名</strong>への攻撃（適応的選択メッセージ攻撃）、<strong>DRDoS</strong> はリフレクタ攻撃、<strong>Model Inversion</strong> は学習データの推測。<strong>対策</strong>：敵対的サンプルには<strong>敵対的学習</strong>・入力の検査、モデルインバージョンには<strong>出力の情報量の制限・差分プライバシー</strong>。</p>
+<hr />
+<h2>6. その他の攻撃用語</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>標的型攻撃（APT）</strong></td>
+<td>特定の組織を狙い、<strong>長期間・段階的</strong>に侵入（<a href="09-sc-vuln-ops.md">ATT&amp;CK・キルチェーン</a>）</td>
+</tr>
+<tr>
+<td><strong>水飲み場攻撃</strong></td>
+<td>標的が利用する<strong>Webサイトを改ざん</strong>して感染させる</td>
+</tr>
+<tr>
+<td><strong>ソーシャルエンジニアリング</strong></td>
+<td>人をだまして情報を引き出す（なりすまし電話・ショルダーハック・ごみ箱あさり）</td>
+</tr>
+<tr>
+<td><strong>フィッシング・スピアフィッシング</strong></td>
+<td>偽メール・偽サイトで情報を詐取</td>
+</tr>
+<tr>
+<td><strong>BEC</strong></td>
+<td>経営層・取引先になりすまし送金させる</td>
+</tr>
+<tr>
+<td><strong>サプライチェーン攻撃</strong></td>
+<td>取引先・ソフトウェアの更新経路を経由して侵入</td>
+</tr>
+<tr>
+<td><strong>ゼロデイ攻撃</strong></td>
+<td>修正前の脆弱性を悪用</td>
+</tr>
+<tr>
+<td><strong>中間者（MITM）攻撃</strong></td>
+<td>通信を中継して盗聴・改ざん</td>
+</tr>
+<tr>
+<td><strong>リプレイ攻撃</strong></td>
+<td>盗聴した正規の通信を再送</td>
+</tr>
+<tr>
+<td><strong>バッファオーバフロー</strong></td>
+<td>領域を超えて書き込み、リターンアドレスなどを書換え</td>
+</tr>
+<tr>
+<td><strong>権限昇格・横展開（ラテラルムーブメント）</strong></td>
+<td>侵入後に権限を奪い、内部の他の機器へ広がる</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-sc-web.html">Webアプリケーションのセキュリティ</a></div><div><a href="06-sc-dns-mail.html">DNSとメールのセキュリティ</a> →</div></div>
+</div></body></html>

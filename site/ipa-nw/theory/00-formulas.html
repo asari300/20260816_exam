@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公式集 | ネットワークスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 公式集</nav>
+<h1>公式集</h1>
+<blockquote>
+<p>午前Ⅱは電卓が使えない。ネットワークでは、呼量（アーラン）・ビット誤り率・サブネット/経路集約・MSS・フレーム長・M/M/1 の応答時間・VoIPのペイロード長が計算の中心。単位（ビット/オクテット、ms/秒、k=10の3乗）をそろえる。</p>
+</blockquote>
+<p>この文書は <code>exams/ipa-nw/content/theory/formulas.yaml</code> から自動生成される。直接編集しない。</p>
+<h2>基準値・定数</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>名称</th>
+<th style="text-align:right">値</th>
+<th>単位</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td>1オクテット（1バイト）</td>
+<td style="text-align:right">8</td>
+<td>ビット</td>
+<td>通信のデータ量はビット、プロトコルのヘッダ長はオクテットで書かれる。換算を忘れない。</td>
+</tr>
+<tr>
+<td></td>
+<td>回線速度の接頭辞</td>
+<td style="text-align:right">k=10^3、M=10^6、G=10^9</td>
+<td>bit/s</td>
+<td>通信速度は2進接頭辞（1024）ではなく10の累乗。データ量のKB・MBが1024か1000かは問題文の指示に従う。</td>
+</tr>
+<tr>
+<td></td>
+<td>光・電気信号の伝搬速度</td>
+<td style="text-align:right">約2×10^8</td>
+<td>m/s</td>
+<td>光ファイバ・ケーブル中は真空中の光速（3×10^8）の約2/3。1kmあたり約5μs。</td>
+</tr>
+<tr>
+<td></td>
+<td>イーサネットのフレーム長（宛先アドレス〜FCS）</td>
+<td style="text-align:right">64〜1518</td>
+<td>オクテット</td>
+<td>MACクライアントデータは46〜1500。46未満はPADで埋める。VLANタグ付きは最大1522。</td>
+</tr>
+<tr>
+<td></td>
+<td>IPv4・TCP・UDP・IPv6のヘッダ長</td>
+<td style="text-align:right">20・20・8・40</td>
+<td>オクテット</td>
+<td>IPv4とTCPはオプション無しの最小値。RTPヘッダは12。</td>
+</tr>
+<tr>
+<td></td>
+<td>1アーラン</td>
+<td style="text-align:right">1回線を連続して使い続ける呼量</td>
+<td>erl</td>
+<td>呼量 = 呼の発生率 × 平均保留時間。</td>
+</tr>
+</tbody>
+</table></div>
+<h2>ネットワーク</h2>
+<h3>伝送時間・スループット</h3>
+<blockquote>
+<p><strong>データの伝送時間</strong>　<code>F-NW-001</code></p>
+<div class="math-block">\[ T = \dfrac{L}{B \times u} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>伝送時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>送るデータ量（ビット）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(u\)</td>
+<td>回線利用率（実効的に使える割合）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: データ量をオクテットで与えられたら×8でビットにする。ヘッダ・誤り再送を無視した理想値。</p>
+<p><strong>ポイント</strong>: 実効スループットは B×u。利用率 u が与えられない問題は u=1 として L÷B。単位をそろえてから割る（1,500オクテット=12,000ビット、100Mbit/s なら 0.12ms）。</p>
+</blockquote>
+<blockquote>
+<p><strong>実効スループットと回線利用率</strong>　<code>F-NW-002</code></p>
+<div class="math-block">\[ S = B \times u,\qquad u = \dfrac{S}{B} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S\)</td>
+<td>実効スループット（実際に流れる通信速度）</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(u\)</td>
+<td>回線利用率（実効的に使える割合）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 回線利用率は «観測した通信量 ÷ 回線が運べる量»。M/M/1 の利用率 ρ（F-NW-010）も同じ考え方で、1に近づくと待ち時間が急増する。</p>
+</blockquote>
+<blockquote>
+<p><strong>伝搬遅延</strong>　<code>F-NW-003</code></p>
+<div class="math-block">\[ T_{prop} = \dfrac{d}{v} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{prop}\)</td>
+<td>伝搬遅延</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(d\)</td>
+<td>伝送距離</td>
+<td>m</td>
+</tr>
+<tr>
+<td>\(v\)</td>
+<td>信号の伝搬速度（約2×10^8）</td>
+<td>m/s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 遅延は «伝送遅延 L÷B» ＋ «伝搬遅延 d÷v» ＋処理遅延＋待ち遅延。長距離ではデータ量を増やしても伝搬遅延は変わらない（RTT は縮まらない）。</p>
+</blockquote>
+<blockquote>
+<p><strong>TCPスループットの上限（ウィンドウ÷RTT）</strong>　<code>F-NW-004</code></p>
+<div class="math-block">\[ S \le \dfrac{W}{T_{RTT}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S\)</td>
+<td>実効スループット（実際に流れる通信速度）</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(W\)</td>
+<td>ウィンドウサイズ（確認応答を待たずに送れるデータ量）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(T_{RTT}\)</td>
+<td>往復遅延時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ウィンドウが回線を満たしきれないときの上限。回線速度 B を超えることはない。</p>
+<p><strong>ポイント</strong>: 帯域が広くてもRTTが大きい（衛星・国際回線）とウィンドウ÷RTTで頭打ちになる。W を広げる（ウィンドウスケール）か RTT を縮める。</p>
+</blockquote>
+<blockquote>
+<p><strong>帯域遅延積</strong>　<code>F-NW-005</code></p>
+<div class="math-block">\[ D = B \times T_{RTT} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(D\)</td>
+<td>帯域遅延積（回線上に «飛んでいる» データ量）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(T_{RTT}\)</td>
+<td>往復遅延時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: ウィンドウサイズが D 以上ないと回線を使い切れない。100Mbit/s・RTT 20ms なら D は 2Mビット（250kオクテット）。</p>
+</blockquote>
+<h3>トラフィック理論</h3>
+<blockquote>
+<p><strong>呼量（アーラン）</strong>　<code>F-NW-006</code></p>
+<div class="math-block">\[ A = \lambda \times h \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>呼量</td>
+<td>アーラン</td>
+</tr>
+<tr>
+<td>\(\lambda\)</td>
+<td>単位時間あたりの呼の発生数</td>
+<td>回/秒</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>平均回線保留時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: λ と h の時間の単位をそろえる。</p>
+<p><strong>ポイント</strong>: R07-AM2-01・R04-AM2-01：180台が3分（180秒）に1回、保留80秒。λ=180÷180=1回/秒なので A=1×80=80アーラン。R06-AM2-03：60回/時×120秒÷3600=2アーラン。</p>
+</blockquote>
+<blockquote>
+<p><strong>呼損率（アーランB式）</strong>　<code>F-NW-007</code></p>
+<div class="math-block">\[ P_{b} = \dfrac{A^{c} / c!}{\sum_{k=0}^{c} A^{k} / k!} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{b}\)</td>
+<td>呼損率（呼が拒否される確率）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>呼量</td>
+<td>アーラン</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>回線数</td>
+<td>本</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>和の添字（0〜c）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 即時式（待たせず捨てる）で、呼の到着がポアソン分布・保留時間が指数分布。</p>
+<p><strong>ポイント</strong>: 午前Ⅱでは式を使わず、問題に付く即時式完全群負荷表（呼損率ごとに、回線数ごとの許容呼量を並べた表）を引く。加わる呼量が表の値以下になる最小の回線数が答え。R06-AM2-03 は A=2 で、4回線の許容呼量 2.045 ≧ 2 なので4回線。</p>
+</blockquote>
+<blockquote>
+<p><strong>最大フローと最小カット</strong>　<code>F-NW-008</code></p>
+<div class="math-block">\[ f_{\max} = \min_{S} \sum_{u \in S,\; v \notin S} c(u,v) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{\max}\)</td>
+<td>始点から終点へ同時に流せる最大量（最大多重度）</td>
+<td>回線</td>
+</tr>
+<tr>
+<td>\(S\)</td>
+<td>始点を含み終点を含まない点の集合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(c(u,v)\)</td>
+<td>点 u から点 v へ向かう辺の容量（多重度）</td>
+<td>回線</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 辺の向きは «S の内側から外側» だけを数える（無向なら両端の片方が S の内側にある辺）。</p>
+<p><strong>ポイント</strong>: R03-AM2-04：始点Xを含む集合 S={X,A} で切ると、外へ出る辺は X-B 4、X-C 3、A-D 1、A-B 2 で合計10。これより小さい切り方がないので最大10。«入口の合計・出口の合計» だけでは小さい方を取り損ねる。</p>
+</blockquote>
+<h3>誤り率</h3>
+<blockquote>
+<p><strong>ビット誤り率と電文の誤り率</strong>　<code>F-NW-009</code></p>
+<div class="math-block">\[ P_{m} = 1 - (1 - p)^{n} \approx n \times p \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{m}\)</td>
+<td>1電文に1ビット以上の誤りが入る確率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>平均ビット誤り率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>電文の長さ（ビット）</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 近似 n×p は n×p が1よりずっと小さいとき。誤りが各ビットに独立に起こるとする。</p>
+<p><strong>ポイント</strong>: R07-AM2-03・R05-AM2-06：100バイト=800ビット、p=1×10^-5 なので P_m≒0.008。200,000バイト÷100バイト=2,000電文なので、誤り電文は 2,000×0.008=16個。«バイトをビットに直す» のを忘れると桁が8倍ずれる。</p>
+</blockquote>
+<h3>待ち行列（M/M/1）</h3>
+<blockquote>
+<p><strong>M/M/1 の利用率</strong>　<code>F-NW-010</code></p>
+<div class="math-block">\[ \rho = \lambda \times T_{s} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（窓口が塞がっている割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\lambda\)</td>
+<td>平均到着率</td>
+<td>件/秒</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 到着がポアソン分布、サービス時間が指数分布、窓口1つ、待ち行列は無限。ρ ＜ 1 でなければ定常にならない。</p>
+<p><strong>ポイント</strong>: R03-AM2-23：1時間に平均6個＝λ=1/600件/秒。7,500バイト÷50バイト/秒＝Ts=150秒。ρ=150÷600=0.25。</p>
+</blockquote>
+<blockquote>
+<p><strong>M/M/1 の平均応答時間（システム内滞在時間）</strong>　<code>F-NW-011</code></p>
+<div class="math-block">\[ T = \dfrac{T_{s}}{1 - \rho} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>平均応答時間（待ち時間＋サービス時間）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（窓口が塞がっている割合）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R03-AM2-23：Ts=150秒、ρ=0.25 なので T=150÷(1−0.25)=200秒。«プリント要求後プリントが終了するまで» はサービス時間でなく待ち時間を含む応答時間を問うている。</p>
+</blockquote>
+<blockquote>
+<p><strong>M/M/1 の平均待ち時間</strong>　<code>F-NW-012</code></p>
+<div class="math-block">\[ T_{w} = \dfrac{\rho}{1 - \rho} \times T_{s} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{w}\)</td>
+<td>平均待ち時間（サービスを受ける前に待つ時間）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（窓口が塞がっている割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: T = T_w + T_s の関係。上の例では T_w=200−150=50秒（ρ÷(1−ρ)×Ts = 0.25÷0.75×150 = 50）。ρ=0.5 で待ち時間は Ts と同じ、ρ=0.9 では Ts の9倍。</p>
+</blockquote>
+<h3>音声・VoIP</h3>
+<blockquote>
+<p><strong>音声ペイロード長</strong>　<code>F-NW-013</code></p>
+<div class="math-block">\[ P = \dfrac{R_{c} \times T_{pkt}}{8} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>1パケットの音声ペイロード長</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(R_{c}\)</td>
+<td>音声の符号化速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(T_{pkt}\)</td>
+<td>パケットを生成する周期</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06-AM2-02：G.729（CS-ACELP）は 8kbit/s。周期20ms なら 8,000×0.02=160ビット=20オクテット。G.711（64kbit/s）の20msなら160オクテット。</p>
+</blockquote>
+<h3>フレーム・パケット長</h3>
+<blockquote>
+<p><strong>イーサネットのフレーム長</strong>　<code>F-NW-014</code></p>
+<div class="math-block">\[ L_{f} = 6 + 6 + 2 + \max(L_{d},\, 46) + 4 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(L_{f}\)</td>
+<td>フレーム長（宛先アドレスからFCSまで）</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(L_{d}\)</td>
+<td>MACクライアントデータの長さ</td>
+<td>オクテット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ベーシックフレーム（タグ無し）。プリアンブル7とSFD1はフレーム長に含めない。データが46未満ならPADで46にそろえる。</p>
+<p><strong>ポイント</strong>: 宛先MAC6＋送信元MAC6＋タイプ/長さ2＋データ＋FCS4。R07-AM2-02：1,400オクテットなら 6+6+2+1,400+4=1,418。VLANタグ（4）が付くと +4。</p>
+</blockquote>
+<blockquote>
+<p><strong>TCPの最大セグメント長（MSS）</strong>　<code>F-NW-015</code></p>
+<div class="math-block">\[ S_{MSS} = M - H_{IP} - H_{TCP} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S_{MSS}\)</td>
+<td>フラグメント化せず送れるTCPデータの最大長</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(M\)</td>
+<td>MTU（IPパケットの最大長）</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(H_{IP}\)</td>
+<td>IPヘッダ長</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(H_{TCP}\)</td>
+<td>TCPヘッダ長</td>
+<td>オクテット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ヘッダにオプションが無いとき（IPv4・TCPとも20）。</p>
+<p><strong>ポイント</strong>: R05-AM2-05・R03-AM2-07：MTU 1,500 − 20 − 20 = 1,460。MACヘッダ（14）とFCS（4）はMTUの外にあるので引かない（引くと 1,446 や 1,456 などの誤答になる）。</p>
+</blockquote>
+<h3>IPアドレス計算</h3>
+<blockquote>
+<p><strong>サブネットのホスト数</strong>　<code>F-NW-016</code></p>
+<div class="math-block">\[ N_{h} = 2^{32 - l} - 2 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N_{h}\)</td>
+<td>ホストに割り当てられるアドレスの数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(l\)</td>
+<td>ネットワーク部のビット数（プレフィックス長）</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: IPv4。ネットワークアドレス（ホスト部が全部0）とブロードキャストアドレス（全部1）の2つは割り当てられない。</p>
+<p><strong>ポイント</strong>: /24 は 254、/26 は 62、/28 は 14、/30 は 2。サブネットの全アドレス数は 2^(32−l)（/28 なら16個）で、ブロックの大きさ。</p>
+</blockquote>
+<blockquote>
+<p><strong>ネットワークアドレス</strong>　<code>F-NW-017</code></p>
+<div class="math-block">\[ a_{net} = a \land s \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a_{net}\)</td>
+<td>ネットワークアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a\)</td>
+<td>IPアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>サブネットマスク</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: ∧ はビットごとの論理積。マスクの1のビットだけ残して、ホスト部を0にする。192.168.10.200 と 255.255.255.240 なら最終オクテット 200&amp;240=192。</p>
+</blockquote>
+<blockquote>
+<p><strong>ブロードキャストアドレス</strong>　<code>F-NW-018</code></p>
+<div class="math-block">\[ a_{bc} = a \lor \lnot s \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a_{bc}\)</td>
+<td>ブロードキャストアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a\)</td>
+<td>IPアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>サブネットマスク</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: ホスト部を全部1にしたアドレス（ネットワークアドレス＋ブロックの大きさ−1）。R03-AM2-14：192.168.10.192/28 はブロック16個なので 192+15=207。</p>
+</blockquote>
+<blockquote>
+<p><strong>ホストアドレス（ホスト部の取り出し）</strong>　<code>F-NW-019</code></p>
+<div class="math-block">\[ a_{host} = a \land \lnot s \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a_{host}\)</td>
+<td>ホスト部（ホストアドレス）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a\)</td>
+<td>IPアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>サブネットマスク</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 「～」はビット反転で、論理積・論理和より優先順位が高いものとする。</p>
+<p><strong>ポイント</strong>: R06-AM2-11 の答えは a &amp; ～m（ウ）。～m でマスクを反転するとホスト部が1になるので、a との論理積でホスト部だけが残る。～a &amp; m は «ネットワーク部の反転» を取り出す式で誤り。</p>
+</blockquote>
+<blockquote>
+<p><strong>経路集約のプレフィックス長</strong>　<code>F-NW-020</code></p>
+<div class="math-block">\[ l_{agg} = 32 - k \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(l_{agg}\)</td>
+<td>集約後のプレフィックス長</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>集約対象の最小アドレスと最大アドレスの上位ビットが一致する、ホスト部の最小ビット数</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 集約ブロックは2^kの大きさで、先頭アドレスが2^kの倍数でなければならない。集約範囲が実在しないサブネットを含んでもよい（含めたくなければ複数の経路に分ける）。</p>
+<p><strong>ポイント</strong>: R06-AM2-12：192.168.32〜35.0/24 の第3オクテットは 001000 00〜001000 11 で上位6ビットが共通。k=2+8=10 でプレフィックス24−2=22 → 192.168.32.0/22。R05-AM2-12：64〜127（/20×4=64個分）は /18。R04-AM2-09：10〜58 は 0〜63 に収まるので /18。</p>
+</blockquote>
+<h2>システム構成要素</h2>
+<h3>稼働率</h3>
+<blockquote>
+<p><strong>稼働率（MTBF・MTTR から）</strong>　<code>F-SYS-001</code></p>
+<div class="math-block">\[ A = \dfrac{\text{MTBF}}{\text{MTBF} + \text{MTTR}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（アベイラビリティ）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: MTBF と MTTR は同じ時間の単位にそろえる。</p>
+<p><strong>ポイント</strong>: MTBF＝平均故障間隔（壊れにくさ）、MTTR＝平均修理時間（直しやすさ）。MTTRを縮める（エラーログ・診断機能・予備品）と、MTBFを伸ばすのと同じく稼働率が上がる。R07-AM2-23。</p>
+</blockquote>
+<blockquote>
+<p><strong>稼働率（直列）</strong>　<code>F-SYS-002</code></p>
+<div class="math-block">\[ A = A_{1} \times A_{2} \times \cdots \times A_{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（アベイラビリティ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{i}\)</td>
+<td>装置 i の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>直列に並べた装置の数</td>
+<td>台</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 故障が独立で、1つでも止まると全体が止まる構成。</p>
+<p><strong>ポイント</strong>: 掛け算なので、直列に増やすほど稼働率は下がる（回線＋ルータ＋サーバ）。</p>
+</blockquote>
+<blockquote>
+<p><strong>稼働率（並列・二重化）</strong>　<code>F-SYS-003</code></p>
+<div class="math-block">\[ A = 1 - (1 - A_{1})(1 - A_{2}) \cdots (1 - A_{n}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（アベイラビリティ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{i}\)</td>
+<td>装置 i の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>並列に並べた装置の数</td>
+<td>台</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 1台でも動けばよい構成で、故障が独立。切替えは瞬時・確実とする。</p>
+<p><strong>ポイント</strong>: «全部止まる確率» を1から引く。稼働率0.9の回線を2本並べると 1−0.1×0.1=0.99。</p>
+</blockquote>
+<blockquote>
+<p><strong>二重化後の稼働率から追加装置の稼働率を逆算</strong>　<code>F-SYS-004</code></p>
+<div class="math-block">\[ A_{2} = 1 - \dfrac{1 - A}{1 - A_{1}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{2}\)</td>
+<td>追加した装置の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>二重化後の全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{1}\)</td>
+<td>もとの装置の稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: F-SYS-003 を A₂ について解いたもの。R04-AM2-23：A=0.999、A₁=0.9 なら A₂=1−0.001÷0.1=0.99。«止まる確率» の側で考えると速い（0.1×x=0.001 → x=0.01）。</p>
+</blockquote>
+<h2>コンピュータ構成要素</h2>
+<h3>CPU性能</h3>
+<blockquote>
+<p><strong>平均CPI</strong>　<code>F-CMP-001</code></p>
+<div class="math-block">\[ C_{a} = \sum_{i=1}^{n} r_{i} \times c_{i} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C_{a}\)</td>
+<td>平均CPI（1命令あたりの平均クロックサイクル数）</td>
+<td>サイクル/命令</td>
+</tr>
+<tr>
+<td>\(r_{i}\)</td>
+<td>命令 i の構成比率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(c_{i}\)</td>
+<td>命令 i のCPI</td>
+<td>サイクル/命令</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>命令の種類の数</td>
+<td>種類</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R03-AM2-22：0.2×3＋0.2×5＋0.6×2=0.6+1.0+1.2=2.8。構成比率は％で与えられるので小数にして掛ける。</p>
+</blockquote>
+<blockquote>
+<p><strong>プログラムの実行時間</strong>　<code>F-CMP-002</code></p>
+<div class="math-block">\[ T_{cpu} = \dfrac{N \times C_{a}}{f} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{cpu}\)</td>
+<td>実行時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>実行する命令数</td>
+<td>命令</td>
+</tr>
+<tr>
+<td>\(C_{a}\)</td>
+<td>平均CPI（1命令あたりの平均クロックサイクル数）</td>
+<td>サイクル/命令</td>
+</tr>
+<tr>
+<td>\(f\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R03-AM2-22：10^6命令×2.8÷10^9Hz=2.8×10^-3秒=2.8ミリ秒。1GHz=10^9Hz、1サイクルは1ナノ秒と覚える。</p>
+</blockquote>
+<h2>ソフトウェア</h2>
+<h3>スケジューリング</h3>
+<blockquote>
+<p><strong>ターンアラウンドタイム</strong>　<code>F-SOF-001</code></p>
+<div class="math-block">\[ T_{ta} = t_{e} - t_{a} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{ta}\)</td>
+<td>ターンアラウンドタイム（到着から終了までの時間）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(t_{e}\)</td>
+<td>ジョブの実行が終了した時刻</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(t_{a}\)</td>
+<td>ジョブが到着した時刻</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 待ち時間（実行開始−到着）＋実行時間に等しい。R06-AM2-23：到着順（FCFS）で A:0〜5、B:5〜11、C:11〜14。Cは3秒に到着し14秒に終わるので 14−3=11秒。</p>
+</blockquote>
+<h2>セキュリティ</h2>
+<h3>DDoS</h3>
+<blockquote>
+<p><strong>反射・増幅攻撃の増幅率</strong>　<code>F-SEC-001</code></p>
+<div class="math-block">\[ G = \dfrac{S_{res}}{S_{req}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(G\)</td>
+<td>増幅率（攻撃者が送った量に対し標的へ届く量の比）</td>
+<td>倍</td>
+</tr>
+<tr>
+<td>\(S_{res}\)</td>
+<td>反射サーバの応答のサイズ</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(S_{req}\)</td>
+<td>攻撃者が送る要求のサイズ</td>
+<td>オクテット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: DNS（ANY・DNSSEC付き）・NTP（monlist）・Memcached は小さな要求で大きな応答を返すので増幅率が大きく、UDPで送信元を偽装できるため悪用される（R07-AM2-18・R05-AM2-17・R04-AM2-21・R03-AM2-17）。</p>
+</blockquote>
+<h3>暗号</h3>
+<blockquote>
+<p><strong>共通鍵暗号で必要な鍵の数</strong>　<code>F-SEC-002</code></p>
+<div class="math-block">\[ K_{s} = \dfrac{n(n - 1)}{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(K_{s}\)</td>
+<td>共通鍵の総数</td>
+<td>本</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>通信する利用者の数</td>
+<td>人</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: どの2人の組にも別々の鍵を使う。</p>
+<p><strong>ポイント</strong>: 10人なら45本、100人なら4,950本。人数が増えるほど鍵の管理が大変になるのが共通鍵方式の弱点。</p>
+</blockquote>
+<blockquote>
+<p><strong>公開鍵暗号で必要な鍵の数</strong>　<code>F-SEC-003</code></p>
+<div class="math-block">\[ K_{p} = 2n \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(K_{p}\)</td>
+<td>公開鍵暗号の鍵の総数</td>
+<td>本</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>通信する利用者の数</td>
+<td>人</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 1人が秘密鍵と公開鍵の1組（2本）をもてば、全員と通信できる。100人でも200本。</p>
+</blockquote>
+
+<div class="pager"><div></div><div><a href="01-nw-ethernet.html">物理層・イーサネット・VLAN・スパニングツリー</a> →</div></div>
+</div></body></html>

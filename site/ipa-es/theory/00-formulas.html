@@ -1,0 +1,1631 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公式集 | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 公式集</nav>
+<h1>公式集</h1>
+<blockquote>
+<p>午前Ⅱは電卓が使えない。エンベデッドでは、2のべき乗（2^10=1024）と単位換算（ns・µs・ms、kHz・MHz）を暗算で処理できるかが勝負。計算問題は5年で20問前後あり、パイプライン・MIPS・キャッシュ・稼働率・クロック分周・タイマ設定・WAITとバス幅・ページテーブルが繰り返し出る。単位をそろえてから式に入れる。</p>
+</blockquote>
+<p>この文書は <code>exams/ipa-es/content/theory/formulas.yaml</code> から自動生成される。直接編集しない。</p>
+<h2>基準値・定数</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>名称</th>
+<th style="text-align:right">値</th>
+<th>単位</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td>1バイト</td>
+<td style="text-align:right">8</td>
+<td>ビット</td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>2のべき乗</td>
+<td style="text-align:right">2^10 = 1,024 ／ 2^16 = 65,536 ／ 2^20 ≒ 10^6</td>
+<td>-</td>
+<td>2^10 を 10^3 と見なすと誤差2.4%。クロックの分周問題は誤差5%以内で判定するので、1,024 と 1,000 の差が結果を左右する。</td>
+</tr>
+<tr>
+<td></td>
+<td>時間の接頭語</td>
+<td style="text-align:right">1 ms = 10^-3 s ／ 1 µs = 10^-6 s ／ 1 ns = 10^-9 s</td>
+<td>-</td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>周波数と周期</td>
+<td style="text-align:right">1 MHz の周期 = 1 µs ／ 16 MHz の周期 = 62.5 ns</td>
+<td>-</td>
+<td>周期 = 1 ÷ 周波数。16 MHz → 1/16 µs = 62.5 ns、10 MHz → 100 ns。</td>
+</tr>
+<tr>
+<td></td>
+<td>1回転の時間</td>
+<td style="text-align:right">60 ÷ 回転数(rpm)</td>
+<td>秒</td>
+<td>4,200rpm なら約14.3ms。平均回転待ちはこの半分（約7.1ms）。</td>
+</tr>
+<tr>
+<td></td>
+<td>MIPS と平均命令時間</td>
+<td style="text-align:right">1 MIPS = 1 命令/µs（= 1,000 ns/命令）</td>
+<td>-</td>
+<td>平均命令実行時間が 25 ns なら 1,000 ÷ 25 = 40 MIPS。</td>
+</tr>
+<tr>
+<td></td>
+<td>mAh と電流</td>
+<td style="text-align:right">容量[mAh] ÷ 電流[mA] = 時間[h]</td>
+<td>-</td>
+<td>電池寿命の計算。単位が µA のときは 1 mA = 1,000 µA で揃える。</td>
+</tr>
+</tbody>
+</table></div>
+<h2>ハードウェア</h2>
+<h3>電気回路の基本</h3>
+<blockquote>
+<p><strong>オームの法則</strong>　<code>F-ES-001</code></p>
+<div class="math-block">\[ V = I R \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V\)</td>
+<td>電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(I\)</td>
+<td>電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 直流または抵抗成分だけの回路。</p>
+<p><strong>ポイント</strong>: 電圧・電流・抵抗のうち2つが分かれば残り1つが決まる。LED の電流制限抵抗、プルアップ抵抗の選定、分圧の計算の出発点。</p>
+</blockquote>
+<blockquote>
+<p><strong>電力</strong>　<code>F-ES-002</code></p>
+<div class="math-block">\[ P = V I = I^{2} R = \dfrac{V^{2}}{R} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(V\)</td>
+<td>電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(I\)</td>
+<td>電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 直流または実効値で考える。</p>
+<p><strong>ポイント</strong>: 抵抗での発熱は電流の2乗、または電圧の2乗に比例。電源電圧を下げると消費電力が2乗で効くのは、この式（CMOSでは次の動的消費電力の式）による。</p>
+</blockquote>
+<blockquote>
+<p><strong>抵抗の直列・並列合成</strong>　<code>F-ES-003</code></p>
+<div class="math-block">\[ R_{s} = R_{1} + R_{2},\quad R_{p} = \dfrac{R_{1} R_{2}}{R_{1} + R_{2}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R_{1}\)</td>
+<td>1つ目の抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{2}\)</td>
+<td>2つ目の抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{s}\)</td>
+<td>直列合成抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{p}\)</td>
+<td>並列合成抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 2本の場合。並列は逆数の和 1/R_p = 1/R_1 + 1/R_2 が一般式。</p>
+<p><strong>ポイント</strong>: 並列にすると必ず小さい方の抵抗より小さくなる。同じ値 R を2本並列にすると R/2。</p>
+</blockquote>
+<blockquote>
+<p><strong>抵抗分圧</strong>　<code>F-ES-004</code></p>
+<div class="math-block">\[ V_{out} = V_{in} \times \dfrac{R_{2}}{R_{1} + R_{2}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V_{out}\)</td>
+<td>出力電圧（R2 の両端）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{in}\)</td>
+<td>入力電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(R_{1}\)</td>
+<td>1つ目の抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{2}\)</td>
+<td>2つ目の抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 出力側に負荷をつながない（負荷の入力抵抗が R2 に比べて十分大きい）とき。</p>
+<p><strong>ポイント</strong>: センサ出力の電圧レベル変換、可変抵抗の読取り、サーミスタ回路の基本形。</p>
+</blockquote>
+<blockquote>
+<p><strong>LED の電流制限抵抗</strong>　<code>F-ES-005</code></p>
+<div class="math-block">\[ R = \dfrac{V_{cc} - V_{f}}{I_{f}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(V_{cc}\)</td>
+<td>電源電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{f}\)</td>
+<td>LED の順方向電圧降下</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(I_{f}\)</td>
+<td>LED に流したい順方向電流</td>
+<td>A</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ポートの出力ハイ電圧降下を無視できるとき。</p>
+<p><strong>ポイント</strong>: LED は電流で明るさが決まるので、直列に抵抗を入れて電流を決める。電圧源につなぐと過電流で壊れる。</p>
+</blockquote>
+<h3>アナログ回路</h3>
+<blockquote>
+<p><strong>RC 回路の時定数</strong>　<code>F-ES-006</code></p>
+<div class="math-block">\[ \tau = R C \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\tau\)</td>
+<td>時定数（出力が最終値の約63%に達する時間）</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(C\)</td>
+<td>静電容量</td>
+<td>F</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 1次の RC 回路（コンデンサの充放電）。</p>
+<p><strong>ポイント</strong>: 時定数の3〜5倍で最終値にほぼ到達。PWM の復調（ローパスフィルタ）、チャタリング除去、リセット回路の遅延で使う。単位は Ω×F = 秒。</p>
+</blockquote>
+<blockquote>
+<p><strong>ローパスフィルタの遮断周波数</strong>　<code>F-ES-007</code></p>
+<div class="math-block">\[ f_{c} = \dfrac{1}{2 \pi R C} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{c}\)</td>
+<td>遮断周波数（利得が約 -3 dB になる周波数）</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(\pi\)</td>
+<td>円周率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(C\)</td>
+<td>静電容量</td>
+<td>F</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 直列 R・並列 C の1次ローパスフィルタ。</p>
+<p><strong>ポイント</strong>: PWM 信号をアナログ電圧に戻す回路（R03-AM2-11）は、直列に抵抗、出力と GND の間にコンデンサ。PWM の周波数より遮断周波数をずっと低くして平均値だけを取り出す。</p>
+</blockquote>
+<blockquote>
+<p><strong>バイポーラトランジスタの電流増幅</strong>　<code>F-ES-008</code></p>
+<div class="math-block">\[ I_{C} = h_{FE} \, I_{B} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(I_{C}\)</td>
+<td>コレクタ電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(h_{FE}\)</td>
+<td>直流電流増幅率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(I_{B}\)</td>
+<td>ベース電流</td>
+<td>A</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 能動領域。飽和領域では成り立たない（スイッチとして使うときは飽和させる）。</p>
+<p><strong>ポイント</strong>: ベース電流の変化に比例してコレクタ電流が変化する（R07-AM2-10）。ベース・エミッタ間電圧 VBE とコレクタ電流の関係は指数関数で、比例ではない。</p>
+</blockquote>
+<blockquote>
+<p><strong>反転増幅回路の利得</strong>　<code>F-ES-009</code></p>
+<div class="math-block">\[ G = -\dfrac{R_{f}}{R_{in}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(G\)</td>
+<td>電圧利得</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(R_{f}\)</td>
+<td>帰還抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{in}\)</td>
+<td>入力抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 理想オペアンプ。非反転増幅の利得は 1 + R_f / R_in。</p>
+<p><strong>ポイント</strong>: 反転増幅は位相が反転（符号が負）。電圧フォロアは利得1（高入力インピーダンスのバッファ）。</p>
+</blockquote>
+<h3>A/D・D/A 変換</h3>
+<blockquote>
+<p><strong>分解能（1LSB の電圧）</strong>　<code>F-ES-010</code></p>
+<div class="math-block">\[ V_{LSB} = \dfrac{V_{ref}}{2^{n}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V_{LSB}\)</td>
+<td>1LSB に相当する電圧（量子化ステップ）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{ref}\)</td>
+<td>基準電圧（フルスケール）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>A/D 変換器のビット数</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: フルスケールを 2^n 分割する一般的な定義（実機は 2^n − 1 で割る製品もある）。</p>
+<p><strong>ポイント</strong>: 12ビット・基準 3.3V なら約 0.8 mV。ビット数が1増えると分解能が2倍になる。</p>
+</blockquote>
+<blockquote>
+<p><strong>量子化誤差</strong>　<code>F-ES-011</code></p>
+<div class="math-block">\[ e_{max} = \pm \dfrac{V_{LSB}}{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(e_{max}\)</td>
+<td>量子化誤差の最大値</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{LSB}\)</td>
+<td>1LSB に相当する電圧（量子化ステップ）</td>
+<td>V</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 最も近い値に丸める量子化。切り捨て方式では 0 から LSB までの片側誤差。</p>
+<p><strong>ポイント</strong>: 量子化誤差はビット数を上げないと減らせない。標本化の速さとは別の問題。</p>
+</blockquote>
+<blockquote>
+<p><strong>標本化定理（ナイキスト）</strong>　<code>F-ES-012</code></p>
+<div class="math-block">\[ f_{s} \gt 2 f_{max} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{s}\)</td>
+<td>標本化周波数（サンプリング周波数）</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(f_{max}\)</td>
+<td>信号に含まれる最高周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 信号が f_max までに帯域制限されているとき。</p>
+<p><strong>ポイント</strong>: 満たさないと折返し雑音（エイリアシング）が出る。A/D の前にアンチエイリアシングフィルタ（ローパス）を置く理由。</p>
+</blockquote>
+<h3>モータ・PWM</h3>
+<blockquote>
+<p><strong>PWM のデューティ比と平均電圧</strong>　<code>F-ES-013</code></p>
+<div class="math-block">\[ D = \dfrac{t_{on}}{T},\quad V_{avg} = D \times V_{cc} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(D\)</td>
+<td>デューティ比（0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(t_{on}\)</td>
+<td>1周期のうち High の時間（パルス幅）</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(T\)</td>
+<td>PWM の周期</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(V_{avg}\)</td>
+<td>平均電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{cc}\)</td>
+<td>電源電圧</td>
+<td>V</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 周期 T は一定のまま、パルス幅だけを変える。</p>
+<p><strong>ポイント</strong>: DC モーターの回転数や LED の明るさはデューティ比で制御する（R05-AM2-10）。周期やパルス数で回転角を決めるのは誤り（回転角はステッピングモータやサーボのパルス数・パルス幅）。</p>
+</blockquote>
+<h3>電源・低消費電力</h3>
+<blockquote>
+<p><strong>CMOS の動的消費電力</strong>　<code>F-ES-014</code></p>
+<div class="math-block">\[ P_{dyn} = \alpha \, C_{L} \, V_{dd}^{2} \, f_{clk} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{dyn}\)</td>
+<td>動的消費電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(\alpha\)</td>
+<td>スイッチング確率（活性化率）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(C_{L}\)</td>
+<td>負荷容量</td>
+<td>F</td>
+</tr>
+<tr>
+<td>\(V_{dd}\)</td>
+<td>電源電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: リーク電流による静的消費電力は別に加わる。</p>
+<p><strong>ポイント</strong>: 電源電圧の2乗・周波数に比例。DVFS は電圧と周波数を下げ、クロックゲーティングは不要ブロックのクロックを止めて α を下げる。パワーゲーティングはリーク電流も削る（R03-AM2-14）。</p>
+</blockquote>
+<blockquote>
+<p><strong>電池の使用可能時間</strong>　<code>F-ES-015</code></p>
+<div class="math-block">\[ t_{life} = \dfrac{Q}{I_{avg}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{life}\)</td>
+<td>使用可能時間</td>
+<td>h</td>
+</tr>
+<tr>
+<td>\(Q\)</td>
+<td>電池容量</td>
+<td>mAh</td>
+</tr>
+<tr>
+<td>\(I_{avg}\)</td>
+<td>平均消費電流</td>
+<td>mA</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 放電特性・自己放電・電圧低下による容量低下は無視した理想値。</p>
+<p><strong>ポイント</strong>: センサノードのように «間欠動作で大半はスリープ» のときは、平均電流を次式で求めて入れる。</p>
+</blockquote>
+<blockquote>
+<p><strong>間欠動作の平均電流</strong>　<code>F-ES-016</code></p>
+<div class="math-block">\[ I_{avg} = \dfrac{I_{act} \, t_{act} + I_{slp} \, t_{slp}}{t_{act} + t_{slp}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(I_{avg}\)</td>
+<td>平均消費電流</td>
+<td>mA</td>
+</tr>
+<tr>
+<td>\(I_{act}\)</td>
+<td>動作時の消費電流</td>
+<td>mA</td>
+</tr>
+<tr>
+<td>\(t_{act}\)</td>
+<td>動作時間（1周期あたり）</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(I_{slp}\)</td>
+<td>スリープ時の消費電流</td>
+<td>mA</td>
+</tr>
+<tr>
+<td>\(t_{slp}\)</td>
+<td>スリープ時間（1周期あたり）</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 動作とスリープを一定周期で繰り返す。</p>
+<p><strong>ポイント</strong>: 動作時間の割合（デューティ）を小さくし、スリープ電流を µA 級にすることが電池寿命の決め手。</p>
+</blockquote>
+<h3>マイコン周辺</h3>
+<blockquote>
+<p><strong>クロック分周とボーレート</strong>　<code>F-ES-017</code></p>
+<div class="math-block">\[ f_{clk} \approx B \times 2^{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>通信速度（ボーレート）</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>分周段数（自然数）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: クロックを 2^n 分の 1 にした値が通信速度になる場合。誤差の許容範囲（例 5%）内かどうかで候補を絞る。</p>
+<p><strong>ポイント</strong>: R07-AM2-11 / R04-AM2-13：57.6k × 1,024（n=10）= 58.98 MHz に最も近く、60 MHz の分周結果は 58.59 kbit/s（誤差 約1.7%）で許容内。52 MHz は −11.8%、66 MHz は +11.9% で外れる。</p>
+</blockquote>
+<blockquote>
+<p><strong>インターバルタイマのコンペア値</strong>　<code>F-ES-018</code></p>
+<div class="math-block">\[ N_{cmp} = \dfrac{T_{int} \times f_{sys}}{d} - 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N_{cmp}\)</td>
+<td>コンペアレジスタに設定する値</td>
+<td>カウント</td>
+</tr>
+<tr>
+<td>\(T_{int}\)</td>
+<td>割込み周期</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(f_{sys}\)</td>
+<td>システムクロック周波数</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(d\)</td>
+<td>分周比</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: カウンタが 0 から数え、コンペア値と一致した次のクロックで 0 に戻る方式（1周期のカウント数は設定値 + 1）。</p>
+<p><strong>ポイント</strong>: R05-AM2-11：32 MHz ÷ 32 = 1 MHz。20 ms × 1 MHz = 20,000 カウント、設定値は 20,000 − 1 = 19,999。-1 を忘れて 20,000 を選ぶ誤答（引っかけ）に注意。</p>
+</blockquote>
+<blockquote>
+<p><strong>WAIT を含むメモリアクセス時間</strong>　<code>F-ES-019</code></p>
+<div class="math-block">\[ t_{acc} = \dfrac{N_{base} + N_{wait}}{f_{clk}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{acc}\)</td>
+<td>メモリアクセス時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(N_{base}\)</td>
+<td>WAIT なしのアクセスに要するクロック数</td>
+<td>クロック</td>
+</tr>
+<tr>
+<td>\(N_{wait}\)</td>
+<td>挿入される WAIT クロック数</td>
+<td>クロック</td>
+</tr>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: アクセスに要するクロック数 = 基本クロック数 + WAIT。</p>
+<p><strong>ポイント</strong>: R06-AM2-10：基本4クロック。8MHz/WAIT0 → 0.5 µs、10MHz/WAIT1 → 0.5 µs、12.5MHz/WAIT2 → 0.48 µs、16MHz/WAIT3 → 0.4375 µs で最速。クロックが速くても WAIT で相殺される。</p>
+</blockquote>
+<blockquote>
+<p><strong>命令フェッチ時間（バス幅とアクセスサイクル）</strong>　<code>F-ES-020</code></p>
+<div class="math-block">\[ t_{fetch} = \left\lceil \dfrac{L_{ins}}{W_{bus}} \right\rceil \times \dfrac{N_{cyc}}{f_{clk}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{fetch}\)</td>
+<td>命令の取得時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(L_{ins}\)</td>
+<td>命令長</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(W_{bus}\)</td>
+<td>バス幅</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(N_{cyc}\)</td>
+<td>1回のバスアクセスのクロック数</td>
+<td>クロック</td>
+</tr>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 命令の実行がバスアクセス時間内に終わるとき。4バイトバウンダリに置かれた4バイト命令を想定。</p>
+<p><strong>ポイント</strong>: R04-AM2-14：外部ROM（8ビット = 1バイト幅・4クロック）は 4 回 × 4 クロック = 16 クロック = 1 µs。内蔵ROM（32ビット・2クロック）は 1 回 × 2 クロック = 125 ns。</p>
+</blockquote>
+<blockquote>
+<p><strong>アドレス線数とアクセスできる容量</strong>　<code>F-ES-021</code></p>
+<div class="math-block">\[ S_{mem} = 2^{n_{a}} \times W_{word} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S_{mem}\)</td>
+<td>アクセスできる容量</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(n_{a}\)</td>
+<td>アドレス線の本数</td>
+<td>本</td>
+</tr>
+<tr>
+<td>\(W_{word}\)</td>
+<td>1アドレスあたりのバイト数</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 1アドレス1バイトなら W=1。</p>
+<p><strong>ポイント</strong>: R03-AM2-12：ROM のアドレス入力は A13〜A0 の14本 → 16 KB（2^14）。A15・A14 の NOR を /CS（負論理）に入れているので、A15 か A14 が1のとき選択され、4000〜FFFF に ROM がミラーして見える。</p>
+</blockquote>
+<blockquote>
+<p><strong>I2C のアドレスバイト</strong>　<code>F-ES-022</code></p>
+<div class="math-block">\[ B_{tx} = 2 A_{7} + RW \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(B_{tx}\)</td>
+<td>最初に送る1バイト</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{7}\)</td>
+<td>7ビットのスレーブアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(RW\)</td>
+<td>読出し=1、書込み=0（最下位ビット）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 7ビットアドレス方式。「左に1ビットシフトして LSB を付ける」と同じ。</p>
+<p><strong>ポイント</strong>: R06-AM2-04：ジャイロ 0x25 を1ビット左にシフトして書込み（LSB=0）= 0x4A。内部アドレス 0x01 を指定し、再スタート後 0x4B（LSB=1、読出し）で Y 軸角速度を読む。加速度センサ 0x2A は 0x54／0x55 になるので 4A・4B とは別。</p>
+</blockquote>
+<blockquote>
+<p><strong>シリアル転送時間</strong>　<code>F-ES-023</code></p>
+<div class="math-block">\[ t_{xfer} = \dfrac{N_{bit}}{B \times \eta} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{xfer}\)</td>
+<td>転送時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(N_{bit}\)</td>
+<td>送るビット数（スタート・ストップビットを含む）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>通信速度（ボーレート）</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(\eta\)</td>
+<td>伝送効率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 調歩同期（UART）は 1 文字 = スタート 1 + データ 8 + パリティ（任意）+ ストップ 1〜2 ビット。</p>
+<p><strong>ポイント</strong>: 9,600 bit/s・8N1 なら 1 文字 10 ビット → 約 1 ms。効率 η が与えられなければ 1 とする。</p>
+</blockquote>
+<h2>コンピュータ構成要素</h2>
+<h3>パイプライン</h3>
+<blockquote>
+<p><strong>パイプラインの所要時間</strong>　<code>F-ES-030</code></p>
+<div class="math-block">\[ t = (N + D_{p} - 1) \times P_{c} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t\)</td>
+<td>N 命令の実行に要する時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>命令数</td>
+<td>命令</td>
+</tr>
+<tr>
+<td>\(D_{p}\)</td>
+<td>パイプラインの段数（深さ）</td>
+<td>段</td>
+</tr>
+<tr>
+<td>\(P_{c}\)</td>
+<td>パイプラインピッチ（1ステージの時間）</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ハザード（分岐・データ依存・資源競合）による停止は考えない。パイプラインは1本。</p>
+<p><strong>ポイント</strong>: 最初の命令が完了するのに D×P、以降は P ごとに1命令ずつ完了するので D + (N−1) ピッチ（R07-AM2-01・R05-AM2-03、イ）。N が大きいと 1 命令あたり P に近づく。</p>
+</blockquote>
+<h3>CPU の性能</h3>
+<blockquote>
+<p><strong>CPU 実行時間</strong>　<code>F-ES-031</code></p>
+<div class="math-block">\[ t_{cpu} = \dfrac{N \times CPI}{f_{clk}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{cpu}\)</td>
+<td>プログラムの CPU 実行時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>実行する命令数</td>
+<td>命令</td>
+</tr>
+<tr>
+<td>\(CPI\)</td>
+<td>1命令あたりの平均クロック数</td>
+<td>クロック/命令</td>
+</tr>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 命令の種類で CPI が違うときは、頻度で重み付けした平均 CPI を使う。</p>
+<p><strong>ポイント</strong>: 性能向上は、命令数を減らす（コンパイラ・命令セット）、CPI を下げる（パイプライン・キャッシュ）、クロックを上げる（微細化）の3方向。</p>
+</blockquote>
+<blockquote>
+<p><strong>命令ミックスと MIPS</strong>　<code>F-ES-032</code></p>
+<div class="math-block">\[ t_{avg} = \sum_{i} p_{i} \, t_{i},\quad \mathrm{MIPS} = \dfrac{1000}{t_{avg}[\mathrm{ns}]} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{avg}\)</td>
+<td>平均命令実行時間</td>
+<td>ns</td>
+</tr>
+<tr>
+<td>\(p_{i}\)</td>
+<td>命令種別 i の出現頻度（割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(t_{i}\)</td>
+<td>命令種別 i の実行時間</td>
+<td>ns</td>
+</tr>
+<tr>
+<td>\(i\)</td>
+<td>命令種別の番号</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 頻度の合計が1（100%）。</p>
+<p><strong>ポイント</strong>: R05-AM2-02：10×0.5 + 40×0.3 + 40×0.2 = 25 ns → 1,000 ÷ 25 = 40 MIPS（ウ）。ns のまま 1/25 を取ると 0.04 G 命令/秒 = 40 M 命令/秒。</p>
+</blockquote>
+<h3>キャッシュメモリ</h3>
+<blockquote>
+<p><strong>キャッシュの実効アクセス時間</strong>　<code>F-ES-033</code></p>
+<div class="math-block">\[ T_{avg} = h \, T_{c} + (1 - h) \, T_{m} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{avg}\)</td>
+<td>平均アクセス時間</td>
+<td>ns</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>ヒット率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(T_{c}\)</td>
+<td>キャッシュのアクセス時間</td>
+<td>ns</td>
+</tr>
+<tr>
+<td>\(T_{m}\)</td>
+<td>主記憶のアクセス時間（ミス時の時間）</td>
+<td>ns</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ミス時にキャッシュ参照分も加える定義（T_c + (1−h)T_m）もある。問題文の指示に従う。</p>
+<p><strong>ポイント</strong>: ヒット率が高いほど T_c に近づく。ライトスルーはヒット率とは別に書込みのたびに主記憶アクセスが発生する。</p>
+</blockquote>
+<blockquote>
+<p><strong>2段キャッシュの総合ヒット率</strong>　<code>F-ES-034</code></p>
+<div class="math-block">\[ h = 1 - (1 - h_{1})(1 - h_{2}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(h\)</td>
+<td>総合ヒット率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(h_{1}\)</td>
+<td>L1 キャッシュのヒット率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(h_{2}\)</td>
+<td>L1 でミスしたもののうち L2 でヒットする割合</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: L1 にあるデータはすべて L2 にもある（包含）とし、h2 は L1 ミスに対する割合として与えられる。</p>
+<p><strong>ポイント</strong>: R06-AM2-03：1 − 0.05 × 0.4 = 0.98（エ）。「ミスが2段続けて起きない確率」を1から引く。0.95×0.6 や 0.6 は誤り。</p>
+</blockquote>
+<h3>並列処理</h3>
+<blockquote>
+<p><strong>アムダールの法則</strong>　<code>F-ES-035</code></p>
+<div class="math-block">\[ S = \dfrac{1}{(1 - p) + \dfrac{p}{n}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S\)</td>
+<td>性能向上比（1プロセッサに対する倍率）</td>
+<td>倍</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>並列化できる部分の割合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>プロセッサ数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 並列化できない部分は1プロセッサで実行する。</p>
+<p><strong>ポイント</strong>: n を無限大にしても S は 1/(1−p) を超えない。p = 0.5 なら上限2倍（R04-AM2-07、ウ）。性能向上比は p に比例も反比例もしない。</p>
+</blockquote>
+<h3>補助記憶</h3>
+<blockquote>
+<p><strong>磁気ディスクの平均アクセス時間</strong>　<code>F-ES-036</code></p>
+<div class="math-block">\[ t_{acc} = t_{seek} + \dfrac{60}{2 r} + t_{xfer} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{acc}\)</td>
+<td>平均アクセス時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(t_{seek}\)</td>
+<td>平均位置決め時間（シーク時間）</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(r\)</td>
+<td>回転数</td>
+<td>回/分（rpm）</td>
+</tr>
+<tr>
+<td>\(t_{xfer}\)</td>
+<td>データ転送時間</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 平均回転待ち時間は 1 回転の半分。転送時間は問題で与えられたときだけ加える。</p>
+<p><strong>ポイント</strong>: R04-AM2-04：4,200 rpm の 1 回転は 60/4,200 s = 14.29 ms、半分で 7.14 ms。位置決め 5 ms と合計して約 12 ms（ウ）。</p>
+</blockquote>
+<h2>システム構成要素</h2>
+<h3>稼働率</h3>
+<blockquote>
+<p><strong>稼働率（アベイラビリティ）</strong>　<code>F-ES-040</code></p>
+<div class="math-block">\[ A = \dfrac{\mathrm{MTBF}}{\mathrm{MTBF} + \mathrm{MTTR}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(MTBF\)</td>
+<td>平均故障間隔（故障から次の故障までの平均稼働時間）</td>
+<td>h</td>
+</tr>
+<tr>
+<td>\(MTTR\)</td>
+<td>平均修理時間</td>
+<td>h</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: MTBF と MTTR は同じ時間単位。</p>
+<p><strong>ポイント</strong>: MTBF と MTTR をともにk倍しても分子分母がk倍になるだけで稼働率は変わらない（R06-AM2-05・R05-AM2-05）。比 MTTR/MTBF だけで決まる。</p>
+</blockquote>
+<blockquote>
+<p><strong>直列・並列システムの稼働率</strong>　<code>F-ES-041</code></p>
+<div class="math-block">\[ A_{ser} = A_{1} A_{2},\quad A_{par} = 1 - (1 - A_{1})(1 - A_{2}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{ser}\)</td>
+<td>直列システムの稼働率（全部動く必要がある）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{par}\)</td>
+<td>並列システムの稼働率（どれか1台動けばよい）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{1}\)</td>
+<td>装置1の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{2}\)</td>
+<td>装置2の稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各装置の故障は独立。</p>
+<p><strong>ポイント</strong>: 直列は掛け算で下がり、並列は «全部止まる確率» を引いて上がる。デュアルシステムは並列、デュプレックスも待機系が引継ぐので並列に近い。</p>
+</blockquote>
+<h3>性能計算</h3>
+<blockquote>
+<p><strong>電文の伝送時間（トランザクション応答時間）</strong>　<code>F-ES-042</code></p>
+<div class="math-block">\[ t = \dfrac{8 \, (L_{snd} + L_{rcv})}{B \times \eta} + t_{host} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t\)</td>
+<td>送信開始から受信完了までの時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(L_{snd}\)</td>
+<td>送信電文の長さ</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(L_{rcv}\)</td>
+<td>受信（返信）電文の長さ</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線速度</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(\eta\)</td>
+<td>回線の伝送効率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(t_{host}\)</td>
+<td>ホストの処理時間</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 処理待ち・伝送制御の処理時間は無視。送信と返信は同じ回線を順に使う。</p>
+<p><strong>ポイント</strong>: R07-AM2-05：(400 + 600) × 8 = 8,000 ビット ÷ (10^6 × 0.8) = 10 ms、これに処理 40 ms を足して 50 ms（エ）。バイト→ビットの ×8 と効率で割る向きを間違えない。</p>
+</blockquote>
+<h3>稼働率</h3>
+<blockquote>
+<p><strong>故障率と信頼度</strong>　<code>F-ES-043</code></p>
+<div class="math-block">\[ \lambda = \dfrac{1}{\mathrm{MTBF}},\quad P_{rel}(t) = e^{-\lambda t} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\lambda\)</td>
+<td>故障率（単位時間あたりの故障発生率）</td>
+<td>1/h</td>
+</tr>
+<tr>
+<td>\(MTBF\)</td>
+<td>平均故障間隔</td>
+<td>h</td>
+</tr>
+<tr>
+<td>\(P_{rel}\)</td>
+<td>時間 t まで故障せずに動き続ける確率（信頼度）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(t\)</td>
+<td>経過時間</td>
+<td>h</td>
+</tr>
+<tr>
+<td>\(e\)</td>
+<td>ネイピア数（自然対数の底）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 偶発故障期（故障率が一定の期間）。バスタブ曲線の初期故障期・摩耗故障期では成り立たない。</p>
+<p><strong>ポイント</strong>: MTBF=1,000 h、t=1,000 h のとき 信頼度 = e^{-1} ≒ 0.37。MTBF は「その時間まで壊れない」ことを保証する数字ではない。</p>
+</blockquote>
+<h2>ソフトウェア</h2>
+<h3>リアルタイムスケジューリング</h3>
+<blockquote>
+<p><strong>CPU 使用率とレートモノトニックの十分条件</strong>　<code>F-ES-050</code></p>
+<div class="math-block">\[ U = \sum_{i=1}^{n} \dfrac{C_{i}}{T_{i}} \le n \left( 2^{1/n} - 1 \right) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(U\)</td>
+<td>CPU 使用率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(i\)</td>
+<td>タスクの番号</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>周期タスクの数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(C_{i}\)</td>
+<td>タスク i の最悪実行時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(T_{i}\)</td>
+<td>タスク i の周期</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 周期が短いほど優先度を高くする固定優先度（レートモノトニック）、デッドライン = 周期、タスクは互いに独立。十分条件で、満たさなくてもスケジュール可能な場合がある。</p>
+<p><strong>ポイント</strong>: n が大きくなると右辺は ln 2 ≒ 0.693 に近づく。EDF（最早デッドライン優先）なら U ≦ 1 で十分。</p>
+</blockquote>
+<h3>割込み</h3>
+<blockquote>
+<p><strong>割込み応答時間</strong>　<code>F-ES-051</code></p>
+<div class="math-block">\[ t_{resp} = t_{dis} + t_{ctx} + t_{ent} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{resp}\)</td>
+<td>割込み発生からハンドラ先頭の実行開始までの時間（最悪値）</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(t_{dis}\)</td>
+<td>割込みが禁止されている最大時間（実行中の命令・クリティカルセクション）</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(t_{ctx}\)</td>
+<td>レジスタの退避（コンテキスト保存）時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(t_{ent}\)</td>
+<td>ベクタ取得・ハンドラ呼出しの時間</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: より優先度の高い割込みが同時に来ないとき。</p>
+<p><strong>ポイント</strong>: 応答時間を短くするには、割込み禁止区間を短くし、割込みハンドラは最小限（フラグを立てるだけ）にして残りをタスクに回す。</p>
+</blockquote>
+<h3>仮想記憶</h3>
+<blockquote>
+<p><strong>ページテーブルの大きさ</strong>　<code>F-ES-052</code></p>
+<div class="math-block">\[ S_{pt} = 2^{L - N + E} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S_{pt}\)</td>
+<td>ページテーブルの大きさ</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>仮想アドレス空間の大きさの指数（2^L バイト）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>ページサイズの指数（2^N バイト）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(E\)</td>
+<td>1エントリの大きさの指数（2^E バイト）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 全仮想アドレス空間に対応する1段のページテーブル。</p>
+<p><strong>ポイント</strong>: R07-AM2-07：ページ数 2^L / 2^N = 2^(L−N)、エントリ数 × エントリサイズ = 2^(L−N) × 2^E = 2^(L−N+E)（ウ）。</p>
+</blockquote>
+<blockquote>
+<p><strong>ページフォルトの発生回数（1秒あたり）</strong>　<code>F-ES-053</code></p>
+<div class="math-block">\[ f_{pf} = \dfrac{1}{M \, t_{mem} + t_{pf}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{pf}\)</td>
+<td>1秒あたりのページフォルト回数</td>
+<td>回/s</td>
+</tr>
+<tr>
+<td>\(M\)</td>
+<td>ページフォルト1回あたりの主記憶アクセス回数</td>
+<td>回</td>
+</tr>
+<tr>
+<td>\(t_{mem}\)</td>
+<td>主記憶1回のアクセス時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(t_{pf}\)</td>
+<td>ページフォルト1回のオーバーヘッド</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ページフォルト以外の要因は考えない（最大回数 = 1周期にフォルトが1回）。</p>
+<p><strong>ポイント</strong>: R04-AM2-05：M = 500,000、t_mem = 200 ns → 0.1 s。0.1 s + 0.1 s = 0.2 s に1回なので 1 ÷ 0.2 = 5 回/s（ウ）。</p>
+</blockquote>
+<h2>ネットワーク</h2>
+<h3>IP アドレス</h3>
+<blockquote>
+<p><strong>サブネットの割当可能ホスト数</strong>　<code>F-ES-060</code></p>
+<div class="math-block">\[ H = 2^{32 - p} - 2 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(H\)</td>
+<td>1つのサブネットに割り当てられる機器の数</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>ネットワーク部のビット数（プレフィックス長）</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: IPv4。全部0（ネットワークアドレス）と全部1（ブロードキャストアドレス）は機器に割り当てられない。</p>
+<p><strong>ポイント</strong>: R07-AM2-13：/24 を 4分割すると /26（64個）。1サブネット 64 − 2 = 62、4サブネットで 248（イ）。分割しない /24 だと 254。</p>
+</blockquote>
+<h2>セキュリティ</h2>
+<h3>暗号</h3>
+<blockquote>
+<p><strong>共通鍵の本数</strong>　<code>F-ES-065</code></p>
+<div class="math-block">\[ K_{sym} = \dfrac{n(n - 1)}{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(K_{sym}\)</td>
+<td>共通鍵暗号で必要な鍵の総数</td>
+<td>本</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>通信する人（機器）の数</td>
+<td>人</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 全員が互いに1対1で秘密に通信する。</p>
+<p><strong>ポイント</strong>: R03-AM2-16：100 × 99 ÷ 2 = 4,950（イ）。公開鍵暗号なら 1人1組の鍵ペアで 2n = 200 本（公開鍵100と秘密鍵100）。</p>
+</blockquote>
+<h2>アルゴリズムとプログラミング</h2>
+<h3>計算量</h3>
+<blockquote>
+<p><strong>探索の計算量</strong>　<code>F-ES-070</code></p>
+<div class="math-block">\[ O(1)\ (\text{ハッシュ}),\quad O(\log n)\ (\text{二分探索}),\quad O(n)\ (\text{線形探索}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(O\)</td>
+<td>オーダ（計算量の増加の速さ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>データ件数</td>
+<td>件</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ハッシュは衝突が起きない理想条件。衝突があると最悪 O(n)。</p>
+<p><strong>ポイント</strong>: R03-AM2-10：ハッシュ値が重ならなければ探索時間はデータ件数によらず一定（水平な直線、エ）。</p>
+</blockquote>
+<h2>システム開発技術</h2>
+<h3>安全性解析</h3>
+<blockquote>
+<p><strong>FMEA のリスク優先度数</strong>　<code>F-ES-075</code></p>
+<div class="math-block">\[ \mathrm{RPN} = S \times O \times D \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(RPN\)</td>
+<td>リスク優先度数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(S\)</td>
+<td>影響度（故障したときの深刻さ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(O\)</td>
+<td>発生度（故障の起きやすさ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(D\)</td>
+<td>検出度（検出しにくさ）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各項目は 1〜10 の評点で付ける運用が一般的。</p>
+<p><strong>ポイント</strong>: RPN の大きい故障モードから対策する。FMEA は部品の故障モードから影響を調べるボトムアップ。</p>
+</blockquote>
+<blockquote>
+<p><strong>FTA の AND・OR ゲートの確率</strong>　<code>F-ES-076</code></p>
+<div class="math-block">\[ P_{AND} = P_{1} P_{2},\quad P_{OR} = 1 - (1 - P_{1})(1 - P_{2}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{AND}\)</td>
+<td>AND ゲートの出力事象（全部起きる）の確率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P_{OR}\)</td>
+<td>OR ゲートの出力事象（どれか起きる）の確率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P_{1}\)</td>
+<td>原因事象1の発生確率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P_{2}\)</td>
+<td>原因事象2の発生確率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 原因事象は互いに独立。</p>
+<p><strong>ポイント</strong>: FTA は望ましくない事象（トップ事象）から原因を木構造でたどるトップダウン。AND を重ねると冗長化で確率が急減する。</p>
+</blockquote>
+
+<div class="pager"><div></div><div><a href="01-hardware.html">ハードウェア総論とマイコン周辺</a> →</div></div>
+</div></body></html>

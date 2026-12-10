@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コンピュータ構成要素 | データベーススペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ コンピュータ構成要素</nav>
+<h1>コンピュータ構成要素</h1>
+<p>5年で3問（キャッシュの平均アクセス時間、ECCメモリ、RAID6）。式を1本と用語を数個押さえれば足りる。データベースの性能は<strong>記憶階層（メモリ→SSD/HDD）のどこでデータを読めるか</strong>で決まるので、DB分野ともつながる。</p>
+<hr />
+<h2>1. 記憶階層とキャッシュメモリ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>階層</th>
+<th>速度</th>
+<th>容量</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>レジスタ</td>
+<td>最速</td>
+<td>最小</td>
+<td>CPU内</td>
+</tr>
+<tr>
+<td><strong>キャッシュメモリ</strong></td>
+<td>非常に速い</td>
+<td>小</td>
+<td>SRAM。L1・L2・L3</td>
+</tr>
+<tr>
+<td><strong>主記憶</strong></td>
+<td>速い</td>
+<td>中</td>
+<td>DRAM</td>
+</tr>
+<tr>
+<td>補助記憶</td>
+<td>遅い</td>
+<td>大</td>
+<td>SSD・HDD</td>
+</tr>
+</tbody>
+</table></div>
+<p>DBMSは主記憶上に**バッファ（バッファプール）**を持ち、<strong>ディスクI/Oを減らす</strong>（キャッシュの考え方そのもの）。</p>
+<h3>平均アクセス時間（R07-AM2-22）</h3>
+<blockquote>
+<p><strong>キャッシュ付き記憶の平均アクセス時間</strong>　<code>F-CMP-001</code></p>
+<div class="math-block">\[ T = (1 - r) \times x + r \times y \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>平均アクセス時間</td>
+<td>ナノ秒</td>
+</tr>
+<tr>
+<td>\(r\)</td>
+<td>キャッシュに無い確率（ミス率）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>キャッシュのアクセス時間</td>
+<td>ナノ秒</td>
+</tr>
+<tr>
+<td>\(y\)</td>
+<td>主記憶のアクセス時間</td>
+<td>ナノ秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ヒット率 h=1−r。キャッシュ管理のオーバーヘッドは無視。</p>
+<p><strong>ポイント</strong>: ミス率 r が掛かるのは主記憶側の y。キャッシュと主記憶の容量（a, b）は式に入らない（R07-AM2-22）。ヒット率 h を使うなら T = h·x + (1−h)·y。</p>
+</blockquote>
+<p>R07-AM2-22：命令キャッシュ（容量 a M バイト、アクセス x ナノ秒）と主記憶（容量 b M バイト、y ナノ秒）。命令がキャッシュに<strong>存在しない確率が r</strong>。</p>
+<ul>
+<li>キャッシュに<strong>ある</strong>確率は <strong>(1−r)</strong>、そのときの時間は x。</li>
+<li><strong>ない</strong>確率は r、そのときは主記憶まで行って y。</li>
+</ul>
+<p>平均 = <strong>(1−r)×x + r×y</strong>。<strong>容量 a, b は式に入らない</strong>（容量の比を確率に使う選択肢は誤り。ヒット率は記憶の容量の比ではなく、プログラムの局所性で決まる）。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：r（ミス率）が掛かる先を取り違える。r×x＋(1−r)×y は、ヒットとミスを逆にした誤り。</p>
+</blockquote>
+<h3>キャッシュの方式</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ダイレクトマップ</strong></td>
+<td>ブロックの置き場所が<strong>1か所だけ</strong>。安い・衝突しやすい</td>
+</tr>
+<tr>
+<td><strong>フルアソシアティブ</strong></td>
+<td><strong>どこにでも置ける</strong>。ヒット率は高いが回路が複雑</td>
+</tr>
+<tr>
+<td><strong>セットアソシアティブ</strong></td>
+<td>ブロックの置き場所が<strong>セット内の複数か所</strong>。中間</td>
+</tr>
+<tr>
+<td><strong>ライトスルー</strong></td>
+<td>書込みを<strong>キャッシュと主記憶の両方</strong>に同時に行う。単純、書込みが遅い</td>
+</tr>
+<tr>
+<td><strong>ライトバック</strong></td>
+<td><strong>キャッシュだけ</strong>に書き、追い出すときに主記憶へ。高速、一貫性の管理が必要</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. 誤り検出・訂正（R03-AM2-22）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>符号</th>
+<th>機能</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パリティビット</strong>（偶数／奇数、垂直パリティ）</td>
+<td><strong>1ビットの誤りを検出</strong>（訂正はできない）。2ビットの誤りは見逃す</td>
+</tr>
+<tr>
+<td><strong>チェックサム</strong></td>
+<td>合計値で<strong>誤りを検出</strong>（訂正しない）</td>
+</tr>
+<tr>
+<td><strong>CRC</strong>（巡回冗長検査）</td>
+<td><strong>バースト誤り</strong>の検出。通信で使う</td>
+</tr>
+<tr>
+<td><strong>ハミング符号</strong></td>
+<td><strong>1ビットの誤りを訂正</strong>し、<strong>2ビットの誤りを検出</strong>（SEC-DED）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ECCメモリ</strong>（Error Correcting Code）：メモリ上で<strong>ハミング符号</strong>を使い、<strong>1ビットの誤りを訂正し、2ビットの誤りを検出</strong>する。サーバのメモリで使われる。</p>
+<blockquote>
+<p><strong>ハミング符号の検査ビット数</strong>　<code>F-CMP-002</code></p>
+<div class="math-block">\[ 2^{r} \ge m + r + 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(r\)</td>
+<td>検査ビット（冗長ビット）の数</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(m\)</td>
+<td>データビット数</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 1ビット誤りの訂正（SEC）。さらに全体パリティを1ビット足すと2ビット誤り検出（SEC-DED）。</p>
+<p><strong>ポイント</strong>: ECC メモリは SEC-DED のハミング符号。64ビットのデータなら 2^7=128 ≥ 64+7+1 なので検査7ビット＋全体パリティ1ビットで計8ビット（R03-AM2-22）。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>：「2ビット誤り検出・1ビット訂正」＝<strong>ハミング符号</strong>。偶数パリティ・垂直パリティは検出のみ。</p>
+</blockquote>
+<hr />
+<h2>3. RAID（R05-AM2-22）</h2>
+<p>データとパリティを4台以上に分散し、<strong>2台までの故障</strong>から復旧できる RAID レベルは <strong>RAID6</strong>。ほかのレベルの容量・耐障害性・復元の考え方は、<a href="07-system.md">システム構成要素</a>の章にまとめてある。</p>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>3問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>ECC メモリで，2 ビットの誤りを検出し，1 ビットの誤りを訂正するために用いるものは…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>データからパリティを生成し，データとパリティを 4 台以上のハードディスクに分散して書き…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-22.html">午前Ⅱ 問22</a></td>
+<td>必須</td>
+<td>容量が a M バイトでアクセス時間が x ナノ秒の命令キャッシュと，容量が b M バ…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="07-system.html">システム構成要素</a></div><div><a href="09-kaihatsu.html">システム開発技術</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ハードウェア総論とマイコン周辺 | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ハードウェア総論とマイコン周辺</nav>
+<h1>ハードウェア総論とマイコン周辺</h1>
+<p>エンベデッドシステムスペシャリスト午前Ⅱの<strong>主役はハードウェア</strong>。5年（令和3〜7年度）の125問のうち、分野「ハードウェア」は <strong>24問</strong>（毎年4〜6問）で、これに「コンピュータ構成要素」20問が加わる。この2分野で3分の1以上を占める。<strong>同じ型の問題が年度をまたいで繰り返し出る</strong>のが特徴で、I2C のアドレス計算（R04-02・R06-04）、クロック分周（R04-13・R07-11）、ハプティックデバイス（R04-06・R07-04）、IMU（R05-24・R06-24）はほぼそのまま再出題されている。</p>
+<p>ハードウェアは量が多いので、理論編を3章に分けてある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>章</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>この章</strong></td>
+<td>出題の地図／MPU とバス／メモリマップ／I/O ポート／タイマ・クロック／シリアルバス</td>
+</tr>
+<tr>
+<td><a href="02-hw-circuit.md">デジタル回路とアナログ回路</a></td>
+<td>論理ゲート・ラッチ・加算器・負論理・プルアップ・PWM 復調・A/D と D/A・フォトカプラ</td>
+</tr>
+<tr>
+<td><a href="03-hw-device.md">センサ・アクチュエータ・電源・LSI</a></td>
+<td>センサの種類・IMU・モータ・電池・低消費電力・FPGA・ASIC・LSI 開発の分業</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 出題の地図（令和3〜7年度・ハードウェア24問）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th style="text-align:right">問数</th>
+<th>代表的な出題（年度-問番号）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MPU・バス・メモリアクセス（WAIT・READY・メモリマップ・バス幅）</td>
+<td style="text-align:right">4</td>
+<td>WAIT と速度 R06-10／バス幅と ROM R04-14／ウェイト機能 R04-10／ROM のアドレス範囲 R03-12</td>
+</tr>
+<tr>
+<td>I/O・周辺（I2C・クロック分周・タイマ・I/O ポート）</td>
+<td style="text-align:right">6</td>
+<td>I2C R04-02・R06-04／クロック分周 R04-13・R07-11／タイマ割込み R05-11／I/O ポート初期化 R03-04</td>
+</tr>
+<tr>
+<td>デジタル回路（論理ゲート・フリップフロップ・加算器）</td>
+<td style="text-align:right">4</td>
+<td>SR ラッチ R04-12／全加算器 R06-11／トライステートバッファ R06-09／ダイオード AND R03-13</td>
+</tr>
+<tr>
+<td>アナログ・アクチュエータ（トランジスタ・PWM・フォトカプラ）</td>
+<td style="text-align:right">4</td>
+<td>バイポーラトランジスタ R07-10／PWM 復調 R03-11／DC モータ PWM R05-10／フォトカプラ R05-12</td>
+</tr>
+<tr>
+<td>センサ・インタフェースデバイス</td>
+<td style="text-align:right">4</td>
+<td>ハプティック R04-06・R07-04／IMU R05-24・R06-24</td>
+</tr>
+<tr>
+<td>低消費電力・LSI 開発</td>
+<td style="text-align:right">2</td>
+<td>低消費電力化 R03-14／ファウンドリー R07-21</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>勉強の順序</strong>：計算が確実に取れるのは <strong>① クロック・タイマ・WAIT・バス幅の計算 → ② I2C のアドレス → ③ 論理回路の真理値表・波形</strong> の順。用語問題（ハプティック・IMU・フォトカプラ・ファウンドリー）は1度覚えれば足りる。</p>
+</blockquote>
+<hr />
+<h2>2. MPU とバス</h2>
+<h3>MPU・マイコン・SoC</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MPU</strong>（マイクロプロセッサ）</td>
+<td>CPU 単体のチップ。メモリや周辺は外付け</td>
+</tr>
+<tr>
+<td><strong>MCU／マイコン</strong>（マイクロコントローラ）</td>
+<td>CPU に ROM（フラッシュ）・RAM・タイマ・A/D・通信などの周辺を1チップに内蔵したもの</td>
+</tr>
+<tr>
+<td><strong>SoC</strong></td>
+<td>CPU・GPU・メモリコントローラ・無線などを1チップに集積したシステム全体</td>
+</tr>
+</tbody>
+</table></div>
+<h3>バスの構成</h3>
+<p>CPU は <strong>アドレスバス</strong>（どの番地か：CPU からメモリへの一方向）、<strong>データバス</strong>（データの転送：双方向）、<strong>制御バス</strong>（読出し/書込み・チップセレクト・WAIT など）でメモリや I/O につながる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>線</th>
+<th>方向</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アドレスバス</td>
+<td>MPU → メモリ・I/O</td>
+<td>本数 n で 2^n 番地を指定。&gt; <strong>アドレス線数とアクセスできる容量</strong>　<code>F-ES-021</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<div class="math-block">\[ S_{mem} = 2^{n_{a}} \times W_{word} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S_{mem}\)</td>
+<td>アクセスできる容量</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(n_{a}\)</td>
+<td>アドレス線の本数</td>
+<td>本</td>
+</tr>
+<tr>
+<td>\(W_{word}\)</td>
+<td>1アドレスあたりのバイト数</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 1アドレス1バイトなら W=1。</p>
+<p><strong>ポイント</strong>: R03-AM2-12：ROM のアドレス入力は A13〜A0 の14本 → 16 KB（2^14）。A15・A14 の NOR を /CS（負論理）に入れているので、A15 か A14 が1のとき選択され、4000〜FFFF に ROM がミラーして見える。
+|
+| データバス | 双方向 | 幅（8・16・32 ビット）が1回に転送できる量。広いほど速い |
+| 制御バス | 双方向 | RD/WR（読出し/書込み）、/CS（チップセレクト）、WAIT/READY |</p>
+</blockquote>
+<h3>メモリマップとチップセレクト（R03-AM2-12）</h3>
+<p>複数のメモリ・I/O を同じバスにつなぐとき、<strong>アドレスの上位ビットをデコードして /CS（チップセレクト）を作り</strong>、どの素子を選択するか決める。/CS は <strong>負論理</strong>（0 のとき選択）が普通。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ポイント</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ROM に接続したアドレス線</td>
+<td>下位 A13〜A0 の 14 本 → ROM の容量は 2^14 = <strong>16KB</strong></td>
+</tr>
+<tr>
+<td>残りの上位 A15・A14 を NOR ゲートに入力</td>
+<td>NOR 出力が 0 のとき /CS が有効。A15・A14 の<strong>どちらか1</strong>で選択</td>
+</tr>
+<tr>
+<td>ROM が見える範囲</td>
+<td><strong>4000〜FFFF</strong>（16KB の ROM が 3 回ミラーして現れる）。0000〜3FFF は選択されない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R03-AM2-12）：A15・A14 がともに 0 のときが選択範囲と考えると 0000〜3FFF のア・イを選びたくなる。<strong>ゲートの種類と /CS の負論理</strong>を必ず確認する。ゲートが NOR、/CS が負論理なら「どちらかが1のとき選択」。16進アドレスの上位2ビットは 4000 = 0100…、8000 = 1000…、C000 = 1100…。</p>
+</blockquote>
+<h3>バス幅とアクセスサイクル（R04-AM2-14）</h3>
+<p>外部の狭いバスにつないだメモリは、<strong>1命令を複数回に分けて取得</strong>するので遅い。内蔵の広いバスなら1回で済む。</p>
+<blockquote>
+<p><strong>命令フェッチ時間（バス幅とアクセスサイクル）</strong>　<code>F-ES-020</code></p>
+<div class="math-block">\[ t_{fetch} = \left\lceil \dfrac{L_{ins}}{W_{bus}} \right\rceil \times \dfrac{N_{cyc}}{f_{clk}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{fetch}\)</td>
+<td>命令の取得時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(L_{ins}\)</td>
+<td>命令長</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(W_{bus}\)</td>
+<td>バス幅</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(N_{cyc}\)</td>
+<td>1回のバスアクセスのクロック数</td>
+<td>クロック</td>
+</tr>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 命令の実行がバスアクセス時間内に終わるとき。4バイトバウンダリに置かれた4バイト命令を想定。</p>
+<p><strong>ポイント</strong>: R04-AM2-14：外部ROM（8ビット = 1バイト幅・4クロック）は 4 回 × 4 クロック = 16 クロック = 1 µs。内蔵ROM（32ビット・2クロック）は 1 回 × 2 クロック = 125 ns。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内蔵ROM</th>
+<th>外部ROM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>バス幅</td>
+<td>32 ビット（4バイト）</td>
+<td>8 ビット（1バイト）</td>
+</tr>
+<tr>
+<td>アクセスサイクル</td>
+<td>2 クロック</td>
+<td>4 クロック</td>
+</tr>
+<tr>
+<td>4バイト命令の取得</td>
+<td>1回 × 2 = <strong>2 クロック</strong></td>
+<td>4回 × 4 = <strong>16 クロック</strong></td>
+</tr>
+<tr>
+<td>16 MHz（62.5 ns/クロック）</td>
+<td>125 ns</td>
+<td>1,000 ns</td>
+</tr>
+</tbody>
+</table></div>
+<p>外部ROM が 1 µs なので、内蔵ROM は <strong>1/8 の 125 ns</strong>（イ）。</p>
+<h3>WAIT 機能と READY 機能（R04-AM2-10・R06-AM2-10）</h3>
+<p>MPU の標準のバスサイクルは速いが、<strong>I/O デバイスや低速メモリは追いつけない</strong>。そこで遅い相手の準備ができるまで MPU を待たせる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>WAIT / READY</strong></td>
+<td>相手デバイスが **WAIT（または READY の否定）**を返している間、MPU がバスサイクルを延ばす（ウェイトステートを挿入する）。<strong>アクセス速度の遅いデバイスと MPU を同期させる</strong>（R04-AM2-10 の正解イ）</td>
+</tr>
+<tr>
+<td>割込み</td>
+<td>入出力装置の処理完了を MPU に知らせる（エ）。WAIT/READY とは別物</td>
+</tr>
+<tr>
+<td>HALT／スリープ</td>
+<td>実行すべきタスクがないときに MPU を待機状態にする（ウ）。省電力。WAIT/READY とは別物</td>
+</tr>
+<tr>
+<td>バス調停（HOLD/HLDA・BREQ/BGRANT）</td>
+<td>DMA コントローラとのバス使用権の調停（ア）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：「ウェイト」という言葉で、スリープ・バス調停・割込み通知とすり替える。<strong>WAIT/READY は低速デバイスとの同期</strong>。</p>
+</blockquote>
+<blockquote>
+<p><strong>WAIT を含むメモリアクセス時間</strong>　<code>F-ES-019</code></p>
+<div class="math-block">\[ t_{acc} = \dfrac{N_{base} + N_{wait}}{f_{clk}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{acc}\)</td>
+<td>メモリアクセス時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(N_{base}\)</td>
+<td>WAIT なしのアクセスに要するクロック数</td>
+<td>クロック</td>
+</tr>
+<tr>
+<td>\(N_{wait}\)</td>
+<td>挿入される WAIT クロック数</td>
+<td>クロック</td>
+</tr>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: アクセスに要するクロック数 = 基本クロック数 + WAIT。</p>
+<p><strong>ポイント</strong>: R06-AM2-10：基本4クロック。8MHz/WAIT0 → 0.5 µs、10MHz/WAIT1 → 0.5 µs、12.5MHz/WAIT2 → 0.48 µs、16MHz/WAIT3 → 0.4375 µs で最速。クロックが速くても WAIT で相殺される。</p>
+</blockquote>
+<hr />
+<h2>3. I/O ポートとレジスタ</h2>
+<h3>GPIO の方向レジスタとデータレジスタ（R03-AM2-04）</h3>
+<p>汎用 I/O（GPIO）の各ビットは、<strong>方向レジスタ</strong>（0 = 入力、1 = 出力）で向きを決め、<strong>データレジスタ</strong>で出力値を決める。リセット直後は<strong>方向レジスタ = 入力（ハイインピーダンス）</strong>、<strong>データレジスタ = 不定</strong>が普通。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設問の条件</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LED が <strong>負論理</strong>で接続</td>
+<td>データ 0 で点灯、1 で消灯</td>
+</tr>
+<tr>
+<td>リセット時</td>
+<td>方向 = 全ビット 0（入力）、データ = 不定</td>
+</tr>
+<tr>
+<td>起動時の目標</td>
+<td>LED を<strong>点灯させない</strong>まま出力にする</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>手順：先にデータレジスタに FF（消灯）を書き、それから方向レジスタに FF（出力）を書く</strong>（イ）。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：方向を先に出力にすると、データレジスタが不定（0 かも知れない）のまま出力されて、一瞬 LED が点灯する。<strong>«出力にする前に出力値を決めておく»</strong> が定石。ウ・エは方向レジスタが先なので不適。</p>
+</blockquote>
+<h3>ポートの出力形式</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出力形式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プッシュプル</strong></td>
+<td>High も Low も能動的に駆動。一般的</td>
+</tr>
+<tr>
+<td><strong>オープンドレイン（オープンコレクタ）</strong></td>
+<td>Low だけ能動的に引く。High は<strong>外付けのプルアップ抵抗</strong>で作る。複数を接続すると<strong>ワイヤード AND</strong>になる。I2C・割込み線の共有に使う</td>
+</tr>
+<tr>
+<td><strong>トライステート</strong></td>
+<td>High・Low・ハイインピーダンスの3状態。共有バスのドライバ</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. タイマ・カウンタ・クロック</h2>
+<h3>インターバルタイマ（R05-AM2-11）</h3>
+<p>マイコンのタイマは、<strong>クロックを数えるカウンタ</strong>と、<strong>一致を比較するコンペアレジスタ</strong>でできている。一致するとカウンタが 0 に戻り、<strong>割込みが発生</strong>する（<strong>周期割込み</strong>）。</p>
+<blockquote>
+<p><strong>インターバルタイマのコンペア値</strong>　<code>F-ES-018</code></p>
+<div class="math-block">\[ N_{cmp} = \dfrac{T_{int} \times f_{sys}}{d} - 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N_{cmp}\)</td>
+<td>コンペアレジスタに設定する値</td>
+<td>カウント</td>
+</tr>
+<tr>
+<td>\(T_{int}\)</td>
+<td>割込み周期</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(f_{sys}\)</td>
+<td>システムクロック周波数</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(d\)</td>
+<td>分周比</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: カウンタが 0 から数え、コンペア値と一致した次のクロックで 0 に戻る方式（1周期のカウント数は設定値 + 1）。</p>
+<p><strong>ポイント</strong>: R05-AM2-11：32 MHz ÷ 32 = 1 MHz。20 ms × 1 MHz = 20,000 カウント、設定値は 20,000 − 1 = 19,999。-1 を忘れて 20,000 を選ぶ誤答（引っかけ）に注意。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>（R05-AM2-11）：システムクロック 32 MHz を 32 分周 → タイマクロック 1 MHz（1 µs）。20 ms なら 20,000 カウント。カウンタは 0 から数えるので、一致が 20,000 回目のクロックで起きるには設定値が <strong>19,999</strong>。選択肢にウ（1,999）・エ（19,999）が並ぶので、<strong>桁と −1</strong> を確認する。</p>
+</blockquote>
+<h3>クロック分周とボーレート（R07-AM2-11・R04-AM2-13）</h3>
+<p>マイコンのクロックを分周してシリアル通信のクロックに使う。<strong>分周比は 2^n</strong>（n は自然数）なので、速度に合うクロックは <strong>B × 2^n</strong>。</p>
+<blockquote>
+<p><strong>クロック分周とボーレート</strong>　<code>F-ES-017</code></p>
+<div class="math-block">\[ f_{clk} \approx B \times 2^{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>クロック周波数</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>通信速度（ボーレート）</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>分周段数（自然数）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: クロックを 2^n 分の 1 にした値が通信速度になる場合。誤差の許容範囲（例 5%）内かどうかで候補を絞る。</p>
+<p><strong>ポイント</strong>: R07-AM2-11 / R04-AM2-13：57.6k × 1,024（n=10）= 58.98 MHz に最も近く、60 MHz の分周結果は 58.59 kbit/s（誤差 約1.7%）で許容内。52 MHz は −11.8%、66 MHz は +11.9% で外れる。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>候補クロック</th>
+<th>÷1,024</th>
+<th>通信速度 57.6 kbit/s との誤差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>52 MHz</td>
+<td>50.78 kbit/s</td>
+<td>−11.8%（NG）</td>
+</tr>
+<tr>
+<td><strong>60 MHz</strong></td>
+<td><strong>58.59 kbit/s</strong></td>
+<td><strong>+1.7%（OK）</strong></td>
+</tr>
+<tr>
+<td>66 MHz</td>
+<td>64.45 kbit/s</td>
+<td>+11.9%（NG）</td>
+</tr>
+<tr>
+<td>72 MHz</td>
+<td>70.31 kbit/s</td>
+<td>+22.1%（NG）</td>
+</tr>
+</tbody>
+</table></div>
+<p>答えは <strong>60 MHz</strong>（イ）。n を 10 にとる（2^10 = 1,024）と 57.6k × 1,024 ≒ 59 MHz 付近。</p>
+<blockquote>
+<p><strong>解き方</strong>：クロック ÷ 57.6k を計算して 2 のべき乗（512・1,024・2,048）に近いものを探す。60M ÷ 57.6k ≒ 1,042 ≒ 1,024（誤差 1.7%）。</p>
+</blockquote>
+<h3>ウォッチドッグタイマ</h3>
+<p>プログラムが暴走して<strong>定期的にタイマをクリア（「キック」）できなくなったら</strong>、タイマがあふれて<strong>リセット</strong>をかける。組込みシステムの標準の安全機構。</p>
+<hr />
+<h2>5. シリアル通信とバス</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>線</th>
+<th>速度</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>UART</strong>（調歩同期）</td>
+<td>TX・RX（+ GND）</td>
+<td>〜数百 kbit/s</td>
+<td>クロック線なし。両者のボーレートを合わせる。1文字 = スタート1 + データ8 + パリティ + ストップ</td>
+</tr>
+<tr>
+<td><strong>I2C</strong></td>
+<td><strong>SDA・SCL の2線</strong></td>
+<td>100k・400k・1M・3.4M bit/s</td>
+<td><strong>アドレス方式</strong>で1本のバスに多数のデバイス。<strong>オープンドレイン + プルアップ</strong>。マスタ/スレーブ。ACK あり</td>
+</tr>
+<tr>
+<td><strong>SPI</strong></td>
+<td><strong>SCLK・MOSI・MISO・CS（SS）の4線</strong></td>
+<td>数 M〜数十 M bit/s</td>
+<td><strong>全二重</strong>・高速。デバイスごとに CS 線が必要。アドレス無し</td>
+</tr>
+<tr>
+<td><strong>CAN</strong></td>
+<td><strong>差動2線</strong>（CAN_H・CAN_L）</td>
+<td>〜1 M bit/s（CAN FD は〜数 M）</td>
+<td><strong>車載の標準</strong>。<strong>マルチマスタ</strong>・<strong>ID による調停</strong>（優先度の高い ID が勝つ・非破壊）・CRC・エラー検出が強い</td>
+</tr>
+<tr>
+<td><strong>USB</strong></td>
+<td>差動2線 + 電源</td>
+<td>USB 2.0 は 480 Mbit/s、3.x は 5〜20 Gbit/s</td>
+<td>ホスト主導。<strong>ホットプラグ</strong>・電源供給（USB PD）</td>
+</tr>
+<tr>
+<td><strong>LIN</strong></td>
+<td>1線</td>
+<td>〜20 kbit/s</td>
+<td>車載の低速・低コスト（ドア・ミラー・ワイパー）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>シリアル転送時間</h3>
+<blockquote>
+<p><strong>シリアル転送時間</strong>　<code>F-ES-023</code></p>
+<div class="math-block">\[ t_{xfer} = \dfrac{N_{bit}}{B \times \eta} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t_{xfer}\)</td>
+<td>転送時間</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(N_{bit}\)</td>
+<td>送るビット数（スタート・ストップビットを含む）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>通信速度（ボーレート）</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(\eta\)</td>
+<td>伝送効率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 調歩同期（UART）は 1 文字 = スタート 1 + データ 8 + パリティ（任意）+ ストップ 1〜2 ビット。</p>
+<p><strong>ポイント</strong>: 9,600 bit/s・8N1 なら 1 文字 10 ビット → 約 1 ms。効率 η が与えられなければ 1 とする。</p>
+</blockquote>
+<h3>I2C のアドレスと読出し手順（R04-AM2-02・R06-AM2-04）</h3>
+<p>I2C の最初の1バイトは <strong>7ビットのスレーブアドレス + R/W ビット</strong>。R/W は <strong>0 = 書込み、1 = 読出し</strong>。</p>
+<blockquote>
+<p><strong>I2C のアドレスバイト</strong>　<code>F-ES-022</code></p>
+<div class="math-block">\[ B_{tx} = 2 A_{7} + RW \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(B_{tx}\)</td>
+<td>最初に送る1バイト</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{7}\)</td>
+<td>7ビットのスレーブアドレス</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(RW\)</td>
+<td>読出し=1、書込み=0（最下位ビット）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 7ビットアドレス方式。「左に1ビットシフトして LSB を付ける」と同じ。</p>
+<p><strong>ポイント</strong>: R06-AM2-04：ジャイロ 0x25 を1ビット左にシフトして書込み（LSB=0）= 0x4A。内部アドレス 0x01 を指定し、再スタート後 0x4B（LSB=1、読出し）で Y 軸角速度を読む。加速度センサ 0x2A は 0x54／0x55 になるので 4A・4B とは別。</p>
+</blockquote>
+<p><strong>読出し手順（内部アドレスを指定してから読む）</strong></p>
+<ol>
+<li><strong>スタートコンディション</strong></li>
+<li><strong>スレーブアドレス + 書込み（LSB=0）</strong> を送る（これで相手を選ぶ）</li>
+<li><strong>内部アドレス（レジスタ番号）</strong> を送る</li>
+<li><strong>リスタートコンディション</strong></li>
+<li><strong>スレーブアドレス + 読出し（LSB=1）</strong> を送る</li>
+<li>スレーブがデータを返す → マスタが ACK（続ける）または NACK（終わり）→ <strong>ストップコンディション</strong></li>
+</ol>
+<blockquote>
+<p><strong>解き方</strong>（R04-02・R06-04：送信が 4A、01、4B）：</p>
+<ol>
+<li>4A = 0100 1010。LSB = 0（書込み）→ 7ビットアドレス = 0100 101 = <strong>25</strong>（右に1ビットシフト）= ジャイロセンサ。</li>
+<li>01 = 内部アドレス → Y 軸角速度のレジスタ。</li>
+<li>4B の LSB = 1（読出し）で、同じ 25 を呼ぶ。</li>
+<li>読めるのは <strong>ジャイロの Y 軸角速度</strong>（R04-02・R06-04とも ウ）。
+加速度センサ（2A）なら 54・55 になる。<strong>シフトして比較</strong>するのが要点で、4A を そのまま 4A と見てはいけない。</li>
+</ol>
+</blockquote>
+<h3>CAN の要点</h3>
+<ul>
+<li><strong>非破壊調停</strong>：複数ノードが同時に送信を始めると、<strong>ID（識別子）の小さい（優先度の高い）メッセージ</strong>が勝ち、負けたノードは自動的に引き下がる。メッセージは壊れない。</li>
+<li><strong>ドミナント（0）とレセッシブ（1）</strong>：バス上で0が1に勝つ（ワイヤード AND）。</li>
+<li><strong>エラー処理</strong>：CRC・ビットスタッフィング・ACK・フレームチェック・ビットモニタリング。エラーが多いノードは自動でバスから切り離す（バスオフ）。</li>
+<li><strong>終端抵抗</strong>：バスの両端に 120 Ω。</li>
+<li>上位プロトコルは車載では <strong>UDS・CANopen（産業）・J1939（商用車）</strong> など。</li>
+</ul>
+<h3>通信の使い分け</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用途</th>
+<th>向く方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>基板上のセンサ・EEPROM・RTC（低速・少ピン）</td>
+<td><strong>I2C</strong></td>
+</tr>
+<tr>
+<td>ADC・フラッシュ・ディスプレイ（高速・ピンは増やせる）</td>
+<td><strong>SPI</strong></td>
+</tr>
+<tr>
+<td>ノイズの多い環境・複数 ECU・車載・FA</td>
+<td><strong>CAN</strong></td>
+</tr>
+<tr>
+<td>PC・周辺機器</td>
+<td>USB</td>
+</tr>
+<tr>
+<td>デバッグコンソール・GPS・無線モジュール</td>
+<td>UART</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. この分野の過去問の見方</h2>
+<p>出題の多くは <strong>「回路・バスの一場面の計算か、装置名と説明の対応」</strong> で、型が決まっている。</p>
+<ol>
+<li><strong>計算</strong>（クロック・WAIT・バス幅・タイマ・I2C）：単位（MHz・ns・バイト/ビット）をそろえて、式に代入するだけ。</li>
+<li><strong>論理回路</strong>（次章）：真理値表・波形を自分で書く。</li>
+<li><strong>用語</strong>（ハプティック・IMU・フォトカプラ）：定義を1行で言えるようにしておく。</li>
+</ol>
+<blockquote>
+<p>次章：<a href="02-hw-circuit.md">デジタル回路とアナログ回路</a></p>
+</blockquote>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>24問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-04.html">午前Ⅱ 問4</a></td>
+<td>必須</td>
+<td>8 ビットの方向レジスタ及びデータレジスタで構成される I/O ポートがあり，各ビットに…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-11.html">午前Ⅱ 問11</a></td>
+<td>必須</td>
+<td>PWM (パルス幅変調) で変調された信号をアナログ電圧として復調する回路はどれか。</td>
+</tr>
+</tbody>
+</table></div>
+<p>… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-12.html">午前Ⅱ 問12</a> | 必須 | プログラムと定数を ROM から読み出すために，アドレスバスとチップセレクト信号 (/C… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-13.html">午前Ⅱ 問13</a> | 必須 | TTL レベルの 2 入力 AND 回路を 3 入力 AND 回路にするために入力部に回… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-14.html">午前Ⅱ 問14</a> | 必須 | 組込みシステムに適用される CPU の低消費電力化技術に関する説明として，適切なものはど… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-02.html">午前Ⅱ 問2</a> | 必須 | マイコンと，表に示す二つのセンサーとを I^2C で接続した。センサーからマイコンへのデ… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-06.html">午前Ⅱ 問6</a> | 必須 | ハプティックデバイスの説明として，適切なものはどれか。… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-10.html">午前Ⅱ 問10</a> | 必須 | MPU がもつウェイト機能及びレディ機能の使い方として，適切なものはどれか。… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-12.html">午前Ⅱ 問12</a> | 必須 | 次の論理回路の入力 A，B に図のように信号を与えたときの C の出力波形はどれか。ここ… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-13.html">午前Ⅱ 問13</a> | 必須 | マイコンに供給するクロックとシリアル通信ポートに使用するクロックを共用するマイコンシステ… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-14.html">午前Ⅱ 問14</a> | 必須 | 内蔵 ROM 又は外部 ROM に置いたプログラムを実行できる MPU がある。この M… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-10.html">午前Ⅱ 問10</a> | 必須 | DC モーターにおける PWM 制御方法はどれか。… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-11.html">午前Ⅱ 問11</a> | 必須 | 表のインターバルタイマーを用いて約 20 ミリ秒ごとにタイマー割込みを発生させたい。16… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-12.html">午前Ⅱ 問12</a> | 必須 | フォトカプラの使用方法として，適切なものはどれか。… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-24.html">午前Ⅱ 問24</a> | 必須 | ヘッドマウントディスプレイなどで利用されている IMU (Inertial Measur… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-04.html">午前Ⅱ 問4</a> | 必須 | マイコンと，表に示す二つのセンサーとを I^2C で接続した。センサーからマイコンへのデ… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-09.html">午前Ⅱ 問9</a> | 必須 | この回路の真理値表はどれか。</p>
+<p>図: 入力 A はNOT ゲート (出力側に反転の丸) … |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-10.html">午前Ⅱ 問10</a> | 必須 | WAIT が入らないときには 4 クロックでメモリアクセスする MPU がある。メモリア… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-11.html">午前Ⅱ 問11</a> | 必須 | 図の全加算器において，X に当てはまる論理ゲートとして，適切なものはどれか。ここで，HA… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-24.html">午前Ⅱ 問24</a> | 必須 | IMU (Inertial Measurement Unit) の応用事例として，適切な… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-04.html">午前Ⅱ 問4</a> | 必須 | ハプティックデバイスの説明として，適切なものはどれか。… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-10.html">午前Ⅱ 問10</a> | 必須 | バイポーラトランジスタが能動領域で直流増幅しているときの動作の説明として，適切なものはど… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-11.html">午前Ⅱ 問11</a> | 必須 | マイコンに供給するクロックとシリアル通信ポートに使用するクロックとを共用するマイコンシス… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-21.html">午前Ⅱ 問21</a> | 必須 | 組込みシステム開発において，製品に搭載する LSI を新規に開発する。LSI 設計を自社… |</p>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-hw-circuit.html">デジタル回路とアナログ回路</a> →</div></div>
+</div></body></html>

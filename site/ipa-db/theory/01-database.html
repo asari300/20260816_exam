@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データベース総論とデータモデリング | データベーススペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データベース総論とデータモデリング</nav>
+<h1>データベース総論とデータモデリング</h1>
+<p>午前Ⅱ25問のうち<strong>18問前後がデータベース</strong>で、5年分（令和3〜7年度）の125問中90問がこの分野。<strong>同じ問題・ほぼ同じ問題が年度をまたいで繰り返し出る</strong>のが最大の特徴で、概念データモデル・CAP定理・REDOのべき等・2相ロック・直列化可能・ブロックチェーン・CEP・「男女の最年長を除く」SQL・従業員とプログラム言語の表設計などが複数年で出ている。過去問を解いて <strong>«同じ型に出会う»</strong> ことが最短の対策になる。</p>
+<p>データベース分野は量が多いので、理論編を5章に分けてある。この章は入口で、出題の地図とデータモデル・表設計までを扱う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>章</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>この章</strong></td>
+<td>出題の地図／データモデルの種類／E-R図・UML／キーと表設計</td>
+</tr>
+<tr>
+<td><a href="02-db-relational.md">関係モデルと正規化</a></td>
+<td>関係代数・関数従属・正規形</td>
+</tr>
+<tr>
+<td><a href="03-db-sql.md">SQL</a></td>
+<td>SELECT・結合・集合演算・副問合せ・3値論理・制約・シーケンス</td>
+</tr>
+<tr>
+<td><a href="04-db-transaction.md">トランザクションと障害回復</a></td>
+<td>ACID・隔離性水準・ロック・MVCC・デッドロック・ログと回復・2相コミット</td>
+</tr>
+<tr>
+<td><a href="05-db-physical.md">物理設計と分散・分析基盤</a></td>
+<td>索引・結合方式・分散DB・CAP・NoSQL・DWH・ビッグデータ</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 出題の地図（令和3〜7年度・データベース90問）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th style="text-align:right">問数</th>
+<th>代表的な出題（年度-問番号）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL</td>
+<td style="text-align:right">20</td>
+<td>3値論理 R07-07／制約の遅延 R07-08／集合演算 R07-09・R06-08／外部結合 R06-07・R04-06／相関副問合せ R06-10・R04-12</td>
+</tr>
+<tr>
+<td>トランザクション・同時実行制御・障害回復</td>
+<td style="text-align:right">21</td>
+<td>隔離性水準 R07-15・R04-14・R03-07／2相ロック R05-12・R03-13／待ちグラフ R07-17・R06-13／REDO R07-14・R05-14／回復 R07-12・R05-15</td>
+</tr>
+<tr>
+<td>データモデル・概念設計</td>
+<td style="text-align:right">11</td>
+<td>概念データモデル R07-02・R05-03／UML多重度 R07-03・R04-02／表設計 R07-04・R05-05</td>
+</tr>
+<tr>
+<td>関数従属・正規化</td>
+<td style="text-align:right">10</td>
+<td>閉包 R04-03／正準被覆 R04-04／正規形 R04-05・R03-03・R05-06／表の分割数 R07-06・R05-08</td>
+</tr>
+<tr>
+<td>関係代数</td>
+<td style="text-align:right">7</td>
+<td>商演算 R07-10・R05-11／和両立 R06-11・R03-11／射影の個数 R03-09</td>
+</tr>
+<tr>
+<td>索引・物理設計</td>
+<td style="text-align:right">6</td>
+<td>B+木 R06-03・R05-04・R05-13／クラスタ化索引 R07-13／転置索引 R06-04</td>
+</tr>
+<tr>
+<td>分散・NoSQL・分析基盤</td>
+<td style="text-align:right">15</td>
+<td>CAP R05-01・R03-01／BASE R04-01／シャーディング R05-02／DWH・データレイク R04-18・R06-17／ブロックチェーン R07-18・R05-18</td>
+</tr>
+</tbody>
+</table></div>
+<p>残り35問のうち、<strong>セキュリティ15問</strong>（暗号・認証・攻撃・インシデント対応）、システム構成要素6問（RAID・可用性）、システム開発技術6問、ソフトウェア開発管理技術4問、コンピュータ構成要素3問、サービスマネジメント1問が出ている。DB以外はそれぞれ1章ずつ設けてある。</p>
+<blockquote>
+<p><strong>勉強の順序</strong>：SQLとトランザクションで半分近くを占める。<strong>① SQL（読んで結果を出せる）→ ② トランザクション（用語の正確な対応）→ ③ 正規化と関係代数 → ④ データモデルと分散・分析基盤の用語</strong> の順に厚くすると効率がよい。</p>
+</blockquote>
+<hr />
+<h2>2. データモデルの種類と3層スキーマ</h2>
+<h3>データモデリングの3段階</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>内容</th>
+<th>DBMSへの依存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>概念データモデル</strong>（概念設計）</td>
+<td><strong>対象世界の情報構造を抽象化して表現</strong>する。E-R図・UMLクラス図で書く</td>
+<td><strong>依存しない</strong>（DBMSの種類や製品によらず同じ）</td>
+</tr>
+<tr>
+<td><strong>論理データモデル</strong>（論理設計）</td>
+<td>特定のデータモデル（関係モデルなど）に落とす。表・列・キー・正規化</td>
+<td>データモデルには依存、製品には依存しない</td>
+</tr>
+<tr>
+<td><strong>物理データモデル</strong>（物理設計）</td>
+<td>記憶媒体・DBMS製品上の実装。索引・表領域・パーティション</td>
+<td>依存する</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R07-AM2-02・R05-AM2-03）：概念データモデルの説明を、他の段階の説明にすり替える。</p>
+<ul>
+<li>「階層モデル、ネットワークモデル、関係モデルがある」＝<strong>論理データモデルの種類</strong>。</li>
+<li>「業務プロセスを抽象化して表現」＝プロセスモデル（DFDなど）で、データモデルではない。</li>
+<li>「集中型か分散型DBMSかで内容が変わる」＝<strong>DBMSに依存する</strong>物理・論理側の話で、概念モデルは変わらない。
+正解は <strong>「対象世界の情報構造を抽象化して表現」</strong>。</li>
+</ul>
+</blockquote>
+<h3>データモデル（論理）の種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モデル</th>
+<th>構造</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>階層モデル</strong></td>
+<td>木。子の親は1つ</td>
+<td>親子（1対多）関係のみ</td>
+</tr>
+<tr>
+<td><strong>ネットワークモデル</strong>（網型）</td>
+<td>グラフ。子が複数の親をもてる</td>
+<td>多対多を直接表せる</td>
+</tr>
+<tr>
+<td><strong>関係モデル</strong></td>
+<td>表（関係）の集合</td>
+<td>集合論と述語論理が土台。現在の主流（RDB）</td>
+</tr>
+<tr>
+<td><strong>オブジェクト指向モデル</strong></td>
+<td>オブジェクト（属性＋操作）</td>
+<td>クラス・継承</td>
+</tr>
+<tr>
+<td><strong>グラフモデル</strong></td>
+<td>ノードと辺</td>
+<td><strong>プロパティグラフ</strong>、<strong>RDF（トリプルストア）</strong></td>
+</tr>
+<tr>
+<td><strong>キーバリュー／ドキュメント／列指向</strong></td>
+<td>NoSQL系（5章）</td>
+<td>スキーマ柔軟・水平分散</td>
+</tr>
+</tbody>
+</table></div>
+<h3>プロパティグラフとトリプルストア（R07-AM2-01）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>プロパティグラフ</th>
+<th>RDF（トリプルストア）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>構成要素</td>
+<td><strong>ノード</strong>（頂点）・<strong>リレーションシップ</strong>（辺）・<strong>プロパティ</strong>（名前と値の組）</td>
+<td><strong>主語・述語・目的語のトリプル</strong></td>
+</tr>
+<tr>
+<td>辺の向き</td>
+<td>向きと種類（ラベル）がある。<strong>開始ノードと終了ノードをそれぞれ1つ</strong>もつ</td>
+<td>述語が主語から目的語への関係を表す</td>
+</tr>
+<tr>
+<td>プロパティ</td>
+<td><strong>ノードもリレーションシップももてる</strong></td>
+<td>属性も関係もすべてトリプルで表現</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R07-AM2-01）：①「リレーションシップはプロパティをもてない」→もてる。②「プロパティはトリプルで表す」→トリプルは <strong>RDF</strong> の方式。③「リレーションシップは開始・終了ノードともに複数のノードに接続できる」→<strong>それぞれ1つずつ</strong>。正解は「ノード・リレーションシップ・プロパティで示せる」。</p>
+</blockquote>
+<h3>3層スキーマ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>層</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>外部スキーマ</strong></td>
+<td>利用者・アプリから見えるデータ（ビューなど）</td>
+</tr>
+<tr>
+<td><strong>概念スキーマ</strong></td>
+<td>組織全体で共有する論理構造（表定義）</td>
+</tr>
+<tr>
+<td><strong>内部スキーマ</strong></td>
+<td>物理的な記憶構造（索引・格納形式）</td>
+</tr>
+</tbody>
+</table></div>
+<p>外部⇔概念の対応が<strong>論理的データ独立性</strong>、概念⇔内部の対応が<strong>物理的データ独立性</strong>。内部を変えても概念スキーマ以上は影響を受けない設計にする。</p>
+<hr />
+<h2>3. E-R図とUMLクラス図</h2>
+<h3>多重度の読み方</h3>
+<p><strong>多重度は «線のその端にあるクラスのインスタンスが、反対側の1つのインスタンスに対していくつ対応するか»</strong> を表す。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表記</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>1</code></td>
+<td>ちょうど1つ</td>
+</tr>
+<tr>
+<td><code>0..1</code></td>
+<td>0または1（任意）</td>
+</tr>
+<tr>
+<td><code>*</code> ／ <code>0..*</code></td>
+<td>0以上</td>
+</tr>
+<tr>
+<td><code>1..*</code></td>
+<td>1以上（必ず1つはある）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>必ず自分で一つ選んで文章にする</strong>：「社員1人に年は何個？」「年1つに社員は何人？」と、1つのインスタンスを起点に両方向を読む。</p>
+</blockquote>
+<p><strong>関連の実装</strong>：E-R図の**「多」側の表が外部キーをもつ**。「1」側の表の主キーを参照する。</p>
+<h3>過去問で出た読み方</h3>
+<p><strong>R04-AM2-02（社員と入社年）</strong>：「全ての社員は入社年を特定できる」→社員1人に年は<strong>ちょうど1つ</strong>→年側は <code>1</code>。「年によって社員が入社しないこともある」→年1つに社員は<strong>0人以上</strong>→社員側は <code>0..*</code>。したがって a=0..*、b=1。</p>
+<p><strong>R07-AM2-03（商品・倉庫・在庫商品）</strong>：クラス図を文章に直す。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関連</th>
+<th>読み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>入庫 1..* － 1 在庫商品</td>
+<td>在庫商品1つに入庫が1件以上。入庫1件は在庫商品1つ</td>
+</tr>
+<tr>
+<td>出庫 0..* － 1 在庫商品</td>
+<td>在庫商品1つに出庫は0件以上（<strong>出庫実績がなくても在庫商品は存在できる</strong>）</td>
+</tr>
+<tr>
+<td>商品 1 － 1..* 在庫商品</td>
+<td>在庫商品は必ず1つの商品に属する。商品は在庫商品を1つ以上もつ</td>
+</tr>
+<tr>
+<td>在庫商品 0..* － 1 倉庫</td>
+<td>在庫商品は<strong>必ず1つの倉庫</strong>に格納される（格納先が未確定の在庫商品は存在しない）</td>
+</tr>
+</tbody>
+</table></div>
+<p>在庫商品は <strong>(商品, 倉庫) の組ごとに1つ</strong>。したがって「1種類の商品を二つの倉庫に初めて入庫」＝在庫商品が2件追加される（ア：正解）。「2種類の商品を一つの倉庫に入庫」でも入庫は1件で済まない（在庫商品が2つなので入庫は2件以上）。<code>/在庫数量</code> の先頭スラッシュは<strong>導出属性</strong>（他の属性から計算できる）。</p>
+<p><strong>R06-AM2-06（組織階層と従業員）</strong>：「従業員は組織階層中のどの組織にも所属でき、兼務しない」。組織の階層は<strong>自己関連</strong>（上位 <code>0..1</code>、下位 <code>*</code>）で表し、従業員は<strong>組織1つに所属</strong>（従業員側 <code>*</code>、組織側 <code>1</code>）。階層の末端にしか所属できない形（汎化で上位組織・末端組織に分けて末端組織とだけ関連付ける）や、従業員が複数の組織に所属する形は条件に合わない。</p>
+<p><strong>R03-AM2-02（組織階層の3モデル）</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モデル</th>
+<th>構造</th>
+<th>評価</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>部－課－係を別クラスにし、親子を階層ごとに持つ</td>
+<td>新しい組織レベルを設けると<strong>クラス追加・変更が必要</strong></td>
+</tr>
+<tr>
+<td>B</td>
+<td>組織クラスの<strong>自己関連</strong>（親 <code>0..1</code>、子 <code>*</code>）に <code>{階層}</code>（循環しない）制約</td>
+<td>子の親は高々1つ。関係DBでは<strong>子が親の組織コードを外部キー</strong>にもつ</td>
+</tr>
+<tr>
+<td>C</td>
+<td>組織と<strong>組織構造</strong>（親組織コード・子組織コード）の中間クラス</td>
+<td>子が複数の親をもてる。<strong>循環しない制約を別途課す必要がある</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>正解は「モデルCでは親子関係が循環しないように制約を課す必要がある」。Bは親が最大1つなので、「親は子の組織コードを外部キーとする」（ウ）は向きが逆。</p>
+<p><strong>R03-AM2-04（診療の E-R図）</strong>：表の外部キーから多重度を決める。<strong>外部キーをもつ側が「多」</strong>。医師が診療科コードを外部キーにもつ → 診療科 1 ― 医師 <code>*</code>。診察の主キー（診療科コード・患者番号・診察日時）のうち診療科コードと患者番号は外部キー → 診療科 1 ― 診察 <code>*</code>、患者 1 ― 診察 <code>*</code>。</p>
+<h3>汎化（スーパークラスとサブクラス）</h3>
+<p>共通の属性をスーパークラスに、固有の属性をサブクラスにもたせる。関係DBへの実装は ①1表にまとめる（種別列＋NULL）、②サブクラスごとに表（共通属性を重複）、③スーパー表＋サブ表（共通部分を外部キーで結ぶ）の3通り。</p>
+<hr />
+<h2>4. キーと表設計</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キー</th>
+<th>定義</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>超キー</strong></td>
+<td>行を一意に特定できる属性の集合</td>
+</tr>
+<tr>
+<td><strong>候補キー</strong></td>
+<td>超キーのうち、<strong>どの属性を除いても一意性が失われる</strong>最小のもの</td>
+</tr>
+<tr>
+<td><strong>主キー</strong></td>
+<td>候補キーのうち、設計者が選んだ1つ（NULL不可・一意）</td>
+</tr>
+<tr>
+<td><strong>代替キー</strong></td>
+<td>候補キーのうち<strong>主キーに選ばれなかったもの</strong>（UNIQUE制約で保証）</td>
+</tr>
+<tr>
+<td><strong>複合キー</strong></td>
+<td>2つ以上の属性から成るキー</td>
+</tr>
+<tr>
+<td><strong>代理キー</strong>（人工キー・サロゲートキー）</td>
+<td>業務上の意味を持たず、<strong>連番などで新たに設けた</strong>主キー</td>
+</tr>
+<tr>
+<td><strong>外部キー</strong></td>
+<td>他の表の主キー（候補キー）を参照する属性。参照制約で整合性を守る</td>
+</tr>
+</tbody>
+</table></div>
+<h3>複合キーを扱いやすくしたい（R06-AM2-05）</h3>
+<p>複合キーの属性が多いときは、<strong>連番などの列を新設して主キー（代理キー）にし、元の複合キーは代替キー</strong>（UNIQUE制約）として残す。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：一部の属性だけを主キーにして残りを「外部キー」「代替キー」にするのは誤り。<strong>外部キーは他表の主キーを参照する属性</strong>であり、代替キーは「主キーにならなかった候補キー」なので、複合キー全体が一意性を決めている場合に一部の属性だけを主キーにはできない。複合キーを外部キーにするのも意味が違う。</p>
+</blockquote>
+<h3>多対多と連関表（R07-AM2-04・R05-AM2-05）</h3>
+<p>「従業員は複数のプログラム言語を使え、全く使えない従業員もいる」</p>
+<ul>
+<li>多対多なので、<strong>従業員番号とプログラム言語の組</strong>を主キーとする別表 <code>プログラム言語(従業員番号, プログラム言語)</code> を作る（従業員番号は従業員表への外部キー）。</li>
+<li>「全く使えない」従業員は<strong>この表に行を持たない</strong>だけで、従業員表に残る。NULLを入れる必要はない。</li>
+<li>主キーを従業員番号だけにすると1人1言語、プログラム言語だけにすると1言語1人になってしまう。氏名は従業員表にあり、ここに持たせると非正規化になる。</li>
+</ul>
+<h3>階層構造（木・組織・部品表）の表現</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>表の形</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>隣接リスト</strong></td>
+<td><code>(親ノード, 子ノード)</code> または子が親IDをもつ</td>
+<td>単純。深い階層の問合せは再帰SQL（<code>WITH RECURSIVE</code>）が要る</td>
+</tr>
+<tr>
+<td><strong>経路列挙</strong></td>
+<td>根からのパスを文字列で保持</td>
+<td>子孫の検索が前方一致で速い。更新が重い</td>
+</tr>
+<tr>
+<td><strong>入れ子集合</strong></td>
+<td>各ノードが左右の番号をもつ</td>
+<td>部分木の取得が速い。挿入が重い</td>
+</tr>
+<tr>
+<td><strong>閉包テーブル</strong></td>
+<td>祖先・子孫のすべての組を保持</td>
+<td>検索が簡単。行数が増える</td>
+</tr>
+</tbody>
+</table></div>
+<p>隣接リストでの<strong>リーフ（葉）の取得</strong>は「子ノードの集合 − 親ノードの集合」＝ <code>SELECT 子ノード FROM 隣接リスト EXCEPT SELECT 親ノード FROM 隣接リスト</code>（R06-AM2-08）。親にNULLをもつルート行があっても差集合では問題にならない。</p>
+<hr />
+<h2>5. DBMSの機能と言語</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>定義機能</strong>（DDL）</td>
+<td><code>CREATE</code> <code>ALTER</code> <code>DROP</code>。表・索引・ビュー・制約の定義</td>
+</tr>
+<tr>
+<td><strong>操作機能</strong>（DML）</td>
+<td><code>SELECT</code> <code>INSERT</code> <code>UPDATE</code> <code>DELETE</code></td>
+</tr>
+<tr>
+<td><strong>制御機能</strong>（DCL・TCL）</td>
+<td><code>GRANT</code> <code>REVOKE</code>（権限）、<code>COMMIT</code> <code>ROLLBACK</code>（トランザクション）</td>
+</tr>
+<tr>
+<td><strong>保全機能</strong></td>
+<td>同時実行制御・障害回復・整合性制約・バックアップ</td>
+</tr>
+<tr>
+<td><strong>機密保護機能</strong></td>
+<td>認証・アクセス制御・監査・暗号化</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>スキーマと実体を分ける</strong>：表の定義（スキーマ）は性質が変わりにくく、行（インスタンス）は更新される。システムカタログ（データ辞書）がスキーマ情報を保持する。</p>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>90問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-01.html">午前Ⅱ 問1</a></td>
+<td>必須</td>
+<td>CAP 定理に関する記述として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-02.html">午前Ⅱ 問2</a></td>
+<td>必須</td>
+<td>部，課，係の階層関係から成る組織のデータモデルとして，モデル A～C の三つの案が提出さ…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-03.html">午前Ⅱ 問3</a></td>
+<td>必須</td>
+<td>関係 R (A, B, C) の候補キーが {A, B} と {A, C} であり，{A…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-04.html">午前Ⅱ 問4</a></td>
+<td>必須</td>
+<td>四つの表の関係を表す E-R 図として，適切なものはどれか。ここで，実線の下線は主キーを…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-05.html">午前Ⅱ 問5</a></td>
+<td>必須</td>
+<td>第 1 正規形から第 5 正規形までの正規化に関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-06.html">午前Ⅱ 問6</a></td>
+<td>必須</td>
+<td>“商品”表と“当月商品仕入合計”表に対して，SQL 文を実行した結果はどれか。</td>
+</tr>
+</tbody>
+</table></div>
+<p>商品
+… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-07.html">午前Ⅱ 問7</a> | 必須 | 次の (1), (2) に該当するトランザクションの隔離性水準はどれか。</p>
+<p>(1) 対象… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-08.html">午前Ⅱ 問8</a> | 必須 | “社員取得資格”表に対し，SQL 文を実行して結果を得た。SQL 文の a に入れる字句… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-09.html">午前Ⅱ 問9</a> | 必須 | 属性が n 個ある関係の異なる射影は幾つあるか。ここで，射影の個数には，元の関係と同じ結… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-10.html">午前Ⅱ 問10</a> | 必須 | ある電子商取引サイトでは，会員の属性を柔軟に変更できるように，“会員項目”表で管理するこ… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-11.html">午前Ⅱ 問11</a> | 必須 | 関係 R, S に次の演算を行うとき，R と S が和両立である必要のないものはどれか。… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-12.html">午前Ⅱ 問12</a> | 必須 | 分散データベースのトランザクションが複数のサブトランザクションに分割され，複数のサイトで… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-13.html">午前Ⅱ 問13</a> | 必須 | 2 相ロック方式を用いたトランザクションの同時実行制御に関する記述のうち，適切なものはど… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-14.html">午前Ⅱ 問14</a> | 必須 | RDBMS のロックに関する記述のうち，適切なものはどれか。ここで，X, Y はトランザ… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-15.html">午前Ⅱ 問15</a> | 必須 | 関係データベースにおいて，タプル数 n の表二つに対する結合操作を，入れ子ループ法によっ… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-16.html">午前Ⅱ 問16</a> | 必須 | 多版同時実行制御（MVCC）の特徴のうち，適切なものはどれか。… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-17.html">午前Ⅱ 問17</a> | 必須 | W3C で勧告されている，Indexed Database API に関する記述として，… |
+| 令和3年度（2021年度） | <a href="../explanations/R03/AM2-18.html">午前Ⅱ 問18</a> | 必須 | ビッグデータ処理基盤に利用され，オープンソースソフトウェアの一つである Apache S… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-01.html">午前Ⅱ 問1</a> | 必須 | BASE 特性を満たし，次の特徴をもつ NoSQL データベースシステムに関する記述のう… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-02.html">午前Ⅱ 問2</a> | 必須 | 社員と年との対応関係を UML のクラス図で記述する。二つのクラス間の関連が次の条件を満… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-03.html">午前Ⅱ 問3</a> | 必須 | 関係 R (A, B, C, D, E) において，関数従属性 A → B，A → C，… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-04.html">午前Ⅱ 問4</a> | 必須 | 関係 R (A, B, C, D, E) に対し，関数従属の集合 W= {A→{B, C… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-05.html">午前Ⅱ 問5</a> | 必須 | 第 2 正規形である関係 R が，第 3 正規形でもあるための条件として，適切なものはど… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-06.html">午前Ⅱ 問6</a> | 必須 | “文書”表，“社員”表から結果を得る SQL 文の a に入れる字句はどれか。</p>
+<p>文書
+… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-07.html">午前Ⅱ 問7</a> | 必須 | “商品”表と“商品別売上実績”表に対して，SQL文を実行して得られる売上平均金額はどれか… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-08.html">午前Ⅱ 問8</a> | 必須 | “社員”表に対して，SQL 文を実行して得られる結果はどれか。ここで，実線の下線は主キー… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-09.html">午前Ⅱ 問9</a> | 必須 | SQL 文 1 と SQL 文 2 を実行した結果が同一になるために，表 R が満たすべ… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-10.html">午前Ⅱ 問10</a> | 必須 | 和両立である関係 R と S がある。R∩S と等しいものはどれか。ここで，－は差演算，… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-11.html">午前Ⅱ 問11</a> | 必須 | 関係 R，S の等結合演算は，どの演算によって表すことができるか。… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-12.html">午前Ⅱ 問12</a> | 必須 | “社員”表から，男女それぞれの最年長社員を除く全ての社員を取り出す SQL 文とするため… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-13.html">午前Ⅱ 問13</a> | 必須 | 複数のバッチ処理を並行して動かすとき，デッドロックの発生をできるだけ回避したい。バッチ処… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-14.html">午前Ⅱ 問14</a> | 必須 | トランザクション T1 がある行 X を読んだ後，別のトランザクション T2 が行 X … |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-15.html">午前Ⅱ 問15</a> | 必須 | トランザクションの ACID 特性のうち，原子性 (atomicity) の記述として，… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-16.html">午前Ⅱ 問16</a> | 必須 | ビッグデータの処理に使用される CEP (複合イベント処理) に関する記述として，適切な… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-17.html">午前Ⅱ 問17</a> | 必須 | 機械学習を用いたビッグデータ分析において使用される Jupyter Lab の説明はどれ… |
+| 令和4年度（2022年度） | <a href="../explanations/R04/AM2-18.html">午前Ⅱ 問18</a> | 必須 | データレイクの特徴はどれか。… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-01.html">午前Ⅱ 問1</a> | 必須 | CAP 定理に関する記述として，適切なものはどれか。… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-02.html">午前Ⅱ 問2</a> | 必須 | 大文字のアルファベットで始まる膨大な数のデータを，規則に従って複数のノードに割り当てる。… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-03.html">午前Ⅱ 問3</a> | 必須 | 概念データモデルの説明として，最も適切なものはどれか。… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-04.html">午前Ⅱ 問4</a> | 必須 | B+木インデックスが定義されている候補キーを利用して，1 件のデータを検索するとき，デー… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-05.html">午前Ⅱ 問5</a> | 必須 | 従業員番号と氏名と使用できるプログラム言語を管理するために，“従業員”表及び“プログラム… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-06.html">午前Ⅱ 問6</a> | 必須 | 関係モデルにおいて，情報無損失分解ができ，かつ，関数従属性保存が成り立つ変換が必ず存在す… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-07.html">午前Ⅱ 問7</a> | 必須 | 便名に対して，客室乗務員名の集合及び搭乗者名の集合が決まる関係“フライト”がある。関係“… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-08.html">午前Ⅱ 問8</a> | 必須 | 次の表を，第 3 正規形まで正規化を行った場合，少なくとも幾つの表に分割されるか。ここで… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-09.html">午前Ⅱ 問9</a> | 必須 | “成績”表から，クラスごとに得点の高い順に個人を順位付けした結果を求める SQL 文の，… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-10.html">午前Ⅱ 問10</a> | 必須 | 表 A と表 B から，どちらか一方にだけ含まれる ID を得る SQL 文の a に入… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-11.html">午前Ⅱ 問11</a> | 必須 | 関係 R と関係 S において，R÷S の関係演算結果として，適切なものはどれか。ここで… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-12.html">午前Ⅱ 問12</a> | 必須 | 2 相ロック方式を用いたトランザクションの同時実行制御に関する記述のうち，適切なものはど… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-13.html">午前Ⅱ 問13</a> | 必須 | “部品”表のメーカーコード列に対し，B+木インデックスを作成した。これによって，“部品”… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-14.html">午前Ⅱ 問14</a> | 必須 | データベースの REDO のべき等（idempotent）の説明として，適切なものはどれ… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-15.html">午前Ⅱ 問15</a> | 必須 | a～c それぞれの障害に対して，DBMS はロールフォワード又はロールバックを行い回復を… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-16.html">午前Ⅱ 問16</a> | 必須 | トランザクションの隔離性水準を高めたとき，不整合なデータを読み込むトランザクション数と，… |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-17.html">午前Ⅱ 問17</a> | 必須 | 二つのトランザクション T1 と T2 を並列に実行した結果が，T1 の完了後に T2 … |
+| 令和5年度（2023年度） | <a href="../explanations/R05/AM2-18.html">午前Ⅱ 問18</a> | 必須 | ブロックチェーンのデータ構造の特徴として，適切なものはどれか。… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-01.html">午前Ⅱ 問1</a> | 必須 | SQL のシーケンスに関する説明のうち，適切なものはどれか。… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-02.html">午前Ⅱ 問2</a> | 必須 | クライアントサーバシステムにおけるストアドプロシージャに関する記述のうち，適切でないもの… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-03.html">午前Ⅱ 問3</a> | 必須 | 関係データベースのテーブルにレコードを 1 件追加したところ，インデックスとして使う，B… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-04.html">午前Ⅱ 問4</a> | 必須 | 転置インデックスに関する記述として，適切なものはどれか。… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-05.html">午前Ⅱ 問5</a> | 必須 | あるエンティティを関係データベース上に実装しようとしたとき，その主キーが多くの属性から構… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-06.html">午前Ⅱ 問6</a> | 必須 | 階層構造をもつ組織と，従業員の組織への所属を表す UML のクラス図のうち，“従業員は組… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-07.html">午前Ⅱ 問7</a> | 必須 | “商品”表と“商品別売上実績”表に対して，SQL文を実行して得られる売上平均金額はどれか… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-08.html">午前Ⅱ 問8</a> | 必須 | 図のツリー構造に対するデータを格納した“隣接リスト”表から，リーフノードを取得する SQ… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-09.html">午前Ⅱ 問9</a> | 必須 | “商品”表と“納品”表を商品番号で等結合した結果はどれか。</p>
+<p>商品
+商品番号 ｜ 商品名… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-10.html">午前Ⅱ 問10</a> | 必須 | “従業員”表から，男女それぞれの最年長従業員を除く全ての従業員を取り出す SQL 文とす… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-11.html">午前Ⅱ 問11</a> | 必須 | 関係 R，S に次の演算を行うとき，R と S が和両立である必要のないものはどれか。… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-12.html">午前Ⅱ 問12</a> | 必須 | 二つのトランザクションが，同じデータに対して，更新，参照を行うときに発生し得るダーティリ… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-13.html">午前Ⅱ 問13</a> | 必須 | トランザクション A〜G の待ちグラフにおいて，永久待ちの状態になっているトランザクショ… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-14.html">午前Ⅱ 問14</a> | 必須 | トランザクション P が資源 X の値を 4 から 5 に更新した後にトランザクション … |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-15.html">午前Ⅱ 問15</a> | 必須 | トランザクション T1 と T2 の並行実行における不整合検索異状 (inconsist… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-16.html">午前Ⅱ 問16</a> | 必須 | ビッグデータの処理に使用される CEP（複合イベント処理）に関する記述として，適切なもの… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-17.html">午前Ⅱ 問17</a> | 必須 | スタースキーマでモデル化し，一定期間内に発生した取引などを分析対象データとして格納するテ… |
+| 令和6年度（2024年度） | <a href="../explanations/R06/AM2-18.html">午前Ⅱ 問18</a> | 必須 | データウェアハウスのメタデータに関する記述のうち，データリネージはどれか。… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-01.html">午前Ⅱ 問1</a> | 必須 | グラフデータモデルの一つである，プロパティグラフに関する記述のうち，適切なものはどれか。… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-02.html">午前Ⅱ 問2</a> | 必須 | 概念データモデルの説明として，最も適切なものはどれか。… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-03.html">午前Ⅱ 問3</a> | 必須 | UML を用いて表した商品と倉庫のデータモデルに関する記述のうち，適切なものはどれか。こ… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-04.html">午前Ⅱ 問4</a> | 必須 | 従業員の，従業員番号，氏名及び使用できるプログラム言語を管理するために，“従業員”表及び… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-05.html">午前Ⅱ 問5</a> | 必須 | 関数従属に関する記述のうち，適切なものはどれか。ここで，A，B，C はある関係の属性の集… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-06.html">午前Ⅱ 問6</a> | 必須 | 次の表に対して，第 3 正規形まで正規化を行った場合，少なくとも幾つの表に分割されるか。… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-07.html">午前Ⅱ 問7</a> | 必須 | SQL の 3 値論理において，a，b に入る字句の組合せはどれか。</p>
+<p>“真 AND 不… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-08.html">午前Ⅱ 問8</a> | 必須 | 表定義に基づいて作成された“システム担当者”表において，トランザクション A の複合文内… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-09.html">午前Ⅱ 問9</a> | 必須 | “名簿 1”表と“名簿 2”表のそれぞれ対応する行が全て等しいかどうかを確認する SQL… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-10.html">午前Ⅱ 問10</a> | 必須 | 関係演算において，商演算と同等な結果が得られる演算の組合せはどれか。… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-11.html">午前Ⅱ 問11</a> | 必須 | 図のような関係データベースの“注文”表と“注文明細”表がある。“注文”表の行を削除すると… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-12.html">午前Ⅱ 問12</a> | 必須 | DBMS をシステム障害発生後に再立上げするとき，ロールフォワードすべきトランザクション… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-13.html">午前Ⅱ 問13</a> | 必須 | RDBMS のクラスタ化インデックスに関する記述のうち，適切なものはどれか。… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-14.html">午前Ⅱ 問14</a> | 必須 | データベースの REDO のべき等（idempotent）の説明として，適切なものはどれ… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-15.html">午前Ⅱ 問15</a> | 必須 | トランザクション T1，T2 を同時実行した際に，次の異状を防ぐことができるトランザクシ… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-16.html">午前Ⅱ 問16</a> | 必須 | 二つのトランザクション T1 と T2 を並列に実行した結果が，T1 の完了後に T2 … |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-17.html">午前Ⅱ 問17</a> | 必須 | DBMS において，トランザクション間でデッドロックが発生していることを検出するために使… |
+| 令和7年度（2025年度） | <a href="../explanations/R07/AM2-18.html">午前Ⅱ 問18</a> | 必須 | ブロックチェーンのデータ構造の特徴として，適切なものはどれか。… |</p>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-db-relational.html">関係モデルと正規化</a> →</div></div>
+</div></body></html>

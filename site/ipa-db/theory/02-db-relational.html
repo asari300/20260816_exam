@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>関係モデルと正規化 | データベーススペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 関係モデルと正規化</nav>
+<h1>関係モデルと正規化</h1>
+<p>過去5年で<strong>関係代数7問・関数従属と正規化10問</strong>。計算は小さく、<strong>定義を正確に言える</strong>ことが問われる。関数従属の閉包を手で求める、正規形の条件と分解の性質（無損失・従属性保存）を取り違えない、商演算を手で解く、の3点を固める。</p>
+<hr />
+<h2>1. 関係モデルの用語</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>関係</strong>（リレーション）</td>
+<td>表。属性の集合とタプルの集合</td>
+</tr>
+<tr>
+<td><strong>タプル</strong></td>
+<td>行（1件のデータ）</td>
+</tr>
+<tr>
+<td><strong>属性</strong></td>
+<td>列。名前と**定義域（ドメイン）**をもつ</td>
+</tr>
+<tr>
+<td><strong>次数</strong></td>
+<td>属性の数</td>
+</tr>
+<tr>
+<td><strong>濃度</strong>（基数）</td>
+<td>タプルの数</td>
+</tr>
+<tr>
+<td><strong>関係スキーマ</strong></td>
+<td>関係の名前と属性の定義</td>
+</tr>
+</tbody>
+</table></div>
+<p>関係は<strong>集合</strong>なので、タプルに<strong>順序がなく、重複もない</strong>（SQLの表は重複行を許す＝多重集合で、ここが差）。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：タプルは行、属性は列。入れ替える。</p>
+</blockquote>
+<hr />
+<h2>2. 関係代数</h2>
+<h3>集合演算（和両立が必要）</h3>
+<p><strong>和両立</strong>：2つの関係の<strong>属性の数が同じで、対応する属性の定義域が同じ</strong>であること。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算</th>
+<th>記号</th>
+<th>結果</th>
+<th>和両立</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>和</strong></td>
+<td>R ∪ S</td>
+<td>どちらかにあるタプル</td>
+<td>必要</td>
+</tr>
+<tr>
+<td><strong>差</strong></td>
+<td>R − S</td>
+<td>R にあって S にないタプル</td>
+<td>必要</td>
+</tr>
+<tr>
+<td><strong>共通</strong></td>
+<td>R ∩ S</td>
+<td>両方にあるタプル</td>
+<td>必要</td>
+</tr>
+<tr>
+<td><strong>直積</strong></td>
+<td>R × S</td>
+<td>全組合せ（<strong>次数は和、濃度は積</strong>）</td>
+<td><strong>不要</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R06-AM2-11・R03-AM2-11）：「和両立が必要でないのはどれか」＝<strong>直積</strong>。共通集合・差集合・和集合はすべて必要。</p>
+</blockquote>
+<h3>関係演算</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>演算</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>選択</strong> σ</td>
+<td>条件に合う<strong>行</strong>を取り出す（水平方向）</td>
+</tr>
+<tr>
+<td><strong>射影</strong> π</td>
+<td>指定した<strong>列</strong>を取り出す（垂直方向。重複行は除かれる）</td>
+</tr>
+<tr>
+<td><strong>結合</strong></td>
+<td>2つの表を条件で結びつける</td>
+</tr>
+<tr>
+<td><strong>θ結合</strong></td>
+<td>結合条件が比較演算（=, ≠, &lt;, &gt; …）の結合</td>
+</tr>
+<tr>
+<td><strong>等結合</strong></td>
+<td>条件が <strong>=</strong> の結合。<strong>結合属性が両方残る</strong></td>
+</tr>
+<tr>
+<td><strong>自然結合</strong> ⋈</td>
+<td>同名の属性の等結合で、<strong>重複する列を1つにまとめる</strong></td>
+</tr>
+<tr>
+<td><strong>商</strong> ÷</td>
+<td>下で説明</td>
+</tr>
+</tbody>
+</table></div>
+<h3>演算の等価変形（R04-AM2-10・R04-AM2-11・R07-AM2-10）</h3>
+<blockquote>
+<p><strong>共通集合を差集合で表す</strong>　<code>F-DB-006</code></p>
+<div class="math-block">\[ R \cap S = R - (R - S) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R\)</td>
+<td>関係</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(S\)</td>
+<td>R と和両立な関係</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: R と S が和両立（属性の数・順・定義域が一致）。</p>
+<p><strong>ポイント</strong>: R−S は «R だけにあるもの»。それを R から引くと «R にも S にもあるもの» が残る。R−(S−R) は R のままなので誤り（R04-AM2-10）。</p>
+</blockquote>
+<blockquote>
+<p><strong>等結合を直積と選択で表す</strong>　<code>F-DB-007</code></p>
+<div class="math-block">\[ R \bowtie_{R.A = S.B} S = \sigma_{R.A = S.B}(R \times S) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R\)</td>
+<td>関係</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(S\)</td>
+<td>関係</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>R の結合属性</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>S の結合属性</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\sigma_{R.A = S.B}\)</td>
+<td>条件 R.A = S.B による選択演算</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 等結合は結合属性を両方とも結果に残す。自然結合は同名の結合属性を1つにまとめる（射影が加わる）。</p>
+<p><strong>ポイント</strong>: R04-AM2-11 の答えは «直積と選択»。射影や差は要らない。</p>
+</blockquote>
+<blockquote>
+<p><strong>商演算の定義（直積・射影・差で表す）</strong>　<code>F-DB-005</code></p>
+<div class="math-block">\[ R \div S = \pi_{X}(R) - \pi_{X}\bigl((\pi_{X}(R) \times S) - R\bigr) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R\)</td>
+<td>被除数の関係（属性集合 X と Y をもつ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(S\)</td>
+<td>除数の関係（属性集合 Y をもつ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(X\)</td>
+<td>R の属性のうち S に無い属性の集合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\pi_{X}\)</td>
+<td>属性集合 X への射影演算</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: S の属性は R の属性の部分集合。</p>
+<p><strong>ポイント</strong>: 商は «S の全タプルと組になるタプルをもつ X の値» を返す。直積で全組合せを作って R を引き、足りない組のある X を除く、という形（R07-AM2-10）。</p>
+</blockquote>
+<blockquote>
+<p><strong>射影の個数</strong>　<code>F-DB-004</code></p>
+<div class="math-block">\[ 2^{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n\)</td>
+<td>関係の属性数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 元の関係と同じ結果になる射影（全属性）と、属性を全く含まない射影（空集合）も数える。</p>
+<p><strong>ポイント</strong>: 射影は «どの属性を残すか» を選ぶことなので、属性の部分集合の個数 2^n に等しい（R03-AM2-09）。</p>
+</blockquote>
+<blockquote>
+<p><strong>直積の件数と次数</strong>　<code>F-DB-008</code></p>
+<div class="math-block">\[ \lvert R \times S \rvert = \lvert R \rvert \times \lvert S \rvert,\quad \deg(R \times S) = \deg R + \deg S \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R\)</td>
+<td>関係</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(S\)</td>
+<td>関係</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 直積は和両立でなくてもよい。</p>
+<p><strong>ポイント</strong>: 件数は掛け算、列数（次数）は足し算。結合の途中結果が大きくなる理由。</p>
+</blockquote>
+<p>R04-AM2-10 の選択肢を確かめる。R∩S は「R のうち S にもあるもの」。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>式</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R−(R−S)</td>
+<td>R−S は R だけにあるもの。R から引くと R∩S。<strong>正解</strong></td>
+</tr>
+<tr>
+<td>R−(S−R)</td>
+<td>S−R は S だけにあるもの。R と重ならないので R のまま</td>
+</tr>
+<tr>
+<td>(R−S)−(S−R)</td>
+<td>R−S のまま（R だけの部分）</td>
+</tr>
+<tr>
+<td>S−(R−S)</td>
+<td>S のまま</td>
+</tr>
+</tbody>
+</table></div>
+<h3>商演算（R05-AM2-11）</h3>
+<p>R(店, 商品) ÷ S(商品) ＝ <strong>S の商品を全部取り扱っている店</strong>。</p>
+<pre><code>R: A-a  A-b  B-a  B-b  B-c  C-c  D-c  D-d  E-d  E-e
+S: a  b  c
+</code></pre>
+<p>店ごとに取扱商品の集合を作って S を含むものを探す。A={a,b}（c がない）、<strong>B={a,b,c}（含む）</strong>、C={c}、D={c,d}、E={d,e}。結果は <strong>B だけ</strong>。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：S の商品を「どれか1つでも」扱う店（A〜D）を答えてしまう。商は <strong>«全部»</strong>。</p>
+</blockquote>
+<h3>結合の例（R06-AM2-09）</h3>
+<p>商品(商品番号, 商品名, 価格) と納品(商品番号, 顧客番号, 納品数) を商品番号で<strong>等結合</strong>すると、商品番号の列は<strong>両方残り</strong>、納品の行数だけ（5行）になる。同じ結果から片方の商品番号を除いたものが<strong>自然結合</strong>。結合条件を満たす行だけが残るので、納品が複数ある商品は複数行に展開される。</p>
+<hr />
+<h2>3. 関数従属</h2>
+<h3>定義と推論規則</h3>
+<p>属性集合 X の値が決まると Y の値が一意に決まるとき、<strong>Y は X に関数従属する</strong>（X → Y）。X を<strong>決定項</strong>、Y を<strong>従属項</strong>という。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>規則</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>反射律</strong></td>
+<td>Y ⊆ X ならば X → Y（<strong>自明な関数従属</strong>）</td>
+</tr>
+<tr>
+<td><strong>増加律</strong></td>
+<td>X → Y ならば XZ → YZ</td>
+</tr>
+<tr>
+<td><strong>推移律</strong></td>
+<td>X → Y かつ Y → Z ならば X → Z</td>
+</tr>
+<tr>
+<td><strong>合併則</strong></td>
+<td>X → Y かつ X → Z ならば X → YZ</td>
+</tr>
+<tr>
+<td><strong>分解則</strong></td>
+<td>X → YZ ならば X → Y かつ X → Z</td>
+</tr>
+<tr>
+<td><strong>擬推移律</strong></td>
+<td>X → Y かつ WY → Z ならば WX → Z</td>
+</tr>
+</tbody>
+</table></div>
+<p>反射・増加・推移の3つが<strong>アームストロングの公理</strong>で、残りはこれから導ける。</p>
+<blockquote>
+<p><strong>関数従属の合併則・分解則</strong>　<code>F-DB-002</code></p>
+<div class="math-block">\[ X \to Y \cup Z \iff (X \to Y) \land (X \to Z) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(X\)</td>
+<td>属性集合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Y\)</td>
+<td>属性集合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Z\)</td>
+<td>属性集合</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 右辺の合併・分解だけ成り立つ。左辺の分解（{X,Y}→Z から X→Z）は一般には成り立たない。</p>
+<p><strong>ポイント</strong>: R07-AM2-05 は分解則。「B⊆A なら A は B に関数従属する」は向きが逆（反射律は A→B）。「A→B かつ A→C なら B→C」は成り立たない。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけの型</strong>（R07-AM2-05）：</p>
+<ul>
+<li>「A→B、A→C ならば B→C」＝成り立たない（共通の決定項があるだけ）。</li>
+<li>「B⊆A かつ A→C ならば B→C」＝成り立たない（部分集合から全体は決まらない。向きが逆）。</li>
+<li>「B⊆A ならば A は B に関数従属する」＝<strong>A→B</strong> は成り立つが、これは「<strong>B が A に</strong>関数従属する」と書く。問題文は逆向き。</li>
+<li>「BC→A ならば B→A かつ C→A」＝成り立たない。<strong>左辺の分解はできない</strong>。右辺の分解は可。
+選択肢エの「A → BC ならば A→B かつ A→C」が分解則で正しい。</li>
+</ul>
+</blockquote>
+<p>関数従属の種類：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>完全関数従属</strong></td>
+<td>決定項の<strong>どの真部分集合にも従属しない</strong></td>
+</tr>
+<tr>
+<td><strong>部分関数従属</strong></td>
+<td>複合キーの<strong>一部</strong>に従属している（第2正規形違反の原因）</td>
+</tr>
+<tr>
+<td><strong>推移的関数従属</strong></td>
+<td>X→Y、Y→Z（Y は X の従属項でキーでない）によって X→Z が間接的に成り立つ（第3正規形違反の原因）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>属性集合の閉包（R04-AM2-03）</h3>
+<blockquote>
+<p><strong>属性集合の閉包</strong>　<code>F-DB-001</code></p>
+<div class="math-block">\[ X^{+} = \{\, A \mid X \to A \,\} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(X\)</td>
+<td>属性集合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>属性</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 関数従属の集合 F から導ける範囲で求める。</p>
+<p><strong>ポイント</strong>: X+ を X で初期化し、「左辺が X+ に含まれる関数従属」の右辺を足す操作を、増えなくなるまで繰り返す。例: R(A,B,C,D,E) で A→B、A→C、{C,D}→E のとき {A,B}+ は B と A→C から C が加わり、D が無いので {C,D}→E は使えず {A,B,C}（R04-AM2-03）。</p>
+</blockquote>
+<p>R(A,B,C,D,E) で A→B、A→C、{C,D}→E のとき、{A,B} の閉包を求める。</p>
+<ol>
+<li>{A,B}+ = {A,B}。</li>
+<li>A→C は左辺 A が含まれるので C を加える → {A,B,C}。</li>
+<li>{C,D}→E は D が無いので使えない。</li>
+<li>増えない。結果は <strong>{A,B,C}</strong>。</li>
+</ol>
+<h3>候補キーを求める</h3>
+<blockquote>
+<p><strong>候補キーの条件</strong>　<code>F-DB-003</code></p>
+<div class="math-block">\[ X^{+} = U \ \text{かつ}\ \forall X' \subsetneq X:\ X'^{+} \ne U \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(X\)</td>
+<td>候補キーかどうかを調べる属性集合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(X'\)</td>
+<td>X の真部分集合</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(U\)</td>
+<td>関係の全属性の集合</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 閉包で全属性を決定でき（超キー）、しかも最小（どの真部分集合でも全属性にならない）。</p>
+<p><strong>ポイント</strong>: どの関数従属の右辺にも現れない属性は、必ず候補キーに含まれる。まずそれを核にして閉包を取り、足りない分を足していく。</p>
+</blockquote>
+<p>手順：①どの関数従属の<strong>右辺にも出ない</strong>属性を必ず含める → ②その閉包が全属性なら完了。足りなければ他の属性を1つずつ足して閉包を取る → ③最小のものを候補キーとする。<strong>候補キーは複数あってよい</strong>。</p>
+<h3>冗長な関数従属を除く（正準被覆・最小被覆）（R04-AM2-04）</h3>
+<p>関数従属の集合 F から、<strong>同値性（閉包が変わらないこと）を保ったまま冗長なものを除く</strong>操作。手順は ①右辺を単一属性に分解、②左辺の余分な属性を除く、③他から導ける関数従属を除く。</p>
+<p>W={A→{B,C}, {A,D}→E, {A,C,D}→E, B→C, C→B} を処理すると、</p>
+<ul>
+<li>A→{B,C} を A→B、A→C に分解。</li>
+<li>A→C は A→B と B→C から導けるので<strong>冗長</strong>。</li>
+<li>{A,C,D}→E は {A,D}→E があり C が余分なので<strong>冗長</strong>。</li>
+<li>残り：A→B、B→C、C→B、{A,D}→E（＝X）。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>候補</th>
+<th>同値か</th>
+<th>冗長なものがないか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>X={A→B,B→C,C→B,{A,D}→E}</td>
+<td>○</td>
+<td>○</td>
+</tr>
+<tr>
+<td>Y={A→C,B→C,C→B,{A,D}→E}</td>
+<td>○（A→C と C→B から A→B が導ける）</td>
+<td>○</td>
+</tr>
+<tr>
+<td>Z={A→B,C→B,{A,C,D}→E}</td>
+<td><strong>×</strong>（B→C が失われ、A→C などが導けない）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>正解は X と Y</strong>。「冗長をなくしたもの」は一通りとは限らない。</p>
+<hr />
+<h2>4. 正規形</h2>
+<h3>更新時異状</h3>
+<p>正規化されていない表では、<strong>挿入異状</strong>（関連データがないと登録できない）・<strong>更新異状</strong>（同じ情報の更新漏れ）・<strong>削除異状</strong>（必要な情報まで消える）が起こる。正規化はこれを防ぐ。</p>
+<h3>正規形の階層</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>正規形</th>
+<th>条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>第1正規形</strong></td>
+<td>属性の定義域が<strong>原子</strong>（繰返し項目・入れ子がない）</td>
+</tr>
+<tr>
+<td><strong>第2正規形</strong></td>
+<td>1NF かつ、<strong>非キー属性が候補キーに完全関数従属</strong>（部分関数従属がない）</td>
+</tr>
+<tr>
+<td><strong>第3正規形</strong></td>
+<td>2NF かつ、<strong>非キー属性が候補キーに推移的に関数従属しない</strong>（<strong>主キー以外の決定項がない</strong>）</td>
+</tr>
+<tr>
+<td><strong>ボイス・コッド正規形</strong>（BCNF）</td>
+<td><strong>すべての非自明な関数従属 X→Y で、X が候補キー</strong>（決定項はすべて候補キー）</td>
+</tr>
+<tr>
+<td><strong>第4正規形</strong></td>
+<td>BCNF かつ、非自明な<strong>多値従属</strong>の決定項はすべて候補キー（超キー）</td>
+</tr>
+<tr>
+<td><strong>第5正規形</strong></td>
+<td>非自明な<strong>結合従属</strong>は、すべて候補キーによるもの</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R04-AM2-05）：「第2正規形が第3正規形でもあるための条件」＝<strong>推移的関数従属が存在しない</strong>。「部分従属がない」は2NFの条件、「原子定義域」は1NFの条件。</p>
+</blockquote>
+<p><strong>3NFとBCNFの差</strong>：3NFは「X→Y で X が候補キーでなくても、<strong>Y が候補キーを構成する属性（主属性）なら許す</strong>」。BCNFは許さない。</p>
+<h3>3NF と BCNF の判定（R03-AM2-03）</h3>
+<p>R(A,B,C)、候補キー {A,B} と {A,C}、{A,B}→C と C→B が成り立つ。</p>
+<ul>
+<li>非キー属性は無い（A,B,C すべてが候補キーの構成属性＝主属性）→ 部分従属も推移従属もないので <strong>3NF を満たす</strong>。</li>
+<li>C→B の決定項 C は候補キーでない → <strong>BCNF は満たさない</strong>。</li>
+<li>よって「第3正規形まで」。</li>
+</ul>
+<h3>多値従属（R05-AM2-07）</h3>
+<p>便名ごとに「客室乗務員の集合」と「搭乗者の集合」が独立に決まるとき、<strong>便名 ↠ 客室乗務員名 | 搭乗者名</strong>（多値従属）が成り立つ。主キーは3属性すべての組。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記述</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>更新時異状は起きない</td>
+<td>×（便に客室乗務員を1人足すと搭乗者の数だけ行を追加するなど、異状が起きる）</td>
+</tr>
+<tr>
+<td>自明でない関数従属がある</td>
+<td>×（関数従属はない。主キー以外が決定項にならない）</td>
+</tr>
+<tr>
+<td><strong>情報無損失分解が可能</strong></td>
+<td><strong>○</strong>（(便名,客室乗務員名) と (便名,搭乗者名) に分解して自然結合で復元できる。<strong>第4正規形への分解</strong>）</td>
+</tr>
+<tr>
+<td>BCNFを満たさない</td>
+<td>×（関数従属がなく、自明な従属のみなので BCNF は満たす。問題は <strong>4NF を満たさない</strong>こと）</td>
+</tr>
+</tbody>
+</table></div>
+<p>BCNFまで満たしていても多値従属は残るので、<strong>4NFが必要</strong>になる。</p>
+<h3>表の分割数を数える（R07-AM2-06・R05-AM2-08）</h3>
+<p>受注(受注番号, 顧客コード, 顧客名, 受注日, 商品コード, 商品名, 単価, 受注数, 受注金額)。1回の注文に1つの受注番号、1回の注文で複数の商品。</p>
+<p>関数従属を挙げる：</p>
+<ul>
+<li>受注番号 → 顧客コード、受注日</li>
+<li>顧客コード → 顧客名</li>
+<li>商品コード → 商品名、単価</li>
+<li>{受注番号, 商品コード} → 受注数、受注金額</li>
+</ul>
+<p>候補キーは {受注番号, 商品コード}。部分従属を2NFで外し、推移従属を3NFで外すと</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表</th>
+<th>属性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>受注</strong></td>
+<td><strong>受注番号</strong>、顧客コード、受注日</td>
+</tr>
+<tr>
+<td><strong>顧客</strong></td>
+<td><strong>顧客コード</strong>、顧客名</td>
+</tr>
+<tr>
+<td><strong>商品</strong></td>
+<td><strong>商品コード</strong>、商品名、単価</td>
+</tr>
+<tr>
+<td><strong>受注明細</strong></td>
+<td><strong>受注番号、商品コード</strong>、受注数、受注金額</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>少なくとも4つ</strong>。受注金額（単価×受注数で計算できる導出項目）は数えず、受注明細に持たせれば4表で足りる。</p>
+<blockquote>
+<p><strong>解法</strong>：関数従属を全部書き出し、<strong>決定項ごとに1つの表</strong>にする。決定項が同じものは同じ表にまとめる。表の数 ＝ 決定項の種類（候補キー全体を決定項とする明細表を含む）。</p>
+</blockquote>
+<h3>分解の性質（R05-AM2-06・R03-AM2-05）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>性質</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>情報無損失分解</strong></td>
+<td>分解した表を<strong>自然結合すると元の関係が復元できる</strong></td>
+</tr>
+<tr>
+<td><strong>関数従属性保存</strong></td>
+<td>元の関数従属が、分解後の表の中だけで表現・検査できる</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>変換</th>
+<th>無損失</th>
+<th>従属性保存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>非正規形 → 1NF</td>
+<td>―</td>
+<td>―</td>
+</tr>
+<tr>
+<td>1NF → 2NF → <strong>3NF</strong></td>
+<td><strong>常に可能</strong></td>
+<td><strong>常に可能</strong></td>
+</tr>
+<tr>
+<td>3NF → <strong>BCNF</strong></td>
+<td>常に可能</td>
+<td><strong>常に可能とは限らない</strong>（保存できない場合がある）</td>
+</tr>
+<tr>
+<td>BCNF → 4NF</td>
+<td>可能</td>
+<td>常に可能とは限らない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：</p>
+<ul>
+<li>「正規形にする分解は<strong>すべて</strong>従属性が保存される」「すべて情報無損失」＝誤り。</li>
+<li>「<strong>第3正規形への分解では情報無損失かつ従属性保存</strong>」＝<strong>正しい</strong>（R03-AM2-05）。「必ず存在する変換」を問われたら <strong>2NF→3NF</strong>（R05-AM2-06）。</li>
+<li>「4NF→5NF は自明な多値従属が保存される」＝誤り（5NF分解は結合従属を除く分解）。</li>
+</ul>
+</blockquote>
+<h3>非正規化</h3>
+<p>検索性能のために<strong>あえて正規化を崩す</strong>（結合を減らす）設計。冗長なデータの更新整合を、アプリケーションやトリガで守る責任が生じる。DWHのディメンションテーブルや集計表はその典型。</p>
+<hr />
+<h2>5. 制約と整合性</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>制約</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>実体（エンティティ）整合性</strong></td>
+<td>主キーは<strong>NULLでなく一意</strong></td>
+</tr>
+<tr>
+<td><strong>参照整合性</strong></td>
+<td>外部キーの値は<strong>参照先に存在する</strong>（またはNULL）</td>
+</tr>
+<tr>
+<td><strong>ドメイン制約</strong>（値制約）</td>
+<td>属性値が定義域に含まれる（<code>CHECK</code>）</td>
+</tr>
+<tr>
+<td><strong>候補キー制約</strong></td>
+<td><code>UNIQUE</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>参照先の行を削除・更新したときの動作は<strong>参照動作</strong>（<code>ON DELETE</code> / <code>ON UPDATE</code>）で決める。SQL 章を参照。</p>
+
+<div class="pager"><div>← <a href="01-database.html">データベース総論とデータモデリング</a></div><div><a href="03-db-sql.html">SQL</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>脆弱性管理・脅威情報・インシデント対応 | 情報処理安全確保支援士試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 脆弱性管理・脅威情報・インシデント対応</nav>
+<h1>脆弱性管理・脅威情報・インシデント対応</h1>
+<p>5年で<strong>9問</strong>（SCAP・CWE・SBOM・ATT&amp;CK・MITRE・IoC・SOAR・UEBA・証拠保全）。<strong>略語が多く、名前と役割の対応を問う</strong>。**「何を識別・評価・自動化・共有するか」**で整理する。</p>
+<hr />
+<h2>1. 脆弱性管理の標準（R05A-12・R06H-09・R06H-17）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>正式名</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CVE</strong>（Common Vulnerabilities and Exposures）</td>
+<td>共通脆弱性識別子</td>
+<td><strong>個々の脆弱性に付ける識別番号</strong>（CVE-2024-12345）。<strong>事務局は MITRE</strong></td>
+</tr>
+<tr>
+<td><strong>CWE</strong>（Common Weakness Enumeration）</td>
+<td>共通脆弱性タイプ一覧</td>
+<td><strong>ソフトウェア・ハードウェアの脆弱性の「種類（弱点の型）」の一覧</strong>（CWE-79=XSS、CWE-89=SQLインジェクション）。<strong>JVN などの脆弱性ポータルで採用</strong>（<strong>R06H-09 の正解エ</strong>）</td>
+</tr>
+<tr>
+<td><strong>CPE</strong>（Common Platform Enumeration）</td>
+<td>共通プラットフォーム一覧</td>
+<td><strong>製品を識別する名前</strong>（ベンダー・製品名・バージョン）。R06H-09 のイ</td>
+</tr>
+<tr>
+<td><strong>CCE</strong>（Common Configuration Enumeration）</td>
+<td>共通セキュリティ設定一覧</td>
+<td><strong>セキュリティに関する設定項目を識別する識別子</strong>。R06H-09 のウ</td>
+</tr>
+<tr>
+<td><strong>CVSS</strong>（Common Vulnerability Scoring System）</td>
+<td>共通脆弱性評価システム</td>
+<td><strong>脆弱性の深刻度を0.0〜10.0で評価する手法</strong>。<strong>ベンダーに依存しない</strong>。R06H-09 のア・R06H-17 のア</td>
+</tr>
+<tr>
+<td><strong>CWSS</strong></td>
+<td>共通脆弱性評価システム（ソフトウェアの弱点）</td>
+<td>**弱点（CWE）**の深刻度評価</td>
+</tr>
+<tr>
+<td><strong>SCAP</strong>（Security Content Automation Protocol）</td>
+<td>セキュリティ設定共通化手順</td>
+<td><strong>NIST</strong> が策定。<strong>脆弱性管理・測定・評価を自動化</strong>するための<strong>仕様群</strong>（CVE・CPE・CVSS・CCE・OVAL・XCCDF などを束ねる）。<strong>R05A-12 の正解イ</strong></td>
+</tr>
+<tr>
+<td><strong>SBOM</strong>（Software Bill of Materials）</td>
+<td>ソフトウェア部品表</td>
+<td><strong>ソフトウェアを構成するコンポーネント（OSS・ライブラリ）と、その依存関係のリスト</strong>。<strong>脆弱性が見つかったときに、影響する製品を素早く特定</strong>できる。<strong>R06H-17 の正解ウ</strong>。形式は <strong>SPDX・CycloneDX</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05A-12 の整理（NIST の別の基準・技術）</strong>：ア <strong>FIPS</strong>（米国連邦情報処理標準）、ウ <strong>SIEM</strong>（ログの集約・相関分析）、エ <strong>SOAR</strong>（対応の自動化）。<strong>脆弱性管理の自動化の基準は SCAP</strong>。</p>
+<p><strong>R06H-17 の整理</strong>：ア＝CVSS、イ＝<strong>ソフトウェアのセキュリティアップデート</strong>のガイドライン（パッチ管理の指針）、エ＝<strong>CWE</strong>。SBOM は <strong>«部品表»</strong>。</p>
+<blockquote>
+<p><strong>覚え方</strong>：<strong>CVE</strong>＝個別の「番号」、<strong>CWE</strong>＝「種類」、<strong>CPE</strong>＝「製品名」、<strong>CCE</strong>＝「設定項目」、<strong>CVSS</strong>＝「深刻度」、<strong>SCAP</strong>＝それらを使った「自動化」、<strong>SBOM</strong>＝「部品表」。</p>
+</blockquote>
+<h3>CVSS</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>版</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CVSS v3.x</strong>（3.0・3.1）</td>
+<td><strong>基本評価基準（Base）</strong>・<strong>現状評価基準（Temporal）</strong>・<strong>環境評価基準（Environmental）</strong></td>
+</tr>
+<tr>
+<td><strong>CVSS v4.0</strong>（2023年）</td>
+<td><strong>Base・Threat・Environmental・Supplemental</strong>。**攻撃要件（AT）**を追加し、Temporal を Threat に改称</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>基本評価基準の指標（v3.1）</strong>：<strong>攻撃元区分（AV：ネットワーク・隣接・ローカル・物理）</strong>・<strong>攻撃条件の複雑さ（AC）</strong>・<strong>必要な特権レベル（PR）</strong>・<strong>利用者の関与（UI）</strong>・<strong>影響の想定範囲（S）</strong>・<strong>機密性・完全性・可用性への影響（C/I/A）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>深刻度</th>
+<th>スコア</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>緊急（Critical）</td>
+<td><strong>9.0〜10.0</strong></td>
+</tr>
+<tr>
+<td>重要（High）</td>
+<td>7.0〜8.9</td>
+</tr>
+<tr>
+<td>警告（Medium）</td>
+<td>4.0〜6.9</td>
+</tr>
+<tr>
+<td>注意（Low）</td>
+<td>0.1〜3.9</td>
+</tr>
+<tr>
+<td>なし（None）</td>
+<td>0.0</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>CVSSは「深刻度」であって「リスク」ではない</strong>。<strong>自組織での優先度</strong>は、<strong>環境評価</strong>・<strong>悪用の有無（CISA KEV・EPSS）</strong>・資産の重要度を加えて決める。</p>
+<h3>脆弱性情報の流れ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>JVN</strong>（Japan Vulnerability Notes）</td>
+<td><strong>JPCERT/CC と IPA</strong> が運営する脆弱性対策情報ポータル。<strong>CWE を採用</strong></td>
+</tr>
+<tr>
+<td><strong>JVN iPedia</strong></td>
+<td>脆弱性対策情報データベース（IPA）</td>
+</tr>
+<tr>
+<td><strong>NVD</strong></td>
+<td>米国 NIST の脆弱性データベース</td>
+</tr>
+<tr>
+<td><strong>CISA KEV</strong></td>
+<td><strong>実際に悪用が確認された</strong>脆弱性の一覧</td>
+</tr>
+<tr>
+<td><strong>EPSS</strong></td>
+<td>今後30日以内に<strong>悪用される確率</strong>の予測</td>
+</tr>
+<tr>
+<td><strong>脆弱性届出制度</strong></td>
+<td>発見者が <strong>IPA</strong> に届出 → JPCERT/CC が調整 → 開発者が修正 → 公表</td>
+</tr>
+<tr>
+<td><strong>VEX</strong></td>
+<td>製品が<strong>ある脆弱性の影響を受けるか</strong>を示す</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. 脅威情報・攻撃の分析（R06A-03・R07H-13）</h2>
+<h3>攻撃の分類・ナレッジベース</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MITRE ATT&amp;CK</strong></td>
+<td><strong>実際のサイバー攻撃で観測された攻撃者の戦術（Tactics）・技術（Techniques）・手順（Procedures）を分類したナレッジベース</strong>（<strong>R06A-03 の正解イ</strong>）。<strong>攻撃者の行動を体系化</strong>し、検知・対策の網羅性評価に使う</td>
+</tr>
+<tr>
+<td><strong>サイバーキルチェーン</strong>（ロッキード・マーチン）</td>
+<td><strong>攻撃を7段階に分けた</strong>モデル：<strong>偵察 → 武器化 → デリバリ → 攻撃（エクスプロイト）→ インストール → C&amp;C → 目的の実行</strong>。<strong>段階ごとに防御する</strong>考え方。R06A-03 のエ（「攻撃手法を分類したナレッジベース」ではなく<strong>攻撃の段階</strong>のモデル）</td>
+</tr>
+<tr>
+<td><strong>ダイヤモンドモデル</strong></td>
+<td>攻撃を<strong>敵対者・インフラ・能力・被害者</strong>の4つで分析</td>
+</tr>
+<tr>
+<td><strong>CVSS</strong></td>
+<td><strong>深刻度の評価</strong>（R06A-03 のア）</td>
+</tr>
+<tr>
+<td><strong>STIX/TAXII</strong></td>
+<td><strong>脅威情報の構造化記述形式（STIX）<strong>と</strong>その交換プロトコル（TAXII）</strong>（R06A-03 のウ）</td>
+</tr>
+<tr>
+<td><strong>CAPEC</strong></td>
+<td><strong>攻撃パターン</strong>の一覧</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>STIX/TAXII</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>STIX</strong>（Structured Threat Information eXpression）</td>
+<td><strong>脅威情報を構造化して記述する書式</strong>（JSON）</td>
+</tr>
+<tr>
+<td><strong>TAXII</strong>（Trusted Automated eXchange of Indicator Information）</td>
+<td><strong>STIXの情報を組織間で自動的に交換するプロトコル</strong>（HTTPS）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>IoC（Indicator of Compromise）（R07H-13）</h3>
+<p><strong>侵害の痕跡・指標</strong>。<strong>自組織の端末やネットワークが侵害されたことを示す証拠</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>IoC の例</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>マルウェアのハッシュ値</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>C&amp;Cサーバの IP アドレス・ドメイン・URL</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>ネットワーク機器のログに残された C&amp;C サーバとの通信履歴</strong>（R07H-13 の正解ウ）</td>
+<td></td>
+</tr>
+<tr>
+<td>不審なレジストリ・ファイル名</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア JVN 上の脆弱性情報</td>
+<td><strong>脆弱性情報</strong>（侵害の痕跡ではない）</td>
+</tr>
+<tr>
+<td>イ 認証局の失効リスト（CRL）</td>
+<td><strong>PKIの失効情報</strong></td>
+</tr>
+<tr>
+<td>エ FWのパケットフィルタリングルール</td>
+<td><strong>防御側の設定</strong>（IoCに基づいて作ることはある）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>IoA</strong>（Indicator of Attack）は<strong>攻撃の兆候（行動）</strong>、<strong>TTP</strong>は<strong>戦術・技術・手順</strong>（ATT&amp;CK）。IoCは <strong>«すでに侵害された証拠»</strong> で、<strong>IoAはより早い段階の振る舞い</strong>。</p>
+<hr />
+<h2>3. セキュリティ運用の製品・機能（R05A-12・R06A-11・R07A-14）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>製品・機能</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SIEM</strong>（Security Information and Event Management）</td>
+<td><strong>FW・マルウェア対策製品・IDSなど複数の機器のログを集約・相関分析</strong>し、<strong>脅威を検知・通知</strong>（<strong>R06A-11 のエ</strong>）</td>
+</tr>
+<tr>
+<td><strong>SOAR</strong>（Security Orchestration, Automation and Response）</td>
+<td><strong>脅威インテリジェンスの活用、セキュリティ運用の自動化、インシデント対応の効率化</strong>を行う（<strong>R06A-11 の正解ア</strong>）。<strong>プレイブック</strong>に沿って<strong>自動で対処</strong>（アカウント停止・端末の隔離）</td>
+</tr>
+<tr>
+<td><strong>EDR</strong>（Endpoint Detection and Response）</td>
+<td><strong>端末の挙動を監視</strong>し、<strong>侵入後の検知・調査・対処</strong>（隔離）。<strong>ふるまい検知</strong>が中心</td>
+</tr>
+<tr>
+<td><strong>XDR</strong></td>
+<td>EDR を拡張して、<strong>ネットワーク・メール・クラウドを横断</strong>して検知</td>
+</tr>
+<tr>
+<td><strong>NDR</strong></td>
+<td><strong>ネットワークの通信</strong>を分析して脅威を検知</td>
+</tr>
+<tr>
+<td><strong>MDR</strong></td>
+<td><strong>EDR などの運用を外部委託</strong>（監視・対応サービス）</td>
+</tr>
+<tr>
+<td><strong>UEBA</strong>（User and Entity Behavior Analytics）</td>
+<td><strong>利用者や機器の通常の振る舞いを学習し、異常な振る舞いを検知</strong>する（<strong>R07A-14 の正解エ</strong>）。<strong>内部不正・アカウント乗っ取り</strong>の検知に有効</td>
+</tr>
+<tr>
+<td><strong>ハニーポット</strong></td>
+<td><strong>わざと脆弱に見せたおとり</strong>の端末で攻撃者の挙動を観察</td>
+</tr>
+<tr>
+<td><strong>サンドボックス</strong></td>
+<td><strong>隔離環境でファイルを動かして挙動を調べる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-11 の誤りの選択肢が説明しているもの</strong>：イ＝<strong>ゼロトラスト</strong>、ウ＝<strong>TAXII</strong>（脅威情報を交換するプロトコル）、エ＝<strong>SIEM</strong>。</p>
+<p><strong>R07A-14 の誤りの選択肢</strong>：ア＝<strong>生体認証</strong>、イ＝<strong>アクセス制御</strong>（論理的アクセス制御）、ウ＝<strong>USBメモリのデータ暗号化（デバイス制御・暗号化製品）</strong>。</p>
+<h3>マルウェア検知方式</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パターンマッチング（シグネチャ）</strong></td>
+<td><strong>既知のマルウェアの特徴</strong>と照合</td>
+<td>既知に強い・<strong>未知や亜種に弱い</strong></td>
+</tr>
+<tr>
+<td><strong>ビヘイビア法（ふるまい検知）</strong></td>
+<td><strong>実行時の振る舞い</strong>（不審なファイル操作・通信）を検出</td>
+<td><strong>未知のマルウェアにも有効</strong>。<strong>誤検知</strong>が出る</td>
+</tr>
+<tr>
+<td><strong>ヒューリスティック法</strong></td>
+<td>命令列などの<strong>特徴から推測</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>サンドボックス</strong></td>
+<td>隔離環境で実行して判定</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>レピュテーション</strong></td>
+<td>ファイルやURLの<strong>評判</strong>で判定</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. デジタルフォレンジックスと証拠保全（R07H-15）</h2>
+<p><strong>デジタルフォレンジックス</strong>：<strong>法的な証拠となりうるデジタルデータを、真正性を保って収集・保全・分析</strong>する。<strong>原則</strong>：<strong>証拠を改変しない</strong>・<strong>ハッシュ値で完全性を示す</strong>・**証拠保管の連鎖（Chain of Custody）**を記録する。</p>
+<h3>揮発性の高い順に取得する（RFC 3227）</h3>
+<p><strong>電源を切ると消える情報</strong>を先に集める。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>順序</th>
+<th>情報</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>CPUのレジスタ・キャッシュ</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>ARPキャッシュ・ルーティングテーブル・プロセステーブル・カーネル統計・メモリ（メモリダンプ）</strong></td>
+<td><strong>ネットワークの状態</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>一時ファイル</strong>（スワップ・テンポラリ）</td>
+<td></td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>ディスク（HDD/SSD）上のデータ</strong>（ファイル・システムログ）</td>
+<td></td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>遠隔のログ・監視データ</strong>（VPNサーバ・FW・プロキシのログ）</td>
+<td>別の機器に残る</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>物理構成・ネットワーク構成図</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>アーカイブ媒体</strong>（バックアップ・光ディスク）</td>
+<td>最も揮発しにくい</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07H-15 の答え</strong>：ア <strong>動的に追加されたルーティングテーブル</strong>。<strong>ARPキャッシュ</strong>を取得した後、<strong>次に揮発性が高い</strong>のは<strong>ルーティングテーブル（メモリ上の情報）</strong>。イ（増設HDDのファイル）・エ（システムログファイル）は<strong>ディスク</strong>、ウ（<strong>VPNサーバ</strong>内のログ）は<strong>別の機器に保存</strong>されているので、電源を切っても消えない（急がない）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤り方</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>調査対象のPCの<strong>電源を先に切る</strong></td>
+<td><strong>メモリ上の情報（実行中のプロセス・ネットワーク接続）が失われる</strong>。<strong>電源を切る前</strong>に取得する</td>
+</tr>
+<tr>
+<td>ディスクの<strong>ファイルを直接調べる</strong></td>
+<td>証拠を改変する。<strong>ディスクのコピー（イメージ）を取り、コピーを調べる</strong>（元には<strong>書込み防止装置（ライトブロッカ）</strong>）</td>
+</tr>
+<tr>
+<td>取得後に<strong>ハッシュ値を記録しない</strong></td>
+<td>完全性が証明できない</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ライブフォレンジックス</strong>（稼働中のシステムから取得）と<strong>ポストモーテム</strong>（停止後のディスク解析）がある。</p>
+<hr />
+<h2>5. ログ管理</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目的</td>
+<td><strong>不正の検知・事後の追跡・証跡（否認防止）</strong></td>
+</tr>
+<tr>
+<td><strong>時刻の同期（NTP）</strong></td>
+<td>複数の機器のログを<strong>時系列で突き合わせる</strong></td>
+</tr>
+<tr>
+<td><strong>改ざん防止</strong></td>
+<td><strong>別のサーバへ転送（syslog）</strong>・<strong>WORM</strong>・<strong>ハッシュ</strong></td>
+</tr>
+<tr>
+<td><strong>保存期間</strong></td>
+<td>法令・契約・調査の必要に応じる</td>
+</tr>
+<tr>
+<td><strong>何を記録するか</strong></td>
+<td><strong>誰が・いつ・何を・どこから</strong>（認証の成否・特権の使用・設定の変更）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-sc-mgmt.html">セキュリティ管理</a></div><div><a href="10-sc-network.html">ネットワーク</a> →</div></div>
+</div></body></html>

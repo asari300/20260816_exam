@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ネットワークとIoT通信 | エンベデッドシステムスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ネットワークとIoT通信</nav>
+<h1>ネットワークとIoT通信</h1>
+<p>5年で <strong>8問</strong>（毎年1〜2問）。<strong>IoT の通信（BLE・LoRaWAN・MQTT）</strong> と <strong>TCP/IP の基本</strong> の2群。後者は基本情報・応用情報と同じ水準の用語問題。</p>
+<h2>出題の地図（令和3〜7年度・ネットワーク8問）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IPv4 のサブネット（アドレス数の計算）</td>
+<td>R07-13</td>
+</tr>
+<tr>
+<td>TCP の特徴・FTP の2つのコネクション・ICMP の機能</td>
+<td>R06-13・R04-15・R03-15</td>
+</tr>
+<tr>
+<td>スパニングツリープロトコル</td>
+<td>R05-13</td>
+</tr>
+<tr>
+<td>IoT の通信（BLE・LoRaWAN・MQTT）</td>
+<td>R04-03・R05-25・R03-05</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. TCP/IP の階層</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>階層（TCP/IP）</th>
+<th>OSI</th>
+<th>主なプロトコル・機器</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>アプリケーション層</strong></td>
+<td>5〜7</td>
+<td>HTTP・FTP・SMTP・DNS・<strong>MQTT</strong>・<strong>CoAP</strong></td>
+</tr>
+<tr>
+<td><strong>トランスポート層</strong></td>
+<td>4</td>
+<td><strong>TCP・UDP</strong></td>
+</tr>
+<tr>
+<td><strong>インターネット層</strong></td>
+<td>3</td>
+<td><strong>IP・ICMP・ARP・IPsec</strong>／ルータ</td>
+</tr>
+<tr>
+<td><strong>ネットワークインタフェース層</strong></td>
+<td>1〜2</td>
+<td><strong>イーサネット・Wi-Fi・スパニングツリー</strong>／L2 スイッチ</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. TCP と UDP（R06-AM2-13）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th><strong>TCP</strong></th>
+<th><strong>UDP</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>接続</td>
+<td>コネクション型（3ウェイハンドシェイク）</td>
+<td>コネクションレス</td>
+</tr>
+<tr>
+<td>信頼性</td>
+<td><strong>順序番号・確認応答・再送</strong>で保証</td>
+<td>保証しない</td>
+</tr>
+<tr>
+<td>制御</td>
+<td><strong>ウィンドウ制御（単位はバイト）</strong>・輻輳制御</td>
+<td>なし</td>
+</tr>
+<tr>
+<td>ヘッダ</td>
+<td>20 バイト〜</td>
+<td><strong>8 バイト</strong></td>
+</tr>
+<tr>
+<td>用途</td>
+<td>Web・メール・ファイル転送</td>
+<td>DNS・動画・音声・<strong>センサデータの軽量送信</strong>・<strong>CoAP</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R06-AM2-13：正解ウ「確認応答がない場合は再送処理によってデータ回復を行う」）：</p>
+<ul>
+<li>ア「OSI のネットワーク層」→ <strong>トランスポート層</strong>（ネットワーク層は IP）。</li>
+<li>イ「ウィンドウ制御の単位はビット」→ <strong>バイト</strong>。</li>
+<li>エ「順序番号をもたない」→ <strong>シーケンス番号をもち</strong>、受信側で順序を並べ直す。</li>
+</ul>
+</blockquote>
+<h3>ICMP（R03-AM2-15）</h3>
+<p><strong>ICMP（Internet Control Message Protocol）</strong> は、<strong>IP の通信で起きた異常・状態を送信元に通知</strong>するプロトコル。<strong>再送は要求しない</strong>（それは TCP の役割）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>メッセージ</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Time Exceeded</strong>（TTL 超過）</td>
+<td><strong>IP パケットが経由したルータの数（TTL）が規定値（0）に達した</strong>ことを送信元に通知（正解ア）。<strong>traceroute</strong> はこれを利用</td>
+</tr>
+<tr>
+<td><strong>Destination Unreachable</strong></td>
+<td>宛先やポートに到達できない</td>
+</tr>
+<tr>
+<td><strong>Echo Request/Reply</strong></td>
+<td><strong>ping</strong></td>
+</tr>
+<tr>
+<td>Redirect</td>
+<td>より良い経路を通知</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>：イ「UDP のチェックサムエラーを通知」× 、ウ「イーサネットの FCS エラーで再送要求」× （リンク層は破棄するだけ）、エ「TCP のシーケンス番号を伝えて再送要求」× 。<strong>ICMP は通知、再送は TCP</strong>。</p>
+</blockquote>
+<h3>FTP（R04-AM2-15）</h3>
+<p>FTP は<strong>2つのコネクション</strong>を使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コネクション</th>
+<th>ポート</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>制御用コネクション</strong></td>
+<td>21</td>
+<td>コマンド（USER・GET など）と応答</td>
+</tr>
+<tr>
+<td><strong>データ転送用コネクション</strong></td>
+<td>20（アクティブモード）／任意（パッシブモード）</td>
+<td>ファイルの転送</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>データ転送中でも制御コマンド（中断など）を送れる</strong>（イ）。「データ転送用と受領応答用」「チェックデータ転送用」「バイナリ用とテキスト用」は誤り。FTP は<strong>暗号化されない</strong>ので、組込み機器の更新には <strong>SFTP・FTPS・HTTPS</strong> を使う。</p>
+<hr />
+<h2>3. IPv4 とサブネット</h2>
+<h3>アドレスの構成</h3>
+<p><strong>IPv4 アドレス = 32 ビット = ネットワーク部 + ホスト部</strong>。<strong>プレフィックス長 /p</strong> は、ネットワーク部のビット数。<strong>サブネットマスク</strong>で境界を示す（/24 = 255.255.255.0）。</p>
+<h3>割り当てられるアドレス数</h3>
+<blockquote>
+<p><strong>サブネットの割当可能ホスト数</strong>　<code>F-ES-060</code></p>
+<div class="math-block">\[ H = 2^{32 - p} - 2 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(H\)</td>
+<td>1つのサブネットに割り当てられる機器の数</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>ネットワーク部のビット数（プレフィックス長）</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: IPv4。全部0（ネットワークアドレス）と全部1（ブロードキャストアドレス）は機器に割り当てられない。</p>
+<p><strong>ポイント</strong>: R07-AM2-13：/24 を 4分割すると /26（64個）。1サブネット 64 − 2 = 62、4サブネットで 248（イ）。分割しない /24 だと 254。</p>
+</blockquote>
+<h3>サブネット分割の計算（R07-AM2-13）</h3>
+<blockquote>
+<p><strong>解き方</strong>（192.168.128.0/24 を 4 つのサブネットに分割）：</p>
+<ol>
+<li>4 分割するには <strong>2 ビット</strong>借りる → <strong>/26</strong>（ネットワーク部 26 ビット、ホスト部 6 ビット）。</li>
+<li>1 サブネットのアドレス数 = 2^6 = <strong>64</strong>。そのうち<strong>ネットワークアドレスとブロードキャストアドレスの 2 個は機器に割り当てられない</strong> → <strong>62</strong>。</li>
+<li>4 サブネットで <strong>62 × 4 = 248</strong>（イ）。
+分割しない /24 なら 254、<strong>分割するほど使えない（予約の）アドレスが増える</strong>（256 − 8 = 248）。256（エ）は予約を引き忘れた値、254（ウ）は分割しない場合。</li>
+</ol>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>/26 の4サブネット</th>
+<th>ネットワークアドレス</th>
+<th>ホストに使える範囲</th>
+<th>ブロードキャスト</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第1</td>
+<td>192.168.128.0</td>
+<td>.1〜.62</td>
+<td>.63</td>
+</tr>
+<tr>
+<td>第2</td>
+<td>192.168.128.64</td>
+<td>.65〜.126</td>
+<td>.127</td>
+</tr>
+<tr>
+<td>第3</td>
+<td>192.168.128.128</td>
+<td>.129〜.190</td>
+<td>.191</td>
+</tr>
+<tr>
+<td>第4</td>
+<td>192.168.128.192</td>
+<td>.193〜.254</td>
+<td>.255</td>
+</tr>
+</tbody>
+</table></div>
+<h3>その他の IP の要点</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プライベートアドレス</strong></td>
+<td>10.0.0.0/8・172.16.0.0/12・192.168.0.0/16。<strong>NAT/NAPT</strong> でグローバルアドレスに変換</td>
+</tr>
+<tr>
+<td><strong>IPv6</strong></td>
+<td><strong>128 ビット</strong>。アドレス枯渇への対策。ヘッダが固定長・IPsec を標準サポート。IoT の大量接続に向く。<strong>6LoWPAN</strong>（IEEE 802.15.4 上で IPv6 を使う）</td>
+</tr>
+<tr>
+<td><strong>DHCP</strong></td>
+<td>アドレスの自動割当て</td>
+</tr>
+<tr>
+<td><strong>DNS</strong></td>
+<td>名前解決（セキュリティの章の DNSSEC）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. スパニングツリープロトコル（R05-AM2-13）</h2>
+<p><strong>L2 スイッチで構成したネットワークに複数の経路（ループ）があると、イーサネットフレームがぐるぐる回り続けて（ブロードキャストストーム）通信が止まる。</strong> これを防ぐための <strong>ネットワークインタフェース層のプロトコル = スパニングツリープロトコル（STP）</strong>（エ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>動作</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ルートブリッジの選出</td>
+<td>ブリッジ ID が最小のスイッチが根になる</td>
+</tr>
+<tr>
+<td><strong>一部のポートを論理的にブロック</strong></td>
+<td>ループを切って<strong>木構造</strong>にする。障害時はブロックを解いて経路を切り替える</td>
+</tr>
+<tr>
+<td>高速版</td>
+<td><strong>RSTP（Rapid STP）</strong>・MSTP</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>取り違えやすいもの</th>
+<th>正しくは</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IGMP</strong></td>
+<td><strong>マルチキャストのグループ管理</strong>（IP 層）</td>
+</tr>
+<tr>
+<td><strong>RIP</strong></td>
+<td><strong>ルーティングプロトコル</strong>（ルータ間の経路情報の交換）</td>
+</tr>
+<tr>
+<td><strong>SIP</strong></td>
+<td><strong>VoIP の呼制御</strong>（アプリケーション層）</td>
+</tr>
+<tr>
+<td><strong>STP</strong></td>
+<td><strong>L2 のループ防止（正解）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. IoT で使う無線通信</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>周波数・特徴</th>
+<th>通信距離</th>
+<th>速度</th>
+<th>免許</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>BLE</strong>（Bluetooth Low Energy）</td>
+<td><strong>2.4 GHz</strong></td>
+<td>数十 m</td>
+<td>〜2 Mbit/s</td>
+<td>不要</td>
+<td>ウェアラブル・ビーコン・スマホ連携</td>
+</tr>
+<tr>
+<td><strong>Wi-Fi</strong></td>
+<td>2.4/5/6 GHz</td>
+<td>数十〜100 m</td>
+<td>数十〜数 Gbit/s</td>
+<td>不要</td>
+<td>家庭・オフィス（消費電力は大きい）</td>
+</tr>
+<tr>
+<td><strong>ZigBee</strong>（IEEE 802.15.4）</td>
+<td>2.4 GHz・メッシュ</td>
+<td>数十 m</td>
+<td>250 kbit/s</td>
+<td>不要</td>
+<td>ホームオートメーション・センサネットワーク</td>
+</tr>
+<tr>
+<td><strong>Thread</strong></td>
+<td>IEEE 802.15.4 + IPv6（メッシュ）</td>
+<td></td>
+<td></td>
+<td>不要</td>
+<td>Matter（スマートホーム）</td>
+</tr>
+<tr>
+<td><strong>LoRaWAN</strong></td>
+<td><strong>サブ GHz 帯（日本は 920 MHz 帯）</strong></td>
+<td><strong>数 km〜十数 km</strong></td>
+<td>0.3〜50 kbit/s</td>
+<td><strong>不要（免許不要の周波数帯）</strong>。仕様は <strong>公開</strong>（LoRa Alliance）</td>
+<td><strong>自営の LPWA</strong>（農業・インフラ監視）</td>
+</tr>
+<tr>
+<td><strong>Sigfox</strong></td>
+<td>サブ GHz。超狭帯域</td>
+<td>数 km〜</td>
+<td>100 bit/s</td>
+<td>不要</td>
+<td>超低速の通知</td>
+</tr>
+<tr>
+<td><strong>NB-IoT</strong></td>
+<td><strong>携帯電話の周波数（免許帯）</strong></td>
+<td>数 km</td>
+<td>数十〜数百 kbit/s</td>
+<td><strong>必要（通信事業者）</strong></td>
+<td>スマートメータ・遠隔検針</td>
+</tr>
+<tr>
+<td><strong>LTE-M（LTE Cat.M1）</strong></td>
+<td><strong>携帯電話の周波数（免許帯）</strong></td>
+<td></td>
+<td>〜1 Mbit/s</td>
+<td><strong>必要（通信事業者）</strong></td>
+<td>トラッカー・ウェアラブル</td>
+</tr>
+<tr>
+<td><strong>PLC</strong>（電力線搬送通信）</td>
+<td><strong>電力線</strong>を通信路に</td>
+<td></td>
+<td></td>
+<td></td>
+<td>HEMS・スマートメータ</td>
+</tr>
+</tbody>
+</table></div>
+<h3>LPWA（Low Power Wide Area）（R05-AM2-25）</h3>
+<p><strong>低消費電力で広域をカバー</strong>する無線通信の総称。数 km 〜十数 km を <strong>電池で数年</strong>駆動。ただし<strong>低速・小さなデータ</strong>。</p>
+<blockquote>
+<p><strong>R05-AM2-25 の整理</strong>（無線局の免許が不要で、仕様が公開されている LPWA）：<strong>LoRaWAN</strong>（ア）。LTE Cat.M1・NB-IoT は<strong>携帯電話の周波数帯を使い通信事業者の免許が必要</strong>（イ・ウ）。PLC は無線ではなく<strong>電力線</strong>を使う（エ）。「<strong>免許不要 + 仕様公開</strong>」なら LoRaWAN。</p>
+</blockquote>
+<h3>BLE（R04-AM2-03）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>特徴</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>周波数</td>
+<td><strong>2.4 GHz 帯</strong>（5 GHz ではない）</td>
+</tr>
+<tr>
+<td><strong>Bluetooth 3.0 以前（Classic）との互換</strong></td>
+<td><strong>無い</strong>（通信方式が異なる。両対応のデュアルモードチップはある）</td>
+</tr>
+<tr>
+<td>速度</td>
+<td>最大 <strong>2 Mbit/s</strong>（Bluetooth 5）。24 Mbit/s は Bluetooth 3.0 + HS（AMP）で、BLE ではない</td>
+</tr>
+<tr>
+<td><strong>ビーコン（Advertising）</strong></td>
+<td><strong>デバイスが定期的に発信するビーコンの電波強度（RSSI）を、屋内の測位に使える</strong>（正解エ）。<strong>iBeacon・Eddystone</strong></td>
+</tr>
+<tr>
+<td>消費電力</td>
+<td>ボタン電池で数か月〜数年</td>
+</tr>
+</tbody>
+</table></div>
+<h3>IoT のアプリケーションプロトコル（R03-AM2-05）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プロトコル</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MQTT</strong></td>
+<td><strong>パブリッシュ/サブスクライブ型</strong>。<strong>ブローカー</strong>が中継し、<strong>トピック</strong>で配信先を決める。<strong>ヘッダが最小 2 バイト</strong>。<strong>TCP</strong> 上。QoS 0/1/2 で配信保証を選ぶ（正解ウ）</td>
+</tr>
+<tr>
+<td><strong>CoAP</strong></td>
+<td><strong>UDP</strong> 上の軽量 <strong>REST</strong>（GET・POST・PUT・DELETE）。<strong>要求/応答型</strong>。ヘッダ 4 バイト。HTTP の軽量版</td>
+</tr>
+<tr>
+<td><strong>HTTP/HTTPS</strong></td>
+<td>要求/応答型。ヘッダが大きい</td>
+</tr>
+<tr>
+<td><strong>ZigBee</strong></td>
+<td><strong>無線のネットワーク規格</strong>（プロトコルスタック全体）。アプリケーションプロトコルの名前としては不適当</td>
+</tr>
+<tr>
+<td><strong>AMQP・DDS・OPC UA</strong></td>
+<td>メッセージキュー／データ配信／産業用</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけの型</strong>（R03-AM2-05：パブリッシュ/サブスクライブ・最小ヘッダ 2 バイト）：<strong>MQTT</strong>。CoAP は要求/応答（Publish/Subscribe ではない）、HTTP は大きなヘッダ、ZigBee は無線規格。</p>
+</blockquote>
+<h3>通信方式の選び方</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>条件</th>
+<th>向く方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>電池で数年・低速・少量データ・広域</strong></td>
+<td>LoRaWAN・NB-IoT・LTE-M・Sigfox</td>
+</tr>
+<tr>
+<td>近距離・スマホ連携・低消費電力</td>
+<td><strong>BLE</strong></td>
+</tr>
+<tr>
+<td>高速・大容量</td>
+<td>Wi-Fi・5G</td>
+</tr>
+<tr>
+<td>多数のセンサの網目（メッシュ）</td>
+<td>ZigBee・Thread・BLE Mesh</td>
+</tr>
+<tr>
+<td>事業者の品質保証・移動体</td>
+<td>NB-IoT・LTE-M</td>
+</tr>
+<tr>
+<td>自営・免許不要</td>
+<td>LoRaWAN</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. この章のまとめ</h2>
+<ol>
+<li><strong>TCP = 順序番号・確認応答・再送（バイト単位のウィンドウ）</strong>、<strong>ICMP = 通知（TTL 超過など）</strong>、<strong>FTP = 制御 + データの2コネクション</strong>。</li>
+<li><strong>サブネット</strong>：ホスト数 = 2^(32−p) − 2 を、分割した数だけ足す。</li>
+<li><strong>STP = L2 のループ防止</strong>。</li>
+<li><strong>LoRaWAN = 免許不要・仕様公開の LPWA</strong>。NB-IoT・LTE-M は免許帯（事業者）。</li>
+<li><strong>BLE = 2.4 GHz・ビーコンの電波強度で測位</strong>。<strong>MQTT = Pub/Sub・ヘッダ最小 2 バイト</strong>。</li>
+</ol>
+<blockquote>
+<p>次章：<a href="10-security.md">セキュリティ（IoT・組込み）</a></p>
+</blockquote>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>8問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-05.html">午前Ⅱ 問5</a></td>
+<td>必須</td>
+<td>IoT に活用される機器間の情報のやり取りに用いられ，パブリッシュ/サブスクライブ (P…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-15.html">午前Ⅱ 問15</a></td>
+<td>必須</td>
+<td>TCP/IP ネットワークにおける ICMP の機能として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-03.html">午前Ⅱ 問3</a></td>
+<td>必須</td>
+<td>IoT で用いられる BLE (Bluetooth Low Energy) の特徴として…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-15.html">午前Ⅱ 問15</a></td>
+<td>必須</td>
+<td>1 台のクライアントと 1 台のサーバとの間での FTP を用いたファイル転送では，二つ…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-13.html">午前Ⅱ 問13</a></td>
+<td>必須</td>
+<td>複数台のレイヤー2 スイッチで構成されるネットワークが複数の経路をもつ場合に，イーサネッ…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-25.html">午前Ⅱ 問25</a></td>
+<td>必須</td>
+<td>IoT で使用される低消費電力広域無線 (Low Power, Wide Area) の…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-13.html">午前Ⅱ 問13</a></td>
+<td>必須</td>
+<td>TCP に関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-13.html">午前Ⅱ 問13</a></td>
+<td>必須</td>
+<td>IPv4 のネットワーク 192.168.128.0/24 が，四つのサブネットに分割さ…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-os-memory.html">OSのメモリ管理とファイル管理</a></div><div><a href="10-security.html">セキュリティ（IoT・組込み）</a> →</div></div>
+</div></body></html>

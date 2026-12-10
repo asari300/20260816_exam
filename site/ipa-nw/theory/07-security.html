@@ -1,0 +1,931 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>セキュリティ | ネットワークスペシャリスト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ セキュリティ</nav>
+<h1>セキュリティ</h1>
+<p>5年で<strong>29問</strong>（毎年5〜6問）。ネットワークスペシャリストの午前Ⅱでは、<strong>IPsec・TLS・DNS・メール・DDoS・無線LAN認証</strong>など、<strong>ネットワーク寄りの話題が中心</strong>。攻撃手法の名前と説明の対応、対策の位置づけを押さえる。<strong>同じ問題が繰り返し出る</strong>（OP25B 3回、RLO・サイドチャネル・ポリモーフィック型が各2回、リフレクタ攻撃の類題が複数）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題群</th>
+<th style="text-align:right">問数</th>
+<th>代表的な出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TLS・IPsec・前方秘匿性・無線LAN認証</td>
+<td style="text-align:right">6</td>
+<td>TLS R07-16／WPA3-Enterprise R07-19／IPsec R06-21・R05-09／EAP-TLS R05-19／前方秘匿性 R03-18</td>
+</tr>
+<tr>
+<td>DDoS・リフレクタ攻撃・CDN</td>
+<td style="text-align:right">5</td>
+<td>DRDoS R07-18／CDN R06-16／NTP R05-17／DNSリフレクタ R04-21／リフレクタ攻撃 R03-17</td>
+</tr>
+<tr>
+<td>DNSのセキュリティ</td>
+<td style="text-align:right">2</td>
+<td>DNSSEC R07-20／ゾーン転送 R04-18</td>
+</tr>
+<tr>
+<td>メールのセキュリティ</td>
+<td style="text-align:right">4</td>
+<td>OP25B R07-21・R05-20・R03-20／なりすましメール対策 R06-19</td>
+</tr>
+<tr>
+<td>攻撃手法・マルウェア</td>
+<td style="text-align:right">9</td>
+<td>テンペスト R07-17／RLO R06-17・R04-16／サイドチャネル R06-18・R04-17／ビヘイビア法 R06-20／ポリモーフィック R05-16・R03-16／OSコマンドインジェクション R03-21</td>
+</tr>
+<tr>
+<td>検知・防御・フォレンジックス</td>
+<td style="text-align:right">3</td>
+<td>IPS R05-18／VLANの効果 R04-19／デジタルフォレンジックス R04-20</td>
+</tr>
+</tbody>
+</table></div>
+<p>--- | ---: | --- |
+| IPsec・TLS・前方秘匿性・無線LAN認証 | 6 | TLS R07-16／IPsec R06-21・R05-09／前方秘匿性 R03-18／EAP-TLS R05-19／WPA3 R07-19（ネットワーク分類） |
+| DDoS・リフレクタ攻撃 | 6 | DRDoS R07-18／CDN R06-16／NTP R05-17／DNSリフレクタ R04-21／リフレクタ攻撃 R03-17／ゾーン転送 R04-18 |
+| DNS・メールの対策 | 8 | DNSSEC R07-20／OP25B R07-21・R05-20・R03-20／なりすましメール R06-19／ゾーン転送 R04-18／DNSリフレクタ R04-21 |
+| 攻撃手法・マルウェア | 10 | テンペスト R07-17／RLO R06-17・R04-16／サイドチャネル R06-18・R04-17／ビヘイビア法 R06-20／ポリモーフィック R05-16・R03-16／OSコマンドインジェクション R03-21 |
+| 検知・防御・フォレンジックス | 3 | IPS R05-18／VLAN R04-19／デジタルフォレンジックス R04-20 |</p>
+<hr />
+<h2>1. 暗号の基礎</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>鍵</th>
+<th>特徴</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>共通鍵暗号</strong></td>
+<td>暗号化と復号に<strong>同じ鍵</strong></td>
+<td>高速。<strong>鍵の配送</strong>が課題。n人が相互に使うと n(n−1)/2 本</td>
+<td>AES・3DES</td>
+</tr>
+<tr>
+<td><strong>公開鍵暗号</strong></td>
+<td><strong>公開鍵と秘密鍵</strong>のペア</td>
+<td>低速。鍵の配送が楽。n人で2n本</td>
+<td>RSA・楕円曲線暗号</td>
+</tr>
+<tr>
+<td><strong>ハイブリッド</strong></td>
+<td>公開鍵で<strong>共通鍵（セッション鍵）を配送</strong>し、本文は共通鍵で暗号化</td>
+<td><strong>TLS・IPsec（IKE）・S/MIME</strong>など実用の基本</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>共通鍵暗号で必要な鍵の数</strong>　<code>F-SEC-002</code></p>
+<div class="math-block">\[ K_{s} = \dfrac{n(n - 1)}{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(K_{s}\)</td>
+<td>共通鍵の総数</td>
+<td>本</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>通信する利用者の数</td>
+<td>人</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: どの2人の組にも別々の鍵を使う。</p>
+<p><strong>ポイント</strong>: 10人なら45本、100人なら4,950本。人数が増えるほど鍵の管理が大変になるのが共通鍵方式の弱点。</p>
+</blockquote>
+<blockquote>
+<p><strong>公開鍵暗号で必要な鍵の数</strong>　<code>F-SEC-003</code></p>
+<div class="math-block">\[ K_{p} = 2n \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(K_{p}\)</td>
+<td>公開鍵暗号の鍵の総数</td>
+<td>本</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>通信する利用者の数</td>
+<td>人</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 1人が秘密鍵と公開鍵の1組（2本）をもてば、全員と通信できる。100人でも200本。</p>
+</blockquote>
+<h3>デジタル署名と証明書</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手順</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>署名の作成（送信者）</td>
+<td>メッセージの<strong>ハッシュ値</strong>を、<strong>送信者の秘密鍵</strong>で暗号化する</td>
+</tr>
+<tr>
+<td>検証（受信者）</td>
+<td>署名を<strong>送信者の公開鍵</strong>で復号し、受信メッセージのハッシュ値と<strong>比較</strong>する</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>暗号化</strong>は «受信者の公開鍵で暗号化→受信者の秘密鍵で復号»（機密性）、<strong>署名</strong>は «送信者の秘密鍵で署名→送信者の公開鍵で検証»（完全性・真正性・否認防止）。<strong>デジタル証明書</strong>は、<strong>認証局（CA）<strong>が公開鍵と所有者を結びつけて署名したもの。失効の確認は</strong>CRL</strong>・<strong>OCSP</strong>。</p>
+<h3>前方秘匿性（Forward Secrecy）（R03-18）</h3>
+<p><strong>鍵交換に使った秘密鍵（長期の鍵）が漏えいしても、過去の通信の暗号文を復号できない</strong>性質。セッションごとに<strong>使い捨ての鍵</strong>を <strong>DHE・ECDHE</strong>（一時的なディフィー・ヘルマン鍵交換）で作り、長期の秘密鍵はその認証にだけ使う。TLS 1.3 は前方秘匿性のある鍵交換だけを使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢が説明しているもの</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>時系列データをチェーンで結び、複数ノードで共有して改ざんを防ぐ</td>
+<td><strong>ブロックチェーン</strong></td>
+</tr>
+<tr>
+<td>対の二つの鍵の片方で暗号化したものは、もう片方でだけ復号できる</td>
+<td><strong>公開鍵暗号</strong>の性質</td>
+</tr>
+<tr>
+<td>非可逆処理で固定長のハッシュ値になり、元のデータを推測できない</td>
+<td><strong>ハッシュ関数の一方向性</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. TLS（R07-16）</h2>
+<p><strong>トランスポート層の上</strong>で、<strong>通信の暗号化・サーバ認証（任意でクライアント認証）・改ざん検出</strong>を行う（SSLの後継）。HTTPS（443）・SMTPS・IMAPSなどで使う。</p>
+<p><strong>ハンドシェイクの流れ</strong>：ClientHello（対応する暗号スイート）→ ServerHello・<strong>サーバ証明書</strong>・鍵交換 → <strong>共通鍵（セッション鍵）を生成</strong>→ 以降、共通鍵で暗号化通信。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>サーバ証明書</strong></td>
+<td>**サーバのドメイン名（FQDN）**を含む（CN／SAN）。<strong>IPアドレスの組込みは必須ではない</strong>ので、IPアドレスが変わっても証明書の再取得は要らない</td>
+</tr>
+<tr>
+<td><strong>共通鍵</strong></td>
+<td><strong>128ビット以上</strong>（AES-128・AES-256）。「128ビット未満で任意に指定」は誤り</td>
+</tr>
+<tr>
+<td><strong>クライアント認証</strong></td>
+<td><strong>任意</strong>。<strong>クライアント証明書</strong>（<strong>ICカードにも格納できる</strong>。特定のPCに限定する必要はない）</td>
+</tr>
+<tr>
+<td>利用者の事前登録</td>
+<td><strong>不要</strong>。不特定多数の利用者がサーバの正当性を確かめて通信できる</td>
+</tr>
+<tr>
+<td><strong>TLS 1.3</strong></td>
+<td>ハンドシェイクが1往復。<strong>前方秘匿性のある鍵交換のみ</strong>。古い暗号を廃止</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07-16 の答え</strong>：<strong>個人認証用のデジタル証明書はICカードにも格納でき、利用するPCを特定のPCに限定する必要はない</strong>（ウ）。アは「IPアドレスの組込みが必須」、イは「共通鍵が128ビット未満」、エは「事前の利用者登録が不可欠」で、いずれも誤り。</p>
+<hr />
+<h2>3. IPsec（R06-21・R05-09）</h2>
+<p>**ネットワーク層（IP層）**で、<strong>パケットの暗号化・認証・改ざん検出</strong>を行う。IPv4・IPv6のどちらでも使える。VPN（拠点間・リモートアクセス）の基盤。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AH</strong>（Authentication Header）</td>
+<td><strong>認証・完全性</strong>だけ（暗号化しない）。IPプロトコル番号<strong>51</strong></td>
+</tr>
+<tr>
+<td><strong>ESP</strong>（Encapsulating Security Payload）</td>
+<td><strong>暗号化＋認証</strong>。IPプロトコル番号<strong>50</strong></td>
+</tr>
+<tr>
+<td><strong>IKE</strong>（Internet Key Exchange）</td>
+<td><strong>鍵交換とSA（セキュリティアソシエーション）の確立</strong>。<strong>UDP 500</strong>（NAT越えはUDP 4500）。<strong>認証・暗号化アルゴリズムは IKE で合意する</strong></td>
+</tr>
+<tr>
+<td><strong>SA</strong></td>
+<td>通信の方向ごとに1つ。<strong>SPI</strong>で識別する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>トランスポートモードとトンネルモード</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>内容</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>トランスポートモード</strong></td>
+<td>元のIPヘッダはそのまま、**IPペイロード（TCP/UDP＋データ）**を保護</td>
+<td><strong>ホスト間</strong></td>
+</tr>
+<tr>
+<td><strong>トンネルモード</strong></td>
+<td><strong>元のIPパケット全体</strong>を保護し、<strong>新しいIPヘッダ</strong>を付ける</td>
+<td><strong>ゲートウェイ間（VPN）</strong>。ネットワーク間</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ESPトンネルモードの暗号化範囲（R05-09・R06-21）</h3>
+<pre><code class="language-text">| 新IPヘッダ | ESPヘッダ | オリジナルIPヘッダ | TCPヘッダ | データ | ESPトレーラ | ESP認証データ |
+                          |&lt;-------------- 暗号化の範囲 --------------&gt;|
+              |&lt;----------------------- 認証の範囲 ----------------&gt;|
+</code></pre>
+<p><strong>R05-09</strong>：暗号化されるのは <strong>オリジナルIPヘッダからESPトレーラまで</strong>（ウ）。<strong>新IPヘッダとESPヘッダは暗号化されない</strong>（ルータが転送に使う）。<strong>ESP認証データは暗号化されない</strong>。</p>
+<p><strong>R06-21 の答え</strong>：<strong>ESPのトンネルモードを使うと、暗号化通信の区間において、エンドツーエンドの通信で用いる元のIPヘッダーを含めて暗号化できる</strong>（ア）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>実際は</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IKEはポート番号80</td>
+<td>IKEは<strong>UDP 500</strong>（80はHTTP）</td>
+</tr>
+<tr>
+<td>暗号化アルゴリズムとしてHMAC-SHA1</td>
+<td>HMAC-SHA1は<strong>認証（完全性）アルゴリズム</strong>。暗号化はAES・3DESなど</td>
+</tr>
+<tr>
+<td>認証・暗号アルゴリズムを両者で決めるためにAHヘッダを使う</td>
+<td>決めるのは<strong>IKE</strong>（AH・ESPのヘッダではない）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>NAT越え</strong>：ESPにはポート番号がなく、NAPTで変換できない。<strong>NAT-T</strong>（UDP 4500でカプセル化）を使う。</p>
+<h3>VPNの種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IPsec VPN</strong></td>
+<td>L3。拠点間・リモートアクセス</td>
+</tr>
+<tr>
+<td><strong>SSL-VPN（TLS）</strong></td>
+<td>アプリ層〜トランスポート層。<strong>Webブラウザ</strong>から使えるものが多い</td>
+</tr>
+<tr>
+<td>L2TP/IPsec</td>
+<td>L2TPのトンネル＋IPsecの暗号化</td>
+</tr>
+<tr>
+<td>IP-VPN・広域イーサネット</td>
+<td>事業者の閉域網（<a href="02-nw-wireless-wan.md">WANの章</a>）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. 無線LAN・認証のセキュリティ</h2>
+<p><a href="02-nw-wireless-wan.md">無線LANの章</a>にまとめてある。ここでは要点だけ。</p>
+<ul>
+<li><strong>WPA3-Enterprise</strong>＝<strong>IEEE 802.1X</strong>による利用者認証＋<strong>動的に共有される暗号鍵</strong>による暗号化（R07-19）。EAPは認証の枠組み、RADIUSはAAAプロトコル、SSIDは識別名。</li>
+<li><strong>クライアント証明書を必要とするEAP方式は EAP-TLS</strong>（R05-19）。</li>
+<li><strong>テンペスト攻撃</strong>（R07-17）は無線LANの傍受ではなく、<strong>ディスプレイなどから放射される電磁波を傍受して表示内容を解析</strong>する攻撃。対策は<strong>電磁波の遮蔽</strong>（シールド・電波暗室）。選択肢のイが答え。無線LANの信号の傍受は「盗聴」で、対策は暗号化。</li>
+</ul>
+<hr />
+<h2>5. DNSのセキュリティ</h2>
+<h3>DNSSEC（R07-20）</h3>
+<p><strong>DNSのリソースレコードに電子署名を付け</strong>、応答が<strong>正当な権威DNSサーバのものであること</strong>と、<strong>途中で改ざんされていないこと</strong>を検証できるようにする。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レコード</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RRSIG</strong></td>
+<td>リソースレコードの<strong>署名</strong></td>
+</tr>
+<tr>
+<td><strong>DNSKEY</strong></td>
+<td>ゾーンの<strong>公開鍵</strong></td>
+</tr>
+<tr>
+<td><strong>DS</strong></td>
+<td>子ゾーンの鍵のハッシュ（<strong>親ゾーンに置く</strong>。信頼の連鎖）</td>
+</tr>
+<tr>
+<td><strong>NSEC / NSEC3</strong></td>
+<td><strong>存在しないこと</strong>の証明</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07-20 の答え</strong>：<strong>DNSサーバから受け取るリソースレコードに対するデジタル署名を利用して、リソースレコードの送信者の正当性とデータの完全性を検証する</strong>（イ）。<strong>キャッシュポイズニング</strong>（偽の応答をキャッシュに注入する攻撃）の対策になる。<strong>暗号化（機密性）は提供しない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>実際は</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>再帰的な問合せを受け付ける送信元の範囲を最大にする</td>
+<td><strong>オープンリゾルバ</strong>（DDoSの踏み台になる悪い設定）</td>
+</tr>
+<tr>
+<td>セカンダリDNSで権威DNSを二重化し可用性を高める</td>
+<td>冗長化（DNSSECではない）</td>
+</tr>
+<tr>
+<td>共通鍵暗号とハッシュ関数で、DNS更新要求の許可されたエンドポイントを認証する</td>
+<td><strong>TSIG</strong>（トランザクション署名。動的更新・ゾーン転送の認証）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ゾーン転送の制限（R04-18）</h3>
+<p><strong>ゾーン転送</strong>は、プライマリDNSサーバからセカンダリへゾーンの全情報を渡す機能。誰にでも許すと、<strong>外部に公開する必要のない内部ネットワーク情報（ホスト名・IPアドレス）が読み出される</strong>。<strong>ゾーン転送を許可するIPアドレスを限定する</strong>（ウ）のが対策。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>実際は</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SOAのシリアル番号を更新</td>
+<td>更新があったことをセカンダリに知らせる値（漏えい対策ではない）</td>
+</tr>
+<tr>
+<td>キャッシュ時間（TTL）を短く</td>
+<td>変更の反映を早める設定</td>
+</tr>
+<tr>
+<td>ラウンドロビン</td>
+<td>同じ名前に複数のAレコードを置く負荷分散</td>
+</tr>
+</tbody>
+</table></div>
+<h3>DNSリフレクタ攻撃（R04-21）</h3>
+<p><strong>DNSの再帰問合せ</strong>に答える<strong>オープンリゾルバ</strong>（誰からの問合せにも再帰的に答えるキャッシュDNSサーバ）が、<strong>送信元を偽装した問合せ</strong>に大きな応答を返し、それが標的に集中する。<strong>対策</strong>：<strong>DNSサーバを、キャッシュDNSサーバ（再帰問合せ）と権威DNSサーバ（再帰問合せしない）に分け、キャッシュDNSサーバにインターネット側から問い合わせられないようにする</strong>（ア）。</p>
+<hr />
+<h2>6. メールのセキュリティ</h2>
+<h3>OP25B（R07-21・R05-20・R03-20。3回出題）</h3>
+<p><strong>OP25B</strong>（Outbound Port 25 Blocking）：<strong>ISPが、自社の管理下にある動的IPアドレスのネットワークから、ISP管理外のネットワークへのTCPポート25（SMTP）の直接の通信を遮断する</strong>（イ）。</p>
+<ul>
+<li>目的：<strong>ボット（マルウェア）に感染した一般利用者のPCが直接スパムを送る</strong>のを防ぐ。</li>
+<li>利用者は <strong>ISPのメールサーバを経由</strong>するか、<strong>サブミッションポート（587）＋SMTP AUTH</strong>で送る。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>誤りの選択肢</th>
+<th>実際は</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ISP管理外からのポート25のうち、シグネチャに合致するものを遮断</td>
+<td>一般的なフィルタ（OP25Bではない）</td>
+</tr>
+<tr>
+<td>送信元メールサーバの<strong>DNS逆引きができない</strong>場合に遮断</td>
+<td>逆引き確認による受信側のスパム対策</td>
+</tr>
+<tr>
+<td>不正中継の脆弱性をもつメールサーバからの通信を遮断</td>
+<td>不正中継対策（ブラックリスト）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>IP25B</strong>（Inbound Port 25 Blocking）：<strong>受信側</strong>が、動的IPアドレスなど<strong>直接送信されるべきでない相手</strong>からの自社メールサーバ宛ポート25への接続を拒否する。<strong>OP25B は «外へ出る25番を止める»、IP25B は «入ってくる25番を止める»</strong>。R06-19のイ「ISPが自社の受信メールサーバから<strong>他社ISPの動的IPアドレス</strong>の25番ポートへの接続をブロック」はIP25Bの説明にならず誤り。</p>
+<h3>送信ドメイン認証とS/MIME（R06-19）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SPF</strong></td>
+<td><strong>ドメインのDNS（TXT/SPFレコード）に、そのドメインとして送信してよいメールサーバのIPアドレスをあらかじめ記述</strong>しておく。受信側は<strong>送信元IPアドレス</strong>と照合する（エ。答え）</td>
+</tr>
+<tr>
+<td><strong>DKIM</strong></td>
+<td>送信側が<strong>電子署名</strong>をヘッダに付け、受信側が<strong>DNSから公開鍵を取得して検証</strong>する</td>
+</tr>
+<tr>
+<td><strong>DMARC</strong></td>
+<td>SPF・DKIMの結果とFromドメインの整合を使い、失敗時の扱い（<strong>none・quarantine・reject</strong>）を<strong>ポリシー</strong>として宣言し、結果をレポートする。「なりすましと判定したとき<strong>送信元に送り返す</strong>」というポリシーは設定できない</td>
+</tr>
+<tr>
+<td><strong>S/MIME</strong></td>
+<td>メールの<strong>署名・暗号化</strong>。<strong>署名は送信者の秘密鍵で作り、受信者は送信者の公開鍵（証明書）で検証</strong>する。選択肢ウは «公開鍵で署名を生成し秘密鍵で検証» と<strong>逆</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>そのほか：<strong>ベイジアンフィルタ</strong>（利用者が分類した迷惑メールから統計的に学習）、<strong>DNSBL</strong>（迷惑メールの発信元を登録したリスト）、<strong>送信ドメイン認証</strong>、<strong>グレイリスティング</strong>。</p>
+<hr />
+<h2>7. DDoS攻撃とリフレクタ攻撃</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>攻撃</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DoS / DDoS</strong></td>
+<td>大量の要求でサービスを停止させる。DDoSは<strong>多数の端末から</strong>（ボットネット）</td>
+</tr>
+<tr>
+<td><strong>SYNフラッド</strong>（R07-18のイ）</td>
+<td><strong>最初の接続要求（SYN）パケットを繰り返し送信</strong>し、サーバの<strong>接続待ちのメモリを枯渇</strong>させる。対策：<strong>SYNクッキー</strong>、バックログの拡大</td>
+</tr>
+<tr>
+<td><strong>Slow HTTP DoS</strong>（R07-18のエ）</td>
+<td><strong>多数のHTTPリクエストをゆっくり長期間送り</strong>、Webサーバの<strong>セッションを占有</strong>する</td>
+</tr>
+<tr>
+<td><strong>ゼロデイ攻撃</strong>（R07-18のア）</td>
+<td><strong>脆弱性が見つかってから対策が提供されるまでの間</strong>に悪用する</td>
+</tr>
+<tr>
+<td><strong>DRDoS / リフレクタ攻撃</strong>（R07-18のウ）</td>
+<td><strong>送信元IPアドレスを標的のアドレスに偽装した要求を、多数の公開サーバ（DNS・NTPなど）に送り、サーバの応答が標的に集中</strong>して資源を枯渇させる</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>反射・増幅攻撃の増幅率</strong>　<code>F-SEC-001</code></p>
+<div class="math-block">\[ G = \dfrac{S_{res}}{S_{req}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(G\)</td>
+<td>増幅率（攻撃者が送った量に対し標的へ届く量の比）</td>
+<td>倍</td>
+</tr>
+<tr>
+<td>\(S_{res}\)</td>
+<td>反射サーバの応答のサイズ</td>
+<td>オクテット</td>
+</tr>
+<tr>
+<td>\(S_{req}\)</td>
+<td>攻撃者が送る要求のサイズ</td>
+<td>オクテット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: DNS（ANY・DNSSEC付き）・NTP（monlist）・Memcached は小さな要求で大きな応答を返すので増幅率が大きく、UDPで送信元を偽装できるため悪用される（R07-AM2-18・R05-AM2-17・R04-AM2-21・R03-AM2-17）。</p>
+</blockquote>
+<h3>リフレクタ攻撃に悪用されやすいサービス（R03-17）</h3>
+<p><strong>UDPを使い、小さな要求で大きな応答を返す</strong>サービス：<strong>DNS・NTP・Memcached</strong>（ほかSSDP・SNMP・CLDAP）。送信元を偽装しやすく、増幅率が大きい（R03-17の答えのイ）。<strong>DKIM・DNSSEC・SPF</strong>は対策技術。<strong>FTP・L2TP・Telnet</strong>・<strong>IPsec・SSL・TLS</strong>は典型的な悪用対象ではない。</p>
+<h3>対策</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対象</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>NTPサーバ</strong>（R05-17）</td>
+<td><strong>monlist機能（状態確認機能）を無効にする</strong>（ア）。monlistは接続した多数のホストの一覧を返し、応答が大きい。ほかに、問合せ元の制限</td>
+</tr>
+<tr>
+<td><strong>DNS</strong></td>
+<td><strong>オープンリゾルバにしない</strong>（再帰問合せの送信元を内部に限る。キャッシュDNSと権威DNSの分離）</td>
+</tr>
+<tr>
+<td>経路上</td>
+<td><strong>送信元アドレスの詐称を遮断</strong>（<strong>ingress/egressフィルタリング</strong>。BCP 38）</td>
+</tr>
+<tr>
+<td>標的側</td>
+<td><strong>CDN</strong>・DDoS対策サービスで吸収、<strong>WAF</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>CDN</strong>（Content Delivery Network）（R06-16）：コンテンツを<strong>複数拠点にキャッシュ</strong>して配信する。<strong>副次的に DDoS攻撃の影響を軽減</strong>できる（攻撃が分散した配信拠点で吸収され、オリジンサーバに集中しにくい）。<strong>Man-in-the-Browser攻撃</strong>（ブラウザ内のマルウェア）、<strong>パスワードリスト攻撃</strong>、<strong>リバースブルートフォース攻撃</strong>には効果がない。</p>
+<hr />
+<h2>8. 攻撃手法・マルウェア</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>攻撃・用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>サイドチャネル攻撃</strong>（R06-18・R04-17）</td>
+<td>暗号処理中の<strong>消費電力・処理時間・電磁波・音</strong>などの<strong>副次的な物理情報を測定</strong>し、装置内部の<strong>秘密情報（鍵）を推定</strong>する。電力解析・タイミング攻撃。キーロガー（キー入力の記録）、スミッシング（SMSによるフィッシング）、中間者攻撃（通信への割込み）とは別</td>
+</tr>
+<tr>
+<td><strong>テンペスト攻撃</strong>（R07-17）</td>
+<td><strong>ディスプレイなどから出る電磁波を傍受</strong>して表示内容を再現する。対策は<strong>電磁波の遮蔽</strong></td>
+</tr>
+<tr>
+<td><strong>RLO</strong>（Right-to-Left Override）（R06-17・R04-16）</td>
+<td>文字の表示順を右から左に変える<strong>Unicodeの制御文字（U+202E）<strong>で、<strong>ファイル名の拡張子を偽装</strong>する（例：ファイル名の途中にRLOを入れ、実行ファイルの.exeを画像の拡張子のように見せる）。偽の警告で購入を迫る手口は</strong>スケアウェア</strong>、脆弱なホストをあえて公開して観察するのは<strong>ハニーポット</strong></td>
+</tr>
+<tr>
+<td><strong>ポリモーフィック型マルウェア</strong>（R05-16・R03-16）</td>
+<td><strong>感染ごとに自身のコード（暗号化の鍵など）を変えて</strong>、<strong>過去に発見されたパターン（シグネチャ）で検知されないようにする</strong>。遠隔操作されるのは<strong>ボット</strong>、隠蔽は<strong>ルートキット</strong></td>
+</tr>
+<tr>
+<td><strong>OSコマンドインジェクション</strong>（R03-21）</td>
+<td>入力した文字列が <strong>Perlのsystem関数・PHPのexec関数など</strong>に渡されることを悪用し、<strong>不正にシェルコマンドを実行</strong>させる。対策は、シェルを呼ばない・入力の検証・エスケープ</td>
+</tr>
+<tr>
+<td>HTTPヘッダインジェクション</td>
+<td>入力に**改行コード（CRLF）**を混ぜてレスポンスヘッダを不正に挿入する</td>
+</tr>
+<tr>
+<td><strong>CSRF</strong>（クロスサイトリクエストフォージェリ）</td>
+<td>ログイン中の利用者に<strong>意図しないリクエスト</strong>を送らせる。対策は<strong>トークン</strong></td>
+</tr>
+<tr>
+<td><strong>セッションハイジャック</strong></td>
+<td>セッションIDを盗んで他人になりすます</td>
+</tr>
+<tr>
+<td>SQLインジェクション・XSS</td>
+<td>入力値にSQL・スクリプトを紛れ込ませる</td>
+</tr>
+</tbody>
+</table></div>
+<h3>マルウェアの検出手法（R06-20）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手法</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パターンマッチング法</strong>（シグネチャ）</td>
+<td><strong>定義ファイルのパターン</strong>と同じものがあれば検出。未知のマルウェアは検出できない</td>
+</tr>
+<tr>
+<td><strong>ビヘイビア法</strong>（動的解析）</td>
+<td><strong>データの読込み・書込み・通信などのマルウェア特有の動作を監視</strong>して検出（エ。答え）。未知のマルウェアにも有効だが誤検知がある</td>
+</tr>
+<tr>
+<td><strong>ヒューリスティック法</strong></td>
+<td>不審なコードの特徴を<strong>静的に</strong>調べて推測</td>
+</tr>
+<tr>
+<td><strong>チェックサム法・コンペア法</strong></td>
+<td>検査対象の<strong>ハッシュ値</strong>を安全な場所の原本と比較し、改変を検出</td>
+</tr>
+<tr>
+<td><strong>ワクチン法</strong></td>
+<td>感染していない状態の情報をあらかじめ付加して、検査時に不整合を検出する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>IDSとIPS（R05-18）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>設置・動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IDS</strong></td>
+<td>通信経路の<strong>外</strong>（スイッチの<strong>ミラーポート</strong>やタップ）で<strong>コピー</strong>を監視。<strong>検知・通知</strong>が中心で、遮断は限定的</td>
+</tr>
+<tr>
+<td><strong>IPS</strong></td>
+<td><strong>インライン</strong>＝<strong>通信経路上に設置</strong>し、<strong>通過させて</strong>検査し、<strong>不正と判断すれば遮断</strong>する</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>検知方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>シグネチャ型</strong></td>
+<td><strong>定義した異常な通信（攻撃パターン）に合致</strong>するものを不正と判断（既知の攻撃に強い）</td>
+</tr>
+<tr>
+<td><strong>アノマリ型</strong></td>
+<td><strong>通常時の通信から外れた</strong>ものを不正と判断（未知に強いが誤検知が多い）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05-18 の答え</strong>：<strong>インラインモードのシグネチャ型IPS＝通信経路上に設置され、定義した異常な通信と合致する通信を不正と判断して遮断する</strong>（エ）。ミラーポートに接続するのは経路外のIDS型の置き方。</p>
+<h3>VLANのセキュリティ効果（R04-19）</h3>
+<p>VLANで分けると<strong>ブロードキャストの到達範囲が限られ、アドレス情報の不要な流出のリスクが減る</strong>（<a href="01-nw-ethernet.md">イーサネットの章</a>）。</p>
+<h3>デジタルフォレンジックス（R04-20）</h3>
+<p><strong>犯罪・不正に関する証拠となりうるデータを保全し、調査・分析して、その後の訴訟などに備える</strong>活動（エ）。ディスクイメージの取得・<strong>ハッシュ値による同一性の証明</strong>・保管の記録（証拠保全の連鎖）・揮発性の高い情報（メモリ）から先に取得する、が基本。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>別の概念</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>電子透かし</td>
+<td>デジタルコンテンツに著作権者の情報を埋め込む</td>
+</tr>
+<tr>
+<td>ペネトレーションテスト</td>
+<td>システムを実際に攻撃して侵入を試みる</td>
+</tr>
+<tr>
+<td>ソーシャルエンジニアリング</td>
+<td>話術・盗み見などでパスワードを入手する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ファイアウォール・WAF・DMZ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パケットフィルタリング型FW</strong></td>
+<td><strong>IPアドレス・ポート番号・プロトコル</strong>で通過を判断。アプリ層の内容は見ない</td>
+</tr>
+<tr>
+<td><strong>WAF</strong></td>
+<td>Webアプリへの攻撃（SQLインジェクション・XSS）を検知・遮断</td>
+</tr>
+<tr>
+<td><strong>DMZ</strong>（非武装地帯）</td>
+<td>公開サーバを置く、<strong>外部と内部の中間のネットワーク</strong></td>
+</tr>
+<tr>
+<td><strong>プロキシ</strong>（フォワード／リバース）</td>
+<td>通信を中継して制御・隠蔽・キャッシュ</td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>29問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-16.html">午前Ⅱ 問16</a></td>
+<td>必須</td>
+<td>ポリモーフィック型マルウェアの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>リフレクタ攻撃に悪用されることの多いサービスの例はどれか。…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>前方秘匿性（Forward Secrecy）の性質として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>スパムメールの対策として，宛先ポート番号25への通信に対してISPが実施するOP25Bの…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>Webアプリケーションソフトウェアの脆弱性を悪用する攻撃手法のうち，入力した文字列がPe…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-16.html">午前Ⅱ 問16</a></td>
+<td>必須</td>
+<td>RLO（Right-to-Left Override）を利用した手口はどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>暗号化装置における暗号化処理時の消費電力を測定するなどして，当該装置内部の秘密情報を推定…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>DNSサーバで管理されるネットワーク情報の中で，外部に公開する必要がない情報が攻撃者によ…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>VLAN機能をもった1台のレイヤ3スイッチに40台のPCを接続している。スイッチのポート…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>デジタルフォレンジックスに該当するものはどれか。…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>DNSの再帰的な問合せを使ったサービス妨害攻撃（DNSリフレクタ攻撃）の踏み台にされない…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-09.html">午前Ⅱ 問9</a></td>
+<td>必須</td>
+<td>図はIPv4におけるIPsecのデータ形式を示している。ESPトンネルモードの電文中で，…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-16.html">午前Ⅱ 問16</a></td>
+<td>必須</td>
+<td>ポリモーフィック型マルウェアの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>NTPを使った増幅型のDDoS攻撃に対して，NTPサーバが踏み台にされることを防止する対…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>インラインモードで動作するシグネチャ型IPSの特徴はどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>認証にクライアント証明書を必要とするプロトコルはどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>スパムメールの対策として，TCPポート番号25への通信に対してISPが実施するOP25B…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-16.html">午前Ⅱ 問16</a></td>
+<td>必須</td>
+<td>Webコンテンツを提供する際にCDN（Content Delivery Network）…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>RLO（Right-to-Left Override）を利用した手口はどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>暗号化装置における暗号化処理時の消費電力を測定するなどして，当該装置内部の秘密情報を推定…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>なりすましメール対策に関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>マルウェアの検出手法であるビヘイビア法を説明したものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>IPsecに関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-16.html">午前Ⅱ 問16</a></td>
+<td>必須</td>
+<td>TLSに関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-17.html">午前Ⅱ 問17</a></td>
+<td>必須</td>
+<td>テンペスト攻撃の説明とその対策として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-18.html">午前Ⅱ 問18</a></td>
+<td>必須</td>
+<td>DRDoS攻撃に該当するものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-19.html">午前Ⅱ 問19</a></td>
+<td>必須</td>
+<td>無線LANの暗号化通信を実装するための規格に関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-20.html">午前Ⅱ 問20</a></td>
+<td>必須</td>
+<td>DNSSECの機能はどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-21.html">午前Ⅱ 問21</a></td>
+<td>必須</td>
+<td>スパムメールの対策として，TCPポート番号25への通信に対してISPが実施するOP25B…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="06-nw-design.html">トラフィック理論・性能・音声品質・ネットワーク管理</a></div><div><a href="08-system.html">システム構成要素</a> →</div></div>
+</div></body></html>

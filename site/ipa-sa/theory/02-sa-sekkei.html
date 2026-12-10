@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>設計（モジュール・オブジェクト指向・デザインパターン・アーキテクチャ） | システムアーキテクト試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 設計（モジュール・オブジェクト指向・デザインパターン・アーキテクチャ）</nav>
+<h1>設計（モジュール・オブジェクト指向・デザインパターン・アーキテクチャ）</h1>
+<p>システム開発技術のうち、<strong>設計の用語</strong>を扱う章。<strong>デザインパターン</strong>（令和7・6・5・4年度）と<strong>モジュール結合度</strong>（令和6・4年度）と<strong>値呼出し</strong>（令和7・3年度）は再出題が多い。</p>
+<hr />
+<h2>1. モジュール設計：結合度と凝集度（R06-05・R04-06）</h2>
+<p><strong>結合度</strong>は «モジュール間のつながりの強さ»、**凝集度（モジュール強度）**は «モジュール内の機能のまとまりの強さ»。<strong>良い設計＝結合度は弱く、凝集度は強く</strong>。</p>
+<h3>結合度（弱い → 強い）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>結合度</th>
+<th>内容</th>
+<th>受渡しの例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>データ結合</strong>（最も弱い）</td>
+<td><strong>必要なデータ項目だけを引数で受け渡す</strong></td>
+<td><strong>単一のデータ項目を引数で渡す</strong>（<strong>R06-05・R04-06の答え</strong>）</td>
+</tr>
+<tr>
+<td><strong>スタンプ結合</strong></td>
+<td><strong>データ構造（レコード・構造体）を引数で受け渡す</strong>。受け取る側は一部の項目しか使わない</td>
+<td>データ構造を引数で渡す</td>
+</tr>
+<tr>
+<td><strong>制御結合</strong></td>
+<td><strong>処理の流れを制御する値（フラグ・機能コード）を渡す</strong></td>
+<td>モードを示すフラグを渡して動作を切り替える</td>
+</tr>
+<tr>
+<td><strong>外部結合</strong></td>
+<td>外部で宣言したデータ（ファイル・装置・通信プロトコル）を共有する</td>
+<td>外部のファイルを共有</td>
+</tr>
+<tr>
+<td><strong>共通結合</strong></td>
+<td><strong>大域的データ（共通域・グローバル変数）を共有する</strong></td>
+<td><strong>データを大域的データで渡す</strong>（項目でも構造でも共通結合）</td>
+</tr>
+<tr>
+<td><strong>内容結合</strong>（最も強い）</td>
+<td><strong>他のモジュールの内部（命令・データ）を直接参照・変更する</strong></td>
+<td>他モジュールの途中へ分岐</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06-05・R04-06 の考え方</strong>：<strong>大域的データ（共通結合）は引数（データ結合・スタンプ結合）より強い</strong>。引数どうしなら、<strong>単一の項目（データ結合）のほうがデータ構造（スタンプ結合）より弱い</strong>。したがって最も結合度が低いのは <strong>イ「単一のデータ項目を引数で受け渡す」</strong>。</p>
+<h3>凝集度（強い → 弱い）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>凝集度</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>機能的</strong>（最も強い）</td>
+<td>1つの機能だけを実行する</td>
+</tr>
+<tr>
+<td>逐次的</td>
+<td>前の処理の出力が次の処理の入力になる処理をまとめる</td>
+</tr>
+<tr>
+<td>通信的</td>
+<td>同じデータを扱う処理をまとめる</td>
+</tr>
+<tr>
+<td>手順的</td>
+<td>順序どおり実行する必要がある処理をまとめる</td>
+</tr>
+<tr>
+<td>時間的</td>
+<td>同じ時点に実行する処理（初期設定など）をまとめる</td>
+</tr>
+<tr>
+<td>論理的</td>
+<td>論理的に似た処理をまとめ、フラグで選んで実行する</td>
+</tr>
+<tr>
+<td><strong>偶発的</strong>（最も弱い）</td>
+<td>関係のない処理をたまたまひとまとめにする</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. 引数の受渡し方（R07-09・R03-08）</h2>
+<p><strong>サブルーチンに渡した変数の値が、実行後に変更されないことが保証される</strong>のは <strong>値呼出し（call by value）</strong>（ア）。<strong>実引数の値のコピーを渡す</strong>ので、呼ばれた側が仮引数を書き換えても呼出し側の変数は変わらない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>呼出し側の変数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>値呼出し</strong>（call by value）</td>
+<td><strong>値のコピー</strong>を渡す</td>
+<td><strong>変更されない</strong>（保証される）</td>
+</tr>
+<tr>
+<td><strong>参照呼出し</strong>（call by reference）</td>
+<td>**変数のアドレス（参照）**を渡す</td>
+<td>呼ばれた側の変更が <strong>反映される</strong></td>
+</tr>
+<tr>
+<td><strong>結果呼出し</strong>（call by result）</td>
+<td>実行後に仮引数の値を <strong>呼出し側へ書き戻す</strong></td>
+<td>戻るときに変更される</td>
+</tr>
+<tr>
+<td><strong>名前呼出し</strong>（call by name）</td>
+<td>実引数の <strong>式を仮引数の位置に置き換えて評価</strong> する</td>
+<td>式の評価のたびに変わりうる</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. オブジェクト指向</h2>
+<h3>基本の概念</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>カプセル化</strong></td>
+<td>データ（属性）と操作（メソッド）をまとめ、内部を隠蔽して仕様と実装を分離する</td>
+</tr>
+<tr>
+<td><strong>継承</strong></td>
+<td>親クラス（スーパークラス）の性質を子クラスが引き継ぐ</td>
+</tr>
+<tr>
+<td><strong>ポリモーフィズム</strong>（多相性）</td>
+<td>同じメッセージでも、受け取るオブジェクトによって異なる動作をする</td>
+</tr>
+<tr>
+<td><strong>オーバーライド</strong>（上書き）</td>
+<td><strong>親クラスのメソッドを、シグネチャ（メソッド名・引数の型・個数・順序）を変えずに、子クラスで処理を置き換える</strong>（R05-05）</td>
+</tr>
+<tr>
+<td><strong>オーバーロード</strong>（多重定義）</td>
+<td><strong>同名で引数の型・個数が異なる</strong> メソッドを複数定義する</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05-05</strong>：Javaサーブレットで doGet / doPost を <strong>シグネチャを変えずに</strong> 処理を置き換えるのは <strong>オーバーライド</strong>（ア）。オーバーロードはシグネチャが違うメソッドを並べること。</p>
+<h3>オブジェクト指向の設計原則 SOLID（R07-02）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>原則</th>
+<th>内容</th>
+<th>R07-02の選択肢</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>単一責任の原則</strong>（SRP）</td>
+<td>クラスの役割は <strong>1つだけ</strong>。複数あれば分割する</td>
+<td>ア</td>
+</tr>
+<tr>
+<td><strong>開放・閉鎖の原則</strong>（OCP）</td>
+<td><strong>拡張に対して開いており、修正に対して閉じている</strong>。機能の追加・変更が可能で、その影響を他のモジュールに及ぼさない</td>
+<td><strong>エ（答え）</strong></td>
+</tr>
+<tr>
+<td><strong>リスコフの置換原則</strong>（LSP）</td>
+<td>派生クラスは <strong>基底クラスの代わりに使える</strong>（置換できる）</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>インタフェース分離の原則</strong>（ISP）</td>
+<td><strong>クライアントごとに異なるメソッドが必要ならインタフェースを分ける</strong></td>
+<td>イ</td>
+</tr>
+<tr>
+<td><strong>依存関係逆転の原則</strong>（DIP）</td>
+<td><strong>上位のモジュールは下位のモジュールに依存せず</strong>、どちらも抽象に依存する</td>
+<td>ウ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>引っかけ</strong>：ア＝単一責任、イ＝インタフェース分離、ウ＝依存関係逆転。<strong>OCP は「機能の追加・変更が可能だが、他に影響を及ぼさない」</strong>。</p>
+<hr />
+<h2>4. デザインパターン</h2>
+<p><strong>システムの構造や機能について、設計上の典型的な問題とその解決策を示し、再利用できるようにしたもの</strong>（R06-04のエ）。クラスの汎化（ア）・クラスの抽象化（イ）・カプセル化（ウ）とは別の概念。</p>
+<h3>GoFのデザインパターン（R05-06・R04-02）</h3>
+<p><strong>Gang of Four（GoF）</strong> の『オブジェクト指向における再利用のためのデザインパターン』の23パターン。<strong>オブジェクト指向開発のためのパターン</strong>で、<strong>生成・構造・振る舞いの3つのカテゴリ</strong>に分類される。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カテゴリ</th>
+<th>目的</th>
+<th>代表的なパターン</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>生成</strong>（5）</td>
+<td>オブジェクトの生成方法を柔軟にする</td>
+<td><strong>Singleton</strong>・Factory Method・Abstract Factory・Builder・Prototype</td>
+</tr>
+<tr>
+<td><strong>構造</strong>（7）</td>
+<td>クラス・オブジェクトの組合せ方</td>
+<td><strong>Decorator</strong>・Adapter・Composite・Facade・Proxy・Bridge・Flyweight</td>
+</tr>
+<tr>
+<td><strong>振る舞い</strong>（11）</td>
+<td>オブジェクト間の責任の分担・通信</td>
+<td><strong>Observer</strong>・<strong>Strategy</strong>・<strong>Iterator</strong>・Template Method・State・Command・Chain of Responsibility・Mediator・Memento・Visitor・Interpreter</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R05-06</strong>：デザインパターンは <strong>再利用性や柔軟性の高いプログラムを設計するために、参考となるオブジェクトの組合せ方をパターンとして分類したもので、代表的なパターン集として GoF パターンがある</strong>（イ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい説明（誤答）</th>
+<th>実は</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Java などの言語に依存した、コーディングの定石（ア）</td>
+<td><strong>イディオム</strong>。<strong>言語に依存する</strong>（デザインパターンは言語に依存しない）</td>
+</tr>
+<tr>
+<td>ソフトウェアの開発方法をパターン集にした、組織編成や開発管理のパターン（ウ）</td>
+<td><strong>プロセスパターン／組織パターン</strong></td>
+</tr>
+<tr>
+<td>ソフトウェアの基本構造を設計するパターンで MVC がある（エ）</td>
+<td><strong>アーキテクチャパターン（POSA）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>主要パターンの目的（R07-05・R04-05）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パターン</th>
+<th>目的（何を実現できるか）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Observer</strong></td>
+<td><strong>あるオブジェクトの状態が変化したとき、それに依存する全てのオブジェクトに自動的に通知する</strong>（R07-05の答え。1対多の依存）</td>
+</tr>
+<tr>
+<td><strong>Decorator</strong></td>
+<td><strong>ある機能をもつオブジェクトを新しいオブジェクトでラップし、機能を動的に拡張する</strong>（R07-05のイ）</td>
+</tr>
+<tr>
+<td><strong>Singleton</strong></td>
+<td><strong>クラスのインスタンスが1つしか存在しないことを保証する</strong>（R07-05のウ）</td>
+</tr>
+<tr>
+<td><strong>Iterator</strong></td>
+<td><strong>配列や集合のような実装の異なるコンテナに対し、同一のインタフェースで順にアクセスする</strong>（R07-05のエ）</td>
+</tr>
+<tr>
+<td><strong>Strategy</strong></td>
+<td><strong>アルゴリズムをクラスとして切り出し、交換可能にする</strong></td>
+</tr>
+<tr>
+<td>Adapter</td>
+<td>互換性のないインタフェースを変換して接続する</td>
+</tr>
+<tr>
+<td>Facade</td>
+<td>複雑なサブシステムに単純な窓口を提供する</td>
+</tr>
+<tr>
+<td>Template Method</td>
+<td>処理の骨格を親クラスで定め、細部を子クラスで実装する</td>
+</tr>
+<tr>
+<td>Factory Method</td>
+<td>生成するクラスの決定を子クラスに任せる</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Strategyパターンの読み方（R04-05）</h3>
+<p>構成：<strong>Context（コンテキスト）</strong> が <strong>Strategy（抽象クラス）</strong> を <strong>集約</strong>で持ち、<strong>PDF 帳票出力ストラテジ・HTML 帳票出力ストラテジ</strong> のような具体クラスが <strong>汎化関係</strong>で Strategy を継承する。</p>
+<p><strong>R04-05 の答え</strong>：<strong>新規フォーマット用のアルゴリズム（サブクラス）の追加が容易である</strong>（イ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>誤りの理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：クライアントがサブクラスを意識せずに利用できる</td>
+<td>Strategy では <strong>クライアントが具体的なストラテジを選んで Context に渡す</strong>（Factory 的な隠蔽ではない）</td>
+</tr>
+<tr>
+<td>ウ：帳票出力ストラテジクラスの中で振り分けを行う</td>
+<td>振り分け（if/switch）をなくすのが Strategy の狙い。各サブクラスが <strong>自分のフォーマットだけ</strong> を出力する</td>
+</tr>
+<tr>
+<td>エ：アルゴリズムはコンテキストクラスの中に記述する</td>
+<td>アルゴリズムは <strong>Strategy のサブクラス側</strong> に書く</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. POSAのアーキテクチャパターン（R04-03・R05-04）</h2>
+<p><strong>POSA（Pattern-Oriented Software Architecture）</strong> は <strong>ソフトウェアの基本構造（アーキテクチャ）</strong> のパターン集。<strong>構造・分散システム・対話型システム・適合型システムの4カテゴリ</strong>（R04-02のウ）に分類される。GoFが «オブジェクトの組合せ方» なのに対し、POSAは «システム全体の骨格»。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カテゴリ</th>
+<th>パターン</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>構造化</strong>（From Mud to Structure）</td>
+<td><strong>Layers</strong></td>
+<td><strong>抽象度の異なる要素を分割して階層化する</strong></td>
+</tr>
+<tr>
+<td></td>
+<td><strong>Pipes and Filters</strong></td>
+<td>データストリームに対する処理を、フィルタを並べて段階的に行う</td>
+</tr>
+<tr>
+<td></td>
+<td>Blackboard</td>
+<td>共有データ（黒板）を通じて複数の専門部品が協調する</td>
+</tr>
+<tr>
+<td><strong>分散システム</strong></td>
+<td><strong>Broker</strong></td>
+<td><strong>コンポーネントの分割</strong>。サービスの登録・検索・メッセージのやり取りを行い、クライアントとサーバの相互依存性を弱める</td>
+</tr>
+<tr>
+<td><strong>対話型システム</strong></td>
+<td><strong>MVC</strong>（モデル・ビュー・コントローラ）</td>
+<td><strong>機能（モデル）とヒューマンインタフェース（ビュー・コントローラ）の相互依存を弱め、修正性・再利用性を向上させる</strong>（<strong>R05-04の答え</strong>）</td>
+</tr>
+<tr>
+<td></td>
+<td>PAC</td>
+<td>プレゼンテーション・抽象・制御の階層的なエージェント</td>
+</tr>
+<tr>
+<td><strong>適合型システム</strong></td>
+<td><strong>Microkernel</strong></td>
+<td><strong>機能の中核部分と拡張部分を分離</strong>して拡張性を高める</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>Reflection</strong></td>
+<td><strong>ソフトウェアをメタレベルとベースレベルの二つに分割し、構造と振る舞いを動的に変更できる仕組みを提供する</strong>（<strong>R04-03の答え</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R04-02</strong>：GoFの説明は <strong>「オブジェクト指向開発のためのパターンであって、生成・構造・振る舞いの3カテゴリ」</strong>（イ）。「構造・分散システム・対話型システム・適合型システムの4カテゴリ」（ウ）と「Layers・Broker などで構成される」（エ）は <strong>POSA</strong>。ア（引数オブジェクト・オブジェクトの可変性）は <strong>Java のパターン</strong>。</p>
+<hr />
+<h2>6. マイクロサービス・SOA・API</h2>
+<h3>マイクロサービスアーキテクチャ（R03-05・R06-03）</h3>
+<p><strong>1つのアプリケーションを、小さく独立したサービスの集まりとして設計する</strong>方式。サービスは <strong>独立してデプロイ・スケール</strong>でき、<strong>REST API や軽量なメッセージング</strong>で連携する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>利点</th>
+<th>欠点・課題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>各サービスの変更がしやすい</strong>（R03-05の答え）。変更の影響範囲が限定され、デプロイが独立する</td>
+<td><strong>サービス間の呼出しが増え、オーバヘッドが増える</strong>（エの誤答）。<strong>データの整合性を確保しにくい</strong>（イの誤答。サービスごとにデータを持つため）。サービスごとに <strong>言語・ライブラリ・ミドルウェアを選べる</strong>ので、統一しやすいのではなく <strong>多様化</strong>する（アの誤答）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>サーキットブレーカー</strong>（R06-03）：<strong>マイクロサービスへのリクエストのエラーが一定回数を超えたら、障害が解消するまでリクエストを送らない</strong>ようにして、<strong>障害の影響の範囲を局所化し、全体への波及を抑える</strong>方式。電気のブレーカーが回路を遮断するのに倣う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>サーキットブレーカー</strong></td>
+<td><strong>エラーが閾値を超えたら呼出しを遮断</strong>し、障害の連鎖を防ぐ</td>
+</tr>
+<tr>
+<td><strong>CQRS</strong></td>
+<td><strong>コマンド（更新）とクエリ（参照）の責務を分離</strong>する</td>
+</tr>
+<tr>
+<td><strong>サービスディスカバリー</strong></td>
+<td><strong>サービスの所在（アドレス）を動的に見つける</strong>仕組み</td>
+</tr>
+<tr>
+<td><strong>RPC</strong>（リモートプロシージャコール）</td>
+<td><strong>別のコンピュータ上の手続き（関数）を、ローカルの関数のように呼び出す</strong></td>
+</tr>
+<tr>
+<td>API ゲートウェイ</td>
+<td>クライアントからの要求を受け、各サービスへ振り分ける入口</td>
+</tr>
+</tbody>
+</table></div>
+<h3>SOA とAPI</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SOA</strong>（サービス指向アーキテクチャ）</td>
+<td><strong>業務機能を «サービス» として部品化し、疎結合に組み合わせて</strong>システムを構築する。ESB（サービスバス）で連携する</td>
+</tr>
+<tr>
+<td><strong>REST</strong></td>
+<td>HTTPのメソッド（GET・POST・PUT・DELETE）で <strong>リソース（URI）</strong> を操作する設計。<strong>ステートレス</strong></td>
+</tr>
+<tr>
+<td><strong>オーケストレーション</strong></td>
+<td><strong>制御役が処理の順序を決め、各サービスを呼び出して結果を受け取り進める</strong>（<a href="05-sa-system.md">システム構成要素の章</a> R07-21）</td>
+</tr>
+<tr>
+<td><strong>コレオグラフィ</strong></td>
+<td><strong>制御役を置かず</strong>、各サービスがイベントに応じて自律的に動作する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>RPCの利用（R05-22）</h3>
+<p>クライアントが <strong>サーバ上の関数を呼び出し、サーバが結果（ルール違反なら無効の通知）を返す</strong>ネットワーク対戦ゲームの仕様(2)は <strong>RPC</strong>（ウ）。CGI・PHPは Web サーバ側の仕組み（HTTPを使う）、XML はデータ形式。</p>
+<hr />
+<h2>7. プログラミングパラダイム</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パラダイム</th>
+<th>特徴</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>構造化プログラミング</strong></td>
+<td><strong>連接・選択・反復</strong>の3つの制御構造だけでプログラムを組む</td>
+<td>R06-07（エの誤答）</td>
+</tr>
+<tr>
+<td><strong>オブジェクト指向</strong></td>
+<td>データと操作をまとめたオブジェクトの組合せ</td>
+<td>R06-07（イの誤答）</td>
+</tr>
+<tr>
+<td><strong>関数型プログラミング</strong></td>
+<td>関数の組合せで処理する。<strong>参照透過性</strong>・高階関数・遅延評価</td>
+<td>R06-08</td>
+</tr>
+<tr>
+<td><strong>論理型プログラミング</strong>（Prolog）</td>
+<td>事実と規則を宣言し、<strong>ユニフィケーション（単一化）</strong> で証明する</td>
+<td>R06-09</td>
+</tr>
+<tr>
+<td><strong>アスペクト指向プログラミング</strong>（AOP）</td>
+<td><strong>横断的関心事（ログ出力など）を、本体から切り離して宣言的に織り込む</strong></td>
+<td>R06-07</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>R06-07 の答え</strong>：<strong>アスペクト指向プログラミング</strong>（ア）。「在庫テーブルを更新した後にモジュールCを呼び出す」という <strong>呼び出し方の宣言</strong>を共通プログラムに置き、各プログラムには呼出しを書かない。ログ・認証・トランザクションのような <strong>複数のモジュールにまたがる処理（横断的関心事）</strong> に有効。</li>
+<li><strong>R06-08（参照透過性）</strong>：<strong>同じ引数を渡せば、関数は常に同じ結果を返す</strong>（ア）。副作用が無い。イは «高階関数»（関数を引数・返却値にできる）、ウは «静的型付け»、エは «遅延評価»。</li>
+<li><strong>R06-09（論理型）</strong>：命題の証明の基本機能は <strong>ユニフィケーション</strong>（エ）。オーバーライド・オーバーロード・メッセージパッシングはオブジェクト指向の用語。</li>
+</ul>
+
+<div class="pager"><div>← <a href="01-sa-yoken-model.html">要件定義・モデリング（UML・DFD・状態遷移・E-R）</a></div><div><a href="03-sa-test.html">テスト・レビュー・品質確認</a> →</div></div>
+</div></body></html>
