@@ -111,7 +111,7 @@ jobs:
 | --- | --- |
 | 範囲 | **リポジトリ**・**環境（environment）**・**組織**。組織の secrets はリポジトリのアクセス方針で制限できる |
 | 参照 | `${{ secrets.名前 }}` を step の `with`／`env` に書く。**`if:` では直接参照できない**（job の環境変数に入れて判定する）。未設定は空文字列 |
-| **fork 由来のワークフロー** | **`GITHUB_TOKEN` 以外の secrets は runner に渡されない**。**Dependabot が起こしたイベントのワークフローにも渡されない**（Dependabot の PR は fork の PR と同様に扱われる） |
+| **fork 由来のワークフロー（`pull_request`）** | **`GITHUB_TOKEN` 以外の secrets は runner に渡されない**（`pull_request_target` は base 側の文脈で動き、`GITHUB_TOKEN` には fork 由来でも読み書きの権限が付く。workflow-syntax の `permissions` の記述）。**Dependabot が起こしたイベントのワークフローにも渡されない**（Dependabot の PR は fork の PR と同様に扱われる） |
 | 再利用ワークフロー | **自動では渡らない**。**明示的に渡す** |
 | ログ | **secrets はログで伏せられる**が、**加工した値（Base64 化・URL エンコードなど）は伏せられない**ことがあるので、**加工後の値も secret として登録する**。`::add-mask::値` で、secret ではない値も伏せ字にできる |
 | コマンドライン | **secret をコマンドの引数に渡さない**（`ps` で他のユーザーに見える）。**環境変数か標準入力**を使う |

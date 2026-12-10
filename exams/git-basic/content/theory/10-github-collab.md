@@ -72,7 +72,7 @@ docs.github.com が «GitHub flow» として示す流れ（ブランチ名や�
 
 | 項目 | 内容（docs.github.com「Linking a pull request to an issue」） |
 | --- | --- |
-| キーワード | **close／closes／closed、fix／fixes／fixed、resolve／resolves／resolved**（大文字小文字は区別しない。後ろにコロンがあってもよい） |
+| キーワード | **close／closes／closed、fix／fixes／fixed、resolve／resolves／resolved**（大文字でもよい。後ろにコロンがあってもよい） |
 | 同じリポジトリの Issue | `Closes #10` |
 | 別のリポジトリの Issue | `Fixes owner/repository#100` |
 | 複数 | **Issue ごとにキーワードと番号を書く** |

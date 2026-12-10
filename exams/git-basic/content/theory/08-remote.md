@@ -291,7 +291,7 @@ $ git pull --rebase -q; git log --oneline --graph --decorate
 * 7726946 a1
 ```
 
-- `git push` は `non-fast-forward` で拒否された。**`--force-with-lease`** は、**「最後に fetch して見たときのリモートの位置と、今のリモートの位置が同じ場合だけ上書きする」** 安全な force。成功して `+ 004e8e4...e198372 main -> main (forced update)`（`+` が forced）。
+- `git push` は `non-fast-forward` で拒否された。**`--force-with-lease`** は、**「最後に fetch して見たときのリモートの位置と、今のリモートの位置が同じ場合だけ上書きする」** 安全な force。成功して `+ 004e8e4...079fe2c main -> main (forced update)`（`+` が forced）。
 - alice 側は、`fetch` すると **「ahead 2, behind 1」**（書き換えられた履歴と、元の履歴の両方を持つ）。`git pull --rebase` は **「元の c2」を自分の側のコミットとは数えず**（`reflog` からの判断）、**未 push の `a3` だけを新しい `c2` の上に載せ直した**。force push された側が最後に取るべき手順は多くの場合これで、**別のコミットを二重に取り込まずに済む**〔補足：この判断は `pull --rebase` が追跡ブランチの reflog を使うことによる（`man git-pull` と `man git-rebase` の fork-point の記述）。実行では結果だけ確かめた〕。
 - ただし **force push は他の人の履歴を狂わせる**ので、**共有しているブランチ（特に `main`）には使わない**。使うのは自分専用の作業ブランチだけ、が原則。
 
@@ -374,7 +374,7 @@ d0d7c430962daa06f18ba7c45bc1d93ad688d1b9	refs/heads/main
 - 初回は `git push -u origin feat`。**名前を省いた `git push` は «upstream に紐付いたブランチだけを push»** する。
 - **`push.default` の既定は `simple`**（`man git-config`：«the default since Git 2.0»）。**「upstream の名前が自分のブランチ名と違う」と拒否される**（上の `other2` が `origin/feat` を追跡して `git push` すると `The upstream branch … does not match the name of your current branch`）。意図して別名へ送るなら `git push origin HEAD:別名`。
 - `git branch -u origin/feat` で upstream を後から設定できる。`@{u}`（`@{upstream}`）で upstream のコミットを指せる。
-- 自動で設定させたいなら `push.autoSetupRemote`（`git push` が初回に `-u` 相当をする。エラーの案内にも出る）〔補足：未実行〕。
+- 自動で設定させたいなら `push.autoSetupRemote`（`git push` が初回に `-u` 相当をする。エラーの案内にも出る）。実行で確かめた：`git -c push.autoSetupRemote=true push` で、upstream 未設定の新しいブランチが `branch 'nb' set up to track 'origin/nb'` となって push された。
 
 ---
 

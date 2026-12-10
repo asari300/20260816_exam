@@ -96,7 +96,7 @@ $ cat .git/ORIG_HEAD | cut -c1-7; git reflog -3
 - **`--soft`**：ログは `c2` まで戻ったが、`f.txt` は `M `（**ステージ済み**）で、内容は `3` のまま。「コミットだけ取り消して、直前のコミットの中身は残したい（やり直したい）」ときに使う。
 - **`--mixed`**（既定）：`f.txt` は ` M`（**ステージされていない変更**）として作業ツリーに残る。出力の `Unstaged changes after reset:` は «index を戻したあと、作業ツリーに残っている変更» の一覧。
 - **`--hard`**：`f.txt` が `2`、**`memo.txt` の未コミットの編集（`local`）も消えて `m1` に戻った**。未追跡の `untracked.txt` は **残る**（`reset` は追跡中のファイルだけを扱う）。
-- `--hard` の実行後、`.git/ORIG_HEAD` に動く前の位置（`29dce3b`）が記録され、reflog にも `reset: moving to HEAD~1` が残った〔補足：`--soft`・`--mixed` での `ORIG_HEAD` は未確認〕。
+- `--hard` の実行後、`.git/ORIG_HEAD` に動く前の位置（`29dce3b`）が記録され、reflog にも `reset: moving to HEAD~1` が残った（実行で確かめた：`--soft` と `--mixed` でも、動く前のコミットが `ORIG_HEAD` に記録された）。
 
 ### 2-1. reset --hard から戻る
 
@@ -318,7 +318,7 @@ M  m.txt
 - 既定の `git stash` は **追跡中のファイルの、ステージ済みと未ステージの変更**を保存する。**`n.txt`（未追跡）は残った**（`?? n.txt` のまま）。
 - `git stash list` で一覧（`stash@{0}` が最新）。`git stash show -p` で中身。
 - **`git stash pop` は戻して一覧から消す**。`apply` は戻すが一覧に残す。
-- **既定の `pop` は «ステージ済みだったか» を戻さない**（`m.txt` は `M ` ではなく ` M` で戻った）。**`--index` を付けるとステージ状態も戻る**（`M  m.txt`）。
+- **既定の `pop` は «ステージ済みだったか» を戻さない**（`m.txt` は `M ` ではなく ` M` で戻った。ただし **新規ファイルを `git add` してあった場合は、`--index` なしでも `A ` のまま戻る**。実行で確かめた）。**`--index` を付けるとステージ状態も戻る**（`M  m.txt`）。
 
 ### 5-1. 未追跡ファイルと衝突
 
@@ -365,7 +365,7 @@ $ git stash list | wc -l
 
 - **`git stash -u`**（`--include-untracked`）で **未追跡のファイル（`n.txt`）も** 一緒に保存される（`ls` に `n.txt` が無い）。`-a`（`--all`）は **無視されているファイル（`.gitignore` 対象）まで**含める。`-m` でメッセージを付けられる。
 - **pop で衝突すると、stash は消えずに残る**（`The stash entry is kept in case you need it again.`）。解決してから `git stash drop` で消す。衝突を放置すると、stash を二重に適用してしまう事故が起きる。
-- `git stash drop` で1つ消す、`git stash clear` で全部消す。drop したときに表示されるハッシュ（`Dropped refs/stash@{0} (…)`）が分かれば、あとから `git stash apply ハッシュ` で戻せることがある〔補足：未実行〕。
+- `git stash drop` で1つ消す、`git stash clear` で全部消す。drop したときに表示されるハッシュ（`Dropped refs/stash@{0} (…)`）が分かれば、あとから `git stash apply ハッシュ` で戻せる（実行で確かめた：drop が表示したハッシュを `git stash apply` に渡すと、変更が作業ツリーに戻った）。
 
 ```
 $ echo a >> f.txt; git stash -q; git stash branch from-stash; git status --short; git branch --show-current; git stash list | wc -l

@@ -124,7 +124,7 @@ $ git config --global alias.lg 'log --oneline'; cat ~/.gitconfig
 ```
 
 - **〔版〕2.46 で `git config` にサブコマンド（`set`・`get`・`unset`・`list`・`edit` など）が入り**、`git config キー 値` や `--get` の旧来の形は «非推奨» とされた（リリースノート 2.46.0 の記述）。旧い形は **今も動き、古い版ではこちらしか使えない**。資料や記事では旧い形が多い。
-- **エイリアス**（`alias.名前`）は `git 名前` で呼べる。先頭に `!` を付けるとシェルコマンドになる〔補足：`!` 形式は実行していない。`man git-config` の alias の記述による〕。
+- **エイリアス**（`alias.名前`）は `git 名前` で呼べる。先頭に `!` を付けるとシェルコマンドになる（実行で確かめた：`git config --global alias.hi '!echo hi'` のあと `git hi` が `hi` と出力した）。
 
 ### 1-3. ディレクトリごとに設定を切り替える（includeIf）
 
@@ -146,6 +146,7 @@ personal@example.com
 
 - `gitdir:` の後ろの **末尾が `/` なら、そのディレクトリ配下すべてに一致**（`/work/` 以下の `proj` が一致した）。一致しない `other` は元の値のまま。
 - 読み込みの位置が «`includeIf` の行の場所» で、**後ろに書いた設定が勝つ**ので、`includeIf` は元の設定より後に書く。〔補足：読み込み位置の詳細は `man git-config` の Includes の節による。実行では確かめていない〕
+- **末尾の `/` が無い `gitdir:/…/proj` は、`proj` 配下のリポジトリに一致しなかった**（`git config user.email` が終了コード 1）。**`gitdir:` は大文字小文字を区別し**（`PROJ/` では一致しない）、**区別しない `gitdir/i:` なら一致した**（実行で確かめた）。
 
 ---
 
@@ -204,13 +205,13 @@ true
 | `build/` | **末尾の `/` はディレクトリだけ** に一致 |
 | `/todo.txt` | **先頭の `/` で、その `.gitignore` のあるディレクトリ直下だけ** |
 | `docs/*.md` | 途中に `/` があると、そのファイルの場所を基準にした相対パス |
-| `**/tmp` | 任意の深さのディレクトリ（`**` は階層をまたぐ） |
+| `**/tmp` | **任意の深さにある `tmp` という名前のもの**（ファイルでもディレクトリでも一致。`**` は階層をまたぐ） |
 | `!keep.log` | **否定**（無視しない）。直前までのパターンで無視された名前を戻す |
 | `# …` | コメント。**行末のコメントは書けない**（その行全体がパターンになる） |
 
-〔補足：`/todo.txt`・`docs/*.md`・`**/tmp` の例は、`man gitignore` の PATTERN FORMAT の記述による。実行では確かめていない〕
+〔補足：`/todo.txt`・`docs/*.md` の例は、`man gitignore` の PATTERN FORMAT の記述による。実行では確かめていない。`**/tmp` は実行で確かめた：`a/b/tmp` というファイルも、`c/tmp/` というディレクトリも、直下の `tmp` も `!!`（無視中）になった。行末に `foo # comment` と書くと、`foo` は無視されず、`foo # comment` という名前のファイルが無視された〕
 
-置き場所は優先の弱い順に、
+置き場所は **優先の強い順** に（同じパターンが食い違うと、上のものが勝つ）、
 
 1. リポジトリ内の `.gitignore`（**コミットして仲間と共有する**）
 2. `.git/info/exclude`（**自分だけ。コミットされない**）
@@ -259,10 +260,11 @@ $ echo 'memo.txt' >> .git/info/exclude; echo m > memo.txt; git status --short
 読み取れること。
 
 - `*.log` で `app.log` は無視され、`!keep.log` で `keep.log` は戻った。**`check-ignore -v` は «どのファイルの何行目のどのパターンか» を出す**。`!` で始まるパターンが出たときは «無視されない» という意味（終了コード 0 でも、無視されているとは限らない。`man git-check-ignore` の `-v` の項）。
-- **`build/` を無視したあとに `!build/keep.txt` と書いても戻らない**（`build/a.o` と同じ行 `build/` が当たっている）。**親のディレクトリごと除外されると、中のファイルを個別に戻すことはできない**。戻したいなら `build/*` のようにディレクトリの中身を対象にして、そのあとで `!build/keep.txt` と書く〔補足：この書き方は `man gitignore` の記述による。実行は未確認〕。
+- **`build/` を無視したあとに `!build/keep.txt` と書いても戻らない**（`build/a.o` と同じ行 `build/` が当たっている）。**親のディレクトリごと除外されると、中のファイルを個別に戻すことはできない**。戻したいなら `build/*` のようにディレクトリの中身を対象にして、そのあとで `!build/keep.txt` と書く（実行で確かめた：`printf 'build/*\n!build/keep.txt\n' > .gitignore` のとき、`git status --short -uall` に `?? build/keep.txt` が出て、`build/a.o` は出なかった）。
 - `git status --short --ignored` の `!!` が «無視中»。
 - **追跡済みのファイルには `.gitignore` が効かない**。`git add -f` で入れた `app.log` は、`*.log` がある状態でも変更が `M` と出た。**追跡をやめるには `git rm --cached ファイル`**（作業ツリーのファイルは残り、次のコミットでリポジトリから消える）。
 - `.git/info/exclude` に書いた `memo.txt` は `status` に出ない。
+- **置き場所が違うパターンが食い違うと、`.gitignore` が `.git/info/exclude` と `core.excludesFile` に勝つ**（実行で確かめた：`core.excludesFile` に `x`、`.gitignore` に `!x` → `x` は `??` で見える。`.gitignore` に `x`、`core.excludesFile` に `!x` → `x` は無視された。`.git/info/exclude` に `!x`、`.gitignore` に `x` でも無視された）。
 
 > **落としやすい点**：履歴に **一度入った秘密情報は `.gitignore` に書いても消えない**。過去のコミットに残っている（`rm --cached` は次のコミット以降の話）。消すには履歴の書き換え（6 章）と、**そもそもその秘密を無効にする**（11 章）。
 
@@ -337,7 +339,7 @@ i/lf    w/lf    attr/                 	plain2.txt
 
 - `autocrlf=input` で CRLF のファイルを add すると、**index に入る形は `lf`**（`i/lf`）。警告 `CRLF will be replaced by LF` が出る。
 - `autocrlf=true` で LF のファイルを add すると、警告 `LF will be replaced by CRLF the next time Git touches it`（**次に Git が触るときに CRLF に変わる**）が出る。
-- **混在するチームでは、`.gitattributes` に `* text=auto` と、必要なファイルへの `eol` を書いてリポジトリ側で決める**のが安定する（個人の `core.autocrlf` に依存しない）。〔補足：`* text=auto` は `man gitattributes` の記述による。実行は未確認〕
+- **混在するチームでは、`.gitattributes` に `* text=auto` と、必要なファイルへの `eol` を書いてリポジトリ側で決める**のが安定する（個人の `core.autocrlf` に依存しない）。（実行で確かめた：`.gitattributes` に `* text=auto` を書いて CRLF の `w.txt` を add すると、`git ls-files --eol` が `i/lf w/crlf attr/text=auto` と出し、`CRLF will be replaced by LF` の警告が出た）
 
 ---
 

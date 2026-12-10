@@ -64,7 +64,7 @@ $ rm -rf ../wt-hotfix; git worktree list; git worktree prune; git worktree list
 
 - `git worktree add ../wt-hotfix hotfix` で、**別のディレクトリ**にブランチ `hotfix` をチェックアウトした。`git worktree list` で一覧。
 - 追加した側の `.git` は **ディレクトリではなくファイル**（`gitdir: …/.git/worktrees/wt-hotfix`）。本体側の `.git/worktrees/` に、その作業ツリーの管理情報（HEAD や index など）がある。**ブランチ・タグ・オブジェクトは共有**。
-- **同じブランチを2つの作業ツリーで同時に開けない**（`fatal: 'hotfix' is already used by worktree at …`）。同じブランチを2か所で進めて食い違うのを防ぐため。`git worktree add -b 新ブランチ パス` で作りながら新しいブランチを切れる。
+- **既定では、同じブランチを2つの作業ツリーで同時に開けない**（`fatal: 'hotfix' is already used by worktree at …`。`git worktree add -f` で押し切ることはできるが、同じブランチを2か所で進める危険を自分で引き受けることになる。実行で確かめた）。同じブランチを2か所で進めて食い違うのを防ぐため。`git worktree add -b 新ブランチ パス` で作りながら新しいブランチを切れる。
 - 別の作業ツリーでコミットした `hotfix` は、**本体側の `git log --all` にも出る**（同じリポジトリ）。
 - `git worktree remove パス` で削除。**未追跡のファイルや変更がある作業ツリーは拒否され、`--force` が要る**。削除後は `.git/worktrees/` の管理情報も消える。
 - ディレクトリを `rm -rf` で消しただけだと、`git worktree list` に **残骸として残る**。**`git worktree prune`** で掃除する（最後の2行：prune のあと消えた）。
@@ -157,7 +157,7 @@ v2
 
 ## 3. フック：コミットなどに検査を挟む
 
-**フックは `.git/hooks/` にある実行ファイル**。ファイル名がタイミングで決まる。終了コードが 0 以外なら、そのコマンドは中止される。
+**フックは `.git/hooks/` にある実行ファイル**。ファイル名がタイミングで決まる。**コミット前などの «検査» のフックは、終了コードが 0 以外なら、そのコマンドを中止する**（実行で確かめた：`post-commit` のように **操作のあとに呼ばれるフックは、`exit 1` でもコミットは成功し、`git commit` の終了コードは 0 のまま**）。**実行権限が無いフックは無視される**（`hint: The '.git/hooks/pre-commit' hook was ignored because it's not set as executable.`）。
 
 | フック | タイミング | 使い方の例 |
 | --- | --- | --- |
@@ -257,7 +257,7 @@ N 署名なし
 - 署名はコミットオブジェクトの **`gpgsig` ヘッダ**に入る（1 章：コミットの中身）。
 - `git tag -s` は **署名つきの注釈付きタグ**。`git tag -v` で検証。
 - **`commit.gpgsign=true`** で全コミットが自動で署名される。`--no-gpg-sign` で1回だけ外せる。
-- **検証には許可リスト（`allowedSignersFile`）が必要**。無いと «署名は付いているが誰のものか分からない» という扱い〔補足：許可リストなしの出力は未確認〕。
+- **検証には許可リスト（`allowedSignersFile`）が必要**。実行で確かめた：設定が無いと `git verify-commit` は `error: gpg.ssh.allowedSignersFile needs to be configured and exist for ssh signature verification` で失敗し、`%G?` は `N`（署名が付いていても «署名なし» と同じ表示）になった。
 - GPG 署名も同じコマンド（`gpg.format` の既定は openpgp）で、鍵の準備だけが違う〔補足：GPG は未実行〕。
 - 署名は **「その鍵で署名された」ことだけ**を示す。**GitHub 上での «Verified» 表示の条件は 10 章**。
 
