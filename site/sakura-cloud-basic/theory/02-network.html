@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ネットワークとインターネット（接続装置・OSI参照モデルとTCP/IP・IPアドレスとNAT・IX/ISP/DNS） | さくらのクラウド検定 ベーシック</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ネットワークとインターネット（接続装置・OSI参照モデルとTCP/IP・IPアドレスとNAT・IX/ISP/DNS）</nav>
+<h1>ネットワークとインターネット（接続装置・OSI参照モデルとTCP/IP・IPアドレスとNAT・IX/ISP/DNS）</h1>
+<p>シラバスの中項目 1.3 を扱う。<strong>3つの小項目しかない</strong>が、さくらのクラウドの設計（スイッチ・ルータ＋スイッチ・VPNルータ・ロードバランサ・DNS）の<strong>前提知識</strong>がすべてここにある。後の章で「スイッチは L2」「ローカルルータは L3」のように使うので、<strong>層と装置の対応</strong>を最優先で覚える。IT の定義は IPA の理論書（応用情報のネットワーク章・基本情報のネットワーク章）と同じ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>シラバスの小項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.3.1 ネットワークを構成するハードウェア（スイッチ・ルータ・ロードバランサ・FW・UTM）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>1.3.2 ネットワークの仕組み（LAN/WAN・プロトコル・TCP/IP・OSI参照モデル・IPアドレスとサブネット・ルーティング・NAT）</td>
+<td>2・3・4・5</td>
+</tr>
+<tr>
+<td>1.3.3 インターネットの仕組み（IX・ISP・データセンター・バックボーン・WWW・DNS・ドメイン・URL）</td>
+<td>6・7</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. ネットワークを構成するハードウェア（1.3.1）</h2>
+<h3>1-1. 接続装置と OSI の層</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>装置</th>
+<th>層</th>
+<th>何を見て中継するか</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スイッチ</strong>（L2 スイッチ・スイッチングハブ）</td>
+<td><strong>第2層</strong>（データリンク）</td>
+<td><strong>MAC アドレス</strong></td>
+<td>同じネットワーク（LAN）内で機器同士をつなぐ。宛先の機器にだけフレームを送る</td>
+</tr>
+<tr>
+<td><strong>ルータ</strong>（L3 スイッチを含む）</td>
+<td><strong>第3層</strong>（ネットワーク）</td>
+<td><strong>IP アドレス</strong></td>
+<td><strong>異なるネットワーク同士</strong>を接続し、経路を選んでパケットを中継する</td>
+</tr>
+<tr>
+<td><strong>ロードバランサ</strong></td>
+<td>第4層〜第7層</td>
+<td>ポート番号・URL など</td>
+<td>複数のサーバに<strong>アクセスを振り分ける</strong>（負荷分散・死活監視）</td>
+</tr>
+<tr>
+<td><strong>ファイアウォール</strong></td>
+<td>第3〜第4層</td>
+<td>IP アドレス・ポート番号</td>
+<td>通信を<strong>通すか遮断するか</strong>を制御する。通信の中身までは見ない</td>
+</tr>
+<tr>
+<td><strong>UTM</strong>（統合脅威管理）</td>
+<td>ネットワーク境界</td>
+<td>複数</td>
+<td>ファイアウォール・侵入防止・マルウェア対策など<strong>複数機能を1台に統合</strong>して一元管理する</td>
+</tr>
+</tbody>
+</table></div>
+<p>基本情報の理論書では、ルータは「<strong>IP アドレスで中継</strong>し、異なるネットワーク間で経路を選択する」装置、L2 スイッチは MAC アドレスで中継する装置と整理されている。選択肢の「ルータは MAC アドレスで中継する」は誤りの定番。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>ルータ＝インターネットにつなぐ機器</strong>」だけの理解は不足。ルータの本質は<strong>異なるネットワークの境界</strong>で経路を選ぶこと。LAN の中の機器どうしの通信はスイッチだけで足りる。</p>
+</blockquote>
+<h3>1-2. ロードバランサとファイアウォールの使いどころ</h3>
+<ul>
+<li><strong>ロードバランサ</strong>：サーバを複数並べ、<strong>前段</strong>に置いて振り分ける。1台が故障すると<strong>ヘルスチェックで外す</strong>ので、<strong>可用性</strong>と<strong>拡張性</strong>が同時に上がる。さくらのクラウドでは「ロードバランサ」「エンハンスドロードバランサ」「GSLB」という<strong>別々の製品</strong>がある（設計の章）。</li>
+<li><strong>ファイアウォール</strong>：ネットワークの境界で、<strong>許可していない通信を遮断</strong>する。さくらのクラウドでは「パケットフィルタ」と「VPN ルータのファイアウォール」がこれに当たる（設計の章）。</li>
+<li><strong>UTM</strong>：中小規模の境界防御を<strong>1台で</strong>済ませたいときに向く。一方、機能が集中するので<strong>性能の限界と単一障害点</strong>に注意する。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：ファイアウォールは<strong>マルウェアをすべて防ぐ装置ではない</strong>。許可した通信（例：80 番ポートの HTTP）の中の攻撃は素通りする。その対策に WAF・IPS・ウイルス対策が要る（セキュリティの章）。</p>
+</blockquote>
+<hr />
+<h2>2. LAN・WAN・通信プロトコル・OSI参照モデル（1.3.2）</h2>
+<h3>2-1. LAN と WAN</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>範囲</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LAN</strong>（Local Area Network）</td>
+<td>同一の建物・フロアなど<strong>狭い範囲</strong></td>
+<td>社内ネットワーク、データセンター内のネットワーク</td>
+</tr>
+<tr>
+<td><strong>WAN</strong>（Wide Area Network）</td>
+<td>離れた拠点を結ぶ<strong>広い範囲</strong></td>
+<td>本社と支店をつなぐ専用線・閉域網、インターネット</td>
+</tr>
+</tbody>
+</table></div>
+<p>クラウドでは、<strong>同一ゾーン内のローカルネットワーク</strong>（LAN に相当）と、<strong>ゾーン間・拠点間をつなぐ回線</strong>（WAN に相当）を区別して設計する。</p>
+<h3>2-2. 通信プロトコルとは</h3>
+<p><strong>プロトコル</strong>は、通信する者どうしが<strong>あらかじめ決めておく約束事</strong>（データの形式・順序・誤りの扱い）。同じ約束を話せない機器どうしは通信できない。役割ごとに層を分けて決めることで、<strong>ある層の中身を差し替えても他の層は影響を受けない</strong>ようにしている（これが「層」の意味）。</p>
+<h3>2-3. OSI 参照モデル（7層）</h3>
+<p>ISO が定めた<strong>通信機能の7層モデル</strong>。上位ほど利用者に近い。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>層</th>
+<th>名前</th>
+<th>役割</th>
+<th>代表的な例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>7</td>
+<td>アプリケーション</td>
+<td>利用者が使うサービスの規約</td>
+<td>HTTP・DNS・SMTP・FTP</td>
+</tr>
+<tr>
+<td>6</td>
+<td>プレゼンテーション</td>
+<td>データ形式・暗号化・圧縮</td>
+<td></td>
+</tr>
+<tr>
+<td>5</td>
+<td>セション</td>
+<td>通信の開始・終了・維持</td>
+<td></td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>トランスポート</strong></td>
+<td><strong>エンドツーエンド</strong>の通信（誤りと順序の制御）</td>
+<td><strong>TCP</strong>・UDP（ポート番号）</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>ネットワーク</strong></td>
+<td><strong>アドレス</strong>による経路選択</td>
+<td><strong>IP</strong>・ICMP・ルータ</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>データリンク</strong></td>
+<td>隣り合う機器間の転送</td>
+<td>イーサネット・MAC アドレス・L2 スイッチ</td>
+</tr>
+<tr>
+<td>1</td>
+<td>物理</td>
+<td>電気・光の信号</td>
+<td>ケーブル・ハブ</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>覚え方の軸</strong>：L2＝<strong>MAC</strong>＋スイッチ、L3＝<strong>IP</strong>＋ルータ、L4＝<strong>ポート</strong>＋TCP/UDP。</p>
+</blockquote>
+<h3>2-4. TCP/IP（実際に使われている階層）</h3>
+<p>インターネットで実際に使われるのは <strong>TCP/IP の4階層</strong>。OSI の7層を縮めた対応になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>TCP/IP の階層</th>
+<th>OSI の層</th>
+<th>代表的なプロトコル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アプリケーション層</td>
+<td>5〜7</td>
+<td>HTTP/HTTPS・SMTP・POP・IMAP・FTP・DNS・DHCP・NTP・SSH</td>
+</tr>
+<tr>
+<td>トランスポート層</td>
+<td>4</td>
+<td><strong>TCP</strong>・<strong>UDP</strong></td>
+</tr>
+<tr>
+<td>インターネット層</td>
+<td>3</td>
+<td><strong>IP</strong>・ICMP・IPsec</td>
+</tr>
+<tr>
+<td>ネットワークインタフェース層</td>
+<td>1〜2</td>
+<td>イーサネット・無線 LAN</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>TCP</strong>：接続を確立し、<strong>到達の確認と再送</strong>で信頼性を確保する（Web・メール）。</li>
+<li><strong>UDP</strong>：接続せずに送る。<strong>軽く速いが保証しない</strong>（DNS の問合せ・音声・動画）。</li>
+<li><strong>IP</strong>：<strong>宛先の IP アドレス</strong>に届ける（届くことの保証はしない）。</li>
+<li><strong>ICMP</strong>：IP パケットの送信エラーなどの<strong>制御メッセージを送信元に通知</strong>する（ping はエコー要求／応答）。応用情報の過去問では、<strong>NAT（アドレス変換）・DHCP（動的割当て）とは別の役割</strong>と整理されている（R06A-34）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>TCP は IP の一部</strong>」「<strong>IP は届いたことを確認する</strong>」は誤り。確認と再送は <strong>TCP の役割</strong>で、IP は<strong>ベストエフォート</strong>（届ける努力のみ）。</p>
+</blockquote>
+<hr />
+<h2>3. IPアドレスとサブネット</h2>
+<h3>3-1. IP アドレス</h3>
+<p><strong>IPv4 アドレス</strong>は 32 ビットで、8 ビットずつ 4 つに区切って 10 進数で書く（例：<code>192.168.0.10</code>）。<strong>ネットワーク部</strong>（どのネットワークか）と<strong>ホスト部</strong>（その中のどの機器か）に分かれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>範囲</th>
+<th>使い方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>グローバルアドレス</strong></td>
+<td>インターネットで<strong>一意</strong>に割り当て</td>
+<td>直接インターネットと通信できる</td>
+</tr>
+<tr>
+<td><strong>プライベートアドレス</strong></td>
+<td><code>10.0.0.0/8</code>・<code>172.16.0.0/12</code>・<code>192.168.0.0/16</code></td>
+<td>組織内だけで自由に使える。<strong>インターネットへは直接出られない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>応用情報の理論書でも、プライベートアドレスはこの3つの範囲として整理されている。</p>
+<h3>3-2. サブネットとプレフィックス長</h3>
+<p><strong>サブネット</strong>は、ネットワークを分割した単位。**<code>/24</code> のような「プレフィックス長」**が、<strong>先頭から何ビットがネットワーク部か</strong>を表す（<code>/24</code>＝先頭24ビット）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表記</th>
+<th>ホスト部のビット数</th>
+<th>アドレスの総数</th>
+<th>ホストに割り当てられる数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/24</code></td>
+<td>8</td>
+<td>256</td>
+<td>254（先頭のネットワークアドレスと末尾のブロードキャストを除く）</td>
+</tr>
+<tr>
+<td><code>/28</code></td>
+<td>4</td>
+<td>16</td>
+<td>14</td>
+</tr>
+<tr>
+<td><code>/29</code></td>
+<td>3</td>
+<td>8</td>
+<td>6</td>
+</tr>
+</tbody>
+</table></div>
+<p>[ \text{割り当てられるホストの数} = 2^{(32-\text{プレフィックス長})} - 2 ]</p>
+<ul>
+<li>最初の1つ（<strong>ネットワークアドレス</strong>）と最後の1つ（<strong>ブロードキャストアドレス</strong>）は機器に付けられない。</li>
+<li>さくらのクラウドのルータ＋スイッチでは、これに加えて<strong>ゲートウェイ関連のアドレスも使われる</strong>ため、サーバに割り当てられる数はさらに少ない（設計の章）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>/24</code> を「<strong>24 台まで</strong>」と読むのは誤り。<strong>24 はビット数</strong>で、台数は上の式で求める。</p>
+</blockquote>
+<hr />
+<h2>4. ルーティング</h2>
+<p><strong>ルーティング</strong>は、パケットを<strong>宛先ネットワークへ届く経路</strong>に沿って転送すること。</p>
+<ul>
+<li>ルータは<strong>ルーティングテーブル</strong>（宛先ネットワーク→次の中継先）を持ち、<strong>宛先 IP アドレスに最も長く一致する経路</strong>（最長一致）を選ぶ。</li>
+<li>どこにも一致しない宛先は、<strong>デフォルトゲートウェイ</strong>（デフォルトルート）に送る。</li>
+<li><strong>スタティックルート</strong>は管理者が<strong>手で</strong>書く経路。<strong>動的ルーティング</strong>は、ルータ同士が経路を交換して自動で作る。</li>
+</ul>
+<p>さくらのクラウドの「スタティックルート」「ローカルルータ」「VPN ルータ」は、いずれもこの考え方で説明できる。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：スイッチ（L2）は経路を選ばない。<strong>別のネットワークへ行く通信は、ゲートウェイ（ルータ）に渡される</strong>。ゲートウェイを設定し忘れると、同じサブネット内にしか通信できない。</p>
+</blockquote>
+<hr />
+<h2>5. NAT</h2>
+<p><strong>NAT</strong>（Network Address Translation）は、<strong>プライベートアドレスとグローバルアドレスを相互に変換</strong>する技術。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>静的 NAT</strong></td>
+<td>プライベート1つ ↔ グローバル1つを固定で対応づける</td>
+<td>公開サーバ</td>
+</tr>
+<tr>
+<td><strong>NAPT</strong>（IP マスカレード）</td>
+<td><strong>ポート番号まで</strong>変換し、<strong>1つのグローバルアドレスを多数の機器で共有</strong>する</td>
+<td>社内から<strong>インターネットへ出る</strong>通信</td>
+</tr>
+<tr>
+<td><strong>ポートフォワーディング</strong>（逆方向）</td>
+<td>外から来た特定のポート宛の通信を、内部の特定の機器へ転送する</td>
+<td>内部サーバの公開</td>
+</tr>
+</tbody>
+</table></div>
+<p>応用情報の過去問の整理では、「グローバルとプライベートのアドレス・ポートを変換する」のが NAPT（IP マスカレード）（R06A-34 の周辺の整理）。</p>
+<p>さくらのクラウドの <strong>VPN ルータ</strong>は、IP マスカレード・ポートフォワーディングを備えている（マニュアルの記述）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：NAT は<strong>セキュリティ機能ではない</strong>。副次的に内部のアドレスが外から見えにくくなるが、<strong>ファイアウォールの代わりにはならない</strong>。</p>
+</blockquote>
+<hr />
+<h2>6. インターネットの構成（1.3.3）</h2>
+<h3>6-1. 構成要素</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ISP</strong>（Internet Service Provider）</td>
+<td>利用者や企業を<strong>インターネットに接続</strong>する事業者</td>
+</tr>
+<tr>
+<td><strong>IX</strong>（Internet eXchange）</td>
+<td><strong>ISP 同士が相互接続</strong>して通信を交換する場所（国内の主要拠点に置かれる）</td>
+</tr>
+<tr>
+<td><strong>バックボーン</strong></td>
+<td>ISP や拠点をつなぐ<strong>基幹の大容量回線</strong></td>
+</tr>
+<tr>
+<td><strong>データセンター</strong></td>
+<td>サーバや通信機器を<strong>多数収容する施設</strong>（電源・空調・回線・入退館管理を備える）</td>
+</tr>
+</tbody>
+</table></div>
+<p>インターネットは、<strong>無数の事業者のネットワークが相互接続</strong>してできた「ネットワークのネットワーク」で、<strong>中心の管理者はいない</strong>。クラウド事業者は、自社のバックボーンで<strong>各地のデータセンターを結び</strong>、IX や複数の ISP と接続して<strong>利用者に通信を提供</strong>する。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：IX は<strong>利用者がつなぐ場所ではない</strong>。<strong>ISP や大手事業者が互いにつなぐ</strong>場所。一般の利用者は ISP を経由してつながる。</p>
+</blockquote>
+<h3>6-2. WWW と URL</h3>
+<ul>
+<li><strong>WWW</strong>（World Wide Web）は、<strong>ハイパーテキスト</strong>（リンクで文書を結ぶ仕組み）を、<strong>HTTP/HTTPS</strong> で配信する仕組み。<strong>インターネットの上で動くサービスの1つ</strong>で、インターネットそのものではない。</li>
+<li><strong>URL</strong> は、資源の<strong>場所を示す文字列</strong>。例：<code>https://www.example.jp:443/path/index.html?q=1</code></li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>部分</th>
+<th>例</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>スキーム</td>
+<td><code>https</code></td>
+<td>通信の方式（プロトコル）</td>
+</tr>
+<tr>
+<td>ホスト名（FQDN）</td>
+<td><code>www.example.jp</code></td>
+<td>接続先</td>
+</tr>
+<tr>
+<td>ポート</td>
+<td><code>443</code></td>
+<td>省略すれば方式の既定値（HTTP は 80、HTTPS は 443）</td>
+</tr>
+<tr>
+<td>パス</td>
+<td><code>/path/index.html</code></td>
+<td>資源の場所</td>
+</tr>
+<tr>
+<td>クエリ</td>
+<td><code>q=1</code></td>
+<td>問合せの引数</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>WWW＝インターネット</strong>」は誤り。メールや FTP も同じインターネットを使うが、WWW ではない。</p>
+</blockquote>
+<hr />
+<h2>7. DNS とドメイン</h2>
+<h3>7-1. 名前解決</h3>
+<p><strong>DNS</strong>（Domain Name System）は、<strong>ドメイン名（FQDN）から IP アドレスを引く</strong>（名前解決）仕組み。<strong>階層構造</strong>で、世界中の DNS サーバが分担して管理している。</p>
+<pre><code>利用者の端末 → キャッシュサーバ（フルリゾルバ）→ 権威サーバ（ルート → .jp → example.jp）
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>役割</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>権威サーバ</strong>（コンテンツサーバ）</td>
+<td>あるゾーンの<strong>正しい情報を持ち、応答する</strong></td>
+</tr>
+<tr>
+<td><strong>キャッシュサーバ</strong>（フルリゾルバ）</td>
+<td>利用者に代わって<strong>階層を順にたどり</strong>、結果を<strong>一定時間（TTL）保存</strong>する</td>
+</tr>
+</tbody>
+</table></div>
+<h3>7-2. ドメインとレコード</h3>
+<ul>
+<li><strong>ドメイン</strong>は階層構造の名前。右端が<strong>最上位</strong>（<code>.jp</code>・<code>.com</code> などの <strong>TLD</strong>）。</li>
+<li>主なレコード：<strong>A</strong>（ドメイン名→IPv4）、<strong>AAAA</strong>（→IPv6）、<strong>CNAME</strong>（別名）、<strong>MX</strong>（メールの宛先）、<strong>NS</strong>（権威サーバの指定）、<strong>TXT</strong>（文字列）。</li>
+<li><strong>TTL</strong>：キャッシュの保存時間。<strong>長いほど負荷は減る</strong>が、<strong>変更の反映が遅くなる</strong>。</li>
+</ul>
+<p>さくらのクラウドの <strong>DNS アプライアンス</strong>は権威サーバ機能のみで、対応レコードと上限が決まっている（設計の章）。<strong>GSLB</strong> は DNS の応答を切り替える方式で振り分ける（ロードバランサとの違いは設計の章）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>DNS サーバを変えたのに古い IP が返る</strong>のは、キャッシュサーバが <strong>TTL の間</strong>古い情報を保持しているため。<strong>TTL を変更前に短くしておく</strong>のが移行の定石。</p>
+</blockquote>
+<hr />
+<h2>8. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同じ LAN 内の機器をつなぐ</td>
+<td>L2 スイッチ（MAC アドレス）</td>
+</tr>
+<tr>
+<td>異なるネットワーク間を接続する</td>
+<td>ルータ（IP アドレス・L3）</td>
+</tr>
+<tr>
+<td>複数サーバにアクセスを振り分ける</td>
+<td>ロードバランサ</td>
+</tr>
+<tr>
+<td>通信を許可／遮断するルール</td>
+<td>ファイアウォール（パケットフィルタ）</td>
+</tr>
+<tr>
+<td>複数のセキュリティ機能を1台で</td>
+<td>UTM</td>
+</tr>
+<tr>
+<td>届いたかの確認と再送</td>
+<td>TCP（L4）</td>
+</tr>
+<tr>
+<td>宛先に届ける（確認なし）</td>
+<td>IP（L3）</td>
+</tr>
+<tr>
+<td>社内から1つのグローバル IP でインターネットへ</td>
+<td>NAPT（IP マスカレード）</td>
+</tr>
+<tr>
+<td><code>/24</code> の割り当て可能な数</td>
+<td>254（256−2）</td>
+</tr>
+<tr>
+<td>ドメイン名から IP アドレス</td>
+<td>DNS（権威サーバ＋キャッシュサーバ）</td>
+</tr>
+<tr>
+<td>ISP 同士が通信を交換する場所</td>
+<td>IX</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>出典（事実 → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>内容</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>接続装置と層の整理・TCP/IP 階層・DNS・DHCP</td>
+<td>基本情報の理論書 <code>exams/kihon-joho/content/theory/10-network.md</code>（接続装置・OSI参照モデルの節）</td>
+</tr>
+<tr>
+<td>ICMP・NAT・DHCP の区別・プライベートアドレス</td>
+<td>応用情報の理論書 <code>exams/ipa-ap/content/theory/10-network.md</code>。R06A-34</td>
+</tr>
+<tr>
+<td>リバースプロキシ（ロードバランサの考え方）</td>
+<td>同 R07A-31</td>
+</tr>
+<tr>
+<td>ルータ＋スイッチのアドレス予約</td>
+<td>スイッチ・ルータ＋スイッチ <a href="https://manual.sakura.ad.jp/cloud/network/switch/index.html">https://manual.sakura.ad.jp/cloud/network/switch/index.html</a></td>
+</tr>
+<tr>
+<td>VPN ルータの NAT 機能</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/network/vpn-router/about.html">https://manual.sakura.ad.jp/cloud/network/vpn-router/about.html</a></td>
+</tr>
+<tr>
+<td>試験のシラバスの項目</td>
+<td><a href="https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf">https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf</a></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-cloud.html">クラウドの基礎とコンピュータの仕組み（NIST の定義・サービスモデル・ハードウェア・ソフトウェア・サーバの種類）</a></div><div><a href="03-security.html">情報セキュリティの基礎（CIA・リスク分析・多層防御・暗号とTLS/IPsec・サイバー攻撃・関連法規）</a> →</div></div>
+</div></body></html>
