@@ -241,7 +241,7 @@ kube-proxy は各ノードで動き（kubeadm では DaemonSet）、API サー�
 | モード | 仕組み | v1.37 での状態 |
 | --- | --- | --- |
 | `iptables`（Linux の既定） | netfilter の iptables ルール。Pod はランダムに近い選択 | **v1.37 の既定** |
-| `ipvs` | カーネルの IPVS。多数の Service で高速 | **v1.35 で非推奨**。v1.40 から既定で無効、v1.43 で削除予定 |
+| `ipvs` | カーネルの IPVS。多数の Service で高速 | **v1.35 で非推奨**。v1.40 から既定で無効（`KubeProxyIPVS` フィーチャーゲートが既定 false になり、再び有効にもできる）、v1.43 で削除予定（公式ドキュメントと KEP-5495 の計画） |
 | `nftables` | nftables ルール | 利用できる。将来の既定の候補（今後の版で既定が `nftables` に変わる予定と明記） |
 | `kernelspace` | Windows 用 | — |
 
@@ -402,7 +402,7 @@ kubectl -n kube-system rollout restart deployment coredns
 | 事実 | URL |
 | --- | --- |
 | Service のタイプ・NodePort の範囲 30000〜32767（`--service-node-port-range`）・ExternalName・ヘッドレス・`externalTrafficPolicy`・`externalIPs` は v1.36 で非推奨・Endpoints は v1.33 で非推奨・`trafficDistribution` | https://kubernetes.io/docs/concepts/services-networking/service/ |
-| kube-proxy のモード（v1.37 の既定は `iptables`、`ipvs` は v1.35 で非推奨）・セッションアフィニティの既定 10800 秒 | https://kubernetes.io/docs/reference/networking/virtual-ips/ |
+| kube-proxy のモード（v1.37 の既定は `iptables`、`ipvs` は v1.35 で非推奨）・セッションアフィニティの既定 10800 秒 | https://kubernetes.io/docs/reference/networking/virtual-ips/ 、ipvs の廃止日程は https://github.com/kubernetes/enhancements/blob/master/keps/sig-network/5495-deprecate-ipvs-mode-in-kube-proxy/README.md |
 | EndpointSlice | https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/ |
 | Service と Pod の DNS 名・`dnsPolicy`・`dnsConfig`・`ndots:5` | https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/ |
 | DNS の切り分け手順（`dnsutils`・`k8s-app=kube-dns`・`system:coredns` の権限・ループ） | https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/ |
