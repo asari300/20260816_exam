@@ -239,6 +239,13 @@ def test_structure_columns():
     assert validate_columns(exam, rec) == []     # 解答数 = 必須2 + 選択1問×2小問 = 4
 
 
+def test_merge_label():
+    from examkit.pdf.anslist import merge_label
+    # 「問」と「1」が別の語に割れた版面（ITパスポート R05）。他のセルは触らない
+    assert merge_label([(106.0, "問"), (121.0, "1"), (156.0, "エ")]) == [(106.0, "問1"), (156.0, "エ")]
+    assert merge_label([(100.0, "問10"), (150.0, "ア")]) == [(100.0, "問10"), (150.0, "ア")]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
