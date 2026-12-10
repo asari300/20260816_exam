@@ -325,7 +325,7 @@ SELECT dept_id, sum(salary) FROM emp GROUP BY ROLLUP (dept_id) ORDER BY 1;
 | **スカラー副問い合わせ** | `(SELECT max(salary) FROM emp)` | **1行1列**（複数行なら実行時エラー：`more than one row returned by a subquery used as an expression`） |
 | **`IN`／`NOT IN`／`ANY`／`ALL`** | `salary > ANY (SELECT …)` | 複数行1列 |
 | **`EXISTS`／`NOT EXISTS`** | `EXISTS (SELECT 1 FROM … WHERE 外側と関連)` | 真偽（**行があるかどうかだけ**） |
-| **FROM 句の副問い合わせ** | `FROM (SELECT …) AS t` | 表（**別名が必要**） |
+| **FROM 句の副問い合わせ** | `FROM (SELECT …) AS t` | 表（**別名が必要**。〔版〕**別名を省略できるのは 16 以降**。14 では `subquery in FROM must have an alias` のエラー。<https://www.postgresql.org/docs/16/release-16.html>・<https://www.postgresql.org/docs/14/sql-select.html>） |
 | 相関副問い合わせ | 外側の列を参照 | 外側の行ごとに評価 |
 
 ```

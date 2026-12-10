@@ -58,3 +58,41 @@ OSS-DB Silver の教材を作る（`kind: syllabus`）。この段階は exam.ya
 - 15〜18 の中間版は未確認（版の境目はリリースノートで確認した分だけ書き、実機は 14.25 と 19.0 の2点）。
 - 〔補足〕のうち、一般知識（正規化・ACID・GPL の整理・コミュニティの詳細）は実機で確かめられない。Windows 版・各ディストリビューションのインストール手順は未確認。
 - `site/` `dist/` `reports/` は作り直さずに戻した（`examkit build` を使わない依頼のため）。
+
+## 第2段階: 理論の査読とカード作成（Sonnet 5.5・2026-12-11）
+
+### 試験の対象バージョン
+
+公式ページ（https://oss-db.jp/outline/silver）は「PostgreSQL 12 以降」を対象とし、「2023年2月現在、14まで対応」と書く。Ver.3.0 の改定資料（PDF）は「PostgreSQL 12〜14」。理論書の記述はこれと合っており、直す箇所はなかった。カードは **14 で実行して確かめた事実**だけを使い、版で結果が変わる問い（14 と新版で違うもの）は問いの中で「PostgreSQL 14 で」と指定した。
+
+### 理論書で見つけた誤り・不足と直し方
+
+| 章 | 内容 | 直し | 出典 |
+| --- | --- | --- | --- |
+| 06・07 | 冒頭が存在しない「S2.6」で、重要度を 7（7%）としていた。S2.5 の重要度 7 は 06/07 に半分ずつ | 3.5・3.5% に直し、07 の「S2.6」を S2.5 に | coverage.md の対応 |
+| 08 | FROM 句の副問い合わせは別名が必要と書くだけで版差がなかった。16 以降は省略できる（14.25 は `subquery in FROM must have an alias`） | 〔版〕を追記 | https://www.postgresql.org/docs/16/release-16.html |
+| 10 | トリガーの `WHEN` を「行トリガーのみ」と書いていたが、文トリガーにも付けられる（19.0 と 14.25 で作成できた） | 直した | https://www.postgresql.org/docs/19/sql-createtrigger.html |
+| 01 | セキュリティ上の問題の報告先に具体名がなかった | `security@postgresql.org` を追記 | https://www.postgresql.org/docs/19/bug-reporting.html |
+| 07 | `autovacuum_max_workers` の context を sighup とだけ書いていた。14 は postmaster（再起動が必要）、18 以降で再起動なしに変更可。14.25 で確認 | 版を追記 | https://www.postgresql.org/docs/release/18.0/ |
+| 07 | `pg_stat_checkpointer` に版がなかった。17 で追加（14 には無い。14.25 で確認） | 版を追記 | https://www.postgresql.org/docs/release/17.0/ |
+
+### 章ごとに確かめた事実（実機で実行。カードの根拠）
+
+01: 版番号の読み方・拡張・MVCC 列（ctid・xmin）。02: 主キー制約名・NOT NULL・外部キーのエラー。03: initdb の既定（チェックサム無効、14 は `-k` で有効）・`dropdb -f`・pg_isready の終了コード・template0／template1。04: `ALTER SYSTEM` のトランザクション内エラー・`pending_restart`・ALTER ROLE／DATABASE の優先順位・pg_hba の評価順・`pg_hba_file_rules` のエラー・reload 時の全体無効。05: `pg_restore` にプレーン形式を渡すエラー・`-j` はディレクトリ形式のみ・`pg_dumpall` に `-F` なし・`pg_basebackup` の出力先・14 で recovery.conf を置くと起動しない・複数の recovery_target のエラー・`pg_start_backup` の排他/非排他。06: `public` スキーマの 14 の既定・USAGE の要否・将来の表と既定権限・NOINHERIT・RLS の既定拒否。07: autovacuum の既定・VACUUM がトランザクション内でエラー・VACUUM と FULL のサイズ・EXPLAIN ANALYZE の DELETE。08: 外部結合の WHERE/ON・NOT IN と NULL・DISTINCT ON と NULL・RETURNING・MERGE が 14 にない。09: 14 の生成列は STORED のみ・識別列・シーケンスの欠番・パーティション・マテリアライズドビュー・ビュー更新。10: 関数・プロシージャ・トリガー・ビューのトリガー・DO・スロット。11: 文字列・数値・日付関数・分離レベルの 2 セッション実行・NOWAIT／SKIP LOCKED／lock_timeout。
+
+### 作ったカード
+
+- 穴埋め 148 枚・択一 145 枚（合計 293 枚。目標 250 に対し多い。重複の少ない事実だけを残した。弱い 8 枚は落とした）。
+- 択一の正答位置は A 37・B 36・C 36・D 36。正答が最長の択一は 51/145（35%）。
+- スクリプトで結果を確かめたのは、範囲を揃えた 24 本の実行用ファイルと、それぞれ数十の文（19.0 と 14.25 の2つの実機）。
+- 検証: `theory` 12 ページ、`cards` 293 枚、`validate` ERROR 0 / WARN 0。
+
+### エンジンの修正（1か所）
+
+`src/examkit/anki.py`: `exam.yaml` の `model_ids` に書いてあっても `decks` に挙げていない種類（この試験は `formula`・`theory` を持たない）で `notetype()` が KeyError になり、`.apkg` が作れなかった。`decks` にある種類だけ Model を作るようにした。ノートタイプID・デッキ名・guid_namespace は変えていない。
+
+### 残したこと
+
+- 再解答の突合（`verify/`）。マスクしたパックは別途作成。
+- 状況問題（スクリプト・エラー・要件から答える問い）は厳密に数えて 70/145（48%）。緩い基準なら大半。
+- 15〜18 の中間版は引き続き未確認。

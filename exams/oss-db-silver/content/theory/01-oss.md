@@ -290,7 +290,7 @@ SELECT current_setting('server_version_num')::int / 10000 AS major,
 
 - **事実だけを書く**。原因の推測を書かない。
 - **送り先**：バグ報告用メーリングリスト **pgsql-bugs**、または公式サイトの**バグ報告フォーム**（フォームに書いた内容も pgsql-bugs に流れる）。
-- **セキュリティ上の問題は、公開アーカイブに出る pgsql-bugs に送らず**、非公開の窓口に報告する。
+- **セキュリティ上の問題は、公開アーカイブに出る pgsql-bugs に送らず**、非公開の窓口 **`security@postgresql.org`** に報告する（<https://www.postgresql.org/docs/19/bug-reporting.html>）。
 
 ---
 

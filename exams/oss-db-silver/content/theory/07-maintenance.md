@@ -7,7 +7,7 @@ desc: 不要領域とMVCC・VACUUM/VACUUM FULL/ANALYZE・autovacuumのしきい�
 
 # VACUUM・統計・システム情報（VACUUM・ANALYZE・autovacuum・統計ビュー・EXPLAIN・システムカタログ）
 
-試験範囲 **S2.6「運用管理（保守）」系の VACUUM・統計情報・システム情報**（重要度 7・**7%**）。**VACUUM と VACUUM FULL の違い**、**ANALYZE の役割**、**統計ビューの名前**がよく問われる。
+試験範囲 **S2.5「基本的な運用管理作業」のうち、VACUUM・統計情報・システム情報**（S2.5 の重要度 7 のうち、この章に半分の **3.5**。全体の **3.5%**。S2.6 という項目はない）。**VACUUM と VACUUM FULL の違い**、**ANALYZE の役割**、**統計ビューの名前**がよく問われる。
 
 | 試験範囲の項目（番号と用語だけ） | この章の節 |
 | --- | --- |
@@ -175,7 +175,7 @@ SELECT name, setting, unit, context FROM pg_settings WHERE name LIKE 'autovacuum
  autovacuum_analyze_scale_factor    | 0.1       |      | sighup
  autovacuum_analyze_threshold       | 50        |      | sighup
  autovacuum_freeze_max_age          | 200000000 |      | postmaster
- autovacuum_max_workers             | 3         |      | sighup
+ autovacuum_max_workers             | 3         |      | sighup           ← 19.0 の実機。14 では postmaster（再起動が必要）
  autovacuum_naptime                 | 60        | s    | sighup
  autovacuum_vacuum_cost_delay       | 2         | ms   | sighup
  autovacuum_vacuum_insert_threshold | 1000      |      | sighup
@@ -194,7 +194,7 @@ SELECT name, setting, unit, context FROM pg_settings WHERE name LIKE 'autovacuum
 | **`autovacuum_naptime`** | autovacuum の起動間隔（**既定 60 秒**） |
 | **`autovacuum_vacuum_threshold`** + **`autovacuum_vacuum_scale_factor`** | **不要行がこの数を超えると VACUUM**：**50 + 0.2 × 行数** |
 | `autovacuum_analyze_threshold` + `autovacuum_analyze_scale_factor` | **変更された行がこの数を超えると ANALYZE**：**50 + 0.1 × 行数** |
-| `autovacuum_max_workers` | 同時に動くワーカーの数（既定 3） |
+| `autovacuum_max_workers` | 同時に動くワーカーの数（既定 3）。〔版〕**14 では context が postmaster で、変更に再起動が要る**（14.25 の実機で確認）。18 以降は `autovacuum_worker_slots` の範囲で再起動なしに変えられる（<https://www.postgresql.org/docs/release/18.0/>） |
 | `autovacuum_freeze_max_age` | **XID の年齢がこの値を超えると、無効にしていても強制的に freeze のための VACUUM**（既定 2 億。**変更に再起動が要る**） |
 | `track_counts` | 統計の収集（**autovacuum に必須**。既定 on） |
 
@@ -306,7 +306,7 @@ SELECT pg_size_pretty(pg_database_size('maint'));
 | **`pg_stat_user_tables`**（`pg_stat_all_tables`・`pg_stat_sys_tables`） | **テーブル単位**：`seq_scan`・`idx_scan`・`n_tup_ins/upd/del`・`n_live_tup`・`n_dead_tup`・`last_vacuum`・`last_autovacuum`・`last_analyze`・`last_autoanalyze` |
 | **`pg_stat_user_indexes`** | **インデックス単位**：`idx_scan`・`idx_tup_read`（使われていないインデックスを見つける） |
 | `pg_statio_user_tables` | テーブルの I/O（ブロックの読み込みとヒット） |
-| `pg_stat_bgwriter`・`pg_stat_checkpointer` | バックグラウンドライタ・チェックポイントの統計 |
+| `pg_stat_bgwriter`・`pg_stat_checkpointer` | バックグラウンドライタ・チェックポイントの統計。〔版〕**`pg_stat_checkpointer` は 17 で追加**（14 には無く、`relation does not exist` になる。14.25 の実機で確認。<https://www.postgresql.org/docs/release/17.0/>） |
 | `pg_stat_archiver` | WAL アーカイブ（05 章） |
 | `pg_stat_replication`・`pg_stat_wal_receiver` | レプリケーション（10 章） |
 | `pg_stat_progress_vacuum` ほか | VACUUM などの進捗 |

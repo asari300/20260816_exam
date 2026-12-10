@@ -295,7 +295,7 @@ SELECT tbl, op, old_row, new_row FROM audit ORDER BY id;
 | **タイミング** | **`BEFORE`**／**`AFTER`**／**`INSTEAD OF`** | 操作の前／後／ビューの操作の代わり |
 | **イベント** | `INSERT`・`UPDATE [OF 列]`・`DELETE`・`TRUNCATE` | `OR` でつなげられる |
 | **粒度** | **`FOR EACH ROW`**／**`FOR EACH STATEMENT`** | 行ごと／文ごと（**既定は `FOR EACH STATEMENT`**） |
-| 条件 | `WHEN (条件)` | 条件を満たすときだけ（**行トリガーのみ**） |
+| 条件 | `WHEN (条件)` | 条件を満たすときだけ（行トリガーにも文トリガーにも付けられる。実機 19.0 で文トリガーに `WHEN (true)` を付けて作成できた。14.25 でも作成できた。<https://www.postgresql.org/docs/19/sql-createtrigger.html>） |
 
 **トリガー関数で使える変数**：
 
