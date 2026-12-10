@@ -14,6 +14,7 @@ HTML版は `../../../../site/linuc-1/index.html`、Ankiデッキは `../../../..
 - [1.05 リポジトリとパッケージ管理（apt・dpkg と dnf・rpm）](05-packages.md) — Debian 系の apt と dpkg・sources と keyrings・RPM 系の dnf と rpm・リポジトリの追加と有効化・EPEL・パッケージとファイルの対応の調べ方・整合性と署名の確認
 - [1.06 ディスクとファイルシステムの構築（ハードウェア・パーティション・マウント）](06-disks.md) — lsmod と modprobe と lspci と lsusb・/proc と /sys と /dev・sysfs と udev と D-Bus・MBR と GPT と UEFI と ESP・fdisk gdisk parted・パーティション設計と LVM・mkfs とファイルシステムの種類・swap・mount と /etc/fstab・df du blkid lsblk
 - [1.07 オープンソースの文化（オープンソースの定義とライセンス）](07-oss.md) — オープンソースの定義（OSD）・コピーレフトとパーミッシブ・GPL LGPL AGPL MPL Apache BSD MIT・ライセンスの違いの判断・ディストリビューションとコミュニティ
+- [1.08 シェルとスクリプト（起動ファイル・alias・PATH・Bash スクリプトの書き方）](08-shell.md) — ログインシェルと非ログインシェルの起動ファイル・source と . ・コマンドリスト（; && ||）・alias・PATH・シェルスクリプト（shebang・実行権・引数 $# $* $@ $0 shift・終了ステータス・if case for while trap・関数）・bash -v -x
 
 ## 出典
 
