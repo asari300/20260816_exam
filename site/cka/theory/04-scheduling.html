@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>スケジューリングとリソース管理（requests/limits・アフィニティ・taint・優先度・静的 Pod） | Certified Kubernetes Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ スケジューリングとリソース管理（requests/limits・アフィニティ・taint・優先度・静的 Pod）</nav>
+<h1>スケジューリングとリソース管理（requests/limits・アフィニティ・taint・優先度・静的 Pod）</h1>
+<p>「ワークロードとスケジューリング（15%）」の後半。公式カリキュラムの項目は「Pod のアドミッションとスケジューリング（制限・ノードアフィニティなど）を設定する」。対象は Kubernetes v1.37。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>カリキュラムの項目（原文の言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod のアドミッション（requests/limits・LimitRange・ResourceQuota・Pod Security）</td>
+<td>2・3・4・10</td>
+</tr>
+<tr>
+<td>Pod のスケジューリング（nodeSelector・アフィニティ・taint・分散・優先度）</td>
+<td>1・5・6・7・8・9</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. スケジューラーは何をするか</h2>
+<p><code>kube-scheduler</code> は、<strong>ノードがまだ決まっていない Pod</strong>（<code>spec.nodeName</code> が空）を見つけ、次の2段階でノードを選び、<code>spec.nodeName</code> を書き込む（バインド）。</p>
+<ol>
+<li><strong>フィルタリング</strong>：条件を満たさないノードを落とす（リソース不足・nodeSelector／アフィニティ違反・taint を許容していない・ボリュームの制約など）。</li>
+<li><strong>スコアリング</strong>：残ったノードに点数を付け、最高点のノードを選ぶ。</li>
+</ol>
+<ul>
+<li><strong>配置の判断は <code>requests</code> で行う</strong>（実際の使用量や <code>limits</code> ではない）。</li>
+<li>条件を満たすノードが1つも無いと Pod は <code>Pending</code> のまま。<code>kubectl describe pod</code> の Events に <code>FailedScheduling</code> と理由（<code>0/3 nodes are available: 1 Insufficient cpu, 2 node(s) had untolerated taint ...</code>）が出る。</li>
+<li>配置を決める手段（弱い順に整理）：①何も指定しない ②<code>nodeSelector</code> ③ノードアフィニティ／Pod 間アフィニティ ④taint と toleration ⑤トポロジー分散 ⑥<code>nodeName</code>（スケジューラーを経由しない直接指定）。</li>
+<li>配置は<strong>スケジュール時に一度決まるだけ</strong>。ノードのラベルが後で変わっても、実行中の Pod は動かない（<code>IgnoredDuringExecution</code>）。</li>
+</ul>
+<hr />
+<h2>2. requests と limits</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+<th>効く場所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>requests</code></td>
+<td><strong>最低限確保したい量</strong>。スケジューラーが配置の計算に使う</td>
+<td>スケジューリング、CPU の取り分（cgroup の重み）、QoS</td>
+</tr>
+<tr>
+<td><code>limits</code></td>
+<td><strong>上限</strong></td>
+<td>実行時（kubelet・ランタイム）。<strong>CPU はスロットリング、メモリは超えると OOM キル</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: res-demo
+spec:
+  containers:
+  - name: app
+    image: nginx:1.27
+    resources:
+      requests:
+        cpu: 250m          # 0.25 コア。1 = 1 コア（1000m）
+        memory: 128Mi      # Mi/Gi は 2 のべき乗、M/G は 10 のべき乗
+        ephemeral-storage: 1Gi
+      limits:
+        cpu: &quot;1&quot;
+        memory: 256Mi
+</code></pre>
+<ul>
+<li><strong>CPU の limit を超えると、止められずに速度が抑えられる（スロットリング）</strong>。<strong>メモリの limit を超えるとカーネルが OOM キル</strong>し、コンテナーは <code>OOMKilled</code>（終了コード 137）で再起動される。</li>
+<li><code>limits</code> だけを書くと、<code>requests</code> は <code>limits</code> と同じ値になる（requests を省略したとき）。</li>
+<li><strong>requests がノードの空きより大きい Pod は、どのノードにも置けず Pending</strong>。<code>limits</code> はノードの空きを超えていてもよい（オーバーコミット）。</li>
+<li><code>kubectl describe node &lt;ノード&gt;</code> の <strong>Allocatable</strong>（配置に使える量）と <strong>Allocated resources</strong>（すでに配置された requests と limits の合計）で空きを計算する。Allocatable は容量から、システム・kubelet 用の予約とエビクションの閾値を引いた値。</li>
+<li><code>kubectl top node</code> / <code>kubectl top pod</code> は<strong>実使用量</strong>（metrics-server が必要）。requests の合計とは別物。</li>
+<li>変更：<code>kubectl set resources deployment/web -c web --requests=cpu=200m --limits=memory=256Mi</code>。Pod 単体の変更は、v1.35 で安定版になった<strong>インプレース・リサイズ</strong>で CPU／メモリなら再作成不要（前章）。v1.34 からベータで既定有効の <strong>Pod レベルの resources</strong>（<code>spec.resources</code>）もあり、Pod 全体の合計を指定できる。</li>
+</ul>
+<h3>2.1 QoS クラス</h3>
+<p>requests と limits の組み合わせで Pod の QoS クラスが自動で決まり、<strong>ノードが資源不足になったときのエビクションの順</strong>と、OOM のときの優先度に効く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>QoS クラス</th>
+<th>条件</th>
+<th>追い出される順</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Guaranteed</strong></td>
+<td>すべてのコンテナーに CPU とメモリの requests と limits があり、<strong>それぞれ requests = limits</strong></td>
+<td>最後</td>
+</tr>
+<tr>
+<td><strong>Burstable</strong></td>
+<td>Guaranteed ではなく、少なくとも1つのコンテナーに CPU かメモリの request か limit がある</td>
+<td>中</td>
+</tr>
+<tr>
+<td><strong>BestEffort</strong></td>
+<td>どのコンテナーにも requests も limits も無い</td>
+<td>最初</td>
+</tr>
+</tbody>
+</table></div>
+<p>確認：<code>kubectl get pod &lt;pod&gt; -o jsonpath='{.status.qosClass}'</code>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：Guaranteed には <strong>CPU とメモリの両方</strong>で request = limit が要る。メモリだけそろえても Burstable。</p>
+</blockquote>
+<hr />
+<h2>3. LimitRange と ResourceQuota（名前空間の制限）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オブジェクト</th>
+<th>範囲</th>
+<th>何を決めるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LimitRange</strong></td>
+<td>名前空間内の<strong>個々のコンテナー／Pod／PVC</strong></td>
+<td>requests/limits の<strong>既定値</strong>と<strong>最小・最大</strong>、limit/request の最大比</td>
+</tr>
+<tr>
+<td><strong>ResourceQuota</strong></td>
+<td>名前空間の<strong>合計</strong></td>
+<td>CPU・メモリ・ストレージの合計と、オブジェクトの個数（<code>pods</code>・<code>services</code>・<code>persistentvolumeclaims</code> など）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml">apiVersion: v1
+kind: LimitRange
+metadata:
+  name: cpu-mem-limits
+  namespace: dev
+spec:
+  limits:
+  - type: Container
+    default:                 # limits の既定値
+      cpu: 500m
+      memory: 256Mi
+    defaultRequest:          # requests の既定値
+      cpu: 100m
+      memory: 128Mi
+    max:
+      cpu: &quot;2&quot;
+      memory: 1Gi
+    min:
+      cpu: 50m
+      memory: 32Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: team-quota
+  namespace: dev
+spec:
+  hard:
+    requests.cpu: &quot;4&quot;
+    requests.memory: 8Gi
+    limits.cpu: &quot;8&quot;
+    limits.memory: 16Gi
+    pods: &quot;20&quot;
+    persistentvolumeclaims: &quot;5&quot;
+</code></pre>
+<pre><code class="language-bash">kubectl create quota team-quota --hard=cpu=2,memory=2Gi,pods=10 -n dev    # 雛形は --dry-run=client -o yaml
+kubectl describe quota -n dev          # Used / Hard が見える
+kubectl describe limitrange -n dev
+</code></pre>
+<ul>
+<li>LimitRange は<strong>Pod の作成時（アドミッション）に値を補い、範囲を検査</strong>する。範囲を超えると <code>403 Forbidden</code> で作成が拒否される。<strong>すでにある Pod には効かない</strong>。</li>
+<li>ResourceQuota は、超える作成を <code>403 Forbidden</code> で拒否する。<strong>CPU やメモリの quota があると、Pod は requests／limits を指定していなければ拒否される</strong>（LimitRange の既定値を入れておくとそれを補える）。</li>
+<li>どちらも<strong>名前空間のオブジェクト</strong>。ResourceQuota は Pod の個数の上限を決められるが、<strong>実行中の Pod を消さない</strong>（作成だけを止める）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：LimitRange は「1つのコンテナーの範囲と既定値」、ResourceQuota は「名前空間の合計」。</p>
+</blockquote>
+<hr />
+<h2>4. 手動のスケジューリング：<code>nodeName</code></h2>
+<p><code>spec.nodeName</code> を直接書くと、<strong>スケジューラーを経由せず</strong>そのノードに置かれる（kubelet が直接受け取る）。taint や requests の検査も通らない。スケジューラーが止まっているときの Pod の作成や、急ぎのときの手段。</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: pinned
+spec:
+  nodeName: worker-1
+  containers:
+  - name: app
+    image: nginx:1.27
+</code></pre>
+<ul>
+<li>すでに作られた Pod の <code>nodeName</code> は変更できない。変えるには Pod を作り直す（バインド操作は <code>pods/binding</code> サブリソースで行われる）。</li>
+<li><code>nodeName</code> で指定したノードが存在しない・動いていないと Pod は動かない。</li>
+</ul>
+<hr />
+<h2>5. nodeSelector とノードアフィニティ</h2>
+<h3>5.1 ノードのラベル</h3>
+<pre><code class="language-bash">kubectl get nodes --show-labels
+kubectl label node worker-1 disktype=ssd              # 付ける
+kubectl label node worker-1 disktype-                 # 外す（末尾の -）
+kubectl label node worker-1 disktype=nvme --overwrite # 上書き
+</code></pre>
+<p>自動で付くラベル：<code>kubernetes.io/hostname</code>・<code>kubernetes.io/os</code>・<code>kubernetes.io/arch</code>・<code>topology.kubernetes.io/zone</code>・<code>topology.kubernetes.io/region</code>・<code>node.kubernetes.io/instance-type</code>（クラウド）。コントロールプレーンには <code>node-role.kubernetes.io/control-plane</code>。</p>
+<h3>5.2 nodeSelector（最も単純）</h3>
+<pre><code class="language-yaml">spec:
+  nodeSelector:
+    disktype: ssd          # 全部のラベルが一致するノードだけ（AND）
+</code></pre>
+<h3>5.3 ノードアフィニティ</h3>
+<p><code>nodeSelector</code> を表現力で上回る。<strong>必須</strong>と<strong>好み</strong>の2種類。</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: affinity-demo
+spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:      # 必須（満たさなければ Pending）
+        nodeSelectorTerms:
+        - matchExpressions:                                # 同じ term の式は AND
+          - key: topology.kubernetes.io/zone
+            operator: In
+            values: [&quot;zone-a&quot;, &quot;zone-b&quot;]
+          - key: disktype
+            operator: Exists
+      preferredDuringSchedulingIgnoredDuringExecution:     # 好み（点数を足す）
+      - weight: 80                                         # 1〜100
+        preference:
+          matchExpressions:
+          - key: disktype
+            operator: In
+            values: [&quot;ssd&quot;]
+  containers:
+  - name: app
+    image: nginx:1.27
+</code></pre>
+<ul>
+<li>演算子：<code>In</code>・<code>NotIn</code>・<code>Exists</code>・<code>DoesNotExist</code>・<code>Gt</code>・<code>Lt</code>（<code>Gt</code>/<code>Lt</code> は整数の値）。<code>NotIn</code>・<code>DoesNotExist</code> で「避ける」（ノードアンチアフィニティの代わり）を表す。</li>
+<li><strong><code>nodeSelectorTerms</code> が複数あれば OR、1つの term の <code>matchExpressions</code> の中は AND</strong>。</li>
+<li><code>required...</code> と <code>nodeSelector</code> を両方書くと<strong>両方を満たす</strong>必要がある。</li>
+<li>名前の後ろの <code>IgnoredDuringExecution</code> は、<strong>配置後にラベルが変わっても Pod を追い出さない</strong>という意味。</li>
+</ul>
+<hr />
+<h2>6. Pod 間アフィニティとアンチアフィニティ</h2>
+<p>「<strong>他の Pod がいる（いない）場所</strong>」に合わせて置く。範囲は <strong><code>topologyKey</code></strong>（ノードのラベル）で決まる。</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cache
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: cache
+  template:
+    metadata:
+      labels:
+        app: cache
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:   # 同じ app=cache の Pod を同じノードに置かない
+          - labelSelector:
+              matchLabels:
+                app: cache
+            topologyKey: kubernetes.io/hostname
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:  # app=web が居るゾーンに寄せる
+          - weight: 50
+            podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app: web
+              topologyKey: topology.kubernetes.io/zone
+      containers:
+      - name: cache
+        image: redis:7
+</code></pre>
+<ul>
+<li><code>topologyKey: kubernetes.io/hostname</code> なら「ノード単位」、<code>topology.kubernetes.io/zone</code> なら「ゾーン単位」。<strong>全ノードにそのラベルが必要</strong>（無いと意図しない結果になる）。空の <code>topologyKey</code> は不可。</li>
+<li><code>labelSelector</code> で対象の Pod を選ぶ。既定では<strong>同じ名前空間</strong>の Pod が対象。<code>namespaces</code> か <code>namespaceSelector</code> で広げる（空の <code>namespaceSelector: {}</code> は全名前空間）。</li>
+<li><strong>replicas がノード数を超える Deployment に必須の <code>podAntiAffinity</code> を書くと、超えた分は Pending になる</strong>。</li>
+</ul>
+<hr />
+<h2>7. taint と toleration</h2>
+<p><strong>ノード側が「拒否」を宣言し（taint）、Pod 側が「許容」を宣言する（toleration）</strong>。nodeSelector／アフィニティが「Pod がノードを選ぶ」のに対し、taint は「<strong>ノードが Pod を選ぶ</strong>」。</p>
+<pre><code class="language-bash">kubectl taint nodes worker-1 dedicated=gpu:NoSchedule        # 付ける（key=value:effect）
+kubectl taint nodes worker-1 dedicated:NoSchedule-           # 外す（末尾の -）
+kubectl taint nodes worker-1 dedicated-                      # 同じキーを全部外す
+kubectl describe node worker-1 | grep -i taint
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>effect</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NoSchedule</code></td>
+<td>tolerate しない Pod を<strong>新しく置かない</strong>（既存の Pod は残る）</td>
+</tr>
+<tr>
+<td><code>PreferNoSchedule</code></td>
+<td>なるべく置かない（ソフト）</td>
+</tr>
+<tr>
+<td><code>NoExecute</code></td>
+<td>置かない<strong>うえに、既存の tolerate しない Pod も追い出す</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-yaml">spec:
+  tolerations:
+  - key: dedicated
+    operator: Equal             # key と value が一致
+    value: gpu
+    effect: NoSchedule
+  - key: node.kubernetes.io/unreachable
+    operator: Exists            # key だけ（value は何でも）。key も省略すると全 taint
+    effect: NoExecute
+    tolerationSeconds: 120      # NoExecute に限り、この秒数だけ居続けてよい
+</code></pre>
+<ul>
+<li><strong>toleration は「その taint のあるノードに置いてよい」という許可であって、「そこに置け」ではない</strong>。特定のノードに専用で置きたいなら、**taint と toleration（排他）＋ ノードアフィニティ／nodeSelector（誘導）**を組み合わせる。</li>
+<li>自動で付く taint：<code>node.kubernetes.io/not-ready</code>・<code>unreachable</code>・<code>memory-pressure</code>・<code>disk-pressure</code>・<code>pid-pressure</code>・<code>network-unavailable</code>・<code>unschedulable</code>。ノードが <code>NotReady</code> になると、<code>not-ready:NoExecute</code> が付き、既定では Pod が <strong>300 秒</strong>（<code>tolerationSeconds</code>）後に追い出される（API サーバーの admission が各 Pod に自動で付ける toleration）。</li>
+<li>コントロールプレーンノードの <code>node-role.kubernetes.io/control-plane:NoSchedule</code> は、DaemonSet（kube-proxy など）が toleration で通り抜けている。</li>
+<li><code>Gt</code>/<code>Lt</code> の toleration 演算子は v1.37 ではアルファ（既定で無効）なので、<code>Equal</code> と <code>Exists</code> だけを使う。</li>
+</ul>
+<h3>取り違えやすい比較：taint と affinity</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>taint / toleration</th>
+<th>nodeSelector / ノードアフィニティ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>誰が決めるか</td>
+<td><strong>ノード</strong>が拒否し、Pod が許可を持つ</td>
+<td><strong>Pod</strong> が行き先を選ぶ</td>
+</tr>
+<tr>
+<td>何もしなかった Pod</td>
+<td>taint のあるノードに<strong>置かれない</strong></td>
+<td>どのノードにも置かれうる</td>
+</tr>
+<tr>
+<td>追い出し</td>
+<td><code>NoExecute</code> で既存 Pod も追い出せる</td>
+<td>配置後は追い出さない（<code>IgnoredDuringExecution</code>）</td>
+</tr>
+<tr>
+<td>用途</td>
+<td>ノードの専用化・保守・障害時の自動退避</td>
+<td>Pod を特定の種類のノードへ誘導</td>
+</tr>
+<tr>
+<td>「Pod がそのノードに置かれる」ことの保証</td>
+<td><strong>しない</strong>（許可するだけ）</td>
+<td><code>required</code> なら、条件に合うノードにだけ置く</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. トポロジー分散制約（ゾーンやノードに均等に）</h2>
+<p>アンチアフィニティより柔軟に、<strong>ドメイン（ノード・ゾーンなど）間の Pod 数の偏りを制限</strong>する。</p>
+<pre><code class="language-yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 6
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      topologySpreadConstraints:
+      - maxSkew: 1                              # ドメイン間の Pod 数の差の上限
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule        # または ScheduleAnyway（努力目標）
+        labelSelector:
+          matchLabels:
+            app: web
+      containers:
+      - name: web
+        image: nginx:1.27
+</code></pre>
+<ul>
+<li><code>maxSkew</code>：最も多いドメインと最も少ないドメインの Pod 数の差の許容値（1 以上）。</li>
+<li><strong><code>whenUnsatisfiable</code> は必須項目</strong>（<code>maxSkew</code>・<code>topologyKey</code> と並ぶ3つの必須。API 定義の <code>required</code>）。<code>DoNotSchedule</code> は満たせないと Pending、<code>ScheduleAnyway</code> は偏りが少ない方を優先して置く。</li>
+<li><code>labelSelector</code> は Pod 自身のラベルに合わせる。複数の制約は <strong>AND</strong>。</li>
+</ul>
+<hr />
+<h2>9. 優先度と preemption、静的 Pod、複数のスケジューラー</h2>
+<h3>9.1 PriorityClass と preemption</h3>
+<pre><code class="language-yaml">apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: high-priority
+value: 1000000
+globalDefault: false
+description: 重要なワークロード用
+preemptionPolicy: PreemptLowerPriority
+</code></pre>
+<pre><code class="language-bash">kubectl create priorityclass high-priority --value=1000000 --description=&quot;重要なワークロード用&quot;
+kubectl get priorityclass
+</code></pre>
+<p>Pod は <code>spec.priorityClassName: high-priority</code> で使う。</p>
+<ul>
+<li>値は 32 ビット整数で、<strong>ユーザー定義は 10 億（1,000,000,000）以下</strong>。大きいほど優先。組み込みの <code>system-cluster-critical</code>（2000000000）と <code>system-node-critical</code>（2000001000）はそれより大きい。</li>
+<li><strong><code>globalDefault: true</code> にできるのはクラスターで1つだけ</strong>。指定が無い Pod の優先度は 0。</li>
+<li><strong>preemption（横取り）</strong>：高優先度の Pod が置けないとき、スケジューラーが<strong>低優先度の Pod を追い出して</strong>場所を作る。<code>preemptionPolicy: Never</code> なら、待ち行列で先に並ぶだけで他の Pod は追い出さない。</li>
+<li>優先度とは別に、ノードの資源不足時のエビクションは主に QoS クラスと使用量で決まる（2.1 節）。</li>
+</ul>
+<h3>9.2 静的 Pod（Static Pod）</h3>
+<p><strong>kubelet が API サーバーを介さず、ノードのディレクトリのマニフェストから直接起動する Pod</strong>。コントロールプレーンのコンポーネントを kubeadm が動かす仕組み。</p>
+<ul>
+<li>ディレクトリは kubelet の設定ファイル <code>/var/lib/kubelet/config.yaml</code> の <strong><code>staticPodPath</code></strong>（kubeadm の既定は <code>/etc/kubernetes/manifests</code>）。<code>staticPodURL</code> で URL からも取れる。</li>
+<li>置いた・消した・直したが<strong>自動で反映</strong>される。kubelet が API サーバーに<strong>ミラー Pod</strong>（読み取り専用の写し）を作り、名前は <strong><code>&lt;Pod名&gt;-&lt;ノード名&gt;</code></strong>（例 <code>static-web-my-node1</code>）。</li>
+<li><strong><code>kubectl delete pod</code> ではミラー Pod が消えるだけで、また作られる</strong>。消すにはマニフェストのファイルを消す。</li>
+<li>Deployment などのコントローラーでは管理されず、ConfigMap・Secret・ServiceAccount を参照できない（API オブジェクトに依存する機能は使えない〔補足〕）。</li>
+</ul>
+<pre><code class="language-bash"># 実技の型：「ノード worker-1 に静的 Pod を作れ」
+ssh worker-1
+sudo grep staticPodPath /var/lib/kubelet/config.yaml            # ディレクトリを確認
+sudo mkdir -p /etc/kubernetes/manifests
+sudo tee /etc/kubernetes/manifests/static-web.yaml &lt;&lt;'EOF'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: static-web
+spec:
+  containers:
+  - name: web
+    image: nginx:1.27
+    ports:
+    - containerPort: 80
+EOF
+exit
+kubectl get pod -A | grep static-web        # static-web-worker-1 が現れる
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：静的 Pod はスケジューラーを使わない。<code>kubectl get pod -n kube-system</code> の <code>etcd-&lt;ノード名&gt;</code>・<code>kube-apiserver-&lt;ノード名&gt;</code>・<code>kube-scheduler-&lt;ノード名&gt;</code>・<code>kube-controller-manager-&lt;ノード名&gt;</code> は静的 Pod のミラー。</p>
+</blockquote>
+<h3>9.3 複数のスケジューラー</h3>
+<p>追加のスケジューラーは、<strong>別名の <code>KubeSchedulerProfile</code></strong>（<code>schedulerName</code>）をもつ kube-scheduler を、別の Deployment や静的 Pod として動かす。使う Pod は <code>spec.schedulerName: my-scheduler</code> を書く。</p>
+<ul>
+<li>既定のスケジューラー名は <strong><code>default-scheduler</code></strong>。<code>schedulerName</code> を省略した Pod はこれが扱う。</li>
+<li>追加のスケジューラーを同じ名前で複数動かす場合は<strong>リーダー選出</strong>（<code>leaderElection.leaderElect: true</code>、<code>resourceName</code>／<code>resourceNamespace</code> を別にする）で1つだけが働く。</li>
+<li>指定したスケジューラーが存在しないと、Pod は <code>Pending</code> のまま（<code>describe</code> の Events に何も出ない：どのスケジューラーも拾わない）。</li>
+</ul>
+<hr />
+<h2>10. Pod のアドミッション：Pod Security Admission（PSA）</h2>
+<p>名前空間のラベルで、Pod が満たすべき<strong>Pod Security Standards</strong>（3つのレベル）を強制する組み込みのアドミッションコントローラー。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レベル</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>privileged</code></td>
+<td>制限なし</td>
+</tr>
+<tr>
+<td><code>baseline</code></td>
+<td>既知の特権昇格を防ぐ最小限の制限（hostNetwork・特権コンテナーなどを禁止）</td>
+</tr>
+<tr>
+<td><code>restricted</code></td>
+<td>現在のハードニングのベストプラクティス（非 root・特権昇格禁止・capabilities の削除・seccomp など）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>違反したとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enforce</code></td>
+<td>Pod を<strong>拒否</strong></td>
+</tr>
+<tr>
+<td><code>audit</code></td>
+<td>監査ログに注釈を付けるが許可</td>
+</tr>
+<tr>
+<td><code>warn</code></td>
+<td>ユーザーに警告を出すが許可</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">kubectl label namespace dev pod-security.kubernetes.io/enforce=baseline pod-security.kubernetes.io/warn=restricted
+kubectl label namespace dev pod-security.kubernetes.io/enforce-
+</code></pre>
+<ul>
+<li>ラベルは <code>pod-security.kubernetes.io/&lt;モード&gt;: &lt;レベル&gt;</code>（版を固定するなら <code>…/&lt;モード&gt;-version: v1.37</code>）。</li>
+<li><code>enforce</code> は <strong>Pod</strong> に対して効く。Deployment などの上位のオブジェクトの作成は通るが、Pod を作るときに拒否される（<code>kubectl get events</code>・<code>describe rs</code> で見る）。<code>audit</code> と <code>warn</code> は上位のオブジェクトにも適用される。</li>
+<li>PodSecurityPolicy は <strong>v1.25 で削除済み</strong>。</li>
+</ul>
+<hr />
+<h2>11. 実技のチェックリスト</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod が Pending</td>
+<td><code>kubectl describe pod</code> の <code>FailedScheduling</code> の理由 → requests・taint・ラベル・PVC・アンチアフィニティのどれか</td>
+</tr>
+<tr>
+<td>特定のノードに置く</td>
+<td><code>kubectl label node</code> ＋ <code>nodeSelector</code>／ノードアフィニティ。急ぎなら <code>nodeName</code></td>
+</tr>
+<tr>
+<td>ノードを専用にする</td>
+<td><code>kubectl taint</code> ＋ Pod に toleration ＋ ノードのラベルで誘導</td>
+</tr>
+<tr>
+<td>ノードを空にする</td>
+<td><code>kubectl cordon</code> → <code>kubectl drain --ignore-daemonsets</code></td>
+</tr>
+<tr>
+<td>重要な Pod を優先</td>
+<td>PriorityClass と <code>priorityClassName</code></td>
+</tr>
+<tr>
+<td>名前空間の使用量を制限</td>
+<td>ResourceQuota（合計）と LimitRange（既定値と範囲）</td>
+</tr>
+<tr>
+<td>全ノードに1つずつ</td>
+<td>DaemonSet（コントロールプレーンにも置くなら toleration）</td>
+</tr>
+<tr>
+<td>ノードにマニフェストを置いて起動</td>
+<td>静的 Pod（<code>staticPodPath</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>12. まとめ：よく混同する点</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比べるもの</th>
+<th>違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>requests と limits</td>
+<td>最低限の確保（配置の基準）と上限（超えると CPU は抑制、メモリは OOM キル）</td>
+</tr>
+<tr>
+<td>LimitRange と ResourceQuota</td>
+<td>1つのコンテナーの範囲と既定値／名前空間の合計</td>
+</tr>
+<tr>
+<td>nodeSelector とノードアフィニティ</td>
+<td>等値のみ・AND のみ／演算子・必須と好み・OR の term</td>
+</tr>
+<tr>
+<td>ノードアフィニティと Pod 間アフィニティ</td>
+<td>ノードのラベルで選ぶ／他の Pod のいる場所で選ぶ（<code>topologyKey</code>）</td>
+</tr>
+<tr>
+<td><code>NoSchedule</code> と <code>NoExecute</code></td>
+<td>新規を置かない／既存も追い出す</td>
+</tr>
+<tr>
+<td><code>required...</code> と <code>preferred...</code></td>
+<td>満たさなければ Pending／点数が上がるだけ</td>
+</tr>
+<tr>
+<td>静的 Pod と DaemonSet</td>
+<td>kubelet が直接（API サーバー不要・ミラー Pod）／API サーバー経由でスケジュール</td>
+</tr>
+<tr>
+<td><code>nodeName</code> とスケジューラー経由</td>
+<td>スケジューラーを飛ばして直接／フィルタ・スコアを通す</td>
+</tr>
+<tr>
+<td>QoS クラスと PriorityClass</td>
+<td>資源不足時のエビクション順（自動）／スケジューリングの優先と preemption（宣言）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>13. 事実 → URL（v1.37）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>requests と limits（CPU はスロットリング、メモリは OOM キル）、<code>Allocatable</code></td>
+<td>https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/</td>
+</tr>
+<tr>
+<td>QoS クラスの条件（Guaranteed／Burstable／BestEffort）、Pod レベルの resources</td>
+<td>https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/</td>
+</tr>
+<tr>
+<td>Pod レベルの resources は v1.34 からベータ（既定有効）</td>
+<td>https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/</td>
+</tr>
+<tr>
+<td>LimitRange</td>
+<td>https://kubernetes.io/docs/concepts/policy/limit-range/</td>
+</tr>
+<tr>
+<td>ResourceQuota（超過は 403・CPU／メモリの quota があると requests／limits の指定が要る）</td>
+<td>https://kubernetes.io/docs/concepts/policy/resource-quotas/</td>
+</tr>
+<tr>
+<td>nodeSelector・ノードアフィニティ（演算子・weight 1〜100）・Pod 間アフィニティ（<code>topologyKey</code>・<code>namespaceSelector</code>）・<code>nodeName</code></td>
+<td>https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/</td>
+</tr>
+<tr>
+<td>taint と toleration（effect・<code>tolerationSeconds</code>・自動で付く taint・300 秒の既定）、<code>Gt</code>/<code>Lt</code> はアルファ</td>
+<td>https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/</td>
+</tr>
+<tr>
+<td>トポロジー分散制約（<code>maxSkew</code>・<code>whenUnsatisfiable</code>。3項目は必須）</td>
+<td>https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/ 、必須の項目は v1.37.4 の OpenAPI（<code>core.v1.TopologySpreadConstraint</code> の <code>required</code>）</td>
+</tr>
+<tr>
+<td>PriorityClass と preemption（上限 10 億、組み込みの値、<code>globalDefault</code>、<code>preemptionPolicy</code>）</td>
+<td>https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/</td>
+</tr>
+<tr>
+<td>静的 Pod（<code>staticPodPath</code>・<code>staticPodURL</code>・ミラー Pod の名前）</td>
+<td>https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/</td>
+</tr>
+<tr>
+<td>複数のスケジューラー（<code>schedulerName</code>・リーダー選出）</td>
+<td>https://kubernetes.io/docs/tasks/extend-kubernetes/configure-multiple-schedulers/</td>
+</tr>
+<tr>
+<td>kube-scheduler（フィルタとスコア）</td>
+<td>https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/</td>
+</tr>
+<tr>
+<td>Pod Security Admission（モードとラベル）</td>
+<td>https://kubernetes.io/docs/concepts/security/pod-security-admission/</td>
+</tr>
+<tr>
+<td><code>kubectl create quota</code>・<code>priorityclass</code>・<code>taint</code> の出力と書式</td>
+<td>手元で kubectl v1.37.4 を実行して確認</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕を付けた点（静的 Pod が参照できないオブジェクトの範囲）はカードにしない。</p>
+
+<div class="pager"><div>← <a href="03-workloads.html">ワークロード（Deployment・ローリングアップデート・ConfigMap と Secret・プローブ・オートスケール）</a></div><div><a href="05-services.html">サービスとネットワーク（Pod 間の通信・Service・EndpointSlice・kube-proxy・CoreDNS）</a> →</div></div>
+</div></body></html>
