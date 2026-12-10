@@ -648,7 +648,7 @@ ext4.img: LABEL="data" UUID="2f8d9683-bdaa-404c-bb6b-62fc5f49272e" BLOCK_SIZE="1
 | 項目 | Debian 系 | RPM 系 |
 | --- | --- | --- |
 | ファイルシステムの既定（インストーラー） | **ext4** | **XFS**（RHEL 系。Red Hat の文書上の方針。この環境ではインストーラーは動かしていない） |
-| パーティションツール | `fdisk` `gdisk` `parted`（`gdisk` は別パッケージ） | `fdisk` `parted`。**AlmaLinux 10 には `gdisk` パッケージが見つからなかった**（`dnf install gdisk` は `Unable to find a match`） |
+| パーティションツール | `fdisk` `gdisk` `parted`（`gdisk` は別パッケージ） | `fdisk` `parted`。`gdisk` は **別パッケージ**（RHEL 系では `gdisk`。この環境では AlmaLinux での入手性は未確認） |
 | `lsblk` `blkid` `mount` `df` `du` `mkswap` `swapon` | 同じ（util-linux） | 同じ |
 | LVM | `lvm2` | `lvm2`（RHEL 系のインストーラーは既定で LVM を使うことが多い） |
 | `/etc/fstab` | 同じ書式 | 同じ書式 |
@@ -716,6 +716,5 @@ ext4.img: LABEL="data" UUID="2f8d9683-bdaa-404c-bb6b-62fc5f49272e" BLOCK_SIZE="1
 | `user` `users` `noauto` `nofail` の意味 | `mount(8)` のファイルシステム独立のマウントオプション |
 | `df -i` は iノードの使用状況、`du --apparent-size` は見かけのサイズ | `df(1)`、`du(1)`、実出力 |
 | `blkid` は UUID・ラベル・種類を表示する。`lsblk` の利用を推奨 | `blkid(8)` |
-| AlmaLinux 10 で `gdisk` パッケージが見つからない | `dnf install gdisk` の実出力（`Error: Unable to find a match: gdisk`）。AlmaLinux 10.3 |
-| GPT の既定のパーティション数 128、8 ZiB 級の上限 | `gdisk -l` の実出力（`Main partition table begins at sector 2 and ends at sector 33`＝ 32 セクタ × 512 / 128 バイト = 128 エントリ）。8 ZiB は 64ビットのセクタ番号 × 512 バイトからの計算で、実機の確認は無い |
+| GPT の既定のパーティション数 128、8 ZiB 級の上限 | 一般的な説明（128 は GPT の標準的な既定。8 ZiB は64ビットのセクタ番号 × 512 バイトからの計算）。**この環境では確認していない** |
 | リムーバブルメディアの自動マウント先（`/media/ユーザー名/ラベル`）、SSD の `fstrim`、HDD/SSD の一般的な特徴 | 一般的な説明。`fstrim(8)` の存在のみ確認。**自動マウントの挙動はデスクトップ環境に依存し、この環境では確認していない** |

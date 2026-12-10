@@ -508,7 +508,7 @@ ls: cannot access '/nonexist': No such file or directory
 all.txt
 both.txt
 ...
-$ ls /nonexist 2>/dev/null; echo "rc=$?"
+ls /nonexist 2>/dev/null; echo "rc=$?"
 rc=2
 ```
 

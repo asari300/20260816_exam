@@ -1,0 +1,20 @@
+# LinuC レベル1 Version 11.0 101・102試験 学習教材（Markdown版）
+
+公式のシラバス（試験ガイド）に沿って作成した理論とオリジナル問題。
+
+HTML版は `../../../../site/linuc-1/index.html`、Ankiデッキは `../../../../dist/linuc-1/` にある。
+
+## 目次
+
+- [公式集](00-formulas.md)
+- [1.01 Linux環境の利用とインストール（接続・停止・インストール・デスクトップ）](01-environment.md) — SSH とコンソールでの接続と切断・shutdown と systemctl による停止と再起動・インストールで決める項目・uname と lsblk と hostnamectl・Wayland と XWayland と GDM・SDDM
+- [1.02 システムの起動とプロセス管理（起動の流れ・systemd・ジョブとシグナル）](02-boot-process.md) — UEFI/BIOS から systemd までの起動の流れ・ブートターゲットと systemctl・ユニットの start/stop/enable/mask・ジョブ制御（& bg fg jobs）・nohup と tmux・ps top pstree pgrep・kill pkill killall とシグナル
+- [1.03 ファイル・ディレクトリの操作と管理（パーミッション・基本操作・リンク・FHS）](03-files.md) — chmod と umask と SUID・SGID・スティッキービット・chown と chgrp・ファイルのメタデータ・cp mv rm とワイルドカード・find・tar と gzip bzip2 xz・ハードリンクとシンボリックリンク・FHS と locate whereis which type
+- [1.04 GNUとUnixのコマンド（コマンドライン・フィルタ・リダイレクト・正規表現・vi）](04-commands.md) — 変数と環境変数・クォートとコマンド置換・履歴・man・cat head tail less sed sort uniq wc hexdump・リダイレクトとパイプ・xargs と tee・grep と正規表現・vi の基本操作と EDITOR
+- [1.05 リポジトリとパッケージ管理（apt・dpkg と dnf・rpm）](05-packages.md) — Debian 系の apt と dpkg・sources と keyrings・RPM 系の dnf と rpm・リポジトリの追加と有効化・EPEL・パッケージとファイルの対応の調べ方・整合性と署名の確認
+- [1.06 ディスクとファイルシステムの構築（ハードウェア・パーティション・マウント）](06-disks.md) — lsmod と modprobe と lspci と lsusb・/proc と /sys と /dev・sysfs と udev と D-Bus・MBR と GPT と UEFI と ESP・fdisk gdisk parted・パーティション設計と LVM・mkfs とファイルシステムの種類・swap・mount と /etc/fstab・df du blkid lsblk
+- [1.07 オープンソースの文化（オープンソースの定義とライセンス）](07-oss.md) — オープンソースの定義（OSD）・コピーレフトとパーミッシブ・GPL LGPL AGPL MPL Apache BSD MIT・ライセンスの違いの判断・ディストリビューションとコミュニティ
+
+## 出典
+
+`../../sources/SOURCES.md` を参照。生成物は個人の学習用。
