@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コスト最適化アーキテクチャの設計（ストレージ・コンピュート・データベース・ネットワーク） | AWS Certified Solutions Architect - Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ コスト最適化アーキテクチャの設計（ストレージ・コンピュート・データベース・ネットワーク）</nav>
+<h1>コスト最適化アーキテクチャの設計（ストレージ・コンピュート・データベース・ネットワーク）</h1>
+<p>採点対象の約 20% を占める。問われるのは「<strong>要件（性能・可用性・耐久性）を満たす最も安い構成</strong>」で、<strong>安さだけで要件を割ってはいけない</strong>。コストを決める軸は、<strong>どれだけ使うか（サイズ・時間）、どう買うか（購入オプション）、どこへ送るか（データ転送）<strong>の3つ。金額そのものは変わるので、この章は</strong>料金の構造と選び方</strong>だけを扱う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドのタスク（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4.1 コスト最適化されたストレージを設計する</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>4.2 コスト最適化されたコンピュートを設計する</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>4.3 コスト最適化されたデータベースを設計する</td>
+<td>5</td>
+</tr>
+<tr>
+<td>4.4 コスト最適化されたネットワークを設計する</td>
+<td>6・7</td>
+</tr>
+<tr>
+<td>4.1〜4.4 に共通するコスト管理の知識（タグ・一括請求・ツール）</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. S3 のストレージクラスとライフサイクル（タスク4.1）</h2>
+<h3>1-1. ストレージクラスの比較（AWS ドキュメントで確認した内容）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>クラス</th>
+<th>想定する用途</th>
+<th>AZ</th>
+<th>最小保管期間</th>
+<th>最小課金サイズ</th>
+<th>取り出し料金</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>S3 Standard</strong></td>
+<td>頻繁にアクセスするデータ</td>
+<td>3 以上</td>
+<td>なし</td>
+<td>なし</td>
+<td>なし</td>
+</tr>
+<tr>
+<td><strong>S3 Intelligent-Tiering</strong></td>
+<td><strong>アクセスパターンが不明・変化する</strong></td>
+<td>3 以上</td>
+<td>なし</td>
+<td>なし（128 KB 未満は監視・自動階層化の対象外）</td>
+<td><strong>なし</strong>（オブジェクトあたりの監視・自動化料金がかかる）</td>
+</tr>
+<tr>
+<td><strong>S3 Standard-IA</strong></td>
+<td>低頻度だが<strong>ミリ秒</strong>で取り出したい</td>
+<td>3 以上</td>
+<td><strong>30日</strong></td>
+<td><strong>128 KB</strong></td>
+<td>あり（GB あたり）</td>
+</tr>
+<tr>
+<td><strong>S3 One Zone-IA</strong></td>
+<td><strong>再作成できる</strong>低頻度データ。1つの AZ のみ</td>
+<td><strong>1</strong></td>
+<td>30日</td>
+<td>128 KB</td>
+<td>あり</td>
+</tr>
+<tr>
+<td><strong>S3 Glacier Instant Retrieval</strong></td>
+<td><strong>四半期に1回程度</strong>・ミリ秒の取り出し</td>
+<td>3 以上</td>
+<td><strong>90日</strong></td>
+<td>128 KB</td>
+<td>あり</td>
+</tr>
+<tr>
+<td><strong>S3 Glacier Flexible Retrieval</strong></td>
+<td>年1回程度・<strong>分〜時間</strong>で取り出し</td>
+<td>3 以上</td>
+<td><strong>90日</strong></td>
+<td>メタデータ分の追加（40 KB）</td>
+<td>あり（復元が必要）</td>
+</tr>
+<tr>
+<td><strong>S3 Glacier Deep Archive</strong></td>
+<td>年1回未満・<strong>時間単位</strong>で取り出し。最も安い</td>
+<td>3 以上</td>
+<td><strong>180日</strong></td>
+<td>メタデータ分の追加（40 KB）</td>
+<td>あり（復元が必要）</td>
+</tr>
+</tbody>
+</table></div>
+<p>耐久性はすべてのクラスで <strong>99.999999999%（11 9s）<strong>の設計。可用性（Standard は 99.99%、IA 系・Intelligent-Tiering は 99.9%、One Zone-IA は 99.5%）と、<strong>AZ の数</strong>が違う。</strong>〔補足〕</strong> Glacier の取り出し時間の細かい区分（迅速・標準・バルク）と各料金は本章では扱わない。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：（1）<strong>One Zone-IA は AZ が1つ</strong>なので、<strong>AZ 障害でデータを失いうる</strong>。「再作成できる」「コピーがある」とき（例：クロスリージョンレプリケーションの複製先）だけ選ぶ。（2）<strong>IA 系は小さなオブジェクトが割高</strong>（128 KB 未満でも 128 KB 分を課金）で、<strong>30日未満で削除・移行すると残りの日数分を課金</strong>される。大量の小さなファイルを IA に移すと逆にコスト増。（3）<strong>Glacier Flexible／Deep Archive は取り出し（復元）が必要</strong>で、すぐには読めない。ミリ秒で読めるのは <strong>Glacier Instant Retrieval</strong>。</p>
+</blockquote>
+<h3>1-2. 選び方の型</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>選ぶクラス</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アクセスが予測できない・変動する</td>
+<td><strong>Intelligent-Tiering</strong>（取り出し料金を気にせず自動で最適化）</td>
+</tr>
+<tr>
+<td>作成後30日はよく読むが、その後は稀</td>
+<td>Standard →（ライフサイクル）→ <strong>Standard-IA</strong> → Glacier</td>
+</tr>
+<tr>
+<td>監査用に7年保管し、ほとんど読まない</td>
+<td><strong>Glacier Deep Archive</strong></td>
+</tr>
+<tr>
+<td>再作成できるサムネイル・二次コピー</td>
+<td><strong>One Zone-IA</strong></td>
+</tr>
+<tr>
+<td>四半期のレポートで、読むときはすぐ読みたい</td>
+<td><strong>Glacier Instant Retrieval</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>1-3. ライフサイクルと保管戦略</h3>
+<ul>
+<li><strong>ライフサイクルルール</strong>：日数やタグ・プレフィックスを条件に、**ストレージクラスの移行（Transition）<strong>と</strong>削除（Expiration）**を自動で行う。<strong>バージョニングを有効にした場合は、古いバージョンの移行・削除、不完全なマルチパートアップロードの削除</strong>も設定する（<strong>放置された古いバージョンや未完了のアップロードに課金され続ける</strong>のを防ぐ）。</li>
+<li><strong>S3 ストレージクラス分析</strong>や <strong>S3 Storage Lens</strong>で、アクセスの傾向を調べてから移行日数を決める。</li>
+<li><strong>移行できる向き</strong>：Standard から IA、Glacier へと<strong>温かい→冷たい</strong>方向が基本（逆は復元・コピーが必要）。</li>
+<li><strong>リクエストのコスト</strong>：小さなオブジェクトを個別に大量に PUT するとリクエスト数の課金が膨らむ。<strong>まとめてアップロード（バッチ）<strong>したり、小さなファイルを</strong>結合</strong>したりすると、リクエストとメタデータのコストを抑えられる。</li>
+<li><strong>リクエスタ支払い（Requester Pays）</strong>：データを<strong>取得する側</strong>が転送とリクエストの料金を負担する設定。データを広く共有するとき、バケット所有者の負担を避ける（取得者は認証が必要で、匿名アクセスは不可）。</li>
+</ul>
+<hr />
+<h2>2. S3 以外のストレージと移行のコスト（タスク4.1）</h2>
+<h3>2-1. サービスとコストの要点</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対象</th>
+<th>コストを下げる要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>EBS</strong></td>
+<td><strong>gp3</strong> は gp2 より容量あたりが安く、IOPS・スループットを別に指定できる。<strong>使っていないボリュームやスナップショットを消す</strong>。<strong>HDD（st1・sc1）<strong>は大きな連続 I/O や低頻度のデータなら安い（ブートには使えない）。<strong>必要なサイズに合わせる</strong>（サイズは後から</strong>Elastic Volumes</strong>で増やせるが、<strong>縮小はできない</strong>）</td>
+</tr>
+<tr>
+<td><strong>EBS スナップショット</strong></td>
+<td>増分なので、<strong>頻度と保持数</strong>で料金が決まる。<strong>Data Lifecycle Manager／AWS Backup</strong>で保持期間を自動管理し、不要なスナップショットを残さない</td>
+</tr>
+<tr>
+<td><strong>EFS</strong></td>
+<td><strong>ライフサイクル管理で、一定期間アクセスのないファイルを低頻度（IA）／アーカイブの階層へ自動移動</strong>して安くする。<strong>容量は自動で伸縮</strong>（使った分の課金）</td>
+</tr>
+<tr>
+<td><strong>FSx</strong></td>
+<td>用途に合う種類を選ぶ（Windows の SMB なら FSx for Windows、HPC なら Lustre）。<strong>一時的な高速処理</strong>には、S3 と連携する Lustre を必要な間だけ起動</td>
+</tr>
+<tr>
+<td><strong>Storage Gateway・DataSync・Transfer Family</strong></td>
+<td>オンプレミスとの接続・移行・SFTP の機能で、<strong>自前のサーバーの運用コストを減らす</strong>（Transfer Family は FTP サーバーを EC2 で立てるより運用が軽い）</td>
+</tr>
+<tr>
+<td><strong>AWS Backup</strong></td>
+<td>バックアップの<strong>ポリシーを一元化</strong>し、世代・コールドストレージへの移行・保持期間を決める</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ストレージの自動拡張</strong>：S3・EFS は<strong>使った分だけ</strong>自動で伸縮する。RDS は<strong>ストレージの自動スケーリング</strong>を有効にでき、<strong>DynamoDB は容量の Auto Scaling</strong>がある。EBS は自動では増えない（<strong>事前の割り当て分を課金</strong>）ので、<strong>サイズ過剰</strong>に注意。</p>
+<h3>2-2. データをクラウドへ移す最も安い方法</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>選ぶもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>小〜中規模、回線に余裕がある</td>
+<td><strong>回線で直接</strong>（S3 へのアップロード。<strong>マルチパート</strong>で並列化。データの AWS への<strong>受信（インバウンド）<strong>は一般に課金されない</strong>〔補足〕</strong>）</td>
+</tr>
+<tr>
+<td>定期・継続的な同期、帯域の制御と検証がほしい</td>
+<td><strong>AWS DataSync</strong></td>
+</tr>
+<tr>
+<td>回線では<strong>数週間以上</strong>かかる大容量</td>
+<td><strong>AWS Snow Family</strong>（物理搬送。高性能の章の転送時間の式で回線の所要時間を概算して比較する）</td>
+</tr>
+<tr>
+<td>専用の高帯域を<strong>継続</strong>して使う</td>
+<td><strong>Direct Connect</strong>（データ転送のコストは、インターネット経由より下がる場合が多い）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>〔補足〕</strong> 「インバウンドのデータ転送は無料」という点は一般に知られているが、本章の確認範囲では AWS のドキュメントでの再確認はしていない。</p>
+<hr />
+<h2>3. コンピュートの購入オプション（タスク4.2）</h2>
+<h3>3-1. 購入モデルの比較</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モデル</th>
+<th>支払い方</th>
+<th>割引の目安</th>
+<th>柔軟性</th>
+<th>向く場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>オンデマンド</strong></td>
+<td>使った秒（または時間）ごと。前払いなし</td>
+<td>なし（基準）</td>
+<td><strong>最も高い</strong>（いつでも開始・停止）</td>
+<td><strong>短期・予測不能・初めての試用</strong>、中断できない</td>
+</tr>
+<tr>
+<td><strong>Savings Plans</strong></td>
+<td><strong>1年／3年</strong>の<strong>時間あたりの利用額</strong>をコミット</td>
+<td>大きい</td>
+<td>高い（<strong>Compute Savings Plans は インスタンスの種類・リージョン・OS を変えても適用</strong>、Fargate・Lambda にも適用。EC2 Instance Savings Plans はファミリー・リージョンを固定してさらに割引）</td>
+<td><strong>安定して使い続ける</strong>コンピュート</td>
+</tr>
+<tr>
+<td><strong>リザーブドインスタンス（RI）</strong></td>
+<td>1年／3年の<strong>インスタンス構成</strong>にコミット</td>
+<td>大きい</td>
+<td><strong>スタンダード RI</strong>は構成を固定。<strong>コンバーティブル RI</strong>は構成を変更可能（割引は小さめ）。<strong>ゾーン指定の RI は容量予約を伴う</strong></td>
+<td>構成が固定で長期の安定した負荷（DB など）</td>
+</tr>
+<tr>
+<td><strong>スポットインスタンス</strong></td>
+<td>予備の容量を<strong>大幅に割引</strong>で利用</td>
+<td><strong>最も大きい</strong></td>
+<td><strong>中断されうる</strong>（EC2 が容量を必要としたとき）。中断の<strong>2分前</strong>に通知（イベントとメタデータ）。中断時の動作は<strong>終了・停止・休止</strong>から選べる</td>
+<td><strong>中断してよい</strong>処理：バッチ・CI・データ処理・Web の追加分・コンテナの一部</td>
+</tr>
+<tr>
+<td><strong>専有ホスト（Dedicated Hosts）／専有インスタンス</strong></td>
+<td>物理サーバーを専有</td>
+<td>割高</td>
+<td></td>
+<td><strong>ソケット／コア単位のソフトのライセンス（BYOL）</strong>・コンプライアンス</td>
+</tr>
+<tr>
+<td>オンデマンドキャパシティー予約</td>
+<td>特定 AZ に容量を確保</td>
+<td>割引なし（Savings Plans と併用）</td>
+<td></td>
+<td><strong>確実に容量を確保</strong>したい</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：（1）<strong>スポットは中断される前提</strong>のため、ステートレスで再開できる処理にだけ使う。<strong>中断してはいけない本番の単一サーバー</strong>に使うのは誤り。（2）<strong>Savings Plans／RI は「使い続ける」コミット</strong>で、<strong>使わなくても支払う</strong>。短期・不定期なら適さない。（3）<strong>Compute Savings Plans は EC2 以外（Fargate・Lambda）にも効く</strong>。EC2 Instance Savings Plans・RI は適用範囲が狭い。（4）<strong>「ライセンスを物理コア・ソケットに紐づけたい」は Dedicated Hosts</strong>。</p>
+</blockquote>
+<p>組み合わせの定石：<strong>ベースラインを Savings Plans／RI、変動分をオンデマンド、中断可能な分をスポット</strong>（Auto Scaling グループで混在させる）。</p>
+<h3>3-2. 確認した事実</h3>
+<p><strong>スポットの中断通知は、停止・終了の2分前</strong>に出る（休止を選んだ場合は、休止が直ちに始まるので2分前の警告はない）。通知は <strong>Amazon EventBridge のイベント</strong>と<strong>インスタンスメタデータ</strong>で取れる。</p>
+<hr />
+<h2>4. コンピュートのサイズ・サービス・スケーリングの最適化（タスク4.2）</h2>
+<h3>4-1. サービスの選び方（コストの観点）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>コスト面で有利な選択</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>リクエストがまばら・短時間の処理</strong></td>
+<td><strong>AWS Lambda</strong>（<strong>実行した分だけ</strong>課金。待機コストなし）</td>
+</tr>
+<tr>
+<td>一定の負荷で<strong>常時稼働</strong></td>
+<td>**EC2（Savings Plans／RI）**や Fargate。常時高い負荷では Lambda より EC2 の方が安い場合がある</td>
+</tr>
+<tr>
+<td>コンテナで、ノード管理の工数を減らしたい</td>
+<td><strong>Fargate</strong>（管理の手間は少ないが、タスクの vCPU・メモリ単位の課金）</td>
+</tr>
+<tr>
+<td><strong>コンテナを高い密度でパッキング</strong>して使い切る</td>
+<td>ECS／EKS の <strong>EC2 起動</strong>（ノードを自分で最適化）</td>
+</tr>
+<tr>
+<td>バッチ処理</td>
+<td><strong>AWS Batch＋スポット</strong></td>
+</tr>
+<tr>
+<td>複数のサービスで同じ ALB を使う</td>
+<td><strong>ALB のパス／ホストルーティングで1つの ALB に集約</strong>（ALB を増やすほど固定費が増える）</td>
+</tr>
+<tr>
+<td>オンプレミスで低遅延・データ所在地が必須</td>
+<td><strong>AWS Outposts</strong>（コストは高いので、必要性が明確なときだけ）</td>
+</tr>
+<tr>
+<td>エッジで処理して<strong>オリジンの負荷・転送を減らす</strong></td>
+<td><strong>CloudFront Functions／Lambda@Edge</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>4-2. インスタンスのファミリーとサイズ</h3>
+<ul>
+<li>ワークロードの<strong>性質に合うファミリー</strong>を選ぶ：CPU 重視は <strong>C</strong>、メモリ重視は <strong>R・X</strong>、バランスは <strong>M</strong>、低負荷でときどき高くなるものは <strong>T（バースト）</strong>、ストレージ重視は <strong>I・D</strong>、GPU は <strong>P・G</strong>。<strong>合わないファミリーを大きくして済ませる</strong>とコスト効率が悪い。</li>
+<li><strong>サイズ</strong>は、CloudWatch の実績から<strong>ちょうどよい大きさ</strong>にする（<strong>ライトサイジング</strong>）。<strong>AWS Compute Optimizer</strong> が、過剰・不足を指摘して推奨する。</li>
+<li><strong>Graviton（Arm）<strong>は、対応するアプリなら</strong>価格あたりの性能</strong>が良い。</li>
+<li><strong>世代の新しいインスタンス</strong>は、同じ価格帯で性能が高いことが多い。</li>
+</ul>
+<h3>4-3. スケーリングと停止</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>コストへの効果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Auto Scaling（スケールイン）</strong></td>
+<td>負荷が下がれば台数を減らし、<strong>使っていない分を払わない</strong></td>
+</tr>
+<tr>
+<td><strong>スケジュールによる停止</strong>（非本番を夜間・休日に停止）</td>
+<td><strong>非本番環境の稼働時間を大きく削る</strong>（Instance Scheduler・EventBridge・Systems Manager など）</td>
+</tr>
+<tr>
+<td><strong>EC2 の休止（ハイバネーション）</strong></td>
+<td><strong>メモリの内容を EBS のルートボリュームに保存</strong>して停止し、再開時に<strong>アプリの状態を保ったまま</strong>素早く戻る。<strong>休止中はインスタンスの利用料がかからず、RAM の内容の保存分を含む EBS の料金だけ</strong>が残る。休止できる条件（対応するインスタンス・AMI）は事前に満たす必要がある</td>
+</tr>
+<tr>
+<td><strong>水平スケール vs 垂直スケール</strong></td>
+<td>水平は<strong>細かい単位で増減</strong>でき、使った分だけ課金。垂直は変更時に停止が要ることが多い</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ワークロードの種別で可用性を変える</strong>：<strong>本番は複数 AZ（冗長）、開発・テストは単一 AZ や小さな構成</strong>で割り切り、<strong>非本番に本番並みの冗長を持たせない</strong>ことがコスト削減になる。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>非本番環境のコストを減らす</strong>」で選ぶのは、<strong>夜間の自動停止・小さいインスタンス・スポット</strong>など。「Multi-AZ にする」は可用性を上げる手段でコストを増やす。<strong>要件にない冗長を足さない</strong>。</p>
+</blockquote>
+<hr />
+<h2>5. データベースのコスト最適化（タスク4.3）</h2>
+<h3>5-1. サービスと課金モデルの選択</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>コスト面で有利な選択</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>使用量が<strong>予測不能・間欠的</strong>（開発・たまにのバッチ）</td>
+<td><strong>DynamoDB オンデマンド</strong>、<strong>Aurora Serverless</strong>（容量が自動で増減し、<strong>使わない間は小さく</strong>できる）</td>
+</tr>
+<tr>
+<td>負荷が<strong>予測でき一定</strong></td>
+<td><strong>DynamoDB プロビジョニング（＋Auto Scaling）</strong>、<strong>RDS／Aurora のインスタンスを RI で予約</strong></td>
+</tr>
+<tr>
+<td>リレーショナルが必須だが、商用エンジンのライセンス料を下げたい</td>
+<td><strong>Aurora（MySQL／PostgreSQL 互換）や RDS のオープンソースエンジン</strong>へ移行（SCT＋DMS）</td>
+</tr>
+<tr>
+<td>ライセンス持込（BYOL）が使える</td>
+<td>RDS の <strong>BYOL</strong> で二重払いを避ける</td>
+</tr>
+<tr>
+<td><strong>読み取りが多くコストが高い</strong></td>
+<td><strong>ElastiCache・DAX・リードレプリカ</strong>で、DB の負荷を下げて<strong>小さなインスタンスで済ませる</strong></td>
+</tr>
+<tr>
+<td>分析の大規模集計</td>
+<td><strong>Redshift（列指向）</strong>。OLTP の DB に集計を投げ続けない。<strong>頻度の低い分析は Athena</strong>（スキャン量課金）</td>
+</tr>
+<tr>
+<td>時系列・特殊なデータ</td>
+<td>汎用 DB より<strong>用途特化の DB</strong>（ストレージ効率・クエリ効率が良い）<strong>〔補足〕</strong>（Timestream 等の個別の料金は扱わない）</td>
+</tr>
+<tr>
+<td>古いデータが大量</td>
+<td><strong>保持ポリシー</strong>で削除、<strong>DynamoDB TTL</strong>、アーカイブを S3 へ</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>DynamoDB のオンデマンドとプロビジョニングは「負荷が読めるか」で選ぶ</strong>。<strong>常に一定の高い負荷</strong>ならプロビジョニングの方が安くなることが多く、<strong>スパイクが読めない</strong>ならオンデマンド。RDS で<strong>使っていない開発用の DB を放置する</strong>とコストがかかり続ける（停止、またはスナップショットを取って削除）。</p>
+</blockquote>
+<h3>5-2. バックアップ・保持・接続</h3>
+<ul>
+<li><strong>バックアップの保持期間とスナップショットの頻度</strong>は、<strong>RPO とコスト</strong>のバランスで決める。<strong>自動バックアップは保持期間を過ぎれば削除</strong>され、<strong>手動スナップショットは削除するまで残る</strong>（課金が続く）。不要な古いスナップショットは消す。</li>
+<li><strong>RDS Proxy</strong>は、接続数の多い Lambda などで<strong>DB の接続を集約</strong>し、<strong>小さなインスタンスで足りる</strong>ようにする。</li>
+<li><strong>ストレージ</strong>：RDS の<strong>ストレージ自動スケーリング</strong>、<strong>Aurora はストレージが自動拡張</strong>。<strong>オーバープロビジョニングを避ける</strong>。</li>
+<li><strong>リードレプリカ</strong>は、読み取りの分散のために<strong>レプリカ分の課金</strong>がかかる。<strong>キャッシュで足りる</strong>なら、そちらが安い場合がある。</li>
+</ul>
+<h3>5-3. 移行とエンジンの選択</h3>
+<ul>
+<li><strong>同種の移行</strong>（MySQL → MySQL）は変換が不要で、DMS やネイティブの機能で足りる。<strong>異種の移行</strong>（Oracle → PostgreSQL 互換）は <strong>SCT でスキーマ・コードを変換</strong>してから DMS でデータを移す。</li>
+<li>エンジンは<strong>既存のアプリの互換性・機能・ライセンス・性能</strong>で選ぶ（例：MySQL か PostgreSQL か）。要件がなければ<strong>ライセンス費用のかからないオープンソース系</strong>が低コスト。</li>
+</ul>
+<hr />
+<h2>6. ネットワークのコストの考え方（タスク4.4）</h2>
+<h3>6-1. データ転送料金の構造（一般的な性質）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>転送の方向</th>
+<th>コストの傾向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>インターネットから AWS へ（インバウンド）</td>
+<td><strong>一般に課金されない</strong>〔補足〕</td>
+</tr>
+<tr>
+<td><strong>AWS からインターネットへ（アウトバウンド）</strong></td>
+<td><strong>課金される</strong>（最もコストが出やすい）</td>
+</tr>
+<tr>
+<td><strong>同じ AZ 内</strong>のプライベート IP 間</td>
+<td><strong>一般に追加料金なし</strong>〔補足〕</td>
+</tr>
+<tr>
+<td><strong>AZ 間</strong></td>
+<td>課金される（同じリージョン内でも）</td>
+</tr>
+<tr>
+<td><strong>リージョン間</strong></td>
+<td>課金される</td>
+</tr>
+<tr>
+<td>CloudFront から利用者へ</td>
+<td>課金される。<strong>AWS のオリジン（S3・ALB 等）から CloudFront への転送は無料</strong>とされる〔補足〕。オリジンから直接配信するより安い場合がある</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>〔補足〕</strong> 上の転送料金の傾向は、AWS のサービス料金ページ（地域・サービスで細部が異なり、改定もある）で確認すること。ここでは<strong>設計上の原則</strong>として、**「AZ をまたぐ・リージョンをまたぐ・インターネットへ出る通信は課金対象。量を減らす・近くに置く・キャッシュする」**と覚える。</p>
+<p><strong>転送コストを減らす設計</strong>：</p>
+<ul>
+<li><strong>通信の多い層を同じ AZ に置く</strong>（可用性とのトレードオフ。ステートレスで AZ をまたいで通信が多い設計は、AZ 間転送が積み上がる）。</li>
+<li><strong>CloudFront</strong>でキャッシュし、<strong>オリジンからの転送とリクエスト</strong>を減らす。</li>
+<li><strong>S3 への通信は VPC エンドポイント</strong>（ゲートウェイ型）を使い、<strong>NAT ゲートウェイ経由の処理料金を避ける</strong>。</li>
+<li><strong>リージョンをまたぐデータ移動を最小化</strong>（処理はデータのあるリージョンで行う）。</li>
+<li><strong>データの圧縮</strong>、不要なデータを送らない。</li>
+</ul>
+<h3>6-2. NAT ゲートウェイのコスト</h3>
+<p>NAT ゲートウェイは<strong>時間あたりの料金と、処理したデータ量あたりの料金</strong>がかかる（構造は<strong>時間＋処理量</strong>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AZ ごとに置くか、1つで共有するか</strong></td>
+<td><strong>AZ ごと</strong>：AZ の障害に強く、<strong>AZ 間の転送を避けられる</strong>が、台数分の時間料金がかかる。<strong>1つで共有</strong>：時間料金は安いが、<strong>その AZ の障害で全体が外へ出られず</strong>（SPOF）、<strong>他の AZ からの通信に AZ 間転送料金</strong>がかかる。<strong>本番は AZ ごと、非本番は1つ</strong>で割り切る、が定番</td>
+</tr>
+<tr>
+<td><strong>NAT インスタンス</strong></td>
+<td>EC2 で自前の NAT を立てる。<strong>小規模ならコストが低い</strong>が、<strong>自分で運用</strong>（パッチ・可用性・帯域・送信元／宛先チェックの無効化）。<strong>マネージドで高可用なのは NAT ゲートウェイ</strong></td>
+</tr>
+<tr>
+<td><strong>NAT ゲートウェイを通す通信を減らす</strong></td>
+<td>S3・DynamoDB は<strong>ゲートウェイ型 VPC エンドポイント</strong>で NAT を経由させない（<strong>ゲートウェイ型は追加の時間料金・処理料金が一般に不要</strong>とされ、<strong>NAT の処理料金を減らす決め手</strong>になる）<strong>〔補足〕</strong></td>
+</tr>
+<tr>
+<td><strong>インターフェイス型エンドポイント</strong></td>
+<td><strong>時間料金＋処理量</strong>が発生するので、<strong>必要なサービスだけ</strong>に作る。<strong>NAT ゲートウェイの処理料金より安くなる場合</strong>もあれば、サービスが増えると逆に高い</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>プライベートサブネットから S3 へ大量にアップロードしていて NAT のコストが高い</strong>」の正解は、<strong>S3 のゲートウェイ型 VPC エンドポイント</strong>（NAT の処理量を減らす）。NAT ゲートウェイを増やす・大きくするのは誤り。</p>
+</blockquote>
+<h3>6-3. VPC 間・オンプレミスとの接続のコスト</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>コストの性質</th>
+<th>選ぶ場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>VPC ピアリング</strong></td>
+<td><strong>シンプル</strong>。同じリージョン内の<strong>AZ 間転送</strong>は課金だが、ピアリング自体の時間料金は一般にない〔補足〕</td>
+<td><strong>少数</strong>の VPC を直接つなぐ（推移しない）</td>
+</tr>
+<tr>
+<td><strong>Transit Gateway</strong></td>
+<td><strong>アタッチメントの時間料金＋処理したデータ量</strong>。<strong>管理は楽</strong>だが、<strong>少数の接続ではピアリングより高い</strong>ことがある</td>
+<td><strong>多数</strong>の VPC・オンプレミスをまとめる</td>
+</tr>
+<tr>
+<td><strong>Site-to-Site VPN</strong></td>
+<td><strong>接続の時間料金＋データ転送</strong>。すぐ作れて初期費用が低い。<strong>帯域はトンネルの上限</strong>があり、より多くの帯域が要るときは複数の VPN を並べる（Transit Gateway で ECMP を使う）<strong>〔補足〕</strong></td>
+<td><strong>小〜中規模・短期・バックアップ回線</strong></td>
+</tr>
+<tr>
+<td><strong>Direct Connect</strong></td>
+<td><strong>ポート（時間）料金＋データ転送料</strong>。<strong>大量・継続的な転送ではインターネット経由より転送料金が下がり</strong>、<strong>帯域と遅延が安定</strong>。<strong>専用接続と、パートナー経由のホスト型</strong>がある。<strong>初期の準備期間が長い</strong></td>
+<td><strong>大容量・継続的・安定した帯域が要る</strong></td>
+</tr>
+<tr>
+<td>PrivateLink</td>
+<td>エンドポイントの時間料金＋処理量</td>
+<td>特定のサービスのプライベート公開</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>帯域の割り当て</strong>：VPN 1本で足りるか複数本か、Direct Connect の<strong>接続容量</strong>（専用／ホスト型・容量の段階）を、<strong>必要な帯域・将来の増加</strong>から選ぶ。<strong>足りない帯域を過剰に買わない</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>短期間・少量</strong>」は VPN（Direct Connect の準備期間と固定費が見合わない）、「<strong>長期・大量・安定</strong>」は Direct Connect。<strong>インターネット経由が最も安い</strong>場合もある（暗号化と品質の要件が許せば）。</p>
+</blockquote>
+<h3>6-4. エッジとスロットリング</h3>
+<ul>
+<li><strong>CDN／エッジキャッシュ（CloudFront）</strong>：オリジンの負荷とアウトバウンド転送を減らす。<strong>Global Accelerator</strong> は<strong>性能・可用性</strong>のためで、転送コストを下げる手段ではない（<strong>むしろ追加料金</strong>）。</li>
+<li><strong>スロットリング</strong>：API Gateway の<strong>スロットリングと使用量プラン</strong>、<strong>SQS によるバッファ</strong>、<strong>Lambda の予約済み同時実行</strong>で、<strong>下流の過負荷と不要なスケールアウトのコスト</strong>を抑える。</li>
+<li><strong>DNS（Route 53）</strong>：クエリ数・ホストゾーン・ヘルスチェックに課金。<strong>エイリアスレコードは AWS リソースへのクエリが無料</strong>〔補足〕。</li>
+</ul>
+<hr />
+<h2>7. ロードバランサーのコスト（タスク4.2・4.4）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ALB・NLB・GWLB</td>
+<td><strong>時間あたり＋処理量（LCU など）</strong>。<strong>用途に合うものを1つ選び、ALB はルーティングで統合</strong>（サービスごとに ALB を立てない）</td>
+</tr>
+<tr>
+<td>ALB（L7）と NLB（L4）</td>
+<td>HTTP の高度なルーティングが要るなら ALB。固定 IP・TCP/UDP・超低遅延なら NLB。<strong>要件にない機能のために高い方を選ばない</strong></td>
+</tr>
+<tr>
+<td>GWLB</td>
+<td>サードパーティーの検査装置を<strong>スケールさせる</strong>必要があるときだけ</td>
+</tr>
+<tr>
+<td>不要なロードバランサー</td>
+<td><strong>ターゲットのない・使われていない LB は削除</strong>（課金が続く）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. コスト管理のツールと仕組み（タスク4.1〜4.4 共通）</h2>
+<h3>8-1. ツールの使い分け</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ツール</th>
+<th>できること</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AWS Cost Explorer</strong></td>
+<td>コストと使用量を<strong>グラフで分析・フィルター・予測</strong>。Savings Plans・RI の<strong>推奨・カバレッジ・使用率</strong>を確認</td>
+<td>「何にいくらかかっているか」の把握・傾向分析</td>
+</tr>
+<tr>
+<td><strong>AWS Budgets</strong></td>
+<td><strong>予算を設定し、しきい値（実績・予測）で通知</strong>、条件で<strong>アクション</strong>（例：ポリシーの適用）を実行。Savings Plans・RI の使用率の予算もある</td>
+<td>予算超過の<strong>アラート</strong></td>
+</tr>
+<tr>
+<td><strong>AWS Cost and Usage Report（CUR）</strong></td>
+<td><strong>最も詳細な</strong>請求データを S3 に出力。<strong>Athena で SQL 分析</strong>やデータレイク化</td>
+<td>詳細なコスト分析・ユースケース別の按分</td>
+</tr>
+<tr>
+<td><strong>コスト配分タグ</strong></td>
+<td><strong>リソースにタグ</strong>を付け、<strong>請求の分析をプロジェクト・部門単位</strong>にする（<strong>有効化の操作</strong>が請求側で必要。ユーザー定義タグと AWS 生成タグがある）</td>
+<td><strong>部門別・環境別</strong>のコストの可視化</td>
+</tr>
+<tr>
+<td><strong>AWS Organizations の一括請求</strong></td>
+<td><strong>複数アカウントの請求を1つにまとめ</strong>、<strong>ボリュームディスカウントを合算</strong>し、<strong>RI・Savings Plans の割引を共有</strong>できる</td>
+<td>マルチアカウントのコスト最適化</td>
+</tr>
+<tr>
+<td><strong>AWS Compute Optimizer</strong></td>
+<td>EC2・Lambda・EBS などの<strong>サイズの推奨</strong></td>
+<td>ライトサイジング</td>
+</tr>
+<tr>
+<td><strong>AWS Trusted Advisor</strong></td>
+<td>コスト最適化を含むチェックと推奨 <strong>〔補足〕</strong>（試験ガイドの対象サービス一覧には載っていない）</td>
+<td>未使用・低使用のリソースの検出</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：（1）<strong>Cost Explorer は分析・予測、Budgets は予算としきい値の通知</strong>。「予算を超えそうなときにメールで知らせたい」は Budgets。（2）<strong>CUR は最も詳細</strong>で、<strong>自分で分析するときのデータソース</strong>（Cost Explorer の画面では見えない粒度まで）。（3）<strong>タグは付けただけでは請求に出ない</strong>。<strong>コスト配分タグとして有効化</strong>する。（4）<strong>一括請求は、使用量を合算して割引階層に届きやすくする</strong>。</p>
+</blockquote>
+<h3>8-2. 判断の型（まとめ）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アクセスが予測できない S3</td>
+<td><strong>Intelligent-Tiering</strong></td>
+</tr>
+<tr>
+<td>一定期間後はほとんど読まない S3</td>
+<td><strong>ライフサイクルで Standard-IA → Glacier</strong></td>
+</tr>
+<tr>
+<td>再作成できる低頻度データ</td>
+<td><strong>One Zone-IA</strong></td>
+</tr>
+<tr>
+<td>長期保管でめったに取り出さない</td>
+<td><strong>Glacier Deep Archive</strong></td>
+</tr>
+<tr>
+<td>安定した EC2 の使用が1〜3年続く</td>
+<td><strong>Savings Plans／RI</strong></td>
+</tr>
+<tr>
+<td>中断してよいバッチ</td>
+<td><strong>スポット</strong></td>
+</tr>
+<tr>
+<td>短期・予測不能な EC2</td>
+<td><strong>オンデマンド</strong></td>
+</tr>
+<tr>
+<td>まばらなイベント処理</td>
+<td><strong>Lambda</strong></td>
+</tr>
+<tr>
+<td>非本番の夜間のコスト</td>
+<td><strong>スケジュール停止・小さいサイズ・単一 AZ</strong></td>
+</tr>
+<tr>
+<td>負荷が読めない DynamoDB／間欠的なリレーショナル</td>
+<td><strong>オンデマンド／Aurora Serverless</strong></td>
+</tr>
+<tr>
+<td>大量の S3 通信で NAT のコストが高い</td>
+<td><strong>ゲートウェイ型 VPC エンドポイント</strong></td>
+</tr>
+<tr>
+<td>少量・短期の接続／大量・継続の接続</td>
+<td><strong>VPN／Direct Connect</strong></td>
+</tr>
+<tr>
+<td>多数の VPC の接続</td>
+<td><strong>Transit Gateway</strong>（少数ならピアリング）</td>
+</tr>
+<tr>
+<td>部門別のコスト・予算のアラート・詳細分析</td>
+<td><strong>コスト配分タグ／Budgets／CUR</strong></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-performant.html">高性能なアーキテクチャの設計（ストレージ・コンピュート・データベース・ネットワーク・データ取り込み）</a></div><div></div></div>
+</div></body></html>

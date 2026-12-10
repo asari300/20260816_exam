@@ -10,7 +10,7 @@ svg:{fontCache:'global'}};</script>
 <nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 公式集</nav>
 <h1>公式集</h1>
 <blockquote>
-<p>AWS SAA-C03 は設計判断が中心で、暗記すべき公式は無い。コストの概算などが要るときだけここに足す。</p>
+<p>AWS SAA-C03 は設計判断が中心。計算は、構成要素を直列・並列につないだときの可用性と、データ転送にかかる時間の概算に限られる。数値（料金・上限）は変わるので、公式には載せない。</p>
 </blockquote>
 <p>この文書は <code>exams/aws-saa/content/theory/formulas.yaml</code> から自動生成される。直接編集しない。</p>
 <h2>基準値・定数</h2>
@@ -24,7 +24,111 @@ svg:{fontCache:'global'}};</script>
 <th>備考</th>
 </tr>
 </thead>
+<tbody>
+<tr>
+<td></td>
+<td>1バイト</td>
+<td style="text-align:right">8</td>
+<td>ビット</td>
+<td>データ量はバイト（GB・TB）、回線速度はビット/秒（Mbps・Gbps）で書かれる。換算を忘れない。</td>
+</tr>
+</tbody>
 </table></div>
+<h2>回復力の高いアーキテクチャの設計</h2>
+<h3>可用性の合成</h3>
+<blockquote>
+<p><strong>直列構成の可用性</strong>　<code>F-SAA-001</code></p>
+<div class="math-block">\[ A = A_{1} \times A_{2} \times \cdots \times A_{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>システム全体の可用性（0以上1以下）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{i}\)</td>
+<td>i 番目の構成要素の可用性（どれか1つが止まると全体が止まる関係）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各要素は独立に故障する。1つでも止まれば全体が止まる（例: Web 層→アプリ層→DB 層を1系統でつないだ構成）。</p>
+<p><strong>ポイント</strong>: 直列にすると、どの要素よりも全体の可用性が下がる。単一障害点（SPOF）が1つ増えるごとに掛け算で下がる。</p>
+</blockquote>
+<blockquote>
+<p><strong>並列（冗長）構成の可用性</strong>　<code>F-SAA-002</code></p>
+<div class="math-block">\[ A = 1 - (1 - A_{1}) \times (1 - A_{2}) \times \cdots \times (1 - A_{n}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>冗長化した部分全体の可用性（0以上1以下）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{i}\)</td>
+<td>i 番目の同等な構成要素の可用性（1つでも動いていれば全体が動く関係）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各要素は独立に故障する。切り替えは瞬時で失敗しないと仮定する。同じ AZ・同じ電源など共通の原因で同時に止まる構成には当てはまらない。</p>
+<p><strong>ポイント</strong>: 複数の AZ に分けるのは、独立に故障する前提を成り立たせるため。実際の切り替え時間（フェイルオーバー）の分だけ、計算値より悪くなる。</p>
+</blockquote>
+<h2>高性能なアーキテクチャの設計</h2>
+<h3>データ転送時間の概算</h3>
+<blockquote>
+<p><strong>データ転送にかかる時間</strong>　<code>F-SAA-003</code></p>
+<div class="math-block">\[ T = \dfrac{D \times 8}{B \times \eta} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>転送にかかる時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(D\)</td>
+<td>転送するデータ量（バイト。8を掛けてビットにする）</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線の帯域（ビット/秒）</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(\eta\)</td>
+<td>実効効率（回線を実際に使える割合。0より大きく1以下。例: 0.8）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: データ量は GB なら 10^9、TB なら 10^12 バイトとして概算する。帯域は共用回線なら自分が使える分だけを入れる。</p>
+<p><strong>ポイント</strong>: 結果が日・週の単位になるときは、回線で送らずに Snow Family など物理的な搬送を検討する、という判断の目安に使う。</p>
+</blockquote>
 
-<div class="pager"><div></div><div></div></div>
+<div class="pager"><div></div><div><a href="01-secure.html">安全なアーキテクチャの設計（アクセス管理・ワークロード保護・データ保護）</a> →</div></div>
 </div></body></html>

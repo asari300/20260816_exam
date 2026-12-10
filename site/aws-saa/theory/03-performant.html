@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高性能なアーキテクチャの設計（ストレージ・コンピュート・データベース・ネットワーク・データ取り込み） | AWS Certified Solutions Architect - Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 高性能なアーキテクチャの設計（ストレージ・コンピュート・データベース・ネットワーク・データ取り込み）</nav>
+<h1>高性能なアーキテクチャの設計（ストレージ・コンピュート・データベース・ネットワーク・データ取り込み）</h1>
+<p>採点対象の約 24% を占める。ここは<strong>5つのタスク</strong>（ストレージ・コンピュート・データベース・ネットワーク・データ取り込みと変換）に分かれ、どれも「<strong>ワークロードの特性（アクセスパターン・遅延・スループット・規模）から、最も合うサービスと設定を選ぶ</strong>」問いになる。過去問は公表されていないので、判断の理由を中心にまとめる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドのタスク（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.1 高性能・スケーラブルなストレージを選ぶ</td>
+<td>1</td>
+</tr>
+<tr>
+<td>3.2 高性能で伸縮するコンピュートを設計する</td>
+<td>2</td>
+</tr>
+<tr>
+<td>3.3 高性能なデータベースを選ぶ</td>
+<td>3</td>
+</tr>
+<tr>
+<td>3.4 高性能・スケーラブルなネットワークを設計する</td>
+<td>4</td>
+</tr>
+<tr>
+<td>3.5 高性能なデータの取り込みと変換を選ぶ</td>
+<td>5</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. ストレージの選択（タスク3.1）</h2>
+<h3>1-1. サービスの選択</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要件</th>
+<th>選ぶもの</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>無制限に伸びるオブジェクト・静的コンテンツ・データレイク</td>
+<td><strong>Amazon S3</strong></td>
+<td>容量を気にせず、HTTP API で並列アクセスできる</td>
+</tr>
+<tr>
+<td>1台の EC2 に低遅延のディスクを付ける（OS・DB）</td>
+<td><strong>Amazon EBS</strong></td>
+<td>ブロックストレージ。<strong>AZ 内</strong>に閉じる。サイズ・種類を変更可能</td>
+</tr>
+<tr>
+<td><strong>再生成できる一時データ</strong>で最高の I/O</td>
+<td><strong>インスタンスストア</strong></td>
+<td>物理ホストに直結。停止・故障で消える</td>
+</tr>
+<tr>
+<td>複数の Linux インスタンスから<strong>共有</strong>（POSIX・NFS）</td>
+<td><strong>Amazon EFS</strong></td>
+<td>容量は<strong>自動で伸縮</strong>。複数 AZ から同時にマウント</td>
+</tr>
+<tr>
+<td>Windows のファイル共有（SMB・Active Directory 連携）</td>
+<td><strong>Amazon FSx for Windows File Server</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>HPC・機械学習</strong>の高スループット（S3 と連携）</td>
+<td><strong>Amazon FSx for Lustre</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>NetApp ONTAP の機能・NFS／SMB／iSCSI の混在</td>
+<td><strong>Amazon FSx for NetApp ONTAP</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>ZFS のスナップショット・クローン</td>
+<td><strong>Amazon FSx for OpenZFS</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>EFS は Linux（NFS）、FSx for Windows は Windows（SMB）</strong>。「Windows のファイルサーバーを移行」に EFS を選ぶのは誤り。EBS は<strong>複数 AZ をまたいで共有できない</strong>ので、複数インスタンスの共有ストレージには不向き。</p>
+</blockquote>
+<h3>1-2. EBS のボリュームタイプ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>タイプ</th>
+<th>種別</th>
+<th>特徴</th>
+<th>選ぶ場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>gp3</strong>（汎用 SSD）</td>
+<td>SSD</td>
+<td>容量と<strong>独立に IOPS・スループットを設定</strong>できる。コスト効率が高い</td>
+<td>多くのワークロードの<strong>既定</strong></td>
+</tr>
+<tr>
+<td>gp2（汎用 SSD）</td>
+<td>SSD</td>
+<td>性能がサイズに比例（旧世代）</td>
+<td>既存。新規は gp3 が基本</td>
+</tr>
+<tr>
+<td><strong>io1／io2</strong>（プロビジョンド IOPS SSD）</td>
+<td>SSD</td>
+<td><strong>高い耐久性と、持続する高 IOPS</strong>。io2 は耐久性が高い。<strong>Multi-Attach</strong> で複数インスタンスに接続できる（対応タイプのみ）</td>
+<td><strong>ミッションクリティカルな DB</strong>・IOPS が最優先</td>
+</tr>
+<tr>
+<td><strong>st1</strong>（スループット最適化 HDD）</td>
+<td>HDD</td>
+<td><strong>大きな連続 I/O</strong> 向き。安い</td>
+<td>ビッグデータ・ログ処理・データウェアハウス</td>
+</tr>
+<tr>
+<td><strong>sc1</strong>（コールド HDD）</td>
+<td>HDD</td>
+<td><strong>アクセス頻度が低い</strong>データ。最も安い</td>
+<td>アーカイブ寄りの大容量</td>
+</tr>
+</tbody>
+</table></div>
+<p>HDD（st1・sc1）は<strong>ブートボリュームにできない</strong>。IOPS を重視する小さな I/O のランダムアクセスは SSD、<strong>大きな連続読み書き</strong>は st1、と読み分ける。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>容量を増やさずに IOPS だけ上げたい</strong>」は gp3（gp2 は容量を増やさないと IOPS が上がらない）か io2。「EBS の性能を最大限に」だけで EBS を HDD にするのは誤り。<strong>EBS のスナップショットは S3 に保存され、別 AZ・別リージョンでの復元に使える</strong>。</p>
+</blockquote>
+<h3>1-3. S3 の性能を引き出す</h3>
+<ul>
+<li><strong>プレフィックスごとに</strong>リクエスト性能が決まるため、<strong>並列</strong>に分散して読み書きすると全体のスループットが伸びる。</li>
+<li><strong>マルチパートアップロード</strong>：大きなオブジェクトを分割して<strong>並列・再開可能</strong>に転送（大きなファイルでは推奨）。</li>
+<li><strong>S3 Transfer Acceleration</strong>：エッジ経由で<strong>遠隔地からのアップロード</strong>を高速化。</li>
+<li><strong>バイトレンジフェッチ</strong>：必要な範囲だけを並列に取得。</li>
+<li><strong>CloudFront</strong> をフロントに置き、読み取りをエッジでキャッシュ。</li>
+<li><strong>S3 Express One Zone</strong>：単一 AZ に置く、<strong>個別の高性能クラス</strong>（個別桁ミリ秒のアクセスを目標）。レイテンシーが最優先のワークロード向け。</li>
+</ul>
+<h3>1-4. ハイブリッドと移行用のストレージ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>役割</th>
+<th>選ぶ場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AWS Storage Gateway</strong></td>
+<td>オンプレミスから AWS のストレージを<strong>ローカルのように使う</strong>（S3 ファイル／FSx ファイル／ボリューム／テープ）</td>
+<td>低遅延のローカルアクセスを保ちつつ、バックエンドを AWS に置く。<strong>テープライブラリの置き換え</strong></td>
+</tr>
+<tr>
+<td><strong>AWS DataSync</strong></td>
+<td>オンプレミス・他のストレージと AWS 間の<strong>データの自動転送</strong>（スケジュール・帯域制御・検証）</td>
+<td>大量のデータを<strong>定期・一括</strong>で移す</td>
+</tr>
+<tr>
+<td><strong>AWS Transfer Family</strong></td>
+<td><strong>SFTP・FTPS・FTP</strong> で S3／EFS にアクセス</td>
+<td>取引先が <strong>FTP 系のプロトコル</strong>でファイルを渡してくる</td>
+</tr>
+<tr>
+<td><strong>AWS Snow Family</strong></td>
+<td><strong>物理デバイス</strong>でデータを搬送・エッジで処理</td>
+<td>回線では日数がかかる巨大データ（転送時間の目安は 5-4 の式）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：Storage Gateway は「<strong>ローカルから使い続ける</strong>（キャッシュと継続的な接続）」、DataSync は「<strong>一括・定期の移動</strong>」。FTP で受け取るだけなら Transfer Family（独自の FTP サーバーを EC2 に立てる必要はない）。</p>
+</blockquote>
+<hr />
+<h2>2. コンピュートの選択とスケーリング（タスク3.2）</h2>
+<h3>2-1. EC2 のインスタンスファミリー</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ファミリー</th>
+<th>特徴</th>
+<th>典型の用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>汎用（M・<strong>T</strong>）</td>
+<td>CPU とメモリのバランス。<strong>T は バースト可能</strong>（CPU クレジット）</td>
+<td>Web・小規模 DB・開発。T は<strong>平均的に負荷が低く、ときどき高くなる</strong></td>
+</tr>
+<tr>
+<td>コンピュート最適化（C）</td>
+<td><strong>CPU 重視</strong></td>
+<td>バッチ・メディアエンコード・ゲーム・HPC</td>
+</tr>
+<tr>
+<td>メモリ最適化（R・X・z）</td>
+<td><strong>メモリ重視</strong></td>
+<td>インメモリ DB・大規模キャッシュ・ビッグデータ分析</td>
+</tr>
+<tr>
+<td>ストレージ最適化（I・D・H）</td>
+<td><strong>ローカルの高速／大容量ディスク</strong></td>
+<td>NoSQL・データウェアハウス・分散ファイルシステム</td>
+</tr>
+<tr>
+<td>アクセラレーテッド（P・G・Inf・Trn）</td>
+<td><strong>GPU・専用チップ</strong></td>
+<td>機械学習の学習・推論・グラフィックス</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Graviton</strong>（Arm ベース）のインスタンスは、<strong>価格あたりの性能が良い</strong>。アプリが Arm に対応していれば候補になる。</li>
+<li><strong>プレイスメントグループ</strong>：<strong>クラスター</strong>（同じ AZ に密集させ、<strong>低遅延・高スループットのノード間通信</strong>）、<strong>スプレッド</strong>（ハードウェアを分けて<strong>相関する障害を減らす</strong>）、<strong>パーティション</strong>（大規模な分散システムで、パーティションごとにラックを分離）。</li>
+<li><strong>拡張ネットワーク／EFA</strong>：HPC の低遅延通信。</li>
+<li><strong>AWS Compute Optimizer</strong>：実績のメトリクスから<strong>適切なサイズ・種類</strong>を推奨する（サイズ過剰・過小の検出）。</li>
+</ul>
+<h3>2-2. Auto Scaling のスケーリング方式</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>動き</th>
+<th>使う場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ターゲット追跡</strong>スケーリング</td>
+<td>指標を<strong>目標値に保つ</strong>（例：平均 CPU 50%）</td>
+<td><strong>最も簡単で推奨される</strong>既定の選択</td>
+</tr>
+<tr>
+<td>ステップスケーリング</td>
+<td>指標のしきい値の超過幅に応じて<strong>段階的に</strong>増減</td>
+<td>細かく制御したい</td>
+</tr>
+<tr>
+<td>単純スケーリング</td>
+<td>1つのアラームで一定量を増減（クールダウンあり）</td>
+<td>古い方式</td>
+</tr>
+<tr>
+<td><strong>スケジュール</strong>スケーリング</td>
+<td><strong>日時を指定</strong>して容量を変更</td>
+<td><strong>予測できる</strong>負荷（毎朝の開始、月末の処理）</td>
+</tr>
+<tr>
+<td><strong>予測</strong>スケーリング</td>
+<td>過去の周期的なパターンから<strong>事前に</strong>増やす</td>
+<td>繰り返しのある負荷</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>スケーリングに使う指標</strong>の選び方が重要：CPU 使用率、<strong>ALB のターゲットあたりのリクエスト数</strong>、<strong>SQS の backlog per instance（インスタンスあたりのバックログ。キューのメッセージ数を台数で割ったもの）</strong>、ネットワーク I/O など、<strong>負荷と相関する</strong>指標を選ぶ。メモリは既定の指標に含まれないのでカスタムメトリクスが要る。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>Auto Scaling グループは複数 AZ に配置でき、台数の最小・最大・希望を持つ</strong>。「キューの滞留に応じてワーカーを増やす」は**キューのメッセージ数を台数で割った値（backlog per instance）**で（CPU ではない）。「毎朝9時に確実にスケールアウト」はスケジュール。<strong>ヘルスチェックに ELB の結果を使う</strong>と、アプリの応答がないインスタンスも置き換えられる（EC2 のステータスチェックだけだとアプリの障害は検知できない）。</p>
+</blockquote>
+<h3>2-3. サーバーレスとコンテナの性能</h3>
+<ul>
+<li><strong>Lambda</strong>：<strong>メモリを増やすと CPU も比例して増える</strong>（メモリの設定が性能の主要なつまみ）。コールドスタートを避けたいなら<strong>プロビジョニング済み同時実行</strong>。イベントごとに自動でスケールする。</li>
+<li><strong>Fargate</strong>：タスクごとに CPU・メモリを指定する。ノード管理は不要。</li>
+<li><strong>ECS／EKS（EC2 起動）</strong>：ノードの種類・台数を自分で管理。GPU・特定のインスタンスが必要なときなど。</li>
+<li><strong>AWS Batch</strong>：<strong>バッチジョブ</strong>（大量の計算ジョブ）を、キュー・ジョブ定義で受けて、コンピュート資源の起動・配置まで自動で管理する。</li>
+<li><strong>Amazon EMR</strong>：Hadoop・Spark などの<strong>ビッグデータ処理</strong>のクラスター（5節）。</li>
+<li><strong>AWS Outposts／Wavelength</strong>：オンプレミスや 5G のエッジに AWS のインフラを置き、<strong>低遅延・データの所在地</strong>の要件に応える。</li>
+</ul>
+<h3>2-4. 疎結合によるスケーリングの独立</h3>
+<p>キュー（SQS）や SNS を間に置くと、<strong>生産者と消費者が別々にスケール</strong>できる（回復力の章を参照）。性能の問いでは、<strong>ボトルネックの層を特定し、その層だけを独立して伸ばす</strong>設計が正解になりやすい。</p>
+<hr />
+<h2>3. データベースの選択（タスク3.3）</h2>
+<h3>3-1. 種類とサービス</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要件</th>
+<th>選ぶもの</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>複雑な結合・トランザクション・既存の SQL アプリ</td>
+<td><strong>Amazon RDS</strong>（MySQL・PostgreSQL・MariaDB・Oracle・SQL Server・Db2）</td>
+<td>マネージドのリレーショナル。パッチ・バックアップ・Multi-AZ を任せる</td>
+</tr>
+<tr>
+<td><strong>MySQL／PostgreSQL 互換で高性能・高可用</strong></td>
+<td><strong>Amazon Aurora</strong></td>
+<td>共有のクラスターストレージ。<strong>リーダー最大15</strong>。ストレージが自動で拡張</td>
+</tr>
+<tr>
+<td>使用量が不規則・予測しづらいリレーショナル</td>
+<td><strong>Aurora Serverless</strong>（容量を自動で増減）</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>キーバリュー／ドキュメント</strong>・<strong>どの規模でも一桁ミリ秒</strong>・スキーマ自由</td>
+<td><strong>Amazon DynamoDB</strong></td>
+<td>サーバーレスで水平に拡張。<strong>グローバルテーブル</strong>で複数リージョン</td>
+</tr>
+<tr>
+<td><strong>DynamoDB の読み取りをマイクロ秒に</strong></td>
+<td><strong>DAX</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>インメモリ</strong>のキャッシュ・セッション・ランキング・リアルタイム</td>
+<td><strong>Amazon ElastiCache</strong>（Redis OSS／Memcached）</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>分析（OLAP）</strong>・大規模なデータウェアハウス</td>
+<td><strong>Amazon Redshift</strong>（列指向）</td>
+<td>数 TB〜PB の集計クエリ</td>
+</tr>
+<tr>
+<td><strong>MongoDB 互換</strong>のドキュメント</td>
+<td><strong>Amazon DocumentDB</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>グラフ</strong>（関係の探索）</td>
+<td><strong>Amazon Neptune</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Cassandra 互換</strong>のワイドカラム</td>
+<td><strong>Amazon Keyspaces</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>全文検索・ログ分析</td>
+<td><strong>Amazon OpenSearch Service</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>〔補足〕</strong> 試験ガイドは「時系列」「列指向」といった形式の選択も挙げている。時系列データには専用のデータベース（Amazon Timestream など）がある。本章の範囲では、**時系列は専用サービス、集計は Redshift（列指向）**という使い分けの理解にとどめ、個別の機能には踏み込まない。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>複雑な結合と強い整合性が要る → リレーショナル（RDS／Aurora）、スキーマが自由で巨大なスケール → DynamoDB</strong>。DynamoDB に「複雑な結合」を期待するのは誤り。Redshift は <strong>OLTP（頻繁な小さなトランザクション）には向かない</strong>。Aurora は MySQL／PostgreSQL 互換であって、Oracle 互換ではない（Oracle や SQL Server は RDS で）。</p>
+</blockquote>
+<h3>3-2. Aurora の構成</h3>
+<ul>
+<li>1つのクラスターに<strong>書き込み用の1つのインスタンス（ライター）<strong>と、<strong>最大15個のリーダー</strong>。ライターとリーダーは</strong>同じクラスターストレージ</strong>を共有し、複数 AZ にまたがる。</li>
+<li><strong>クラスターエンドポイント</strong>（書き込み）、<strong>リーダーエンドポイント</strong>（読み取りの分散）、インスタンスエンドポイントの3種類。</li>
+<li><strong>Aurora グローバルデータベース</strong>：<strong>複数リージョン</strong>に低遅延の読み取りと、障害時の<strong>リージョン間フェイルオーバー</strong>。</li>
+<li>リーダーを<strong>別 AZ</strong>に置けば、ライターの障害時に昇格して可用性が上がる。</li>
+</ul>
+<h3>3-3. DynamoDB の要点</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>キー設計</td>
+<td><strong>パーティションキーの値が偏らない</strong>（ホットパーティションを作らない）ことが性能の前提</td>
+</tr>
+<tr>
+<td>キャパシティモード</td>
+<td><strong>オンデマンド</strong>（予測不能・新規で使った分だけ課金）／<strong>プロビジョニング</strong>（RCU・WCU を指定。<strong>Auto Scaling</strong>可。予測できる負荷でコスト効率が良い）</td>
+</tr>
+<tr>
+<td>インデックス</td>
+<td><strong>GSI</strong>（別のキーで検索。後から追加可）／LSI（同じパーティションキーで別のソートキー。テーブル作成時のみ）</td>
+</tr>
+<tr>
+<td>読み取りの整合性</td>
+<td>既定は<strong>結果整合性</strong>。<strong>強い整合性のある読み取り</strong>を指定できる（コストが高い）</td>
+</tr>
+<tr>
+<td>DAX</td>
+<td><strong>読み取りの多いワークロード</strong>をインメモリでマイクロ秒に</td>
+</tr>
+<tr>
+<td>ストリーム／TTL</td>
+<td>変更の捕捉（Lambda 連携）／有効期限で自動削除</td>
+</tr>
+<tr>
+<td>グローバルテーブル</td>
+<td>マルチリージョン・マルチアクティブ。同時更新は後勝ち</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-4. ElastiCache：Redis OSS と Memcached</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Redis OSS</th>
+<th>Memcached</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>データ構造</td>
+<td>豊富（リスト・セット・ソートセット・ハッシュ等）</td>
+<td>単純なキーバリュー</td>
+</tr>
+<tr>
+<td><strong>永続化・複製・Multi-AZ・自動フェイルオーバー</strong></td>
+<td><strong>あり</strong></td>
+<td><strong>なし</strong></td>
+</tr>
+<tr>
+<td>スレッド</td>
+<td>シングルスレッド中心</td>
+<td><strong>マルチスレッド</strong>（多コアで水平に分割しやすい）</td>
+</tr>
+<tr>
+<td>向く場面</td>
+<td><strong>セッション・ランキング・Pub/Sub・可用性が要るキャッシュ</strong></td>
+<td><strong>単純な大量キャッシュ</strong>で、失っても再生成できる</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>キャッシュが落ちても耐えたい／レプリケーションしたい</strong>」は Redis。Memcached は<strong>冗長性を持たない</strong>。</p>
+</blockquote>
+<h3>3-5. 読み取りの拡張・接続・容量計画</h3>
+<ul>
+<li><strong>リードレプリカ</strong>を設定して<strong>読み取りを分散</strong>する。RDS はリードレプリカ（<strong>非同期</strong>）を作成でき、<strong>クロスリージョン</strong>にも作れる。ただし<strong>書き込みのスケールは別の方法</strong>（シャーディング、Aurora の書き込み拡張、DynamoDB 等）。</li>
+<li><strong>RDS Proxy</strong>：接続プール。多数の短命な接続（Lambda など）が DB に殺到するのを防ぐ。</li>
+<li><strong>容量の計画</strong>：RDS は<strong>インスタンスクラス・ストレージの種類・プロビジョンド IOPS（io 系）</strong>、ストレージの自動スケーリング。DynamoDB は <strong>RCU／WCU</strong>（またはオンデマンド）。Aurora はストレージが<strong>自動拡張</strong>し、インスタンスサイズで CPU・メモリを決める。</li>
+<li><strong>データベースの移行</strong>：<strong>AWS DMS</strong>（データ移行）と <strong>AWS Schema Conversion Tool（SCT）</strong>。<strong>同種（ホモジニアス）の移行</strong>（例：MySQL → MySQL／RDS）はスキーマ変換が不要。<strong>異種（ヘテロジニアス）の移行</strong>（例：Oracle → Aurora PostgreSQL）は <strong>SCT でスキーマとコードを変換</strong>し、DMS でデータを移す。継続的な変更の複製（CDC）で<strong>ダウンタイムを最小</strong>にできる。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>異なるエンジンへ</strong>移行（Oracle → PostgreSQL）」は <strong>SCT＋DMS</strong>。同じエンジン同士なら DMS（またはネイティブのバックアップ・復元）だけで済む場合が多い。</p>
+</blockquote>
+<hr />
+<h2>4. ネットワークの設計（タスク3.4）</h2>
+<h3>4-1. VPC の設計</h3>
+<ul>
+<li><strong>CIDR は将来の拡張と、他の VPC・オンプレミスとの接続（重複しない）を見越して</strong>広めに確保する。重複する CIDR 同士は<strong>ピアリングできない</strong>。</li>
+<li><strong>サブネット</strong>は AZ ごとに作り、**層（公開・アプリ・データ）**で分ける。<strong>ルートテーブル</strong>で出口（IGW・NAT・VGW・TGW・エンドポイント）を決める。</li>
+<li><strong>IPv6</strong> を使う場合、プライベートサブネットからの外向きのみの通信には <strong>Egress-only インターネットゲートウェイ</strong>を使う（NAT ゲートウェイは IPv4 用）。</li>
+</ul>
+<h3>4-2. VPC をつなぐ・オンプレミスとつなぐ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>性質</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>VPC ピアリング</strong></td>
+<td>2つの VPC を<strong>1対1</strong>で接続</td>
+<td><strong>推移的ではない</strong>（A–B、B–C があっても A–C は通らない）。CIDR の重複不可。多数になるとフルメッシュで管理が破綻</td>
+</tr>
+<tr>
+<td><strong>AWS Transit Gateway</strong></td>
+<td><strong>多数の VPC・VPN・Direct Connect を1か所に集約</strong>（ハブ＆スポーク）</td>
+<td><strong>推移的</strong>にルーティング。ルートテーブルで経路を制御。リージョン間のピアリングもできる</td>
+</tr>
+<tr>
+<td><strong>AWS Site-to-Site VPN</strong></td>
+<td>インターネット経由の <strong>IPsec</strong></td>
+<td>すぐ作れる。帯域・遅延は経路次第。暗号化あり</td>
+</tr>
+<tr>
+<td><strong>AWS Direct Connect</strong></td>
+<td><strong>専用線</strong>で AWS とつなぐ</td>
+<td><strong>安定した帯域と低い遅延</strong>。<strong>既定では暗号化されない</strong>。リードタイムが長い。**冗長のため2本（別ロケーション）**が推奨</td>
+</tr>
+<tr>
+<td><strong>AWS PrivateLink</strong></td>
+<td><strong>特定のサービス</strong>を、VPC 間・VPC とオンプレミス間で、<strong>プライベート IP のみ</strong>で公開・利用</td>
+<td><strong>VPC 全体をつながない</strong>。CIDR の重複があっても使える。コンシューマー側にエンドポイント（ENI）ができる</td>
+</tr>
+<tr>
+<td>VPC エンドポイント（ゲートウェイ型）</td>
+<td>S3・DynamoDB へ</td>
+<td>ルートテーブルで到達</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>ピアリングは推移しない</strong>、<strong>Transit Gateway は推移する</strong>。「数十の VPC とオンプレミスを接続して管理を簡素に」は Transit Gateway。「<strong>CIDR が重複</strong>している2つの VPC の間で、1つのサービスだけを公開」は PrivateLink。「VPC を丸ごとつなぐ」は ピアリングか TGW。</p>
+</blockquote>
+<h3>4-3. 世界へ届ける：CloudFront と Global Accelerator</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>Amazon CloudFront</strong></th>
+<th><strong>AWS Global Accelerator</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何をするか</td>
+<td><strong>コンテンツをエッジにキャッシュ</strong>して配信（CDN）</td>
+<td><strong>固定のエニーキャスト IP</strong> から AWS のバックボーンへ入れ、最適なエンドポイントへ中継</td>
+</tr>
+<tr>
+<td>プロトコル</td>
+<td><strong>HTTP/HTTPS</strong>（静的・動的、動画、WebSocket など）</td>
+<td><strong>TCP／UDP</strong>（ゲーム・IoT・VoIP・HTTP 以外）</td>
+</tr>
+<tr>
+<td>キャッシュ</td>
+<td><strong>あり</strong></td>
+<td><strong>なし</strong>（経路の最適化）</td>
+</tr>
+<tr>
+<td>切り替え</td>
+<td>オリジンフェイルオーバー</td>
+<td><strong>ヘルスチェックに基づく高速なリージョン間フェイルオーバー</strong>、固定 IP</td>
+</tr>
+<tr>
+<td>向く場面</td>
+<td>静的ファイル・Web・動画配信・遅延と<strong>オリジン負荷</strong>の低減</td>
+<td><strong>固定 IP が必要</strong>・非 HTTP・<strong>グローバルの高速なフェイルオーバー</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>CloudFront の補足：<strong>S3 オリジンはオリジンアクセスコントロール（OAC）で、CloudFront 経由のみアクセス可能</strong>にする。<strong>署名付き URL／Cookie</strong> で有料コンテンツを制限。<strong>WAF／Shield</strong> と連携。<strong>Lambda@Edge／CloudFront Functions</strong> でエッジでのリクエストの加工。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>キャッシュして速くしたい → CloudFront、固定 IP と TCP/UDP の経路最適化 → Global Accelerator</strong>。どちらも「エッジを使う」ので混同しやすい。<strong>動的で非 HTTP のゲームサーバー</strong>は Global Accelerator。</p>
+</blockquote>
+<h3>4-4. 負荷分散の戦略</h3>
+<p>ALB（L7）・NLB（L4）・GWLB（L3）の使い分けは回復力の章の表を参照。性能の観点では、<strong>クロスゾーン負荷分散</strong>で AZ 間の偏りを抑える、<strong>ヘルスチェック</strong>を適切な間隔と閾値にする、<strong>ターゲットグループを機能ごとに分ける</strong>（ALB のパスルーティングで1つの ALB に集約）、<strong>Auto Scaling のターゲット追跡</strong>と組み合わせる、ことが要点になる。<strong>リソースの配置</strong>は、<strong>ユーザーに近いリージョン</strong>・<strong>データの所在地の要件</strong>・<strong>サービスの提供状況</strong>で決める。</p>
+<hr />
+<h2>5. データの取り込みと変換（タスク3.5）</h2>
+<h3>5-1. 取り込みのパターン</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要件</th>
+<th>選ぶもの</th>
+<th>補足</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>リアルタイム</strong>のストリームを取り込み・処理</td>
+<td><strong>Amazon Kinesis Data Streams</strong></td>
+<td>シャードごとに順序を保つ。複数の消費者・再読み取り可</td>
+</tr>
+<tr>
+<td>ストリームを<strong>ほぼリアルタイムで S3／Redshift／OpenSearch へ配信</strong>（管理不要）</td>
+<td><strong>Amazon Data Firehose</strong></td>
+<td>バッファリング後に配信。<strong>Lambda で変換</strong>、<strong>Parquet／ORC への形式変換</strong>もできる</td>
+</tr>
+<tr>
+<td><strong>Apache Kafka</strong> 互換のストリーム</td>
+<td><strong>Amazon MSK</strong>（Managed Streaming for Apache Kafka）</td>
+<td>既存の Kafka アプリを移す</td>
+</tr>
+<tr>
+<td>動画のストリーム</td>
+<td><strong>Amazon Kinesis Video Streams</strong></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>SaaS（Salesforce 等）から AWS へ</strong>ノーコードで転送</td>
+<td><strong>Amazon AppFlow</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>サードパーティーのデータセットの利用</td>
+<td><strong>AWS Data Exchange</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>オンプレミス・他のストレージから<strong>一括・定期</strong>転送</td>
+<td><strong>AWS DataSync</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>回線では間に合わない巨大データ</td>
+<td><strong>AWS Snow Family</strong></td>
+<td>転送時間は 5-4 の式で概算する</td>
+</tr>
+<tr>
+<td>S3 へ<strong>遠隔地から</strong>高速アップロード</td>
+<td><strong>S3 Transfer Acceleration</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>〔補足〕</strong> ストリームのリアルタイム分析には Amazon Managed Service for Apache Flink（旧称 Kinesis Data Analytics）がある。本章では「Kinesis のデータを SQL・Flink で処理できる」という位置づけにとどめる。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>自前のコンシューマーで細かく処理する → Data Streams、S3 などへ配信するだけ（管理不要）→ Data Firehose</strong>。Firehose は<strong>保持してリプレイする用途ではない</strong>。Kafka の既存資産があるなら MSK。</p>
+</blockquote>
+<h3>5-2. 変換と分析</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>役割</th>
+<th>ポイント</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AWS Glue</strong></td>
+<td>サーバーレスの <strong>ETL</strong>。<strong>データカタログ</strong>（メタデータ）と<strong>クローラー</strong>でスキーマを自動検出</td>
+<td><strong>CSV → Parquet</strong> などの形式変換、データの整形</td>
+</tr>
+<tr>
+<td><strong>Amazon Athena</strong></td>
+<td>S3 のデータを<strong>標準 SQL で直接クエリ</strong>（サーバーレス）</td>
+<td><strong>スキャンしたデータ量で課金</strong>。<strong>列指向形式（Parquet/ORC）への変換・圧縮・パーティション分割</strong>でコストと時間が下がる</td>
+</tr>
+<tr>
+<td><strong>AWS Lake Formation</strong></td>
+<td>データレイクの<strong>構築と権限管理</strong>（列・行レベルのアクセス制御）</td>
+<td>Glue のデータカタログの上でガバナンスを一元化</td>
+</tr>
+<tr>
+<td><strong>Amazon EMR</strong></td>
+<td>Hadoop・Spark などの<strong>大規模なビッグデータ処理</strong>のクラスター</td>
+<td>細かな制御・既存の Spark／Hadoop 資産・大規模処理</td>
+</tr>
+<tr>
+<td><strong>Amazon Redshift</strong></td>
+<td><strong>データウェアハウス</strong>（列指向・並列処理）</td>
+<td>大規模な集計・BI。S3 のデータも Redshift Spectrum で参照</td>
+</tr>
+<tr>
+<td><strong>Amazon OpenSearch Service</strong></td>
+<td>ログ分析・全文検索</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Amazon Quick</strong></td>
+<td><strong>BI・可視化</strong>のダッシュボード</td>
+<td><strong>Athena・Redshift などのデータ</strong>を可視化</td>
+</tr>
+<tr>
+<td>AWS Data Pipeline</td>
+<td>データ移動・処理の定期ワークフロー（古い）</td>
+<td>新規は Glue・Step Functions が主</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>S3 のデータをサーバー管理なしで SQL で分析</strong>」は Athena。「継続的な ETL とカタログ」は Glue。「ミリ秒の取引処理」は Athena・Redshift ではなく DB（OLTP）。<strong>CSV の JSON を Parquet に変換して Athena のコストを下げる</strong>、が定番の改善策。</p>
+</blockquote>
+<h3>5-3. データレイクの構成と保護</h3>
+<p>典型の構成：<strong>S3（生データ → 加工済み）→ Glue（クローラー・ETL・カタログ）→ Athena／Redshift Spectrum／EMR（分析）→ Quick（可視化）</strong>、権限は <strong>Lake Formation</strong>。</p>
+<p><strong>保護</strong>：S3 のブロックパブリックアクセス、バケットポリシーとアクセスポイント、<strong>KMS による暗号化</strong>、VPC エンドポイントでインターネットを経由しない、Lake Formation の細粒度の権限、Macie による機密データの検出（安全の章を参照）。</p>
+<h3>5-4. 取り込みの設計の観点</h3>
+<ul>
+<li><strong>頻度</strong>：継続的（ストリーム）か、定期（バッチ）か、一度きりか。</li>
+<li><strong>サイズと速度</strong>：データ量と帯域から転送時間を概算し、回線かデバイスかを決める（下の式）。</li>
+<li><strong>入口の保護</strong>：取り込み口のエンドポイントに対する認証・暗号化・ネットワーク制限（IAM ロール・VPC エンドポイント・TLS）。</li>
+<li><strong>形式</strong>：分析向けには<strong>列指向の圧縮形式</strong>で保存し、パーティションを切る。</li>
+</ul>
+<blockquote>
+<p><strong>データ転送にかかる時間</strong>　<code>F-SAA-003</code></p>
+<div class="math-block">\[ T = \dfrac{D \times 8}{B \times \eta} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>転送にかかる時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(D\)</td>
+<td>転送するデータ量（バイト。8を掛けてビットにする）</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>回線の帯域（ビット/秒）</td>
+<td>bit/s</td>
+</tr>
+<tr>
+<td>\(\eta\)</td>
+<td>実効効率（回線を実際に使える割合。0より大きく1以下。例: 0.8）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: データ量は GB なら 10^9、TB なら 10^12 バイトとして概算する。帯域は共用回線なら自分が使える分だけを入れる。</p>
+<p><strong>ポイント</strong>: 結果が日・週の単位になるときは、回線で送らずに Snow Family など物理的な搬送を検討する、という判断の目安に使う。</p>
+</blockquote>
+<p>例：10 TB を 1 Gbps の回線（実効 80%）で送ると、10×10^12×8 ÷ (10^9×0.8)＝100,000 秒、約 28 時間。回線を他と共用する場合は、もっと長くなる。</p>
+<hr />
+<h2>6. この分野の判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>共有の Linux ファイルシステム／Windows ファイル共有／HPC</td>
+<td><strong>EFS／FSx for Windows／FSx for Lustre</strong></td>
+</tr>
+<tr>
+<td>DB 用の高 IOPS ディスク／大きな連続 I/O を安く</td>
+<td><strong>io2／st1</strong></td>
+</tr>
+<tr>
+<td>FTP で受け取る／オンプレのファイルを AWS のストレージへ</td>
+<td><strong>Transfer Family／Storage Gateway・DataSync</strong></td>
+</tr>
+<tr>
+<td>予測できる負荷／キューの滞留／平均値を保ちたい</td>
+<td><strong>スケジュール／キューの深さ／ターゲット追跡</strong></td>
+</tr>
+<tr>
+<td>読み取りが多いリレーショナル</td>
+<td><strong>リードレプリカ・Aurora のリーダー・ElastiCache</strong></td>
+</tr>
+<tr>
+<td>巨大な規模・スキーマ自由・一桁ミリ秒</td>
+<td><strong>DynamoDB</strong>（読み取りの高速化は DAX）</td>
+</tr>
+<tr>
+<td>異なるエンジンへの移行</td>
+<td><strong>SCT＋ DMS</strong></td>
+</tr>
+<tr>
+<td>多数の VPC を接続</td>
+<td><strong>Transit Gateway</strong>（ピアリングは推移しない）</td>
+</tr>
+<tr>
+<td>1つのサービスだけをプライベートに公開</td>
+<td><strong>PrivateLink</strong></td>
+</tr>
+<tr>
+<td>キャッシュ配信／固定 IP と非 HTTP</td>
+<td><strong>CloudFront／Global Accelerator</strong></td>
+</tr>
+<tr>
+<td>ストリームを処理／S3 へ配信</td>
+<td><strong>Kinesis Data Streams／Data Firehose</strong></td>
+</tr>
+<tr>
+<td>S3 を SQL で／ETL とカタログ／ビッグデータ</td>
+<td><strong>Athena／Glue／EMR</strong></td>
+</tr>
+<tr>
+<td>データレイクの権限</td>
+<td><strong>Lake Formation</strong></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-resilient.html">回復力の高いアーキテクチャの設計（疎結合・スケーリング・高可用性・災害対策）</a></div><div><a href="04-cost.html">コスト最適化アーキテクチャの設計（ストレージ・コンピュート・データベース・ネットワーク）</a> →</div></div>
+</div></body></html>
