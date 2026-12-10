@@ -1,6 +1,2468 @@
-# 公式集（単一ソース）。原稿はこれから書く（このコミットでは正典の抽出までで、content は空）。
+# 第三種電気主任技術者試験 公式集（単一ソース）
+#
+# {{formula:ID}} で理論書へ展開される。latex は区切り記号なしで書き、消費側が $...$ を付ける。
+# < > は生で書かず \lt \gt を使う。
+# 同じ記号が分野で別の意味になる場合（B=磁束密度/燃料消費量 など）は、各公式の vars に
+# その公式での意味を書く。記号の意味は公式ごとの vars が正。
+
 meta:
   title: "公式集"
-  note: ""
-constants: []
-formulas: []
+  note: |
+    電験三種は理論・電力・機械・法規の4科目。公式は式の形と単位、適用条件（相電圧か線間電圧か、
+    実効値か最大値か）まで含めて覚えること。問題文で定数が与えられる場合はその値を使う。
+
+constants:
+  - {symbol: '\varepsilon_{0}', name: 真空の誘電率, value: '8.85×10⁻¹²', unit: 'F/m', note: 問題文で与えられる値}
+  - {symbol: '\mu_{0}', name: 真空の透磁率, value: '4π×10⁻⁷', unit: 'H/m', note: 問題文で与えられる値}
+  - {symbol: 'k_{C}', name: クーロン定数, value: '9.0×10⁹', unit: 'N·m²/C²', note: '= 1/(4πε₀)'}
+  - {symbol: 'e', name: 電気素量, value: '1.6×10⁻¹⁹', unit: 'C', note: 問題文で与えられる値}
+  - {symbol: 'c', name: 真空中の光速, value: '3.0×10⁸', unit: 'm/s', note: 問題文で与えられる値}
+  - {symbol: 'g', name: 重力加速度, value: '9.8', unit: 'm/s²', note: 水力発電 P=9.8QHη の 9.8 は ρg/1000。巻上機 P=mgv/η でも 9.8 を使う}
+  - {symbol: '-', name: 水の密度, value: '1000', unit: 'kg/m³', note: ''}
+  - {symbol: '-', name: 1 kW·h の熱量, value: '3600', unit: 'kJ', note: 熱効率の計算で使う}
+  - {symbol: '-', name: 1 TW·h, value: '3.6×10¹⁵', unit: 'J', note: 包蔵水力の換算}
+  - {symbol: "c_{w}", name: 水の比熱, value: "4.19", unit: "kJ/(kg·K)", note: R07A-KIKAI-17b は 4.2 を指定}
+  - {symbol: "L_{ice}", name: 氷の融解熱, value: "334", unit: "kJ/kg", note: R07A-KIKAI-17a で与えられた値}
+  - {symbol: "L_{vap}", name: 水の蒸発潜熱, value: "2260", unit: "kJ/kg", note: R08A-KIKAI-17 は 2.26×10³ kJ/kg を指定}
+
+formulas:
+
+  # ================================================================== 電磁理論
+
+  - id: F-D-001
+    field: 電磁理論
+    topic: '静電気'
+    name: 'クーロンの法則（電荷間の力）'
+    latex: 'F = \frac{Q_{1} Q_{2}}{4\pi \varepsilon_{0} r^{2}} = k_{C} \frac{Q_{1} Q_{2}}{r^{2}}'
+    vars:
+      - {sym: 'F', desc: '力', unit: 'N'}
+      - {sym: 'Q_{1}', desc: '電荷1', unit: 'C'}
+      - {sym: 'Q_{2}', desc: '電荷2', unit: 'C'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: '\varepsilon_{0}', desc: '真空の誘電率（8.85×10⁻¹²）', unit: 'F/m'}
+      - {sym: 'r', desc: '距離・半径', unit: 'm'}
+      - {sym: 'k_{C}', desc: 'クーロン定数（約9×10⁹）', unit: 'N·m²/C²'}
+    conditions: '真空中の2つの点電荷。同符号は反発、異符号は吸引。'
+    note: '力は距離の2乗に反比例。距離を2倍にすれば力は1/4。'
+
+  - id: F-D-002
+    field: 電磁理論
+    topic: '静電気'
+    name: '点電荷の電界と電位'
+    latex: 'E_{el} = \frac{Q}{4\pi \varepsilon_{0} r^{2}} \qquad V = \frac{Q}{4\pi \varepsilon_{0} r}'
+    vars:
+      - {sym: 'E_{el}', desc: '電界の強さ', unit: 'V/m'}
+      - {sym: 'Q', desc: '電荷', unit: 'C'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: '\varepsilon_{0}', desc: '真空の誘電率（8.85×10⁻¹²）', unit: 'F/m'}
+      - {sym: 'r', desc: '距離・半径', unit: 'm'}
+      - {sym: 'V', desc: '電圧（交流は実効値）', unit: 'V'}
+    conditions: '無限遠の電位を0とする。'
+    note: '電界はベクトル（1/r²）、電位はスカラー（1/r）。複数電荷では電位は代数和、電界はベクトル和。'
+
+  - id: F-D-003
+    field: 電磁理論
+    topic: '静電気'
+    name: '2点間の電位差（点電荷）'
+    latex: 'V_{AB} = \frac{Q}{4\pi \varepsilon_{0}} \left( \frac{1}{r_{A}} - \frac{1}{r_{B}} \right)'
+    vars:
+      - {sym: 'V_{AB}', desc: 'A-B間の電位差', unit: 'V'}
+      - {sym: 'Q', desc: '電荷', unit: 'C'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: '\varepsilon_{0}', desc: '真空の誘電率（8.85×10⁻¹²）', unit: 'F/m'}
+      - {sym: 'r_{A}', desc: '点Aまでの距離', unit: 'm'}
+      - {sym: 'r_{B}', desc: '点Bまでの距離', unit: 'm'}
+    conditions: '点電荷Qから見て点A・点Bまでの距離が r_A・r_B。'
+    note: '電位差は「電荷までの距離の逆数の差」で決まる。AB間の長さだけでは決まらない（R08A-RIRON-02）。'
+
+  - id: F-D-004
+    field: 電磁理論
+    topic: '静電気'
+    name: 'コンデンサの電荷と静電容量'
+    latex: 'Q = C V \qquad C = \varepsilon_{0} \varepsilon_{r} \frac{A}{d}'
+    vars:
+      - {sym: 'Q', desc: '電荷', unit: 'C'}
+      - {sym: 'C', desc: '静電容量', unit: 'F'}
+      - {sym: 'V', desc: '電圧（交流は実効値）', unit: 'V'}
+      - {sym: '\varepsilon_{0}', desc: '真空の誘電率（8.85×10⁻¹²）', unit: 'F/m'}
+      - {sym: '\varepsilon_{r}', desc: '比誘電率', unit: '-'}
+      - {sym: 'A', desc: '面積', unit: 'm²'}
+      - {sym: 'd', desc: '電極間隔', unit: 'm'}
+    conditions: '平行板コンデンサ（端効果は無視）。'
+    note: 'C は面積に比例し、間隔に反比例。比誘電率 ε_r の誘電体を満たすと C は ε_r 倍。'
+
+  - id: F-D-005
+    field: 電磁理論
+    topic: '静電気'
+    name: 'コンデンサの静電エネルギー'
+    latex: 'W = \frac{1}{2} C V^{2} = \frac{1}{2} Q V = \frac{Q^{2}}{2 C}'
+    vars:
+      - {sym: 'W', desc: 'エネルギー（仕事・電力量）', unit: 'J'}
+      - {sym: 'C', desc: '静電容量', unit: 'F'}
+      - {sym: 'V', desc: '電圧（交流は実効値）', unit: 'V'}
+      - {sym: 'Q', desc: '電荷', unit: 'C'}
+    conditions: '電源から切り離した（Q一定）か、つないだまま（V一定）かで式を選ぶ。'
+    note: 'Q一定で間隔を2倍にすると C は1/2、W は2倍。外力が仕事をした分だけ増える。'
+
+  - id: F-D-006
+    field: 電磁理論
+    topic: '静電気'
+    name: 'コンデンサの合成静電容量'
+    latex: 'C = C_{1} + C_{2} \ \text{（並列）} \qquad \frac{1}{C} = \frac{1}{C_{1}} + \frac{1}{C_{2}} \ \text{（直列）}'
+    vars:
+      - {sym: 'C', desc: '静電容量', unit: 'F'}
+      - {sym: 'C_{1}', desc: 'コンデンサ1の静電容量', unit: 'F'}
+      - {sym: 'C_{2}', desc: 'コンデンサ2の静電容量', unit: 'F'}
+    note: '抵抗とは逆。直列は電荷が等しく、並列は電圧が等しい。'
+
+  - id: F-D-007
+    field: 電磁理論
+    topic: '静電気'
+    name: '2層の誘電体を重ねたコンデンサ（直列）'
+    latex: 'C = \frac{\varepsilon_{0} A}{\frac{d_{1}}{\varepsilon_{r1}} + \frac{d_{2}}{\varepsilon_{r2}}}'
+    vars:
+      - {sym: 'C', desc: '静電容量', unit: 'F'}
+      - {sym: '\varepsilon_{0}', desc: '真空の誘電率（8.85×10⁻¹²）', unit: 'F/m'}
+      - {sym: 'A', desc: '面積', unit: 'm²'}
+      - {sym: 'd_{1}', desc: '誘電体1の厚さ', unit: 'm'}
+      - {sym: '\varepsilon_{r1}', desc: '誘電体1の比誘電率', unit: '-'}
+      - {sym: 'd_{2}', desc: '誘電体2の厚さ', unit: 'm'}
+      - {sym: '\varepsilon_{r2}', desc: '誘電体2の比誘電率', unit: '-'}
+    conditions: '電極に平行に誘電体を重ねた場合。電束密度 D は各層で等しい。'
+    note: '各層の電界は E = D/ε で、誘電率の大きい層ほど電界は小さい（R07B-RIRON-17a）。'
+
+  - id: F-D-008
+    field: 電磁理論
+    topic: '静電気'
+    name: '面積で分けた誘電体（並列）'
+    latex: 'C = \frac{\varepsilon_{0} \left( \varepsilon_{r1} A_{1} + \varepsilon_{r2} A_{2} \right)}{d}'
+    vars:
+      - {sym: 'C', desc: '静電容量', unit: 'F'}
+      - {sym: '\varepsilon_{0}', desc: '真空の誘電率（8.85×10⁻¹²）', unit: 'F/m'}
+      - {sym: '\varepsilon_{r1}', desc: '誘電体1の比誘電率', unit: '-'}
+      - {sym: 'A_{1}', desc: '誘電体1の面積', unit: 'm²'}
+      - {sym: '\varepsilon_{r2}', desc: '誘電体2の比誘電率', unit: '-'}
+      - {sym: 'A_{2}', desc: '誘電体2の面積', unit: 'm²'}
+      - {sym: 'd', desc: '電極間隔', unit: 'm'}
+    conditions: '電極に垂直に誘電体を並べた場合。各部の電界は V/d で等しい。'
+    note: '電極の半分に誘電体を入れると (ε_r+1)/2 倍（R07B-RIRON-01）。'
+
+  - id: F-D-009
+    field: 電磁理論
+    topic: '静電気'
+    name: '球導体の静電容量'
+    latex: 'C = 4\pi \varepsilon_{0} \varepsilon_{r} r'
+    vars:
+      - {sym: 'C', desc: '静電容量', unit: 'F'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: '\varepsilon_{0}', desc: '真空の誘電率（8.85×10⁻¹²）', unit: 'F/m'}
+      - {sym: '\varepsilon_{r}', desc: '比誘電率', unit: '-'}
+      - {sym: 'r', desc: '距離・半径', unit: 'm'}
+    conditions: '孤立した導体球。'
+    note: 'C は半径に比例。地球（r=6.37×10⁶ m）は約 7.08×10⁻⁴ F（R06B-RIRON-02）。'
+
+  - id: F-D-010
+    field: 電磁理論
+    topic: '静電気'
+    name: '電束密度と電界'
+    latex: 'D = \varepsilon E_{el} \qquad \varepsilon = \varepsilon_{0} \varepsilon_{r}'
+    vars:
+      - {sym: 'D', desc: '電束密度', unit: 'C/m²'}
+      - {sym: '\varepsilon', desc: '誘電率', unit: 'F/m'}
+      - {sym: 'E_{el}', desc: '電界の強さ', unit: 'V/m'}
+      - {sym: '\varepsilon_{0}', desc: '真空の誘電率（8.85×10⁻¹²）', unit: 'F/m'}
+      - {sym: '\varepsilon_{r}', desc: '比誘電率', unit: '-'}
+    note: '導体球を誘電体液体に入れても D（電束）は変わらず、E と V は 1/ε_r、C は ε_r 倍（R07A-RIRON-02）。'
+
+  - id: F-D-011
+    field: 電磁理論
+    topic: '静電気'
+    name: 'コンデンサ同士の再接続（電荷保存）'
+    latex: 'V = \frac{Q_{1} + Q_{2}}{C_{1} + C_{2}}'
+    vars:
+      - {sym: 'V', desc: '電圧（交流は実効値）', unit: 'V'}
+      - {sym: 'Q_{1}', desc: '電荷1', unit: 'C'}
+      - {sym: 'Q_{2}', desc: '電荷2', unit: 'C'}
+      - {sym: 'C_{1}', desc: 'コンデンサ1の静電容量', unit: 'F'}
+      - {sym: 'C_{2}', desc: 'コンデンサ2の静電容量', unit: 'F'}
+    conditions: '電源から切り離した後、同じ極性の端子どうしを並列にしたとき。'
+    note: '逆極性でつなぐと Q_1−Q_2 の差で計算する（R08A-RIRON-06）。'
+
+  - id: F-D-012
+    field: 電磁理論
+    topic: '静磁気'
+    name: '磁極による磁界と力'
+    latex: 'H = \frac{m_{p}}{4\pi \mu_{0} r^{2}} \qquad F = m_{p} H'
+    vars:
+      - {sym: 'H', desc: '磁界の強さ', unit: 'A/m'}
+      - {sym: 'm_{p}', desc: '磁極の強さ', unit: 'Wb'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: '\mu_{0}', desc: '真空の透磁率（4π×10⁻⁷）', unit: 'H/m'}
+      - {sym: 'r', desc: '距離・半径', unit: 'm'}
+      - {sym: 'F', desc: '力', unit: 'N'}
+    conditions: '真空中の点磁極。'
+    note: 'N極は外向き、S極は内向きの磁界をつくる。向きを含めてベクトル和（R08A-RIRON-04）。'
+
+  - id: F-D-013
+    field: 電磁理論
+    topic: '静磁気'
+    name: '直線電流がつくる磁界'
+    latex: 'H = \frac{I}{2\pi r}'
+    vars:
+      - {sym: 'H', desc: '磁界の強さ', unit: 'A/m'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: 'r', desc: '距離・半径', unit: 'm'}
+    conditions: '無限に長い直線導体。向きは右ねじの法則。'
+
+  - id: F-D-014
+    field: 電磁理論
+    topic: '静磁気'
+    name: '円形コイルの中心の磁界'
+    latex: 'H = \frac{N_{c} I}{2 r}'
+    vars:
+      - {sym: 'H', desc: '磁界の強さ', unit: 'A/m'}
+      - {sym: 'N_{c}', desc: 'コイルの巻数', unit: '-'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'r', desc: '距離・半径', unit: 'm'}
+    conditions: 'コイル中心。円弧の一部なら 角度/(2π) を掛ける。'
+    note: '直線部分が中心を通る向きなら磁界への寄与は0（R07B-RIRON-04）。'
+
+  - id: F-D-015
+    field: 電磁理論
+    topic: '静磁気'
+    name: '環状コイルの磁界'
+    latex: 'H = \frac{N_{c} I}{2\pi r}'
+    vars:
+      - {sym: 'H', desc: '磁界の強さ', unit: 'A/m'}
+      - {sym: 'N_{c}', desc: 'コイルの巻数', unit: '-'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: 'r', desc: '距離・半径', unit: 'm'}
+    conditions: '環状ソレノイド内部。無限長ソレノイドは H = N_c I / l。'
+
+  - id: F-D-016
+    field: 電磁理論
+    topic: '静磁気'
+    name: '磁束密度'
+    latex: 'B = \mu H = \mu_{0} \mu_{r} H'
+    vars:
+      - {sym: 'B', desc: '燃料消費量', unit: 'kg'}
+      - {sym: '\mu', desc: '透磁率', unit: 'H/m'}
+      - {sym: 'H', desc: '磁界の強さ', unit: 'A/m'}
+      - {sym: '\mu_{0}', desc: '真空の透磁率（4π×10⁻⁷）', unit: 'H/m'}
+      - {sym: '\mu_{r}', desc: '比透磁率', unit: '-'}
+    note: '真空中 μ0=4π×10⁻⁷ H/m。'
+
+  - id: F-D-017
+    field: 電磁理論
+    topic: '静磁気'
+    name: '磁気回路のオームの法則'
+    latex: '\Phi = \frac{F_{m}}{R_{m}} \qquad F_{m} = N_{c} I \qquad R_{m} = \frac{l}{\mu A}'
+    vars:
+      - {sym: '\Phi', desc: '磁束', unit: 'Wb'}
+      - {sym: 'F_{m}', desc: '起磁力', unit: 'A'}
+      - {sym: 'R_{m}', desc: '磁気抵抗', unit: 'A/Wb'}
+      - {sym: 'N_{c}', desc: 'コイルの巻数', unit: '-'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'l', desc: '長さ', unit: 'm'}
+      - {sym: '\mu', desc: '透磁率', unit: 'H/m'}
+      - {sym: 'A', desc: '面積', unit: 'm²'}
+    conditions: '電気回路との対応: 起磁力↔起電力、磁束↔電流、磁気抵抗↔抵抗。'
+
+  - id: F-D-018
+    field: 電磁理論
+    topic: '電磁力'
+    name: '電流が磁界から受ける力'
+    latex: 'F = B I l \sin\theta'
+    vars:
+      - {sym: 'F', desc: '力', unit: 'N'}
+      - {sym: 'B', desc: '燃料消費量', unit: 'kg'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'l', desc: '長さ', unit: 'm'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+    conditions: 'θ は磁界と導体のなす角。向きはフレミングの左手の法則。'
+
+  - id: F-D-019
+    field: 電磁理論
+    topic: '電磁力'
+    name: '運動電荷が受ける力（ローレンツ力）'
+    latex: 'F = q v B \sin\theta'
+    vars:
+      - {sym: 'F', desc: '力', unit: 'N'}
+      - {sym: 'q', desc: '点電荷', unit: 'C'}
+      - {sym: 'v', desc: '速度（流速）', unit: 'm/s'}
+      - {sym: 'B', desc: '燃料消費量', unit: 'kg'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+    conditions: '磁界中を速度 v で動く電荷 q。力は速度に垂直で、仕事をしない。'
+
+  - id: F-D-020
+    field: 電磁理論
+    topic: '電磁力'
+    name: '平行導体間の力'
+    latex: '\frac{F}{l} = \frac{\mu_{0} I_{c1} I_{c2}}{2\pi d}'
+    vars:
+      - {sym: 'F', desc: '力', unit: 'N'}
+      - {sym: 'l', desc: '長さ', unit: 'm'}
+      - {sym: '\mu_{0}', desc: '真空の透磁率（4π×10⁻⁷）', unit: 'H/m'}
+      - {sym: 'I_{c1}', desc: '導体1の電流', unit: 'A'}
+      - {sym: 'I_{c2}', desc: '導体2の電流', unit: 'A'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: 'd', desc: '電極間隔', unit: 'm'}
+    conditions: '間隔 d の平行な2本の直線導体。'
+    note: '同方向の電流は吸引、逆方向は反発（R06B-RIRON-04）。'
+
+  - id: F-D-021
+    field: 電磁理論
+    topic: '電磁誘導'
+    name: '電磁誘導の法則'
+    latex: 'e_{ind} = - N_{c} \frac{\Delta \Phi}{\Delta t}'
+    vars:
+      - {sym: 'e_{ind}', desc: '誘導起電力', unit: 'V'}
+      - {sym: 'N_{c}', desc: 'コイルの巻数', unit: '-'}
+      - {sym: '\Delta \Phi', desc: '磁束の変化', unit: 'Wb'}
+      - {sym: '\Delta t', desc: '時間の変化', unit: 's'}
+    conditions: 'マイナスは変化を妨げる向き（レンツの法則）。大きさだけ問うなら絶対値。'
+    note: '鎖交磁束の変化率に比例（R06B-RIRON-03）。'
+
+  - id: F-D-022
+    field: 電磁理論
+    topic: '電磁誘導'
+    name: '導体が磁界中を動くときの起電力'
+    latex: 'e_{ind} = B l v \sin\theta'
+    vars:
+      - {sym: 'e_{ind}', desc: '誘導起電力', unit: 'V'}
+      - {sym: 'B', desc: '燃料消費量', unit: 'kg'}
+      - {sym: 'l', desc: '長さ', unit: 'm'}
+      - {sym: 'v', desc: '速度（流速）', unit: 'm/s'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+
+  - id: F-D-023
+    field: 電磁理論
+    topic: '電磁誘導'
+    name: '自己インダクタンスと鎖交磁束'
+    latex: 'N_{c} \Phi = L I \qquad L = \frac{\mu N_{c}^{2} A}{l}'
+    vars:
+      - {sym: 'N_{c}', desc: 'コイルの巻数', unit: '-'}
+      - {sym: '\Phi', desc: '磁束', unit: 'Wb'}
+      - {sym: 'L', desc: 'インダクタンス', unit: 'H'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: '\mu', desc: '透磁率', unit: 'H/m'}
+      - {sym: 'A', desc: '面積', unit: 'm²'}
+      - {sym: 'l', desc: '長さ', unit: 'm'}
+    conditions: '環状コイル。'
+    note: 'L は巻数の2乗に比例（R07A-RIRON-03）。'
+
+  - id: F-D-024
+    field: 電磁理論
+    topic: '電磁誘導'
+    name: '相互インダクタンスと結合係数'
+    latex: 'M = k_{m} \sqrt{L_{1} L_{2}}'
+    vars:
+      - {sym: 'M', desc: '相互インダクタンス', unit: 'H'}
+      - {sym: 'k_{m}', desc: '結合係数', unit: '-'}
+      - {sym: 'L_{1}', desc: 'コイル1の自己インダクタンス', unit: 'H'}
+      - {sym: 'L_{2}', desc: 'コイル2の自己インダクタンス', unit: 'H'}
+    conditions: '漏れ磁束がなければ k_m=1。'
+
+  - id: F-D-025
+    field: 電磁理論
+    topic: '電磁誘導'
+    name: '結合コイルの直列合成'
+    latex: 'L = L_{1} + L_{2} \pm 2M'
+    vars:
+      - {sym: 'L', desc: 'インダクタンス', unit: 'H'}
+      - {sym: 'L_{1}', desc: 'コイル1の自己インダクタンス', unit: 'H'}
+      - {sym: 'L_{2}', desc: 'コイル2の自己インダクタンス', unit: 'H'}
+      - {sym: 'M', desc: '相互インダクタンス', unit: 'H'}
+    conditions: '磁束が加わる向き（和動）は＋、打ち消す向き（差動）は−。'
+
+  - id: F-D-026
+    field: 電磁理論
+    topic: '電磁誘導'
+    name: 'コイルの磁気エネルギー'
+    latex: 'W = \frac{1}{2} L I^{2}'
+    vars:
+      - {sym: 'W', desc: 'エネルギー（仕事・電力量）', unit: 'J'}
+      - {sym: 'L', desc: 'インダクタンス', unit: 'H'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+    conditions: '電流を3倍にすると鎖交磁束は3倍、エネルギーは9倍（R08A-RIRON-03）。'
+
+  - id: F-D-027
+    field: 電磁理論
+    topic: '電磁誘導'
+    name: '鉄心コイルの最大磁束'
+    latex: '\Phi_{m} = \frac{E}{4.44 f N_{c}}'
+    vars:
+      - {sym: '\Phi_{m}', desc: '磁束の最大値', unit: 'Wb'}
+      - {sym: 'E', desc: '起電力・電源電圧', unit: 'V'}
+      - {sym: 'f', desc: '周波数', unit: 'Hz'}
+      - {sym: 'N_{c}', desc: 'コイルの巻数', unit: '-'}
+    conditions: '正弦波励磁・漏れ磁束なし・飽和なし。'
+    note: '電圧に比例、周波数に反比例。電圧3倍・周波数2倍なら 3/2＝1.5倍（R08A-RIRON-17）。'
+
+  # ================================================================== 電気回路
+
+  - id: F-D-030
+    field: 電気回路
+    topic: '直流回路'
+    name: '抵抗の合成'
+    latex: 'R = R_{1} + R_{2} \ \text{（直列）} \qquad \frac{1}{R} = \frac{1}{R_{1}} + \frac{1}{R_{2}} \ \text{（並列）}'
+    vars:
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: 'R_{1}', desc: '抵抗1', unit: 'Ω'}
+      - {sym: 'R_{2}', desc: '抵抗2', unit: 'Ω'}
+
+  - id: F-D-031
+    field: 電気回路
+    topic: '直流回路'
+    name: '2本の並列抵抗'
+    latex: 'R = \frac{R_{1} R_{2}}{R_{1} + R_{2}}'
+    vars:
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: 'R_{1}', desc: '抵抗1', unit: 'Ω'}
+      - {sym: 'R_{2}', desc: '抵抗2', unit: 'Ω'}
+    note: '和分の積。同じ値 R が2本なら R/2。'
+
+  - id: F-D-032
+    field: 電気回路
+    topic: '直流回路'
+    name: '分圧と分流'
+    latex: 'V_{d1} = \frac{R_{1}}{R_{1} + R_{2}} E \qquad I_{br1} = \frac{R_{2}}{R_{1} + R_{2}} I_{br}'
+    vars:
+      - {sym: 'V_{d1}', desc: '抵抗R_1の端子電圧', unit: 'V'}
+      - {sym: 'R_{1}', desc: '抵抗1', unit: 'Ω'}
+      - {sym: 'R_{2}', desc: '抵抗2', unit: 'Ω'}
+      - {sym: 'E', desc: '起電力・電源電圧', unit: 'V'}
+      - {sym: 'I_{br1}', desc: '抵抗R_1の枝電流', unit: 'A'}
+      - {sym: 'I_{br}', desc: '分流前の全電流', unit: 'A'}
+    conditions: '分流は「相手側の抵抗」が分子になる。'
+
+  - id: F-D-033
+    field: 電気回路
+    topic: '直流回路'
+    name: '電池の内部抵抗と並列接続'
+    latex: 'I = \frac{E}{\frac{r_{b}}{n} + R}'
+    vars:
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'E', desc: '起電力・電源電圧', unit: 'V'}
+      - {sym: 'r_{b}', desc: '電池の内部抵抗', unit: 'Ω'}
+      - {sym: 'n', desc: '電池の並列個数', unit: '-'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+    conditions: '同じ電池 n 個を並列にすると、起電力は変わらず内部抵抗が 1/n。'
+    note: '電池4個並列 E=9 V, r_b=0.1 Ω, R=0.5 Ω → 17.1 A → 147 W（R08A-RIRON-05）。'
+
+  - id: F-D-034
+    field: 電気回路
+    topic: '直流回路'
+    name: '抵抗の消費電力'
+    latex: 'P = V I = I^{2} R = \frac{V^{2}}{R}'
+    vars:
+      - {sym: 'P', desc: '有効電力', unit: 'W'}
+      - {sym: 'V', desc: '電圧（交流は実効値）', unit: 'V'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+    note: '直列なら電流が共通なので I²R、並列なら電圧が共通なので V²/R で比べる（R07B-RIRON-05）。'
+
+  - id: F-D-035
+    field: 電気回路
+    topic: '直流回路'
+    name: 'ミルマンの定理（節点電圧）'
+    latex: 'V_{n} = \frac{E_{1}/R_{1} + E_{2}/R_{2}}{1/R_{1} + 1/R_{2} + 1/R_{3}}'
+    vars:
+      - {sym: 'V_{n}', desc: '定格線間電圧', unit: 'V'}
+      - {sym: 'E_{1}', desc: '電源1の起電力', unit: 'V'}
+      - {sym: 'R_{1}', desc: '抵抗1', unit: 'Ω'}
+      - {sym: 'E_{2}', desc: '電源2の起電力', unit: 'V'}
+      - {sym: 'R_{2}', desc: '抵抗2', unit: 'Ω'}
+      - {sym: 'R_{3}', desc: '抵抗3', unit: 'Ω'}
+    conditions: '2つの電源枝と1つの共通抵抗枝が1点で合流する回路。電源の向きに注意。'
+
+  - id: F-D-036
+    field: 電気回路
+    topic: '交流回路'
+    name: '正弦波交流の瞬時値'
+    latex: 'i = I_{m} \sin(\omega t + \theta) \qquad \omega = 2\pi f'
+    vars:
+      - {sym: 'i', desc: '電流の瞬時値', unit: 'A'}
+      - {sym: 'I_{m}', desc: '電流の最大値', unit: 'A'}
+      - {sym: '\omega', desc: '角周波数', unit: 'rad/s'}
+      - {sym: 't', desc: '時間', unit: 's'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: 'f', desc: '周波数', unit: 'Hz'}
+    conditions: 'θ>0 が進み、θ<0 が遅れ。'
+    note: '瞬時値が所定の値になる最初の時刻は、位相が最初に条件を満たす角度から逆算（R07A-RIRON-08）。'
+
+  - id: F-D-037
+    field: 電気回路
+    topic: '交流回路'
+    name: '実効値と平均値'
+    latex: 'I = \frac{I_{m}}{\sqrt{2}} \qquad I_{avg} = \frac{2}{\pi} I_{m}'
+    vars:
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'I_{m}', desc: '電流の最大値', unit: 'A'}
+      - {sym: 'I_{avg}', desc: '正弦波電流の平均値', unit: 'A'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+    conditions: '正弦波。平均値は半周期の平均。'
+
+  - id: F-D-038
+    field: 電気回路
+    topic: '交流回路'
+    name: '波形率と波高率'
+    latex: 'K_{f} = \frac{\text{実効値}}{\text{平均値}} \qquad K_{p} = \frac{\text{最大値}}{\text{実効値}}'
+    vars:
+      - {sym: 'K_{f}', desc: '波形率', unit: '-'}
+      - {sym: 'K_{p}', desc: '波高率', unit: '-'}
+    conditions: '正弦波では K_f≒1.11、K_p=√2。'
+    note: '整流形電圧計の目盛りは「平均値×1.11」で正弦波の実効値を表示する。'
+
+  - id: F-D-039
+    field: 電気回路
+    topic: '交流回路'
+    name: 'リアクタンス'
+    latex: 'X_{L} = \omega L = 2\pi f L \qquad X_{C} = \frac{1}{\omega C} = \frac{1}{2\pi f C}'
+    vars:
+      - {sym: 'X_{L}', desc: '誘導性リアクタンス', unit: 'Ω'}
+      - {sym: '\omega', desc: '角周波数', unit: 'rad/s'}
+      - {sym: 'L', desc: 'インダクタンス', unit: 'H'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: 'f', desc: '周波数', unit: 'Hz'}
+      - {sym: 'X_{C}', desc: '容量性リアクタンス', unit: 'Ω'}
+      - {sym: 'C', desc: '静電容量', unit: 'F'}
+    note: '周波数が高いほど X_L は大きく X_C は小さい。極端に高い周波数ではコンデンサ短絡・コイル開放（R07B-RIRON-08）。'
+
+  - id: F-D-040
+    field: 電気回路
+    topic: '交流回路'
+    name: '直列回路のインピーダンスと力率'
+    latex: 'Z = \sqrt{R^{2} + X^{2}} \qquad I = \frac{V}{Z} \qquad \cos\theta = \frac{R}{Z}'
+    vars:
+      - {sym: 'Z', desc: 'インピーダンス', unit: 'Ω'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: 'X', desc: 'リアクタンス', unit: 'Ω'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'V', desc: '電圧（交流は実効値）', unit: 'V'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+    conditions: 'RL または RC の直列。'
+    note: 'R と X はベクトル和（直接足さない）。'
+
+  - id: F-D-041
+    field: 電気回路
+    topic: '交流回路'
+    name: 'RLC直列のインピーダンス'
+    latex: 'Z = \sqrt{R^{2} + \left( X_{L} - X_{C} \right)^{2}}'
+    vars:
+      - {sym: 'Z', desc: 'インピーダンス', unit: 'Ω'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: 'X_{L}', desc: '誘導性リアクタンス', unit: 'Ω'}
+      - {sym: 'X_{C}', desc: '容量性リアクタンス', unit: 'Ω'}
+    note: 'X_L=X_C で最小（共振）。'
+
+  - id: F-D-042
+    field: 電気回路
+    topic: '交流回路'
+    name: '共振周波数'
+    latex: 'f_{0} = \frac{1}{2\pi \sqrt{L C}}'
+    vars:
+      - {sym: 'f_{0}', desc: '共振周波数', unit: 'Hz'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: 'L', desc: 'インダクタンス', unit: 'H'}
+      - {sym: 'C', desc: '静電容量', unit: 'F'}
+    conditions: 'X_L = X_C となる周波数。'
+
+  - id: F-D-043
+    field: 電気回路
+    topic: '交流回路'
+    name: 'LC並列回路の合成インピーダンス'
+    latex: 'Z_{p} = \frac{X_{L} X_{C}}{\left| X_{L} - X_{C} \right|}'
+    vars:
+      - {sym: 'Z_{p}', desc: 'LC並列回路の合成インピーダンスの大きさ', unit: 'Ω'}
+      - {sym: 'X_{L}', desc: '誘導性リアクタンス', unit: 'Ω'}
+      - {sym: 'X_{C}', desc: '容量性リアクタンス', unit: 'Ω'}
+    conditions: '理想的なLとCの並列。X_L=X_C（並列共振）で無限大になり、その枝には電流が流れない。'
+    note: 'X_L=X_C=5 Ω の並列部は開放扱い（R07B-RIRON-08）。R・L・C並列でも同様（R07B-RIRON-15）。'
+
+  - id: F-D-044
+    field: 電気回路
+    topic: '交流回路'
+    name: '交流電力（有効・無効・皮相）'
+    latex: 'P = V I \cos\theta \qquad Q_{r} = V I \sin\theta \qquad S = V I = \sqrt{P^{2} + Q_{r}^{2}}'
+    vars:
+      - {sym: 'P', desc: '有効電力', unit: 'W'}
+      - {sym: 'V', desc: '電圧（交流は実効値）', unit: 'V'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+      - {sym: 'Q_{r}', desc: '無効電力', unit: 'var'}
+      - {sym: 'S', desc: '皮相電力', unit: 'V·A'}
+
+  - id: F-D-045
+    field: 電気回路
+    topic: '過渡現象'
+    name: 'RL直列回路の過渡電流'
+    latex: 'i = \frac{E}{R} \left( 1 - \mathrm{e}^{-t/\tau} \right) \qquad \tau = \frac{L}{R}'
+    vars:
+      - {sym: 'i', desc: '電流の瞬時値', unit: 'A'}
+      - {sym: 'E', desc: '起電力・電源電圧', unit: 'V'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: 't', desc: '時間', unit: 's'}
+      - {sym: '\tau', desc: '時定数', unit: 's'}
+      - {sym: 'L', desc: 'インダクタンス', unit: 'H'}
+    conditions: '直流電源に接続（t=0）、初期電流0。'
+    note: '時定数 τ は R に反比例。t=τ で最終値の63.2%、2τで86.5%、3τで95%（R08A-RIRON-10, R07B-RIRON-10）。'
+
+  - id: F-D-046
+    field: 電気回路
+    topic: '過渡現象'
+    name: 'RC直列回路の過渡電圧'
+    latex: 'v_{C} = E \left( 1 - \mathrm{e}^{-t/\tau} \right) \qquad \tau = R C'
+    vars:
+      - {sym: 'v_{C}', desc: 'コンデンサの端子電圧', unit: 'V'}
+      - {sym: 'E', desc: '起電力・電源電圧', unit: 'V'}
+      - {sym: 't', desc: '時間', unit: 's'}
+      - {sym: '\tau', desc: '時定数', unit: 's'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: 'C', desc: '静電容量', unit: 'F'}
+    conditions: '初期電荷0。'
+
+  - id: F-D-047
+    field: 電気回路
+    topic: '三相交流'
+    name: 'Y結線・Δ結線の電圧・電流'
+    latex: 'V_{l} = \sqrt{3} V_{p},\ I_{l} = I_{p} \ \text{（Y）} \qquad V_{l} = V_{p},\ I_{l} = \sqrt{3} I_{p} \ \text{（Δ）}'
+    vars:
+      - {sym: 'V_{l}', desc: '線間電圧', unit: 'V'}
+      - {sym: 'V_{p}', desc: '相電圧', unit: 'V'}
+      - {sym: 'I_{l}', desc: '線電流', unit: 'A'}
+      - {sym: 'I_{p}', desc: '相電流', unit: 'A'}
+    conditions: '平衡三相。'
+    note: 'Y は線電流＝相電流、Δ は線間電圧＝相電圧。'
+
+  - id: F-D-048
+    field: 電気回路
+    topic: '三相交流'
+    name: '三相電力'
+    latex: 'P = \sqrt{3} V_{l} I_{l} \cos\theta = 3 V_{p} I_{p} \cos\theta'
+    vars:
+      - {sym: 'P', desc: '有効電力', unit: 'W'}
+      - {sym: 'V_{l}', desc: '線間電圧', unit: 'V'}
+      - {sym: 'I_{l}', desc: '線電流', unit: 'A'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+      - {sym: 'V_{p}', desc: '相電圧', unit: 'V'}
+      - {sym: 'I_{p}', desc: '相電流', unit: 'A'}
+    conditions: '平衡三相負荷。θ は負荷の力率角（相電圧と相電流の位相差）。'
+
+  - id: F-D-049
+    field: 電気回路
+    topic: '三相交流'
+    name: 'Δ‐Y変換（平衡負荷）'
+    latex: 'Z_{Y} = \frac{Z_{\Delta}}{3}'
+    vars:
+      - {sym: 'Z_{Y}', desc: 'Y結線の1相のインピーダンス', unit: 'Ω'}
+      - {sym: 'Z_{\Delta}', desc: 'Δ結線の1相のインピーダンス', unit: 'Ω'}
+    conditions: '平衡なら3つの辺が同じインピーダンス。'
+    note: '変換後の1相に流れる電流は元の線電流＝Δ相電流の √3 倍（R08A-RIRON-15a）。'
+
+  - id: F-D-050
+    field: 電気回路
+    topic: '三相交流'
+    name: '三相線路の電力損失'
+    latex: 'P_{loss} = 3 I^{2} R'
+    vars:
+      - {sym: 'P_{loss}', desc: '電力損失', unit: 'W'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+    conditions: 'R は電線1本の抵抗。'
+
+  - id: F-D-051
+    field: 電気回路
+    topic: '交流回路'
+    name: '同周波数の2つの正弦波の合成'
+    latex: 'V_{ms} = \sqrt{V_{m1}^{2} + V_{m2}^{2} + 2 V_{m1} V_{m2} \cos\varphi}'
+    vars:
+      - {sym: 'V_{ms}', desc: '合成波の最大値', unit: 'V'}
+      - {sym: 'V_{m1}', desc: '波1の最大値', unit: 'V'}
+      - {sym: 'V_{m2}', desc: '波2の最大値', unit: 'V'}
+      - {sym: '\varphi', desc: '2つの波の位相差', unit: 'rad'}
+    conditions: 'φ は2つの波の位相差。'
+    note: '複素数（ベクトル）で足す。E と √3E で位相差90°なら 2E、位相は60°（π/3）進み（R06B-RIRON-08）。'
+
+  # ================================================================== 電子理論・電子回路
+
+  - id: F-D-060
+    field: 電子理論・電子回路
+    topic: '電子の運動'
+    name: '平行板電極間の電子'
+    latex: 'F = e E_{el} = \frac{e V}{d} \qquad W = e V = \frac{1}{2} m_{e} v^{2}'
+    vars:
+      - {sym: 'F', desc: '力', unit: 'N'}
+      - {sym: 'e', desc: '電気素量（1.6×10⁻¹⁹）', unit: 'C'}
+      - {sym: 'E_{el}', desc: '電界の強さ', unit: 'V/m'}
+      - {sym: 'V', desc: '電圧（交流は実効値）', unit: 'V'}
+      - {sym: 'd', desc: '電極間隔', unit: 'm'}
+      - {sym: 'W', desc: 'エネルギー（仕事・電力量）', unit: 'J'}
+      - {sym: 'm_{e}', desc: '電子の質量', unit: 'kg'}
+      - {sym: 'v', desc: '速度（流速）', unit: 'm/s'}
+    conditions: '真空中・一様電界。初速0の電子が電圧 V で加速される。'
+    note: '力は電界に比例して距離に依らない。陽極到達時の運動エネルギーは e×電圧（R07A-RIRON-12: 2000 V → 3.2×10⁻¹⁶ J）。'
+
+  - id: F-D-061
+    field: 電子理論・電子回路
+    topic: '電子の運動'
+    name: '磁界中の電子の円運動'
+    latex: 'F = e v B \qquad r = \frac{m_{e} v}{e B}'
+    vars:
+      - {sym: 'F', desc: '力', unit: 'N'}
+      - {sym: 'e', desc: '電気素量（1.6×10⁻¹⁹）', unit: 'C'}
+      - {sym: 'v', desc: '速度（流速）', unit: 'm/s'}
+      - {sym: 'B', desc: '燃料消費量', unit: 'kg'}
+      - {sym: 'r', desc: '距離・半径', unit: 'm'}
+      - {sym: 'm_{e}', desc: '電子の質量', unit: 'kg'}
+    conditions: '磁界に垂直に入射。'
+    note: 'ローレンツ力は速度に垂直なので速さは変わらず、等速円運動。電界と磁界が直交するとサイクロイド軌道（R06B-RIRON-12）。'
+
+  - id: F-D-062
+    field: 電子理論・電子回路
+    topic: '半導体'
+    name: 'ホール電圧'
+    latex: 'V_{H} = R_{H} \frac{I B}{d_{H}}'
+    vars:
+      - {sym: 'V_{H}', desc: 'ホール電圧', unit: 'V'}
+      - {sym: 'R_{H}', desc: 'ホール係数', unit: 'm³/C'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'B', desc: '燃料消費量', unit: 'kg'}
+      - {sym: 'd_{H}', desc: 'ホール素子の厚さ', unit: 'm'}
+    conditions: '電流 I に垂直な磁界 B。'
+    note: 'V_H は I と B に比例（R07A-RIRON-11）。p形とn形では極性が逆。'
+
+  - id: F-D-063
+    field: 電子理論・電子回路
+    topic: '原子核'
+    name: '質量欠損と放出エネルギー'
+    latex: 'W = \Delta m \, c^{2}'
+    vars:
+      - {sym: 'W', desc: 'エネルギー（仕事・電力量）', unit: 'J'}
+      - {sym: '\Delta m', desc: '質量欠損', unit: 'kg'}
+      - {sym: 'c', desc: '真空中の光速（3.0×10⁸）', unit: 'm/s'}
+    conditions: '核融合・核分裂のどちらも、反応後に質量が減少した分 Δm がエネルギーに変わる。'
+
+  - id: F-D-064
+    field: 電子理論・電子回路
+    topic: '原子核'
+    name: '静電気力による位置エネルギー'
+    latex: 'U = k_{C} \frac{Q_{1} Q_{2}}{r}'
+    vars:
+      - {sym: 'U', desc: '静電気力による位置エネルギー', unit: 'J'}
+      - {sym: 'k_{C}', desc: 'クーロン定数（約9×10⁹）', unit: 'N·m²/C²'}
+      - {sym: 'Q_{1}', desc: '電荷1', unit: 'C'}
+      - {sym: 'Q_{2}', desc: '電荷2', unit: 'C'}
+      - {sym: 'r', desc: '距離・半径', unit: 'm'}
+    conditions: '無限遠を基準。同符号なら正（近づけるほど増える）。'
+    note: '陽子2個を 4.0×10⁻¹⁵ m まで近づけると 5.76×10⁻¹⁴ J（R08A-RIRON-12）。'
+
+  - id: F-D-065
+    field: 電子理論・電子回路
+    topic: 'トランジスタ'
+    name: 'トランジスタの電流関係'
+    latex: 'I_{E} = I_{B} + I_{C} \qquad h_{fe} = \frac{I_{C}}{I_{B}}'
+    vars:
+      - {sym: 'I_{E}', desc: 'エミッタ電流', unit: 'A'}
+      - {sym: 'I_{B}', desc: 'ベース電流', unit: 'A'}
+      - {sym: 'I_{C}', desc: 'コレクタ電流', unit: 'A'}
+      - {sym: 'h_{fe}', desc: '電流増幅率', unit: '-'}
+    conditions: 'エミッタ接地。'
+    note: 'I_B≪I_C なら I_E≒I_C。静特性から h_fe は IB の差の間隔で読む（R07A-RIRON-13）。'
+
+  - id: F-D-066
+    field: 電子理論・電子回路
+    topic: 'トランジスタ'
+    name: '固定バイアス回路'
+    latex: 'I_{B} = \frac{V_{CC} - V_{BE}}{R_{B}} \qquad V_{CE} = V_{CC} - R_{C} I_{C}'
+    vars:
+      - {sym: 'I_{B}', desc: 'ベース電流', unit: 'A'}
+      - {sym: 'V_{CC}', desc: 'コレクタ電源電圧', unit: 'V'}
+      - {sym: 'V_{BE}', desc: 'ベース・エミッタ間電圧', unit: 'V'}
+      - {sym: 'R_{B}', desc: 'バイアス抵抗（V_CC側）', unit: 'Ω'}
+      - {sym: 'V_{CE}', desc: 'コレクタ・エミッタ間電圧', unit: 'V'}
+      - {sym: 'R_{C}', desc: 'コレクタ抵抗', unit: 'Ω'}
+      - {sym: 'I_{C}', desc: 'コレクタ電流', unit: 'A'}
+    conditions: 'V_BE≒0.6〜0.7 V。'
+    note: '負荷線（V_CE=V_CC−R_C I_C）と静特性の交点が動作点（R06B-RIRON-13）。'
+
+  - id: F-D-067
+    field: 電子理論・電子回路
+    topic: 'トランジスタ'
+    name: '電流帰還（分圧）バイアス回路'
+    latex: 'V_{B} = \frac{R_{A}}{R_{A} + R_{B}} V_{CC} \qquad I_{E} = \frac{V_{B} - V_{BE}}{R_{E}}'
+    vars:
+      - {sym: 'V_{B}', desc: 'ベース電位', unit: 'V'}
+      - {sym: 'R_{A}', desc: '分圧抵抗（接地側）', unit: 'Ω'}
+      - {sym: 'R_{B}', desc: 'バイアス抵抗（V_CC側）', unit: 'Ω'}
+      - {sym: 'V_{CC}', desc: 'コレクタ電源電圧', unit: 'V'}
+      - {sym: 'I_{E}', desc: 'エミッタ電流', unit: 'A'}
+      - {sym: 'V_{BE}', desc: 'ベース・エミッタ間電圧', unit: 'V'}
+      - {sym: 'R_{E}', desc: 'エミッタ抵抗', unit: 'Ω'}
+    conditions: 'I_B が分圧回路の電流より十分小さい。'
+
+  - id: F-D-068
+    field: 電子理論・電子回路
+    topic: 'トランジスタ'
+    name: 'コレクタ・エミッタ間電圧（エミッタ抵抗あり）'
+    latex: 'V_{CE} = V_{CC} - R_{C} I_{C} - R_{E} I_{E}'
+    vars:
+      - {sym: 'V_{CE}', desc: 'コレクタ・エミッタ間電圧', unit: 'V'}
+      - {sym: 'V_{CC}', desc: 'コレクタ電源電圧', unit: 'V'}
+      - {sym: 'R_{C}', desc: 'コレクタ抵抗', unit: 'Ω'}
+      - {sym: 'I_{C}', desc: 'コレクタ電流', unit: 'A'}
+      - {sym: 'R_{E}', desc: 'エミッタ抵抗', unit: 'Ω'}
+      - {sym: 'I_{E}', desc: 'エミッタ電流', unit: 'A'}
+    conditions: 'I_C≒I_E。'
+    note: 'R08A-RIRON-18a: V_CE≒5.3 V。'
+
+  - id: F-D-069
+    field: 電子理論・電子回路
+    topic: '増幅回路'
+    name: 'FET増幅回路の電圧増幅度'
+    latex: 'A_{v} = g_{m} \frac{r_{d} R_{L}}{r_{d} + R_{L}} \approx g_{m} R_{L}'
+    vars:
+      - {sym: 'A_{v}', desc: '電圧増幅度', unit: '-'}
+      - {sym: 'g_{m}', desc: '相互コンダクタンス', unit: 'S'}
+      - {sym: 'r_{d}', desc: 'ドレーン抵抗', unit: 'Ω'}
+      - {sym: 'R_{L}', desc: '負荷抵抗', unit: 'Ω'}
+    conditions: 'ソース接地。r_d≫R_L のとき近似できる。'
+    note: 'R08A-RIRON-13。'
+
+  - id: F-D-070
+    field: 電子理論・電子回路
+    topic: '増幅回路'
+    name: 'エミッタ接地の電圧増幅度'
+    latex: 'A_{v0} = \frac{h_{fe}}{h_{ie}} \cdot \frac{R_{C} R_{o}}{R_{C} + R_{o}}'
+    vars:
+      - {sym: 'A_{v0}', desc: '中域の電圧増幅度', unit: '-'}
+      - {sym: 'h_{fe}', desc: '電流増幅率', unit: '-'}
+      - {sym: 'h_{ie}', desc: '入力インピーダンス（エミッタ接地）', unit: 'Ω'}
+      - {sym: 'R_{C}', desc: 'コレクタ抵抗', unit: 'Ω'}
+      - {sym: 'R_{o}', desc: '出力側の負荷抵抗', unit: 'Ω'}
+    conditions: '結合コンデンサのインピーダンスを無視できる中域。'
+    note: 'R_C と R_o の並列が交流負荷。'
+
+  - id: F-D-071
+    field: 電子理論・電子回路
+    topic: '増幅回路'
+    name: 'エミッタホロワの入力インピーダンス'
+    latex: 'Z_{in} = h_{ie} + \left( 1 + h_{fe} \right) R_{E}'
+    vars:
+      - {sym: 'Z_{in}', desc: '入力インピーダンス', unit: 'Ω'}
+      - {sym: 'h_{ie}', desc: '入力インピーダンス（エミッタ接地）', unit: 'Ω'}
+      - {sym: 'h_{fe}', desc: '電流増幅率', unit: '-'}
+      - {sym: 'R_{E}', desc: 'エミッタ抵抗', unit: 'Ω'}
+    conditions: 'ベース入力側から見た値。分圧抵抗 R_A, R_B はこれと並列になる。'
+    note: 'R07A-RIRON-18b: 800 kΩ と 2 kΩ の並列で約 2 kΩ。'
+
+  - id: F-D-072
+    field: 電子理論・電子回路
+    topic: '増幅回路'
+    name: '結合コンデンサと遮断周波数'
+    latex: 'f_{c} = \frac{1}{2\pi C_{cp} h_{ie}} \qquad A_{v} = \frac{A_{v0}}{\sqrt{1 + \left( f_{c} / f \right)^{2}}}'
+    vars:
+      - {sym: 'f_{c}', desc: '遮断周波数', unit: 'Hz'}
+      - {sym: '\pi', desc: '円周率（3.14）', unit: '-'}
+      - {sym: 'C_{cp}', desc: '結合コンデンサの静電容量', unit: 'F'}
+      - {sym: 'h_{ie}', desc: '入力インピーダンス（エミッタ接地）', unit: 'Ω'}
+      - {sym: 'A_{v}', desc: '電圧増幅度', unit: '-'}
+      - {sym: 'A_{v0}', desc: '中域の電圧増幅度', unit: '-'}
+      - {sym: 'f', desc: '周波数', unit: 'Hz'}
+    conditions: '入力側の結合コンデンサ C_cp と h_ie がつくる高域通過。R_A,R_B≫h_ie。'
+    note: 'f=f_c で利得は 1/√2（−3 dB）（R08A-RIRON-18b）。'
+
+  - id: F-D-073
+    field: 電子理論・電子回路
+    topic: '演算増幅器'
+    name: '反転増幅回路'
+    latex: 'V_{o} = - \frac{R_{f}}{R_{in}} V_{i}'
+    vars:
+      - {sym: 'V_{o}', desc: '出力電圧', unit: 'V'}
+      - {sym: 'R_{f}', desc: '帰還抵抗', unit: 'Ω'}
+      - {sym: 'R_{in}', desc: '入力抵抗', unit: 'Ω'}
+      - {sym: 'V_{i}', desc: '入力電圧', unit: 'V'}
+    conditions: '理想オペアンプ（仮想短絡・入力電流0）。'
+    note: '入力が負側の端子に入る。符号が反転する（R06B-RIRON-18b: −200/30×0.45=−3.0 V）。'
+
+  - id: F-D-074
+    field: 電子理論・電子回路
+    topic: '演算増幅器'
+    name: '非反転増幅回路'
+    latex: 'V_{o} = \left( 1 + \frac{R_{f}}{R_{in}} \right) V_{i}'
+    vars:
+      - {sym: 'V_{o}', desc: '出力電圧', unit: 'V'}
+      - {sym: 'R_{f}', desc: '帰還抵抗', unit: 'Ω'}
+      - {sym: 'R_{in}', desc: '入力抵抗', unit: 'Ω'}
+      - {sym: 'V_{i}', desc: '入力電圧', unit: 'V'}
+    conditions: '理想オペアンプ。'
+    note: '入力が＋端子。利得は必ず1以上（R06B-RIRON-18b: 11×0.6=6.6 V）。'
+
+  - id: F-D-075
+    field: 電子理論・電子回路
+    topic: '増幅回路'
+    name: '電圧利得（デシベル）〔補足〕'
+    latex: 'G_{dB} = 20 \log_{10} A_{v}'
+    vars:
+      - {sym: 'G_{dB}', desc: '電圧利得', unit: 'dB'}
+      - {sym: 'A_{v}', desc: '電圧増幅度', unit: '-'}
+    conditions: '電圧比のデシベル表示。'
+    note: '過去4回の設問には出ていない補足。A_v=1/√2 は −3 dB。'
+
+  - id: F-D-076
+    field: 電子理論・電子回路
+    topic: 'トランジスタ'
+    name: '静特性から読む h_fe と h_oe'
+    latex: 'h_{fe} = \frac{\Delta I_{C}}{\Delta I_{B}} \qquad \frac{1}{h_{oe}} = \frac{\Delta V_{CE}}{\Delta I_{C}}'
+    vars:
+      - {sym: 'h_{fe}', desc: '電流増幅率', unit: '-'}
+      - {sym: '\Delta I_{C}', desc: 'I_Cの変化', unit: 'A'}
+      - {sym: '\Delta I_{B}', desc: 'I_Bの変化', unit: 'A'}
+      - {sym: 'h_{oe}', desc: '出力アドミタンス（エミッタ接地）', unit: 'S'}
+      - {sym: '\Delta V_{CE}', desc: 'V_CEの変化', unit: 'V'}
+    conditions: 'V_CE一定で I_B の2点から h_fe、I_B一定で I_C-V_CE 曲線の傾きの逆数が出力インピーダンス 1/h_oe。'
+    note: 'R07A-RIRON-13: I_B=40 μA、V_CE=6 V で h_fe=100、1/h_oe=10 kΩ。'
+
+  # ================================================================== 電気計測
+
+  - id: F-D-080
+    field: 電気計測
+    topic: '指示計器'
+    name: '倍率器（電圧計の測定範囲拡大）'
+    latex: 'R_{mp} = \left( n_{m} - 1 \right) R_{v}'
+    vars:
+      - {sym: 'R_{mp}', desc: '倍率器の抵抗', unit: 'Ω'}
+      - {sym: 'n_{m}', desc: '測定範囲の拡大倍率', unit: '-'}
+      - {sym: 'R_{v}', desc: '電圧計の内部抵抗', unit: 'Ω'}
+    conditions: '倍率器は電圧計に直列。'
+    note: '直列で使う2つの電圧計は、内部抵抗に比例して電圧を分担する（R08A-RIRON-16）。'
+
+  - id: F-D-081
+    field: 電気計測
+    topic: '指示計器'
+    name: '分流器（電流計の測定範囲拡大）'
+    latex: 'R_{sh} = \frac{R_{am}}{n_{m} - 1}'
+    vars:
+      - {sym: 'R_{sh}', desc: '分流器の抵抗', unit: 'Ω'}
+      - {sym: 'R_{am}', desc: '電流計の内部抵抗', unit: 'Ω'}
+      - {sym: 'n_{m}', desc: '測定範囲の拡大倍率', unit: '-'}
+    conditions: '分流器は電流計に並列。'
+    note: 'R07A-RIRON-16 の可動コイル形では、スイッチ位置ごとに「コイル側の直列抵抗」と「分流側」を立式する。'
+
+  - id: F-D-082
+    field: 電気計測
+    topic: 'ブリッジ'
+    name: 'ブリッジの平衡条件'
+    latex: 'R_{b1} R_{b4} = R_{b2} R_{b3}'
+    vars:
+      - {sym: 'R_{b1}', desc: 'ブリッジの辺1', unit: 'Ω'}
+      - {sym: 'R_{b4}', desc: 'ブリッジの辺4', unit: 'Ω'}
+      - {sym: 'R_{b2}', desc: 'ブリッジの辺2', unit: 'Ω'}
+      - {sym: 'R_{b3}', desc: 'ブリッジの辺3', unit: 'Ω'}
+    conditions: '検流計の電流が0。向かい合う辺の積が等しくなるように辺番号を取る。'
+
+  - id: F-D-083
+    field: 電気計測
+    topic: '電力測定'
+    name: '二電力計法による三相電力'
+    latex: 'P = P_{w1} + P_{w2} \qquad Q_{r} = \sqrt{3} \left( P_{w1} - P_{w2} \right)'
+    vars:
+      - {sym: 'P', desc: '有効電力', unit: 'W'}
+      - {sym: 'P_{w1}', desc: '電力計W1の指示値', unit: 'W'}
+      - {sym: 'P_{w2}', desc: '電力計W2の指示値', unit: 'W'}
+      - {sym: 'Q_{r}', desc: '無効電力', unit: 'var'}
+    conditions: '平衡三相負荷。力率が0.5を下回ると一方が逆振れし、そのとき P は指示値の差。'
+    note: '逆振れした側の電圧端子の極性を反転して測った値は「負の値」として扱い P=W1−W2（R08A-RIRON-14: 490−25=465 W）。'
+
+  - id: F-D-084
+    field: 電気計測
+    topic: '電力測定'
+    name: '二電力計法による力率'
+    latex: '\cos\theta = \frac{P_{w1} + P_{w2}}{2 \sqrt{P_{w1}^{2} + P_{w2}^{2} - P_{w1} P_{w2}}}'
+    vars:
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+      - {sym: 'P_{w1}', desc: '電力計W1の指示値', unit: 'W'}
+      - {sym: 'P_{w2}', desc: '電力計W2の指示値', unit: 'W'}
+    conditions: '平衡三相負荷。'
+
+  - id: F-D-085
+    field: 電気計測
+    topic: '指示計器'
+    name: '整流形電圧計の指示値'
+    latex: 'V_{ind} = K_{f} V_{avg}'
+    vars:
+      - {sym: 'V_{ind}', desc: '指示値', unit: 'V'}
+      - {sym: 'K_{f}', desc: '波形率', unit: '-'}
+      - {sym: 'V_{avg}', desc: '電圧の平均値', unit: 'V'}
+    conditions: '全波整流形・平均値応答で実効値目盛（正弦波換算）の電圧計。K_f≒1.11。'
+    note: '正弦波以外の波形では、波形の平均値に 1.11 を掛けた値を示す（R07B-RIRON-14: 平均4 V → 4.44 V）。'
+
+  # ================================================================== 発電
+
+  - id: F-D-100
+    field: 発電
+    topic: '水力発電'
+    name: '水力発電の出力'
+    latex: 'P_{h} = 9.8 \, Q_{w} H_{e} \eta_{t} \eta_{g}'
+    vars:
+      - {sym: 'P_{h}', desc: '水力発電の出力', unit: 'kW'}
+      - {sym: 'Q_{w}', desc: '使用水量（流量）', unit: 'm³/s'}
+      - {sym: 'H_{e}', desc: '有効落差', unit: 'm'}
+      - {sym: '\eta_{t}', desc: '水車効率', unit: '-'}
+      - {sym: '\eta_{g}', desc: '発電機効率', unit: '-'}
+    conditions: '出力は kW。H_e は総落差から損失水頭を引いた有効落差。'
+    note: '9.8 は ρg/1000（ρ=1000 kg/m³）。理論水力は η を除いた 9.8QH（R07A-DENRYOKU-01）。'
+
+  - id: F-D-101
+    field: 発電
+    topic: '水力発電'
+    name: '水の運動エネルギーと流速'
+    latex: '\frac{1}{2} \rho v^{2} \qquad v = \sqrt{2 g H_{e}}'
+    vars:
+      - {sym: '\rho', desc: '水の密度', unit: 'kg/m³'}
+      - {sym: 'v', desc: '速度（流速）', unit: 'm/s'}
+      - {sym: 'g', desc: '重力加速度（9.8）', unit: 'm/s²'}
+      - {sym: 'H_{e}', desc: '有効落差', unit: 'm'}
+    conditions: '水圧管内の単位体積あたりの運動エネルギー [J/m³] と、落差から得られる流速。'
+
+  - id: F-D-102
+    field: 発電
+    topic: '水力発電'
+    name: '包蔵水力（理論的エネルギー）'
+    latex: 'W = \rho g H_{e} V_{w}'
+    vars:
+      - {sym: 'W', desc: 'エネルギー（仕事・電力量）', unit: 'J'}
+      - {sym: '\rho', desc: '水の密度', unit: 'kg/m³'}
+      - {sym: 'g', desc: '重力加速度（9.8）', unit: 'm/s²'}
+      - {sym: 'H_{e}', desc: '有効落差', unit: 'm'}
+      - {sym: 'V_{w}', desc: '水の体積', unit: 'm³'}
+    conditions: 'V_w は年間降水量×面積（流出係数1）。J を TWh に直すには 3.6×10¹⁵ で割る。'
+    note: 'R08A-DENRYOKU-02: 6500 km²×1.1 m、平均海抜750 m → 約14.6 TWh。'
+
+  - id: F-D-103
+    field: 発電
+    topic: '揚水発電'
+    name: '揚水発電の発電出力と揚水入力'
+    latex: 'P_{g} = 9.8 \, Q_{w} H_{g} \eta_{t} \eta_{g} \qquad P_{p} = \frac{9.8 \, Q_{p} H_{p}}{\eta_{p} \eta_{m}}'
+    vars:
+      - {sym: 'P_{g}', desc: '発電出力', unit: 'kW'}
+      - {sym: 'Q_{w}', desc: '使用水量（流量）', unit: 'm³/s'}
+      - {sym: 'H_{g}', desc: '発電時の有効落差', unit: 'm'}
+      - {sym: '\eta_{t}', desc: '水車効率', unit: '-'}
+      - {sym: '\eta_{g}', desc: '発電機効率', unit: '-'}
+      - {sym: 'P_{p}', desc: '揚水入力', unit: 'kW'}
+      - {sym: 'Q_{p}', desc: '揚水量', unit: 'm³/s'}
+      - {sym: 'H_{p}', desc: '揚水時の全揚程', unit: 'm'}
+      - {sym: '\eta_{p}', desc: 'ポンプ効率', unit: '-'}
+      - {sym: '\eta_{m}', desc: '電動機効率', unit: '-'}
+    conditions: 'kW。発電側は損失水頭を引いた落差、揚水側は損失水頭を足した揚程を使う。'
+    note: 'R08A-DENRYOKU-15a: 192 500 kW と 213 750 kW。'
+
+  - id: F-D-104
+    field: 発電
+    topic: '揚水発電'
+    name: '揚水所要時間と総合効率'
+    latex: 'Q_{w} T_{g} = Q_{p} T_{p} \qquad \eta_{ps} = \frac{P_{g} T_{g}}{P_{p} T_{p}}'
+    vars:
+      - {sym: 'Q_{w}', desc: '使用水量（流量）', unit: 'm³/s'}
+      - {sym: 'T_{g}', desc: '発電運転時間', unit: 'h'}
+      - {sym: 'Q_{p}', desc: '揚水量', unit: 'm³/s'}
+      - {sym: 'T_{p}', desc: '揚水運転時間', unit: 'h'}
+      - {sym: '\eta_{ps}', desc: '揚水発電の総合効率', unit: '-'}
+      - {sym: 'P_{g}', desc: '発電出力', unit: 'kW'}
+      - {sym: 'P_{p}', desc: '揚水入力', unit: 'kW'}
+    conditions: '上池の水量収支（使った水量＝汲み上げる水量）が釣り合うとき。'
+    note: 'R08A-DENRYOKU-15b: T_p=10 h、η_ps=72.0%。'
+
+  - id: F-D-105
+    field: 発電
+    topic: '水力発電'
+    name: '調整池式の使用水量と貯水量'
+    latex: 'Q_{max} T_{op} = 24 \, Q_{in} \qquad V_{w} = 3600 \, Q_{in} \left( 24 - T_{op} \right)'
+    vars:
+      - {sym: 'Q_{max}', desc: '最大使用水量', unit: 'm³/s'}
+      - {sym: 'T_{op}', desc: '1日の運転時間', unit: 'h'}
+      - {sym: 'Q_{in}', desc: '河川流量（渇水量）', unit: 'm³/s'}
+      - {sym: 'V_{w}', desc: '水の体積', unit: 'm³'}
+    conditions: '1日調整。渇水量 Q_in を1日分ためて T_op 時間運転する。V_w は非運転時間に貯まる水量[m³]。'
+    note: 'R07A-DENRYOKU-15a: 32.0 m³/s、518 400 m³。'
+
+  - id: F-D-106
+    field: 発電
+    topic: '汽力発電'
+    name: '発電端熱効率'
+    latex: '\eta_{th} = \frac{3600 \, W_{e}}{B \, H_{f}}'
+    vars:
+      - {sym: '\eta_{th}', desc: '発電端熱効率', unit: '-'}
+      - {sym: 'W_{e}', desc: '発電電力量', unit: 'kW·h'}
+      - {sym: 'B', desc: '燃料消費量', unit: 'kg'}
+      - {sym: 'H_{f}', desc: '燃料の発熱量', unit: 'kJ/kg'}
+    conditions: 'W_e [kW·h]、B [kg]、H_f [kJ/kg]。1 kW·h = 3600 kJ。'
+    note: 'R07B-DENRYOKU-15a: 45 000 MW·h、9.1×10³ t → 40.5%。'
+
+  - id: F-D-107
+    field: 発電
+    topic: '汽力発電'
+    name: 'タービンの使用蒸気量'
+    latex: 'G_{s} = \frac{P_{g}}{\eta_{tb} \left( h_{in} - h_{out} \right)}'
+    vars:
+      - {sym: 'G_{s}', desc: 'タービンの使用蒸気量', unit: 'kg/s'}
+      - {sym: 'P_{g}', desc: '発電出力', unit: 'kW'}
+      - {sym: '\eta_{tb}', desc: '蒸気タービンの効率', unit: '-'}
+      - {sym: 'h_{in}', desc: 'タービン入口の比エンタルピー', unit: 'kJ/kg'}
+      - {sym: 'h_{out}', desc: '復水器入口の比エンタルピー', unit: 'kJ/kg'}
+    conditions: 'P_g を kW、エンタルピーを kJ/kg とすると G_s は kg/s。×3.6 で t/h。'
+    note: 'R07A-DENRYOKU-02: 175 MW、92%、1700 kJ/kg → 403 t/h。'
+
+  - id: F-D-108
+    field: 発電
+    topic: '汽力発電'
+    name: '二酸化炭素発生量'
+    latex: 'm_{CO_2} = m_{c} \times \frac{44}{12}'
+    vars:
+      - {sym: 'm_{CO_2}', desc: '発生する二酸化炭素の質量', unit: 't'}
+      - {sym: 'm_{c}', desc: '燃料中の炭素の質量', unit: 't'}
+    conditions: 'C+O₂→CO₂。炭素12 に対し CO₂ は 44。燃料中の炭素の割合×燃料量が m_c。'
+    note: '水素は燃えても CO₂ にならない（R07B-DENRYOKU-15b: 8.16×10³ t）。'
+
+  - id: F-D-109
+    field: 発電
+    topic: '風力発電'
+    name: '風力発電の出力〔補足〕'
+    latex: 'P_{w} = \frac{1}{2} \rho_{a} A_{r} v^{3} C_{p}'
+    vars:
+      - {sym: 'P_{w}', desc: '風車の出力', unit: 'W'}
+      - {sym: '\rho_{a}', desc: '空気の密度', unit: 'kg/m³'}
+      - {sym: 'A_{r}', desc: '風車の受風面積', unit: 'm²'}
+      - {sym: 'v', desc: '速度（流速）', unit: 'm/s'}
+      - {sym: 'C_{p}', desc: '風車の出力係数', unit: '-'}
+    conditions: '風を受ける面積 A_r を通る空気の運動エネルギーのうち C_p の割合を取り出す。'
+    note: '出力は風速の3乗に比例。出力係数の理論上限（ベッツ限界）は16/27≒0.593。過去4回の設問には出ていない補足。'
+
+  # ================================================================== 変電
+
+  - id: F-D-120
+    field: 変電
+    topic: '短絡電流'
+    name: '百分率インピーダンス'
+    latex: 'Z_{\%} = \frac{\sqrt{3} \, Z I_{n}}{V_{n}} \times 100'
+    vars:
+      - {sym: 'Z_{\%}', desc: '百分率インピーダンス', unit: '%'}
+      - {sym: 'Z', desc: 'インピーダンス', unit: 'Ω'}
+      - {sym: 'I_{n}', desc: '定格電流', unit: 'A'}
+      - {sym: 'V_{n}', desc: '定格線間電圧', unit: 'V'}
+    conditions: 'Z は1相あたりのインピーダンス。'
+    note: '定格電流で生じる電圧降下が定格電圧の何％か。基準容量が違えば値も変わる。'
+
+  - id: F-D-121
+    field: 変電
+    topic: '短絡電流'
+    name: '短絡電流と短絡容量'
+    latex: 'I_{sc} = \frac{100}{Z_{\%}} I_{n} \qquad S_{sc} = \frac{100}{Z_{\%}} S_{n}'
+    vars:
+      - {sym: 'I_{sc}', desc: '三相短絡電流', unit: 'A'}
+      - {sym: 'Z_{\%}', desc: '百分率インピーダンス', unit: '%'}
+      - {sym: 'I_{n}', desc: '定格電流', unit: 'A'}
+      - {sym: 'S_{sc}', desc: '短絡容量', unit: 'V·A'}
+      - {sym: 'S_{n}', desc: '定格容量', unit: 'V·A'}
+    conditions: '抵抗分を無視し、%Zを同一基準容量で合成する。'
+    note: 'R07B-DENRYOKU-12: %Z=10.6+1.1=11.7%、I_n=1750 A → 約15 kA → 定格遮断電流は規格値20 kA。'
+
+  - id: F-D-122
+    field: 変電
+    topic: '短絡電流'
+    name: '基準容量の換算'
+    latex: 'Z_{\%b} = Z_{\%n} \times \frac{S_{b}}{S_{n}}'
+    vars:
+      - {sym: 'Z_{\%b}', desc: '基準容量に換算した百分率インピーダンス', unit: '%'}
+      - {sym: 'Z_{\%n}', desc: '定格容量基準の百分率インピーダンス', unit: '%'}
+      - {sym: 'S_{b}', desc: '基準容量', unit: 'V·A'}
+      - {sym: 'S_{n}', desc: '定格容量', unit: 'V·A'}
+    note: '容量が大きい基準に合わせるほど %Z は大きくなる。'
+
+  - id: F-D-123
+    field: 変電
+    topic: '短絡電流'
+    name: '遮断器の遮断容量'
+    latex: 'S_{sc} = \sqrt{3} \, V_{n} I_{sc}'
+    vars:
+      - {sym: 'S_{sc}', desc: '短絡容量', unit: 'V·A'}
+      - {sym: 'V_{n}', desc: '定格線間電圧', unit: 'V'}
+      - {sym: 'I_{sc}', desc: '三相短絡電流', unit: 'A'}
+
+  - id: F-D-124
+    field: 変電
+    topic: '変圧器'
+    name: 'V結線の出力と利用率'
+    latex: 'S_{V} = \sqrt{3} \, S_{T} \qquad \frac{S_{V}}{S_{\Delta}} = \frac{1}{\sqrt{3}} \approx 0.577 \qquad \text{利用率} = \frac{S_{V}}{2 S_{T}} = \frac{\sqrt{3}}{2} \approx 0.866'
+    vars:
+      - {sym: 'S_{V}', desc: 'V結線の出力', unit: 'V·A'}
+      - {sym: 'S_{T}', desc: '単相変圧器1台の定格容量', unit: 'V·A'}
+      - {sym: 'S_{\Delta}', desc: 'Δ結線の出力（単相3台）', unit: 'V·A'}
+    conditions: '同じ単相変圧器2台（V）と3台（Δ）の比較。'
+    note: '出力は Δ の 1/√3（≒57.7%）、利用率は √3/2（≒86.6%）（R08A-DENRYOKU-06）。'
+
+  - id: F-D-125
+    field: 変電
+    topic: '変圧器'
+    name: '変圧器バンク故障時の供給力'
+    latex: 'P_{max} = \frac{\left( N_{b} - 1 \right) S_{n} k_{ov} \cos\theta}{1 - \alpha_{sw}}'
+    vars:
+      - {sym: 'P_{max}', desc: '最大負荷（最大需要電力）', unit: 'W'}
+      - {sym: 'N_{b}', desc: '変圧器バンク数', unit: '-'}
+      - {sym: 'S_{n}', desc: '定格容量', unit: 'V·A'}
+      - {sym: 'k_{ov}', desc: '許容過負荷率', unit: '-'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+      - {sym: '\alpha_{sw}', desc: '他の変電所へ切り換える負荷の割合', unit: '-'}
+    conditions: '故障前の最大負荷。残りのバンクが過負荷率まで運転し、切換分は他所へ移す。'
+    note: 'R08A-DENRYOKU-12: (3−1)×20×1.2×0.95/(1−0.07)＝49.0 MW。'
+
+  - id: F-D-126
+    field: 変電
+    topic: '変圧器'
+    name: 'インピーダンスの二次側換算'
+    latex: 'Z_{sec} = \frac{Z_{pri}}{a_{t}^{2}}'
+    vars:
+      - {sym: 'Z_{sec}', desc: '二次側に換算したインピーダンス', unit: 'Ω'}
+      - {sym: 'Z_{pri}', desc: '一次側から見たインピーダンス', unit: 'Ω'}
+      - {sym: 'a_{t}', desc: '変圧比（一次電圧／二次電圧）', unit: '-'}
+    conditions: '巻数比 a_t=一次電圧/二次電圧。'
+    note: '抵抗・リアクタンスとも同じ。短絡電流は線路側 Z と合算して求める（R07A-DENRYOKU-16）。'
+
+  - id: F-D-127
+    field: 変電
+    topic: '計器用変成器'
+    name: '変流器の変流比'
+    latex: 'I_{sec} = \frac{I_{pri}}{n_{ct}}'
+    vars:
+      - {sym: 'I_{sec}', desc: '変流器の二次電流', unit: 'A'}
+      - {sym: 'I_{pri}', desc: '変流器の一次電流', unit: 'A'}
+      - {sym: 'n_{ct}', desc: '変流比', unit: '-'}
+    conditions: '変流器の二次側は短絡（低インピーダンス）して使い、通電中は絶対に開放しない。'
+    note: '開放すると二次側に高電圧が発生し、鉄損（鉄心の過熱）が過大になる（R06B-DENRYOKU-07）。'
+
+  - id: F-D-128
+    field: 変電
+    topic: '調相設備'
+    name: '過負荷回避に必要な進相コンデンサ容量'
+    latex: 'Q_{cap} = Q_{r} - \sqrt{S_{n}^{2} - P^{2}}'
+    vars:
+      - {sym: 'Q_{cap}', desc: '進相コンデンサの容量', unit: 'var'}
+      - {sym: 'Q_{r}', desc: '無効電力', unit: 'var'}
+      - {sym: 'S_{n}', desc: '定格容量', unit: 'V·A'}
+      - {sym: 'P', desc: '有効電力', unit: 'W'}
+    conditions: '変圧器の有効電力 P は変わらず、皮相電力を S_n 以下にするための最小の無効電力補償。'
+    note: 'R07A-DENRYOKU-17b: 392−269.3＝約123 kvar。'
+
+  # ================================================================== 送電
+
+  - id: F-D-140
+    field: 送電
+    topic: '電圧降下'
+    name: '三相3線式の電圧降下（近似式）'
+    latex: '\Delta V_{d} = \sqrt{3} \, I \left( R \cos\theta + X \sin\theta \right)'
+    vars:
+      - {sym: '\Delta V_{d}', desc: '線間電圧の電圧降下', unit: 'V'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+      - {sym: 'X', desc: 'リアクタンス', unit: 'Ω'}
+    conditions: '線間電圧の降下。送電端と受電端の相差角が小さい近似。cos θ は受電端の力率。'
+    note: 'R07B-DENRYOKU-16a: 150 V から I=27.25 A。'
+
+  - id: F-D-141
+    field: 送電
+    topic: '電圧降下'
+    name: '電圧降下率'
+    latex: '\delta_{v} = \frac{V_{s} - V_{r}}{V_{r}} \times 100'
+    vars:
+      - {sym: '\delta_{v}', desc: '電圧降下率', unit: '%'}
+      - {sym: 'V_{s}', desc: '送電端線間電圧', unit: 'V'}
+      - {sym: 'V_{r}', desc: '受電端線間電圧', unit: 'V'}
+    conditions: 'V_s は送電端、V_r は受電端の線間電圧。'
+
+  - id: F-D-142
+    field: 送電
+    topic: '電力損失'
+    name: '送電損失'
+    latex: 'P_{loss} = 3 I^{2} R \qquad I = \frac{P}{\sqrt{3} \, V_{r} \cos\theta}'
+    vars:
+      - {sym: 'P_{loss}', desc: '電力損失', unit: 'W'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: 'P', desc: '有効電力', unit: 'W'}
+      - {sym: 'V_{r}', desc: '受電端線間電圧', unit: 'V'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+    conditions: '三相有効電力 P、受電端の力率 cos θ。'
+
+  - id: F-D-143
+    field: 送電
+    topic: '電力損失'
+    name: '電力損失率'
+    latex: '\lambda_{L} = \frac{P_{loss}}{P} = \frac{R \, P}{\left( V_{r} \cos\theta \right)^{2}}'
+    vars:
+      - {sym: '\lambda_{L}', desc: '電力損失率', unit: '-'}
+      - {sym: 'P_{loss}', desc: '電力損失', unit: 'W'}
+      - {sym: 'P', desc: '有効電力', unit: 'W'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: 'V_{r}', desc: '受電端線間電圧', unit: 'V'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+    conditions: '線路のインダクタンス・静電容量・コンダクタンスを無視。'
+    note: '電圧を2倍にすると損失率は1/4、力率が高いほど小さい（R06B-DENRYOKU-12）。'
+
+  - id: F-D-144
+    field: 送電
+    topic: 'たるみ'
+    name: 'たるみと張力'
+    latex: 'D_{s} = \frac{w \, S_{p}^{2}}{8 \, T_{h}}'
+    vars:
+      - {sym: 'D_{s}', desc: '電線のたるみ', unit: 'm'}
+      - {sym: 'w', desc: '電線の単位長さ当たりの重量', unit: 'N/m'}
+      - {sym: 'S_{p}', desc: '径間', unit: 'm'}
+      - {sym: 'T_{h}', desc: '電線の水平張力', unit: 'N'}
+    conditions: '両支持点の高さが等しい。'
+    note: 'たるみは径間の2乗に比例（R07A-DENRYOKU-12）。張力を同じにして径間を1.2倍にするとたるみは1.44倍。'
+
+  - id: F-D-145
+    field: 送電
+    topic: 'たるみ'
+    name: '電線の実長'
+    latex: 'L_{w} = S_{p} + \frac{8 D_{s}^{2}}{3 S_{p}}'
+    vars:
+      - {sym: 'L_{w}', desc: '電線の実長', unit: 'm'}
+      - {sym: 'S_{p}', desc: '径間', unit: 'm'}
+      - {sym: 'D_{s}', desc: '電線のたるみ', unit: 'm'}
+    note: 'R08A-DENRYOKU-16a。'
+
+  - id: F-D-146
+    field: 送電
+    topic: 'たるみ'
+    name: '温度変化後の電線長'
+    latex: 'L_{w2} = L_{w1} \left[ 1 + \alpha_{L} \left( \vartheta_{2} - \vartheta_{1} \right) \right]'
+    vars:
+      - {sym: 'L_{w2}', desc: '温度変化後の電線の実長', unit: 'm'}
+      - {sym: 'L_{w1}', desc: '温度変化前の電線の実長', unit: 'm'}
+      - {sym: '\alpha_{L}', desc: '線膨張係数', unit: '1/℃'}
+      - {sym: '\vartheta_{2}', desc: '変化後の温度', unit: '℃'}
+      - {sym: '\vartheta_{1}', desc: '変化前の温度', unit: '℃'}
+    conditions: '張力による伸びは無視。'
+    note: '高温では伸びてたるみが増える（R06B-DENRYOKU-13: 2.0 m→2.39 m）。'
+
+  - id: F-D-147
+    field: 送電
+    topic: 'たるみ'
+    name: '実長からたるみを求める式'
+    latex: 'D_{s} = \sqrt{\frac{3 S_{p} \left( L_{w} - S_{p} \right)}{8}}'
+    vars:
+      - {sym: 'D_{s}', desc: '電線のたるみ', unit: 'm'}
+      - {sym: 'S_{p}', desc: '径間', unit: 'm'}
+      - {sym: 'L_{w}', desc: '電線の実長', unit: 'm'}
+    conditions: 'L_w−S_p が小さい（数 cm）ときに使う近似式の逆算。'
+    note: 'R08A-DENRYOKU-16b: L−S=0.01 m、S=50 m → D≒0.433 m、T=wS²/8D≒7.22 kN。'
+
+  - id: F-D-148
+    field: 送電
+    topic: 'ケーブル'
+    name: '充電容量'
+    latex: 'Q_{ch} = 3 \omega C_{w} V_{p}^{2} = \omega C_{w} V_{l}^{2}'
+    vars:
+      - {sym: 'Q_{ch}', desc: '三相無負荷充電容量', unit: 'var'}
+      - {sym: '\omega', desc: '角周波数', unit: 'rad/s'}
+      - {sym: 'C_{w}', desc: '1線当たりの対地静電容量', unit: 'F'}
+      - {sym: 'V_{p}', desc: '相電圧', unit: 'V'}
+      - {sym: 'V_{l}', desc: '線間電圧', unit: 'V'}
+    conditions: '三相ケーブル。C_w は1線当たり（心線1本分）の静電容量。'
+    note: '6.6 kV、60 Hz、0.5 μF/km×2 km → 16.4 kV·A（R06B-DENRYOKU-10）。'
+
+  - id: F-D-149
+    field: 送電
+    topic: 'ケーブル'
+    name: 'ケーブルの誘電損'
+    latex: 'W_{d} = 3 \omega C_{w} V_{p}^{2} \tan\delta_{d}'
+    vars:
+      - {sym: 'W_{d}', desc: '誘電損', unit: 'W'}
+      - {sym: '\omega', desc: '角周波数', unit: 'rad/s'}
+      - {sym: 'C_{w}', desc: '1線当たりの対地静電容量', unit: 'F'}
+      - {sym: 'V_{p}', desc: '相電圧', unit: 'V'}
+      - {sym: '\delta_{d}', desc: '誘電損角', unit: 'rad'}
+    conditions: '印加電圧の2乗・静電容量・誘電正接に比例。'
+    note: '誘電正接の小さい絶縁体を使うと低減できる（R08A-DENRYOKU-10）。'
+
+  - id: F-D-150
+    field: 送電
+    topic: 'フェランチ現象'
+    name: '受電端電圧の上昇'
+    latex: 'V_{r} = \frac{V_{s}}{1 - \dfrac{X B_{y}}{2}}'
+    vars:
+      - {sym: 'V_{r}', desc: '受電端線間電圧', unit: 'V'}
+      - {sym: 'V_{s}', desc: '送電端線間電圧', unit: 'V'}
+      - {sym: 'X', desc: 'リアクタンス', unit: 'Ω'}
+      - {sym: 'B_{y}', desc: '並列サセプタンス（全体）', unit: 'S'}
+    conditions: 'π形等価回路、受電端無負荷。B_y は並列サセプタンス全体（片側 B_y/2 ずつ）。'
+    note: 'V_s=66 kV、X=200 Ω、B_y=0.8 mS → 71.7 kV、送電端電流 31.8 A（R06B-DENRYOKU-17）。'
+
+  - id: F-D-151
+    field: 送電
+    topic: '地絡'
+    name: '非接地方式の1線地絡電流〔補足〕'
+    latex: 'I_{g} = 3 \omega C_{w} V_{p}'
+    vars:
+      - {sym: 'I_{g}', desc: '1線地絡電流', unit: 'A'}
+      - {sym: '\omega', desc: '角周波数', unit: 'rad/s'}
+      - {sym: 'C_{w}', desc: '1線当たりの対地静電容量', unit: 'F'}
+      - {sym: 'V_{p}', desc: '相電圧', unit: 'V'}
+    conditions: '1線完全地絡、抵抗分を無視。'
+    note: '静電容量に流れる進み電流。こう長が長いほど大きい（R08A-DENRYOKU-09）。'
+
+  - id: F-D-152
+    field: 送電
+    topic: '電力潮流'
+    name: '送電電力と相差角〔補足〕'
+    latex: 'P = \frac{V_{s} V_{r}}{X} \sin\delta_{p}'
+    vars:
+      - {sym: 'P', desc: '有効電力', unit: 'W'}
+      - {sym: 'V_{s}', desc: '送電端線間電圧', unit: 'V'}
+      - {sym: 'V_{r}', desc: '受電端線間電圧', unit: 'V'}
+      - {sym: 'X', desc: 'リアクタンス', unit: 'Ω'}
+      - {sym: '\delta_{p}', desc: '送電端・受電端の相差角', unit: 'rad'}
+    conditions: '抵抗を無視した三相の概算（V は線間電圧）。'
+    note: '相差角が90°で送電限界。交流には安定度の制約があり、直流送電にはない（R07B-DENRYOKU-11）。'
+
+  # ================================================================== 配電
+
+  - id: F-D-160
+    field: 配電
+    topic: '単相3線式'
+    name: '中性線の電流'
+    latex: 'I_{N} = \left| I_{L1} - I_{L2} \right|'
+    vars:
+      - {sym: 'I_{N}', desc: '中性線電流', unit: 'A'}
+      - {sym: 'I_{L1}', desc: '電圧線L1側の負荷電流', unit: 'A'}
+      - {sym: 'I_{L2}', desc: '電圧線L2側の負荷電流', unit: 'A'}
+    conditions: '上側・下側の負荷電流の差。平衡すれば0。'
+
+  - id: F-D-161
+    field: 配電
+    topic: '単相3線式'
+    name: 'バランサの電流'
+    latex: 'I_{b} = \frac{I_{L1} - I_{L2}}{2}'
+    vars:
+      - {sym: 'I_{b}', desc: 'バランサに流れる電流', unit: 'A'}
+      - {sym: 'I_{L1}', desc: '電圧線L1側の負荷電流', unit: 'A'}
+      - {sym: 'I_{L2}', desc: '電圧線L2側の負荷電流', unit: 'A'}
+    conditions: 'バランサを入れると中性線電流が0になる（不平衡電流を2本の巻線で折半）。'
+    note: 'R08A-DENRYOKU-17a: (75−50)/2＝12.5 A。'
+
+  - id: F-D-162
+    field: 配電
+    topic: '単相3線式'
+    name: '単相3線式の線路損失'
+    latex: 'P_{loss} = R_{w} \left( I_{L1}^{2} + I_{L2}^{2} \right) + R_{n} I_{N}^{2}'
+    vars:
+      - {sym: 'P_{loss}', desc: '電力損失', unit: 'W'}
+      - {sym: 'R_{w}', desc: '電圧線1本の抵抗', unit: 'Ω'}
+      - {sym: 'I_{L1}', desc: '電圧線L1側の負荷電流', unit: 'A'}
+      - {sym: 'I_{L2}', desc: '電圧線L2側の負荷電流', unit: 'A'}
+      - {sym: 'R_{n}', desc: '中性線の抵抗', unit: 'Ω'}
+      - {sym: 'I_{N}', desc: '中性線電流', unit: 'A'}
+    conditions: '電圧線1本の抵抗 R_w、中性線 R_n。'
+    note: 'バランサ接続後は各電圧線に (I_L1+I_L2)/2 が流れ、中性線電流は0（R08A-DENRYOKU-17b）。'
+
+  - id: F-D-163
+    field: 配電
+    topic: '力率改善'
+    name: '力率改善に必要な進相コンデンサ容量'
+    latex: 'Q_{cap} = P \left( \tan\theta_{1} - \tan\theta_{2} \right)'
+    vars:
+      - {sym: 'Q_{cap}', desc: '進相コンデンサの容量', unit: 'var'}
+      - {sym: 'P', desc: '有効電力', unit: 'W'}
+      - {sym: '\theta_{1}', desc: '改善前の力率角', unit: 'rad'}
+      - {sym: '\theta_{2}', desc: '改善後の力率角', unit: 'rad'}
+    conditions: 'θ_1 は改善前、θ_2 は改善後の力率角。'
+    note: 'tan θ = √(1−cos²θ)/cos θ。'
+
+  - id: F-D-164
+    field: 配電
+    topic: '力率改善'
+    name: '線路損失が同じときの供給電力比'
+    latex: '\frac{P_{2}}{P_{1}} = \frac{\cos\theta_{2}}{\cos\theta_{1}}'
+    vars:
+      - {sym: 'P_{2}', desc: '力率改善後の供給電力', unit: 'W'}
+      - {sym: 'P_{1}', desc: '力率改善前の供給電力', unit: 'W'}
+      - {sym: '\theta_{2}', desc: '改善後の力率角', unit: 'rad'}
+      - {sym: '\theta_{1}', desc: '改善前の力率角', unit: 'rad'}
+    conditions: '端子電圧と線路損失（＝電流）が同じ。'
+    note: 'R07A-DENRYOKU-13: 0.91/0.70＝1.3 倍。R07B-DENRYOKU-16b: 力率0.7→0.8 で 213→243 kW。'
+
+  - id: F-D-165
+    field: 配電
+    topic: '電圧降下'
+    name: '単相2線式の電圧降下〔補足〕'
+    latex: '\Delta V_{d1} = 2 I \left( R \cos\theta + X \sin\theta \right)'
+    vars:
+      - {sym: '\Delta V_{d1}', desc: '単相2線式の電圧降下', unit: 'V'}
+      - {sym: 'I', desc: '電流（交流は実効値）', unit: 'A'}
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: '\theta', desc: '位相角・力率角', unit: 'rad'}
+      - {sym: 'X', desc: 'リアクタンス', unit: 'Ω'}
+    conditions: '往復2線分。三相3線式は F-D-140。'
+
+  - id: F-D-166
+    field: 配電
+    topic: '需要家設備'
+    name: '需要率〔補足〕'
+    latex: 'K_{d} = \frac{P_{max}}{P_{cap}} \times 100'
+    vars:
+      - {sym: 'K_{d}', desc: '需要率', unit: '%'}
+      - {sym: 'P_{max}', desc: '最大負荷（最大需要電力）', unit: 'W'}
+      - {sym: 'P_{cap}', desc: '設備容量', unit: 'kW'}
+    note: '過去4回の設問には出ていない補足。'
+
+  - id: F-D-167
+    field: 配電
+    topic: '需要家設備'
+    name: '負荷率〔補足〕'
+    latex: 'K_{l} = \frac{P_{avg}}{P_{max}} \times 100'
+    vars:
+      - {sym: 'K_{l}', desc: '負荷率', unit: '%'}
+      - {sym: 'P_{avg}', desc: '平均需要電力', unit: 'kW'}
+      - {sym: 'P_{max}', desc: '最大負荷（最大需要電力）', unit: 'W'}
+
+  - id: F-D-168
+    field: 配電
+    topic: '需要家設備'
+    name: '不等率〔補足〕'
+    latex: 'K_{dv} = \frac{P_{mx1} + P_{mx2}}{P_{mxs}}'
+    vars:
+      - {sym: 'K_{dv}', desc: '不等率', unit: '-'}
+      - {sym: 'P_{mx1}', desc: '需要家1の最大需要電力', unit: 'kW'}
+      - {sym: 'P_{mx2}', desc: '需要家2の最大需要電力', unit: 'kW'}
+      - {sym: 'P_{mxs}', desc: '合成最大需要電力', unit: 'kW'}
+    conditions: '個々の最大需要電力の和 ÷ 合成最大需要電力。'
+    note: '常に1以上。'
+
+  # ================================================================== 電気材料
+
+  - id: F-D-180
+    field: 電気材料
+    topic: '導体'
+    name: '抵抗と抵抗率・導電率'
+    latex: 'R = \rho_{r} \frac{l}{A} \qquad \sigma = \frac{1}{\rho_{r}}'
+    vars:
+      - {sym: 'R', desc: '抵抗', unit: 'Ω'}
+      - {sym: '\rho_{r}', desc: '抵抗率', unit: 'Ω·m'}
+      - {sym: 'l', desc: '長さ', unit: 'm'}
+      - {sym: 'A', desc: '面積', unit: 'm²'}
+      - {sym: '\sigma', desc: '導電率', unit: 'S/m'}
+    note: '銅は標準軟銅の導電率を100%とした百分率（%IACS）で表す（R06B-DENRYOKU-14）。'
+
+  - id: F-D-181
+    field: 電気材料
+    topic: '導体'
+    name: '抵抗の温度変化'
+    latex: 'R_{t} = R_{0} \left\{ 1 + \alpha_{R} \left( \vartheta - \vartheta_{0} \right) \right\}'
+    vars:
+      - {sym: 'R_{t}', desc: '温度 ϑ における抵抗', unit: 'Ω'}
+      - {sym: 'R_{0}', desc: '基準温度 ϑ_0 における抵抗', unit: 'Ω'}
+      - {sym: '\alpha_{R}', desc: '抵抗の温度係数', unit: '1/℃'}
+      - {sym: '\vartheta', desc: '温度', unit: '℃'}
+      - {sym: '\vartheta_{0}', desc: '基準温度', unit: '℃'}
+    conditions: '金属では α_R>0（温度が上がると抵抗が増える）。'
+
+  - id: F-D-182
+    field: 電気材料
+    topic: '磁性材料'
+    name: '鉄損（ヒステリシス損と渦電流損）'
+    latex: 'W_{h} = k_{h} f B_{m}^{n_{s}} \qquad W_{ec} = k_{ec} \left( f B_{m} d_{t} \right)^{2}'
+    vars:
+      - {sym: 'W_{h}', desc: 'ヒステリシス損', unit: 'W'}
+      - {sym: 'k_{h}', desc: 'ヒステリシス損係数', unit: '-'}
+      - {sym: 'f', desc: '周波数', unit: 'Hz'}
+      - {sym: 'B_{m}', desc: '磁束密度の最大値', unit: 'T'}
+      - {sym: 'n_{s}', desc: 'スタインメッツ指数（約1.6〜2）', unit: '-'}
+      - {sym: 'W_{ec}', desc: '渦電流損', unit: 'W'}
+      - {sym: 'k_{ec}', desc: '渦電流損係数', unit: '-'}
+      - {sym: 'd_{t}', desc: '鉄板の厚さ', unit: 'm'}
+    conditions: 'ヒステリシス損はB-Hループの面積×周波数に比例。渦電流損は周波数・板厚の2乗に比例。'
+    note: '薄い絶縁した鋼板を磁束と平行に積層して渦電流を減らす（R07B-DENRYOKU-14）。'
+
+  - id: F-D-183
+    field: 電気材料
+    topic: '絶縁材料'
+    name: '誘電正接'
+    latex: '\tan\delta_{d} = \frac{I_{dr}}{I_{dc}}'
+    vars:
+      - {sym: '\delta_{d}', desc: '誘電損角', unit: 'rad'}
+      - {sym: 'I_{dr}', desc: '絶縁体を流れる損失電流成分（電圧と同相）', unit: 'A'}
+      - {sym: 'I_{dc}', desc: '絶縁体を流れる充電電流成分（90°進み）', unit: 'A'}
+    conditions: '絶縁体を流れる電流のうち、電圧と同相の損失成分と、90°進んだ充電成分の比。'
+    note: '小さいほど誘電損が小さい良い絶縁体。'
+
+  # ================================================================== 変圧器・静止機器
+  - id: F-D-201
+    field: 変圧器・静止機器
+    topic: 変圧比
+    name: 変圧器の巻数比
+    latex: 'a = \frac{V_{1}}{V_{2}} = \frac{N_{1}}{N_{2}} = \frac{I_{2}}{I_{1}}'
+    vars:
+      - {sym: 'a', desc: 巻数比, unit: '-'}
+      - {sym: 'V_{1}', desc: 変圧器の一次電圧, unit: 'V'}
+      - {sym: 'V_{2}', desc: 変圧器の二次電圧, unit: 'V'}
+      - {sym: 'N_{1}', desc: 一次巻線の巻数, unit: '-'}
+      - {sym: 'N_{2}', desc: 二次巻線の巻数, unit: '-'}
+      - {sym: 'I_{1}', desc: 変圧器の一次電流, unit: 'A'}
+      - {sym: 'I_{2}', desc: 変圧器の二次電流, unit: 'A'}
+    note: "電圧は巻数に比例、電流は逆比例。"
+
+  - id: F-D-202
+    field: 変圧器・静止機器
+    topic: 損失と効率
+    name: 変圧器の効率（鉄損・銅損）
+    latex: '\eta = \frac{P_{out}}{P_{out} + P_{i} + P_{c}} \times 100\ [\%]'
+    vars:
+      - {sym: '\eta', desc: 効率, unit: '-'}
+      - {sym: 'P_{out}', desc: 出力（二次側の有効電力）, unit: 'W'}
+      - {sym: 'P_{i}', desc: 鉄損（無負荷損・負荷によらず一定）, unit: 'W'}
+      - {sym: 'P_{c}', desc: 銅損（負荷損・巻線抵抗による損失）, unit: 'W'}
+    note: "鉄損は電圧一定なら一定。銅損は負荷電流の2乗に比例する。"
+
+  - id: F-D-203
+    field: 変圧器・静止機器
+    topic: 損失と効率
+    name: 負荷率と出力・銅損
+    latex: 'P_{out} = \alpha\, S_{n} \cos\varphi, \qquad P_{c} = \alpha^{2} P_{cn}'
+    vars:
+      - {sym: 'P_{out}', desc: 出力（二次側の有効電力）, unit: 'W'}
+      - {sym: '\alpha', desc: 負荷率（定格電流に対する比）, unit: '-'}
+      - {sym: 'S_{n}', desc: 定格容量, unit: 'V·A'}
+      - {sym: '\varphi', desc: 負荷の力率角, unit: 'rad'}
+      - {sym: 'P_{c}', desc: 銅損（負荷損・巻線抵抗による損失）, unit: 'W'}
+      - {sym: 'P_{cn}', desc: 定格負荷時の銅損, unit: 'W'}
+    note: "負荷率が半分になれば銅損は 1/4。力率が下がると出力が減るだけで損失は変わらないので効率が落ちる。"
+
+  - id: F-D-204
+    field: 変圧器・静止機器
+    topic: 損失と効率
+    name: 最大効率の条件
+    latex: 'P_{i} = \alpha_{m}^{2} P_{cn}, \qquad \alpha_{m} = \sqrt{\frac{P_{i}}{P_{cn}}}'
+    vars:
+      - {sym: 'P_{i}', desc: 鉄損（無負荷損・負荷によらず一定）, unit: 'W'}
+      - {sym: '\alpha_{m}', desc: 効率が最大になる負荷率, unit: '-'}
+      - {sym: 'P_{cn}', desc: 定格負荷時の銅損, unit: 'W'}
+    note: "最大効率は鉄損＝銅損のとき。R07B-KIKAI-15 は 3/4 負荷で等しい → 全負荷の銅損は鉄損の 16/9 倍。"
+
+  - id: F-D-205
+    field: 変圧器・静止機器
+    topic: 短絡試験
+    name: 短絡試験からの等価抵抗・漏れリアクタンス
+    latex: 'Z = \frac{V_{s}}{I_{s}}, \quad R = \frac{P_{s}}{I_{s}^{2}}, \quad X = \sqrt{Z^{2} - R^{2}}'
+    vars:
+      - {sym: 'Z', desc: 一次側からみた短絡インピーダンス, unit: 'Ω'}
+      - {sym: 'V_{s}', desc: 短絡試験で加える一次電圧, unit: 'V'}
+      - {sym: 'I_{s}', desc: 短絡試験の一次電流, unit: 'A'}
+      - {sym: 'R', desc: 一次側からみた巻線抵抗, unit: 'Ω'}
+      - {sym: 'P_{s}', desc: 短絡試験の電力計の指示（銅損に等しい）, unit: 'W'}
+      - {sym: 'X', desc: 一次側からみた漏れリアクタンス, unit: 'Ω'}
+    conditions: "励磁回路のインピーダンスは無視できる（二次側を短絡すると励磁電流は微小）。"
+    note: "電力計の値は銅損そのもの。R07B-KIKAI-09 は 150 V・30 A・1 350 W → Z=5Ω、R=1.5Ω、X=4.77Ω。"
+
+  - id: F-D-206
+    field: 変圧器・静止機器
+    topic: 三相結線
+    name: V-V 結線の出力と利用率
+    latex: 'P_{V} = \sqrt{3}\, S_{1}, \qquad \frac{P_{V}}{P_{\Delta}} = \frac{1}{\sqrt{3}} \simeq 0.577, \qquad \frac{P_{V}}{2 S_{1}} = \frac{\sqrt{3}}{2} \simeq 0.866'
+    vars:
+      - {sym: 'P_{V}', desc: V-V 結線の三相出力容量, unit: 'V·A'}
+      - {sym: 'S_{1}', desc: 単相変圧器1台の定格容量, unit: 'V·A'}
+      - {sym: 'P_{\Delta}', desc: 同じ単相変圧器3台の Δ-Δ 結線の三相出力容量, unit: 'V·A'}
+    note: "V-V は 2台で √3·S₁（Δ-Δ の 57.7 %、2台の容量和の 86.6 %）。2組並列なら 2√3·S₁。"
+
+  - id: F-D-207
+    field: 変圧器・静止機器
+    topic: V-V 結線の負荷損
+    name: V-V 結線の1台あたりの負荷率
+    latex: '\alpha_{V} = \frac{P_{load}}{\sqrt{3}\, S_{1}}'
+    vars:
+      - {sym: '\alpha_{V}', desc: V-V 結線での変圧器1台の負荷率（力率1の三相平衡負荷）, unit: '-'}
+      - {sym: 'P_{load}', desc: 三相平衡負荷の有効電力（力率1）, unit: 'W'}
+      - {sym: 'S_{1}', desc: 単相変圧器1台の定格容量, unit: 'V·A'}
+    note: "2台それぞれが線電流 I を流すので、1台の負荷率 = I/定格電流 = 負荷 /(√3 S₁)。負荷損の合計は 2·α_V²·P_cn。R06B-KIKAI-09 は α_V=0.52、損失合計 864 W。"
+
+  - id: F-D-208
+    field: 変圧器・静止機器
+    topic: 単巻変圧器
+    name: 単巻変圧器の自己容量と負荷容量
+    latex: 'S_{self} = (V_{h} - V_{l})\, I_{h}, \qquad \frac{S_{self}}{S_{load}} = 1 - \frac{V_{l}}{V_{h}}'
+    vars:
+      - {sym: 'S_{self}', desc: 自己容量（巻線が実際に負担する容量）, unit: 'V·A'}
+      - {sym: 'S_{load}', desc: 負荷容量（高圧側端子電圧×電流＝負荷に送る容量）, unit: 'V·A'}
+      - {sym: 'V_{h}', desc: 高圧側の端子電圧, unit: 'V'}
+      - {sym: 'V_{l}', desc: 低圧側の端子電圧, unit: 'V'}
+      - {sym: 'I_{h}', desc: 高圧側の電流, unit: 'A'}
+    note: "変圧比が 1 に近いほど自己容量は小さくて済む。R06B-KIKAI-08 の「(ウ) 負荷容量＝二次端子電圧×二次電流」はこの式の左側の使い方。"
+
+  # ================================================================== 誘導機
+  - id: F-D-221
+    field: 誘導機
+    topic: 同期速度と滑り
+    name: 同期速度
+    latex: 'n_{s} = \frac{120 f}{p}'
+    vars:
+      - {sym: 'n_{s}', desc: 同期速度（回転磁界の速度）, unit: 'min⁻¹'}
+      - {sym: 'f', desc: 電源周波数, unit: 'Hz'}
+      - {sym: 'p', desc: 極数, unit: '-'}
+    note: "50 Hz・6極 → 1 000 min⁻¹、60 Hz・4極 → 1 800 min⁻¹。誘導機にも同期機にも使う。"
+
+  - id: F-D-222
+    field: 誘導機
+    topic: 同期速度と滑り
+    name: 滑り
+    latex: 's = \frac{n_{s} - n}{n_{s}}, \qquad n = (1 - s)\, n_{s}'
+    vars:
+      - {sym: 's', desc: 滑り, unit: '-'}
+      - {sym: 'n_{s}', desc: 同期速度（回転磁界の速度）, unit: 'min⁻¹'}
+      - {sym: 'n', desc: 回転子（軸）の回転速度, unit: 'min⁻¹'}
+    note: "電動機は 0<s<1、発電機運転は s<0（R07A-KIKAI-03）、停止時 s=1。"
+
+  - id: F-D-223
+    field: 誘導機
+    topic: 出力とトルク
+    name: 角速度・機械出力とトルク
+    latex: 'P_{m} = \omega_{m}\, T, \qquad \omega_{m} = \frac{2\pi n}{60}'
+    vars:
+      - {sym: 'P_{m}', desc: 機械出力（軸出力）, unit: 'W'}
+      - {sym: '\omega_{m}', desc: 回転子の機械角速度, unit: 'rad/s'}
+      - {sym: 'T', desc: トルク, unit: 'N·m'}
+      - {sym: 'n', desc: 回転子（軸）の回転速度, unit: 'min⁻¹'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    note: "回転速度は min⁻¹ で与えられるので 60 で割って秒にする。"
+
+  - id: F-D-224
+    field: 誘導機
+    topic: 出力とトルク
+    name: 二次入力・二次銅損・機械出力の比
+    latex: 'P_{2} = \omega_{s}\, T, \qquad P_{c2} = s\, P_{2}, \qquad P_{m} = (1 - s)\, P_{2}, \qquad P_{2} : P_{c2} : P_{m} = 1 : s : (1-s)'
+    vars:
+      - {sym: 'P_{2}', desc: 二次入力（同期ワット）, unit: 'W'}
+      - {sym: '\omega_{s}', desc: 同期角速度, unit: 'rad/s'}
+      - {sym: 'T', desc: トルク, unit: 'N·m'}
+      - {sym: 'P_{c2}', desc: 二次銅損, unit: 'W'}
+      - {sym: 's', desc: 滑り, unit: '-'}
+      - {sym: 'P_{m}', desc: 機械出力（軸出力）, unit: 'W'}
+    note: "トルク[N·m]×同期角速度＝二次入力。R08A-KIKAI-04 は 200 N·m × 104.7 rad/s = 20.9 kW。"
+
+  - id: F-D-225
+    field: 誘導機
+    topic: 損失と入力
+    name: 三相入力と二次入力
+    latex: 'P_{in} = \sqrt{3}\, V_{L} I_{L} \cos\varphi, \qquad P_{2} = P_{in} - P_{i} - P_{c1}'
+    vars:
+      - {sym: 'P_{in}', desc: 三相の入力電力, unit: 'W'}
+      - {sym: 'V_{L}', desc: 線間電圧, unit: 'V'}
+      - {sym: 'I_{L}', desc: 線電流, unit: 'A'}
+      - {sym: '\varphi', desc: 負荷の力率角, unit: 'rad'}
+      - {sym: 'P_{2}', desc: 二次入力（同期ワット）, unit: 'W'}
+      - {sym: 'P_{i}', desc: 鉄損（無負荷損・負荷によらず一定）, unit: 'W'}
+      - {sym: 'P_{c1}', desc: 一次銅損, unit: 'W'}
+    note: "一次入力から鉄損と一次銅損を引くと二次入力。R06B-KIKAI-04 は P_i=P_c1=P_c2/2 より P_c2 = s·P_in/(1+s) = 550 W。"
+
+  - id: F-D-226
+    field: 誘導機
+    topic: トルク特性
+    name: 比例推移と最大（停動）トルク
+    latex: 'T \propto \frac{V^{2}\, r_{2}/s}{(r_{1} + r_{2}/s)^{2} + (x_{1} + x_{2})^{2}}, \qquad \frac{r_{2}}{s} = \text{一定} \Rightarrow T \text{ 一定}'
+    vars:
+      - {sym: 'T', desc: トルク, unit: 'N·m'}
+      - {sym: 'V', desc: 電動機に加える相電圧, unit: 'V'}
+      - {sym: 'r_{1}', desc: 一次巻線の抵抗, unit: 'Ω'}
+      - {sym: 'r_{2}', desc: 一次側に換算した二次巻線の抵抗, unit: 'Ω'}
+      - {sym: 's', desc: 滑り, unit: '-'}
+      - {sym: 'x_{1}', desc: 一次巻線のリアクタンス, unit: 'Ω'}
+      - {sym: 'x_{2}', desc: 一次側に換算した二次巻線のリアクタンス, unit: 'Ω'}
+    note: "トルクは r2/s の関数。二次抵抗を k 倍にすると同じトルクが滑り k 倍の点で出る（比例推移）。最大トルクの大きさは r2 に無関係で V² に比例する。"
+
+  - id: F-D-227
+    field: 誘導機
+    topic: トルク特性
+    name: r2/s が大きいときのトルク近似式
+    latex: 'T \simeq k\, V^{2} s \quad \left( \frac{r_{2}}{s} \gg r_{1}, x_{1}, x_{2} \right)'
+    vars:
+      - {sym: 'T', desc: トルク, unit: 'N·m'}
+      - {sym: 'k', desc: 比例定数, unit: '-'}
+      - {sym: 'V', desc: 電動機に加える相電圧, unit: 'V'}
+      - {sym: 's', desc: 滑り, unit: '-'}
+      - {sym: 'r_{1}', desc: 一次巻線の抵抗, unit: 'Ω'}
+      - {sym: 'r_{2}', desc: 一次側に換算した二次巻線の抵抗, unit: 'Ω'}
+      - {sym: 'x_{1}', desc: 一次巻線のリアクタンス, unit: 'Ω'}
+      - {sym: 'x_{2}', desc: 一次側に換算した二次巻線のリアクタンス, unit: 'Ω'}
+    note: "定格付近（滑りが小さい領域）の近似。同じトルクなら V²·s が一定。R07A-KIKAI-15b は s=0.05、V が 220→200 V で s=0.0605、回転速度 1 127 min⁻¹。"
+
+  - id: F-D-228
+    field: 誘導機
+    topic: 二次電流の近似
+    name: 一次抵抗・漏れ・励磁を省いた簡易等価回路
+    latex: 'I_{2} = \frac{V s}{r_{2}}, \qquad T = \frac{P_{2}}{\omega_{s}} = \frac{3 V^{2} s}{\omega_{s}\, r_{2}}'
+    vars:
+      - {sym: 'I_{2}', desc: 一次側に換算した二次電流, unit: 'A'}
+      - {sym: 'V', desc: 電動機に加える相電圧, unit: 'V'}
+      - {sym: 's', desc: 滑り, unit: '-'}
+      - {sym: 'r_{2}', desc: 一次側に換算した二次巻線の抵抗, unit: 'Ω'}
+      - {sym: 'T', desc: トルク, unit: 'N·m'}
+      - {sym: 'P_{2}', desc: 二次入力（同期ワット）, unit: 'W'}
+      - {sym: '\omega_{s}', desc: 同期角速度, unit: 'rad/s'}
+    conditions: "二次電流が励磁電流に比べて十分大きく、二次抵抗の電圧降下が他の降下より十分大きい（定格出力が大きい運転）。"
+    note: "ω_s は周波数に比例する。トルク一定のまま電圧と周波数を共に5 %下げると、V²/ω_s が 0.95 倍なので s'=s/0.95、I'=V's'/r₂=I で電流は変わらない（80 A のまま）。V/f 一定なら磁束一定、トルクは磁束×二次電流なので電流も一定、と読んでも同じ（R07A-KIKAI-04）。"
+
+  - id: F-D-229
+    field: 誘導機
+    topic: 速度制御・始動
+    name: V/f 一定制御と Y-Δ 始動
+    latex: '\frac{V}{f} = \text{一定} \;\Rightarrow\; \Phi \text{ 一定}, \qquad T_{Y} = \frac{1}{3} T_{\Delta}, \quad I_{Y} = \frac{1}{3} I_{\Delta}'
+    vars:
+      - {sym: 'V', desc: 電動機に加える相電圧, unit: 'V'}
+      - {sym: 'f', desc: 電源周波数, unit: 'Hz'}
+      - {sym: '\Phi', desc: 1極当たりの磁束（回転磁界の強さ）, unit: 'Wb'}
+      - {sym: 'T_{Y}', desc: Y 結線で始動したときの始動トルク, unit: 'N·m'}
+      - {sym: 'T_{\Delta}', desc: Δ 結線で全電圧始動したときの始動トルク, unit: 'N·m'}
+      - {sym: 'I_{Y}', desc: Y 結線で始動したときの始動電流, unit: 'A'}
+      - {sym: 'I_{\Delta}', desc: Δ 結線で全電圧始動したときの始動電流, unit: 'A'}
+    note: "Y-Δ 始動は巻線にかかる電圧が 1/√3 → 電流・トルクとも 1/3。R07B-KIKAI-04 は 49.0×3÷2.10 = 70.0 N·m（Δ始動が定格の210 %）。"
+
+  # ================================================================== 同期機
+  - id: F-D-241
+    field: 同期機
+    topic: 定格電流と短絡比
+    name: 定格電流
+    latex: 'I_{n} = \frac{S_{n}}{\sqrt{3}\, V_{n}}'
+    vars:
+      - {sym: 'I_{n}', desc: 定格電流（線電流）, unit: 'A'}
+      - {sym: 'S_{n}', desc: 定格容量, unit: 'V·A'}
+      - {sym: 'V_{n}', desc: 定格線間電圧, unit: 'V'}
+    note: "7 500 kV·A・3 300 V → 1 312 A（R07A-KIKAI-06）。"
+
+  - id: F-D-242
+    field: 同期機
+    topic: 定格電流と短絡比
+    name: 短絡比
+    latex: 'K_{s} = \frac{I_{f0}}{I_{fs}} = \frac{1}{z_{s}}'
+    vars:
+      - {sym: 'K_{s}', desc: 短絡比, unit: '-'}
+      - {sym: 'I_{f0}', desc: 無負荷で定格電圧を発生するのに必要な界磁電流, unit: 'A'}
+      - {sym: 'I_{fs}', desc: 定格電流に等しい持続短絡電流を流すのに必要な界磁電流, unit: 'A'}
+      - {sym: 'z_{s}', desc: パーセント同期インピーダンスの小数表示（単位法の同期インピーダンス）, unit: '-'}
+    note: "短絡比が大きい＝同期インピーダンスが小さい。R07A-KIKAI-06 は 240/200=1.2 → 持続短絡電流は定格の1.2倍。"
+
+  - id: F-D-243
+    field: 同期機
+    topic: 同期インピーダンス
+    name: 同期インピーダンス（Ω値）
+    latex: 'Z_{s} = \frac{V_{L}/\sqrt{3}}{I_{sc}}'
+    vars:
+      - {sym: 'Z_{s}', desc: 1相の同期インピーダンス, unit: 'Ω'}
+      - {sym: 'V_{L}', desc: 線間電圧, unit: 'V'}
+      - {sym: 'I_{sc}', desc: 同じ界磁電流で流れる三相短絡電流（持続）, unit: 'A'}
+    conditions: "同じ界磁電流での「無負荷端子電圧」と「三相短絡電流」から求める。"
+    note: "短絡電流は界磁電流に比例する。R07B-KIKAI-06 は 100 A で 860 A → 500 A なら 4 300 A、15.2 kV/√3 ÷ 4 300 = 2.04 Ω。R06B-KIKAI-15 は 6 600 V/√3 ÷ 800 A = 4.76 Ω。"
+
+  - id: F-D-244
+    field: 同期機
+    topic: 同期インピーダンス
+    name: 同期発電機の出力（円筒形）
+    latex: 'P = \frac{3\, V_{ph} E_{0}}{X_{s}} \sin\delta'
+    vars:
+      - {sym: 'P', desc: 三相出力（円筒形同期機）, unit: 'W'}
+      - {sym: 'V_{ph}', desc: 端子の相電圧, unit: 'V'}
+      - {sym: 'E_{0}', desc: 1相の誘導起電力, unit: 'V'}
+      - {sym: 'X_{s}', desc: 1相の同期リアクタンス, unit: 'Ω'}
+      - {sym: '\delta', desc: 負荷角（E_0 と V_ph の位相差）, unit: 'rad'}
+    conditions: "電機子抵抗と突極性は無視。"
+    note: "力率1で負荷角 δ のとき V_ph = E_0 cos δ。R06B-KIKAI-15b は E_0=V_ph/cos30°、P=5.28 MW。"
+
+  - id: F-D-245
+    field: 同期機
+    topic: 同期電動機
+    name: 同期電動機の電圧方程式とトルク
+    latex: 'V_{ph} = E_{0} + j X_{s} I_{M}, \qquad T = \frac{P}{\omega_{s}}, \qquad \omega_{s} = \frac{2\pi n_{s}}{60}'
+    vars:
+      - {sym: 'V_{ph}', desc: 端子の相電圧, unit: 'V'}
+      - {sym: 'E_{0}', desc: 1相の誘導起電力, unit: 'V'}
+      - {sym: 'X_{s}', desc: 1相の同期リアクタンス, unit: 'Ω'}
+      - {sym: 'I_{M}', desc: 同期電動機の電機子電流, unit: 'A'}
+      - {sym: 'T', desc: トルク, unit: 'N·m'}
+      - {sym: 'P', desc: 三相出力（円筒形同期機）, unit: 'W'}
+      - {sym: '\omega_{s}', desc: 同期角速度, unit: 'rad/s'}
+      - {sym: 'n_{s}', desc: 同期速度（回転磁界の速度）, unit: 'min⁻¹'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+      - {sym: 'j', desc: 虚数単位, unit: '-'}
+    note: "電動機は E_0 = V_ph − jX_s I。界磁を増すと E_0 が大きくなり電流は進み力率に変わる（V曲線）。R08A-KIKAI-15 は T=735 N·m、E_0=400 V。"
+
+  - id: F-D-246
+    field: 同期機
+    topic: 並行運転
+    name: 起電力差による横流
+    latex: 'I_{c} = \frac{|E_{A} - E_{B}|}{2 Z_{s}}'
+    vars:
+      - {sym: 'I_{c}', desc: 並行運転する2台の間を流れる横流（循環電流）, unit: 'A'}
+      - {sym: 'E_{A}', desc: 発電機Aの1相の起電力（複素数で差をとる）, unit: 'V'}
+      - {sym: 'E_{B}', desc: 発電機Bの1相の起電力（複素数で差をとる）, unit: 'V'}
+      - {sym: 'Z_{s}', desc: 1相の同期インピーダンス, unit: 'Ω'}
+    conditions: "同一仕様・同一特性の2台。"
+    note: "同期インピーダンスは2台分が直列に入るので 2Z_s。Z_s=(V_n/√3)/(K_s I_n)。R08A-KIKAI-06 は Z_s=6.4 Ω、I_c=31.3 A。"
+
+  # ================================================================== 直流機
+  - id: F-D-261
+    field: 直流機
+    topic: 誘導起電力
+    name: 導体1本の誘導起電力と周辺速度
+    latex: 'e = B\, l\, v, \qquad v = \frac{\pi D n}{60}'
+    vars:
+      - {sym: 'e', desc: 導体1本に誘導される起電力, unit: 'V'}
+      - {sym: 'B', desc: 磁束密度, unit: 'T'}
+      - {sym: 'l', desc: 導体の有効長, unit: 'm'}
+      - {sym: 'v', desc: 導体の周辺速度, unit: 'm/s'}
+      - {sym: 'D', desc: 電機子の直径, unit: 'm'}
+      - {sym: 'n', desc: 回転子（軸）の回転速度, unit: 'min⁻¹'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    note: "方向はフレミングの右手の法則（発電機）。1巻きのコイルは導体2本ぶんなので 2Blv（R08A-KIKAI-02: 15.7 V）。"
+
+  - id: F-D-262
+    field: 直流機
+    topic: 誘導起電力
+    name: 直流機の電機子誘導起電力
+    latex: 'E_{a} = \frac{p Z_{c}}{60 a}\, \Phi\, n = K_{e} \Phi n'
+    vars:
+      - {sym: 'E_{a}', desc: 電機子の誘導起電力（ブラシ間）, unit: 'V'}
+      - {sym: 'p', desc: 極数, unit: '-'}
+      - {sym: 'Z_{c}', desc: 電機子の総導体数, unit: '-'}
+      - {sym: 'a', desc: 巻線の並列回路数, unit: '-'}
+      - {sym: '\Phi', desc: 1極当たりの磁束, unit: 'Wb'}
+      - {sym: 'n', desc: 回転子（軸）の回転速度, unit: 'min⁻¹'}
+      - {sym: 'K_{e}', desc: 機械で決まる定数, unit: 'V·s/Wb'}
+    note: "ブラシ間には Z/a 本の導体が直列に入る（R06B-KIKAI-01）。永久磁石機は Φ 一定なので E_a ∝ n。"
+
+  - id: F-D-263
+    field: 直流機
+    topic: 電動機の基本式
+    name: 直流電動機の電圧方程式と速度
+    latex: 'V_{a} = E_{a} + R_{a} I_{a}, \qquad n = \frac{V_{a} - R_{a} I_{a}}{K_{e} \Phi}'
+    vars:
+      - {sym: 'V_{a}', desc: 電機子の端子電圧, unit: 'V'}
+      - {sym: 'E_{a}', desc: 電機子の誘導起電力（ブラシ間）, unit: 'V'}
+      - {sym: 'R_{a}', desc: 電機子巻線の抵抗, unit: 'Ω'}
+      - {sym: 'I_{a}', desc: 電機子電流, unit: 'A'}
+      - {sym: 'n', desc: 回転子（軸）の回転速度, unit: 'min⁻¹'}
+      - {sym: 'K_{e}', desc: 機械で決まる定数, unit: 'V·s/Wb'}
+      - {sym: '\Phi', desc: 1極当たりの磁束, unit: 'Wb'}
+    note: "始動時は E_a=0 → 始動電流 V_a/R_a（R07A-KIKAI-02 で R_a=12/4=3 Ω）。"
+
+  - id: F-D-264
+    field: 直流機
+    topic: 電動機の基本式
+    name: 直流電動機のトルク・出力・電機子銅損
+    latex: 'P_{m} = E_{a} I_{a} = \omega_{m} T, \qquad P_{ca} = R_{a} I_{a}^{2}, \qquad \eta = \frac{V_{a} I_{a} - R_{a} I_{a}^{2}}{V_{a} I_{a}}'
+    vars:
+      - {sym: 'P_{m}', desc: 機械出力（軸出力）, unit: 'W'}
+      - {sym: 'E_{a}', desc: 電機子の誘導起電力（ブラシ間）, unit: 'V'}
+      - {sym: 'I_{a}', desc: 電機子電流, unit: 'A'}
+      - {sym: '\omega_{m}', desc: 回転子の機械角速度, unit: 'rad/s'}
+      - {sym: 'T', desc: トルク, unit: 'N·m'}
+      - {sym: 'P_{ca}', desc: 電機子銅損, unit: 'W'}
+      - {sym: 'R_{a}', desc: 電機子巻線の抵抗, unit: 'Ω'}
+      - {sym: '\eta', desc: 効率, unit: '-'}
+      - {sym: 'V_{a}', desc: 電機子の端子電圧, unit: 'V'}
+    conditions: "損失は電機子銅損のみ（ブラシ降下・電機子反作用・機械損は無視）。"
+    note: "R06B-KIKAI-02 は P=ωT=62.8 W、入力 72 W、銅損 9.2 W → R_a=1.02 Ω。R07A-KIKAI-02 は効率 (12−3)/12=75 %。"
+
+  - id: F-D-265
+    field: 直流機
+    topic: 電動機の特性
+    name: 直巻電動機・分巻電動機のトルクと速度の依存
+    latex: 'T_{series} \propto I_{a}^{2} \;(\text{未飽和}), \qquad T_{shunt} \propto I_{a}'
+    vars:
+      - {sym: 'T_{series}', desc: 直巻電動機のトルク, unit: 'N·m'}
+      - {sym: 'T_{shunt}', desc: 分巻電動機のトルク, unit: 'N·m'}
+      - {sym: 'I_{a}', desc: 電機子電流, unit: 'A'}
+    note: "直巻は Φ ∝ I_a なので T=KΦI_a ∝ I_a²。R07A-KIKAI-01(5) の「トルクも負荷電流に比例」は誤り。分巻は Φ 一定なので T∝I_a で、速度はわずかに下がる定速度特性。"
+
+  # ================================================================== パワーエレクトロニクス
+  - id: F-D-281
+    field: パワーエレクトロニクス
+    topic: 三相整流
+    name: 三相ダイオード全波整流（三相ブリッジ）の出力
+    latex: 'V_{d0} = \frac{3\sqrt{2}}{\pi} V_{L} \simeq 1.35\, V_{L}, \qquad V_{L} = \sqrt{3}\, V_{s}'
+    vars:
+      - {sym: 'V_{d0}', desc: 三相ブリッジ整流の無負荷の直流平均電圧, unit: 'V'}
+      - {sym: 'V_{L}', desc: 線間電圧, unit: 'V'}
+      - {sym: 'V_{s}', desc: 相電圧の実効値, unit: 'V'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    note: "R08A-KIKAI-16(a): V_s=100 V → V_L=173 V。出力は線間電圧の包絡線（太線）。"
+
+  - id: F-D-282
+    field: パワーエレクトロニクス
+    topic: 三相整流
+    name: 三相整流の脈動率
+    latex: '\gamma = \frac{v_{max} - v_{min}}{V_{avg}} = \frac{1 - \cos(\pi/6)}{3/\pi} \simeq 0.14'
+    vars:
+      - {sym: '\gamma', desc: 脈動率, unit: '-'}
+      - {sym: 'v_{max}', desc: 出力電圧の最大値, unit: 'V'}
+      - {sym: 'v_{min}', desc: 出力電圧の最小値, unit: 'V'}
+      - {sym: 'V_{avg}', desc: 出力電圧の平均値, unit: 'V'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    note: "最大値 √2V_L、最小値 √2V_L cos30°、平均 (3/π)√2V_L。R08A-KIKAI-16(b) = 0.14。"
+
+  - id: F-D-283
+    field: パワーエレクトロニクス
+    topic: 三相整流
+    name: 重なり角・順電圧降下を含む直流電圧と素子損失
+    latex: 'V_{d} = \frac{3\sqrt{2}}{\pi} V_{L} - \frac{3}{\pi} X_{L} I_{d} - 2 V_{F}, \qquad P_{D} = \frac{V_{F} I_{d}}{3}'
+    vars:
+      - {sym: 'V_{d}', desc: 整流装置の出力直流電圧, unit: 'V'}
+      - {sym: 'V_{L}', desc: 線間電圧, unit: 'V'}
+      - {sym: 'X_{L}', desc: 交流側リアクトルのリアクタンス, unit: 'Ω'}
+      - {sym: 'I_{d}', desc: 直流電流, unit: 'A'}
+      - {sym: 'V_{F}', desc: ダイオード1個の順電圧降下, unit: 'V'}
+      - {sym: 'P_{D}', desc: ダイオード1個で発生する損失の平均値, unit: 'W'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    conditions: "平滑リアクトルは十分大きく I_d 一定。電流が流れる2個が直列なので 2V_F。ダイオード1個が通電するのは1サイクルの 1/3。"
+    note: "R07B-KIKAI-16: X_L=2π·50·5.56×10⁻⁴=0.1747 Ω → V_d=270.1−6.0−2.0=262 V、P_D=12 W。"
+
+  - id: F-D-284
+    field: パワーエレクトロニクス
+    topic: 単相位相制御
+    name: 単相全波（ブリッジ）位相制御の平均電圧
+    latex: 'V_{dc} = \frac{2\sqrt{2}}{\pi} V_{s1} \cos\alpha_{f}'
+    vars:
+      - {sym: 'V_{dc}', desc: 単相ブリッジ位相制御の直流平均電圧（電流連続・リアクトル大）, unit: 'V'}
+      - {sym: 'V_{s1}', desc: 単相交流電源の実効値電圧, unit: 'V'}
+      - {sym: '\alpha_{f}', desc: サイリスタの制御遅れ角, unit: 'rad'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    conditions: "平滑リアクトルが十分大きく負荷電流が連続。"
+    note: "〔補足〕問題には式が出ていない。R08A-KIKAI-10 は「入力電流が ± の方形波で、電圧に対して遅れ角ぶん遅れる」→ サイリスタ単相ブリッジ（(5)）という読み取りに使う。"
+
+  - id: F-D-285
+    field: パワーエレクトロニクス
+    topic: 直流チョッパ
+    name: 降圧チョッパの出力電圧と通流率
+    latex: 'V_{o} = d\, E_{d}, \qquad d = \frac{t_{on}}{T_{p}} = t_{on} f_{sw}, \qquad I_{o} = \frac{V_{o}}{R_{o}}'
+    vars:
+      - {sym: 'V_{o}', desc: チョッパの出力平均電圧, unit: 'V'}
+      - {sym: 'd', desc: 通流率（デューティ比）, unit: '-'}
+      - {sym: 'E_{d}', desc: 直流電源電圧, unit: 'V'}
+      - {sym: 't_{on}', desc: 1周期のうちスイッチがオンの時間, unit: 's'}
+      - {sym: 'T_{p}', desc: スイッチングの周期, unit: 's'}
+      - {sym: 'f_{sw}', desc: スイッチング周波数, unit: 'Hz'}
+      - {sym: 'I_{o}', desc: 負荷電流の平均値, unit: 'A'}
+      - {sym: 'R_{o}', desc: 負荷抵抗, unit: 'Ω'}
+    conditions: "平滑リアクトルが十分大きく、定常状態でリップルは無視。"
+    note: "R07A-KIKAI-10: 0.6×400/10=24 A。R06B-KIKAI-16(b): 0.5×100/2=25 A。R07A-KIKAI-16(a): d=150/200=0.75、T=2 ms → t_on=1.5 ms。"
+
+  - id: F-D-286
+    field: パワーエレクトロニクス
+    topic: 直流チョッパ
+    name: 回生ブレーキ（昇圧チョッパ）の電機子電圧
+    latex: 'V_{m} = (1 - \delta_{2})\, E_{d}'
+    vars:
+      - {sym: 'V_{m}', desc: 回生時の直流機の電機子電圧, unit: 'V'}
+      - {sym: '\delta_{2}', desc: 回生側スイッチ Q2 のオン時間の割合, unit: '-'}
+      - {sym: 'E_{d}', desc: 直流電源電圧, unit: 'V'}
+    note: "昇圧チョッパ E_d = V_m/(1−δ_2) を逆に読む。R07A-KIKAI-16(b): Q2 のオンが 0.4 ms/2 ms=0.2 → V_m=0.8×200=160 V。"
+
+  # ================================================================== 電動機応用・照明・電熱・電気化学
+  - id: F-D-301
+    field: 電動機応用・照明・電熱・電気化学
+    topic: 巻上機・減速機
+    name: 巻上機の電動機出力
+    latex: 'P_{hoist} = \frac{m\, g_{0}\, v_{h}}{\eta_{h}}'
+    vars:
+      - {sym: 'P_{hoist}', desc: 巻上機の電動機出力, unit: 'W'}
+      - {sym: 'm', desc: 質量, unit: 'kg'}
+      - {sym: 'g_{0}', desc: 重力加速度, unit: 'm/s²'}
+      - {sym: 'v_{h}', desc: 巻上速度, unit: 'm/s'}
+      - {sym: '\eta_{h}', desc: 機械効率, unit: '-'}
+    conditions: "一定速度。ロープ質量・加速動力は無視。"
+    note: "1 000 kg・0.5 m/s・効率 0.9 → 5.44 kW（R08A-KIKAI-11）。速度を求める形は v=η_h·P/(m g)（R07A-KIKAI-11 で 0.41 m/s）。"
+
+  - id: F-D-302
+    field: 電動機応用・照明・電熱・電気化学
+    topic: 巻上機・減速機
+    name: 減速機を介した負荷の速度・トルク・軸入力
+    latex: 'n_{L} = \frac{n_{M}}{i}, \quad T_{L} = i\, \eta_{g}\, T_{M}, \quad P_{L} = \frac{2\pi n_{L}}{60} T_{L}'
+    vars:
+      - {sym: 'n_{L}', desc: 負荷側の回転速度, unit: 'min⁻¹'}
+      - {sym: 'n_{M}', desc: 電動機側の回転速度, unit: 'min⁻¹'}
+      - {sym: 'i', desc: 減速比, unit: '-'}
+      - {sym: 'T_{L}', desc: 負荷側の軸トルク, unit: 'N·m'}
+      - {sym: '\eta_{g}', desc: 減速機の効率, unit: '-'}
+      - {sym: 'T_{M}', desc: 電動機側のトルク, unit: 'N·m'}
+      - {sym: 'P_{L}', desc: 負荷の軸入力, unit: 'W'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    note: "速度は 1/i、トルクは i 倍（×効率）。R07B-KIKAI-11 は 200 min⁻¹・576 N·m・12.1 kW。"
+
+  - id: F-D-303
+    field: 電動機応用・照明・電熱・電気化学
+    topic: 電熱
+    name: 加熱に要する熱量と電熱装置の消費電力
+    latex: 'Q_{h} = m\, c\, \Delta T + m\, L_{h}, \qquad Q_{h} = \eta_{th}\, P_{e}\, t_{h}'
+    vars:
+      - {sym: 'Q_{h}', desc: 加熱に必要な熱量, unit: 'J'}
+      - {sym: 'm', desc: 質量, unit: 'kg'}
+      - {sym: 'c', desc: 比熱, unit: 'J/(kg·K)'}
+      - {sym: '\Delta T', desc: 温度差, unit: 'K'}
+      - {sym: 'L_{h}', desc: 融解熱または蒸発潜熱, unit: 'J/kg'}
+      - {sym: '\eta_{th}', desc: 電熱装置の熱効率（総合効率）, unit: '-'}
+      - {sym: 'P_{e}', desc: 電熱装置の消費電力, unit: 'W'}
+      - {sym: 't_{h}', desc: 加熱時間, unit: 's'}
+    note: "顕熱（温度が変わる）と潜熱（相が変わる）を分けて足す。1 kW·h=3 600 kJ。R07A-KIKAI-17(a): 5×334/0.7÷1 800=1.33 kW。R08A-KIKAI-17(a): 173 364 kJ。"
+
+  - id: F-D-304
+    field: 電動機応用・照明・電熱・電気化学
+    topic: 電熱
+    name: 平板の熱伝導
+    latex: 'q_{h} = \frac{\lambda\, \Delta T}{l_{w}}, \qquad \Phi_{h} = q_{h} A'
+    vars:
+      - {sym: 'q_{h}', desc: 単位面積当たりの熱損失（熱流束）, unit: 'W/m²'}
+      - {sym: '\lambda', desc: 熱伝導率, unit: 'W/(m·K)'}
+      - {sym: '\Delta T', desc: 温度差, unit: 'K'}
+      - {sym: 'l_{w}', desc: 壁の厚さ（温度差を測った2点の間隔）, unit: 'm'}
+      - {sym: '\Phi_{h}', desc: 壁を通る熱流, unit: 'W'}
+      - {sym: 'A', desc: 壁の面積, unit: 'm²'}
+    note: "R07B-KIKAI-12 は 10 cm と 30 cm の2点（間隔 0.2 m、温度差 70 K）→ 329 W/m²。R06B-KIKAI-12 は 0.4×25×4/0.1=400 W。"
+
+  - id: F-D-305
+    field: 電動機応用・照明・電熱・電気化学
+    topic: 照明
+    name: 光度・全光束と点光源の照度
+    latex: 'I_{v} = \frac{F}{4\pi} \;(\text{均等放射}), \qquad E_{h} = \frac{I_{v}}{r^{2}} \cos\theta = \frac{I_{v}\, h}{r^{3}}'
+    vars:
+      - {sym: 'I_{v}', desc: 光度, unit: 'cd'}
+      - {sym: 'F', desc: 全光束, unit: 'lm'}
+      - {sym: 'E_{h}', desc: 水平面照度, unit: 'lx'}
+      - {sym: 'r', desc: 光源から測定点までの距離, unit: 'm'}
+      - {sym: '\theta', desc: 光線と水平面の法線のなす角, unit: 'rad'}
+      - {sym: 'h', desc: 光源の高さ, unit: 'm'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    note: "距離の2乗に反比例、入射角の余弦に比例。R06B-KIKAI-17: I=3 000/4π=239 cd、B点 r=2.5 m、cosθ=0.8 → 30.6≒31 lx。R07A-KIKAI-12 は4灯の和 4×5.63=22.5 lx。"
+
+  - id: F-D-306
+    field: 電動機応用・照明・電熱・電気化学
+    topic: 照明
+    name: 完全拡散性の無限長直線光源（管径 d）
+    latex: 'M = \frac{F_{l}}{\pi d_{l}}, \qquad E_{h} = \frac{F_{l}}{2\pi h}'
+    vars:
+      - {sym: 'M', desc: 光束発散度, unit: 'lm/m²'}
+      - {sym: 'F_{l}', desc: 光源の単位長当たりの光束, unit: 'lm/m'}
+      - {sym: 'd_{l}', desc: 直線光源の管径, unit: 'm'}
+      - {sym: 'E_{h}', desc: 水平面照度, unit: 'lx'}
+      - {sym: 'h', desc: 光源の高さ, unit: 'm'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    conditions: "光源の直下の点。完全拡散性の円筒面。"
+    note: "〔補足〕E=F_l/(2πh) は円筒面の輝度 M/π と見かけの幅から積分した結果で、問題文には式がない。R07B-KIKAI-17: M=3 000/(π×0.036)=26.5×10³、E=3 000/(2π×3)=159 lx。"
+
+  - id: F-D-307
+    field: 電動機応用・照明・電熱・電気化学
+    topic: ステッピングモータ
+    name: ステッピングモータの回転速度
+    latex: 'n = \frac{\theta_{st}}{360} f_{p} \times 60'
+    vars:
+      - {sym: 'n', desc: 回転子（軸）の回転速度, unit: 'min⁻¹'}
+      - {sym: '\theta_{st}', desc: ステップ角（1パルス当たりの回転角度）, unit: '°'}
+      - {sym: 'f_{p}', desc: 入力パルスの周波数, unit: 'Hz'}
+    note: "〔補足〕回転角度＝パルス数×ステップ角、回転速度＝パルス周波数に比例（R07B-KIKAI-07）。"
+
+  # ================================================================== 自動制御
+  - id: F-D-321
+    field: 自動制御
+    topic: ブロック線図
+    name: 直列・並列・フィードバックの合成
+    latex: 'G_{ser} = G_{1} G_{2}, \qquad G_{par} = G_{1} \pm G_{2}, \qquad W = \frac{G}{1 + G H}'
+    vars:
+      - {sym: 'G_{ser}', desc: 直列接続の合成伝達関数, unit: '-'}
+      - {sym: 'G_{par}', desc: 並列接続（加え合わせ）の合成伝達関数, unit: '-'}
+      - {sym: 'G_{1}', desc: 要素1の伝達関数, unit: '-'}
+      - {sym: 'G_{2}', desc: 要素2の伝達関数, unit: '-'}
+      - {sym: 'W', desc: 負フィードバック系の全体の伝達関数, unit: '-'}
+      - {sym: 'G', desc: 前向き経路の伝達関数, unit: '-'}
+      - {sym: 'H', desc: フィードバック経路の伝達関数, unit: '-'}
+    note: "加え合わせ点の符号が ー のときは分母が 1+GH。符号が逆（正帰還）なら 1−GH。R07B-KIKAI-13 は C=(G1−G2)(R−G3C) → (G1−G2)/(1+G1G3−G2G3)。"
+
+  - id: F-D-322
+    field: 自動制御
+    topic: 周波数応答
+    name: 一次遅れ要素と折れ点角周波数
+    latex: 'G = \frac{K_{g}}{1 + j\omega \tau}, \quad |G| = \frac{K_{g}}{\sqrt{1 + (\omega\tau)^{2}}}, \quad \omega_{c} = \frac{1}{\tau}'
+    vars:
+      - {sym: 'G', desc: 伝達関数（周波数伝達関数）, unit: '-'}
+      - {sym: 'K_{g}', desc: 直流ゲイン（定常ゲイン）, unit: '-'}
+      - {sym: '\omega', desc: 角周波数, unit: 'rad/s'}
+      - {sym: '\tau', desc: 時定数, unit: 's'}
+      - {sym: '\omega_{c}', desc: 折れ点角周波数, unit: 'rad/s'}
+      - {sym: 'j', desc: 虚数単位, unit: '-'}
+    note: "ω_c でゲインは 1/√2（−3 dB）、位相は −45°。R07B-KIKAI-18 は K=10・τ=0.2 → 直流ゲイン 20 dB・折れ点 5 rad/s。"
+
+  - id: F-D-323
+    field: 自動制御
+    topic: 周波数応答
+    name: ゲイン（dB）と積分要素
+    latex: 'g = 20 \log_{10} |G| \;[\mathrm{dB}], \qquad G = \frac{1}{j\omega \tau}'
+    vars:
+      - {sym: 'g', desc: ゲイン, unit: 'dB'}
+      - {sym: 'G', desc: 伝達関数（ゲインを求める要素）, unit: '-'}
+      - {sym: '\omega', desc: 角周波数, unit: 'rad/s'}
+      - {sym: '\tau', desc: 時定数, unit: 's'}
+      - {sym: 'j', desc: 虚数単位, unit: '-'}
+    note: "積分要素のゲインは −20 dB/dec で右下がり。10 倍＝20 dB、2 倍＝約 6 dB。"
+
+  - id: F-D-324
+    field: 自動制御
+    topic: 補償動作
+    name: PID 動作
+    latex: 'u = K_{p} \left( e + \frac{1}{T_{I}} \int e\, \mathrm{d}t + T_{D} \frac{\mathrm{d}e}{\mathrm{d}t} \right)'
+    vars:
+      - {sym: 'u', desc: 操作量（制御器の出力）, unit: '-'}
+      - {sym: 'K_{p}', desc: 比例ゲイン, unit: '-'}
+      - {sym: 'e', desc: 偏差, unit: '-'}
+      - {sym: 'T_{I}', desc: 積分時間, unit: 's'}
+      - {sym: 'T_{D}', desc: 微分時間, unit: 's'}
+      - {sym: 't', desc: 時間, unit: 's'}
+    note: "積分動作＝定常偏差をなくす（定常特性）、微分動作＝変化を先読み（過渡特性）、比例動作は両方をある程度（R06B-KIKAI-13）。"
+
+  # ================================================================== 情報伝送・処理
+  - id: F-D-341
+    field: 情報伝送・処理
+    topic: 数の表現
+    name: n進数の10進数への変換と2進・16進の対応
+    latex: 'N_{dec} = \sum_{k} b_{k} r^{k}, \qquad (\mathrm{3D})_{16} = (0011\ 1101)_{2} = (61)_{10}'
+    vars:
+      - {sym: 'N_{dec}', desc: 10進数での値, unit: '-'}
+      - {sym: 'b_{k}', desc: 下から k 桁目の数字, unit: '-'}
+      - {sym: 'r', desc: 基数（2・10・16）, unit: '-'}
+      - {sym: 'k', desc: 桁の位置（最下位が0）, unit: '-'}
+    note: "16進1桁＝2進4桁。(3D)₁₆=(111101)₂（先頭の 00 は省ける）。R08A-KIKAI-14(5) は 111011 としたので誤り。"
+
+  - id: F-D-342
+    field: 情報伝送・処理
+    topic: 論理演算
+    name: ド・モルガンの定理・吸収・簡単化
+    latex: '\overline{X \cdot Y} = \overline{X} + \overline{Y}, \quad \overline{X + Y} = \overline{X} \cdot \overline{Y}, \quad X \cdot Y + X \cdot \overline{Y} = X'
+    vars:
+      - {sym: 'X', desc: 論理変数, unit: '-'}
+      - {sym: 'Y', desc: 論理変数, unit: '-'}
+    note: "積和形 → 同じ変数を共通にして (Y+Ȳ)=1 を作る。和積形は二重否定とド・モルガンで変換。R08A-KIKAI-18 は積和 XY+X̄Z、和積 (X+Z)(Y+Z)。"
+
+  - id: F-D-343
+    field: 情報伝送・処理
+    topic: 論理回路
+    name: 半加算器・全加算器
+    latex: 'S_{h} = X \oplus Y, \quad T_{h} = X \cdot Y, \qquad S_{f} = X \oplus Y \oplus C_{in}, \quad C_{out} = X \cdot Y + C_{in} (X \oplus Y)'
+    vars:
+      - {sym: 'S_{h}', desc: 半加算器の和, unit: '-'}
+      - {sym: 'T_{h}', desc: 半加算器の桁上げ, unit: '-'}
+      - {sym: 'X', desc: 論理変数, unit: '-'}
+      - {sym: 'Y', desc: 論理変数, unit: '-'}
+      - {sym: 'S_{f}', desc: 全加算器の和, unit: '-'}
+      - {sym: 'C_{in}', desc: 下の桁からの桁上げ入力, unit: '-'}
+      - {sym: 'C_{out}', desc: 上の桁への桁上げ出力, unit: '-'}
+    note: "R06B-KIKAI-18 の図1は (X+Y)·(X·Y の否定)＝排他的論理和と X·Y の組＝半加算器。図2はこれを2組使った全加算器。"
+
+  # ================================================================== 電気設備技術基準（法規）
+  - id: F-D-361
+    field: 電気設備技術基準
+    topic: 絶縁耐力試験
+    name: 絶縁耐力試験の試験電圧（出題された範囲）
+    latex: 'V_{test} = 1.5\, V_{max} \;(V_{max} \le 7\ \mathrm{kV}), \qquad V_{test} = 1.25\, V_{max} \;(7\ \mathrm{kV} \lt V_{max} \le 60\ \mathrm{kV})'
+    vars:
+      - {sym: 'V_{test}', desc: 絶縁耐力試験の試験電圧（連続10分間）, unit: 'V'}
+      - {sym: 'V_{max}', desc: 電路の最大使用電圧, unit: 'V'}
+    note: "最大使用電圧 23 kV の変圧器は 1.25 倍・10 分間で 28 750 V（R08A-HOUKI-04）。6.9 kV は 1.5 倍で 10 350 V（R07B-HOUKI-12・R06B-HOUKI-13 の計算が公式の答えに一致）。"
+
+  - id: F-D-362
+    field: 電気設備技術基準
+    topic: 絶縁耐力試験
+    name: ケーブルの充電電流と試験用変圧器の容量
+    latex: 'I_{ch} = 2\pi f\, C_{cab}\, V_{test}, \qquad S_{tr} = V_{test}\, I_{ch}'
+    vars:
+      - {sym: 'I_{ch}', desc: 試験電圧を加えたときの充電電流, unit: 'A'}
+      - {sym: 'f', desc: 電源周波数, unit: 'Hz'}
+      - {sym: 'C_{cab}', desc: 試験する電路（ケーブル）の対地静電容量, unit: 'F'}
+      - {sym: 'V_{test}', desc: 絶縁耐力試験の試験電圧（連続10分間）, unit: 'V'}
+      - {sym: 'S_{tr}', desc: 試験用変圧器に必要な容量, unit: 'V·A'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    note: "R07B-HOUKI-12(a): C=0.45 μF/km×0.8 km=0.36 μF → 1.17 A。(b) 5 kV·A の電源は 10.35 kV で 0.483 A しか出せない → 補償リアクトルで (1.17−0.483)/0.27=2.55 → 3 台。R06B-HOUKI-13: 0.65 A、必要容量 6.73→7 kV·A。"
+
+  - id: F-D-363
+    field: 電気設備技術基準
+    topic: 絶縁性能
+    name: 低圧電線路の漏えい電流の限度
+    latex: 'I_{lk} \le \frac{I_{max}}{2000}, \qquad I_{max} = \frac{S_{tr2}}{V_{2}}'
+    vars:
+      - {sym: 'I_{lk}', desc: 使用電圧に対する漏えい電流（電線1線当たり）, unit: 'A'}
+      - {sym: 'I_{max}', desc: 最大供給電流, unit: 'A'}
+      - {sym: 'S_{tr2}', desc: 低圧側に供給する単相変圧器の定格容量, unit: 'V·A'}
+      - {sym: 'V_{2}', desc: 低圧側の使用電圧（二次電圧）, unit: 'V'}
+    conditions: "単相2線式の1回線。1線当たりの限度は最大供給電流の 1/2000。"
+    note: "R07B-HOUKI-05: 75 kV·A÷105 V=714.3 A、÷2000=0.357 A。分母が 2000（出題で確定）。"
+
+  - id: F-D-364
+    field: 電気設備技術基準
+    topic: 接地工事
+    name: B種接地工事の接地抵抗値の上限
+    latex: 'R_{B} \le \frac{150}{I_{g}} \;(\text{遮断時間 2 秒超}), \quad \frac{300}{I_{g}} \;(1\text{〜}2\text{ 秒}), \quad \frac{600}{I_{g}} \;(1\text{ 秒以内})'
+    vars:
+      - {sym: 'R_{B}', desc: B種接地工事の接地抵抗値, unit: 'Ω'}
+      - {sym: 'I_{g}', desc: 高圧電路の1線地絡電流, unit: 'A'}
+    conditions: "高圧電路と低圧電路の混触時に低圧電路の対地電圧が 150 V を超えたとき自動遮断する装置を設ける場合。"
+    note: "R06B-HOUKI-12(a): 1.3 秒 → 300/5=60 Ω。R06B-HOUKI-04: 1 秒以内 → 600/2=300 Ω。2 秒超の 150 は〔補足〕（出題されていない行）。"
+
+  - id: F-D-365
+    field: 電気設備技術基準
+    topic: 接地工事
+    name: 高圧電路の1線地絡電流（ケーブル以外の架空線）
+    latex: 'I_{g} = 1 + \frac{\dfrac{V_{n}}{3} L_{e} - 100}{150}'
+    vars:
+      - {sym: 'I_{g}', desc: 高圧電路の1線地絡電流, unit: 'A'}
+      - {sym: 'V_{n}', desc: 配電線路の公称電圧を 1.1 で除した電圧, unit: 'kV'}
+      - {sym: 'L_{e}', desc: 同一母線に接続される架空配電線路の電線延長, unit: 'km'}
+    conditions: "計算結果が 2 A に満たない場合は 2 A とする（R06B-HOUKI-04 の答えの 600/2 がこれを示す）。分子が負のとき括弧の項は 0。"
+    note: "R06B-HOUKI-04: 6 kV/3×20 km=40 → 100 を下回り項は 0 → I_g=1 → 2 A に切り上げ。"
+
+  - id: F-D-366
+    field: 電気設備技術基準
+    topic: 接地工事
+    name: 低圧電路の一相が地絡したときのB種接地線の電流
+    latex: 'I_{B} = \frac{E_{p}}{\sqrt{(R_{G} + R_{B})^{2} + (3\omega C_{g}\, R_{B} R_{G})^{2}}}, \qquad \omega = 2\pi f'
+    vars:
+      - {sym: 'I_{B}', desc: B種接地線に流れる電流, unit: 'A'}
+      - {sym: 'E_{p}', desc: 低圧電路の相電圧, unit: 'V'}
+      - {sym: 'R_{G}', desc: 劣化した一相の絶縁抵抗, unit: 'Ω'}
+      - {sym: 'R_{B}', desc: B種接地工事の接地抵抗, unit: 'Ω'}
+      - {sym: '\omega', desc: 角周波数, unit: 'rad/s'}
+      - {sym: 'C_{g}', desc: 電路の一相当たりの対地静電容量, unit: 'F'}
+      - {sym: 'f', desc: 電源周波数, unit: 'Hz'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    note: "中性点接地の三相3線式。R08A-HOUKI-12(b): E_p=100 V、R_G=100 Ω、R_B=15 Ω、C=0.1 μF → 0.87 A（容量分は無視できるほど小さい）。"
+
+  - id: F-D-367
+    field: 電気設備技術基準
+    topic: 接地工事
+    name: 一端子接地の低圧電路でB種接地線に常時流れる電流
+    latex: 'I_{B} \simeq \sqrt{3}\, \omega C_{g}\, V_{L}, \qquad \omega = 2\pi f'
+    vars:
+      - {sym: 'I_{B}', desc: B種接地線に流れる電流, unit: 'A'}
+      - {sym: '\omega', desc: 角周波数, unit: 'rad/s'}
+      - {sym: 'C_{g}', desc: 電路の一相当たりの対地静電容量, unit: 'F'}
+      - {sym: 'V_{L}', desc: 線間電圧, unit: 'V'}
+      - {sym: 'f', desc: 電源周波数, unit: 'Hz'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    conditions: "一つの端子にB種接地を施した三相3線式。接地抵抗は静電容量のリアクタンスに比べて十分小さい。"
+    note: "接地されていない2相の対地容量電流がそれぞれ ωCV_L で位相が60°違う → 合成して √3ωCV_L。R06B-HOUKI-12(b): √3×314.16×0.1×10⁻⁶×200=10.9 mA。"
+
+  - id: F-D-368
+    field: 電気設備技術基準
+    topic: 接地工事
+    name: 棒状接地極の接地抵抗
+    latex: 'R_{e} = \frac{\rho}{2\pi L_{e}} \ln\frac{4 L_{e}}{d_{e}} = \frac{2\rho}{\pi d_{e}} \cdot \frac{\ln x}{x}, \quad x = \frac{4 L_{e}}{d_{e}}'
+    vars:
+      - {sym: 'R_{e}', desc: 棒状接地極の接地抵抗, unit: 'Ω'}
+      - {sym: '\rho', desc: 大地抵抗率, unit: 'Ω·m'}
+      - {sym: 'L_{e}', desc: 接地極の長さ, unit: 'm'}
+      - {sym: 'd_{e}', desc: 接地極の直径, unit: 'm'}
+      - {sym: 'x', desc: 4L_e/d_e（図の横軸）, unit: '-'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    note: "R07B-HOUKI-11(a): ρ=150、d=14 mm、R≦100 → ln x / x ≦ 0.01466 → グラフから x≒410 以上 → L=x·d/4≒1.4〜1.5 m。"
+
+  - id: F-D-369
+    field: 電気設備技術基準
+    topic: 支線
+    name: 支線の張力と素線の太さ
+    latex: 'F_{h} = \sum \frac{H_{i}\, y_{i}}{y_{s}}, \qquad T_{w} = \frac{F_{h}}{\cos\theta_{w}}, \qquad n_{w}\, \frac{\pi d_{w}^{2}}{4}\, \sigma_{w} \ge \kappa_{w}\, T_{w}'
+    vars:
+      - {sym: 'F_{h}', desc: 支線の取付け高さに換算した水平荷重, unit: 'kN'}
+      - {sym: 'H_{i}', desc: 各電線の水平張力, unit: 'kN'}
+      - {sym: 'y_{i}', desc: 各電線の取付け高さ, unit: 'm'}
+      - {sym: 'y_{s}', desc: 支線の取付け高さ, unit: 'm'}
+      - {sym: 'T_{w}', desc: 支線に生じる引張荷重, unit: 'kN'}
+      - {sym: '\theta_{w}', desc: 支線と地面（水平）のなす角, unit: 'rad'}
+      - {sym: 'n_{w}', desc: 素線の本数, unit: '-'}
+      - {sym: 'd_{w}', desc: 素線の直径, unit: 'mm'}
+      - {sym: '\sigma_{w}', desc: 素線の引張強さ, unit: 'kN/mm²'}
+      - {sym: '\kappa_{w}', desc: 支線の安全率, unit: '-'}
+      - {sym: '\pi', desc: 円周率, unit: '-'}
+    note: "R07B-HOUKI-13: F_h=9×10/8+4×8/8=15.25 kN、cosθ=6/10 → T=25.4 kN。素線径は 25.4×1.5=38.1 kN から 2.37 mm 以上だが、答えは (3) 2.6 mm（解釈が素線径を 2.6 mm 以上と定めているため。計算値 2.3 mm を選ばない）。"
+
+  # ================================================================== 電気施設管理（法規）
+  - id: F-D-381
+    field: 電気施設管理
+    topic: 変圧器の損失
+    name: 変圧器の全損失と省エネ基準達成率
+    latex: 'W_{loss} = W_{i} + \alpha^{2} W_{c}, \qquad A_{ch} = \frac{W_{ref}}{W_{i} + W_{c40}} \times 100, \quad W_{c40} = 0.16\, W_{c}'
+    vars:
+      - {sym: 'W_{loss}', desc: 変圧器の全損失, unit: 'W'}
+      - {sym: 'W_{i}', desc: 無負荷損, unit: 'W'}
+      - {sym: '\alpha', desc: 負荷率（定格電流に対する比）, unit: '-'}
+      - {sym: 'W_{c}', desc: 定格電流通電時の負荷損, unit: 'W'}
+      - {sym: 'A_{ch}', desc: 省エネ基準達成率, unit: '%'}
+      - {sym: 'W_{ref}', desc: 基準エネルギー消費効率（判断の基準となる全損失）, unit: 'W'}
+      - {sym: 'W_{c40}', desc: 負荷率40 %時の負荷損, unit: 'W'}
+    note: "R08A-HOUKI-11: 140 %=1 080/(150+W_c40)×100 → W_c40=621.4 W → W_c=621.4/0.16=3 884 W。300 kW・遅れ0.8 → 375 kV·A → 負荷率 0.75、損失比 2 335/4 269=54.7 %。"
+
+  - id: F-D-382
+    field: 電気施設管理
+    topic: 高圧進相コンデンサ
+    name: 進相コンデンサの定格電流と静電容量の測定
+    latex: 'I_{cn} = \frac{Q_{c}}{\sqrt{3}\, V_{L}}, \qquad C_{ab} = \frac{C_{a} C_{b}}{C_{a} + C_{b}}'
+    vars:
+      - {sym: 'I_{cn}', desc: 進相コンデンサの定格電流, unit: 'A'}
+      - {sym: 'Q_{c}', desc: 進相コンデンサの定格容量, unit: 'var'}
+      - {sym: 'V_{L}', desc: 線間電圧, unit: 'V'}
+      - {sym: 'C_{ab}', desc: 2つの相の間で測る静電容量（Y 結線の2相の直列）, unit: 'F'}
+      - {sym: 'C_{a}', desc: 一方の相の静電容量, unit: 'F'}
+      - {sym: 'C_{b}', desc: 他方の相の静電容量, unit: 'F'}
+    note: "R08A-HOUKI-13(a): 50 kvar・6.6 kV → 4.37 A。R相が 1.5 倍＝6.56 A、S・T 相は 1.15 倍＝5.03 A。(b) 素子の1つが短絡した相は静電容量が 2 倍：R-S=2/3·C、S-T=1/2·C → S-T が最小。"
+
+  - id: F-D-383
+    field: 電気施設管理
+    topic: 水力発電
+    name: 水力発電の出力・年間電力量・設備利用率
+    latex: 'P_{h} = 9.8\, Q_{w} H \eta_{h}, \qquad W_{y} = 24\, P_{h1} \sum Q_{w}\ [\text{日}], \qquad U = \frac{W_{y}}{P_{max} \times 8760}'
+    vars:
+      - {sym: 'P_{h}', desc: 水力発電所の出力, unit: 'kW'}
+      - {sym: 'Q_{w}', desc: 水車で使う流量, unit: 'm³/s'}
+      - {sym: 'H', desc: 有効落差, unit: 'm'}
+      - {sym: '\eta_{h}', desc: 水車と発電機の総合効率, unit: '-'}
+      - {sym: 'W_{y}', desc: 年間の発電電力量, unit: 'kW·h'}
+      - {sym: 'P_{h1}', desc: 1 m³/s 当たりの出力 9.8Hη, unit: 'kW/(m³/s)'}
+      - {sym: 'U', desc: 設備利用率, unit: '-'}
+      - {sym: 'P_{max}', desc: 最大出力（最大使用水量のとき）, unit: 'kW'}
+    note: "流況曲線の面積が日数×流量の合計（流量は最大使用水量で頭打ち）。R07A-HOUKI-11: Q_max=2×7.75=15.5、84.3 GW·h、設備利用率 88.0 %。R06B-HOUKI-11: 溢水200日、19.3 GW·h。"
+
+  - id: F-D-384
+    field: 電気施設管理
+    topic: 高調波
+    name: 高調波電流の分流
+    latex: 'I_{sys} = I_{h} \frac{Z_{cap}}{Z_{cap} + Z_{line}}, \qquad Z_{cap} = j\, 50 \left(6n - \frac{100}{n}\right), \quad Z_{line} = j\, 6n'
+    vars:
+      - {sym: 'I_{sys}', desc: 配電系統へ流出する第 n 調波電流, unit: 'A'}
+      - {sym: 'I_{h}', desc: 負荷設備が発生する第 n 調波電流, unit: 'A'}
+      - {sym: 'Z_{cap}', desc: 直列リアクトル付きコンデンサ設備の第 n 調波インピーダンス, unit: '%'}
+      - {sym: 'Z_{line}', desc: 受電点からみた配電線路側の第 n 調波インピーダンス, unit: '%'}
+      - {sym: 'n', desc: 高調波の次数, unit: '-'}
+      - {sym: 'j', desc: 虚数単位, unit: '-'}
+    note: "R07A-HOUKI-12: コンデンサ側 j50(6×5−100/5)=j500 %、配電線側 j6×5=j30 %。I_h=0.15×43.7=6.56 A（a）→ 流出 6.56×500/530=6.19 A（b）。"
+
+  - id: F-D-385
+    field: 電気施設管理
+    topic: 受電設備の電力
+    name: 定格電流と太陽光の自給率
+    latex: 'I_{n} = \frac{S_{n}}{\sqrt{3}\, V_{n}}, \qquad R_{sc} = \frac{W_{pv} - W_{ex}}{W_{use}} \times 100'
+    vars:
+      - {sym: 'I_{n}', desc: 定格電流（線電流）, unit: 'A'}
+      - {sym: 'S_{n}', desc: 定格容量, unit: 'V·A'}
+      - {sym: 'V_{n}', desc: 定格線間電圧, unit: 'V'}
+      - {sym: 'R_{sc}', desc: 自給率（消費電力量のうち太陽光で賄った割合）, unit: '%'}
+      - {sym: 'W_{pv}', desc: 太陽電池の発電電力量, unit: 'kW·h'}
+      - {sym: 'W_{ex}', desc: 系統へ送電した（余剰の）電力量, unit: 'kW·h'}
+      - {sym: 'W_{use}', desc: 施設で消費した電力量, unit: 'kW·h'}
+    note: "500 kV·A・6 600 V の定格電流は 43.7 A。R07A-HOUKI-13: 発電 3 600 kW·h、送電 1 300 kW·h（上回った面積）、消費 5 000 kW·h → 自給 (3 600−1 300)/5 000=46 %。"
