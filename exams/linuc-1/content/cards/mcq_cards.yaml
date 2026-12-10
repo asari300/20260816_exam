@@ -52,7 +52,7 @@ cards:
   topics:
   - poweroff
   - halt
-  question: ラック内のサーバーを OS ごと停止させ、電源も切りたい。`systemctl` に渡すサブコマンドは [[]] である。
+  question: ラック内のサーバーを OS ごと止め、ハードウェアの電源も切りたい。`systemctl` に渡すサブコマンドは [[]] である。
   choices:
   - halt
   - reboot
@@ -66,14 +66,14 @@ cards:
   topics:
   - インストール
   - 環境グループ
-  question: AlmaLinux 10 のインストーラーで、GUI を持たない最小構成のサーバーにしたい。選ぶ環境グループは [[]] である。
+  question: AlmaLinux 10 のインストーラーで、GUI を入れない環境グループのうち、もっとも少ないパッケージ構成にしたい。選ぶ環境グループは [[]] である。
   choices:
-  - Server with GUI
+  - Server
   - Minimal Install
+  - Server with GUI
   - Workstation
-  - Virtualization Host
   answer: 2
-  explanation: 最小構成は `Minimal Install`。`Server with GUI` と `Workstation` はデスクトップ環境を含み、`Virtualization Host` は仮想化の基盤用のグループ。
+  explanation: '`dnf group info` で、`Minimal Install` が必須とするグループは `Core` だけ。`Server` も GUI は入れないが、`Container Management`、`Hardware Support`、`Headless Management`、`Standard` などを必須として含むので、`Minimal Install` よりパッケージが多い。`Server with GUI` と `Workstation` はデスクトップ環境を含む。'
   column: Minimal Install では起動ターゲットが `multi-user.target` になる。
 - id: S-ENV-006
   field: 1.01 環境の利用とインストール
@@ -109,7 +109,7 @@ cards:
   topics:
   - lsblk
   - インストール後
-  question: インストール直後のサーバーで、ディスクとパーティションの構成を、マウント先も含めて一般ユーザーのまま確認したい。使うコマンドは [[]] である。
+  question: インストール直後のサーバーで、マウントされていないものも含めたディスクとパーティションの構成を、マウント先と並べて、一般ユーザーのまま確認したい。使うコマンドは [[]] である。
   choices:
   - fdisk -l
   - blkid
@@ -140,11 +140,11 @@ cards:
   question: パスワード認証を使わず、鍵ファイルも持たない状態で `ssh -p 22 -o PasswordAuthentication=no user@localhost true` を実行すると、`Permission denied (publickey,password).` と表示された。括弧の中の `publickey,password` が表すのは [[]] である。
   choices:
   - サーバーが受け付ける認証方式の一覧
-  - クライアントが実際に試した認証方式
-  - 失敗した試行の種類と回数
-  - ログインを拒否した理由のコード
+  - クライアントが試して失敗した認証方式
+  - サーバーが拒否している認証方式の一覧
+  - まだ試していない、次に試せる認証方式
   answer: 1
-  explanation: 括弧の中はサーバーが受け付ける認証方式の一覧。クライアントが `PasswordAuthentication=no` と指定したので使えるのは鍵だけになり、鍵が無くて拒否された。試行の回数や理由コードは出ない。
+  explanation: 括弧の中はサーバーが受け付ける認証方式の一覧。クライアントは `PasswordAuthentication=no` と指定して `password` を試していないのに、括弧には `password` が出ているので、クライアントが試したものの一覧ではない。サーバーが受け付ける方式のうち、使える鍵が無くて拒否された。拒否している方式や、次に試せる方式を示すものではない。
 - id: S-ENV-011
   field: 1.01 環境の利用とインストール
   importance: B
@@ -183,10 +183,10 @@ cards:
   choices:
   - '`inactive` と `rc=3`'
   - '`inactive` と `rc=0`'
-  - '`failed` と `rc=1`'
-  - '`disabled` と `rc=1`'
+  - '`inactive` と `rc=1`'
+  - '`dead` と `rc=3`'
   answer: 1
-  explanation: 停止中のユニットは `inactive` と表示され、終了コードは 3（LSB の「プログラムは動作していない」）。0 は動作中のときだけ。`failed` は異常終了したユニットの状態で、`disabled` は `is-enabled` が返す語で `is-active` の出力ではない。
+  explanation: 停止中のユニットは `inactive` と表示され、終了コードは 3（LSB の「プログラムは動作していない」）。0 は動作中のときだけ。1 は一般的なエラーで、`is-active` は使わない。`dead` は `systemctl status` の括弧の中に出る下位状態で、`is-active` の出力ではない。
 - id: S-BOOT-002
   field: 1.02 起動とプロセス管理
   importance: A
@@ -388,12 +388,12 @@ cards:
   topics:
   - chown
   - 権限
-  question: 一般ユーザー `alice` が自分のファイル `af` に `chown bob af` を実行すると、`Operation not permitted` になった。理由は [[]]ためである。
+  question: 一般ユーザー `alice` が自分のファイル `af` に `chown bob af` を実行すると、`Operation not permitted` になった。理由として正しいのは [[]]。
   choices:
   - '`bob` が `alice` のグループに属していない'
-  - '`af` の所有グループが `alice` 以外な'
-  - '`alice` の umask が 022 な'
-  - 所有者を変えられるのは root だけな
+  - '`af` の所有グループが `alice` 以外である'
+  - '`alice` の umask が 022 である'
+  - 所有者を変えられるのは root だけである
   answer: 4
   explanation: '`chown` による所有者の変更は root だけに許される。所有グループの変更（`chgrp`）は、所有者で、変更先のグループのメンバーなら一般ユーザーもできる。umask は新規ファイルの権限の話で無関係。'
 - id: S-FILE-008
@@ -429,14 +429,14 @@ cards:
   topics:
   - tar
   - オプション
-  question: ハイフンを付けて `tar -cfz a.tar.gz src` と書くと、アーカイブの書き込み先に使われるファイル名は [[]] になる。
+  question: ハイフンを付けて `tar -cfz a.tar.gz src` と実行した（`a.tar.gz` はまだ存在しない）。結果として正しいのは [[]]。
   choices:
-  - a.tar.gz
-  - z
-  - src
-  - a.tar
-  answer: 2
-  explanation: '`-f` の直後の文字が、アーカイブのファイル名として取られる。`-cfz` では `z` がそのファイル名になり、gzip の圧縮も行われない。圧縮を付けるなら `-czf a.tar.gz`。'
+  - '`a.tar.gz` に、gzip で圧縮された `src` のアーカイブができる'
+  - '`a.tar.gz` に、圧縮されていない `src` のアーカイブができる'
+  - '`z` というファイルができ、`a.tar.gz` が無いというエラーで終了ステータス 2 になる'
+  - 何も作られず、オプションの並びが不正だというエラーになる
+  answer: 3
+  explanation: '`-f` の直後の文字が、アーカイブのファイル名として取られる。`-cfz` では `z` がアーカイブ名になり、`a.tar.gz` と `src` は格納する対象として扱われる。`a.tar.gz` が無いので `tar: a.tar.gz: Cannot stat: No such file or directory` と出て、終了ステータスは 2。`z` は作られる（実機の Debian 13 で、10240 バイトの空のアーカイブ）。圧縮を付けるなら `-czf a.tar.gz`。'
 - id: S-FILE-011
   field: 1.03 ファイルの操作と管理
   importance: A
@@ -471,7 +471,7 @@ cards:
   topics:
   - locate
   - PRUNEPATHS
-  question: '`/tmp/x.txt` を作って `updatedb` を実行したが、`locate x.txt` に出てこない。原因は [[]]ためである。'
+  question: Debian 13 で `plocate` を入れ、`/etc/updatedb.conf` を変えていない。`/tmp/x.txt` を作って `updatedb` を実行したが、`locate x.txt` に出てこない。原因は [[]]ためである。
   choices:
   - '`locate` は root でしか検索できない'
   - '`/tmp` が `/etc/updatedb.conf` の `PRUNEPATHS` に入っている'
@@ -686,20 +686,6 @@ cards:
   - '3'
   answer: 3
   explanation: '`-c` は一致した行の数を数える。`foo` を含む行は 2 行。`foofoo` のように 1 行に 2 回あっても 1 行と数える。回数なら `grep -o foo | wc -l`。'
-- id: S-CMD-014
-  field: 1.04 GNUとUnixのコマンド
-  importance: A
-  topics:
-  - vi
-  - キー操作
-  question: '`line1`・`line2`・`line3` の 3 行のファイルを vi で開き、`/line3` で検索して Enter、続けて `x` を押し、`:wq` で保存した。3 行目は [[]] になる。'
-  choices:
-  - ine3
-  - line
-  - line3
-  - lin3
-  answer: 1
-  explanation: '`/line3` でカーソルは 3 行目の行頭の `l` に移る。`x` はカーソル位置の 1 文字を削除するので `ine3` になる。'
 - id: S-CMD-015
   field: 1.04 GNUとUnixのコマンド
   importance: A
@@ -734,14 +720,14 @@ cards:
   topics:
   - sudo
   - tee
-  question: 一般ユーザーが `sudo echo x > /etc/file` を実行すると `Permission denied` になる。root 権限で書き込むには [[]] と書く。
+  question: 一般ユーザーで `sudo echo x > /etc/file` を実行すると `Permission denied` になる。`/etc/file` は root だけが書き込める。root 権限で書き込めるコマンドは [[]] である。
   choices:
-  - sudo echo x >> /etc/file
-  - echo x > sudo /etc/file
-  - sudo -u echo x > /etc/file
-  - echo x | sudo tee /etc/file
+  - '`sudo echo x >> /etc/file`'
+  - '`echo x | sudo cat > /etc/file`'
+  - '`sudo -i echo x > /etc/file`'
+  - '`echo x | sudo tee /etc/file`'
   answer: 4
-  explanation: リダイレクトは `sudo` ではなく、一般ユーザーのシェルが行うので失敗する。`tee` を `sudo` で動かせば、ファイルへの書き込みが root 権限になる。`>>` に変えても書き込み側は一般ユーザーのまま。
+  explanation: リダイレクトは `sudo` ではなく、一般ユーザーのシェルが行うので失敗する。`tee` を `sudo` で動かせば、ファイルへの書き込みが root 権限になる。`>>` に変えても、`sudo cat` や `sudo -i` を使っても、リダイレクトをするのは一般ユーザーのシェルなので同じく失敗する（実機で4つとも確認）。
 - id: S-PKG-001
   field: 1.05 パッケージ管理
   importance: A
@@ -882,20 +868,6 @@ cards:
   - コマンドを実行した時点で即座に
   answer: 4
   explanation: '`parted` はコマンドを実行した瞬間に書き込む。`w` を押すまで何も書かれないのは `fdisk` のほう。`partprobe` はカーネルにテーブルを読み直させるだけ。'
-- id: S-DISK-004
-  field: 1.06 ディスクとファイルシステム
-  importance: A
-  topics:
-  - スワップ
-  - パーミッション
-  question: スワップファイル `swapfile2` を `chmod 644` にして `swapon swapfile2` を実行すると、権限が安全でないという警告が出て、`Operation not permitted` で有効にできなかった。スワップファイルに設定すべき権限は [[]] である。
-  choices:
-  - '0600'
-  - '0640'
-  - '0644'
-  - '0666'
-  answer: 1
-  explanation: スワップファイルは所有者だけが読み書きできる 0600 が推奨。他人に読まれるとメモリの内容（パスワードなど）が漏れる。
 - id: S-DISK-005
   field: 1.06 ディスクとファイルシステム
   importance: A
@@ -916,14 +888,14 @@ cards:
   topics:
   - df
   - inode
-  question: '`df -h` の空きは十分なのに、あるディレクトリで新しいファイルを作ると `No space left on device` になる。iノードの枯渇を調べるコマンドは [[]] である。'
+  question: '`df -h` では空きが十分なのに、そのファイルシステムで新しいファイルを作ると `No space left on device` になる。原因の見当をつけるために、次に実行するコマンドは [[]] である。'
   choices:
-  - du -sh
-  - lsblk -f
-  - df -i
-  - blkid
+  - '`df -T`'
+  - '`du -sh /`'
+  - '`df -i`'
+  - '`lsblk -f`'
   answer: 3
-  explanation: '`df -i` はファイルシステムごとのiノードの使用状況を示す。小さなファイルを大量に作ると、容量が余っていてもiノードが先に尽きる。`du` はディレクトリの使用量、`lsblk -f` と `blkid` は種類・ラベル・UUID を示す。'
+  explanation: '`df -i` はファイルシステムごとのiノードの使用状況を示す。小さなファイルを大量に作ると、容量が余っていてもiノードが先に尽きる。`df -T` は種類を加えて表示するだけで、使用量は `df -h` と同じ。`du` はディレクトリの使用量、`lsblk -f` は種類・ラベル・UUID を示す。'
 - id: S-DISK-007
   field: 1.06 ディスクとファイルシステム
   importance: A
@@ -947,26 +919,26 @@ cards:
   - noauto
   question: サーバーで、一般ユーザーが USB メモリ `/dev/sdb1` を `/media/usb` に自分でマウントできるようにしたい。`/etc/fstab` のオプション欄に書くのは [[]] である。
   choices:
-  - noauto,user
-  - defaults
-  - nofail,ro
-  - noexec,nodev
+  - '`noauto,user`'
+  - '`noauto,nouser`'
+  - '`defaults,noexec`'
+  - '`nofail,ro`'
   answer: 1
-  explanation: '`user` は一般ユーザーにマウントを許し（マウントした本人がアンマウントできる）、`noauto` は起動時の自動マウントをしない。`defaults` には `nouser` が含まれ、一般ユーザーはマウントできない。'
+  explanation: '`user` は一般ユーザーにマウントを許し（マウントした本人がアンマウントできる）、`noauto` は起動時の自動マウントをしない（`mount(8)`）。`nouser` はその禁止で、`defaults` にも含まれる（`defaults` は `rw, suid, dev, exec, auto, nouser, async`）。`noexec` や `ro` はマウントを許す設定ではない。'
 - id: S-DISK-009
   field: 1.06 ディスクとファイルシステム
   importance: A
   topics:
   - LVM
   - 縮小
-  question: LVM 上の ext4 の論理ボリュームを縮小する手順として正しいのは [[]] である。
+  question: LVM 上の ext4 の論理ボリューム `/dev/vg0/data` を 20G から 10G に縮小する。手順として正しいのは [[]] である。
   choices:
-  - LV を先に縮小し、次にファイルシステムを縮小する
-  - ファイルシステムは縮小せず、LV だけを縮小する
-  - PV を先に取り外し、次に LV を縮小する
-  - ファイルシステムを先に縮小し、次に LV を縮小する
+  - 先に `lvreduce` で LV を縮小し、そのあと `resize2fs` でファイルシステムを縮小する
+  - マウントしたまま `resize2fs` でファイルシステムを縮小し、そのあと `lvreduce` で LV を縮小する
+  - '`lvreduce` だけを実行する。ext4 は LV の縮小に合わせて自動で小さくなる'
+  - ファイルシステムをアンマウントして `resize2fs` で縮小し、そのあと `lvreduce` で LV を縮小する
   answer: 4
-  explanation: 縮小は「ファイルシステム → LV」の順。逆にすると、ファイルシステムの末尾が切り落とされてデータが壊れる。拡張は逆の順（LV → ファイルシステム）で、`lvextend -r` で同時にもできる。
+  explanation: 縮小は「ファイルシステム → LV」の順。LV を先に縮めると、ファイルシステムの末尾が切り落とされてデータが壊れる。`resize2fs(8)` は、マウント中のファイルシステムは拡張だけで、縮小はアンマウントしてから行う。ファイルシステムは LV に合わせて自動では縮まない。拡張は逆の順（LV → ファイルシステム）で、`lvextend -r` で同時にもできる。
 - id: S-DISK-010
   field: 1.06 ディスクとファイルシステム
   importance: B
@@ -1029,14 +1001,14 @@ cards:
   topics:
   - OSD
   - 商用利用
-  question: ソースコードは公開されているが、商用利用を禁止しているソフトウェアは、オープンソースの定義（OSD）を [[]]。
+  question: オープンソースの定義（OSD）に照らして、ライセンスの条件として書かれていると OSD を満たさなくなるのは [[]] である。
   choices:
-  - 満たす。ソースが読めればオープンソースと呼べる
-  - 満たす。非営利の利用に限るのは自由である
-  - 満たさない。利用分野を制限しないという基準に反する
-  - 満たす。ただし再配布は禁止できる
+  - 改変した版を再配布するときは、元と同じライセンスにすることを求める
+  - 再配布するときに、元の著作権表示とライセンス文を付けることを求める
+  - 営利目的での利用を禁じる
+  - 改変した版には、元と別の名前を付けることを求める
   answer: 3
-  explanation: OSD は、ソースが見られるだけでは足りず、再配布の自由や利用分野の無制限などを求める。商用利用の禁止は、利用分野を制限しない基準に反する。再配布を禁じたり対価を求めたりすることも認められない。
+  explanation: OSD の基準6は利用分野を制限しないことを求め、商用利用の禁止はこれに反する。同じライセンスでの再配布を求める（コピーレフト）、著作権表示を残すことを求める、改変版に別の名前を付けることを求める（基準4が認める）のは、いずれも OSD に反しない。
 - id: S-SHELL-001
   field: 1.08 シェルとスクリプト
   importance: A
@@ -1071,14 +1043,14 @@ cards:
   topics:
   - shift
   - 引数
-  question: '`set -- a b c d; shift 2; echo "$@"` を bash で実行すると、表示は [[]]。'
+  question: bash で `set -- a b; shift 3; echo "rc=$?"` を実行すると、`shift` の直後に表示される終了ステータスは [[]] である。
   choices:
-  - a b
-  - b c d
-  - d
-  - c d
-  answer: 4
-  explanation: '`set --` は位置パラメータを a b c d に設定し、`shift 2` は先頭から2個を捨てて左へ詰める。残るのは c と d。「a b」は捨てる側と残る側を取り違えている。「b c d」は `shift` が1回分（`shift 1`）のとき。「d」は3個捨てたとき。'
+  - '`rc=0`。引数より多く捨てようとしても、全部捨てて正常終了する'
+  - '`rc=1`。位置パラメータは変わらずに残る'
+  - '`rc=2`。bash の構文エラーと同じ値になる'
+  - '`rc=3`。捨てようとした個数がそのまま返る'
+  answer: 2
+  explanation: 捨てる個数が位置パラメータの数を超えると、`shift` は何も捨てずに終了ステータス 1 を返す（実機の Debian 13 の bash で、`rc=1 args=a b`。メッセージは出なかった）。0 は正常に捨てられたときの値で、2 は構文エラーの値、個数は終了ステータスにならない。
 - id: S-SHELL-004
   field: 1.08 シェルとスクリプト
   importance: B
@@ -1292,14 +1264,14 @@ cards:
   topics:
   - ip route
   - デフォルトゲートウェイ
-  question: デフォルトゲートウェイを 192.0.2.254 にする Linux のコマンドは [[]] である。
+  question: Debian 13 で、`net-tools` は入れていない。直接つながっている 192.0.2.0/24 のネットワークにあるルーター 192.0.2.254 を、デフォルトゲートウェイにするコマンドは [[]] である。
   choices:
+  - '`route add default gw 192.0.2.254`'
+  - '`ip route add default dev 192.0.2.254`'
+  - '`ip addr add 192.0.2.254 dev eth0`'
   - '`ip route add default via 192.0.2.254`'
-  - '`ip route add 192.0.2.254 via default`'
-  - '`ip addr add default 192.0.2.254`'
-  - '`ip link set default via 192.0.2.254`'
-  answer: 1
-  explanation: 経路の操作は `ip route`、デフォルトの宛先は `default`、次のルーターは `via` で指定する。宛先と `via` の位置を入れ替えた形は、192.0.2.254 を宛先とみなしてしまう。`ip addr` はインターフェースのアドレスを扱い、経路は扱わない。`ip link` はインターフェースの状態を扱い、経路は扱わない。
+  answer: 4
+  explanation: 経路の操作は `ip route`、デフォルトの宛先は `default`、次のルーターは `via` で指定する。`route` は net-tools のコマンドで、入っていないと `command not found`。`dev` にはインターフェース名を書くので、アドレスを書くと `Cannot find device "192.0.2.254"` になる。`ip addr add` はインターフェースに自分のアドレスを付けるだけで、経路は増えない（実機のネットワーク名前空間で確認）。
 - id: S-NET-005
   field: 1.09 ネットワークの構成と利用
   importance: A
@@ -1334,7 +1306,7 @@ cards:
   topics:
   - ifupdown
   - ifup
-  question: 'Debian 13 で `ifup eth9` を実行すると `ifup: unknown interface eth9` と出た。原因は [[]]。'
+  question: '`ifupdown` を入れた Debian 13 で `ifup eth9` を実行すると `ifup: unknown interface eth9` と出た。原因は [[]]。'
   choices:
   - eth9 の物理デバイスが存在しないこと
   - '`ifup` は root 以外では実行できないこと'
@@ -1398,20 +1370,6 @@ cards:
   - 名前解決の設定（`/etc/resolv.conf` の `nameserver` や `/etc/hosts`）
   answer: 4
   explanation: IP アドレスでは届くので、経路とネットワークの設定は正しい。名前から IP アドレスが引けていないので、`/etc/resolv.conf` の `nameserver` や `/etc/hosts` を調べる。デフォルトゲートウェイやネットマスクが誤っていれば IP アドレスでの `ping` も失敗する。宛先のファイアウォールが原因なら、名前は引けて、応答が来ないだけになる。
-- id: S-NET-012
-  field: 1.09 ネットワークの構成と利用
-  importance: B
-  topics:
-  - wget
-  - 終了ステータス
-  question: 存在しないパスの URL を `wget` で取得したところ、サーバーが HTTP 404 を返した。`wget` の終了ステータスは [[]] である。
-  choices:
-  - '1'
-  - '4'
-  - '8'
-  - '22'
-  answer: 3
-  explanation: '`wget` は、HTTP のエラー応答（404 など）を受けたときに終了ステータス 8 を返す。接続を拒否されたときは 4（ネットワークの障害）。22 は `curl -f` が HTTP エラーを受けたときの値で、`wget` の値ではない。1 は一般的なエラーの値で、`wget` は HTTP エラーをもっと細かく区別する。'
 - id: S-NET-013
   field: 1.09 ネットワークの構成と利用
   importance: B
@@ -1502,7 +1460,7 @@ cards:
   topics:
   - useradd
   - ホームディレクトリ
-  question: Debian 13 で `useradd bobx` を実行した後、`ls -d /home/bobx` が `No such file or directory` になった。原因は [[]]。
+  question: Debian 13 で、`/etc/login.defs` を変えずに `useradd bobx` を実行した後、`ls -d /home/bobx` が `No such file or directory` になった。原因は [[]]。
   choices:
   - '`passwd` でパスワードを設定していないこと'
   - '`/etc/skel` が空であること'
@@ -1639,23 +1597,6 @@ cards:
   - ASCII
   answer: 3
   explanation: '`//TRANSLIT` は、変換先に無い文字を近い文字に置き換える（é は e）。`//IGNORE` は変換できない文字を捨てるので `caf` になる。`ISO-8859-1` には é があるので置き換えは起きず、バイト値が変わるだけで、ASCII でもない。`ASCII` だけだと変換できない文字で `illegal input sequence at position 3` と出て失敗する。'
-- id: S-ADM-012
-  field: 1.10 システム管理
-  importance: B
-  topics:
-  - UTF-16
-  - iconv
-  question: UTF-8 で 8 バイト（`A`、`あ`、`漢` と改行）のファイルを、`iconv -f UTF-8 -t UTF-16` で変換すると、サイズは [[]] バイトになる。
-  choices:
-  - '6'
-  - '8'
-  - '10'
-  - '12'
-  answer: 3
-  explanation: '`UTF-16` を指定すると、先頭にバイト順マーク（BOM）の 2 バイトが付く。4 文字（A、あ、漢、改行）は、それぞれ 2 バイトなので 8 バイト。あわせて 10 バイト。8 は BOM を数えない値で、`UTF-16` が付ける BOM を見落とした答え。6 は EUC-JP に変換したときのサイズ。12 は、この変換のサイズとは一致しない。'
-  calc:
-  - expr: 2+2*4
-    value: 10
 - id: S-ADM-013
   field: 1.10 システム管理
   importance: B
@@ -1704,7 +1645,7 @@ cards:
   topics:
   - TZ
   - タイムゾーン
-  question: 綴りを間違えて `TZ=Asia/Tokio date -d '2026-12-10 15:00 UTC' '+%F %T %Z'` を実行した。出力は [[]] である。
+  question: 綴りを間違えて `TZ=Asia/Tokio date -d '2026-12-10 15:00 UTC' '+%F %T %Z'` を実行した。Debian 13 でも AlmaLinux 10 でも、出力は [[]] である。
   choices:
   - エラーになり、何も出力されない
   - 2026-12-11 00:00:00 JST
@@ -1832,14 +1773,14 @@ cards:
   - usermod
   - アカウントロック
   - 公開鍵認証
-  question: Debian 13 で `usermod -L alice` を実行したあとも、alice は公開鍵認証で ssh ログインできた。鍵認証でも確実にログインを止める操作は [[]] である。
+  question: 退職した `alice` が、公開鍵認証でも ssh でログインできないようにしたい（Debian 13、sshd と PAM は既定のまま）。実行するコマンドは [[]] である。
   choices:
-  - '`passwd -l alice`'
+  - '`usermod -L alice`'
   - '`passwd -d alice`'
-  - '`usermod -U alice`'
   - '`chage -E 0 alice`'
-  answer: 4
-  explanation: '`usermod -L` は、パスワードのハッシュの先頭に `!` を付けてパスワード認証を止めるだけで、公開鍵認証は止まらない。`chage -E 0` はアカウントの有効期限を過去にするので、PAM のアカウント検査で鍵認証も拒否される（`Access denied for user ... by PAM account configuration`）。`passwd -l` は `usermod -L` と同じで、鍵認証を止めない。`passwd -d` はパスワードを空にするので、むしろ危険。`usermod -U` はロックの解除。'
+  - '`usermod -U alice`'
+  answer: 3
+  explanation: '`chage -E 0` はアカウントの有効期限を過去にするので、PAM のアカウント検査で鍵認証も拒否される（`Access denied for user ... by PAM account configuration`）。`usermod -L`（`passwd -l` も同じ）はパスワードのハッシュの先頭に `!` を付けてパスワード認証を止めるだけで、公開鍵認証は止まらない。`passwd -d` はパスワードを空にするので、むしろ危険。`usermod -U` はロックの解除。'
 - id: S-SEC-003
   field: 1.12 セキュリティ
   importance: A
@@ -1848,12 +1789,12 @@ cards:
   - ssh
   question: メンテナンス中に一般ユーザーのログインを止めようと、`/etc/nologin` を作った。この状態で ssh の新しいログインに成功できるのは [[]] である。
   choices:
-  - root だけ
   - 誰もログインできない
-  - sudo グループのユーザーだけ
-  - すでにログイン中のユーザーだけ
-  answer: 1
-  explanation: '`/etc/nologin` があると、root 以外のユーザーのログインが拒否される（実機で、一般ユーザーは拒否され、root は成功した）。root は例外なので、「誰もできない」にはならない。sudo グループかどうかは関係が無い。すでにログインしているユーザーの接続は切れないが、問われているのは新しいログインで、一般ユーザーは新しくは入れない。'
+  - root だけ
+  - '`/etc/nologin` に名前を書いたユーザーだけ'
+  - すでにログイン中のユーザーが開く追加のセッションだけ
+  answer: 2
+  explanation: '`/etc/nologin` があると、root 以外のユーザーのログインが拒否される（実機で、一般ユーザーは拒否され、root は成功した）。root は例外なので、「誰もできない」にはならない。ファイルの中身はログインを拒否されたユーザーに表示される文で、許可するユーザーの一覧ではない。すでにログイン中のユーザーの接続は切れないが、追加のログインは同じく拒否される。'
 - id: S-SEC-004
   field: 1.12 セキュリティ
   importance: B
@@ -1937,11 +1878,11 @@ cards:
   question: '`ufw status numbered` に `[ 1] 23/tcp DENY IN Anywhere` と `[ 3] 23/tcp (v6) DENY IN Anywhere (v6)` が並んでいる。IPv4 と IPv6 の両方を1つのコマンドで消すのは [[]] である。'
   choices:
   - '`ufw delete 1`'
-  - '`ufw delete 3`'
+  - '`ufw delete deny 23`'
   - '`ufw delete deny 23/tcp`'
-  - '`ufw reset`'
+  - '`ufw delete allow 23/tcp`'
   answer: 3
-  explanation: '`ufw delete deny 23/tcp` のように規則の内容で指定すると、IPv4 と IPv6 の両方が消える（`Rule deleted` と `Rule deleted (v6)`）。番号で消す `ufw delete 1` は1行だけで、v6 の `[ 3 ]` が残る。`ufw delete 3` も同じで、v4 が残る。`ufw reset` は他の規則もすべて消してしまう。'
+  explanation: '`ufw delete deny 23/tcp` のように、追加したときと同じ内容で指定すると、IPv4 と IPv6 の両方が消える（`Rules updated` と `Rules updated (v6)`）。番号で消す `ufw delete 1` は1行だけで、v6 の `[ 3]` が残る。プロトコルを省いた `deny 23` や、動作が違う `allow 23/tcp` は、同じ規則と見なされず `Could not delete non-existent rule` になる（実機の Debian 13）。'
 - id: S-SEC-010
   field: 1.12 セキュリティ
   importance: B
@@ -2076,14 +2017,14 @@ cards:
   topics:
   - クラウド
   - 揮発性ストレージ
-  question: クラウドの仮想マシンで、停止や再作成で中身が消えうる一時ディスクに置いてはいけないものは [[]] である。
+  question: AWS EC2 のインスタンスストア（仮想マシンに付随する一時ディスク）の中身は、OS の再起動と仮想マシンの停止で、それぞれどうなるか。正しいのは [[]]。
   choices:
-  - データベースの本体データ
-  - ダウンロードしたパッケージのキャッシュ
-  - 処理途中の中間ファイル
-  - 一時的な作業ファイル
+  - 再起動では残り、停止すると失われる
+  - 再起動でも停止でも失われる
+  - 再起動すると失われるが、停止では残る
+  - 再起動でも停止でも残り、削除したときだけ失われる
   answer: 1
-  explanation: 揮発性のディスクは、停止や再作成で中身が消えるので、消えて困るデータ（データベースの本体など）は永続的なストレージに置く。キャッシュや中間ファイル、一時的な作業ファイルは、消えても作り直せるので、一時ディスクに置いてよい。
+  explanation: EC2 のドキュメントによると、インスタンスストアのデータは再起動では残り、停止・休止・終了では残らない。そのため、消えて困るデータは永続的なストレージに置く。一時ディスクの名前と挙動は事業者ごとに違う。
 - id: S-VIRT-006
   field: 1.13 仮想化とクラウドの基礎
   importance: B
@@ -2095,7 +2036,92 @@ cards:
   choices:
   - 端末のネットワーク接続が切れていること
   - 端末とサーバーの時刻のずれ
-  - サーバーの ssh のポート番号が違うこと
-  - 秘密鍵のパスフレーズが違うこと
+  - 端末とサーバーのタイムゾーン設定の違い
+  - コードの入力が遅く、30 秒の有効期間が過ぎていること
   answer: 2
-  explanation: TOTP は、共有している秘密の鍵と現在時刻（既定は 30 秒刻み）から、端末とサーバーがそれぞれ計算する。時刻がずれると、計算結果が一致せず拒否される。コードは端末の中で計算するので、ネットワークが切れていても表示され、拒否の原因にはならない。ssh のポート番号やパスフレーズは、TOTP の検証とは関係が無い。
+  explanation: TOTP は、共有している秘密の鍵と現在時刻（既定は 30 秒刻み）から、端末とサーバーがそれぞれ計算する。時刻がずれると、計算結果が一致せず拒否される。コードは端末の中で計算するので、ネットワークが切れていても表示される。計算に使うのは UNIX 時間なので、タイムゾーンは結果を変えない（`oathtool` で `TZ` を変えても同じ 6 桁になった）。入力が遅いだけなら、「いつも」ではなく「ときどき」拒否される。
+- id: S-SEC-015
+  field: 1.12 セキュリティ
+  importance: B
+  topics:
+  - ssh-keygen
+  - 鍵の種類
+  question: '`-t` を付けずに `ssh-keygen` を実行したとき、Debian 13（OpenSSH 10.0）でも AlmaLinux 10（OpenSSH 9.9）でも、作られる鍵の種類は [[]] である。'
+  choices:
+  - ed25519
+  - rsa
+  - dsa
+  - ecdsa
+  answer: 1
+  explanation: '`ssh-keygen` の既定の鍵の種類は ed25519 で、`Generating public/private ed25519 key pair.` と表示される（実機の両方で確認）。rsa は以前の既定で、使うときは `-t rsa` と書く。ecdsa も選べるが、既定ではない。'
+- id: S-SEC-016
+  field: 1.12 セキュリティ
+  importance: B
+  topics:
+  - systemctl
+  - 不要なサービス
+  - 停止
+  question: '`ss -tlnp` で、使っていない `vsftpd.service` が 21/tcp で待ち受けていると分かった。今すぐ止め、再起動後も自動では起動しないようにする、1つのコマンドは [[]] である。'
+  choices:
+  - '`systemctl disable --now vsftpd.service`'
+  - '`systemctl stop vsftpd.service`'
+  - '`systemctl disable vsftpd.service`'
+  - '`systemctl restart vsftpd.service`'
+  answer: 1
+  explanation: '`disable` は自動起動をやめるだけで、動いているサービスは止めない。`stop` は今だけ止め、再起動すると自動で起動する。`--now` を付けた `disable` は、無効化と停止を同時に行う（`systemctl` の man ページ）。`restart` は再起動で、止まらない。'
+- id: S-ADM-015
+  field: 1.10 システム管理
+  importance: B
+  topics:
+  - groupmod
+  - グループ名
+  question: グループ `dev` の名前を `developers` に変えたい（GID は変えない）。実行するコマンドは [[]] である。
+  choices:
+  - '`groupmod -n dev developers`'
+  - '`groupmod -n developers dev`'
+  - '`groupmod -g developers dev`'
+  - '`groupmod developers dev`'
+  answer: 2
+  explanation: '`groupmod -n 新しい名前 現在の名前` の順で、名前だけが変わり GID はそのまま（実機で確認）。新旧を逆にすると、`developers` というグループが無いので失敗する。`-g` は GID を数値で指定するオプションで、名前を渡すと `invalid group ID ''developers''` になる。オプション無しでは使い方（Usage）が表示される。'
+- id: S-NET-018
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - dig
+  - 逆引き
+  question: DNS で、IP アドレス 192.0.2.10 の逆引き（アドレスからホスト名）を、答えだけ簡潔に表示するコマンドは [[]] である。
+  choices:
+  - '`dig 192.0.2.10 +short`'
+  - '`dig PTR 192.0.2.10 +short`'
+  - '`dig -x 192.0.2.10 +short`'
+  - '`dig -p 192.0.2.10 +short`'
+  answer: 3
+  explanation: 逆引きは `dig -x アドレス` と書き、`+short` で答えだけが出る。ループバックの dnsmasq に `www.example.test` と 192.0.2.10 を登録して実行すると、`dig -x 192.0.2.10 +short` だけが `www.example.test.` を返した。アドレスをそのまま名前として引いても、`PTR` を付けても、PTR の名前（`10.2.0.192.in-addr.arpa`）には変換されないので答えが空になる。`-p` はポート番号の指定で、アドレスを渡すと `Couldn't parse port number` になる。
+- id: S-NET-019
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - scp
+  - ディレクトリ
+  question: ローカルのディレクトリ `site`（中にファイルとサブディレクトリがある）を、`scp` でサーバーの `/var/www/` の下に丸ごとコピーするコマンドは [[]] である。
+  choices:
+  - '`scp -r site web@host:/var/www/`'
+  - '`scp site web@host:/var/www/`'
+  - '`scp site/ web@host:/var/www/`'
+  - '`scp -p site web@host:/var/www/`'
+  answer: 1
+  explanation: 'ディレクトリをコピーするには `-r`（再帰）が要る。付けないと `scp: local "site" is not a regular file` と出て、何もコピーされない。末尾に `/` を付けても、時刻などを保つ `-p` を付けても同じ（実機で確認）。'
+- id: S-NET-020
+  field: 1.09 ネットワークの構成と利用
+  importance: B
+  topics:
+  - nmcli
+  - NetworkManager
+  question: AlmaLinux 10 で、NetworkManager の接続プロファイル `office` を有効にするコマンドは [[]] である。
+  choices:
+  - '`nmcli connection start office`'
+  - '`nmcli connection enable office`'
+  - '`nmcli connection activate office`'
+  - '`nmcli connection up office`'
+  answer: 4
+  explanation: 'プロファイルを有効にするのは `nmcli connection up`（止めるのは `down`）。`start`、`enable`、`activate` は `connection` のサブコマンドに無く、`Error: argument ''start'' not understood` のように拒否される（実機の AlmaLinux 10 の `nmcli`）。'

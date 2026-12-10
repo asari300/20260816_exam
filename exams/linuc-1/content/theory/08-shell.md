@@ -331,7 +331,7 @@ after shift: $#=3 $1=two words
 after shift 2: $#=1 $1=[four]
 ```
 
-`while [ $# -gt 0 ]; do ...; shift; done` は、引数を1つずつ処理する定番の型。`shift n` の n が `$#` より大きいと **引数は変わらず、終了ステータスは 1**（`$#` が 0 の `shift` も同じ。`bash(1)`：「n が `$#` より大きいか負なら戻り値は 0 より大きい」。実機で確認）。`set -e` や `|| exit` で終了ステータスを見ているスクリプトでは、ここで止まりうる。
+`while [ $# -gt 0 ]; do ...; shift; done` は、引数を1つずつ処理する定番の型。`shift n` の n が `$#` より大きいと **メッセージは出ず、引数は変わらず、終了ステータスは 1**（`$#` が 0 の `shift` も同じ。`bash(1)`：「n が `$#` より大きいか負なら戻り値は 0 より大きい」。実機で確認）。`set -e` や `|| exit` で終了ステータスを見ているスクリプトでは、ここで止まりうる。
 
 ---
 
@@ -753,4 +753,5 @@ name is x
 | `rbash` が制限するもの | `bash(1)` の RESTRICTED SHELL（本文は読んだが、実際に `rbash` を動かしてはいない） |
 | `env -i` では `PATH` が固定値になる（本文の `fp.sh` は自分で設定した値が出る） | 実出力 |
 | **再確認 2026-12-11**：`bash -l` は `~/.bash_profile` があればそれだけ、無ければ `~/.bash_login`、さらに無ければ `~/.profile`。`\ls`・`command ls`・`env ls` はどれもエイリアスを回避する。`bash -x` は `+ ` 付きでコマンドを展開後に表示、`bash -v` は読んだ行をそのまま表示。非対話の `bash script` はエイリアスを展開しない（`shopt -s expand_aliases` で有効）。`trap ... EXIT` は `exit 5` の後にも走り終了ステータス 5 のまま。`local` の変数は関数の外に出ない。`cmd | while read` の中の変数変更は親に残らない（`0`）が、`< <(cmd)` なら残る（`2`）。dash は `a=(1 2 3)` で `Syntax error: "(" unexpected`（rc 2）、`source` は `not found`（rc 127）。`case` の `[0-9]*` は `7up` に当たる。`IFS=,` なら `"$*"` は `a,b,c` | 実出力（Debian 13、bash 5.2・dash） |
+| **カード検証 2026-12-11**：`set -- a b; shift 3; echo "rc=$? args=$*"` は `rc=1 args=a b`（メッセージは出ない） | 実出力（Debian 13 の bash） |
 | LPIC-1 102-500 の 105.1・105.2 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`。項目名と用語だけを引用） |

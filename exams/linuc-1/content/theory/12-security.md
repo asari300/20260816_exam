@@ -940,7 +940,7 @@ Rule deleted
 ...
 ```
 
-**番号で消すと、その1行（ここでは IPv4 の `23/tcp`）だけが消え、IPv6 版（`23/tcp (v6)`）は残る**（実機）。**ルールを内容で指定して消す**（`ufw delete deny 23/tcp`）と、IPv4 と IPv6 の両方が消える（`ufw(8)`。実機では未実行）。
+**番号で消すと、その1行（ここでは IPv4 の `23/tcp`）だけが消え、IPv6 版（`23/tcp (v6)`）は残る**（実機）。**ルールを内容で指定して消す**（`ufw delete deny 23/tcp`）と、IPv4 と IPv6 の両方が消える（`Rules updated` と `Rules updated (v6)`。実機）。プロトコルを省いた `ufw delete deny 23` や動作が違う `ufw delete allow 23/tcp` は同じ規則と見なされず、`Could not delete non-existent rule` になる。
 
 ルールは **`/etc/ufw/user.rules`**（IPv6 は `user6.rules`）に保存される（実機：`### tuple ### limit tcp 22 0.0.0.0/0 any 0.0.0.0/0 in` の形）。
 
@@ -1490,5 +1490,6 @@ $ gpg -e -r user@example.com -o hi.gpg hi.txt                 # 信頼を与え�
 | `gpg-agent` の動作、ソケット、`gpgconf --kill` | 実出力 |
 | `gpg-agent` が `ssh-agent` に似た役割 | 一般的な説明。ssh 用のソケット（`enable-ssh-support`）は**未確認** |
 | **再確認 2026-12-11**：`visudo -c` は `/etc/sudoers.d/` のファイルが `0440` でなければ `bad permissions, should be mode 0440`（`0400` `0640` `0644` はいずれも警告）。`nmap -sT -Pn -F 127.0.0.1` は名前空間内のループバックで開いているポートだけを列挙（`22/tcp open ssh`、自前の `8000`）、`-sS` は非 root では `Couldn't open a raw socket`。`fuser -k -n tcp 8765` で使用中のプロセスを kill できる。`ufw allow 22/tcp`・`deny 23/tcp`・`allow from 192.0.2.0/24 to any port 3306 proto tcp` の後、`ufw status numbered` は IPv4 と IPv6 を別行に並べ（`[ 4] 22/tcp (v6)`）、`ufw delete 3` で番号指定、`ufw delete deny 23/tcp` で規則指定の削除ができ、v6 の規則も一緒に消える。`ufw` は権限が無いと `you must be root` | 実出力（Debian 13、`unshare -Urn` と自前のコンテナ） |
+| **カード検証 2026-12-11**：`ufw deny 23/tcp` のあと、`ufw delete deny 23`・`ufw delete allow 23/tcp` は `Could not delete non-existent rule`（v6 も）、`ufw delete deny 23/tcp` は `Rules updated` と `Rules updated (v6)` で `ufw show added` が空になる（権限の警告は出るが規則の編集は通った）。`ssh-keygen` を `-t` なしで実行すると `ed25519`（Debian 13 の OpenSSH 10.0、AlmaLinux 10 の OpenSSH 9.9）。`usermod -L` `passwd -l` `passwd -d` のあとも鍵で入れ、`chage -E 0` のあとは `Connection closed`。`/etc/nologin` があると一般ユーザーの鍵ログインは `Connection closed`、root は成功 | 実出力（Debian 13 の使い捨てコンテナ内の sshd、AlmaLinux 10.3。`PasswordAuthentication=no` の鍵認証） |
 | **再確認 2026-12-11（AlmaLinux 10.3）**：`sshd -T` の既定は `permitrootlogin yes`（`/etc/ssh/sshd_config.d/25-permitrootlogin.conf` が `PermitRootLogin yes` を置く。`sshd_config` 本体はコメントの `#PermitRootLogin prohibit-password`）、`passwordauthentication yes`、`maxauthtries 6`、`x11forwarding yes`、`usepam yes`。コンテナ内で `firewall-cmd --state` は D-Bus に繋がらず `DBUS_ERROR`（rc 36）。`firewall-offline-cmd` の既定ゾーンは `public`（サービスは `cockpit dhcpv6-client ssh`） | 実出力（AlmaLinux 10.3 のコンテナ） |
 | LPIC-1 102-500 の 110.1〜110.3 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`） |

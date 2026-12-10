@@ -200,7 +200,7 @@ Debian 系には **`adduser`**（`deluser` `addgroup`）という **対話式の
 | コマンド | 内容 |
 | --- | --- |
 | `groupadd グループ` | 作成（`-g GID`、`-r` システムグループ） |
-| `groupmod -n 新名 旧名` | **名前を変える** |
+| `groupmod -n 新名 旧名` | **名前を変える**（GID は変わらない。新旧を逆にすると、新名のグループが無くて失敗する） |
 | `groupmod -g 新GID グループ` | **GID を変える**（そのグループ名でファイルを持つものの GID は **自動では変わらない**） |
 | `groupdel グループ` | 削除 |
 | `id [ユーザー]` | UID・GID・グループ |
@@ -982,5 +982,6 @@ LinuC 11.0 の項目の一覧に名前が無い、または LPIC-1 側にだけ�
 | `file -i` の推測が外れた | 実出力 |
 | ISO-8859-15 が Latin-1 にユーロ記号などを足したもの、Shift_JIS と CP932 の関係、ISO-2022-KR/CN の存在 | 一般的な説明。本環境では確認していない（カードに使わない） |
 | **再確認 2026-12-11**：`useradd bob`（`-m` 無し）は Debian ではホームを作らない。`usermod -G` は補助グループを置き換え、`-aG` は追加。`groupdel` は主グループだと `cannot remove the primary group of user`。`userdel` は `-r` 無しでホームを残し、所有者は数値 UID のまま（UID は再利用されうる）。`chage -d 2026-12-10 -M 90 -I 5` で `Password expires` は 2027-03-10、`Password inactive` は 2027-03-15。`su user -c pwd` は元の `/root`、`su -l`・`su -` はホーム。ソフト制限をハード制限より大きくする（`ulimit -Sn 800; ulimit -Hn 600` の後の状態）操作は `Invalid argument` で失敗（rc 1）。`date -d '2026-12-10 +90 days'` は 2027-03-10。`TZ=Asia/Tokyo` で 2026-12-11 00:00 JST、`TZ=JST-9` も同じ（POSIX 形式は符号が逆）、綴り違いは UTC のまま略称だけが `Asia`。`iconv -f UTF-8 -t ASCII` は `illegal input sequence at position 3`（rc 1）、`-c` は黙って捨てる（rc 1）、`//TRANSLIT` は `é` を `e`。`UTF-8` の `A あ 漢` は 8 バイト、`UTF-16` は 10 バイト、`EUC-JP` は 6 バイト | 実出力（Debian 13） |
+| **カード検証 2026-12-11**：`groupadd dev` のあと `groupmod -n developers dev` で GID 1000 のまま名前だけが変わる。`groupmod -g developers dev` は `invalid group ID 'developers'`、`groupmod developers dev` は Usage。UTF-8 のロケールで `printf 'あ' \| wc -c` は 3、`wc -m` は 1 | 実出力（Debian 13） |
 | **再確認 2026-12-11（AlmaLinux 10.3）**：`/var/spool/cron/ユーザー` は `-rw------- root root`（`crontab -u` で root が作った場合）、`logrotate` パッケージは `logrotate.timer` と `logrotate.service` を持つ | 実出力（`rpm -ql`、`ls -l`） |
 | LPIC-1 102-500 の 107.1〜107.3 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`） |

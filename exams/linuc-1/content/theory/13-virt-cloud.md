@@ -430,7 +430,7 @@ time=2000000000  -> 69279037
 
 RFC 6238 の付録の表に載っている値（`59` → `94287082`）と一致した（実機）。**同じ30秒の枠の中では同じコードになる**ので、**サーバーと端末の時計が大きくずれると、認証に失敗する**。**時刻同期（1.11.1 の chrony）が認証にも関わる**。
 
-> **引っかけ**：**TOTP は時刻に依存する**。**時計が合っていないとコードが通らない**（時刻同期の大切さ）。
+> **引っかけ**：**TOTP は時刻に依存する**。**時計が合っていないとコードが通らない**（時刻同期の大切さ）。**タイムゾーンは関係しない**（計算に使うのは UNIX 時間）。
 > **引っかけ**：**ワンタイムパスワードは「使い捨て」**で、**盗まれても次の枠では使えない**。**しかしフィッシング（偽サイトに入力させる）で、その場で悪用される危険は残る**。
 > **引っかけ**：**管理コンソールのルート相当のアカウントは特に MFA を必須にする**。**日常の作業は権限を絞った別のアカウントで行う**（最小権限）。
 
@@ -486,4 +486,5 @@ RFC 6238 の付録の表に載っている値（`59` → `94287082`）と一致�
 | **再確認**：`docker container ls` の別名は `docker container list`・`docker container ps`・`docker ps`、`-a, --all` は「既定は起動中だけ」。`docker container run` の `-d, --detach` は「バックグラウンドで実行しコンテナ ID を表示」、`--rm` は「終了時に自動削除」、`-p, --publish` は「コンテナのポートをホストへ公開」 | Docker 公式ドキュメント（https://docs.docker.com/reference/cli/docker/container/ls/ と `.../run/`、2026-12-11 に再取得、User-Agent は `linuc-study-notes/1.0`、HTTP 200） |
 | **再確認**：TOTP のテストベクタ（秘密鍵 `12345678901234567890`、SHA-1、30 秒、8 桁）が 59 → 94287082、1111111109 → 07081804、1234567890 → 89005924、2000000000 → 69279037。6 桁に切るなら 59 → 287082 | 実出力（Python の `hmac`、Debian 13） |
 | **再確認 2026-12-11**：VirtualBox のマニュアルは自らを `hosted hypervisor, sometimes referred to as a type 2 hypervisor` と書き、type 1 は直接ハードウェアで動くと対比する。Wikipedia は Type-1 に Hyper-V・Xen・VMware ESXi、Type-2 に VirtualBox を挙げる。AWS EC2 のドキュメント：インスタンスストアのデータは再起動では残り、停止・休止・終了では残らない（暗号的に消去される）、起動時にしか付けられず他のインスタンスへ付け替えられない。Docker のドキュメント：`-p 8080:80` はホストの 8080 をコンテナの TCP 80 へ割り当て、`-P` は公開済み（EXPOSE 済み）のポートを乱数のホストポートに割り当てる | https://www.virtualbox.org/manual/topics/Introduction.html 、https://en.wikipedia.org/wiki/Hypervisor 、https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-store-lifetime.html 、https://docs.docker.com/engine/network/port-publishing/（いずれも 2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`） |
+| **カード検証 2026-12-11**：`oathtool --totp` に同じ秘密と同じ時刻（UTC）を渡すと、`TZ=Asia/Tokyo` でも `TZ=America/New_York` でも同じ 6 桁（444488）。50 秒後の時刻では別の値（779868） | 実出力（Debian 13、oathtool） |
 | LPIC-1 の対応項目が 102.6（重要度1）で、挙がる用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`）。項目名と用語だけを参照 |

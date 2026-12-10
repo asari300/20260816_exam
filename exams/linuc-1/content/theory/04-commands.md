@@ -802,7 +802,7 @@ line3
 
 ## 12. 標準エディタを切り替える：`EDITOR`、`nano`、`emacs`
 
-`crontab -e`、`visudo`、`git commit`（メッセージ省略時）など、**別のプログラムがエディタを呼び出す**とき、どれを使うかは **環境変数 `EDITOR`**（と、優先される `VISUAL`）で決まる。
+`crontab -e`、`visudo`、`git commit`（メッセージ省略時）など、**別のプログラムがエディタを呼び出す**とき、どれを使うかは **環境変数 `EDITOR`**（と、優先される `VISUAL`）で決まる。`crontab -e` は、AlmaLinux 10 では `crontab(1)` に「`VISUAL` または `EDITOR` で指定したエディタ」とあり、Debian 13 では `sensible-editor` が `$VISUAL`、`$EDITOR`、… の順に探す。
 
 ```console
 $ export EDITOR=nano
@@ -905,3 +905,4 @@ LinuC 11.0 の項目の一覧には無く、LPIC-1 の目標にだけ挙がる�
 | `EDITOR` を環境変数で指定する | `bash(1)` の環境変数。各コマンド（`crontab(1)` `visudo(8)`）の説明 |
 | Version 10.0 の範囲にあった `cut` `tr` などの項目名が 11.0 に無い | LinuC の旧版・現行版の出題範囲ページの突き合わせ（コマンド名だけを比較。取得日 2026-12-10） |
 | 〔再確認 2026-12-11〕`sort -k2` と `-k2,2n`、`uniq -u -d`、`head -n -4` `tail -n +5` `head -c`、`sed 's/X/-/2'`、`grep -c -o -w -x -l -L`、終了コード 126・127・2、`set -C` と `>|`、`xargs` が空入力でも1回実行、`man -f -w -k`、Debian の `/etc/skel/.bashrc`（HISTSIZE=1000・HISTFILESIZE=2000・histappend）、AlmaLinux 10 は `/etc/profile` で HISTSIZE=1000 | Debian 13 と AlmaLinux 10.3 の実行結果。誤りは履歴ファイルの上書きの説明（`histappend` が無効のときだけ）の1件 |
+| **カード検証 2026-12-11**：`crontab -e` が使うエディタは `VISUAL` が先、無ければ `EDITOR`。`sudo echo x > /etc/file` は、`>>` に変えても、`echo x \| sudo cat > …`、`sudo -i echo x > …` にしても、リダイレクトを一般ユーザーのシェルが行うので `Permission denied`。成功したのは `echo x \| sudo tee /etc/file` だけ | `man crontab`（AlmaLinux 10.3）、`man sensible-editor`（Debian 13）、実出力（Debian 13、一般ユーザーに sudo を許したコンテナ） |

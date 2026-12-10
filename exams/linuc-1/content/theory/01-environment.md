@@ -218,7 +218,7 @@ Available Environment Groups:
    Custom Operating System
 ```
 
-サーバー用途の目安は `Minimal Install`（最小）か `Server`。GUI を入れた `Server with GUI` や `Workstation` はデスクトップ用途。**Minimal Install では起動ターゲットが `multi-user.target`**（テキストモード）になり、GUI を入れると `graphical.target` になる（1.02.1）。
+サーバー用途の目安は `Minimal Install`（最小）か `Server`。`dnf group info` では、`Minimal Install` の必須グループは `Core` だけ、`Server` の必須グループは `Container Management`・`Core`・`Hardware Support`・`Headless Management`・`Server product core`・`Standard` で、`Server` のほうが多い。GUI を入れた `Server with GUI` や `Workstation` はデスクトップ用途。**Minimal Install では起動ターゲットが `multi-user.target`**（テキストモード）になり、GUI を入れると `graphical.target` になる（1.02.1）。
 
 > **引っかけ**：パッケージグループは **後からでも追加できる**。インストール時に GUI を入れなかったからといって、GUI が一生使えないわけではない。入れ直しも不要。
 
@@ -394,3 +394,4 @@ WAYLAND_DISPLAY=wayland-0 DISPLAY=:0
 | `scp` の `-P` はポート、`-l` は帯域（Kbit/s）、`-i` は秘密鍵、`-p` は時刻・モードの保存 | `scp(1)`（Debian 13）。再確認で追記 |
 | 手元の Wayland セッションの `WAYLAND_DISPLAY=wayland-0` と `DISPLAY=:0` | 手元の端末での実出力（読み取りのみ） |
 | 〔再確認 2026-12-11〕`ssh -i -p -l`、`scp -P`（`-p` は時刻保存）、`~.`、`shutdown` の既定が `-P`・`-h`・`-k`・`-c`、`hostnamectl` の 64 文字、`IGNOREEOF`、AlmaLinux 10 でも `reboot` `halt` `poweroff` `shutdown` が `systemctl` へのリンク、`dnf group list` の環境グループ | Debian 13 の man ページ（ssh scp shutdown systemctl hostnamectl bash）の本文と、AlmaLinux 10.3（イメージ digest `sha256:ccf2…7375`）の `ls -l`・`dnf group list` の実出力。Debian 13 は `docker.io/library/debian` の digest `sha256:a64d…cab`。誤りは「`/run/nologin` は予約中」（正しくは停止の5分前）の1件 |
+| **カード検証 2026-12-11**：`dnf group info "Minimal Install"` の Mandatory Groups は `Core` のみ、`dnf group info Server` は上記の6つ | 実出力（AlmaLinux 10.3、`docker.io/library/almalinux@sha256:ccf2…7375`） |

@@ -846,6 +846,8 @@ $ scp lab:/tmp/up2.txt /tmp/down.txt                       # ~/.ssh/config の H
 $ scp -r -P 2222 /tmp/dd user@127.0.0.1:/tmp/dd2           # ディレクトリごと
 ```
 
+`-r` を付けないとディレクトリは送れず、`scp: local "/tmp/site" is not a regular file` と出る（末尾に `/` を付けても、`-p` を付けても同じ）。
+
 | 点 | 内容 |
 | --- | --- |
 | 書式 | `scp 転送元 転送先`。リモート側は **`ユーザー@ホスト:パス`** |
@@ -1037,4 +1039,5 @@ LinuC 11.0 の項目の一覧に無い、または名前だけ挙がる。LinuC 
 | **再確認**：`nc -zv` は成功で `succeeded!`、閉じたポートで `Connection refused`（rc 1）。`/etc/services` に ftp 21・telnet 23・pop3 110・imap 143・submission 587 | 実出力（Debian 13、名前空間内の `nc`、`grep /etc/services`） |
 | `sha256sum -c`、`md5sum` の出力と終了コード | 実出力 |
 | **再確認 2026-12-11**：存在しないゲートウェイ（直結ネットワーク外）へ `ip route add default via 198.51.100.1` は `Error: Nexthop has invalid gateway.`（rc 2）、経路が無い宛先への `ping` は `Network is unreachable`（rc 2）、`ip route replace default via …` で既定経路を差し替え、`ip route del default` で消える、`ip addr flush dev` でアドレスが消える。`ifup eth9`（`/etc/network/interfaces` に無い）は `ifup: unknown interface eth9`。`ip route get 203.0.113.5` は使う経路と送信元アドレスを表示 | 実出力（Debian 13、`unshare -Urn` の名前空間内の dummy インターフェース） |
+| **カード検証 2026-12-11**：`scp /tmp/site root@127.0.0.1:/tmp/dest/`（`-r` なし）→ `local "/tmp/site" is not a regular file`、`scp -r` ではツリーごと送れた。`dig -x 192.0.2.10 +short`（ループバックの dnsmasq）は `www.example.test.`、`dig 192.0.2.10 +short` と `dig PTR 192.0.2.10 +short` は空、`dig -p 127.0.0.1 …` は `Couldn't parse port number`。`nmcli connection start/enable/activate` は `argument '…' not understood`、`connection up` は受理（NetworkManager が動いていないので、その後は `Could not create NMClient object`）。`ip route add default dev 192.0.2.254` は `Cannot find device`、`route` は `command not found`（net-tools なし） | 実出力（Debian 13、AlmaLinux 10.3。ネットワーク名前空間のダミーインターフェース） |
 | LPIC-1 102-500 の 109.1〜109.4 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`） |
