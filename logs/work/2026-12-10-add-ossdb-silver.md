@@ -96,3 +96,66 @@ OSS-DB Silver の教材を作る（`kind: syllabus`）。この段階は exam.ya
 - 再解答の突合（`verify/`）。マスクしたパックは別途作成。
 - 状況問題（スクリプト・エラー・要件から答える問い）は厳密に数えて 70/145（48%）。緩い基準なら大半。
 - 15〜18 の中間版は引き続き未確認。
+
+## 第3段階: 再解答の突合と裁定（2026-12-11）
+
+目隠し解き手の答え（穴埋め148・択一145）を `verify/cloze_answers.yaml`・`mcq_answers.yaml` にそのまま写し、`examkit resolve` で突合した。
+
+### 初回の突合
+
+- 択一: 144/145 一致。不一致は **S-CFG-010**（原稿 2・解き手 3）の1件。
+- 穴埋め: 194/196 か所一致。不一致は **Z-FTX-006** の2か所（原稿が小文字 `coalesce`/`nullif`、解き手が `COALESCE`/`NULLIF`。突合は大文字小文字を区別する）。
+
+### 不一致の決着
+
+| ID | 区分 | 内容 |
+| --- | --- | --- |
+| S-CFG-010 | c（裁定） | 14.25 で postgresql.conf に `foo_bar = 1` と `work_mem = '9MB'` を足して reload。ログに `unrecognized configuration parameter "foo_bar"` と `contains errors; no changes were applied`、`SHOW work_mem` は 4MB のまま、`pg_file_settings` は work_mem が applied=f。原稿の 2 が正。根拠 URL: https://www.postgresql.org/docs/14/view-pg-file-settings.html |
+| Z-FTX-006 | a | SQL の関数名は大文字で書く表記に揃え、`[[COALESCE]]` `[[NULLIF]]` にした（綴りの違いではなく、原稿の表記ぶれ。別表記の宣言はしない）。 |
+
+### 一致していても直したもの（依頼のチェックリスト）
+
+関係の理論（理論書 `02-rdb.md` も直した）:
+
+- S-RDB-008 / Z-RDB-008: 第2正規形は «候補キーの一部だけに従属する非キー列» を禁じる形。主キーが1列でも、主キー以外の候補キーが複合なら部分関数従属が起こりうるので、問いを «候補キーがすべて1列» に直した。理論書の表と「引っかけ」も同じに直した。
+- Z-RDB-009: BCNF は «自明でない関数従属の決定項がすべて候補キー（厳密には超キー）»。理論書も同じ。
+- Z-RDB-005: «NULL でない外部キーの値は参照先に存在する値» に直し、列が NOT NULL なら NULL は入れられないこと、複数列の外部キーで一部だけ NULL のときは MATCH の指定による（既定の MATCH SIMPLE は検査しない）ことを note と理論書に足した。14.25 で実行して確認（MATCH FULL は `MATCH FULL does not allow mixing of null and nonnull key values.` で拒否、既定は `(1,NULL)` が入る）。
+- S-RDB-007: 候補キーが customer_id だけだと明記。«第3正規形になる» を «近づく» に和らげ、多値従属・結合従属が範囲外という言い方をやめた。
+- Z-OSS-001: ヒントが «英字5文字» で答え ORDBMS（6文字）と食い違っていた。ヒントを 6文字 にした（答えは ORDBMS のまま。PostgreSQL 公式は object-relational と書く）。
+
+答えが複数ありうるもの:
+
+- Z-RDB-001 `[[選択|セレクション]]` `[[射影|プロジェクション]]`、Z-RDB-002 `[[タプル|組]]` `[[属性|アトリビュート]]`（標準的な別名）、Z-BAK-001 `[[ディレクトリ|directory]]`（`pg_dump -F` が `d` と `directory` を受け付ける）。
+- Z-RDB-010: 中間表の呼び名が複数あるので、空欄を «2つの 1対多 の関連に分解する» に変えた。
+- Z-OBJ-012: `lastval()` も «最後に取り出した番号» を返すので、«シーケンス名を引数に取り、そのシーケンスについて» を足して `currval` に絞った。
+- Z-FTX-003: `ROLLBACK TO` の `TO` だけを問うのは弱いので、空欄を `SAVEPOINT` にした。
+- Z-ROL-007: 既定値の書き方（`"$user", public` の引用符・空白）で揺れるので、空欄を `public` だけにした。`$` を含む本文は V107/V120 を起こすので `$user` は書かない。
+- Z-ROL-008: «表に対して» を `ALTER TABLE 表名 …` の形にして、空欄を句だけにした。
+- Z-CFG-011: `ident` も OS のユーザー名を使うので、«カーネルから得た OS ユーザー名» «Unix ドメインソケットで接続する型» と書いて peer／local に絞った。
+- 変えなかった: Z-FTX-004（`strpos|position` は同じものの別の書き方）、Z-FTX-005（`date_part|extract`）、Z-CLU-018（`\du|\dg`）、Z-CLU-019（終了コードは 0/1/2/3 で一意）、Z-OSS-003（ctid・xmin は一意）、Z-CFG-008（問いに「14 以降」とある）。
+
+実機（PostgreSQL 14.25、digest `sha256:c0e9c0e9…`）で再実行したもの:
+
+- S-CLU-007: **14.25 の `createuser -e alice` は `CREATE ROLE alice NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT LOGIN;` で、`NOREPLICATION NOBYPASSRLS` が付かない**。19.0 では付く。カードは 19.0 の出力を答えにしていたので、問いに «PostgreSQL 14» を入れて選択肢を 14 の出力に直した（書き直し）。
+- S-CLU-008（`psql -c` では `:'name'` が展開されず構文エラー、標準入力と `-f` では展開）、S-ROL-001（`pg_ctl stop -m smart -t 3`: `server does not shut down` で終了コード 1、サーバーは停止待ちで新規接続は `the database system is shutting down`）、S-CFG-004（ロール 48MB > データベース 32MB > ALTER SYSTEM。`ALTER ROLE … IN DATABASE` があればそれが最優先）、S-CFG-011（`log_min_messages` の順は info・notice・warning・error・log・fatal・panic、`client_min_messages` は log が notice より軽い）、S-FTX-003（`round(2.5)` は 3、`round(2.5::float8)` は 2。説明に «環境依存だが多くの環境で偶数丸め» を足した）: いずれも原稿どおり。
+- S-MNT-001: 消した行が表の末尾だと VACUUM が末尾ページを切り詰めうるので、問いに «ファイルの先頭側の半分を DELETE、残りは後ろ側» と書いた（実行したのも id ≤ 5000 の側）。
+- 版に依存するカード（S-SQL-013・S-SQL-014・S-OBJ-015・S-BAK-011・S-FTX-006・S-ROL-012・S-MNT-011・Z-CFG-008）は、問いの本文にすでに版が入っていた。直した箇所なし。
+
+### 削ったカード（出題範囲の用語表に無い雑学）
+
+Z-OSS-011（PGDG の略称）、Z-OSS-012（メーリングリスト名）、S-OSS-003（security@ の宛先）、S-OSS-009（server_version_num の値）、Z-CLU-006（pg_xlog→pg_wal の改名）、Z-BAK-019・Z-BAK-020（recovery.conf 廃止・pg_start_backup 改名の版番号）、S-RDB-002・S-RDB-003（自動で付く制約名）。
+範囲の用語表（`sources/pdf/ossdb_silver_outline.html` の写し）で確認した。9枚。どの範囲項目も他のカードが残っているので、補充は書いていない。
+**残した**: Z-CFG-004（`pg_settings` の context が postmaster／sighup）。範囲の用語に `pg_settings` があり、再起動が要るかを見分ける実用の知識なので。ID は詰め直さない（guid が ID 由来）。`manual/coverage.md` のカード列に欠番を記した。
+
+### 択一の体裁
+
+- 数値だけの選択肢を昇順にした（S-RDB-008・S-CFG-004・S-SQL-001・S-SQL-006・S-FTX-005）。S-CFG-004・S-SQL-001・S-SQL-006・S-FTX-005・S-BAK-013 は並べ替えで正答の位置が変わったので、解き手の答えを «同じ選択肢を指す番号» に付け替えて記録した（解き手が選んだ内容は変えていない）。
+- 正答が一意に最長の択一は 54/145（37%）から 47/141（33%）にした。誤答を長く書き足した（S-FTX-010・S-BAK-001・S-ROL-007・S-FTX-011・S-OBJ-016・S-RTN-008・S-OBJ-022・S-OBJ-021・S-BAK-013・S-OBJ-008）ほか、エラーメッセージの正答を短くした。
+- 正答位置は A 36・B 35・C 35・D 35。
+
+### 検証
+
+- `resolve`: 択一 一致 136/137、裁定済み 1、不一致 0、未解答 4。穴埋め 一致 177/177 か所、未解決 0、未解答 9 問。
+- 未解答（書き直したカード。新しい解き手が解く）: 穴埋め Z-RDB-005・Z-RDB-008・Z-RDB-009・Z-RDB-010・Z-OBJ-012・Z-FTX-003・Z-ROL-007・Z-ROL-008・Z-CFG-011、択一 S-RDB-007・S-RDB-008・S-CLU-007・S-MNT-001。
+- `theory` 12 ページ、`cards` 284 枚（穴埋め143・択一141）、`validate` ERROR 0 / WARN 0。
+- 分野別の枚数（目標 weight 比）: 一般知識19・RDB18・クラスタ36・設定29・バックアップ37・ロール21・VACUUM20・SQL21・オブジェクト41・関数手続き23・組み込み関数19。
