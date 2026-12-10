@@ -270,6 +270,21 @@ def test_merge_label():
     assert merge_label([(100.0, "問10"), (150.0, "ア")]) == [(100.0, "問10"), (150.0, "ア")]
 
 
+def test_apkg_models_follow_decks():
+    """model_ids が decks より多くても（decks に無い種類は notetype を引けない）.apkg は作れる。"""
+    import tempfile
+    from pathlib import Path
+    from types import SimpleNamespace as NS
+    from examkit.anki import build_apkg
+    anki = {"guid_namespace": "t", "model_ids": {"mcq": 11, "cloze": 12, "theory": 13},
+            "decks": {"mcq": {"label": "択一"}, "cloze": {"label": "穴埋め"}}}
+    exam = NS(anki=anki, notetype=lambda kind: "T" + anki["decks"][kind]["label"])
+    card = {"id": "S-1", "deck": "D::択一", "front": "q", "back": "a", "tags": []}
+    with tempfile.TemporaryDirectory() as d:
+        out = build_apkg(exam, {"mcq": [card]}, Path(d) / "x.apkg")
+        assert out.stat().st_size > 0
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
