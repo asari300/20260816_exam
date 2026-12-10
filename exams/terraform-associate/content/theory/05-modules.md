@@ -66,8 +66,8 @@ my-module/
 | **ローカルのパス** | `./modules/pet`・`../shared`（**`./` か `../` で始める**） | 使えない |
 | **Terraform Registry（公開）** | `<名前空間>/<名前>/<プロバイダー>`　例 `hashicorp/consul/aws` | **使える** |
 | **プライベートレジストリ** | `<ホスト名>/<名前空間>/<名前>/<プロバイダー>`　例 `app.terraform.io/example_corp/vpc/aws` | **使える** |
-| **Git**（GitHub・Bitbucket・汎用） | `git::https://example.com/vpc.git`・`?ref=v1.2.0` でブランチ・タグ・コミット。GitHub は `github.com/org/repo` の省略形もある | 使えない（**`?ref=` で固定**） |
-| その他（HTTP の URL、S3、GCS、Mercurial） | それぞれの接頭辞つきの形式 | 使えない |
+| **Git**（GitHub・Bitbucket・汎用） | `git::https://example.com/vpc.git`・`?ref=v1.2.0` でブランチ・タグ・コミット | 使えない（**`?ref=` で固定**） |
+| その他（HTTP の URL、S3、GCS、Mercurial） | 〔補足〕書式の詳細は未確認。カードにしない | 〔補足〕未確認 |
 
 - **`version` が使えるのはレジストリのモジュールだけ**。ローカルのパスは呼び出し元と同じ版なので不要で、**付けるとエラー**になる（実行）：
 
@@ -86,6 +86,21 @@ $ terraform validate
 │ because you also set the argument "version", which applies only to registry
 │ modules.
 ╵
+```
+
+- **ローカルのパスは `./` か `../` で始める**。`source = "modules/pet"` と書くと、リモートのパッケージと解釈されて失敗する（実行）：
+
+```text
+│ Error: Invalid module source address
+│
+│   on bad.tf line 2, in module "np":
+│    2:   source = "modules/pet"
+│
+│ Terraform failed to determine your intended installation method for remote
+│ module package "modules/pet".
+│
+│ If you intended this as a path relative to the current module, use
+│ "./modules/pet" instead.
 ```
 
 - **Git の取得元で版を固定するには `?ref=`**（タグ名など）。付けないと既定ブランチの先頭になる。
@@ -345,5 +360,5 @@ module "vpc" {
 | モジュールはロックされない（制約を満たす最新が選ばれる。固定するなら完全一致） | https://developer.hashicorp.com/terraform/language/files/dependency-lock |
 | `moved` ブロックによるモジュール名の変更・残す推奨 | https://developer.hashicorp.com/terraform/language/modules/develop/refactoring |
 | プロバイダーの渡し方（`providers`・`configuration_aliases`・子に `provider` を書かない） | https://developer.hashicorp.com/terraform/language/providers/configuration |
-| `version` をローカルパスに付けるエラー、必須引数の不足、宣言していない引数、外からの直接参照のエラー、`Module not installed`、`init` の出力、`state list` のアドレス、`modules.json` | 実行（Terraform 1.12.2） |
+| `version` をローカルパスに付けるエラー、`./` を付けない `source` のエラー、必須引数の不足、宣言していない引数、外からの直接参照のエラー、`Module not installed`、`init` の出力、`state list` のアドレス、`modules.json` | 実行（Terraform 1.12.2） |
 | `source` に const 変数を使えるのは 1.17.3、1.12.2 では不可 | 実行（Terraform 1.17.3／1.12.2） |
