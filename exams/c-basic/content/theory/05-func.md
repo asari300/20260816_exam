@@ -48,7 +48,7 @@ int main(void)
 main.c:5:12: error: too many arguments to function 'f'; expected 0, have 1
 ```
 
-- 1つ目（C17）は診断が出ずに通る（結果は `f` が引数を取らないのに 1 を渡す、規格上の未定義動作）。2つ目（C23）は引数の個数の不一致でエラー。**C17 でも `-Wstrict-prototypes` を付けるか、常に `(void)` と書く**。
+- 1つ目（C17）は gcc では診断が出ずに通る（clang は `-Wstrict-prototypes` などの警告を出す。結果は `f` が引数を取らないのに 1 を渡す、規格上の未定義動作）。2つ目（C23）は引数の個数の不一致でエラー。**C17 でも `-Wstrict-prototypes` を付けるか、常に `(void)` と書く**。
 - 引数名はプロトタイプでは省略してよい（`int add(int, int);`）が、ヘッダでは**意味のある名前を付ける**とドキュメントになる。
 - プロトタイプがあると、引数は**仮引数の型に変換**される。
 
