@@ -986,7 +986,7 @@ LinuC 11.0 の項目の一覧に無い、または名前だけ挙がる。LinuC 
 - **LPIC-1 109.3**：**`ifconfig`・`netstat`・`route`（旧 net-tools）** の知識、`ping6`・`traceroute6`・`tracepath6`、`hostname`。LinuC 11.0 は `ip` と `ss` 側。
 - **LPIC-1 109.4**：`getent`（本文は使ったが LinuC の項目名には無い）、**systemd-resolved** の存在（`/etc/resolv.conf` が `127.0.0.53` を指すスタブになる。`resolvectl` で確認）。
 - 旧い教材にあるもの：`/etc/sysconfig/network-scripts/ifcfg-*`（RHEL 系の旧形式。この教材の AlmaLinux 10 では無かった）、`ifconfig`（`net-tools`）の読み方。
-- LPIC-1 の目標の出典：https://wiki.lpi.org/wiki/LPIC-1_Objectives-V5.0（2026-12-11 取得。項目名と用語だけを参照した）。
+- LPIC-1 の目標の出典：https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`。項目名と用語だけを参照した）。
 
 ---
 
@@ -1027,4 +1027,4 @@ LinuC 11.0 の項目の一覧に無い、または名前だけ挙がる。LinuC 
 | `curl` の `-s -o -O -I -f`、終了コード 7 と 22、`wget` の `-q -O --spider` | 実出力（curl・wget は Debian 13、サーバーは `python3 -m http.server`） |
 | `wget` が同名のファイルで `.1` を付ける | `wget` の既定の動作として知られているが、**実行して確認していない**（本文の実機の根拠にしない） |
 | `sha256sum -c`、`md5sum` の出力と終了コード | 実出力 |
-| LPIC-1 102-500 の 109.1〜109.4 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives-V5.0（2026-12-11 取得） |
+| LPIC-1 102-500 の 109.1〜109.4 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`） |

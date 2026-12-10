@@ -746,4 +746,4 @@ name is x
 | ログインシェルを `/etc/shells` に載せないと `chsh` が警告、メニュースクリプトは `su - -c` のコマンドを無視 | 実出力（Debian 13、コンテナ内の root で実行） |
 | `rbash` が制限するもの | `bash(1)` の RESTRICTED SHELL（本文は読んだが、実際に `rbash` を動かしてはいない） |
 | `env -i` では `PATH` が固定値になる（本文の `fp.sh` は自分で設定した値が出る） | 実出力 |
-| LPIC-1 102-500 の 105.1・105.2 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives-V5.0 （2026-12-11 取得。項目名と用語だけを引用） |
+| LPIC-1 102-500 の 105.1・105.2 の用語 | https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`。項目名と用語だけを引用） |
