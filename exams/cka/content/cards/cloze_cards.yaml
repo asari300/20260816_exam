@@ -1,0 +1,824 @@
+# 穴埋めカード（手書き）
+#
+# Certified Kubernetes Administrator（CKA）。過去問は公表されておらず、受験で見た問題も使っていない。問題はすべてオリジナル。
+# 出典は content/theory とその確認済みの記述（kubernetes.io の公式ドキュメント）だけ。理論書で〔補足〕とされた箇所は使わない。
+# 空欄は本文中に `[[答え]]` と書く。1枚の空欄は1〜3か所。答えは一意に決まる短い語句・数値。
+# ID の記号  CLU=クラスター  WLD=ワークロードとスケジューリング  NET=サービスとネットワーク  STO=ストレージ  TRB=トラブルシューティング
+cards:
+- id: Z-CLU-001
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - kubeadm
+  - 静的Pod
+  text: kubeadm で作ったクラスターで、kube-apiserver・etcd・kube-scheduler・kube-controller-manager の静的 Pod のマニフェストは、ノード上の [[/etc/kubernetes/manifests]] に置かれ、編集すると kubelet が Pod を作り直す。
+- id: Z-CLU-002
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - kubelet
+  - 設定ファイル
+  text: kubeadm のノードで、kubelet の設定ファイル（KubeletConfiguration）は [[/var/lib/kubelet/config.yaml]]、kubelet に渡す追加の起動フラグは /var/lib/kubelet/[[kubeadm-flags.env]] に書かれている。
+- id: Z-CLU-003
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - kubeadm
+  - kubeconfig
+  text: kubeadm init の完了後に通常ユーザーで kubectl を使えるようにするには、/etc/kubernetes/[[admin.conf]] を ~/.kube/config にコピーして所有者を直す。
+- id: Z-CLU-004
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - kubeadm init
+  - CNI
+  text: Pod ネットワーク用の CIDR を kubeadm init で指定するフラグは `--[[pod-network-cidr]]` で、値は CNI の YAML 側の設定とそろえる。
+- id: Z-CLU-005
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - kubeadm init
+  - HA
+  text: 後から HA 構成にできるよう、ロードバランサーの DNS 名とポートを kubeadm init の最初に渡すフラグは `--[[control-plane-endpoint]]` である。
+- id: Z-CLU-006
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - kubeadm join
+  - トークン
+  text: ワーカーの参加コマンドを、トークンと CA のハッシュ付きでもう一度出力するには、コントロールプレーンで `kubeadm token create --[[print-join-command]]` を実行する。
+- id: Z-CLU-007
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - アップグレード
+  text: 最初のコントロールプレーンノードで、何も変更せずに、上げられる版と設定の状態を確認する `kubeadm upgrade` のサブコマンドは [[plan]] である。
+- id: Z-CLU-008
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - アップグレード
+  text: '`kubeadm upgrade` は、最初のコントロールプレーンノードでは [[apply]] を、残りのコントロールプレーンノードとワーカーノードでは [[node]] を使う。'
+- id: Z-CLU-009
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - drain
+  - アップグレード
+  text: kubelet を上げる前にノードの Pod を退避させる `kubectl drain` が DaemonSet の Pod で止まらないよう、`--[[ignore-daemonsets]]` を付ける。
+- id: Z-CLU-010
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - drain
+  text: '`kubectl drain` が emptyDir を使う Pod のために止まるとき、emptyDir のデータが消えることを承知で続行させるフラグは `--[[delete-emptydir-data]]` である。'
+- id: Z-CLU-011
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: B
+  topics:
+  - drain
+  text: ReplicaSet などの管理下にない素の Pod があって `kubectl drain` が拒否するとき、その Pod を消して（戻らない）続行させるフラグは `--[[force]]` である。
+- id: Z-CLU-012
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - 証明書
+  text: kubeadm が作るリーフ証明書の既定の有効期間は [[1]]年で、CA 証明書は [[10]]年である。
+- id: Z-CLU-013
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - 証明書
+  text: 証明書の期限と残り時間を表で見るには `kubeadm certs [[check-expiration]]`、すべての証明書を更新するには `kubeadm certs renew [[all]]` を使う。
+- id: Z-CLU-014
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - etcd
+  - バックアップ
+  text: etcd のスナップショットの取得は `etcdctl snapshot [[save]]` で行い、スナップショットの検査と復元には別のコマンド `[[etcdutl]]` を使う。
+- id: Z-CLU-015
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - etcd
+  - バックアップ
+  text: kubeadm の既定の etcd に対して etcdctl が接続する先は `https://127.0.0.1:[[2379]]`、`--cacert` に渡す CA 証明書は /etc/kubernetes/pki/etcd/[[ca.crt]] である。
+- id: Z-CLU-016
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - etcd
+  - 復元
+  text: etcd のスナップショットを新しいディレクトリに復元するコマンドは `etcdutl --[[data-dir]] /var/lib/etcd-restore snapshot restore snapshot.db` である。
+- id: Z-CLU-017
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - etcd
+  - 復元
+  text: 復元したディレクトリを etcd に使わせるには、etcd の静的 Pod のマニフェストで、ボリューム etcd-data の [[hostPath]] の path を新しいディレクトリに書き換える。
+- id: Z-CLU-018
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - HA
+  - kubeadm
+  text: HA の最初の kubeadm init に付けて、コントロールプレーンで共有する証明書を kubeadm-certs Secret に暗号化してアップロードするフラグは `--[[upload-certs]]` で、その Secret は短時間で自動的に消える。
+- id: Z-CLU-019
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - HA
+  - kubeadm join
+  text: 追加のコントロールプレーンノードを kubeadm join で参加させるには、`--[[control-plane]]` と、証明書の復号に使う `--[[certificate-key]]` を付ける。
+- id: Z-CLU-020
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - containerd
+  - cgroup
+  text: containerd で systemd の cgroup ドライバーを使うには、/etc/containerd/config.toml の runc のオプションに [[SystemdCgroup]] = true と書く。
+- id: Z-CLU-021
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - スワップ
+  - kubelet
+  text: 'kubelet はスワップが有効だと既定で起動に失敗する。スワップがあっても起動させるには、KubeletConfiguration に [[failSwapOn]]: false と書く。'
+- id: Z-CLU-022
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - RBAC
+  - ServiceAccount
+  text: ServiceAccount として認証されたときのユーザー名は、system:[[serviceaccount]]:<名前空間>:<名前> の形式である。
+- id: Z-CLU-023
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - RBAC
+  - apiGroups
+  text: Deployment を対象にする Role の apiGroups は ["[[apps]]"]、Job と CronJob を対象にする Role の apiGroups は ["[[batch]]"] である。
+- id: Z-CLU-024
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - RBAC
+  - kubectl
+  text: RoleBinding の主体に ServiceAccount を kubectl で指定するフラグは `--[[serviceaccount]]=<名前空間>:<名前>` である。
+- id: Z-CLU-025
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - RBAC
+  - 検証
+  text: 権限を付与したあと、jane として許可されるかを確かめるコマンドは `kubectl auth can-i list secrets -n dev --[[as]] jane` である。
+- id: Z-CLU-026
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - CSR
+  - ユーザー
+  text: クライアント証明書を求める CertificateSigningRequest では、signerName に kubernetes.io/[[kube-apiserver-client]]、usages に [[client auth]] を指定する。
+- id: Z-CLU-027
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - CSR
+  - ユーザー
+  text: 作成した CertificateSigningRequest myuser を承認するコマンドは `kubectl certificate [[approve]] myuser` である。
+- id: Z-CLU-028
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - kubeconfig
+  text: いまの context の既定の名前空間を dev に変えるには、`kubectl config set-context --[[current]] --namespace=dev` を実行する。
+- id: Z-CLU-029
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - Helm
+  text: Helm で、リリースが無ければ install し、あれば upgrade するには `helm [[upgrade]] --install` を使う。
+- id: Z-CLU-030
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - Helm
+  text: '`helm upgrade` は既定では前回の values を引き継がない。前回のリリースの values を残して upgrade するフラグは `--[[reuse-values]]` である。'
+- id: Z-CLU-031
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - Kustomize
+  text: kustomization.yaml のあるディレクトリをそのまま適用するには `kubectl apply -[[k]]`、適用前に生成結果だけを見るには `kubectl [[kustomize]]` を使う。
+- id: Z-CLU-032
+  field: クラスターのアーキテクチャ・インストール・構成
+  importance: A
+  topics:
+  - CRD
+  - 命名
+  text: CRD の metadata.name は、names.plural とグループを使った `[[widgets]].example.com` のように、`<plural>.<group>` の形でなければならない（plural が widgets、group が example.com のとき）。
+- id: Z-WLD-001
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - kubectl
+  - 雛形
+  text: Deployment の YAML の雛形を、クラスターに作らずに標準出力へ出すには、`kubectl create deployment web --image=nginx --dry-run=[[client]] -o yaml` を実行する。
+- id: Z-WLD-002
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - ローリングアップデート
+  text: Deployment web のコンテナー app のイメージを kubectl で更新するコマンドは `kubectl [[set image]] deployment/web app=nginx:1.27.3` である。
+- id: Z-WLD-003
+  field: ワークロードとスケジューリング
+  importance: B
+  topics:
+  - ロールアウト
+  - 履歴
+  text: Deployment の履歴の CHANGE-CAUSE に変更理由を残すには、非推奨の `--record` ではなく、注釈 [[kubernetes.io/change-cause]] を付ける。
+- id: Z-WLD-004
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - ロールアウト
+  text: 複数の変更を入れてから 1 回のロールアウトにまとめたいとき、`kubectl rollout [[pause]]` で止めて変更を入れ、`kubectl rollout [[resume]]` で再開する。
+- id: Z-WLD-005
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - ロールバック
+  text: Deployment の `revisionHistoryLimit` を [[0]] にすると、古い ReplicaSet が残らず、rollout undo で戻せなくなる。
+- id: Z-WLD-006
+  field: ワークロードとスケジューリング
+  importance: B
+  topics:
+  - Deployment
+  - strategy
+  text: 旧 Pod をすべて止めてから新しい Pod を作る（短い停止が起きる）Deployment の strategy.type は [[Recreate]] である。
+- id: Z-WLD-007
+  field: ワークロードとスケジューリング
+  importance: B
+  topics:
+  - Job
+  text: Job が終了したあと、その Job と Pod を自動で削除するまでの秒数を指定する項目は [[ttlSecondsAfterFinished]] である。
+- id: Z-WLD-008
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - CronJob
+  - Job
+  text: CronJob を待たずに、その定義から Job を 1 回だけ手動で作るには `kubectl create job manual-run --[[from]]=cronjob/hello` を実行する。
+- id: Z-WLD-009
+  field: ワークロードとスケジューリング
+  importance: B
+  topics:
+  - CronJob
+  text: 前回の Job が終わっていないときは新しい Job を作らないようにする、CronJob の concurrencyPolicy の値は [[Forbid]] である。
+- id: Z-WLD-010
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - Secret
+  - kubectl
+  text: TLS の証明書と鍵から kubernetes.io/tls 型の Secret を作るコマンドは `kubectl create secret [[tls]] web-tls --cert=tls.crt --key=tls.key` である。
+- id: Z-WLD-011
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - HPA
+  text: Deployment web を 2〜10 個の範囲で、CPU 使用率 60% を目標に増減させる kubectl コマンドは `kubectl autoscale deployment web --min=2 --max=10 --[[cpu]]=60%` である。
+- id: Z-WLD-012
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - リサイズ
+  - Pod
+  text: 実行中の Pod の CPU・メモリの requests/limits を、Pod を作り直さずに変えるには、`kubectl patch pod web-abc --subresource [[resize]] --patch '...'` を実行する。
+- id: Z-WLD-013
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - サイドカー
+  text: 'initContainers の中に書いたコンテナーに `restartPolicy: [[Always]]` を付けると、Pod が終わるまで動き続けるサイドカーコンテナーになる。'
+- id: Z-WLD-014
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - 静的Pod
+  text: kubelet が静的 Pod のマニフェストを探すディレクトリは、kubelet の設定ファイルの [[staticPodPath]] で指定する。
+- id: Z-WLD-015
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - taint
+  text: taint の effect のうち、toleration の無い新しい Pod だけを置かないのは [[NoSchedule]]、既存の Pod も追い出すのは [[NoExecute]] である。
+- id: Z-WLD-016
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - ResourceQuota
+  text: 名前空間 dev に、cpu=2・memory=2Gi・pods=10 の合計の上限を作る kubectl コマンドは `kubectl create [[quota]] team-quota --hard=cpu=2,memory=2Gi,pods=10 -n dev` である。
+- id: Z-WLD-017
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - LimitRange
+  text: 'LimitRange の type: Container で、limits の既定値は [[default]] に、requests の既定値は [[defaultRequest]] に書く。'
+- id: Z-WLD-018
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - ノードアフィニティ
+  text: ノードアフィニティで、満たさないノードには置かない必須の条件を書く項目は [[requiredDuringSchedulingIgnoredDuringExecution]] である。
+- id: Z-WLD-019
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - Pod間アンチアフィニティ
+  text: podAntiAffinity で「同じノードに置かない」を表すには、topologyKey に [[kubernetes.io/hostname]] を書く。
+- id: Z-WLD-020
+  field: ワークロードとスケジューリング
+  importance: A
+  topics:
+  - ConfigMap
+  - envFrom
+  text: ConfigMap app-config のすべてのキーを、コンテナーの環境変数としてまとめて取り込むには、コンテナーに [[envFrom]] を書き、その下に configMapRef を指定する。
+- id: Z-WLD-021
+  field: ワークロードとスケジューリング
+  importance: B
+  topics:
+  - ConfigMap
+  - コマンド
+  text: ファイル conf/app.properties の内容を 1 つのキーとして持つ ConfigMap を作るコマンドは `kubectl create configmap app-config --[[from-file]]=conf/app.properties` である。
+- id: Z-NET-001
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Service
+  - kubectl
+  text: Deployment web が Pod の 8080 で待ち受けているとき、そのセレクターを引き継いで ClusterIP の Service を作るコマンドは `kubectl [[expose]] deployment web --port=80 --target-port=8080` である。
+- id: Z-NET-002
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Service
+  - kubectl
+  text: '`kubectl create service nodeport web --[[tcp]]=80:8080 --node-port=30080` の `80:8080` は、Service のポートと Pod 側のポート（targetPort）の順に並ぶ。'
+- id: Z-NET-003
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - ヘッドレス
+  text: ClusterIP を持たず、DNS が Pod の IP を直接返す Service（ヘッドレス Service）は、spec.clusterIP に [[None]] を指定して作る。
+- id: Z-NET-004
+  field: サービスとネットワーク
+  importance: B
+  topics:
+  - ExternalName
+  text: 'type: ExternalName の Service は、プロキシも仮想 IP も持たず、DNS で [[CNAME]] を返すだけである。'
+- id: Z-NET-005
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - externalTrafficPolicy
+  text: Service の externalTrafficPolicy を [[Local]] にすると、ノード上の Pod にだけ流して送信元 IP を保てるが、Pod の無いノードでは接続に失敗する。
+- id: Z-NET-006
+  field: サービスとネットワーク
+  importance: B
+  topics:
+  - sessionAffinity
+  text: 同じクライアントを同じ Pod に固定するには、Service の sessionAffinity に [[ClientIP]] を指定する。
+- id: Z-NET-007
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - EndpointSlice
+  text: Service web の宛先の EndpointSlice を探すには、`kubectl get endpointslices -l kubernetes.io/[[service-name]]=web` を使う。
+- id: Z-NET-008
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - DNS
+  text: 名前空間 dev の Service web の完全修飾名は web.dev.svc.[[cluster.local]] である（クラスタードメインが既定のとき）。
+- id: Z-NET-009
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - DNS
+  - Pod
+  text: IP が 10.244.1.5 の Pod は、名前空間 dev で DNS 名 [[10-244-1-5]].dev.pod.cluster.local を持つ。
+- id: Z-NET-010
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - DNS
+  - StatefulSet
+  text: StatefulSet db の Pod db-0 は、ヘッドレス Service が db-svc、名前空間が dev のとき、db-0.[[db-svc]].dev.svc.cluster.local という名前で引ける。
+- id: Z-NET-011
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - dnsPolicy
+  text: Pod の dnsPolicy を書かなかったときの既定の値は [[ClusterFirst]] である。
+- id: Z-NET-012
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - dnsPolicy
+  text: 'hostNetwork: true の Pod でクラスターの DNS を使いたいときは、dnsPolicy に [[ClusterFirstWithHostNet]] を指定する。'
+- id: Z-NET-013
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - CoreDNS
+  text: CoreDNS の設定は、kube-system の ConfigMap [[coredns]] の [[Corefile]] キーに書かれている。
+- id: Z-NET-014
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - CoreDNS
+  text: Corefile で、クラスター外の名前をノードの /etc/resolv.conf のネームサーバーへ転送するプラグインは [[forward]] である。
+- id: Z-NET-015
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - CoreDNS
+  text: CoreDNS の Pod とその Service が持つラベルは k8s-app=[[kube-dns]] で、`kubectl -n kube-system get pods -l` の指定に使う。
+- id: Z-NET-016
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Ingress
+  text: Ingress の各 path に必ず書かなければならない、一致のしかた（Exact・Prefix・ImplementationSpecific）を決める項目は [[pathType]] である。
+- id: Z-NET-017
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Gateway API
+  text: Gateway API の標準チャンネルの CRD を入れるには、`kubectl apply --[[server-side]] -f .../standard-install.yaml` を使う。
+- id: Z-NET-018
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Gateway API
+  text: GatewayClass の spec で、その Gateway を管理するコントローラーを指す項目は [[controllerName]] である。
+- id: Z-NET-019
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Gateway API
+  text: HTTPRoute を Gateway に結び付けるには、HTTPRoute の spec に [[parentRefs]] を書く。
+- id: Z-NET-020
+  field: サービスとネットワーク
+  importance: B
+  topics:
+  - Gateway API
+  text: Gateway のポート・プロトコル・ホスト名・TLS の設定は、spec の [[listeners]] に書く。
+- id: Z-NET-021
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - NetworkPolicy
+  text: NetworkPolicy の ipBlock で、cidr の範囲から特定のサブネットを除外するには [[except]] に書く。
+- id: Z-NET-022
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - NetworkPolicy
+  text: namespaceSelector で名前空間を名前で選ぶには、コントロールプレーンが全名前空間に付ける不変のラベル [[kubernetes.io/metadata.name]] を使う。
+- id: Z-NET-023
+  field: サービスとネットワーク
+  importance: A
+  topics:
+  - Ingress
+  - kubectl
+  text: Ingress を kubectl で作るコマンドは `kubectl create ingress web --class=nginx --[[rule]]="shop.example.com/api*=api:8080"` である。
+- id: Z-STO-001
+  field: ストレージ
+  importance: A
+  topics:
+  - ボリューム
+  - emptyDir
+  text: emptyDir を tmpfs（メモリ上）にして、書いたデータをメモリの上限に含めるには、emptyDir の `medium` に [[Memory]] を指定する。
+- id: Z-STO-002
+  field: ストレージ
+  importance: A
+  topics:
+  - PV
+  - Retain
+  text: Retain の PV から PVC を削除すると PV は Released になる。新しい PVC にバインドできる Available に戻すには、PV の `spec.[[claimRef]]` を削除する。
+- id: Z-STO-003
+  field: ストレージ
+  importance: A
+  topics:
+  - PV
+  - 回収ポリシー
+  text: 動的に作られて回収ポリシーが Delete の PV を、PVC を消してもデータが残るようにするには、`kubectl patch pv <名前> -p '{"spec":{"persistentVolumeReclaimPolicy":"[[Retain]]"}}'` を実行する。
+- id: Z-STO-004
+  field: ストレージ
+  importance: A
+  topics:
+  - StorageClass
+  text: 'StorageClass を既定のクラスにするには、注釈 `storageclass.kubernetes.io/[[is-default-class]]: "true"` を付ける。'
+- id: Z-STO-005
+  field: ストレージ
+  importance: A
+  topics:
+  - StorageClass
+  text: PVC を使う Pod がスケジュールされるまで、ボリュームの作成とバインドを待たせる StorageClass の volumeBindingMode は [[WaitForFirstConsumer]] である。
+- id: Z-STO-006
+  field: ストレージ
+  importance: A
+  topics:
+  - StorageClass
+  - 拡張
+  text: PVC の requests.storage を増やして拡張できるようにする StorageClass の項目は [[allowVolumeExpansion]] である。
+- id: Z-STO-007
+  field: ストレージ
+  importance: B
+  topics:
+  - StorageClass
+  - local
+  text: 動的プロビジョニングをしない（ローカルボリューム用の）StorageClass の provisioner は kubernetes.io/[[no-provisioner]] である。
+- id: Z-STO-008
+  field: ストレージ
+  importance: A
+  topics:
+  - アクセスモード
+  text: クラスター全体で 1 つの Pod だけが読み書きできるアクセスモードは [[ReadWriteOncePod]] で、CSI のボリュームだけが対応する。
+- id: Z-STO-009
+  field: ストレージ
+  importance: B
+  topics:
+  - PV
+  - local
+  text: local ボリュームの PV には、Pod を正しいノードに配置するため、必ず [[nodeAffinity]] を書く。
+- id: Z-STO-010
+  field: ストレージ
+  importance: B
+  topics:
+  - StatefulSet
+  - PVC
+  text: StatefulSet db の volumeClaimTemplates の名前が data のとき、Pod db-0 の PVC は [[data-db-0]] という名前で作られる。
+- id: Z-STO-011
+  field: ストレージ
+  importance: A
+  topics:
+  - PVC
+  text: PVC がどの PV にバインドされたかを jsonpath で調べるには、`kubectl get pvc data-claim -n dev -o jsonpath='{.spec.[[volumeName]]}'` を実行する。
+- id: Z-STO-012
+  field: ストレージ
+  importance: A
+  topics:
+  - PV
+  - フェーズ
+  text: PVC が削除されたが、前の利用者のデータが残っているため、まだ再利用できない PV のフェーズは [[Released]] である。
+- id: Z-TRB-001
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - kubelet
+  - journalctl
+  text: systemd で動くノードでは、kubelet や containerd のログは、ファイルではなく `[[journalctl]] -u kubelet` のように読む。
+- id: Z-TRB-002
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - kubelet
+  - systemd
+  text: kubelet のユニットファイルを変えたあとは、systemd に読み直させる `systemctl [[daemon-reload]]` を実行し、続けて `systemctl [[restart]] kubelet` を実行する。
+- id: Z-TRB-003
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - ノード
+  - Condition
+  text: ノードの Ready が [[Unknown]] になるのは、ノードコントローラーが一定時間ハートビートを受け取れないときで、`False` は kubelet 自身が異常と報告したときである。
+- id: Z-TRB-004
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - ノード
+  - エビクション
+  text: ノードが到達不能で Ready が Unknown になってから、既定ではおよそ [[5]]分待って、Pod のエビクションが始まる。
+- id: Z-TRB-005
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - kubelet
+  - 証明書
+  text: kubelet のクライアント証明書のローテーションに失敗したときの復旧で、コントロールプレーンで kubelet.conf を作り直すコマンドは `kubeadm kubeconfig user --org [[system:nodes]] --client-name system:node:$NODE` である。
+- id: Z-TRB-006
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - ノード
+  - debug
+  text: '`kubectl debug node/worker-1 -it --image=busybox` で作られるデバッグ用 Pod の中で、ノードのルートファイルシステムは [[/host]] にマウントされる。'
+- id: Z-TRB-007
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - crictl
+  text: ノード上で、CRI のランタイムが持つイメージの一覧は `crictl [[images]]`、Pod サンドボックスの一覧は `crictl [[pods]]` で見る。
+- id: Z-TRB-008
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - crictl
+  - 設定
+  text: crictl が使う CRI のソケットは、/etc/crictl.yaml の [[runtime-endpoint]] に書いておくと毎回指定しなくてよい。
+- id: Z-TRB-009
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - 証明書
+  - openssl
+  text: API サーバーの証明書に、アクセス先の IP やホスト名が含まれているかを調べるには、`openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -ext [[subjectAltName]]` を実行する。
+- id: Z-TRB-010
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - API サーバー
+  text: kube-apiserver が 6443 番で待ち受けているかを、ノード上で `ss -tlnp | grep [[6443]]` で確かめる。
+- id: Z-TRB-011
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - kubeconfig
+  text: 現在の context の cluster・user・server だけを表示するには、`kubectl config view --[[minify]]` を実行する。
+- id: Z-TRB-012
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - kubeconfig
+  text: 環境変数 [[KUBECONFIG]] に /etc/kubernetes/admin.conf を設定すると、kubectl がその kubeconfig を使う。
+- id: Z-TRB-013
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - etcd
+  text: etcd の接続先の健全性を確認する etcdctl のサブコマンドは `etcdctl endpoint [[health]]` である。
+- id: Z-TRB-014
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - kubectl logs
+  text: コンテナーが再起動して消えた、クラッシュ直前のログを読むには `kubectl logs web-1 --[[previous]]` を使う。
+- id: Z-TRB-015
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - kubectl logs
+  text: init コンテナーを含む Pod のすべてのコンテナーのログを、コンテナー名の接頭辞付きで読むには `kubectl logs web-1 --[[all-containers]] --prefix` を使う。
+- id: Z-TRB-016
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - kubectl logs
+  text: 直近 10 分のログだけを読むには `kubectl logs web-1 --[[since]]=10m` を使う。
+- id: Z-TRB-017
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - kubectl logs
+  text: ラベルで複数の Pod のログを読むとき、同時に取得する Pod の数の既定は 5 で、増やすには `--[[max-log-requests]]` を使う。
+- id: Z-TRB-018
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - ログ
+  - ローテーション
+  text: kubelet が行うコンテナーのログの回転は、KubeletConfiguration の `[[containerLogMaxSize]]`（1 ファイルの上限）と `[[containerLogMaxFiles]]`（残すファイル数）で決まる。
+- id: Z-TRB-019
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - ログ
+  - ノード
+  text: ノード上のコンテナーのログファイルは /var/log/[[pods]]/ 以下にあり、/var/log/containers/ にそのリンクがある。
+- id: Z-TRB-020
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - 監査ログ
+  text: API サーバーの監査ログは、`--audit-log-path` と、記録する内容を決める `--[[audit-policy-file]]` を指定して有効にする。
+- id: Z-TRB-021
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - metrics-server
+  text: Pod をメモリ使用量の多い順に並べて見るには `kubectl top pods -A --sort-by=[[memory]]` を使う。
+- id: Z-TRB-022
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - metrics-server
+  text: metrics-server が登録する APIService の名前は v1beta1.[[metrics.k8s.io]] で、`kubectl get apiservice` で AVAILABLE が True か確かめる。
+- id: Z-TRB-023
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - エビクション
+  text: kubelet のノード圧迫によるエビクションで、猶予期間つきのソフト閾値は、KubeletConfiguration の [[evictionSoft]] と evictionSoftGracePeriod で設定する。
+- id: Z-TRB-024
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - OOMKilled
+  text: メモリの limit を超えて強制終了されたコンテナーの、describe の Last State の Reason は [[OOMKilled]] で、終了コードは [[137]] である。
+- id: Z-TRB-025
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - エビクション
+  - Pod
+  text: ノードの圧迫でエビクションされた Pod は、phase が [[Failed]] で残る。`kubectl get pods -A --field-selector=status.phase=Failed` で一覧できる。
+- id: Z-TRB-026
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - スケジューリング
+  text: スケジュールできない Pod の describe の Events には、理由 [[FailedScheduling]] とともに、0/3 nodes are available の内訳が出る。
+- id: Z-TRB-027
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - kubectl debug
+  text: シェルの無いイメージの Pod を調べるため、既存のコンテナー app のプロセス名前空間を共有するエフェメラルコンテナーを追加するには、`kubectl debug -it web-1 --image=busybox:1.37 --[[target]]=app` を実行する。
+- id: Z-TRB-028
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - エフェメラルコンテナー
+  text: エフェメラルコンテナーを追加するには、pods の [[ephemeralcontainers]] サブリソースの update 権限が必要で、patch の権限だけでは足りない。
+- id: Z-TRB-029
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - イベント
+  text: Pod web-1 の Warning のイベントだけを見るには、`kubectl events --for pod/web-1 --types=[[Warning]]` を実行する。
+- id: Z-TRB-030
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - Deployment
+  - ロールアウト
+  text: 新しい Pod が Ready にならないまま progressDeadlineSeconds を過ぎた Deployment の Progressing の理由は [[ProgressDeadlineExceeded]] である。
+- id: Z-TRB-031
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - Deployment
+  - ロールバック
+  text: 更新後に動かなくなった Deployment web を 1 つ前のリビジョンに戻すには `kubectl rollout [[undo]] deployment/web` を実行する。
+- id: Z-TRB-032
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - kube-proxy
+  text: iptables モードの kube-proxy が Service のルールを作っているかを、ノード上で `sudo [[iptables-save]] | grep <サービス名>` で確かめる。
+- id: Z-TRB-033
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - CoreDNS
+  - RBAC
+  text: CoreDNS の ServiceAccount が Service・EndpointSlice・Namespace を読める権限を持つかは、`kubectl describe clusterrole [[system:coredns]]` で確かめる。
+- id: Z-TRB-034
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - 終了メッセージ
+  text: 'コンテナーの終了メッセージに、ログの最後の部分を使わせるには、`terminationMessagePolicy: [[FallbackToLogsOnError]]` を指定する。'
+- id: Z-TRB-035
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - API サーバー
+  - ヘルスチェック
+  text: API サーバーの準備状況を個々のチェックごとに表示するには、`kubectl get --raw='/[[readyz]]?verbose'` を実行する。
+- id: Z-TRB-036
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - Pod
+  - Terminating
+  text: Terminating のまま消えない Pod は、ファイナライザーが残っていないかを `metadata.[[finalizers]]` で確かめる。最後の手段は `kubectl delete pod --force --grace-period=0` である。
+- id: Z-TRB-037
+  field: トラブルシューティング
+  importance: A
+  topics:
+  - CNI
+  - kubelet
+  text: kubelet のログに NetworkPluginNotReady が出たとき、CNI の設定ファイルがあるはずのディレクトリは [[/etc/cni/net.d]] である。
+- id: Z-TRB-038
+  field: トラブルシューティング
+  importance: B
+  topics:
+  - kubelet
+  - ランタイム
+  text: kubelet がコンテナーランタイムに接続するソケットは、KubeletConfiguration の [[containerRuntimeEndpoint]] で指定する。
