@@ -198,7 +198,8 @@ def _heading(text: str, expected: int) -> int | None:
         if int(cand) != expected:
             continue
         end = m.start(1) + len(cand)
-        if text[end:].lstrip()[:1] in RANGE_TILDE:
+        tail = text[end:].lstrip()[:1]
+        if tail and tail in RANGE_TILDE:   # 行末（見出しだけの行）の '' は範囲表記ではない
             continue
         return end
     return None

@@ -25,32 +25,31 @@ import re
 import yaml
 
 from .. import site
+from ..config import item_key
 from ..site import esc, rich
 
 
-def make_linkify(exam):
+def make_linkify(exam, ids: set[str]):
     """本文中の `R7-A-16` のような問題IDを、その解説ページへのリンクにする関数を作る。
 
     解説には「R6-A-28 でも同じ論点」といった相互参照を多数書いてある。
     平文のままでは辿れないので、ここでリンクに変える。
     IDの形は試験ごとに違う（年度の記法・区分の記号）ので、正典の年度と
-    区分から組み立てる。
+    区分から組み立てる。ページが無いID（小問を持つ問の問番号だけ書いたもの等）は
+    リンクにしない。`ids` は生成するページの問題ID。
     """
-    # 区分記号は長いものから並べる。`I|II|III` の順だと III の先頭の I に食いつく。
-    secs = sorted(exam.sections, key=len, reverse=True)
-    pattern = re.compile(
-        f"(?:{'|'.join(map(re.escape, exam.years))})"
-        f"-(?:{'|'.join(map(re.escape, secs))})-\\d{{2}}")
+    pattern = re.compile(exam.qid_re)
 
     def linkify(s: str, self_id: str, rel: str = "../") -> str:
         def sub(m: re.Match) -> str:
             qid = m.group(0)
-            if qid == self_id:                      # 自分自身への参照はリンクにしない
+            if qid == self_id or qid not in ids:    # 自分自身・ページの無いIDはリンクにしない
                 return qid
-            year, sec, no = qid.split("-")
-            return (f'<a href="{rel}{year}/{sec}-{no}.html">'
+            year, sec, key = qid.split("-")
+            no, sub = re.fullmatch(r"(\d+)([a-z]?)", key).groups()   # 小問 (a)(b) は 15a
+            return (f'<a href="{rel}{year}/{sec}-{key}.html">'
                     f'{exam.year_label(year)} '
-                    f'{exam.question_label({"section": sec, "no": int(no)})}</a>')
+                    f'{exam.question_label({"section": sec, "no": int(no), "sub": sub})}</a>')
         return pattern.sub(sub, s)
 
     return linkify
@@ -85,7 +84,8 @@ def scale(exam) -> str:
         per = "・".join(f"{exam.section_label(s)} {exam.section_points(s)}点"
                         for s in exam.sections)
         return f"配点 {per}（空欄ごとに採点）"
-    return f"解答{exam.answers_total}問・1問1点"
+    custom = exam.cfg.get("scoring", {}).get("scale_text")   # 配点が1問1点でない試験
+    return custom or f"解答{exam.answers_total}問・1問1点"
 
 
 def gate_name(exam) -> str:
@@ -324,7 +324,7 @@ def build_traps(exam, qindex: dict[str, dict], mathjax: str) -> int:
                 q = qindex.get(qid)
                 if q is None:                       # 原稿の書き間違いを黙って通さない
                     raise SystemExit(f"_traps.yaml: 存在しない問題ID {qid}")
-                links.append(f'<a href="{q["year"]}/{q["section"]}-{q["no"]:02d}.html">'
+                links.append(f'<a href="{q["year"]}/{q["section"]}-{item_key(q)}.html">'
                              f'{exam.year_label(q["year"])} '
                              f'{exam.question_label(q)}</a>')
             cards = "".join(f"<code>{esc(c)}</code> " for c in (t.get("cards") or []))
@@ -367,35 +367,35 @@ def main(exam) -> int:
     expl = load_expl(exam)
     fnames = {f["id"]: f["name"]
               for f in yaml.safe_load(exam.formulas.read_text(encoding="utf-8"))["formulas"]}
-    linkify = make_linkify(exam)
-
     all_q: list[dict] = []
     for y in exam.years:
         all_q += json.loads(
             (exam.questions_dir / f"{y}.json").read_text(encoding="utf-8"))["questions"]
+    linkify = make_linkify(exam, {q["id"] for q in all_q})
 
     by_year: dict[str, list[dict]] = {}
     for q in all_q:
         by_year.setdefault(q["year"], []).append(q)
 
+    order = {sec: i for i, sec in enumerate(exam.sections)}   # exam.yaml の並び順
     written = 0
     for year, qs in by_year.items():
         (exam.expl_html / year).mkdir(parents=True, exist_ok=True)
-        qs.sort(key=lambda q: (q["section"], q["no"]))
+        qs.sort(key=lambda q: (order[q["section"]], q["no"], q.get("sub", "")))
         for i, q in enumerate(qs):
             label = exam.question_label(q)
             crumb = site.crumbs(("トップ", "../../index.html"),
                                 ("過去問解説", "../index.html"),
                                 (exam.year_label(year), "index.html"), (label, ""))
-            prev = (f'← <a href="{qs[i-1]["section"]}-{qs[i-1]["no"]:02d}.html">'
+            prev = (f'← <a href="{qs[i-1]["section"]}-{item_key(qs[i-1])}.html">'
                     f'{exam.question_label(qs[i-1])}</a>' if i else "")
-            nxt = (f'<a href="{qs[i+1]["section"]}-{qs[i+1]["no"]:02d}.html">'
+            nxt = (f'<a href="{qs[i+1]["section"]}-{item_key(qs[i+1])}.html">'
                    f'{exam.question_label(qs[i+1])}</a> →' if i + 1 < len(qs) else "")
             body = question_html(exam, q, expl, fnames, linkify) + (
                 f'<div class="pager"><div>{prev}</div>'
                 f'<div><a href="index.html">{exam.year_label(year)}の一覧</a></div>'
                 f'<div>{nxt}</div></div>')
-            write(exam, exam.expl_html / year / f'{q["section"]}-{q["no"]:02d}.html',
+            write(exam, exam.expl_html / year / f'{q["section"]}-{item_key(q)}.html',
                   f"{exam.year_label(year)} {label}", body, "../../", mathjax, crumb)
             written += 1
 
@@ -403,7 +403,7 @@ def main(exam) -> int:
         for q in qs:
             done = "done" if has_explanation(exam, expl.get(q["id"]) or {}) else "undone"
             rows.append(
-                f'<tr><td class="no"><a href="{q["section"]}-{q["no"]:02d}.html">'
+                f'<tr><td class="no"><a href="{q["section"]}-{item_key(q)}.html">'
                 f'{esc(exam.question_label(q))}</a></td>'
                 f'<td>{esc(q["field"])}</td><td>{esc(q["mode"])}'
                 f'{"・" + gate_name(exam) if q["applied"] else ""}</td>'
@@ -428,9 +428,9 @@ def main(exam) -> int:
         by_field.setdefault(q["field"], []).append(q)
     (exam.expl_html / "by-field").mkdir(exist_ok=True)
     for field, qs in by_field.items():
-        qs.sort(key=lambda q: (q["year"], q["section"], q["no"]))
+        qs.sort(key=lambda q: (q["year"], order[q["section"]], q["no"], q.get("sub", "")))
         rows = "".join(
-            f'<tr><td class="no"><a href="../{q["year"]}/{q["section"]}-{q["no"]:02d}.html">'
+            f'<tr><td class="no"><a href="../{q["year"]}/{q["section"]}-{item_key(q)}.html">'
             f'{esc(exam.year_label(q["year"]))} {esc(exam.question_label(q))}</a></td>'
             f'<td>{esc(q["mode"])}{"・" + gate_name(exam) if q["applied"] else ""}</td>'
             f'<td>{answer_brief(exam, q)}</td>'

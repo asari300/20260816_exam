@@ -119,7 +119,12 @@ def main(exam) -> int:
                     y1 = min(y1, later[0] - MARGIN_TOP - 2)
                 y1 = min(y1, page.rect.y1 - 20)
 
-                name = f"{q['id']}{'' if len(q['regions']) == 1 else f'-{i+1}'}.png"
+                # image_id: 小問 (a)(b) は問の範囲を共有するので、画像は問単位で1組だけ作る
+                base = q.get("image_id", q["id"])
+                name = f"{base}{'' if len(q['regions']) == 1 else f'-{i+1}'}.png"
+                if name in produced:
+                    files.append(name)
+                    continue
                 dpi = DPI
                 for _ in range(3):
                     pix = crop(page, r["y0"], max(y1, r["y0"] + 24), dpi)

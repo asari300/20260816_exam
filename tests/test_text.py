@@ -123,6 +123,122 @@ def test_yaml_problem():
     assert "b" in yaml_problem("steps:\n  b: []", {"a"})
 
 
+def test_answer_columns():
+    """科目横並びの解答表を座標で読む。テキスト層の (b) 行に誤った問番号が混ざっても継ぐ。"""
+    import pymupdf, tempfile
+    from pathlib import Path
+    from examkit.pdf.anscols import read
+    cfg = {"header": "^<(.+)>$", "question": r"^問(\d{1,2})(?:\(([a-z])\))?$",
+           "continuation": r"^\(([a-z])\)$", "answer": "^[1-5]$", "points": r"^\d{1,2}$"}
+    doc = pymupdf.open()
+    page = doc.new_page()
+    font = {"fontname": "japan"}
+    for x, head, rows in ((60, "＜理論＞", [("問１", "3", "5"), ("問２(a)", "1", "5"), ("問９９(b)", "4", "5")]),
+                          (260, "＜法規＞", [("問１", "2", "6"), ("問２(a)", "5", "6"), ("(b)", "1", "7")])):
+        page.insert_text((x + 10, 60), head, **font)
+        for i, (label, ans, pts) in enumerate(rows):
+            y = 100 + 20 * i
+            page.insert_text((x, y), label, **font)
+            page.insert_text((x + 90, y), ans, **font)
+            page.insert_text((x + 115, y), pts, **font)
+    path = Path(tempfile.mkdtemp()) / "a.pdf"
+    doc.save(path)
+    got, notes = read(path, cfg, {"理論": "R", "法規": "H"})
+    key = lambda items: [(i["no"], i["sub"], i["answer"], i["points"]) for i in items]
+    assert key(got["R"]) == [(1, "", "3", 5), (2, "a", "1", 5), (2, "b", "4", 5)]
+    assert key(got["H"]) == [(1, "", "2", 6), (2, "a", "5", 6), (2, "b", "1", 7)]
+    assert len(notes) == 1 and "問99" in notes[0]
+
+
+def test_paren_choices():
+    from examkit.pdf.paren import _choices
+    # 設問文中の「(1)～(5)のうちから」を選択肢と取り違えない
+    stem, ch = _choices("正しいものを(1)~(5)のうちから選べ。(1) 10(2) 20(3) 30(4) 40(5) 50")
+    assert stem.endswith("選べ。") and ch == {"1": "10", "2": "20", "3": "30", "4": "40", "5": "50"}
+    assert _choices("(1) a (2) b")[1] == {"1": "a", "2": "b"}   # 個数の検証は呼び出し側
+
+
+def test_heading_alone():
+    assert _heading("問5", 5) == 2   # 見出しだけの行（'' は範囲表記ではない）
+
+
+def _lines(*texts):
+    return [{"page": 0, "y0": 100.0 + 20 * i, "y1": 110.0 + 20 * i, "text": t}
+            for i, t in enumerate(texts)]
+
+
+def test_paren_split_b_question():
+    """B問題: 共通文 + (a)/(b) の小問に分け、小問ごとに (1)〜(5) を持つ。A問題は分けない。"""
+    from examkit.pdf.paren import split_questions
+    lines = _lines(
+        "問1 抵抗の値を求めよ。(1)〜(5)のうちから一つ選べ。",
+        "(1) 1 (2) 2 (3) 3 (4) 4 (5) 5",
+        "問2 次の(a)及び(b)の問に答えよ。",
+        "回路の共通文。",
+        "(a) 上記の値を求めよ。",
+        "(1) 10 (2) 20 (3) 30 (4) 40 (5) 50",
+        "(b) 上記(a)の値を使って電流を求めよ。",
+        "(1) 1 (2) 2 (3) 3 (4) 4 (5) 5")
+    got = split_questions(lines, {})
+    assert [(q["no"], q["sub"]) for q in got] == [(1, ""), (2, "a"), (2, "b")]
+    assert got[0]["choices"]["5"] == "5" and got[0]["choices_ok"]
+    a, b = got[1], got[2]
+    assert "回路の共通文" in a["stem"] and "回路の共通文" in b["stem"]    # 共通文は両方に付く
+    assert a["choices"]["3"] == "30" and b["choices"]["3"] == "3"
+    assert "電流" in b["stem"] and "電流" not in a["stem"]
+
+
+def test_paren_sub_letters_overflow():
+    """設定した小問の記号より先に (c) があれば黙って本文に混ぜず、設定不足として落とす。"""
+    from examkit.pdf.paren import split_questions
+    lines = _lines("問1 次の(a)及び(b)の問に答えよ。", "(a) 甲", "(1) 1 (2) 2", "(b) 乙",
+                   "(1) 1 (2) 2", "(c) 丙", "(1) 1 (2) 2")
+    try:
+        split_questions(lines, {})
+    except ValueError as e:
+        assert "(c)" in str(e)
+    else:
+        raise AssertionError("ValueError が出ていない")
+    got = split_questions(lines, {}, cfg={"sub_letters": "abc"})
+    assert [q["sub"] for q in got] == ["a", "b", "c"]
+
+
+def test_sub_mark_false_positive():
+    """「上記(a)の値」のような文中の参照は小問の見出しではない。行頭か直後が空白のものだけ。"""
+    from examkit.pdf.paren import _join_pos, _sub_mark
+    whole, starts = _join_pos(["上記(a)の値を使う。", "(a) 小問の本文"])
+    m = _sub_mark(whole, starts, "a", 0)
+    assert m and whole[m.start():].startswith("(a) 小問")
+    whole, starts = _join_pos(["上記(a)の値を使う。"])
+    assert _sub_mark(whole, starts, "a", 0) is None
+
+
+def _stub_exam(choose=None):
+    from types import SimpleNamespace as NS
+    return NS(sections={"X": {}}, section_choose=lambda sec: choose or {},
+              section_label=lambda sec: "科目", section_count=lambda sec: 6,
+              section_choices=lambda sec: 5, section_points=lambda sec: 0 if not choose else 100,
+              answers_total=4)
+
+
+def test_structure_columns():
+    """必須／選択の区分。配点が公表されない年度（points None）は区分の points も None。"""
+    from examkit.steps.extract_answers import structure_columns, validate_columns
+    items = [{"no": n, "sub": s, "answer": "1", "points": None}
+             for n, s in ((1, ""), (2, ""), (3, "a"), (3, "b"), (4, "a"), (4, "b"))]
+    exam = _stub_exam({"range": [3, 4], "count": 1})
+    blocks = structure_columns(exam, "X", items)
+    assert [(b["mode"], b["range"], b["answer_count"], b["points"]) for b in blocks] == [
+        ("必須", [1, 2], 2, None), ("選択", [3, 4], 2, None)]
+    # 選択問題の小問数が揃わないと満点が決まらない → 検証で落とす
+    odd = structure_columns(exam, "X", items[:-1])
+    assert odd[1]["answer_count"] is None
+    sections = {"X": {f"{n}{s}": {"answers": [1], "n_required": 1} for n, s in
+                      ((1, ""), (2, ""), (3, "a"), (3, "b"), (4, "a"), (4, "b"))}}
+    rec = {"year": "R1", "sections": sections, "structure": {"X": blocks}}
+    assert validate_columns(exam, rec) == []     # 解答数 = 必須2 + 選択1問×2小問 = 4
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
