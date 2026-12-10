@@ -126,3 +126,10 @@
   - ガバナンスタグ: /data-governance/unity-catalog/abac/core-concepts に「Governed tags are key-value pairs defined at the account level and applied to Unity Catalog securable objects」「Define the governed tag keys and their allowed values …」。
 - 点検して直さなかったもの: Z-PLAT-008, Z-ING-001, Z-ING-009, Z-OPT-007, Z-JOB-015, S-JOB-006, S-OPT-003, S-PLAT-006, S-PLAT-007, S-CICD-006, Z-JOB-004, Z-JOB-012（答えが一意、または別名を宣言済み）。
 - 突合の結果: 書き換えた7枚を除き 穴埋め選択 124/124 一致・穴埋め 133/133 か所一致・裁定済み 0・未解決 0。書き換えた7枚（穴埋め6・選択1）は未解答で、新しい解き手の再解答待ち。`examkit cards` 250枚・`validate` ERROR 0 / WARN 0。理論書は変更なし。
+
+## 2回目の再解答と最終結果
+
+- 書き換えた7枚を別の解き手が解き直した結果、不一致は2件。
+  - Z-JOB-016: 再解答「低レイテンシ」。low-latency の訳語の違いで同じもの。原稿を `[[低遅延|低レイテンシ]]` にして閉じた（b）。
+  - S-JOB-018: 再解答は予測最適化（原稿は3＝ファイルイベント）。https://docs.databricks.com/aws/en/jobs/trigger-table-update を再度開き、「When file events are disabled, the limit is 10.」「File events are required for a trigger to monitor more than 10 tables.」を確認。他の選択肢はトリガーの検出と無関係で正答は一意なので、`verify/mcq_answers.yaml` の `adjudicated:` に理由つきで裁定した（c）。
+- 最終: 択一 124/125 一致・裁定済み 1・不一致 0・未解答 0、穴埋め 139/139 か所一致・未解決 0・未解答 0。`resolve` の終了コード 0、`cards` 250枚、`validate` ERROR 0 / WARN 0。README の databricks-dea の行を「完成」に更新。
