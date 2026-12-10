@@ -186,7 +186,7 @@ SELECT name, setting, unit, context FROM pg_settings WHERE name LIKE 'autovacuum
  vacuum_freeze_table_age            | 150000000 |      | user
 ```
 
-（`LIKE 'autovacuum%'` で 13 行以上。表は抜粋。）
+（表は抜粋。）
 
 | パラメータ | 内容 |
 | --- | --- |
@@ -213,7 +213,7 @@ SELECT relname, n_dead_tup, last_autovacuum IS NOT NULL AS av, autovacuum_count,
  v2      |          0 | t  |                1 | t  |                 1
 ```
 
-- 〔版〕**`autovacuum_vacuum_insert_threshold`（INSERT だけの表でも VACUUM する）は 13 で追加**。〔補足：実機 14 でも確認する〕
+- 〔版〕**`autovacuum_vacuum_insert_threshold`（INSERT だけの表でも VACUUM する）は 13 で追加**（13 のリリースノート）。
 - **テーブルごとの設定**は、`CREATE TABLE … WITH (autovacuum_enabled = false)` や `ALTER TABLE … SET (autovacuum_vacuum_scale_factor = 0.05)`。**実験では `autovacuum_enabled = false` を使い、自動 VACUUM が割り込むのを防いだ**。
 - 〔版〕`log_autovacuum_min_duration` の既定は **15 以降 10 分**（それ以前は無効）。04 章。
 
@@ -240,7 +240,7 @@ SELECT relname, age(relfrozenxid) FROM pg_class WHERE relname='v1';
 | コマンド | 内容 | ロック |
 | --- | --- | --- |
 | **`REINDEX INDEX 名`／`TABLE 名`／`DATABASE 名`** | **インデックスを作り直す**（肥大化・破損の対策） | **書き込みを止める**（`SHARE`）。通常は読み取りは可 |
-| **`REINDEX … CONCURRENTLY`** | **ほぼ止めずに**作り直す（12 以降） | 書き込みを妨げない（時間はかかる） |
+| **`REINDEX … CONCURRENTLY`** | **ほぼ止めずに**作り直す（**12 で追加**）  | 書き込みを妨げない（時間はかかる） |
 | **`CLUSTER 表 USING インデックス`** | **インデックスの順に表を物理的に並べ替えて作り直す**（一度だけ。以後の更新で崩れる） | **`ACCESS EXCLUSIVE`** |
 | **`VACUUM FULL`** | 表を詰めて作り直す（順序は変えない） | `ACCESS EXCLUSIVE` |
 
@@ -297,7 +297,7 @@ SELECT pg_size_pretty(pg_database_size('maint'));
 
 ## 7. 統計情報ビューと活動の監視
 
-**統計の収集は `track_counts`（既定 on）**。**以前は統計コレクタプロセスが別にあったが、15 で共有メモリに移り、プロセスはなくなった**。〔版〕
+**統計の収集は `track_counts`（既定 on）**。〔版〕**14 以前は «統計コレクタ» という別プロセスが統計を集めていたが、15 で統計を共有メモリに置く方式に変わり、そのプロセスはなくなった**（15 のリリースノート）。
 
 | ビュー | 内容 |
 | --- | --- |
@@ -319,7 +319,7 @@ SELECT relname, seq_scan, idx_scan, n_tup_ins, n_tup_upd, n_tup_del, n_live_tup,
  v2      |        0 |        0 |         0 |         0 |         0 |      20000 |          0
 ```
 
-- **統計はセッションの中でトランザクション終了後に少し遅れて反映される**。**`SELECT pg_stat_force_next_flush()`** で直後に見えるようにできる（17 以降）。〔補足：関数の追加版は未確認〕
+- **他のセッションの更新は、統計に少し遅れて反映される**（実機では、1万行を `INSERT` した直後の同じセッションで `n_live_tup` が `0` のままだった）。試験では «統計は非同期に集計される» と覚えておけばよい。〔補足：文書化されていない内部関数で即時に反映させたが、ここでは扱わない〕
 - **`pg_stat_reset()`** でカウンタをリセット。
 
 **`pg_stat_activity`**：
@@ -343,7 +343,7 @@ SELECT backend_type, count(*) FROM pg_stat_activity GROUP BY 1 ORDER BY 1;
 ```
 
 - **`state`**：`active`（実行中）・`idle`（待機）・**`idle in transaction`**（**トランザクションを開いたまま止まっている。VACUUM を妨げる**）・`idle in transaction (aborted)` など。
-- 〔版〕`io worker`（**非同期 I/O のワーカー**）は 18 で追加された（実機 19.0 の出力）。
+- 〔版〕`io worker` は **非同期 I/O（AIO）サブシステムのワーカー**で、**18 で AIO が追加された**（18 のリリースノート）ことで現れた（実機 19.0 の出力）。14 以前にはない。
 
 **`pg_locks`**（ロックの状況）：
 
