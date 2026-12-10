@@ -122,7 +122,7 @@ python -c "import sys; print(repr(sys.path[0]))"
 
 ### 名前の衝突
 
-**先頭にあるディレクトリが優先される**。自分のファイルに標準ライブラリと同じ名前（`random.py`、`json.py`、`test.py` など）を付けると、標準ライブラリのほうが隠れる。ただし、**すでに読み込み済み**（`sys.modules` にある）の名前は、そちらが優先される。
+**先頭にあるディレクトリが優先される**。自分のファイルに標準ライブラリと同じ名前（`random.py`、`json.py`、`test.py` など）を付けると、標準ライブラリのほうが隠れる。ただし、**すでに読み込み済み**（`sys.modules` にある）の名前は、そちらが優先される。また、**組み込みモジュール**（`sys.builtin_module_names` の名前。`sys` など。`itertools` や `time` も、公式イメージの CPython では組み込み）は `sys.path` より先に探されるので、同名のファイルを置いても隠れない。`math` `json` `random` `string` などは隠れる。
 
 ```python
 import sys, tempfile, pathlib

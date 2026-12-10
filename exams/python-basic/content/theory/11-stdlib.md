@@ -48,6 +48,17 @@ ValueError
 
 `math.sqrt` は平方根（負の数は `ValueError`）。`math.nan` は自分自身とも等しくない。
 
+`math.isclose(a, b)` の既定は**相対誤差**（`rel_tol=1e-09`）だけで比べるので、`0` に近い値と `0` の比較には絶対誤差 `abs_tol` を渡す。
+
+```python
+import math
+print(math.isclose(0, 1e-12), math.isclose(0, 1e-12, abs_tol=1e-9))
+```
+
+```text
+False True
+```
+
 **`random`** は擬似乱数を作る。**擬似**乱数とは、**初期値（シード）から決まった式で作る、見かけ上ばらばらの数列**のこと。`seed()` で初期値を決めると、**同じ列を再現できる**。
 
 ```python
@@ -79,7 +90,7 @@ ValueError: Sample larger than population or is negative
 ```
 
 - `random()` は `0.0` 以上 `1.0` **未満**の小数。`randint(a, b)` は **`b` を含む**整数（`randrange(a, b)` は含まない）。
-- `choice(列)` は**1つ**選ぶ（重複しうる回数を重ねても同じ）。`sample(列, k)` は**重複なしで k 個**。`shuffle(リスト)` は**その場で**並べ替える（戻り値は `None`）。
+- `choice(列)` は**1つ**選ぶ（何度も呼べば、同じ要素が出ることがある）。`sample(列, k)` は**重複なしで k 個**。`shuffle(リスト)` は**その場で**並べ替える（戻り値は `None`）。
 - `seed` の値が同じなら、同じ順番の数が出る（テストの再現に使う）。シードを指定しなければ、実行のたびに変わる。**セキュリティ用途（パスワードなど）には `random` を使わず `secrets` を使う**。
 - 〔補足〕 同じシードでの数列の値そのものは、Python の版を越えて変わらないとは言い切れない。上の例は、ここで試した 3.10〜3.15 では一致した。
 - `random.sample` に**集合**を渡す形は、3.11 で削除された（シーケンスだけ）。
@@ -220,7 +231,7 @@ print(f"{dt:%Y年%m月%d日}", (datetime(2026, 3, 1) - datetime(2026, 2, 1)).day
 
 - `date`（日付）・`time`（時刻）・`datetime`（両方）・`timedelta`（差）。日付どうしの引き算は `timedelta`、`timedelta` を足すと日付が進む。`weekday()` は月曜が 0。
 - `strftime(書式)` で文字列に、`strptime(文字列, 書式)` で日時に。`%Y` `%m` `%d` `%H` `%M` `%S`。
-- **タイムゾーン情報を持たない「ナイーブ」な日時**と、持つ「アウェア」な日時は、混ぜて比べられない。現在時刻は `datetime.now()`。**`datetime.utcnow()` は 3.12 で非推奨**（`datetime.now(timezone.utc)` を使う）。
+- **タイムゾーン情報を持たない「ナイーブ」な日時**と、持つ「アウェア」な日時は、混ぜて引き算したり大小を比べたりすると `TypeError` になる（`==` はエラーにならず、いつも `False`）。現在時刻は `datetime.now()`。**`datetime.utcnow()` は 3.12 で非推奨**（`datetime.now(timezone.utc)` を使う）。
 
 ```python until=3.12
 import warnings
@@ -440,7 +451,7 @@ print(tomllib.loads('name = "demo"\nport = 8080\ntags = ["a", "b"]\n'))
 | パターンを普通の文字列で書く | `r"\d+"` と raw 文字列で。普通の文字列だと `\` の扱いで混乱する |
 | `.+` が最短で止まる | **欲張り**。`.+?` で最短 |
 | 合わなかった `match` の `.group()` | `None` に対する呼び出しで `AttributeError`。先に `None` を確かめる |
-| ナイーブとアウェアの日時を比べる | `TypeError`。どちらかにそろえる |
+| ナイーブとアウェアの日時を引き算・大小比較する | `TypeError`（`==` は `False`）。どちらかにそろえる |
 | `itertools.groupby` で並べ替えなしにまとめる | **連続した**同じキーだけがまとまる。先に `sorted` |
 | `Decimal(0.1)` で正確な 0.1 | 2進の誤差を持つ。`Decimal("0.1")` |
 | 自作ファイル名が標準モジュールと同名 | 隠れる（第7章） |

@@ -84,7 +84,7 @@ print(a.total, b.total, Counter.total)
 100 3 50
 ```
 
-- **読むとき**は、インスタンス → クラス → 親クラス… の順に探す。インスタンスに無ければ、クラス変数が見える。
+- **読むとき**は、ふつうインスタンス → クラス → 親クラス… の順に探す。インスタンスに無ければ、クラス変数が見える（`property` などの例外は第4章）。
 - **代入するとき**は、**インスタンスに新しい属性が作られる**（クラス変数は変わらない）。`a.total = 100` は `a` だけの `total` を作り、クラスの `Counter.total` を隠す。`b.total += 1` も、「読んでから、インスタンスに書く」ので、`b` の `total` ができる。
 - **クラス変数を書き換えたいときは、`クラス名.変数`** で代入する。
 - **リストなど可変なクラス変数**を `self.items.append` で変えると、全インスタンスに見える（上の `items`）。インスタンスごとに持たせるなら、`__init__` で `self.items = []`。
@@ -277,7 +277,25 @@ True ['m', 'x']
 | `callable(o)` | 呼び出せるか |
 
 - `isinstance` は**サブクラスのインスタンスにも真**。**型の完全一致**を調べるなら `type(x) is Child` だが、ふつうは `isinstance` を使う（`isinstance(True, int)` は `True`）。
-- **属性の探索順序**: インスタンスの `__dict__` → クラス → 親クラス（MRO の順）。見つからなければ `AttributeError`。
+- **属性の探索順序**（`obj.名前`）: ①クラス（MRO の順）にある**データ記述子**（`property` のように `__set__` を持つもの） → ②インスタンスの `__dict__` → ③クラス（MRO の順）にあるメソッドやクラス変数 → ④どれにも無ければ `__getattr__` が定義されていればそれ、なければ `AttributeError`。`property` は `__dict__` より強く、通常のメソッドやクラス変数は `__dict__` に負ける。
+
+```python
+class A:
+    @property
+    def p(self):
+        return "property"
+    def m(self):
+        return "method"
+
+a = A()
+a.__dict__["p"] = "inst p"
+a.__dict__["m"] = "inst m"
+print(a.p, a.m)
+```
+
+```text
+property inst m
+```
 
 ---
 
@@ -446,8 +464,9 @@ print(len(v), v[0], list(v), bool(Vec(0, 0)), v(3), {v: "a"}[Vec(1, 2)], len({v,
 ```
 
 - **`__str__`** は読み手向けの表示（`print`・`f"{x}"`）、**`__repr__`** は**開発者向けの明確な表現**（リストの中や対話モードの表示）。`__repr__` だけ定義しておけば、`str()` もそれを使う。
-- **`__eq__` を定義すると、`__hash__` は暗黙に `None` になり、ハッシュ不能になる**。辞書のキーにするなら、等しいものが同じハッシュになるよう `__hash__` も定義する。
+- **クラスで `__eq__` だけを定義して `__hash__` を定義しないと、`__hash__` は暗黙に `None` になり、ハッシュ不能になる**（親から `__hash__` を継承していても同じ）。辞書のキーにするなら、等しいものが同じハッシュになるよう `__hash__` も定義する。
 - 比較できない相手には `NotImplemented` を返す（`False` を返すのでなく）。
+- `len(x)` や `x + y` などの構文から呼ばれる特殊メソッドは、**インスタンスではなくクラスから**探される。インスタンスの `__dict__` に `__len__` を入れても、`len(x)` は使わない（`x.__len__()` と直接書けば使われる）。
 
 ```python
 class NoHash:
@@ -573,4 +592,5 @@ ValueError: mutable default <class 'list'> for field
 | `__name__` `__module__` `__bases__` `__mro__` | <https://docs.python.org/3/library/stdtypes.html#special-attributes> |
 | 抽象基底クラス | <https://docs.python.org/3/library/abc.html> |
 | `dataclass`・`slots`・`kw_only`（3.10） | <https://docs.python.org/3/library/dataclasses.html> ・ <https://peps.python.org/pep-0557/> |
+| 属性の探索順序（データ記述子・インスタンスの辞書・非データ記述子・クラス変数）・特殊メソッドはクラスから探される | <https://docs.python.org/3/howto/descriptor.html#invocation-from-an-instance> ・ <https://docs.python.org/3/reference/datamodel.html#special-method-lookup> |
 | 実機の出力 | `python:3.10-slim` 〜 `python:3.15-slim`（3.15.3）の公式イメージで実行 |

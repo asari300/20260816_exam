@@ -249,7 +249,7 @@ finally
 | `try` | 常に最初に実行（途中で例外が起きれば中断） |
 | `except` | `try` で**合う型の例外が起きたとき** |
 | **`else`** | `try` が**例外なく最後まで進んだとき**（`except` の後に書く） |
-| **`finally`** | **例外の有無にかかわらず、必ず最後に**（`return` や `break` で抜けるときも） |
+| **`finally`** | **例外の有無にかかわらず、最後に**（`return` や `break` で抜けるときも。`sys.exit()` でも実行される。`os._exit()` でプロセスを即座に終わらせたときと、強制終了では実行されない） |
 
 - `else` は「例外が起きなかったときだけ実行したい処理」を置く場所。`else` の中で起きた例外は、同じ `try` の `except` では**捕まらない**。
 - `finally` は、ファイルを閉じるなどの**後片付け**に使う。例外が捕まらなくても、実行されてから例外が上へ伝わる。
@@ -365,7 +365,8 @@ BaseException
      ├─ LookupError ─ IndexError, KeyError
      ├─ OSError ─ FileNotFoundError, PermissionError, ...
      ├─ ValueError ─ UnicodeError ─ UnicodeDecodeError, UnicodeEncodeError
-     ├─ TypeError, NameError ─ UnboundLocalError, AttributeError
+     ├─ TypeError, AttributeError
+     ├─ NameError ─ UnboundLocalError
      ├─ RuntimeError ─ RecursionError
      └─ StopIteration, AssertionError, ImportError ─ ModuleNotFoundError, ...
 ```
@@ -643,6 +644,20 @@ except AssertionError as e:
 ```text
 2.0
 AssertionError: 空のリストは不可
+```
+
+`assert` の条件とメッセージを**まとめて括弧で囲んで**タプルにすると、空でないタプルは真なので、**条件が何であっても通ってしまう**（コンパイル時に `SyntaxWarning` が出る）。`assert 条件, "メッセージ"` と、カンマを括弧の外に書く。
+
+```python
+import warnings
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    exec("assert (1 == 2, 'メッセージ')")
+print("通った", len(w), w[0].category.__name__)
+```
+
+```text
+通った 1 SyntaxWarning
 ```
 
 `python -O`（最適化）で実行すると、`assert` 文は**削除される**。だから、必ず必要な検査には `if` と `raise` を使う（第12章）。

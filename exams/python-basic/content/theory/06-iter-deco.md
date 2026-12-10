@@ -258,6 +258,24 @@ print(sys.getsizeof(gen) < sys.getsizeof(lst))
 True
 ```
 
+ジェネレータ式で**作った時点で評価される**のは、いちばん左の `for` の反復可能オブジェクトだけ。ほかの式（要素の式・`if` の条件）は、取り出すたびに評価される。
+
+```python
+n = 2
+g = (x * n for x in range(3))
+n = 10
+print(list(g))
+try:
+    (x for x in undefined_name)
+except NameError:
+    print("作った時点で NameError")
+```
+
+```text
+[0, 10, 20]
+作った時点で NameError
+```
+
 ### yield from と return
 
 `yield from 反復可能` は、別の反復可能オブジェクトの要素を**そのまま順に返す**。
