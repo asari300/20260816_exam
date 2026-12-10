@@ -1,0 +1,1130 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.13 仮想化とクラウド環境の基礎 | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.13 仮想化とクラウド環境の基礎</nav>
+<h1>1.13 仮想化とクラウド環境の基礎</h1>
+<p>102試験の主題1.13（重要度の小計 <strong>5</strong>）。項目は 1.13.1「仮想マシンとコンテナの基礎」（重要度2）と 1.13.2「クラウド環境の基礎」（3）。<strong>コマンドの暗記は少なく、概念の区別が中心</strong>になる。<strong>「仮想マシンはゲスト OS ごと動かし、コンテナはホストのカーネルを共有する」</strong>、<strong>ホスト型とハイパーバイザー型の違い</strong>、<strong><code>systemd-detect-virt</code> と <code>lscpu</code> で何が分かるか</strong>、<strong><code>docker container run</code> と <code>docker container ls</code> の使い方</strong>、<strong>クラウドで揮発するもの・止まりうるもの・選ぶものと認証の考え方</strong>を押さえる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.13.1</td>
+<td>物理マシン・仮想マシン・コンテナのアーキテクチャの違い</td>
+<td>1・2・4</td>
+</tr>
+<tr>
+<td>1.13.1</td>
+<td>ホスト型・ハイパーバイザー型、<code>KVM</code> <code>VirtualBox</code> <code>Xen</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td>1.13.1</td>
+<td>実行環境の識別（<code>systemd-detect-virt</code> <code>lscpu</code>）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>1.13.1</td>
+<td>Docker の基本（<code>docker container run</code> <code>docker container ls</code>）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.13.2</td>
+<td>パブリッククラウドの制約（揮発性ストレージ、メンテナンス、再起動）、リージョン</td>
+<td>7</td>
+</tr>
+<tr>
+<td>1.13.2</td>
+<td>管理コンソールへのアクセス、多段階・多要素認証（MFA）、ワンタイムパスワード</td>
+<td>9</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機の出力は <strong>Debian 13 のコンテナ</strong>（podman で動かし、systemd が PID 1）と <strong>podman 5.7.0</strong>（Docker 互換のコマンド）で取った。<strong>この環境には Docker 本体が無く、<code>docker</code> コマンドそのものは実行していない</strong>。<code>docker container run</code> <code>docker container ls</code> の <strong>書式とオプションは Docker の公式ドキュメント</strong>（https://docs.docker.com/reference/cli/docker/container/run/ と <code>.../ls/</code>、2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>）で確かめ、<strong>出力の見え方は podman の実出力</strong>で示す（列の見出しは同じ系統だが、完全に同一とは限らない）。クラウドの節は一般的な概念の説明で、<strong>特定の事業者の仕様には立ち入らず、実機の確認も無い</strong>。</p>
+<hr />
+<h2>1. 3つの動かし方の違い</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>物理マシン</th>
+<th>仮想マシン（VM）</th>
+<th>コンテナ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仕組み</td>
+<td>ハードウェアの上に <strong>OS が直接</strong>動く</td>
+<td><strong>ハイパーバイザー</strong>が仮想ハードウェアを作り、その上に <strong>ゲスト OS ごと</strong>動かす</td>
+<td><strong>ホスト OS のカーネルを共有</strong>し、プロセスを <strong>隔離</strong>して動かす</td>
+</tr>
+<tr>
+<td>OS（カーネル）</td>
+<td>1つ</td>
+<td><strong>VM ごとに別のカーネル</strong></td>
+<td><strong>ホストと同じカーネル</strong>（1つ）</td>
+</tr>
+<tr>
+<td>起動</td>
+<td>遅い（ハードウェアの初期化から）</td>
+<td>遅め（OS の起動が要る）</td>
+<td><strong>速い</strong>（プロセスを起動するだけ）</td>
+</tr>
+<tr>
+<td>大きさ</td>
+<td></td>
+<td><strong>大きい</strong>（OS 全体のディスクイメージ）</td>
+<td><strong>小さい</strong>（アプリと必要なファイルだけ）</td>
+</tr>
+<tr>
+<td>隔離の強さ</td>
+<td>完全</td>
+<td><strong>強い</strong>（ハードウェアレベルで分離）</td>
+<td><strong>弱め</strong>（カーネルが共通）</td>
+</tr>
+<tr>
+<td>別の OS</td>
+<td>－</td>
+<td><strong>動かせる</strong>（Windows も）</td>
+<td><strong>ホストと同じカーネルの OS だけ</strong>（Linux 上では Linux）</td>
+</tr>
+<tr>
+<td>例</td>
+<td></td>
+<td>KVM、VirtualBox、Xen</td>
+<td>Docker、Podman、LXC</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>核心の違い</strong>：<strong>VM は OS ごと</strong>（カーネルが複数）、<strong>コンテナはカーネルを共有</strong>（カーネルが1つ）。</p>
+<h3>コンテナはカーネルを共有する（実機）</h3>
+<p>コンテナの中で <code>uname -r</code> を打つと、<strong>ホストと同じカーネルのバージョン</strong>が出る（実機：ホストも、AlmaLinux 10 のコンテナも <code>6.18.58.1-microsoft-standard-WSL2</code>）。</p>
+<pre><code class="language-console">$ uname -r                          # ホスト
+6.18.58.1-microsoft-standard-WSL2
+$ podman container run --rm almalinux:10 uname -r
+6.18.58.1-microsoft-standard-WSL2
+$ podman container run --rm almalinux:10 sh -c 'cat /etc/os-release | head -2'
+NAME=&quot;AlmaLinux&quot;
+VERSION=&quot;10.3 (Mauve Lion)&quot;
+</code></pre>
+<p><strong>ユーザー空間（ディストリビューション）は別物（AlmaLinux）でも、カーネルはホストのもの</strong>。コンテナの中の <strong><code>/proc/self/ns/</code></strong> には、<strong>隔離のための名前空間</strong>（<code>ipc</code> <code>mnt</code> <code>net</code> <code>pid</code> <code>user</code> <code>uts</code> <code>time</code>）が並ぶ（実機）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>隔離の仕組み</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>名前空間</strong>（namespace）</td>
+<td><strong>プロセスから「見えるもの」を分ける</strong>（プロセス一覧 <code>pid</code>、ネットワーク <code>net</code>、ファイルシステム <code>mnt</code>、ホスト名 <code>uts</code>、ユーザー <code>user</code> など）</td>
+</tr>
+<tr>
+<td><strong>cgroup</strong>（control groups）</td>
+<td><strong>使える資源（CPU・メモリ）を制限</strong>する（実機：<code>podman run --memory=512m</code> が使った）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>コンテナは「軽い仮想マシン」ではない</strong>。<strong>別のカーネルを持たず、ホストのカーネルの機能で分離した「隔離されたプロセス」</strong>。Linux 上のコンテナで <strong>Windows のプログラムは動かない</strong>。
+<strong>引っかけ</strong>：<strong>コンテナの中の <code>uname -r</code> はホストのカーネル</strong>。コンテナ内の <code>apt</code> や <code>dnf</code> でカーネルは更新できない（ホスト側のもの）。</p>
+</blockquote>
+<hr />
+<h2>2. 仮想化の構造：ホスト OS とゲスト OS</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ホスト（ホスト OS）</strong></td>
+<td><strong>仮想マシンやコンテナを動かす側</strong>（物理マシンの OS）</td>
+</tr>
+<tr>
+<td><strong>ゲスト（ゲスト OS）</strong></td>
+<td><strong>仮想マシンの中で動く OS</strong></td>
+</tr>
+<tr>
+<td><strong>ハイパーバイザー</strong>（VMM）</td>
+<td><strong>仮想マシンを作り、ハードウェアを分け与える</strong>ソフトウェア</td>
+</tr>
+<tr>
+<td><strong>仮想マシンイメージ</strong></td>
+<td>VM のディスクの中身（ファイル）</td>
+</tr>
+<tr>
+<td><strong>コンテナイメージ</strong></td>
+<td><strong>コンテナの元になる読み取り専用の雛形</strong>（アプリとライブラリ）</td>
+</tr>
+<tr>
+<td><strong>コンテナ</strong></td>
+<td><strong>イメージから起動した、隔離されたプロセス</strong></td>
+</tr>
+<tr>
+<td><strong>コンテナランタイム／エンジン</strong></td>
+<td><strong>コンテナを動かす・管理するソフト</strong>（Docker、Podman など）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. 仮想マシンの2つの型と代表的な製品</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>ホスト型</strong></th>
+<th><strong>ハイパーバイザー型</strong>（ベアメタル型）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>構造</td>
+<td><strong>通常の OS（ホスト OS）の上に仮想化ソフトをアプリとして</strong>入れ、その上にゲスト OS</td>
+<td><strong>ハードウェアの上に直接ハイパーバイザー</strong>を動かし、その上にゲスト OS</td>
+</tr>
+<tr>
+<td>ホスト OS</td>
+<td><strong>要る</strong>（Windows・Linux・macOS など）</td>
+<td><strong>要らない</strong>（ハイパーバイザー自体が OS の役）</td>
+</tr>
+<tr>
+<td>性能</td>
+<td>ホスト OS を経由するので <strong>劣りやすい</strong></td>
+<td><strong>ホスト OS が無い分、効率が良い</strong></td>
+</tr>
+<tr>
+<td>用途</td>
+<td><strong>個人の PC、開発・検証</strong></td>
+<td><strong>サーバーの本番、データセンター、クラウド</strong></td>
+</tr>
+<tr>
+<td>代表</td>
+<td><strong>Oracle VirtualBox</strong>、VMware Workstation</td>
+<td><strong>Xen</strong>、<strong>KVM</strong>、VMware ESXi、Hyper-V</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-text">ホスト型                          ハイパーバイザー型
+ ゲスト OS ゲスト OS               ゲスト OS ゲスト OS
+ ┌─────────────────┐              ┌─────────────────┐
+ │ 仮想化ソフト（アプリ）│              │ ハイパーバイザー  │
+ ├─────────────────┤              ├─────────────────┤
+ │ ホスト OS         │              │ ハードウェア      │
+ ├─────────────────┤              └─────────────────┘
+ │ ハードウェア      │
+ └─────────────────┘
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>製品</th>
+<th>型</th>
+<th>補足</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>KVM</strong>（Kernel-based Virtual Machine）</td>
+<td><strong>ハイパーバイザー型として扱われる</strong></td>
+<td><strong>Linux カーネルの機能</strong>（<code>kvm</code> モジュール）。<strong>CPU の仮想化支援（Intel VT-x、AMD-V）が要る</strong>。<strong>QEMU と組み合わせて使う</strong>ことが多い</td>
+</tr>
+<tr>
+<td><strong>VirtualBox</strong></td>
+<td><strong>ホスト型</strong></td>
+<td><strong>Oracle VM VirtualBox</strong>。Windows・macOS・Linux 上で動く</td>
+</tr>
+<tr>
+<td><strong>Xen</strong></td>
+<td><strong>ハイパーバイザー型</strong></td>
+<td><strong>ハイパーバイザーが直接ハードウェアの上で動き、特権ドメイン（dom0）が管理</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>注意（KVM の分類）</strong>：<strong>KVM は Linux カーネルの一部</strong>なので、「ホスト OS（Linux）の上で動く」と見てホスト型とする説明と、<strong>カーネル自体がハイパーバイザーになる</strong>ためハイパーバイザー型とする説明の両方がある。**試験の想定は「KVM と Xen はハイパーバイザー型、VirtualBox はホスト型」**が一般的だが、<strong>出題範囲の公式ページに分類は書かれていない</strong>（項目名は「ホスト型、ハイパーバイザー型」と「KVM, VirtualBox, Xen」が別々に挙がっているだけ）。<strong>分類は未確認</strong>。
+<strong>引っかけ</strong>：<strong>VirtualBox や KVM を使うには、CPU の仮想化機能が有効であることが要る</strong>（BIOS/UEFI の設定）。実機の <code>lscpu</code> の <code>Virtualization: AMD-V</code>（5節）が、その有無の見方になる。</p>
+</blockquote>
+<hr />
+<h2>4. コンテナ</h2>
+<p><strong>コンテナ型仮想化</strong>は、<strong>OS 全体を動かさず、アプリとその依存ファイルだけをまとめ、ホストのカーネル上で隔離して動かす</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>特徴</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>軽くて速い</strong></td>
+<td>カーネルを起動しない（実機：<code>podman container run</code> が 1 秒未満で <code>hello</code> を出した）</td>
+</tr>
+<tr>
+<td><strong>イメージから作る</strong></td>
+<td><strong>同じイメージから同じ環境を何度も再現</strong>できる</td>
+</tr>
+<tr>
+<td><strong>使い捨て向き</strong></td>
+<td><strong>コンテナの中のデータは、コンテナを消すと消える</strong>（揮発。下記）</td>
+</tr>
+<tr>
+<td><strong>データは外に置く</strong></td>
+<td><strong>ボリューム</strong>（<code>-v</code>）で、ホストのディレクトリなどをマウントする</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>コンテナの中の書き込みは、コンテナを消すと失われる</strong>（実機）。</p>
+<pre><code class="language-console">$ podman container run --rm almalinux:10 sh -c 'echo data &gt; /tmp/x; ls /tmp/x'
+/tmp/x
+$ podman container run --rm almalinux:10 sh -c 'ls /tmp/x'
+ls: cannot access '/tmp/x': No such file or directory
+</code></pre>
+<p><strong>2回目のコンテナには <code>/tmp/x</code> が無い</strong>（別のコンテナなので）。<strong>残したいデータは、ボリュームなど、コンテナの外に置く</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ツール</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Docker</strong></td>
+<td><strong>最も広く知られたコンテナのエンジン</strong>。<code>docker</code> コマンド</td>
+</tr>
+<tr>
+<td>Podman</td>
+<td><strong>Docker 互換のコマンド</strong>。デーモンを使わない（常駐する管理プロセスが無い）</td>
+</tr>
+<tr>
+<td>LXC</td>
+<td>Linux のコンテナの実装</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td><strong>多数のコンテナを束ねて運用する</strong>（オーケストレーション。LinuC では別の試験範囲）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. 実行環境の識別：<code>systemd-detect-virt</code>、<code>lscpu</code></h2>
+<p><strong>今動いているシステムが、物理マシンか、仮想マシンか、コンテナかを確かめる</strong>。</p>
+<h3><code>systemd-detect-virt</code></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>（なし）</td>
+<td><strong>検出した仮想化の技術名</strong>を表示（何も検出しなければ <code>none</code>）</td>
+</tr>
+<tr>
+<td><strong><code>-c</code></strong>（<code>--container</code>）</td>
+<td><strong>コンテナだけ</strong>を検出</td>
+</tr>
+<tr>
+<td><strong><code>-v</code></strong>（<code>--vm</code>）</td>
+<td><strong>仮想マシンだけ</strong>を検出</td>
+</tr>
+<tr>
+<td><code>-q</code>（<code>--quiet</code>）</td>
+<td>何も出さず、<strong>終了状態だけ</strong>で答える</td>
+</tr>
+<tr>
+<td><code>--list</code></td>
+<td><strong>識別できる技術の一覧</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>終了状態は、仮想化を検出したら 0、検出しなければ 0 以外</strong>（<code>systemd-detect-virt(1)</code>）。</p>
+<pre><code class="language-console">$ systemd-detect-virt
+wsl
+$ systemd-detect-virt -c
+wsl
+$ systemd-detect-virt -v
+microsoft
+$ systemd-detect-virt --list | tr '\n' ' '
+none kvm amazon qemu bochs xen uml vmware oracle microsoft zvm parallels bhyve qnx acrn powervm apple sre google vm-other systemd-nspawn lxc-libvirt lxc openvz docker podman rkt wsl proot pouch container-other
+</code></pre>
+<p>実機の環境（Windows 上の WSL2 の中で動く podman のコンテナ）では、<code>systemd-detect-virt</code> は <strong><code>wsl</code></strong> を返し（<code>-c</code> も <code>wsl</code>）、<strong><code>-v</code>（仮想マシンとしての検出）は <code>microsoft</code></strong>（Hyper-V）だった。<strong>複数の仮想化が重なっていると、既定では一番内側だけを返す</strong>（<code>systemd-detect-virt(1)</code>：<code>--vm</code> を付けると仮想マシンの層を調べられる）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出力（ID）</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>kvm</code></strong></td>
+<td><strong>KVM</strong>（QEMU との組み合わせ）</td>
+</tr>
+<tr>
+<td><code>qemu</code></td>
+<td><strong>KVM 無しの QEMU</strong></td>
+</tr>
+<tr>
+<td><strong><code>oracle</code></strong></td>
+<td><strong>Oracle VM VirtualBox</strong></td>
+</tr>
+<tr>
+<td><strong><code>xen</code></strong></td>
+<td><strong>Xen</strong>（domU）</td>
+</tr>
+<tr>
+<td><code>vmware</code></td>
+<td>VMware</td>
+</tr>
+<tr>
+<td><code>microsoft</code></td>
+<td><strong>Hyper-V</strong></td>
+</tr>
+<tr>
+<td><strong><code>docker</code></strong></td>
+<td><strong>Docker のコンテナ</strong></td>
+</tr>
+<tr>
+<td><code>podman</code></td>
+<td><strong>Podman のコンテナ</strong></td>
+</tr>
+<tr>
+<td><code>lxc</code></td>
+<td>LXC のコンテナ</td>
+</tr>
+<tr>
+<td><code>wsl</code></td>
+<td><strong>WSL</strong>（Windows Subsystem for Linux。「コンテナとして扱う」と man に書かれている）</td>
+</tr>
+<tr>
+<td><strong><code>none</code></strong></td>
+<td><strong>仮想化を検出しない（物理マシン）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3><code>lscpu</code></h3>
+<p><strong>CPU の情報を表示</strong>。仮想化に関する行がある。</p>
+<pre><code class="language-console">$ lscpu | grep -E 'Architecture|CPU\(s\):|Hypervisor|Virtualization'
+Architecture:                            x86_64
+CPU(s):                                  16
+Virtualization:                          AMD-V
+Hypervisor vendor:                       Microsoft
+Virtualization type:                     full
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>行</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Virtualization</code></strong></td>
+<td><strong>この CPU が持つ仮想化支援機能</strong>（<strong><code>VT-x</code></strong>（Intel）／<strong><code>AMD-V</code></strong>（AMD））</td>
+</tr>
+<tr>
+<td><strong><code>Hypervisor vendor</code></strong></td>
+<td><strong>動いているハイパーバイザーの提供元</strong>（仮想マシンの中でだけ出る。物理マシンでは出ない）</td>
+</tr>
+<tr>
+<td><strong><code>Virtualization type</code></strong></td>
+<td><strong><code>full</code></strong>（完全仮想化）など。仮想マシンの中でだけ出る</td>
+</tr>
+<tr>
+<td><code>Flags</code></td>
+<td><strong>CPU の機能フラグ</strong>。<strong><code>vmx</code></strong>（Intel VT-x）、<strong><code>svm</code></strong>（AMD-V）、<strong><code>hypervisor</code></strong>（<strong>仮想マシンの中で動いている</strong>ことを示すフラグ）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ grep -o -w -E 'hypervisor|vmx|svm' /proc/cpuinfo | sort | uniq -c
+     16 hypervisor
+     16 svm
+</code></pre>
+<p><strong><code>hypervisor</code> フラグが立っていれば、仮想マシンの中で動いている</strong>（実機：16個の CPU すべてに <code>hypervisor</code> と <code>svm</code>）。</p>
+<p><strong>そのほかの手がかり</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手がかり</th>
+<th>実機の結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>/run/.containerenv</code></strong></td>
+<td><strong>podman のコンテナの中にある</strong>（Docker では <strong><code>/.dockerenv</code></strong>）。実機：<code>/run/.containerenv</code> があり、<code>/.dockerenv</code> は無い</td>
+</tr>
+<tr>
+<td><strong><code>hostnamectl</code></strong> の <code>Chassis</code> <code>Virtualization</code></td>
+<td><code>Chassis: container</code>、<code>Virtualization: wsl</code></td>
+</tr>
+<tr>
+<td><code>/proc/1/cgroup</code></td>
+<td>コンテナではプロセス1の cgroup が <code>0::/init.scope</code> など（実機）。<strong>本物のホストと見分けにくいことがある</strong></td>
+</tr>
+<tr>
+<td><code>/dev/kvm</code></td>
+<td><strong>KVM が使える</strong>環境で存在する（実機：この環境には無い）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>lscpu</code> の <code>Virtualization</code>（VT-x / AMD-V）は「CPU が仮想化支援機能を持つ」<strong>ことで、</strong>「いま仮想マシンの中にいる」ことではない</strong>。<strong>仮想マシンの中にいるかは <code>Hypervisor vendor</code> の有無と、<code>hypervisor</code> フラグ、<code>systemd-detect-virt</code></strong>。
+<strong>引っかけ</strong>：<strong><code>systemd-detect-virt</code> は <code>-c</code> と <code>-v</code> で見分けが変わる</strong>。<strong>「コンテナだけ」「仮想マシンだけ」</strong>。何も指定しなければ内側（コンテナ）が優先して表示される。
+<strong>引っかけ</strong>：<strong><code>systemd-detect-virt</code> が <code>none</code> なら物理マシン</strong>（ただし、ハイパーバイザーが隠している場合は検出できない）。</p>
+</blockquote>
+<hr />
+<h2>6. Docker の基本：<code>docker container run</code>、<code>docker container ls</code></h2>
+<p><strong>Docker のコマンドは <code>docker オブジェクト 動作</code> の形</strong>（<code>docker container run</code>、<code>docker image pull</code>、<code>docker network ls</code>）。<strong>古い短縮形も使える</strong>（<code>docker run</code>、<code>docker ps</code> は <code>docker container run</code>、<code>docker container ls</code> と同じ）（公式ドキュメントの Aliases）。</p>
+<h3><code>docker container run</code></h3>
+<p><strong>イメージからコンテナを作って起動する</strong>（イメージが無ければ取得する）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>-d</code></strong>（<code>--detach</code>）</td>
+<td><strong>バックグラウンドで実行</strong>し、コンテナ ID を表示</td>
+</tr>
+<tr>
+<td><strong><code>--rm</code></strong></td>
+<td><strong>終了したらコンテナを自動で削除</strong></td>
+</tr>
+<tr>
+<td><strong><code>--name 名前</code></strong></td>
+<td><strong>コンテナに名前を付ける</strong></td>
+</tr>
+<tr>
+<td><strong><code>-i</code></strong>（<code>--interactive</code>）</td>
+<td>標準入力を開いたままにする</td>
+</tr>
+<tr>
+<td><strong><code>-t</code></strong>（<code>--tty</code>）</td>
+<td>疑似端末を割り当てる（<strong><code>-it</code> で対話シェル</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>-p ホスト:コンテナ</code></strong>（<code>--publish</code>）</td>
+<td><strong>ポートを公開</strong></td>
+</tr>
+<tr>
+<td><strong><code>-e 名前=値</code></strong>（<code>--env</code>）</td>
+<td>環境変数</td>
+</tr>
+<tr>
+<td><strong><code>-v ホスト:コンテナ</code></strong>（<code>--volume</code>）</td>
+<td><strong>ボリューム／ディレクトリをマウント</strong></td>
+</tr>
+<tr>
+<td><code>--memory</code>（<code>-m</code>）</td>
+<td>メモリの上限（cgroup）</td>
+</tr>
+</tbody>
+</table></div>
+<p>書式：<code>docker container run [オプション] イメージ [コマンド [引数]]</code>。</p>
+<p>実機（podman。docker の同じオプションの動き）。</p>
+<pre><code class="language-console">$ podman container run --rm almalinux:10 sh -c 'echo hello from container; hostname'
+hello from container
+dcb99a3966ed
+$ podman container run -d --name demo almalinux:10 sleep 300
+402dcf46877d8f115e973404ee30d78d19a2da64b32703333b330a6647c967d7
+$ podman container exec demo cat /etc/hostname
+402dcf46877d
+$ podman container run --rm almalinux:10 sh -c 'exit 3'; echo &quot;exit status of container: $?&quot;
+exit status of container: 3
+</code></pre>
+<ul>
+<li><strong>ホスト名は、既定ではコンテナ ID の先頭12桁</strong>（<code>hostname</code> が <code>dcb99a3966ed</code>）。</li>
+<li><strong><code>-d</code> は長い ID を1行で返す</strong>。</li>
+<li><strong>コンテナの終了状態は、<code>run</code> コマンドの終了状態として返る</strong>（<code>exit 3</code> が <code>3</code>）。</li>
+</ul>
+<h3><code>docker container ls</code></h3>
+<p><strong>コンテナの一覧</strong>（既定は <strong>起動中のものだけ</strong>）。<strong>短縮形は <code>docker ps</code></strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>（なし）</td>
+<td><strong>起動中のコンテナ</strong></td>
+</tr>
+<tr>
+<td><strong><code>-a</code></strong>（<code>--all</code>）</td>
+<td><strong>停止したものも含む</strong></td>
+</tr>
+<tr>
+<td><strong><code>-q</code></strong>（<code>--quiet</code>）</td>
+<td><strong>ID だけ</strong></td>
+</tr>
+<tr>
+<td><code>-f</code>（<code>--filter</code>）</td>
+<td>絞り込み（<code>-f status=exited</code>、<code>-f name=demo</code>）</td>
+</tr>
+<tr>
+<td><code>--format</code></td>
+<td>出力の形式</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ podman container ls
+CONTAINER ID  IMAGE                           COMMAND     CREATED                 STATUS            PORTS       NAMES
+402dcf46877d  docker.io/library/almalinux:10  sleep 300   Less than a second ago  Up 1 second                   demo
+$ podman container stop -t 1 demo
+$ podman container ls -a --format '{{.Names}} {{.Status}}'
+demo Exited (137) 1 second ago
+$ podman container rm demo
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>列</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CONTAINER ID</code></td>
+<td>コンテナの ID（先頭12桁）</td>
+</tr>
+<tr>
+<td><code>IMAGE</code></td>
+<td>元のイメージ</td>
+</tr>
+<tr>
+<td><code>COMMAND</code></td>
+<td>実行しているコマンド</td>
+</tr>
+<tr>
+<td><code>STATUS</code></td>
+<td><code>Up ...</code>（起動中）、<code>Exited (終了状態) ...</code>（停止）</td>
+</tr>
+<tr>
+<td><code>PORTS</code></td>
+<td>公開しているポート</td>
+</tr>
+<tr>
+<td><code>NAMES</code></td>
+<td>コンテナ名</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>stop</code> で <code>Exited (137)</code> になったのは、<strong><code>SIGTERM</code> で止まらずタイムアウトして <code>SIGKILL</code>（128 + 9 = 137）で終了した</strong>ため（実機：<code>sleep</code> は <code>SIGTERM</code> を無視する PID 1 だったため警告も出た）。</p>
+<h3>関連の基本コマンド</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>docker image pull イメージ</code> / <code>docker image ls</code></td>
+<td>イメージの取得／一覧</td>
+</tr>
+<tr>
+<td><code>docker container stop</code> / <code>start</code> / <code>restart</code></td>
+<td>停止／起動／再起動</td>
+</tr>
+<tr>
+<td><code>docker container rm</code></td>
+<td><strong>コンテナの削除</strong>（停止中のものを）</td>
+</tr>
+<tr>
+<td><code>docker container exec -it 名前 sh</code></td>
+<td><strong>起動中のコンテナの中でコマンドを実行</strong></td>
+</tr>
+<tr>
+<td><code>docker container logs</code></td>
+<td>コンテナの標準出力の記録</td>
+</tr>
+<tr>
+<td><code>docker container inspect</code></td>
+<td>詳細（JSON）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>docker container ls</code> は起動中だけ。停止したものも見るのは <code>-a</code></strong>。
+<strong>引っかけ</strong>：<strong><code>docker container run</code> は毎回「新しいコンテナ」を作る</strong>。<strong>止めたコンテナを再び動かすのは <code>docker container start</code></strong>（<code>run</code> するとデータの無い新しいコンテナになる。実機：2回目の <code>ls /tmp/x</code> が失敗）。
+<strong>引っかけ</strong>：<strong><code>--rm</code> を付けないと、終了したコンテナが <code>-a</code> に残り続ける</strong>。
+<strong>引っかけ</strong>：<strong><code>-p 8080:80</code> は「ホストの 8080 → コンテナの 80」</strong>（左がホスト側）。<strong>公開すると外から届くので、ファイアウォールの設定（1.12.2）も要る</strong>。この教材の実機では<strong>ポートを公開した実行はしていない</strong>（<code>docker container run</code> のドキュメントの書式による）。
+<strong>引っかけ</strong>：<strong>Docker を使うには、Docker のデーモン（<code>dockerd</code>）が動いていて、利用者が <code>docker</code> グループなどにいるか root である必要がある</strong>（一般的な説明。<strong>この教材では Docker を動かしていないので未確認</strong>）。Podman はデーモン無しで一般ユーザーが動かせる（実機：一般ユーザーで <code>podman</code> を実行）。</p>
+</blockquote>
+<hr />
+<h2>7. パブリッククラウドの特徴と、オンプレミスとの違い</h2>
+<p><strong>パブリッククラウド</strong>は、<strong>事業者が持つ設備（サーバー・ストレージ・ネットワーク）を、インターネット経由で、必要な分だけ借りて使う</strong>サービス。<strong>オンプレミス</strong>は <strong>自分で設備を持つ</strong>運用。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>オンプレミス</th>
+<th>パブリッククラウド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>設備</td>
+<td><strong>自分が購入・設置</strong></td>
+<td><strong>事業者が所有</strong>。利用者は借りる</td>
+</tr>
+<tr>
+<td>初期費用</td>
+<td><strong>大きい</strong>（購入）</td>
+<td><strong>小さい</strong>（使った分だけ払う）</td>
+</tr>
+<tr>
+<td>増減</td>
+<td><strong>時間がかかる</strong>（調達・設置）</td>
+<td><strong>速い</strong>（数分で増減できる）</td>
+</tr>
+<tr>
+<td>物理的な管理</td>
+<td><strong>自分で</strong>（電源・空調・故障対応）</td>
+<td><strong>事業者が</strong>（利用者は触れない）</td>
+</tr>
+<tr>
+<td>責任範囲</td>
+<td><strong>全部自分</strong></td>
+<td><strong>事業者と分担</strong>（物理や仮想化基盤は事業者、OS 以上は利用者が多い）</td>
+</tr>
+<tr>
+<td>場所</td>
+<td>自分の拠点</td>
+<td><strong>事業者のデータセンター</strong>（国・地域を選ぶ）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>制約：揮発性ストレージ、メンテナンス、再起動</h3>
+<p><strong>クラウド上の Linux を運用するときに前提にすること</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>制約</th>
+<th>内容</th>
+<th>対策の考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>揮発性ストレージ</strong></td>
+<td><strong>インスタンス（仮想マシン）に付随する一時的なディスクは、停止や再作成で中身が消える</strong>ことがある（<strong>事業者ごとに名前と挙動が違う</strong>）</td>
+<td><strong>消えて困るデータは、永続的なストレージ（ブロックストレージ、オブジェクトストレージ）に置く</strong>。<strong>一時ディスクはキャッシュや作業領域だけ</strong></td>
+</tr>
+<tr>
+<td><strong>メンテナンス</strong></td>
+<td><strong>事業者側の設備の保守で、仮想マシンが再起動・移動・停止されることがある</strong></td>
+<td><strong>複数台で冗長化</strong>し、1台止まっても動くようにする。<strong>メンテナンスの通知を確認</strong>する</td>
+</tr>
+<tr>
+<td><strong>再起動</strong></td>
+<td><strong>障害やメンテナンスで予告のない再起動が起こりうる</strong></td>
+<td><strong>再起動しても自動で復帰する</strong>よう設定する（<code>systemctl enable</code> で起動時に立ち上げる、設定をすべて永続化する）</td>
+</tr>
+<tr>
+<td><strong>IP アドレスの変化</strong></td>
+<td>停止・再起動で <strong>パブリック IP が変わる</strong>ことがある（固定の IP を別途割り当てる仕組みがある）</td>
+<td>名前（DNS）や固定 IP を使う</td>
+</tr>
+<tr>
+<td><strong>性能の共有</strong></td>
+<td>同じ設備を <strong>ほかの利用者と共有</strong>するため、性能が変動しうる</td>
+<td>余裕を持つ。負荷を監視する</td>
+</tr>
+<tr>
+<td><strong>利用の継続費用</strong></td>
+<td><strong>動いている間は課金される</strong></td>
+<td>不要な資源は停止・削除する</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>「クラウドにあるから消えない」わけではない</strong>。<strong>消える可能性があるストレージと、残るストレージを区別する</strong>。
+<strong>引っかけ</strong>：<strong>ゲスト OS の中でできること（<code>reboot</code>、パッケージの更新）と、事業者が管理するもの（物理ホストの再起動、ハイパーバイザーの更新）は別</strong>。</p>
+</blockquote>
+<h3>リージョンの選択</h3>
+<p><strong>リージョン</strong>は <strong>事業者のデータセンターがある地理的な地域</strong>（東京、大阪、バージニア、フランクフルトなど）。<strong>どのリージョンに置くかが運用に影響する</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>遅延（レイテンシ）</strong></td>
+<td><strong>利用者に近いリージョンほど通信が速い</strong></td>
+</tr>
+<tr>
+<td><strong>法律・規制（データの所在地）</strong></td>
+<td><strong>個人情報などは、国外に置けない・置くと別の法律の対象になる</strong>ことがある（<strong>国内外の制約</strong>）。<strong>国内のリージョンを選ぶ必要がある場合がある</strong></td>
+</tr>
+<tr>
+<td><strong>サービスの提供範囲</strong></td>
+<td><strong>すべてのサービスが全リージョンにあるとは限らない</strong></td>
+</tr>
+<tr>
+<td><strong>料金</strong></td>
+<td>リージョンによって <strong>単価が違う</strong></td>
+</tr>
+<tr>
+<td><strong>災害対策</strong></td>
+<td><strong>複数のリージョンに分けて置く</strong>と、1つの地域の災害に強い</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>リージョンを後で変えるのは、データの移行が要り簡単ではない</strong>。<strong>最初に、遅延・法規制・サービスの有無で選ぶ</strong>。
+<strong>注意</strong>：具体的な事業者ごとの用語（アベイラビリティゾーンの数、ストレージ製品の名前、課金の細則）は事業者ごとに違い、<strong>この教材は一般的な考え方だけを書き、事業者の仕様は確認していない</strong>。</p>
+</blockquote>
+<hr />
+<h2>8. 判断の型（仮想化とクラウドの構造）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OS ごと動かす／カーネルを共有する</td>
+<td>仮想マシン／コンテナ</td>
+</tr>
+<tr>
+<td>別のカーネル（Windows など）を動かしたい</td>
+<td><strong>仮想マシン</strong>（コンテナは同じカーネルだけ）</td>
+</tr>
+<tr>
+<td>軽く速く、使い捨てたい</td>
+<td>コンテナ</td>
+</tr>
+<tr>
+<td>通常の OS の上にアプリとして入れる仮想化</td>
+<td><strong>ホスト型</strong>（VirtualBox）</td>
+</tr>
+<tr>
+<td>ハードウェアの上で直接動く仮想化</td>
+<td><strong>ハイパーバイザー型</strong>（Xen、KVM）</td>
+</tr>
+<tr>
+<td>Linux カーネル内蔵の仮想化</td>
+<td>KVM（CPU の仮想化支援が要る）</td>
+</tr>
+<tr>
+<td>いま仮想マシンの中か、コンテナの中か</td>
+<td><code>systemd-detect-virt</code>（<code>-c</code> <code>-v</code>）、<code>lscpu</code>（<code>Hypervisor vendor</code>）</td>
+</tr>
+<tr>
+<td>CPU が仮想化支援機能を持つか</td>
+<td><code>lscpu</code> の <code>Virtualization</code>（VT-x / AMD-V）、<code>/proc/cpuinfo</code> の <code>vmx</code> <code>svm</code></td>
+</tr>
+<tr>
+<td>コンテナの中のデータを残したい</td>
+<td>ボリューム（<code>-v</code>）で外に置く</td>
+</tr>
+<tr>
+<td>コンテナを起動</td>
+<td><code>docker container run</code>（<code>-d</code> <code>--rm</code> <code>--name</code> <code>-it</code> <code>-p</code> <code>-v</code>）</td>
+</tr>
+<tr>
+<td>コンテナの一覧</td>
+<td><code>docker container ls</code>（停止も含むなら <code>-a</code>）</td>
+</tr>
+<tr>
+<td>消えて困るデータ</td>
+<td>永続ストレージに置く（インスタンスの一時ディスクは消える）</td>
+</tr>
+<tr>
+<td>メンテナンスや再起動でも止めたくない</td>
+<td>冗長化、起動時の自動起動、設定の永続化</td>
+</tr>
+<tr>
+<td>国内に置く必要</td>
+<td>リージョンの選択（法規制）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. クラウドへのアクセスと認証：管理コンソール、MFA、ワンタイムパスワード</h2>
+<h3>アクセスの経路</h3>
+<p><strong>クラウドの管理には2つの経路</strong>がある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>経路</th>
+<th>内容</th>
+<th>認証</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>管理コンソール</strong>（Web の管理画面）</td>
+<td><strong>インターネット経由でブラウザからアクセス</strong>し、資源の作成・削除・設定を行う</td>
+<td><strong>アカウント（ID とパスワード）と、多要素認証</strong></td>
+</tr>
+<tr>
+<td><strong>Linux インスタンスへのログイン</strong></td>
+<td><strong>SSH</strong>（公開鍵認証）で、作った仮想マシンに入る</td>
+<td><strong>SSH 鍵</strong>（1.12.3）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>管理コンソールは、インターネットから誰でも到達できる</strong>ので、<strong>認証が破られると、資源の削除・作成や課金の不正利用など被害が大きい</strong>。<strong>認証を強くする</strong>のが基本。</p>
+<h3>多要素認証（MFA）、多段階認証</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>認証の要素</strong></td>
+<td><strong>知識</strong>（パスワード）、<strong>所持</strong>（スマートフォン、セキュリティキー）、<strong>生体</strong>（指紋・顔）</td>
+</tr>
+<tr>
+<td><strong>多要素認証（MFA）</strong></td>
+<td><strong>異なる種類の要素を2つ以上</strong>組み合わせる（パスワード + スマートフォンのコード）</td>
+</tr>
+<tr>
+<td><strong>多段階認証</strong></td>
+<td><strong>認証を複数の段階</strong>に分けて行う（<strong>同じ種類の要素を重ねても多段階</strong>だが、多要素ではない）</td>
+</tr>
+<tr>
+<td><strong>ワンタイムパスワード（OTP）</strong></td>
+<td><strong>1回だけ有効な使い捨てのパスワード</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>「多段階」と「多要素」は同じではない</strong>。<strong>パスワードを2回入れる（どちらも知識）は多段階だが多要素ではない</strong>。<strong>多要素は「種類の違う要素」の組み合わせ</strong>。</p>
+</blockquote>
+<h3>ワンタイムパスワード：HOTP と TOTP</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>規格</th>
+<th>仕組み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>HOTP</strong>（HMAC-based One-Time Password）</td>
+<td>RFC 4226</td>
+<td><strong>使うたびに増えるカウンター</strong>から作る</td>
+</tr>
+<tr>
+<td><strong>TOTP</strong>（Time-based One-Time Password）</td>
+<td><strong>RFC 6238</strong></td>
+<td><strong>現在の時刻</strong>から作る。<strong>既定は30秒ごとに変わる</strong>（<code>X = 30 seconds</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>スマートフォンの認証アプリが出す6桁のコードは TOTP</strong>。<strong>サーバーと端末が、同じ秘密の鍵と同じ時刻を持つ</strong>ので、<strong>同じコードを独立に計算でき</strong>、<strong>通信してコードを受け渡す必要がない</strong>。</p>
+<p>実機で、RFC 6238 の <strong>テストベクタ</strong>（秘密鍵 <code>12345678901234567890</code>、SHA-1、8桁）を <strong>Python の標準ライブラリ（<code>hmac</code>）で計算</strong>した。</p>
+<pre><code class="language-console">$ python3 -c '...'                 # time / 30 を8バイトにして HMAC-SHA1 を取り、動的切り詰め
+time=59          -&gt; 94287082
+time=1111111109  -&gt; 07081804
+time=1234567890  -&gt; 89005924
+time=2000000000  -&gt; 69279037
+</code></pre>
+<p>RFC 6238 の付録の表に載っている値（<code>59</code> → <code>94287082</code>）と一致した（実機）。<strong>同じ30秒の枠の中では同じコードになる</strong>ので、<strong>サーバーと端末の時計が大きくずれると、認証に失敗する</strong>。<strong>時刻同期（1.11.1 の chrony）が認証にも関わる</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>TOTP は時刻に依存する</strong>。<strong>時計が合っていないとコードが通らない</strong>（時刻同期の大切さ）。<strong>タイムゾーンは関係しない</strong>（計算に使うのは UNIX 時間）。
+<strong>引っかけ</strong>：**ワンタイムパスワードは「使い捨て」**で、<strong>盗まれても次の枠では使えない</strong>。<strong>しかしフィッシング（偽サイトに入力させる）で、その場で悪用される危険は残る</strong>。
+<strong>引っかけ</strong>：<strong>管理コンソールのルート相当のアカウントは特に MFA を必須にする</strong>。<strong>日常の作業は権限を絞った別のアカウントで行う</strong>（最小権限）。</p>
+</blockquote>
+<hr />
+<h2>10. 判断の型（クラウドの認証）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>管理画面に入る経路</td>
+<td>インターネット経由のブラウザ（管理コンソール）</td>
+</tr>
+<tr>
+<td>管理画面の不正利用を防ぎたい</td>
+<td>MFA（パスワード + ワンタイムパスワードなど）</td>
+</tr>
+<tr>
+<td>スマートフォンのアプリの6桁のコード</td>
+<td>TOTP（既定30秒、時刻に依存）</td>
+</tr>
+<tr>
+<td>コードが通らない</td>
+<td><strong>時刻のずれ</strong>を疑う（時刻同期）</td>
+</tr>
+<tr>
+<td>同じ種類の要素を重ねる</td>
+<td>多段階であって多要素ではない</td>
+</tr>
+<tr>
+<td>Linux インスタンスにログイン</td>
+<td>SSH の公開鍵認証（1.12.3）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（102-500）のみで問われる点、旧版にしかない点（カードにしない）</h2>
+<ul>
+<li><strong>LPIC-1 V5.0 の対応する項目は 102.6「Linux as a virtualization guest」</strong>（LPIC-1 では <strong>101-500 の側</strong>に入る。LinuC 11.0 ではこの内容が <strong>102 の 1.13</strong> に入るので、試験の区切りが違う）。重要度は 1。項目に挙がる用語は <strong>Virtual machine、Linux container、Application container、Guest drivers、SSH host keys、D-Bus machine id</strong>、そして <strong>cloud-init を知っていること</strong>。</li>
+<li>このうち <strong>ゲストドライバー、クローンやテンプレートで変える固有の値（SSH ホスト鍵、D-Bus のマシン ID）、cloud-init、IaaS の構成要素（コンピューティングインスタンス、ブロックストレージ、ネットワーク）</strong> は <strong>LinuC 11.0 の 1.13 の項目に挙がっていない</strong>。<strong>カードにしない</strong>。</li>
+<li><strong>仮想化の細かい方式</strong>（完全仮想化・準仮想化、<code>virtio</code>、<code>libvirt</code>、<code>virsh</code>）や <strong>Kubernetes</strong> も 1.13 の項目に無い。</li>
+<li>出典：https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>。項目名と用語だけを参照）。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コンテナ内の <code>uname -r</code> がホストと同じ</td>
+<td>実出力（ホストと AlmaLinux 10 のコンテナ）</td>
+</tr>
+<tr>
+<td>コンテナの名前空間（<code>/proc/self/ns/</code>）、cgroup での資源制限</td>
+<td>実出力（<code>ls -l /proc/self/ns</code>、<code>--memory=512m</code>）。cgroup の仕組みの説明は一般的な説明</td>
+</tr>
+<tr>
+<td>コンテナ内の書き込みが別のコンテナに残らない</td>
+<td>実出力（podman）</td>
+</tr>
+<tr>
+<td>VM は OS ごと、コンテナはカーネルを共有、という比較表</td>
+<td>一般的な説明（実機の <code>uname -r</code> が裏づけ。「隔離の強さ」「起動の速さ」「イメージの大きさ」は一般的な比較で<strong>数値の確認はしていない</strong>）</td>
+</tr>
+<tr>
+<td>ホスト型とハイパーバイザー型の定義、VirtualBox がホスト型、Xen がハイパーバイザー型</td>
+<td>一般的な説明。<strong>確認していない</strong></td>
+</tr>
+<tr>
+<td>KVM が Linux カーネルの機能で CPU の仮想化支援を要する</td>
+<td>一般的な説明。実機で <code>/dev/kvm</code> は存在しなかった。<strong>KVM の型の分類は未確認</strong>（出題範囲の公式ページに分類の記載なし）</td>
+</tr>
+<tr>
+<td><code>systemd-detect-virt</code> の出力と識別できる技術の一覧、<code>-c</code> <code>-v</code> <code>-q</code>、終了状態</td>
+<td>実出力（<code>systemd-detect-virt</code> と <code>--list</code>）。<code>man systemd-detect-virt</code>（表と「innermost」の説明、<code>--vm</code>、WSL を「container として扱う」）</td>
+</tr>
+<tr>
+<td>実機で <code>wsl</code>（<code>-v</code> は <code>microsoft</code>）と出たこと</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>lscpu</code> の <code>Virtualization</code> <code>Hypervisor vendor</code> <code>Virtualization type</code>、<code>/proc/cpuinfo</code> の <code>hypervisor</code> <code>svm</code></td>
+<td>実出力（AMD-V の環境）。<strong>Intel VT-x（<code>vmx</code>）の環境は未確認</strong></td>
+</tr>
+<tr>
+<td><code>/run/.containerenv</code>（podman）と <code>/.dockerenv</code>（Docker）</td>
+<td>実出力（podman 側）。Docker 側の <code>/.dockerenv</code> は<strong>一般的な説明で未確認</strong></td>
+</tr>
+<tr>
+<td><code>docker container run</code> の <code>-d</code> <code>--rm</code> <code>--name</code> <code>-i</code> <code>-t</code> <code>-p</code> <code>-e</code> <code>-v</code></td>
+<td>Docker 公式ドキュメント（https://docs.docker.com/reference/cli/docker/container/run/、2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>）。<strong>Docker 自体は未実行</strong>。podman で <code>-d</code> <code>--rm</code> <code>--name</code> <code>--memory</code> と <code>container exec</code> <code>stop</code> <code>rm</code> を実行</td>
+</tr>
+<tr>
+<td><code>docker container ls</code> の <code>-a</code> <code>-q</code> <code>-f</code> <code>--format</code>、別名 <code>docker ps</code> <code>docker container list</code> <code>docker container ps</code></td>
+<td>Docker 公式ドキュメント（<code>.../container/ls/</code>）。podman の <code>container ls</code> の出力が実出力</td>
+</tr>
+<tr>
+<td>コンテナの終了状態が <code>run</code> の終了状態になる、<code>stop</code> のタイムアウトで <code>Exited (137)</code></td>
+<td>実出力（podman 5.7.0）</td>
+</tr>
+<tr>
+<td><code>-p ホスト:コンテナ</code> の向き</td>
+<td>Docker 公式ドキュメントの <code>--publish</code> の説明。<strong>ポートを公開した実行はしていない</strong></td>
+</tr>
+<tr>
+<td>Docker に <code>dockerd</code> と権限（<code>docker</code> グループ）が要ること</td>
+<td>一般的な説明。<strong>未確認</strong></td>
+</tr>
+<tr>
+<td>パブリッククラウドの特徴・揮発性ストレージ・メンテナンス・再起動・リージョン</td>
+<td>一般的な説明。<strong>実機の確認なし。特定の事業者の仕様も未確認</strong></td>
+</tr>
+<tr>
+<td>管理コンソールのアクセス経路、MFA、多段階と多要素の違い</td>
+<td>一般的な説明。<strong>未確認</strong></td>
+</tr>
+<tr>
+<td>TOTP の既定が30秒、HOTP と TOTP の関係</td>
+<td>RFC 6238（https://www.rfc-editor.org/rfc/rfc6238.txt、2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>）の「X = 30 seconds」の記述</td>
+</tr>
+<tr>
+<td>TOTP のテストベクタの一致（<code>59</code> → <code>94287082</code>）</td>
+<td>実出力（Python の <code>hmac</code>）。RFC 6238 の付録の表と一致</td>
+</tr>
+<tr>
+<td>HOTP が RFC 4226</td>
+<td>RFC 6238 の本文の参照。<strong>RFC 4226 本体は未取得</strong></td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：<code>systemd-detect-virt</code> は検出すれば終了状態 0、しなければ 0 以外（man の EXIT STATUS）。複数の層があると一番内側だけ（<code>--vm</code> で VM の層）。<code>-q</code> は出力しない。<code>--list</code> は 31 行。<code>lscpu</code> の <code>Virtualization</code> <code>Hypervisor vendor</code> <code>Virtualization type</code>、<code>/proc/cpuinfo</code> の <code>hypervisor</code>（16 個）と <code>svm</code>、<code>/run/.containerenv</code> があり <code>/.dockerenv</code> が無い（podman 側）</td>
+<td>実出力と <code>systemd-detect-virt(1)</code>（Debian 13 のコンテナ）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：<code>docker container ls</code> の別名は <code>docker container list</code>・<code>docker container ps</code>・<code>docker ps</code>、<code>-a, --all</code> は「既定は起動中だけ」。<code>docker container run</code> の <code>-d, --detach</code> は「バックグラウンドで実行しコンテナ ID を表示」、<code>--rm</code> は「終了時に自動削除」、<code>-p, --publish</code> は「コンテナのポートをホストへ公開」</td>
+<td>Docker 公式ドキュメント（https://docs.docker.com/reference/cli/docker/container/ls/ と <code>.../run/</code>、2026-12-11 に再取得、User-Agent は <code>linuc-study-notes/1.0</code>、HTTP 200）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：TOTP のテストベクタ（秘密鍵 <code>12345678901234567890</code>、SHA-1、30 秒、8 桁）が 59 → 94287082、1111111109 → 07081804、1234567890 → 89005924、2000000000 → 69279037。6 桁に切るなら 59 → 287082</td>
+<td>実出力（Python の <code>hmac</code>、Debian 13）</td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：VirtualBox のマニュアルは自らを <code>hosted hypervisor, sometimes referred to as a type 2 hypervisor</code> と書き、type 1 は直接ハードウェアで動くと対比する。Wikipedia は Type-1 に Hyper-V・Xen・VMware ESXi、Type-2 に VirtualBox を挙げる。AWS EC2 のドキュメント：インスタンスストアのデータは再起動では残り、停止・休止・終了では残らない（暗号的に消去される）、起動時にしか付けられず他のインスタンスへ付け替えられない。Docker のドキュメント：<code>-p 8080:80</code> はホストの 8080 をコンテナの TCP 80 へ割り当て、<code>-P</code> は公開済み（EXPOSE 済み）のポートを乱数のホストポートに割り当てる</td>
+<td>https://www.virtualbox.org/manual/topics/Introduction.html 、https://en.wikipedia.org/wiki/Hypervisor 、https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-store-lifetime.html 、https://docs.docker.com/engine/network/port-publishing/（いずれも 2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>）</td>
+</tr>
+<tr>
+<td><strong>カード検証 2026-12-11</strong>：<code>oathtool --totp</code> に同じ秘密と同じ時刻（UTC）を渡すと、<code>TZ=Asia/Tokyo</code> でも <code>TZ=America/New_York</code> でも同じ 6 桁（444488）。50 秒後の時刻では別の値（779868）</td>
+<td>実出力（Debian 13、oathtool）</td>
+</tr>
+<tr>
+<td>LPIC-1 の対応項目が 102.6（重要度1）で、挙がる用語</td>
+<td>https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>）。項目名と用語だけを参照</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="12-security.html">1.12 セキュリティ（ローカル・ネットワークサービス・暗号化と公開鍵認証）</a></div><div></div></div>
+</div></body></html>

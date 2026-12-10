@@ -1,0 +1,2209 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.09 ネットワークの構成と利用（IPv4・ip・NetworkManager・名前解決・障害調査・ファイル取得） | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.09 ネットワークの構成と利用（IPv4・ip・NetworkManager・名前解決・障害調査・ファイル取得）</nav>
+<h1>1.09 ネットワークの構成と利用</h1>
+<p>102試験の主題1.09（重要度の小計 <strong>14</strong>。102試験で最も重い）。項目は 1.09.1「インターネットプロトコルの基礎」（重要度3）、1.09.2「基本的なネットワーク構成」（4）、1.09.3「基本的なネットワークの問題解決」（4）、1.09.4「リモートシステムとのファイル転送と取得」（3）。
+<strong>IPv4 の計算</strong>・<strong><code>ip</code> の読み書き</strong>・<strong>設定の仕組み（NetworkManager・Netplan・ifupdown）の見分け</strong>・<strong>名前解決の順序</strong>・<strong>「通じない」ときの切り分け</strong>がこの主題の中心になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.09.1</td>
+<td>MAC アドレスと IP アドレスの役割の違い</td>
+<td>1</td>
+</tr>
+<tr>
+<td>1.09.1</td>
+<td>ネットワークマスク・CIDR 表記法・サブネット化・パブリック/プライベート・ブロードキャスト</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>1.09.1</td>
+<td>デフォルトゲートウェイ・ループバックアドレス</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>1.09.1</td>
+<td>TCP・UDP・ICMP、ポート（22/SSH 25/SMTP 53/DNS 80/HTTP 123/NTP 443/HTTPS）</td>
+<td>5・6</td>
+</tr>
+<tr>
+<td>1.09.2</td>
+<td>インターフェース名と <code>ip</code>（稼働状態・アドレス）</td>
+<td>7・8</td>
+</tr>
+<tr>
+<td>1.09.2</td>
+<td>NetworkManager（<code>nmcli</code> <code>nmtui</code> <code>/etc/NetworkManager/</code>）</td>
+<td>10</td>
+</tr>
+<tr>
+<td>1.09.2</td>
+<td>Netplan（<code>netplan apply</code> <code>/etc/netplan/</code>）</td>
+<td>11</td>
+</tr>
+<tr>
+<td>1.09.2</td>
+<td>ifupdown（<code>ifup</code> <code>ifdown</code> <code>/etc/network/interfaces</code>）</td>
+<td>12</td>
+</tr>
+<tr>
+<td>1.09.2</td>
+<td>無線 LAN の確認（<code>iw</code>）</td>
+<td>13</td>
+</tr>
+<tr>
+<td>1.09.2</td>
+<td><code>/etc/resolv.conf</code> <code>/etc/hosts</code>（<code>/etc/nsswitch.conf</code> と併せて）</td>
+<td>14</td>
+</tr>
+<tr>
+<td>1.09.3</td>
+<td><code>host</code> <code>dig</code> <code>ping</code> <code>netcat</code>（<code>nc</code> <code>ncat</code>）<code>ss</code> <code>traceroute</code> <code>tracepath</code></td>
+<td>15〜18</td>
+</tr>
+<tr>
+<td>1.09.3</td>
+<td>インターフェースの追加・起動・停止・削除・再設定（<code>ip</code> <code>nmcli</code> <code>nmtui</code> <code>netplan</code> <code>ifup</code> <code>ifdown</code>）と切り分けの順序</td>
+<td>8〜12・19</td>
+</tr>
+<tr>
+<td>1.09.3</td>
+<td>ルーティングテーブルの参照・変更（<code>ip route</code>）</td>
+<td>9</td>
+</tr>
+<tr>
+<td>1.09.4</td>
+<td><code>scp</code>（SSH 経由のファイル転送）、<code>curl</code> <code>wget</code>（Web からの取得）、<code>sha256sum</code> <code>md5sum</code>（整合性の確認）</td>
+<td>20</td>
+</tr>
+</tbody>
+</table></div>
+<p>この章の実機の出力は <strong>Debian 13 のコンテナ</strong>で取った。ネットワークは、<strong>使い捨てのコンテナの中に作ったネットワーク名前空間</strong>（<code>unshare -n</code>）に仮想インターフェース（dummy・veth）を作り、<strong>文書用アドレス</strong>（<code>192.0.2.0/24</code> と <code>198.51.100.0/24</code>、<code>example.com</code>。RFC 5737）で試している。ホストの実際のアドレスは1つも載せていない。AlmaLinux 10 は NetworkManager の既定の場所だけ確認した。</p>
+<hr />
+<h2>1. MAC アドレスと IP アドレス</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>MAC アドレス</th>
+<th>IP アドレス（IPv4）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>層</td>
+<td>データリンク層（イーサネット）</td>
+<td>ネットワーク層</td>
+</tr>
+<tr>
+<td>長さ</td>
+<td>48 ビット（<code>fa:90:08:ee:94:a3</code> のように 16 進で 6 組）</td>
+<td>32 ビット（<code>192.0.2.10</code> のように 10 進で 4 組）</td>
+</tr>
+<tr>
+<td>付く場所</td>
+<td><strong>NIC に付く</strong>（工場で割り当て。仮想 NIC では乱数）</td>
+<td><strong>インターフェースに設定する</strong>（付け替えられる）</td>
+</tr>
+<tr>
+<td>届く範囲</td>
+<td><strong>同じネットワーク（ブロードキャストドメイン）の中だけ</strong></td>
+<td>ルーターをまたいで世界中に届く</td>
+</tr>
+<tr>
+<td>役割</td>
+<td>同じセグメント内で <strong>次の機器を特定</strong></td>
+<td><strong>最終的な宛先</strong>を特定</td>
+</tr>
+</tbody>
+</table></div>
+<p>通信は「IP で宛先を決め、<strong>同じセグメント内の次の一手は MAC で送る</strong>」という二段構えで進む。宛先が同じネットワーク内なら宛先の MAC を、<strong>外ならデフォルトゲートウェイの MAC</strong> を探して送る。IP アドレスから MAC アドレスを探す仕組みが <strong>ARP</strong>で、結果は <code>ip neigh</code> で見える。</p>
+<pre><code class="language-console">$ ip neigh
+192.0.2.1 dev c0 lladdr 7e:b9:20:ff:61:31 REACHABLE
+</code></pre>
+<p><code>192.0.2.1</code>（ゲートウェイ）の MAC を覚えている。誰もいないアドレスにゲートウェイを向けると、<code>192.0.2.2 dev c0 INCOMPLETE</code>（MAC が分からない）になる（節 9）。</p>
+<hr />
+<h2>2. IPv4 アドレスとネットマスク</h2>
+<p>IPv4 アドレスは <strong>ネットワーク部</strong>と <strong>ホスト部</strong>に分かれる。どこで分けるかを示すのが <strong>ネットマスク</strong>（サブネットマスク）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表記</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>255.255.255.0</code></td>
+<td>10 進のネットマスク。<strong>1 が続く部分がネットワーク部</strong></td>
+</tr>
+<tr>
+<td><code>/24</code>（<strong>CIDR 表記</strong>）</td>
+<td>ネットワーク部が先頭の <strong>24 ビット</strong>。<code>192.0.2.10/24</code> のようにアドレスの後ろに付ける</td>
+</tr>
+</tbody>
+</table></div>
+<p>主なプレフィックス長（<code>ipaddress</code> モジュールで計算）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>CIDR</th>
+<th>ネットマスク</th>
+<th style="text-align:right">アドレス数</th>
+<th style="text-align:right">使えるホスト数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/8</code></td>
+<td><code>255.0.0.0</code></td>
+<td style="text-align:right">16,777,216</td>
+<td style="text-align:right">16,777,214</td>
+</tr>
+<tr>
+<td><code>/16</code></td>
+<td><code>255.255.0.0</code></td>
+<td style="text-align:right">65,536</td>
+<td style="text-align:right">65,534</td>
+</tr>
+<tr>
+<td><code>/20</code></td>
+<td><code>255.255.240.0</code></td>
+<td style="text-align:right">4,096</td>
+<td style="text-align:right">4,094</td>
+</tr>
+<tr>
+<td><code>/22</code></td>
+<td><code>255.255.252.0</code></td>
+<td style="text-align:right">1,024</td>
+<td style="text-align:right">1,022</td>
+</tr>
+<tr>
+<td><code>/24</code></td>
+<td><code>255.255.255.0</code></td>
+<td style="text-align:right">256</td>
+<td style="text-align:right"><strong>254</strong></td>
+</tr>
+<tr>
+<td><code>/25</code></td>
+<td><code>255.255.255.128</code></td>
+<td style="text-align:right">128</td>
+<td style="text-align:right">126</td>
+</tr>
+<tr>
+<td><code>/26</code></td>
+<td><code>255.255.255.192</code></td>
+<td style="text-align:right">64</td>
+<td style="text-align:right">62</td>
+</tr>
+<tr>
+<td><code>/27</code></td>
+<td><code>255.255.255.224</code></td>
+<td style="text-align:right">32</td>
+<td style="text-align:right">30</td>
+</tr>
+<tr>
+<td><code>/28</code></td>
+<td><code>255.255.255.240</code></td>
+<td style="text-align:right">16</td>
+<td style="text-align:right">14</td>
+</tr>
+<tr>
+<td><code>/29</code></td>
+<td><code>255.255.255.248</code></td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">6</td>
+</tr>
+<tr>
+<td><code>/30</code></td>
+<td><code>255.255.255.252</code></td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">2</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>使えるホスト数 = 2 の（32 − プレフィックス長）乗 − 2</strong>。引く 2 は <strong>ネットワークアドレス</strong>（ホスト部がすべて 0）と <strong>ブロードキャストアドレス</strong>（ホスト部がすべて 1）。</p>
+<h3>計算の型</h3>
+<p>アドレスとマスクの <strong>AND</strong> がネットワークアドレス。ホスト部をすべて 1 にしたものがブロードキャストアドレス。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>アドレス/長さ</th>
+<th>ネットワークアドレス</th>
+<th>ブロードキャスト</th>
+<th>使えるホストの範囲</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>192.0.2.10/24</code></td>
+<td><code>192.0.2.0</code></td>
+<td><code>192.0.2.255</code></td>
+<td><code>192.0.2.1</code>〜<code>192.0.2.254</code></td>
+</tr>
+<tr>
+<td><code>198.51.100.77/26</code></td>
+<td><code>198.51.100.64</code></td>
+<td><code>198.51.100.127</code></td>
+<td><code>.65</code>〜<code>.126</code>（62台）</td>
+</tr>
+<tr>
+<td><code>203.0.113.130/25</code></td>
+<td><code>203.0.113.128</code></td>
+<td><code>203.0.113.255</code></td>
+<td><code>.129</code>〜<code>.254</code>（126台）</td>
+</tr>
+<tr>
+<td><code>10.1.2.3/22</code></td>
+<td><code>10.1.0.0</code></td>
+<td><code>10.1.3.255</code></td>
+<td><code>10.1.0.1</code>〜<code>10.1.3.254</code></td>
+</tr>
+<tr>
+<td><code>172.16.5.9/20</code></td>
+<td><code>172.16.0.0</code></td>
+<td><code>172.16.15.255</code></td>
+<td><code>172.16.0.1</code>〜<code>172.16.15.254</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>途中のオクテットで切れる場合のコツ</strong>：<code>/26</code> なら 4 番目のオクテットが <strong>64 刻み</strong>（<code>0, 64, 128, 192</code>）で区切られる。<code>77</code> は <code>64</code>〜<code>127</code> の中なので、ネットワークは <code>.64</code>、ブロードキャストは <code>.127</code>。<code>/22</code> は 3 番目のオクテットが <strong>4 刻み</strong>（<code>0, 4, 8, ...</code>）。</p>
+<h3>サブネット化</h3>
+<p>1つのネットワークを <strong>ホスト部の一部をネットワーク部に借りて</strong>分割する。<code>192.0.2.0/24</code> を4つに分けると <code>/26</code>（借りるビットは 2）になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サブネット</th>
+<th>ネットワークアドレス</th>
+<th>ホストの範囲</th>
+<th>ブロードキャスト</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>192.0.2.0/26</code></td>
+<td><code>.1</code>〜<code>.62</code></td>
+<td><code>.63</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>192.0.2.64/26</code></td>
+<td><code>.65</code>〜<code>.126</code></td>
+<td><code>.127</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>192.0.2.128/26</code></td>
+<td><code>.129</code>〜<code>.190</code></td>
+<td><code>.191</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>192.0.2.192/26</code></td>
+<td><code>.193</code>〜<code>.254</code></td>
+<td><code>.255</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>/24</code> の 254 ではなく <strong>256 − 2 = 254</strong> という式を覚える。<strong><code>/30</code> は 2 台</strong>（ルーター同士の接続など）、<code>/31</code> と <code>/32</code> は特殊。
+<strong>引っかけ</strong>：ネットマスクは <strong>1 が左から連続</strong>していなければならない。<code>255.255.0.255</code> のような値は不正。<code>255.255.255.192</code> を見て <code>/26</code> と即答できるようにする（192 = 128 + 64 = 上位 2 ビット）。
+<strong>引っかけ</strong>：同じネットワークかどうかは <strong>自分のマスクで両方のアドレスを AND して比べる</strong>。同じなら直接通信し、違えばデフォルトゲートウェイに送る。</p>
+</blockquote>
+<hr />
+<h2>3. パブリックとプライベート、特別なアドレス</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>範囲</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>プライベートアドレス</strong>（RFC 1918）</td>
+<td><code>10.0.0.0/8</code>（<code>10.0.0.0</code>〜<code>10.255.255.255</code>）、<code>172.16.0.0/12</code>（<code>172.16.0.0</code>〜<code>172.31.255.255</code>）、<code>192.168.0.0/16</code></td>
+<td>組織の内側で自由に使える。<strong>インターネットにはそのまま出られない</strong>（NAT で変換する）</td>
+</tr>
+<tr>
+<td><strong>パブリック（グローバル）アドレス</strong></td>
+<td>上記・特殊用途以外</td>
+<td>インターネットで一意。割り当てを受けて使う</td>
+</tr>
+<tr>
+<td><strong>ループバック</strong></td>
+<td><code>127.0.0.0/8</code>（普通は <code>127.0.0.1</code>、名前は <code>localhost</code>）</td>
+<td><strong>自分自身</strong>。外に出ない（RFC 1122：ホストの外に現れてはならない）</td>
+</tr>
+<tr>
+<td><strong>リンクローカル</strong></td>
+<td><code>169.254.0.0/16</code>（RFC 3927）</td>
+<td>DHCP が使えないときに自動で付く。<strong>同じセグメント内だけ</strong>で有効</td>
+</tr>
+<tr>
+<td><strong>文書用（TEST-NET）</strong></td>
+<td><code>192.0.2.0/24</code>、<code>198.51.100.0/24</code>、<code>203.0.113.0/24</code>（RFC 5737）</td>
+<td>説明や例に使う。実在の機器に割り当てない。<strong>この教材の例はこれ</strong></td>
+</tr>
+<tr>
+<td><strong>ブロードキャスト</strong></td>
+<td>ホスト部がすべて 1（<code>192.0.2.255</code>）、<code>255.255.255.255</code></td>
+<td><strong>同じセグメントの全員</strong>宛て。ルーターは越えない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>172.16.0.0/12</code> の範囲は <strong><code>172.16</code>〜<code>172.31</code></strong>。<code>172.32.x.x</code> は <strong>パブリック</strong>。<code>192.168.0.0/16</code> 以外の <code>192.x</code> もパブリック。
+<strong>引っかけ</strong>：<code>127.0.0.1</code> だけでなく <strong><code>127.0.0.0/8</code> 全体</strong>がループバック。</p>
+</blockquote>
+<h3>デフォルトゲートウェイ</h3>
+<p>宛先が自分のネットワークの外のとき、パケットを渡す先のルーターが <strong>デフォルトゲートウェイ</strong>。ルーティングテーブルでは <strong><code>default</code></strong>（<code>0.0.0.0/0</code>）の行になる。<strong>ゲートウェイは自分と同じサブネットのアドレスでなければならない</strong>。</p>
+<pre><code class="language-console"># ip route add default via 198.51.100.1
+Error: Nexthop has invalid gateway.
+</code></pre>
+<p>自分が <code>192.0.2.10/24</code> なのに、サブネット外の <code>198.51.100.1</code> を指定した場合のエラー（実機）。<strong>直接つながっていない相手は次の宛先にできない</strong>。</p>
+<hr />
+<h2>4. 経路の実験に使った構成</h2>
+<p>節 9・16・17 の <code>ping</code> <code>ip route</code> <code>traceroute</code> は、次の3つのネットワーク名前空間で実際に動かした出力。</p>
+<pre><code class="language-text">client (192.0.2.10/24) --- router (192.0.2.1/24 と 198.51.100.1/24、転送あり) --- server (198.51.100.20/24)
+</code></pre>
+<hr />
+<h2>5. TCP、UDP、ICMP</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>TCP</th>
+<th>UDP</th>
+<th>ICMP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>層</td>
+<td>トランスポート</td>
+<td>トランスポート</td>
+<td><strong>ネットワーク層</strong>（IP の制御用）</td>
+</tr>
+<tr>
+<td>接続</td>
+<td><strong>接続型</strong>（3 ウェイハンドシェイク）</td>
+<td><strong>コネクションレス</strong></td>
+<td>－</td>
+</tr>
+<tr>
+<td>信頼性</td>
+<td>到達確認・再送・順序保証</td>
+<td><strong>無し</strong>（落ちても再送しない）</td>
+<td>通知のみ</td>
+</tr>
+<tr>
+<td>ポート</td>
+<td>あり</td>
+<td>あり</td>
+<td><strong>無し</strong>（種類とコードで区別）</td>
+</tr>
+<tr>
+<td>用途</td>
+<td>Web・SSH・メール</td>
+<td>DNS の問い合わせ・NTP・ストリーミング</td>
+<td><code>ping</code>・到達不能の通知</td>
+</tr>
+<tr>
+<td>速度・負荷</td>
+<td>重い</td>
+<td>軽い</td>
+<td>－</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>TCP</strong> の接続開始：<strong>SYN → SYN/ACK → ACK</strong>（3 ウェイハンドシェイク）。</li>
+<li><strong>ICMP</strong> には <strong>ポート番号がない</strong>。<code>ping</code> は ICMP の Echo Request / Echo Reply を使う。<strong><code>ping</code> が通る＝そのサービスが動いている</strong>ではない（ポートの話ではない）。</li>
+<li>経路上でパケットが運べなくなったとき、ルーターは <strong>ICMP エラー</strong>（<code>Destination Net Unreachable</code>、<code>Time to live exceeded</code> など）を送り返す（節 17 の実機の出力）。</li>
+</ul>
+<h2>6. ポート番号</h2>
+<p>ポート番号は <strong>TCP/UDP で 0〜65535</strong>。サービスの窓口を示す。範囲は IANA の割り当て（RFC 6335）で <strong>システムポート 0〜1023</strong>（ウェルノウン）、<strong>ユーザーポート 1024〜49151</strong>、<strong>ダイナミックポート 49152〜65535</strong>。クライアントが使う一時的なポートは通常ダイナミックの範囲から選ばれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">ポート</th>
+<th>サービス</th>
+<th>プロトコル</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right"><strong>22</strong></td>
+<td><strong>SSH</strong>（安全なリモートログイン・<code>scp</code>・<code>sftp</code>）</td>
+<td>TCP</td>
+<td></td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>25</strong></td>
+<td><strong>SMTP</strong>（メール配送）</td>
+<td>TCP</td>
+<td>利用者のメール送信は <code>587</code>（submission）</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>53</strong></td>
+<td><strong>DNS</strong>（名前解決）</td>
+<td><strong>UDP と TCP</strong></td>
+<td>通常の問い合わせは UDP。大きい応答・ゾーン転送は TCP</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>80</strong></td>
+<td><strong>HTTP</strong></td>
+<td>TCP</td>
+<td></td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>123</strong></td>
+<td><strong>NTP</strong>（時刻同期、1.11）</td>
+<td><strong>UDP</strong></td>
+<td></td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>443</strong></td>
+<td><strong>HTTPS</strong></td>
+<td>TCP</td>
+<td><code>/etc/services</code> には HTTP/3 用に UDP の 443 もある</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ grep -E '^(ssh|smtp|domain|http|ntp|https)[[:space:]]' /etc/services
+ssh		22/tcp				# SSH Remote Login Protocol
+smtp		25/tcp		mail
+domain		53/tcp				# Domain Name Server
+domain		53/udp
+http		80/tcp		www		# WorldWideWeb HTTP
+ntp		123/udp				# Network Time Protocol
+https		443/tcp				# http protocol over TLS/SSL
+https		443/udp				# HTTP/3
+</code></pre>
+<p><code>/etc/services</code> は <strong>サービス名とポート番号の対応表</strong>。<code>ss</code> や <code>nmap</code> がポート番号を名前で表示するときに引く（<code>-n</code> を付けると数字のまま）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：DNS は <strong>UDP だけではない</strong>（53 は TCP も）。NTP は <strong>UDP</strong>。SMTP（25）は <strong>メール配送</strong>で、メールを読む POP3（110）・IMAP（143）とは別。</p>
+</blockquote>
+<hr />
+<h2>7. インターフェースの名前と状態</h2>
+<p>Linux のネットワークインターフェースには名前が付く。昔は <code>eth0</code> <code>wlan0</code> の連番、今の多くの配布物は <strong>予測可能なインターフェース名</strong>（systemd）で、<strong>接続の位置や種類から決まる</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>接頭辞</th>
+<th>種類</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>en</code></td>
+<td><strong>Ethernet</strong>（有線）</td>
+<td><code>enp0s3</code>（PCI の位置）、<code>ens33</code>（スロット番号）、<code>eno1</code>（オンボード）</td>
+</tr>
+<tr>
+<td><code>wl</code></td>
+<td><strong>無線 LAN</strong></td>
+<td><code>wlp2s0</code></td>
+</tr>
+<tr>
+<td><code>ww</code></td>
+<td>無線 WAN（携帯網）</td>
+<td><code>wwp0s20u4</code></td>
+</tr>
+<tr>
+<td><code>lo</code></td>
+<td><strong>ループバック</strong></td>
+<td><code>lo</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>接頭辞は <code>systemd.net-naming-scheme(7)</code> の表（<code>en</code> Ethernet、<code>wl</code> WLAN、<code>ww</code> WWAN、<code>sl</code> SLIP）による。<code>enp0s3</code> は「Ethernet・PCI バス 0・スロット 3」と読む。仮想マシンやコンテナでは <code>eth0</code> のままの環境もある（この章の実験で使った名前は <code>eth0</code> <code>c0</code> など）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>eth0</code> が見えないからといって異常ではない。<strong><code>ip link</code> で実際の名前を確認する</strong>。</p>
+</blockquote>
+<h3><code>ip link</code>：リンクの状態</h3>
+<pre><code class="language-console">$ ip link show eth0
+2: eth0: &lt;BROADCAST,NOARP,UP,LOWER_UP&gt; mtu 1500 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether 1a:0d:f4:2a:82:a4 brd ff:ff:ff:ff:ff:ff
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表示</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UP</code>（フラグの中）</td>
+<td><strong>管理上有効</strong>（<code>ip link set eth0 up</code> で付く）</td>
+</tr>
+<tr>
+<td><code>LOWER_UP</code></td>
+<td><strong>物理的にリンクが上がっている</strong>（ケーブルがつながっている）</td>
+</tr>
+<tr>
+<td><code>state UP</code> / <code>DOWN</code></td>
+<td>実際の動作状態。<strong><code>UP</code> でも <code>LOWER_UP</code> が無ければケーブル抜け</strong></td>
+</tr>
+<tr>
+<td><code>link/ether</code></td>
+<td>MAC アドレス</td>
+</tr>
+<tr>
+<td><code>mtu 1500</code></td>
+<td>1回に運べる最大のサイズ</td>
+</tr>
+<tr>
+<td><code>lo</code> の <code>state UNKNOWN</code></td>
+<td>ループバックは物理リンクがないので <code>UNKNOWN</code> と出る</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. <code>ip</code> コマンド（<code>iproute2</code>）</h2>
+<p><code>ip</code> は <strong><code>ifconfig</code> <code>route</code> <code>arp</code> の後継</strong>で、インターフェース・アドレス・経路・ARP を1つのコマンドで扱う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th><code>ip</code>（現在）</th>
+<th>旧 net-tools（非推奨）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アドレスの一覧</td>
+<td><code>ip addr</code>（<code>ip a</code>）</td>
+<td><code>ifconfig</code></td>
+</tr>
+<tr>
+<td>リンクの状態</td>
+<td><code>ip link</code></td>
+<td><code>ifconfig</code></td>
+</tr>
+<tr>
+<td>アドレスを追加</td>
+<td><code>ip addr add 192.0.2.10/24 dev eth0</code></td>
+<td><code>ifconfig eth0 192.0.2.10 netmask 255.255.255.0</code></td>
+</tr>
+<tr>
+<td>起動・停止</td>
+<td><code>ip link set eth0 up</code> / <code>down</code></td>
+<td><code>ifconfig eth0 up</code> / <code>down</code></td>
+</tr>
+<tr>
+<td>経路の表示</td>
+<td><code>ip route</code></td>
+<td><code>route -n</code>、<code>netstat -r</code></td>
+</tr>
+<tr>
+<td>デフォルトルートの追加</td>
+<td><code>ip route add default via 192.0.2.1</code></td>
+<td><code>route add default gw 192.0.2.1</code></td>
+</tr>
+<tr>
+<td>ARP キャッシュ</td>
+<td><code>ip neigh</code></td>
+<td><code>arp -a</code></td>
+</tr>
+<tr>
+<td>ソケットの一覧</td>
+<td><code>ss</code></td>
+<td><code>netstat</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>ifconfig</code> <code>netstat</code> <code>route</code> は <code>net-tools</code> パッケージで、<strong>標準では入っていない配布物が多い</strong>（このコンテナでは <code>command not found</code>）。</p>
+<h3>表示</h3>
+<pre><code class="language-console">$ ip -br a
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+eth0             UNKNOWN        192.0.2.10/24 fe80::180d:f4ff:fe2a:82a4/64
+$ ip -4 addr show dev eth0
+2: eth0: &lt;BROADCAST,NOARP,UP,LOWER_UP&gt; mtu 1500 qdisc noqueue state UNKNOWN group default qlen 1000
+    inet 192.0.2.10/24 scope global eth0
+       valid_lft forever preferred_lft forever
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-br</code>（<code>-brief</code>）</td>
+<td>1行にまとめる</td>
+</tr>
+<tr>
+<td><code>-4</code> / <code>-6</code></td>
+<td>IPv4 / IPv6 だけ</td>
+</tr>
+<tr>
+<td><code>-s link show eth0</code></td>
+<td>送受信のカウンタ（バイト・パケット・エラー・ドロップ）</td>
+</tr>
+<tr>
+<td><code>-c</code></td>
+<td>色付き</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>fe80::...</code> は <strong>IPv6 のリンクローカルアドレス</strong>（IPv6 を有効にすると自動で付く）。</p>
+<pre><code class="language-console">$ ip -s link show eth0
+2: eth0: &lt;BROADCAST,NOARP,UP,LOWER_UP&gt; mtu 1500 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether 1a:0d:f4:2a:82:a4 brd ff:ff:ff:ff:ff:ff
+    RX:  bytes packets errors dropped  missed   mcast
+             0       0      0       0       0       0
+    TX:  bytes packets errors dropped carrier collsns
+            70       1      0       0       0       0
+</code></pre>
+<h3>変更：<strong>再起動すると消える</strong></h3>
+<pre><code class="language-console"># ip addr add 192.0.2.11/24 dev eth0         # アドレスを追加（複数持てる）
+# ip -br a show eth0
+eth0             UNKNOWN        192.0.2.10/24 192.0.2.11/24 fe80::180d:f4ff:fe2a:82a4/64
+# ip addr del 192.0.2.11/24 dev eth0         # 削除
+# ip link set eth0 down                      # 停止
+# ip link set eth0 up                        # 起動
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>ip</code> での変更は一時的</strong>。再起動やネットワークサービスの再起動で消える。<strong>永続化するのは NetworkManager・Netplan・ifupdown</strong>（節 10〜12）。
+<strong>引っかけ</strong>：<code>ip addr add</code> は <strong>アドレスを追加</strong>する（置き換えない）。古いアドレスを消すには <code>ip addr del</code>。全消去は <code>ip addr flush dev eth0</code>。
+<strong>引っかけ</strong>：<strong><code>ip link set eth0 down</code> すると、そのインターフェースを通る経路（デフォルトルートを含む）も消える</strong>。<code>up</code> に戻しても <strong>デフォルトルートは戻らず</strong>、直結のネットワークの経路だけが戻る（実機：<code>down</code> → <code>up</code> の後は <code>192.0.2.0/24 dev eth0</code> だけ）。</p>
+</blockquote>
+<hr />
+<h2>9. ルーティング：<code>ip route</code></h2>
+<pre><code class="language-console">$ ip route
+192.0.2.0/24 dev c0 proto kernel scope link src 192.0.2.10
+default via 192.0.2.1 dev c0
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>行</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>192.0.2.0/24 dev c0 ... src 192.0.2.10</code></td>
+<td><strong>直結のネットワーク</strong>。アドレスを付けると <strong>カーネルが自動で作る</strong>（<code>proto kernel</code>）。ゲートウェイを通さず直接送る</td>
+</tr>
+<tr>
+<td><code>default via 192.0.2.1 dev c0</code></td>
+<td><strong>それ以外はすべて <code>192.0.2.1</code> に渡す</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>選ばれる経路は <strong>一番具体的な（プレフィックスが長い）もの</strong>（最長一致）。<code>default</code> は <code>/0</code> で最も弱い。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>追加</td>
+<td><code>ip route add 203.0.113.0/24 via 192.0.2.254</code>、<code>ip route add default via 192.0.2.1</code></td>
+</tr>
+<tr>
+<td><strong>置き換え</strong></td>
+<td><code>ip route replace default via 192.0.2.254 dev eth0</code>（無ければ追加、あれば置換）</td>
+</tr>
+<tr>
+<td>削除</td>
+<td><code>ip route del default</code>、<code>ip route del 203.0.113.0/24</code></td>
+</tr>
+<tr>
+<td>どの経路を使うか</td>
+<td><code>ip route get 203.0.113.5</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># ip route replace default via 192.0.2.254 dev eth0
+# ip route get 203.0.113.5
+203.0.113.5 via 192.0.2.254 dev eth0 src 192.0.2.10 uid 0
+# ip route get 192.0.2.77
+192.0.2.77 dev eth0 src 192.0.2.10 uid 0
+</code></pre>
+<p><code>ip route get</code> は <strong>実際にその宛先にどの経路・どの送信元アドレスが選ばれるか</strong>を答える。経路の調査で最も確実。</p>
+<h3>間違ったデフォルトルートを直す</h3>
+<p>3つの典型。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>原因</th>
+<th>直し方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ping: connect: Network is unreachable</code></td>
+<td><strong>デフォルトルートが無い</strong>（自分のネットワーク外へ出る経路がない）</td>
+<td><code>ip route add default via ゲートウェイ</code></td>
+</tr>
+<tr>
+<td><code>Error: Nexthop has invalid gateway.</code></td>
+<td>ゲートウェイが <strong>自分のサブネットに無い</strong>（アドレスかマスクの誤り）</td>
+<td>ゲートウェイか自分のアドレスを直す</td>
+</tr>
+<tr>
+<td>ping が応答しない（<code>100% packet loss</code>）。<code>ip neigh</code> に <strong><code>INCOMPLETE</code></strong></td>
+<td>ゲートウェイのアドレスは正しい形だが、<strong>そのアドレスに機器がいない</strong>（アドレスの書き間違い）</td>
+<td><code>ip route replace default via 正しいゲートウェイ</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ ip route replace default via 192.0.2.2         # 誰もいないアドレスを指定
+$ ping -c2 -W1 198.51.100.20
+--- 198.51.100.20 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1026ms
+$ ip neigh
+192.0.2.1 dev c0 lladdr 7e:b9:20:ff:61:31 REACHABLE
+192.0.2.2 dev c0 INCOMPLETE
+$ ip route replace default via 192.0.2.1         # 直す
+$ ping -c1 198.51.100.20
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+</code></pre>
+<p><code>default</code> を <strong>複数</strong>書くと <code>metric</code>（小さいほど優先）で選ばれる。<strong>二重にデフォルトゲートウェイがあると、思わぬ側に出る</strong>ので、直すときは <code>del</code> で消すか <code>replace</code> で置き換える。</p>
+<p><code>ping</code> の止め方は 3 つ。<strong><code>-c 回数</code></strong> は送る個数、<strong><code>-W 秒</code></strong> は <strong>1 個ごとに応答を待つ時間</strong>、<strong><code>-w 秒</code></strong> は <strong>全体の期限</strong>（個数にかかわらず、その秒数で終わる）。応答のない宛先に <code>ping -w 3 -c 100 -W 1 203.0.113.9</code> を実行すると、約 3 秒で終わった（実機、Debian 13）。</p>
+<hr />
+<h2>10. NetworkManager：<code>nmcli</code>、<code>nmtui</code></h2>
+<p><strong>NetworkManager</strong> は多くのデスクトップと RHEL 系のサーバーの標準の設定の仕組み。ネットワークの設定を <strong>接続プロファイル</strong>（connection）として保存し、<strong>デバイス</strong>（インターフェース）に適用する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>デバイス</strong>（device）</td>
+<td>物理・仮想のインターフェース（<code>eth0</code>）</td>
+</tr>
+<tr>
+<td><strong>接続</strong>（connection / profile）</td>
+<td><strong>設定の束</strong>（アドレス・ゲートウェイ・DNS・自動接続）。1つのデバイスに複数の接続を作って切り替えられる</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nmcli general status</code></td>
+<td>NetworkManager の状態</td>
+</tr>
+<tr>
+<td><code>nmcli device status</code></td>
+<td><strong>デバイス</strong>の一覧と状態（<code>connected</code> <code>disconnected</code> <code>unmanaged</code>）</td>
+</tr>
+<tr>
+<td><code>nmcli connection show</code></td>
+<td><strong>接続プロファイル</strong>の一覧</td>
+</tr>
+<tr>
+<td><code>nmcli connection show 名前</code></td>
+<td>プロファイルの全項目</td>
+</tr>
+<tr>
+<td><code>nmcli device show デバイス</code></td>
+<td>デバイスの実際のアドレス・ゲートウェイ・DNS</td>
+</tr>
+<tr>
+<td><code>nmcli connection add type ethernet ifname eth0 con-name 名前 ...</code></td>
+<td>プロファイルを作る</td>
+</tr>
+<tr>
+<td><code>nmcli connection modify 名前 項目 値</code></td>
+<td>項目を変える</td>
+</tr>
+<tr>
+<td><code>nmcli connection up 名前</code> / <code>down 名前</code></td>
+<td>有効化／無効化</td>
+</tr>
+<tr>
+<td><code>nmcli connection delete 名前</code></td>
+<td>プロファイルを削除</td>
+</tr>
+<tr>
+<td><code>nmcli device wifi list</code></td>
+<td>見える無線 LAN の一覧</td>
+</tr>
+<tr>
+<td><code>nmtui</code></td>
+<td><strong>メニュー式の画面</strong>（ネットワークの接続の編集・有効化・ホスト名の設定）</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機の出力（コンテナの中に NetworkManager 1.52.1 を起動し、dummy デバイスに接続を作った）。</p>
+<pre><code class="language-console">$ nmcli connection add type dummy ifname dm0 con-name lab ipv4.method manual ipv4.addresses 192.0.2.10/24 ipv4.gateway 192.0.2.1 ipv4.dns 192.0.2.53 ipv4.dns-search example.com ipv6.method disabled
+Connection 'lab' (52419096-71f9-4a52-a705-583b6a8bce5d) successfully added.
+$ nmcli connection show
+NAME  UUID                                  TYPE      DEVICE
+lab   52419096-71f9-4a52-a705-583b6a8bce5d  dummy     dm0
+lo    fd3214f2-7e98-4a57-9107-6ba1d2583822  loopback  lo
+$ nmcli device status
+DEVICE  TYPE      STATE                   CONNECTION
+dm0     dummy     connected               lab
+lo      loopback  connected (externally)  lo
+$ ip route
+default via 192.0.2.1 dev dm0 proto static metric 550
+192.0.2.0/24 dev dm0 proto kernel scope link src 192.0.2.10 metric 550
+</code></pre>
+<p>実際の有線 LAN では <code>type ethernet</code>（<code>ifname</code> はデバイス名）。<code>ipv4.method</code> は <strong><code>manual</code></strong>（静的）か <strong><code>auto</code></strong>（DHCP）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ipv4.method manual</code> / <code>auto</code></td>
+<td>静的／DHCP</td>
+</tr>
+<tr>
+<td><code>ipv4.addresses 192.0.2.10/24</code></td>
+<td>アドレスとプレフィックス長</td>
+</tr>
+<tr>
+<td><code>ipv4.gateway</code></td>
+<td>デフォルトゲートウェイ</td>
+</tr>
+<tr>
+<td><code>ipv4.dns</code> <code>ipv4.dns-search</code></td>
+<td>DNS サーバー・検索ドメイン</td>
+</tr>
+<tr>
+<td><code>connection.autoconnect yes</code></td>
+<td>起動時に自動接続</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>nmcli connection modify</code> はプロファイル（ファイル）を書き換えるだけで、動いているインターフェースにはまだ反映されない</strong>。<code>nmcli connection up 名前</code>（または再接続）で反映される。実機：<code>modify</code> の直後の <code>ip a</code> は <code>192.0.2.10/24</code> のまま、<code>up</code> の後に <code>192.0.2.99/24</code> になった。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>nmcli device</code> と <code>nmcli connection</code> の違い。<strong>device は実物、connection は設定</strong>。<code>nmcli connection show</code> は、つながっていないプロファイルも出る。</p>
+</blockquote>
+<h3>保存される場所</h3>
+<p>NetworkManager のプロファイルは <strong><code>/etc/NetworkManager/system-connections/</code></strong> に <code>名前.nmconnection</code> というファイルで保存される（<strong>keyfile</strong> 形式。権限 <code>600</code>、root だけが読める）。</p>
+<pre><code class="language-ini">[connection]
+id=lab
+uuid=52419096-71f9-4a52-a705-583b6a8bce5d
+type=dummy
+interface-name=dm0
+
+[ipv4]
+address1=192.0.2.10/24
+dns=192.0.2.53;
+dns-search=example.com;
+gateway=192.0.2.1
+method=manual
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>場所</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/etc/NetworkManager/NetworkManager.conf</code></td>
+<td>NetworkManager 本体の設定</td>
+</tr>
+<tr>
+<td><code>/etc/NetworkManager/conf.d/</code></td>
+<td>設定の断片（上書き）</td>
+</tr>
+<tr>
+<td><code>/etc/NetworkManager/system-connections/</code></td>
+<td><strong>接続プロファイル</strong>（keyfile）</td>
+</tr>
+</tbody>
+</table></div>
+<p>AlmaLinux 10 では <code>NetworkManager</code> パッケージを入れると、この3つの場所（<code>NetworkManager.conf</code>、<code>conf.d</code>、<code>system-connections</code>）が作られ、<strong>旧形式の <code>/etc/sysconfig/network-scripts/</code>（ifcfg ファイル）は存在しなかった</strong>。古い教材にある <code>ifcfg-eth0</code> の書き方は、RHEL 系の現行版では使わない。</p>
+<hr />
+<h2>11. Netplan（Ubuntu 系）：<code>netplan apply</code>、<code>/etc/netplan/</code></h2>
+<p><strong>Netplan</strong> は <strong>YAML でネットワークを宣言</strong>し、実際の設定は裏で <strong>NetworkManager か systemd-networkd</strong> が行う（<code>renderer</code>）。Ubuntu の標準。</p>
+<pre><code class="language-yaml">network:
+  version: 2
+  renderer: networkd          # または NetworkManager
+  ethernets:
+    eth0:
+      addresses: [192.0.2.10/24]
+      routes:
+        - to: default
+          via: 192.0.2.1
+      nameservers:
+        addresses: [192.0.2.53]
+        search: [example.com]
+</code></pre>
+<p>設定ファイルは <strong><code>/etc/netplan/*.yaml</code></strong>（ファイル名の辞書順に読まれ、後のものが優先して統合される）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>netplan generate</code></td>
+<td>YAML から <strong>下回りの設定ファイルを生成</strong>する（反映はしない）</td>
+</tr>
+<tr>
+<td><code>netplan apply</code></td>
+<td>生成して <strong>反映</strong>する</td>
+</tr>
+<tr>
+<td><code>netplan try</code></td>
+<td>反映して、<strong>確認が無ければ自動で元に戻す</strong>（リモートで設定を変えて繋がらなくなるのを防ぐ）</td>
+</tr>
+<tr>
+<td><code>netplan get</code></td>
+<td>統合された設定を表示</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># netplan generate
+# cat /run/systemd/network/10-netplan-eth0.network
+[Match]
+Name=eth0
+
+[Network]
+LinkLocalAddressing=ipv6
+Address=192.0.2.10/24
+DNS=192.0.2.53
+Domains=example.com
+
+[Route]
+Destination=0.0.0.0/0
+Gateway=192.0.2.1
+</code></pre>
+<p><code>renderer: networkd</code> なら <code>/run/systemd/network/</code> に systemd-networkd 用の <code>.network</code> ファイルができる（NetworkManager なら NetworkManager 用の設定ができる）。Netplan 自体は <strong>設定を翻訳する層</strong>で、通信を管理するのは下回り。</p>
+<p>YAML の誤りと権限の警告（実機）。</p>
+<pre><code class="language-console"># netplan generate                     # addresses にリストでなく文字列を書いた
+/etc/netplan/60-bad.yaml:5:18: Error in network definition: expected sequence
+      addresses: 192.0.2.10/24
+                 ^
+# chmod 644 /etc/netplan/50-lab.yaml; netplan generate
+** (generate:3631): WARNING **: 17:20:46.471: Permissions for /etc/netplan/50-lab.yaml are too open. Netplan configuration should NOT be accessible by others.
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：YAML は <strong>インデントが意味を持つ</strong>（タブ不可・空白）。<code>addresses</code> は <strong>リスト</strong>（<code>[ ]</code> または <code>- </code>）。
+<strong>引っかけ</strong>：<code>/etc/netplan/*.yaml</code> は <strong><code>600</code></strong>（root だけ）にする。他人が読める権限だと警告が出る。
+<strong>注意</strong>：<code>netplan generate</code> の最後に <code>Failed to send reload request</code> と出たのは、このコンテナで systemd-networkd が動いていないため。<code>netplan apply</code> は実行していない（コンテナの通信を切るため）。実際の機器では <code>netplan try</code> で試すのが安全。</p>
+</blockquote>
+<hr />
+<h2>12. ifupdown（Debian 系の従来方式）：<code>ifup</code>、<code>ifdown</code>、<code>/etc/network/interfaces</code></h2>
+<p>Debian の従来のネットワーク設定。<strong>設定ファイルは <code>/etc/network/interfaces</code></strong>（と <code>/etc/network/interfaces.d/</code>）。</p>
+<pre><code class="language-console"># cat /etc/network/interfaces.d/eth0
+auto eth0
+iface eth0 inet static
+    address 192.0.2.10/24
+    gateway 192.0.2.1
+# ifup eth0
+# ip -br a show eth0
+eth0             UNKNOWN        192.0.2.10/24 fe80::a40f:75ff:fe84:71d6/64
+# ip route
+default via 192.0.2.1 dev eth0 onlink
+192.0.2.0/24 dev eth0 proto kernel scope link src 192.0.2.10
+# ifdown eth0
+# ip -br a show eth0
+eth0             DOWN
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記述</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>auto eth0</code></td>
+<td><strong>起動時に自動で <code>ifup</code> する</strong></td>
+</tr>
+<tr>
+<td><code>allow-hotplug eth0</code></td>
+<td>デバイスが現れたときに <code>ifup</code>（ホットプラグ向け）</td>
+</tr>
+<tr>
+<td><code>iface eth0 inet static</code></td>
+<td><strong>静的</strong>な IPv4 設定（<code>address</code> <code>gateway</code> を書く）</td>
+</tr>
+<tr>
+<td><code>iface eth0 inet dhcp</code></td>
+<td><strong>DHCP</strong> で取得</td>
+</tr>
+<tr>
+<td><code>ifup --no-act eth0</code></td>
+<td><strong>実行せず</strong>に何をするか表示（実機：<code>ip addr add ...</code> <code>ip route add default via ...</code> が出た）</td>
+</tr>
+<tr>
+<td><code>ifquery eth0</code></td>
+<td>その設定の内容を表示</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ifup インターフェース</code></td>
+<td>設定ファイルの内容を適用して上げる</td>
+</tr>
+<tr>
+<td><code>ifdown インターフェース</code></td>
+<td><strong>設定した内容を外して</strong>下げる</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>ifup</code> は <strong><code>/etc/network/interfaces</code> に書かれたインターフェース</strong>にしか使えない。書いていなければ <code>ifup: unknown interface eth9</code> のように失敗する（実機）。</p>
+</blockquote>
+<hr />
+<h2>13. 無線 LAN：<code>iw</code></h2>
+<p><code>iw</code> は <strong>無線 LAN（nl80211）のデバイスの状態を見る</strong>コマンド（古い <code>iwconfig</code> の後継）。接続の設定は NetworkManager（<code>nmcli device wifi connect</code>）や <code>wpa_supplicant</code> に任せ、<code>iw</code> は <strong>状態の確認</strong>に使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>iw dev</code></td>
+<td>無線インターフェースの一覧（名前・種類・チャンネルなど）</td>
+</tr>
+<tr>
+<td><code>iw dev wlan0 link</code></td>
+<td><strong>接続中のアクセスポイント</strong>（SSID・周波数・信号強度・速度）</td>
+</tr>
+<tr>
+<td><code>iw dev wlan0 scan</code></td>
+<td>周囲のアクセスポイントの探索（root が必要）</td>
+</tr>
+<tr>
+<td><code>iw dev wlan0 station dump</code></td>
+<td>接続の統計</td>
+</tr>
+<tr>
+<td><code>iw list</code></td>
+<td>無線ハードウェアの能力</td>
+</tr>
+<tr>
+<td><code>nmcli device wifi list</code></td>
+<td>NetworkManager から見たアクセスポイントの一覧</td>
+</tr>
+</tbody>
+</table></div>
+<p>このコンテナには無線デバイスがないので、<code>iw dev</code> は何も出さない（<code>nmcli radio</code> は <code>WIFI-HW missing</code>）。<strong>出力の例は取れていない</strong>。コマンドの形は <code>iw(8)</code> による。</p>
+<hr />
+<h2>14. 名前解決：<code>/etc/hosts</code>、<code>/etc/resolv.conf</code>、<code>/etc/nsswitch.conf</code></h2>
+<p>名前（<code>web.example.com</code>）から IP アドレスを引くことを <strong>名前解決</strong>という。クライアント側で関わるのは3つのファイル。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>/etc/nsswitch.conf</code></strong></td>
+<td><strong>どの情報源をどの順番で引くか</strong>（<code>hosts: files dns</code>）</td>
+</tr>
+<tr>
+<td><strong><code>/etc/hosts</code></strong></td>
+<td><strong>ローカルの対応表</strong>（<code>IPアドレス  名前  別名...</code>）</td>
+</tr>
+<tr>
+<td><strong><code>/etc/resolv.conf</code></strong></td>
+<td><strong>DNS サーバーの指定</strong>（<code>nameserver</code>）と検索ドメイン（<code>search</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ grep ^hosts /etc/nsswitch.conf
+hosts:          files dns
+</code></pre>
+<p><code>hosts: files dns</code> は「<strong>まず <code>files</code>（<code>/etc/hosts</code>）を引き、無ければ <code>dns</code></strong>」。既定では <code>/etc/hosts</code> が先。</p>
+<pre><code class="language-text"># /etc/hosts
+127.0.0.1       localhost
+192.0.2.99      web.example.com web
+</code></pre>
+<pre><code class="language-text"># /etc/resolv.conf
+search example.com
+nameserver 192.0.2.53
+nameserver 192.0.2.54
+options timeout:1 attempts:2
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>指定</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nameserver アドレス</code></td>
+<td>問い合わせる DNS サーバー（<strong>最大3つ</strong>、上から順に）</td>
+</tr>
+<tr>
+<td><code>search ドメイン...</code></td>
+<td><strong>ドット無しの名前</strong>に補うドメイン（<code>web</code> → <code>web.example.com</code>）</td>
+</tr>
+<tr>
+<td><code>domain ドメイン</code></td>
+<td>自分のドメイン（<code>search</code> が無いとき既定の検索に使う）</td>
+</tr>
+<tr>
+<td><code>options timeout:n attempts:n</code></td>
+<td>応答待ち時間・再試行回数</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>/etc/resolv.conf</code> は <strong>NetworkManager・systemd-resolved・DHCP クライアントが自動で書き換える</strong>ことが多い。手で書いても再起動やネットワークの再接続で戻る。<strong>変えたいなら NetworkManager のプロファイル（<code>ipv4.dns</code>）や Netplan の <code>nameservers</code> を直す</strong>（節 10・11）。実機：NetworkManager の接続に <code>ipv4.dns 192.0.2.53</code> を入れると、そのとおり DNS として扱われた（<code>nmcli device show</code> に <code>IP4.DNS[1]: 192.0.2.53</code>）。
+<strong>引っかけ</strong>：systemd-resolved が動く環境では <code>/etc/resolv.conf</code> が <strong>スタブ</strong>（<code>127.0.0.53</code>）を指すシンボリックリンクになる（〔補足〕）。</p>
+</blockquote>
+<h3>どのコマンドが <code>/etc/hosts</code> を見るか</h3>
+<p><strong>ここが最大の引っかけ</strong>。名前解決を使うコマンドは2種類に分かれる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th><code>nsswitch.conf</code> と <code>/etc/hosts</code></th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ping</code> <code>ssh</code> <code>curl</code> <code>getent hosts</code> など<strong>普通のプログラム</strong></td>
+<td><strong>使う</strong></td>
+<td><code>/etc/hosts</code> → DNS の順（<code>nsswitch.conf</code> の設定どおり）</td>
+</tr>
+<tr>
+<td><strong><code>host</code> <code>dig</code></strong>（DNS の調査ツール）</td>
+<td><strong>使わない</strong></td>
+<td><strong>DNS サーバーにだけ</strong>問い合わせる</td>
+</tr>
+</tbody>
+</table></div>
+<p>実機（<code>/etc/hosts</code> に <code>192.0.2.99 web.example.com web</code> を足したあと。DNS サーバーは <code>web.example.com</code> を <code>192.0.2.20</code> と答える設定）。</p>
+<pre><code class="language-console">$ getent hosts web.example.com
+192.0.2.99      web.example.com web
+$ ping -c1 -W1 web.example.com | head -1
+PING web.example.com (192.0.2.99) 56(84) bytes of data.
+$ host -t a web.example.com
+web.example.com has address 192.0.2.20
+$ dig +short web.example.com
+192.0.2.20
+</code></pre>
+<p><code>/etc/hosts</code> の <code>192.0.2.99</code> を返すのは <code>getent</code> と <code>ping</code>、DNS の <code>192.0.2.20</code> を返すのは <code>host</code> と <code>dig</code>。<strong>同じ名前で答えが違う</strong>とき、<code>/etc/hosts</code> の書き残しを疑う。</p>
+<p><code>nsswitch.conf</code> を <code>hosts: dns files</code> に変えると、<strong>DNS が先</strong>になって <code>getent hosts web.example.com</code> が <code>192.0.2.20</code> を返した（実機）。</p>
+<p><code>search</code> による補完：<code>/etc/resolv.conf</code> に <code>search example.com</code> があると、短い名前でも引ける。</p>
+<pre><code class="language-console">$ getent hosts web
+192.0.2.20      web.example.com
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>nsswitch.conf</code> に <strong><code>hosts: files dns</code></strong> と書かれていても、<strong><code>/etc/hosts</code> に無い名前は DNS に回る</strong>。逆に <code>/etc/hosts</code> に書いてある名前は <strong>DNS に聞かない</strong>。
+<strong>引っかけ</strong>：名前が引けないとき、<code>getent hosts 名前</code> の終了コードは <strong>2</strong>（見つからない）、<code>host</code> は <strong>1</strong>（<code>NXDOMAIN</code> は <code>not found: 3(NXDOMAIN)</code>）。DNS サーバーに届かないときは <code>getent</code> が <strong>待たされたあと</strong>終了コード 2 で終わる（<code>timeout</code> と <code>attempts</code> で長さが決まる）。</p>
+</blockquote>
+<hr />
+<h2>15. 名前解決の調査：<code>host</code>、<code>dig</code>、<code>getent</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>用途</th>
+<th>出力</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>host 名前</code></td>
+<td>手軽な正引き・逆引き</td>
+<td>1行の読みやすい形</td>
+</tr>
+<tr>
+<td><code>host -t mx example.com</code></td>
+<td>レコードの種類を指定</td>
+<td></td>
+</tr>
+<tr>
+<td><code>dig 名前</code></td>
+<td><strong>詳細</strong>（ヘッダ・各セクション・応答時間・問い合わせたサーバー）</td>
+<td>長い</td>
+</tr>
+<tr>
+<td><code>dig +short 名前</code></td>
+<td><strong>値だけ</strong>を表示</td>
+<td>スクリプト向け</td>
+</tr>
+<tr>
+<td><code>dig @サーバー 名前 種類</code></td>
+<td><strong>特定の DNS サーバー</strong>に問い合わせる</td>
+<td><code>/etc/resolv.conf</code> を使わない</td>
+</tr>
+<tr>
+<td><code>dig -x アドレス</code></td>
+<td><strong>逆引き</strong>（アドレス → 名前）</td>
+<td></td>
+</tr>
+<tr>
+<td><code>getent hosts 名前</code></td>
+<td><strong><code>nsswitch.conf</code> に従って</strong>引く</td>
+<td><code>/etc/hosts</code> も含む</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ host -t a web.example.com
+web.example.com has address 192.0.2.20
+$ host 192.0.2.20
+20.2.0.192.in-addr.arpa domain name pointer web.example.com.
+$ host -t mx example.com
+example.com mail is handled by 10 mail.example.com.
+$ dig +short web.example.com
+192.0.2.20
+$ dig +short -x 192.0.2.20
+web.example.com.
+$ dig +short MX example.com
+10 mail.example.com.
+$ dig +short www.example.com            # CNAME は先に別名の先を答える
+web.example.com.
+$ dig @127.0.0.1 +noall +answer mail.example.com A
+mail.example.com.	0	IN	A	192.0.2.25
+</code></pre>
+<p><code>dig web.example.com</code> の主な部分（実機）。</p>
+<pre><code class="language-console">;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 56312
+;; flags: qr aa rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+;; QUESTION SECTION:
+;web.example.com.		IN	A
+;; ANSWER SECTION:
+web.example.com.	0	IN	A	192.0.2.20
+;; SERVER: 127.0.0.1#53(127.0.0.1) (UDP)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>status: NOERROR</code></td>
+<td>成功。<code>NXDOMAIN</code> は <strong>その名前が存在しない</strong></td>
+</tr>
+<tr>
+<td><code>flags: qr aa rd ra</code></td>
+<td><code>qr</code> 応答、<code>aa</code> 権威ある応答、<code>rd</code> 再帰を要求、<code>ra</code> 再帰が可能</td>
+</tr>
+<tr>
+<td><code>ANSWER SECTION</code></td>
+<td>答え（名前・TTL・クラス・種類・値）</td>
+</tr>
+<tr>
+<td><code>SERVER:</code></td>
+<td><strong>どの DNS サーバーが答えたか</strong>（<code>/etc/resolv.conf</code> の <code>nameserver</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>主なレコード：<code>A</code>（IPv4）、<code>AAAA</code>（IPv6）、<code>CNAME</code>（別名）、<code>MX</code>（メール配送先、<strong>数字が小さいほど優先</strong>）、<code>NS</code>（ネームサーバー）、<code>PTR</code>（逆引き）、<code>TXT</code>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>dig @サーバー</code></strong> は <code>/etc/resolv.conf</code> を無視する。<code>resolv.conf</code> の DNS の故障を疑うときは、<strong><code>dig @別のDNS 名前</code></strong> で切り分ける。</p>
+</blockquote>
+<hr />
+<h2>16. 通信の確認：<code>ping</code></h2>
+<p><code>ping</code> は <strong>ICMP Echo</strong> で到達性と往復時間を調べる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-c 回数</code></td>
+<td>回数で止める（付けないと <strong>止まらない</strong>）</td>
+</tr>
+<tr>
+<td><code>-W 秒</code></td>
+<td>応答を待つ時間</td>
+</tr>
+<tr>
+<td><code>-i 秒</code></td>
+<td>送信間隔</td>
+</tr>
+<tr>
+<td><code>-t TTL</code></td>
+<td>TTL を指定</td>
+</tr>
+<tr>
+<td><code>-s バイト</code></td>
+<td>データのサイズ</td>
+</tr>
+<tr>
+<td><code>-4</code> / <code>-6</code></td>
+<td>IPv4 / IPv6</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ ping -c2 198.51.100.20
+--- 198.51.100.20 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1021ms
+rtt min/avg/max/mdev = 0.041/0.113/0.185/0.072 ms
+</code></pre>
+<p>エラーメッセージの読み方（すべて実機）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表示</th>
+<th>意味</th>
+<th>疑う場所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ping: connect: Network is unreachable</code></td>
+<td><strong>自分の経路表に宛先への経路が無い</strong></td>
+<td>デフォルトルート</td>
+</tr>
+<tr>
+<td><code>From 192.0.2.1 icmp_seq=1 Destination Net Unreachable</code></td>
+<td><strong>途中のルーターが</strong> 先へ進められない（その経路を持たない）</td>
+<td>相手側のルーター・経路</td>
+</tr>
+<tr>
+<td><code>From 192.0.2.1 icmp_seq=1 Time to live exceeded</code></td>
+<td>TTL が途中で 0 になった（<code>-t 1</code> で意図的に起こした）</td>
+<td>経路が長い・ループ</td>
+</tr>
+<tr>
+<td>エラーなしで <code>100% packet loss</code></td>
+<td><strong>応答が無い</strong>。届かないか、相手が応答しない・フィルタされている</td>
+<td>ゲートウェイの ARP（<code>ip neigh</code> の <code>INCOMPLETE</code>）、ファイアウォール</td>
+</tr>
+<tr>
+<td><code>Name or service not known</code></td>
+<td><strong>名前が引けない</strong>（通信以前の問題）</td>
+<td>DNS（節 14・15）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>100% packet loss</code> だけで「経路が無い」と決めない。<strong><code>ping</code> を遮断している機器</strong>もある。<code>ping</code> が通らなくても <code>ssh</code> が通ることはある。逆に <code>ping</code> が通っても <strong>目的のポートが閉じている</strong>ことがある。</p>
+</blockquote>
+<hr />
+<h2>17. 経路の調査：<code>traceroute</code>、<code>tracepath</code></h2>
+<p>宛先までに通る <strong>ルーターを順に表示</strong>する。TTL を 1、2、3 … と増やして送り、途中のルーターが返す「TTL 超過」から素性を知る。</p>
+<pre><code class="language-console">$ traceroute -n -w1 -m4 198.51.100.20
+traceroute to 198.51.100.20 (198.51.100.20), 4 hops max, 60 byte packets
+ 1  192.0.2.1  0.153 ms  0.013 ms  0.013 ms
+ 2  198.51.100.20  0.024 ms  0.022 ms  0.019 ms
+$ tracepath -n -m4 198.51.100.20
+ 1?: [LOCALHOST]                      pmtu 1500
+ 1:  192.0.2.1                                             0.023ms
+ 1:  192.0.2.1                                             0.010ms
+ 2:  198.51.100.20                                         0.052ms reached
+     Resume: pmtu 1500 hops 2 back 2
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>traceroute</code></th>
+<th><code>tracepath</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>既定のプローブ</td>
+<td><strong>UDP</strong>（遠い、使われなさそうなポート 33434 〜）</td>
+<td>UDP</td>
+</tr>
+<tr>
+<td>他の方式</td>
+<td><code>-I</code>（ICMP）、<code>-T</code>（TCP SYN）</td>
+<td>－</td>
+</tr>
+<tr>
+<td><strong>特徴</strong></td>
+<td>3回ずつ測定し、各ホップの往復時間を出す</td>
+<td>**経路の MTU（<code>pmtu</code>）**を調べる。<strong>root 不要</strong></td>
+</tr>
+<tr>
+<td><code>-n</code></td>
+<td><strong>名前解決しない</strong>（速い）</td>
+<td>同様</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>* * *</code> は「そのホップから応答が無い」（ファイアウォールで落とされているなど）。<strong>途中で止まったホップの次が問題</strong>とは限らない。</p>
+<hr />
+<h2>18. ソケットとポートの確認：<code>ss</code>、<code>nc</code></h2>
+<h3><code>ss</code>（socket statistics）</h3>
+<p><code>netstat</code> の後継で、<strong>待ち受け中のポートと接続</strong>を見る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-t</code> / <code>-u</code></td>
+<td>TCP / UDP</td>
+</tr>
+<tr>
+<td><code>-l</code></td>
+<td><strong>待ち受け中</strong>（LISTEN）だけ</td>
+</tr>
+<tr>
+<td><code>-a</code></td>
+<td>すべて</td>
+</tr>
+<tr>
+<td><code>-n</code></td>
+<td><strong>名前に直さない</strong>（数字のまま。速い）</td>
+</tr>
+<tr>
+<td><code>-p</code></td>
+<td><strong>プロセス</strong>を表示（自分のプロセス以外は root が必要）</td>
+</tr>
+<tr>
+<td><code>-s</code></td>
+<td>統計</td>
+</tr>
+<tr>
+<td><code>-4</code> / <code>-6</code></td>
+<td>IPv4 / IPv6</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console"># ss -tulnp
+Netid State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+udp   UNCONN 0      0          127.0.0.1:9100      0.0.0.0:*    users:((&quot;nc&quot;,pid=3493,fd=3))
+tcp   LISTEN 0      1          127.0.0.1:9000      0.0.0.0:*    users:((&quot;nc&quot;,pid=3491,fd=3))
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>列</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>State</code></td>
+<td>TCP の状態（<code>LISTEN</code> 待ち受け、<code>ESTAB</code> 接続中、<code>TIME-WAIT</code> など）。UDP は <code>UNCONN</code></td>
+</tr>
+<tr>
+<td><code>Local Address:Port</code></td>
+<td>自分の側。<strong><code>127.0.0.1:9000</code> は自分だけ</strong>、<strong><code>0.0.0.0:22</code> は全アドレスで待ち受け</strong></td>
+</tr>
+<tr>
+<td><code>Peer Address:Port</code></td>
+<td>相手の側（待ち受けは <code>0.0.0.0:*</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>127.0.0.1:ポート</code> で待ち受けているサービスは <strong>外から接続できない</strong>（ループバック限定）。外から届かない原因の1つ（<code>ss -tln</code> で <code>Local Address</code> を見る）。</p>
+</blockquote>
+<h3><code>nc</code>（netcat）</h3>
+<p>TCP・UDP の <strong>接続や待ち受けを手で行う万能ツール</strong>。ポートが開いているかの確認に使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用途</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ポートが開いているか調べる</td>
+<td><code>nc -zv ホスト ポート</code>（<code>-z</code> はデータを送らず接続だけ、<code>-v</code> で結果を表示）</td>
+</tr>
+<tr>
+<td>範囲を調べる</td>
+<td><code>nc -zv ホスト 8999-9001</code></td>
+</tr>
+<tr>
+<td>待ち受ける</td>
+<td><code>nc -l -p ポート</code>（OpenBSD 版は <code>nc -l ポート</code>）</td>
+</tr>
+<tr>
+<td>UDP</td>
+<td><code>nc -u ...</code></td>
+</tr>
+<tr>
+<td>データを送る</td>
+<td><code>echo hello | nc ホスト ポート</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ nc -zv 127.0.0.1 9000
+Connection to 127.0.0.1 9000 port [tcp/*] succeeded!
+$ nc -zv -w1 127.0.0.1 9001
+nc: connect to 127.0.0.1 port 9001 (tcp) failed: Connection refused
+$ echo $?
+1
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>結果</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>succeeded!</code></td>
+<td><strong>接続できた＝そのポートで待ち受けている</strong></td>
+</tr>
+<tr>
+<td><code>Connection refused</code></td>
+<td><strong>ホストには届いたが、そのポートで待ち受けていない</strong>（サービスが止まっている）</td>
+</tr>
+<tr>
+<td>何も返らず時間切れ（<code>timed out</code>）</td>
+<td><strong>途中で捨てられている</strong>（ファイアウォールなど）。<code>refused</code> と区別する</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>nc</code> と <code>ncat</code> は別物（<code>nc</code> は OpenBSD 版や traditional 版、<code>ncat</code> は nmap 付属）。この環境の <code>nc</code> は OpenBSD 版（Debian）で、<strong>オプションが版によって違う</strong>（<code>-N</code>、<code>-p</code> など）。<strong>接続できるか調べる用途は <code>nc -zv</code> が共通</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>Connection refused</code></strong>（拒否された＝サーバーまで届いている）と <strong><code>timed out</code></strong>（届かない・捨てられている）で、原因の場所が違う。</p>
+</blockquote>
+<hr />
+<h2>19. 切り分けの順序（まとめ）</h2>
+<p>「つながらない」ときは <strong>下の層から上の層へ</strong>確認する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">順</th>
+<th>確認</th>
+<th>コマンド</th>
+<th>失敗なら</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td>リンクが上がっているか</td>
+<td><code>ip link</code>（<code>state UP</code> <code>LOWER_UP</code>）</td>
+<td>ケーブル・<code>ip link set up</code>・NetworkManager の接続</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>アドレスが付いているか</td>
+<td><code>ip -br a</code></td>
+<td>設定（DHCP・静的）</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td>自分のネットワークの機器に届くか</td>
+<td><code>ping</code> 同じセグメントの機器</td>
+<td>マスク・VLAN・<code>ip neigh</code></td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td><strong>デフォルトゲートウェイ</strong>に届くか</td>
+<td><code>ping ゲートウェイ</code>、<code>ip route</code></td>
+<td>デフォルトルート（節 9）</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td>外のアドレスに届くか</td>
+<td><code>ping 8.8.8.8</code> のような <strong>IP アドレス</strong></td>
+<td>ルーター・経路（<code>traceroute</code>）</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td><strong>名前が引けるか</strong></td>
+<td><code>getent hosts 名前</code>、<code>dig 名前</code></td>
+<td><code>/etc/resolv.conf</code>・DNS（節 14）</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td><strong>ポートが開いているか</strong></td>
+<td><code>nc -zv ホスト ポート</code>、<code>ss -tln</code>（相手側）</td>
+<td>サービスの停止・ファイアウォール</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>IP アドレスには届くが名前では届かない</strong>なら DNS、<strong>名前も引けるがポートに届かない</strong>ならサービスかファイアウォール、という分け方。</p>
+<hr />
+<h2>20. ファイルの転送と取得</h2>
+<h3><code>scp</code>：SSH 経由のコピー</h3>
+<pre><code class="language-console">$ scp -P 2222 /tmp/up.txt user@127.0.0.1:/tmp/up2.txt
+$ scp lab:/tmp/up2.txt /tmp/down.txt                       # ~/.ssh/config の Host lab を使う
+$ scp -r -P 2222 /tmp/dd user@127.0.0.1:/tmp/dd2           # ディレクトリごと
+</code></pre>
+<p><code>-r</code> を付けないとディレクトリは送れず、<code>scp: local &quot;/tmp/site&quot; is not a regular file</code> と出る（末尾に <code>/</code> を付けても、<code>-p</code> を付けても同じ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>書式</td>
+<td><code>scp 転送元 転送先</code>。リモート側は <strong><code>ユーザー@ホスト:パス</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>-P</code>（大文字）</strong></td>
+<td><strong>ポート番号</strong>。<strong><code>ssh</code> は小文字 <code>-p</code></strong>。取り違えやすい</td>
+</tr>
+<tr>
+<td><code>-r</code></td>
+<td>ディレクトリを再帰的に</td>
+</tr>
+<tr>
+<td><code>-i 鍵</code></td>
+<td>秘密鍵を指定</td>
+</tr>
+<tr>
+<td><code>-p</code>（小文字）</td>
+<td>時刻と権限を保つ</td>
+</tr>
+<tr>
+<td>認証</td>
+<td><strong>SSH と同じ</strong>（パスワードか鍵）。通信は暗号化される</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>ssh -p 2222</code> と <strong><code>scp -P 2222</code></strong>。大文字・小文字が逆。
+<strong>注意</strong>：現在の OpenSSH（9.0 以降）の <code>scp</code> は内部で <strong>SFTP プロトコル</strong>を使う。古い方式が必要なときは <code>-O</code>（<code>scp(1)</code>）。この環境の OpenSSH は 10.0。</p>
+</blockquote>
+<p><code>sftp</code>（対話式）と <code>rsync -e ssh</code>（差分転送）も SSH 経由で使える。項目のコマンドは <code>scp</code>。</p>
+<h3><code>curl</code> と <code>wget</code>：Web からの取得</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>curl</code></th>
+<th><code>wget</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>既定の動作</td>
+<td><strong>標準出力に出す</strong></td>
+<td><strong>ファイルに保存する</strong></td>
+</tr>
+<tr>
+<td>保存</td>
+<td><code>-o 名前</code>（名前を指定）、<strong><code>-O</code></strong>（URL のファイル名で保存）</td>
+<td>既定。<code>-O 名前</code> で名前を指定</td>
+</tr>
+<tr>
+<td>ヘッダだけ</td>
+<td><strong><code>-I</code></strong></td>
+<td><code>--spider</code>（取得せず存在を確認）</td>
+</tr>
+<tr>
+<td>リダイレクトに従う</td>
+<td><strong><code>-L</code></strong>（付けないと従わない）</td>
+<td>既定で従う</td>
+</tr>
+<tr>
+<td>静かに</td>
+<td><code>-s</code>（<code>-S</code> と併用でエラーは出す）</td>
+<td><code>-q</code></td>
+</tr>
+<tr>
+<td>失敗を終了コードに</td>
+<td><strong><code>-f</code></strong>（HTTP 4xx/5xx で失敗扱い）</td>
+<td>既定（HTTP エラーは非0）</td>
+</tr>
+<tr>
+<td>途中から再開</td>
+<td><code>-C -</code></td>
+<td><strong><code>-c</code></strong></td>
+</tr>
+<tr>
+<td>向いている用途</td>
+<td>API・ヘッダの確認・スクリプト</td>
+<td><strong>単純なダウンロード・再帰取得</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ curl -s http://127.0.0.1:8000/index.txt
+sample file
+$ curl -sI http://127.0.0.1:8000/index.txt | head -2
+HTTP/1.0 200 OK
+Server: SimpleHTTP/0.6 Python/3.13.5
+$ curl -s -o saved.txt http://127.0.0.1:8000/index.txt        # 名前を指定して保存
+$ curl -sO http://127.0.0.1:8000/big.txt                      # URL のファイル名で保存
+$ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/nope
+404
+$ curl -sf http://127.0.0.1:8000/nope; echo &quot;rc=$?&quot;
+rc=22
+$ curl -s http://127.0.0.1:8001/; echo &quot;rc=$?&quot;                # 待ち受けていないポート
+rc=7
+$ wget -q http://127.0.0.1:8000/index.txt -O wget.txt; echo &quot;rc=$?&quot;
+rc=0
+$ wget --spider -q http://127.0.0.1:8000/index.txt; echo &quot;rc=$?&quot;
+rc=0
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right"><code>curl</code> の終了コード</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td>成功</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td><strong>接続できない</strong>（<code>Connection refused</code> など）</td>
+</tr>
+<tr>
+<td style="text-align:right">22</td>
+<td><code>-f</code> を付けたとき <strong>HTTP 400 以上</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong><code>curl</code> は既定で画面に出す</strong>、<strong><code>wget</code> は既定でファイルに保存</strong>。<code>curl URL &gt; file</code> と <code>curl -o file URL</code>、<code>curl -O URL</code> の違い。
+<strong>引っかけ</strong>：<code>curl</code> は <strong>HTTP エラー（404）でも終了コード 0</strong>（<code>-f</code> を付けると 22）。スクリプトでは <code>-f</code>（と <code>-sS</code>）を付ける。
+<strong>引っかけ</strong>：<code>wget</code> は既定で、同名のファイルがあると上書きせず <strong><code>index.txt.1</code></strong> のような別名で保存する（実機で確認）。終了コードは、HTTP エラー（404）が <strong>8</strong>、接続できない（<code>Connection refused</code>）が <strong>4</strong>（実機）。</p>
+</blockquote>
+<h3><code>sha256sum</code> と <code>md5sum</code>：整合性の確認</h3>
+<p>ダウンロードしたファイルが <strong>壊れていない・差し替えられていない</strong>ことを、<strong>ハッシュ値</strong>で確かめる。</p>
+<pre><code class="language-console">$ printf 'hello\n' &gt; h.txt
+$ sha256sum h.txt
+5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03  h.txt
+$ md5sum h.txt
+b1946ac92492d2347c6235b4d2611184  h.txt
+$ sha256sum h.txt big.txt &gt; SHA256SUMS                       # 配布側が作る一覧
+$ sha256sum -c SHA256SUMS                                    # 利用者が検証
+h.txt: OK
+big.txt: OK
+$ echo x &gt;&gt; h.txt; sha256sum -c SHA256SUMS
+h.txt: FAILED
+big.txt: OK
+sha256sum: WARNING: 1 computed checksum did NOT match
+$ echo $?
+1
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sha256sum ファイル</code></td>
+<td>SHA-256 のハッシュ（<strong>64桁</strong>の16進数）</td>
+</tr>
+<tr>
+<td><code>md5sum ファイル</code></td>
+<td>MD5 のハッシュ（<strong>32桁</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>-c 一覧</code></strong></td>
+<td>一覧と <strong>実際のファイルを突き合わせる</strong>。<code>OK</code> / <code>FAILED</code>。<strong>1つでも不一致なら終了コード 1</strong></td>
+</tr>
+<tr>
+<td>一覧の形式</td>
+<td><strong><code>ハッシュ値</code>＋空白2つ＋<code>ファイル名</code></strong></td>
+</tr>
+<tr>
+<td>強さ</td>
+<td><strong>SHA-256 を使う</strong>。MD5 は <strong>衝突が作れる</strong>ので、<strong>改ざんの検出には使わない</strong>（誤りの検出なら可）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>ハッシュが一致しても、一覧そのものが偽物なら意味がない</strong>。ハッシュの値を <strong>ダウンロード元とは別の安全な経路</strong>（公式サイトの HTTPS、署名付き一覧）で取る。署名の検証は GnuPG（1.12.3）。
+<strong>引っかけ</strong>：一覧のファイル名は <strong>作ったときのパス</strong>。別のディレクトリから <code>-c</code> するとファイルが見つからず失敗する。</p>
+</blockquote>
+<hr />
+<h2>21. Debian 系と RPM 系の違い（この章）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Debian 系</th>
+<th>RPM 系（RHEL・AlmaLinux）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>標準の設定の仕組み</td>
+<td>サーバーは <strong>ifupdown</strong>（<code>/etc/network/interfaces</code>）が従来。デスクトップは NetworkManager。<strong>Ubuntu は Netplan</strong></td>
+<td><strong>NetworkManager</strong>（<code>nmcli</code> <code>nmtui</code>、keyfile）</td>
+</tr>
+<tr>
+<td>設定の保存先</td>
+<td><code>/etc/network/interfaces</code>、<code>/etc/netplan/*.yaml</code>、<code>/etc/NetworkManager/system-connections/</code></td>
+<td><strong><code>/etc/NetworkManager/system-connections/</code></strong>。旧形式の <code>ifcfg-*</code>（<code>/etc/sysconfig/network-scripts/</code>）は AlmaLinux 10 に無い</td>
+</tr>
+<tr>
+<td><code>ifup</code> <code>ifdown</code></td>
+<td><code>ifupdown</code> パッケージ（Debian）</td>
+<td>標準では使わない（NetworkManager の <code>nmcli connection up/down</code>）</td>
+</tr>
+<tr>
+<td><code>ip</code> <code>ss</code></td>
+<td><code>iproute2</code></td>
+<td><code>iproute</code></td>
+</tr>
+<tr>
+<td><code>dig</code> <code>host</code></td>
+<td><code>bind9-dnsutils</code></td>
+<td><code>bind-utils</code></td>
+</tr>
+<tr>
+<td><code>nc</code></td>
+<td><code>netcat-openbsd</code>（<code>netcat-traditional</code> もある）、<code>ncat</code>（<code>nmap</code> 付属）</td>
+<td><code>nmap-ncat</code>（AlmaLinux 10 では <code>/usr/bin/nc</code> が alternatives 経由で <code>ncat</code> を指す）</td>
+</tr>
+<tr>
+<td><code>traceroute</code></td>
+<td><code>traceroute</code>（<code>tracepath</code> は <code>iputils-tracepath</code>）</td>
+<td><code>traceroute</code>（<code>tracepath</code> は <code>iputils</code>）</td>
+</tr>
+<tr>
+<td>入れ方</td>
+<td>最小インストールでは入らないものが多い。<code>apt install</code> で足す（1.05）</td>
+<td>同じ。<code>dnf install</code> で足す</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「ネットワークの設定ファイル」を聞かれたら、<strong>配布物と仕組みの組み合わせ</strong>で答える。<code>/etc/network/interfaces</code> は <strong>Debian の ifupdown</strong>、<code>/etc/netplan/</code> は <strong>Netplan</strong>、<code>/etc/NetworkManager/</code> は <strong>NetworkManager</strong>。</p>
+</blockquote>
+<hr />
+<h2>22. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/24</code> のホスト数</td>
+<td><strong>254</strong>（2の8乗 − 2）</td>
+</tr>
+<tr>
+<td><code>255.255.255.192</code> は</td>
+<td><strong><code>/26</code></strong>（64アドレス・62ホスト）</td>
+</tr>
+<tr>
+<td><code>172.32.0.1</code> はプライベートか</td>
+<td><strong>いいえ</strong>（プライベートは <code>172.16</code>〜<code>172.31</code>）</td>
+</tr>
+<tr>
+<td>DNS のポート</td>
+<td><strong>53</strong>（UDP と TCP）</td>
+</tr>
+<tr>
+<td>NTP のポート</td>
+<td><strong>123/UDP</strong></td>
+</tr>
+<tr>
+<td>外に出られない・<code>Network is unreachable</code></td>
+<td><strong>デフォルトルート</strong>が無い</td>
+</tr>
+<tr>
+<td><code>Nexthop has invalid gateway</code></td>
+<td>ゲートウェイが自分のサブネット外</td>
+</tr>
+<tr>
+<td><code>ip</code> で付けたアドレスが再起動で消えた</td>
+<td>一時的。NetworkManager・Netplan・ifupdown に書く</td>
+</tr>
+<tr>
+<td><code>nmcli connection modify</code> したのに変わらない</td>
+<td><code>nmcli connection up</code> が要る</td>
+</tr>
+<tr>
+<td><code>host</code> と <code>ping</code> で答える IP が違う</td>
+<td><code>/etc/hosts</code> の記載。<code>host</code> <code>dig</code> は <code>/etc/hosts</code> を見ない</td>
+</tr>
+<tr>
+<td><code>/etc/resolv.conf</code> を直したのに戻る</td>
+<td>NetworkManager などが書き換え。プロファイルを直す</td>
+</tr>
+<tr>
+<td>名前は引けるがつながらない</td>
+<td>ポート・ファイアウォール。<code>nc -zv</code>、<code>ss -tln</code></td>
+</tr>
+<tr>
+<td><code>Connection refused</code> と <code>timed out</code></td>
+<td>前者は届いたが閉じている、後者は途中で捨てられている</td>
+</tr>
+<tr>
+<td>どのポートで待ち受けているか</td>
+<td><code>ss -tulnp</code>（<code>-p</code> の全表示は root）</td>
+</tr>
+<tr>
+<td>ディレクトリごと SSH で送る</td>
+<td><code>scp -r</code>（ポートは <strong><code>-P</code></strong>）</td>
+</tr>
+<tr>
+<td>ダウンロードの改ざん確認</td>
+<td><code>sha256sum -c</code>。MD5 は強度が足りない</td>
+</tr>
+<tr>
+<td><code>curl</code> で 404 を失敗扱いにしたい</td>
+<td><code>curl -f</code>（終了コード 22）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（102-500）のみで問われる点、旧版にしかない点（カードにしない）</h2>
+<p>LinuC 11.0 の項目の一覧に無い、または名前だけ挙がる。LinuC 11.0 の学習ではカードにしない。</p>
+<ul>
+<li><strong>LPIC-1 109.1</strong>：IPv4 と IPv6 の主な違い、IPv6 の基本、<strong><code>/etc/services</code></strong>、ポート <code>20</code> <code>21</code> <code>23</code> <code>110</code> <code>139</code> <code>143</code> <code>161</code> <code>162</code> <code>389</code> <code>465</code> <code>514</code> <code>636</code> <code>993</code> <code>995</code>（LinuC 11.0 の項目に挙がるのは 22・25・53・80・123・443）。</li>
+<li><strong>LPIC-1 109.2</strong>：<code>hostnamectl</code>、<code>/etc/hostname</code>（1.01 で扱った）、<strong>systemd-networkd</strong> の存在。</li>
+<li><strong>LPIC-1 109.3</strong>：<strong><code>ifconfig</code>・<code>netstat</code>・<code>route</code>（旧 net-tools）</strong> の知識、<code>ping6</code>・<code>traceroute6</code>・<code>tracepath6</code>、<code>hostname</code>。LinuC 11.0 は <code>ip</code> と <code>ss</code> 側。</li>
+<li><strong>LPIC-1 109.4</strong>：<code>getent</code>（本文は使ったが LinuC の項目名には無い）、<strong>systemd-resolved</strong> の存在（<code>/etc/resolv.conf</code> が <code>127.0.0.53</code> を指すスタブになる。<code>resolvectl</code> で確認）。</li>
+<li>旧い教材にあるもの：<code>/etc/sysconfig/network-scripts/ifcfg-*</code>（RHEL 系の旧形式。この教材の AlmaLinux 10 では無かった）、<code>ifconfig</code>（<code>net-tools</code>）の読み方。</li>
+<li>LPIC-1 の目標の出典：https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>。項目名と用語だけを参照した）。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>プライベートアドレスの3つの範囲</td>
+<td>RFC 1918（https://www.rfc-editor.org/rfc/rfc1918.txt、2026-12-11 取得。<code>10.0.0.0 - 10.255.255.255</code>、<code>172.16.0.0 - 172.31.255.255</code>、<code>192.168.0.0 - 192.168.255.255</code>）</td>
+</tr>
+<tr>
+<td>文書用アドレス <code>192.0.2.0/24</code> <code>198.51.100.0/24</code> <code>203.0.113.0/24</code></td>
+<td>RFC 5737（同上の rfc-editor.org。TEST-NET-1/2/3）</td>
+</tr>
+<tr>
+<td>リンクローカル <code>169.254/16</code></td>
+<td>RFC 3927（同上）</td>
+</tr>
+<tr>
+<td>ループバック <code>127/8</code> は「ホストの外に現れてはならない」</td>
+<td>RFC 1122（同上。<code>Internal host loopback address.  Addresses of this form MUST NOT appear outside a host.</code>）。<code>127.0.0.1/8</code> は <code>ip a</code> の実出力</td>
+</tr>
+<tr>
+<td>ポートの範囲（システム 0〜1023 など）</td>
+<td>RFC 6335（同上。System Ports 0 through 1023）</td>
+</tr>
+<tr>
+<td>ポート 22・25・53（UDP/TCP）・80・123（UDP）・443（TCP/UDP）</td>
+<td><code>/etc/services</code> の実出力（Debian 13）。LinuC の範囲の記載（22/SSH 25/SMTP 53/DNS 80/HTTP 123/NTP 443/HTTPS）</td>
+</tr>
+<tr>
+<td>ネットマスク・ホスト数・ブロードキャスト・サブネットの表</td>
+<td>Python の <code>ipaddress</code> モジュールの計算（<code>ip_interface(...).network</code>）</td>
+</tr>
+<tr>
+<td><code>ip</code> の出力、<code>ip addr add/del</code>、<code>ip link set up/down</code>、<code>ip route add/del/replace/get</code>、<code>ip -s link</code></td>
+<td>実出力（Debian 13、iproute2 6.15.0、<code>unshare -n</code> の中の dummy インターフェース）</td>
+</tr>
+<tr>
+<td>ゲートウェイがサブネット外だと <code>Nexthop has invalid gateway</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>down</code> → <code>up</code> でデフォルトルートが戻らない</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td>デフォルトルートが無いと <code>Network is unreachable</code>（ping の終了コード 2）</td>
+<td>実出力（client・router・server の3つの名前空間）</td>
+</tr>
+<tr>
+<td>ゲートウェイに機器がいないと <code>ip neigh</code> が <code>INCOMPLETE</code>、ping が 100% 損失</td>
+<td>実出力（同上）</td>
+</tr>
+<tr>
+<td><code>Destination Net Unreachable</code>、<code>Time to live exceeded</code></td>
+<td>実出力（ルーターの片側を <code>down</code>、<code>ping -t 1</code>）</td>
+</tr>
+<tr>
+<td><code>traceroute</code> のホップ表示、<code>tracepath</code> の <code>pmtu</code></td>
+<td>実出力。<code>traceroute(8)</code>（既定は UDP、<code>-I</code> ICMP、<code>-T</code> TCP SYN）、<code>tracepath(8)</code></td>
+</tr>
+<tr>
+<td>インターフェース名の接頭辞（<code>en</code> <code>wl</code> <code>ww</code>）</td>
+<td><code>systemd.net-naming-scheme(7)</code> の表。<code>enp0s3</code> の読み方は同 man の <code>prefix[Pdomain]sslot</code> の記法に基づく説明（実機の <code>enp0s3</code> は確認していない）</td>
+</tr>
+<tr>
+<td><code>ifconfig</code> <code>netstat</code> <code>route</code> が標準では入っていない</td>
+<td>実出力（<code>command not found</code>、Debian 13 の最小構成）</td>
+</tr>
+<tr>
+<td>NetworkManager の <code>nmcli</code> の出力、プロファイルの keyfile、<code>modify</code> の直後は未反映で <code>up</code> で反映</td>
+<td>実出力（NetworkManager 1.52.1、<code>unshare -n</code> の中の dummy デバイス。keyfile は <code>/etc/NetworkManager/system-connections/lab.nmconnection</code>）</td>
+</tr>
+<tr>
+<td>AlmaLinux 10 の NetworkManager の場所と、<code>/etc/sysconfig/network-scripts</code> が無いこと</td>
+<td>実出力（AlmaLinux 10.3 のコンテナに NetworkManager 1.58.0 を入れて <code>ls</code>）。「RHEL 系の標準が NetworkManager」であることは Red Hat の文書で確認していない（docs.redhat.com に接続できなかった）</td>
+</tr>
+<tr>
+<td><code>nmtui</code> は NetworkManager の TUI</td>
+<td><code>nmtui(1)</code> の NAME</td>
+</tr>
+<tr>
+<td>Netplan の <code>generate</code>（systemd-networkd 用 <code>.network</code> の生成）、<code>get</code>、YAML の誤りの表示、権限の警告</td>
+<td>実出力（netplan.io 1.1.2）。<code>apply</code> と <code>try</code> の動作は実行しておらず、本文は <code>netplan(8)</code> の説明による</td>
+</tr>
+<tr>
+<td>ifupdown の <code>ifup</code> <code>ifdown</code> <code>ifup --no-act</code> <code>ifquery</code></td>
+<td>実出力（ifupdown 0.8.44）</td>
+</tr>
+<tr>
+<td><code>iw</code> と <code>nmcli device wifi</code></td>
+<td>無線デバイスの無い環境のため、出力は取れていない。<code>iw dev</code> が何も出さない・<code>nmcli radio</code> が <code>WIFI-HW missing</code> は実出力。コマンドの形は <code>iw(8)</code>・<code>nmcli(1)</code></td>
+</tr>
+<tr>
+<td><code>host</code> <code>dig</code> は <code>/etc/hosts</code> を見ず、<code>getent</code> <code>ping</code> は見る。<code>nsswitch.conf</code> の順序で結果が変わる</td>
+<td>実出力（dnsmasq 2.91 をコンテナ内で DNS サーバーにして確認）</td>
+</tr>
+<tr>
+<td><code>search</code> による短い名前の補完</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>getent</code> の終了コード 2、<code>host</code> の NXDOMAIN と終了コード 1、DNS 不達で <code>dig</code> が <code>timed out</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>dig</code> の出力の読み方（<code>status</code> <code>flags</code> <code>ANSWER SECTION</code> <code>SERVER</code>）</td>
+<td>実出力（BIND dig 9.20.30）。<code>flags</code> の意味は一般的な説明で、<code>dig(1)</code> の本文では確認していない</td>
+</tr>
+<tr>
+<td><code>ss -tulnp</code> の見方、<code>nc -zv</code>、<code>Connection refused</code>、UDP の待ち受け、<code>ss</code> の <code>-p</code></td>
+<td>実出力（OpenBSD netcat 1.229）。<code>timed out</code> の例は実行していない（本文は一般的な説明）</td>
+</tr>
+<tr>
+<td><code>nc</code>（OpenBSD 版）と <code>ncat</code>（nmap 付属）は別の実装でオプションが違う</td>
+<td><code>nc -h</code> と <code>ncat --version</code> の実出力（Debian 13 に両方入れた）</td>
+</tr>
+<tr>
+<td>RPM 系のパッケージ名（<code>iproute</code>（<code>ip</code>）<code>bind-utils</code>（<code>dig</code>）<code>nmap-ncat</code>（<code>ncat</code>）<code>iputils</code>（<code>tracepath</code>）<code>traceroute</code> <code>curl</code> <code>wget</code>）</td>
+<td>実出力（AlmaLinux 10.3：<code>dnf provides</code> で各コマンドの所属パッケージを確認）</td>
+</tr>
+<tr>
+<td>RPM 系で <code>nc</code> が <code>ncat</code>（<code>nmap-ncat</code>）を指すこと</td>
+<td>実出力（AlmaLinux 10.3、再確認 2026-12-11）：<code>/usr/bin/nc -&gt; /etc/alternatives/nc</code>、<code>nmap-ncat-7.92-5.el10</code> が提供</td>
+</tr>
+<tr>
+<td><code>scp</code> の <code>-P</code> と <code>ssh</code> の <code>-p</code>、<code>-r</code>、SFTP プロトコルを使う（<code>-O</code> で旧方式）</td>
+<td>実出力（<code>scp -P 2222</code>）。<code>scp(1)</code></td>
+</tr>
+<tr>
+<td><code>curl</code> の <code>-s -o -O -I -f</code>、終了コード 7 と 22、<code>wget</code> の <code>-q -O --spider</code></td>
+<td>実出力（curl・wget は Debian 13、サーバーは <code>python3 -m http.server</code>）</td>
+</tr>
+<tr>
+<td><code>wget</code> が同名のファイルで <code>.1</code> を付ける。<code>wget</code> の終了コードは 404 で 8、接続拒否で 4</td>
+<td>実出力（Debian 13、再確認 2026-12-11。<code>python3 -m http.server</code> に対して 2 回取得すると <code>index.txt.1</code> ができた）</td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：<code>nameserver</code> は最大 3 つ（<code>MAXNS</code>）、<code>search</code> が複数あれば最後のものだけ使う</td>
+<td><code>resolv.conf(5)</code>（Debian 13 の man ページ。27〜29 行・57〜58 行）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：<code>sha256sum</code> の出力は「ハッシュ + 空白 2 つ + ファイル名」（<code>-b</code> だと空白 + <code>*</code>）。壊れた一覧では <code>no properly formatted checksum lines found</code>（rc 1）</td>
+<td>実出力（Debian 13、<code>od -c</code> で確認）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：<code>curl</code> は 404 でも終了コード 0、接続拒否で 7。<code>curl -I</code> は HTTP/1.0 200 OK を返す</td>
+<td>実出力（Debian 13）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：<code>traceroute</code> の既定は UDP で、最初のプローブの宛先ポートは 33434。<code>scp -O</code> は旧 SCP プロトコル</td>
+<td><code>traceroute(8)</code>、<code>scp(1)</code>（Debian 13 の man ページ）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：<code>ping -W</code> は応答を待つ秒数、<code>-w</code> は全体の期限。<code>ss -l</code> は待ち受けだけ、<code>-a</code> は両方</td>
+<td><code>ping(8)</code>、<code>ss(8)</code>（Debian 13 の man ページ）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：<code>nc -zv</code> は成功で <code>succeeded!</code>、閉じたポートで <code>Connection refused</code>（rc 1）。<code>/etc/services</code> に ftp 21・telnet 23・pop3 110・imap 143・submission 587</td>
+<td>実出力（Debian 13、名前空間内の <code>nc</code>、<code>grep /etc/services</code>）</td>
+</tr>
+<tr>
+<td><code>sha256sum -c</code>、<code>md5sum</code> の出力と終了コード</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：存在しないゲートウェイ（直結ネットワーク外）へ <code>ip route add default via 198.51.100.1</code> は <code>Error: Nexthop has invalid gateway.</code>（rc 2）、経路が無い宛先への <code>ping</code> は <code>Network is unreachable</code>（rc 2）、<code>ip route replace default via …</code> で既定経路を差し替え、<code>ip route del default</code> で消える、<code>ip addr flush dev</code> でアドレスが消える。<code>ifup eth9</code>（<code>/etc/network/interfaces</code> に無い）は <code>ifup: unknown interface eth9</code>。<code>ip route get 203.0.113.5</code> は使う経路と送信元アドレスを表示</td>
+<td>実出力（Debian 13、<code>unshare -Urn</code> の名前空間内の dummy インターフェース）</td>
+</tr>
+<tr>
+<td><strong>カード検証 2026-12-11</strong>：<code>scp /tmp/site root@127.0.0.1:/tmp/dest/</code>（<code>-r</code> なし）→ <code>local &quot;/tmp/site&quot; is not a regular file</code>、<code>scp -r</code> ではツリーごと送れた。<code>dig -x 192.0.2.10 +short</code>（ループバックの dnsmasq）は <code>www.example.test.</code>、<code>dig 192.0.2.10 +short</code> と <code>dig PTR 192.0.2.10 +short</code> は空、<code>dig -p 127.0.0.1 …</code> は <code>Couldn't parse port number</code>。<code>nmcli connection start/enable/activate</code> は <code>argument '…' not understood</code>、<code>connection up</code> は受理（NetworkManager が動いていないので、その後は <code>Could not create NMClient object</code>）。<code>ip route add default dev 192.0.2.254</code> は <code>Cannot find device</code>、<code>route</code> は <code>command not found</code>（net-tools なし）</td>
+<td>実出力（Debian 13、AlmaLinux 10.3。ネットワーク名前空間のダミーインターフェース）</td>
+</tr>
+<tr>
+<td>LPIC-1 102-500 の 109.1〜109.4 の用語</td>
+<td>https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-shell.html">1.08 シェルとスクリプト（起動ファイル・alias・PATH・Bash スクリプトの書き方）</a></div><div><a href="10-admin.html">1.10 システム管理（アカウント管理・ジョブスケジューリング・ローカライゼーション）</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,1679 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.04 GNUとUnixのコマンド（コマンドライン・フィルタ・リダイレクト・正規表現・vi） | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.04 GNUとUnixのコマンド（コマンドライン・フィルタ・リダイレクト・正規表現・vi）</nav>
+<h1>1.04 GNUとUnixのコマンド</h1>
+<p>101試験の主題1.04（重要度の小計 <strong>15</strong>。101試験で最大）。項目は 1.04.1「コマンドラインの操作」（重要度4）、1.04.2「フィルタを使ったテキストストリームの処理」（3）、1.04.3「ストリーム、パイプ、リダイレクトの使用」（4）、1.04.4「正規表現を使用したテキストファイルの検索」（2）、1.04.5「エディタを使った基本的なファイル編集の実行」（2）。
+<strong>シェルは bash を前提</strong>とする。この章は暗記より <strong>«打って結果を予想する» 練習</strong>が効く。出力例は、すべてこの教材用に Debian 13（bash 5.2）で実行して取った。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.04.1</td>
+<td>シェル変数と環境変数（<code>set</code> <code>unset</code> <code>export</code> <code>env</code> <code>echo</code>）、引用符、コマンド置換</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>1.04.1</td>
+<td>コマンド履歴（<code>history</code> <code>.bash_history</code>）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>1.04.1</td>
+<td>コマンドの呼び出し（<code>bash</code> <code>pwd</code> <code>.</code> 相対パス・絶対パス）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>1.04.1</td>
+<td>マニュアル（<code>man</code>）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.04.2</td>
+<td><code>cat</code> <code>head</code> <code>less</code> <code>sed</code> <code>sort</code> <code>tail</code> <code>uniq</code> <code>wc</code> <code>hexdump</code></td>
+<td>7</td>
+</tr>
+<tr>
+<td>1.04.3</td>
+<td>リダイレクト（<code>&lt;</code> <code>&gt;</code> <code>&gt;&gt;</code> <code>2&gt;&amp;1</code>）、パイプ（<code>|</code>）、<code>xargs</code>、<code>tee</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td>1.04.4</td>
+<td>正規表現、<code>sed</code> による置換、<code>grep</code> <code>grep -E</code> <code>grep -F</code></td>
+<td>9・10</td>
+</tr>
+<tr>
+<td>1.04.5</td>
+<td>vi（<code>i</code> <code>a</code> <code>ESC</code> <code>h j k l</code> <code>x dd yy p u</code> <code>:w :wq :q!</code> <code>/ ?</code>）、<code>EDITOR</code> <code>nano</code> <code>emacs</code></td>
+<td>11・12</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. コマンドラインの基本</h2>
+<p>書式は <strong><code>コマンド [オプション] [引数]</code></strong>。区切りは空白で、複数並べるときは次の記号を使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>;</code></td>
+<td>前のコマンドの成否にかかわらず、続けて実行</td>
+<td><code>cd /tmp; ls</code></td>
+</tr>
+<tr>
+<td><code>&amp;&amp;</code></td>
+<td><strong>前が成功（終了コード 0）したときだけ</strong>次を実行</td>
+<td><code>mkdir d &amp;&amp; cd d</code></td>
+</tr>
+<tr>
+<td><code>||</code></td>
+<td><strong>前が失敗したときだけ</strong>次を実行</td>
+<td><code>grep -q x f || echo none</code></td>
+</tr>
+<tr>
+<td><code>&amp;</code></td>
+<td>前のコマンドをバックグラウンドで起動（1.02.2）</td>
+<td><code>sleep 100 &amp;</code></td>
+</tr>
+<tr>
+<td><code>\</code></td>
+<td>行の最後に置くと <strong>次の行に続ける</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>直前のコマンドの終了コードは <strong><code>$?</code></strong>。成功は 0、失敗は 0 以外。</p>
+<pre><code class="language-console">$ true &amp;&amp; echo and-ok
+and-ok
+$ false || echo or-ok
+or-ok
+$ true; echo $?
+0
+$ false; echo $?
+1
+</code></pre>
+<hr />
+<h2>2. 変数と環境変数：<code>set</code>、<code>unset</code>、<code>export</code>、<code>env</code>、<code>echo</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>範囲</th>
+<th>作り方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>シェル変数</strong></td>
+<td>今のシェルの中だけ</td>
+<td><code>X=abc</code>（<strong><code>=</code> の前後に空白を入れない</strong>）</td>
+</tr>
+<tr>
+<td><strong>環境変数</strong></td>
+<td>シェルと、そこから起動する <strong>子プロセスに引き継がれる</strong></td>
+<td><code>export X</code>（または <code>export X=abc</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ X=abc; echo &quot;[$X]&quot;
+[abc]
+$ bash -c 'echo &quot;child:[$X]&quot;'      # export していないので子には渡らない
+child:[]
+$ export X; bash -c 'echo &quot;child:[$X]&quot;'
+child:[abc]
+$ unset X; echo &quot;[$X]&quot;
+[]
+$ X=1 bash -c 'echo $X'            # そのコマンド1回だけ環境変数を渡す書き方
+1
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>set</code></td>
+<td><strong>シェル変数・環境変数・関数をすべて</strong>表示（引数なし）。<code>set -o</code> <code>set -u</code> などのオプション設定にも使う</td>
+</tr>
+<tr>
+<td><code>env</code>（<code>printenv</code>）</td>
+<td><strong>環境変数だけ</strong>を表示。<code>env X=1 コマンド</code> で一時的な環境でコマンドを実行</td>
+</tr>
+<tr>
+<td><code>export 名前[=値]</code></td>
+<td>環境変数にする。<code>export -p</code> で一覧</td>
+</tr>
+<tr>
+<td><code>unset 名前</code></td>
+<td>変数を消す</td>
+</tr>
+<tr>
+<td><code>echo $名前</code></td>
+<td>値を表示。<strong><code>$</code> を付ける</strong>のは参照のとき</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ export V=1
+$ env | grep &quot;^V=&quot;
+V=1
+$ set | grep &quot;^V=&quot;
+V=1
+</code></pre>
+<p><code>set -u</code> を付けると、<strong>未定義の変数を参照したときエラー</strong>にできる（<code>bash: NOPE: unbound variable</code>）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>X = abc</code>（空白あり）は「<code>X</code> というコマンドに <code>=</code> と <code>abc</code> を渡す」と解釈されてエラーになる。代入は <code>X=abc</code>。</p>
+<p><strong>引っかけ</strong>：<code>export</code> は <strong>子プロセスに渡すためのもの</strong>。親のシェルの変数を子が書き換えても、親には戻らない。</p>
+</blockquote>
+<hr />
+<h2>3. 引用符とコマンド置換</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+<th>例（<code>Y=5</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>'...'</code> シングルクォート</td>
+<td><strong>中身を一切展開しない</strong></td>
+<td><code>'$Y $(date)'</code> → <code>$Y $(date)</code></td>
+</tr>
+<tr>
+<td><code>&quot;...&quot;</code> ダブルクォート</td>
+<td><strong>変数（<code>$Y</code>）とコマンド置換は展開する</strong>が、空白で分割せず、ワイルドカードも展開しない</td>
+<td><code>&quot;$Y ${Y}th&quot;</code> → <code>5 5th</code></td>
+</tr>
+<tr>
+<td><code>\</code> バックスラッシュ</td>
+<td>次の1文字だけをそのまま扱う</td>
+<td><code>\$Y</code> → <code>$Y</code></td>
+</tr>
+<tr>
+<td><code>$(コマンド)</code></td>
+<td><strong>コマンドの標準出力に置き換える</strong>（コマンド置換）</td>
+<td><code>echo &quot;files: $(ls | wc -l)&quot;</code></td>
+</tr>
+<tr>
+<td><code>`コマンド`</code></td>
+<td>同じ意味の旧式。ネストしにくい</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ Y=5; echo &quot;$Y ${Y}th '$Y' \$Y \&quot;$Y\&quot;&quot;
+5 5th '5' $Y &quot;5&quot;
+$ echo '$Y $(date)'
+$Y $(date)
+$ echo &quot;$(echo hi) `echo there`&quot;
+hi there
+$ echo a    b
+a b
+$ echo &quot;a    b&quot;
+a    b
+$ touch 'x y'; ls x*; ls &quot;x y&quot;
+x y
+x y
+$ echo &quot;*&quot; '*' \*
+* * *
+</code></pre>
+<p><code>echo a    b</code> は空白が詰まるのに、引用符で囲めば空白が保たれる（引数が1つに保たれる）。空白を含むファイル名は、<strong>常にダブルクォートで囲む</strong>習慣をつける。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：ダブルクォートの中の <code>'</code> は、ただの文字。<code>&quot;it's&quot;</code> は問題ない。シングルクォートの中では <strong>変数が展開されない</strong>ので、<code>'$HOME'</code> は文字列 <code>$HOME</code> のまま。</p>
+</blockquote>
+<hr />
+<h2>4. コマンドの探し方と実行：<code>PATH</code>、相対パス、絶対パス、<code>.</code></h2>
+<p>コマンド名だけ（スラッシュなし）を入力すると、シェルは <strong>環境変数 <code>PATH</code> のディレクトリを順に探す</strong>。</p>
+<pre><code class="language-console">$ echo &quot;$PATH&quot;
+/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>入力</th>
+<th>探し方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hello.sh</code></td>
+<td><strong><code>PATH</code> 上のディレクトリ</strong>を探す。カレントは含まれない（<code>PATH</code> に <code>.</code> を入れていなければ）</td>
+</tr>
+<tr>
+<td><code>./hello.sh</code></td>
+<td><strong>カレントディレクトリ</strong>のファイル（相対パス）</td>
+</tr>
+<tr>
+<td><code>/tmp/l4/hello.sh</code></td>
+<td><strong>絶対パス</strong>（<code>/</code> から始まる）</td>
+</tr>
+<tr>
+<td><code>../l4/hello.sh</code></td>
+<td>1つ上から（相対パス）</td>
+</tr>
+<tr>
+<td><code>bash hello.sh</code></td>
+<td><code>bash</code> に読ませる。<strong>実行権が無くても動く</strong></td>
+</tr>
+<tr>
+<td><code>. ./hello.sh</code>（<code>source</code>）</td>
+<td><strong>今のシェルの中で</strong>読み込んで実行（サブシェルを作らない）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ hello.sh
+bash: hello.sh: command not found
+$ ./hello.sh
+hello from script
+$ (PATH=$PATH:.; hello.sh)
+hello from script
+</code></pre>
+<p><code>.</code> と <code>source</code> の違いは「サブシェルか、今のシェルか」にある。<strong>変数や <code>cd</code> の効果が残る</strong>のは後者。</p>
+<pre><code class="language-console">$ echo 'V=fromscript; cd /' &gt; setv.sh
+$ bash setv.sh; echo &quot;[$V] $(pwd)&quot;       # 子のシェルで実行 → 親には影響しない
+[] /tmp/l4
+$ . ./setv.sh; echo &quot;[$V] $(pwd)&quot;        # 今のシェルで実行 → 残る
+[fromscript] /
+</code></pre>
+<h3>見つからないとき・動かないときの終了コード</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>メッセージ</th>
+<th><code>$?</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PATH</code> に無い、存在しない</td>
+<td><code>command not found</code> / <code>No such file or directory</code></td>
+<td><strong>127</strong></td>
+</tr>
+<tr>
+<td>ファイルはあるが実行権が無い</td>
+<td><code>Permission denied</code></td>
+<td><strong>126</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ nosuchcmd;  echo rc=$?
+bash: nosuchcmd: command not found
+rc=127
+$ touch plain; ./plain;  echo rc=$?
+bash: ./plain: Permission denied
+rc=126
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：カレントにある実行ファイルを <code>hello.sh</code> とだけ打っても動かない（<code>PATH</code> にカレントが無い）。<strong><code>./</code> を付ける</strong>。セキュリティ上、一般ユーザーの <code>PATH</code> にカレントを入れるのは避ける。</p>
+</blockquote>
+<p><code>pwd</code> は現在のディレクトリ。<code>pwd -P</code> はシンボリックリンクを解決した実体のパス。</p>
+<hr />
+<h2>5. コマンド履歴：<code>history</code>、<code>.bash_history</code></h2>
+<p>bash は入力したコマンドを <strong>メモリ上の履歴</strong>に溜め、<strong>シェルを終了するとき <code>~/.bash_history</code> に書き出す</strong>（実機で、<code>exit</code> のあとにファイルができることを確認）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>history</code></td>
+<td>履歴を番号付きで表示。<code>history 4</code> で直近4件</td>
+</tr>
+<tr>
+<td><code>!!</code></td>
+<td>直前のコマンドをもう一度</td>
+</tr>
+<tr>
+<td><code>!番号</code></td>
+<td>その番号のコマンド</td>
+</tr>
+<tr>
+<td><code>!文字列</code></td>
+<td>その文字列で始まる <strong>最新のコマンド</strong></td>
+</tr>
+<tr>
+<td><code>Ctrl+R</code></td>
+<td>履歴を <strong>逆方向に検索</strong>（入力しながら絞り込む）</td>
+</tr>
+<tr>
+<td><code>↑</code> <code>↓</code></td>
+<td>履歴をたどる</td>
+</tr>
+<tr>
+<td><code>history -d 番号</code></td>
+<td>その1件を消す</td>
+</tr>
+<tr>
+<td><code>history -c</code></td>
+<td>メモリ上の履歴を全消去</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ echo one
+one
+$ echo two
+two
+$ history
+    1  echo one
+    2  echo two
+    3  history
+$ !1
+echo one
+one
+$ !echo
+echo one
+one
+$ history -d 1
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>変数</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HISTSIZE</code></td>
+<td><strong>メモリ上</strong>に保持する件数（Debian の既定の <code>~/.bashrc</code> は 1000）</td>
+</tr>
+<tr>
+<td><code>HISTFILESIZE</code></td>
+<td><strong>履歴ファイル</strong>に保存する行数</td>
+</tr>
+<tr>
+<td><code>HISTFILE</code></td>
+<td>履歴ファイルの場所（既定 <code>~/.bash_history</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：履歴は <strong>終了時にまとめて書かれる</strong>。複数の端末で同時に使うと、<code>shopt histappend</code> が <strong>無効（bash の既定）なら、最後に閉じたシェルの内容で上書き</strong>されて、先に閉じた端末の履歴が失われる。Debian の既定の <code>~/.bashrc</code> は <code>shopt -s histappend</code> を入れているので追記になる（<code>/etc/skel/.bashrc</code>、Debian 13 で確認）。シェルが異常終了すると書かれない。</p>
+<p><strong>引っかけ</strong>：パスワードをコマンドの引数に書くと、履歴に残る。</p>
+</blockquote>
+<hr />
+<h2>6. マニュアル：<code>man</code></h2>
+<p><code>man コマンド名</code> で <strong>オンラインマニュアル</strong>を引く。セクション（章）番号がある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>セクション</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>一般ユーザーが使うコマンド</td>
+</tr>
+<tr>
+<td>2</td>
+<td>システムコール</td>
+</tr>
+<tr>
+<td>3</td>
+<td>ライブラリ関数</td>
+</tr>
+<tr>
+<td>4</td>
+<td>特殊ファイル（<code>/dev</code> など）</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>ファイルの形式と規約</strong>（<code>/etc/passwd</code> など）</td>
+</tr>
+<tr>
+<td>6</td>
+<td>ゲーム</td>
+</tr>
+<tr>
+<td>7</td>
+<td>その他（規約・概要）</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>システム管理コマンド</strong>（root が使う）</td>
+</tr>
+</tbody>
+</table></div>
+<p>同じ名前が複数のセクションにあるとき、番号で選ぶ。</p>
+<pre><code class="language-console">$ man -f passwd
+passwd (1)           - change user password
+passwd (1ssl)        - OpenSSL application commands
+passwd (5)           - the password file
+$ man 5 passwd           # /etc/passwd のファイル形式
+$ man -w 5 passwd
+/usr/share/man/man5/passwd.5.gz
+$ man -k '^passwd'       # 名前・説明からキーワード検索（apropos と同じ）
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>man -f 名前</code>（<code>whatis</code>）</td>
+<td><strong>1行の説明</strong>を出す</td>
+</tr>
+<tr>
+<td><code>man -k キーワード</code>（<code>apropos</code>）</td>
+<td><strong>キーワードを含む</strong>マニュアルを探す</td>
+</tr>
+<tr>
+<td><code>man 5 passwd</code></td>
+<td><strong>セクションを指定</strong></td>
+</tr>
+<tr>
+<td><code>man -w</code></td>
+<td>man ページのファイルの場所</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>man</code> の画面操作は <code>less</code> と同じ（次の節）。<strong><code>-k</code> や <code>whatis</code> はインデックスデータベースを使う</strong>ので、新しく入れたパッケージのマニュアルは、データベースの更新（<code>mandb</code>）が済むまで出ないことがある。</p>
+<hr />
+<h2>7. テキストを加工するフィルタ</h2>
+<p><strong>フィルタ</strong>は、標準入力から読んで標準出力へ書くコマンド。ファイルを引数にしてもよいが、<strong>パイプで繋ぐ</strong>のが基本形。以下の例は、次のファイル <code>fruit.txt</code>（名前・数・色）を使う。</p>
+<pre><code class="language-console">$ cat fruit.txt
+apple 30 red
+banana 12 yellow
+cherry 7 red
+apple 30 red
+date 120 brown
+elder 7 purple
+</code></pre>
+<h3><code>cat</code>、<code>head</code>、<code>tail</code></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cat ファイル...</code></td>
+<td>連結して表示。<code>-n</code> 行番号、<code>-A</code> 制御文字を可視化（タブが <code>^I</code>、行末が <code>$</code>）</td>
+</tr>
+<tr>
+<td><code>head -n 2</code></td>
+<td><strong>先頭2行</strong>（<code>-n -4</code> は <strong>末尾4行を除く</strong>）。<code>-c 8</code> は先頭8バイト</td>
+</tr>
+<tr>
+<td><code>tail -n 2</code></td>
+<td><strong>末尾2行</strong>。<code>tail -n +5</code> は <strong>5行目から最後まで</strong></td>
+</tr>
+<tr>
+<td><code>tail -f ファイル</code></td>
+<td><strong>追記を待ち続けて表示</strong>（ログの監視。<code>Ctrl+C</code> で終了）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ head -n 2 fruit.txt
+apple 30 red
+banana 12 yellow
+$ head -n -4 fruit.txt
+apple 30 red
+banana 12 yellow
+$ tail -n +5 fruit.txt
+date 120 brown
+elder 7 purple
+$ printf 'a\tb\n' | cat -A
+a^Ib$
+$ (echo l1 &gt; f.log; sleep 0.3; echo l2 &gt;&gt; f.log) &amp; timeout 1 tail -f f.log
+l1
+l2
+</code></pre>
+<h3><code>less</code></h3>
+<p><strong>ページャ</strong>（1画面ずつ表示するコマンド）。<code>man</code> の表示にも使われる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キー</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Space</code> / <code>f</code></td>
+<td>1画面進む</td>
+</tr>
+<tr>
+<td><code>b</code></td>
+<td>1画面戻る</td>
+</tr>
+<tr>
+<td><code>g</code> / <code>G</code></td>
+<td>先頭 / 末尾へ</td>
+</tr>
+<tr>
+<td><code>/文字列</code></td>
+<td>前方検索（<code>n</code> で次、<code>N</code> で逆方向）</td>
+</tr>
+<tr>
+<td><code>?文字列</code></td>
+<td>後方検索</td>
+</tr>
+<tr>
+<td><code>q</code></td>
+<td>終了</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>cat</code> は全部を流すが、<code>less</code> は <strong>必要な所だけ見られる</strong>。長い出力は <code>コマンド | less</code> で見る。</p>
+<h3><code>wc</code></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>（なし）</td>
+<td>行数・単語数・バイト数</td>
+</tr>
+<tr>
+<td><code>-l</code></td>
+<td><strong>行数</strong></td>
+</tr>
+<tr>
+<td><code>-w</code></td>
+<td>単語数</td>
+</tr>
+<tr>
+<td><code>-c</code></td>
+<td><strong>バイト数</strong></td>
+</tr>
+<tr>
+<td><code>-m</code></td>
+<td><strong>文字数</strong>（ロケール依存）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ wc fruit.txt
+ 6 18 86 fruit.txt
+$ wc -l fruit.txt
+6 fruit.txt
+$ wc -l &lt; fruit.txt        # ファイル名を出したくないときは標準入力から
+6
+$ printf 'あい\n' | LC_ALL=C.UTF-8 wc -m
+3
+$ printf 'あい\n' | LC_ALL=C wc -m -c
+      7       7
+</code></pre>
+<p>UTF-8 ロケールでは <code>あい\n</code> が <strong>3文字（7バイト）</strong>、C ロケールでは文字数もバイトで数える（7）。</p>
+<h3><code>sort</code></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>（なし）</td>
+<td><strong>文字列として</strong>辞書順</td>
+</tr>
+<tr>
+<td><code>-n</code></td>
+<td><strong>数値</strong>として比較</td>
+</tr>
+<tr>
+<td><code>-r</code></td>
+<td>逆順</td>
+</tr>
+<tr>
+<td><code>-k 2</code> / <code>-k 2,2</code></td>
+<td><strong>2番目のフィールド</strong>で比較（<code>-k 2</code> は2番目以降の全体、<code>-k 2,2</code> は2番目だけ）</td>
+</tr>
+<tr>
+<td><code>-t ':'</code></td>
+<td>フィールドの区切り文字を指定（既定は空白の連続）</td>
+</tr>
+<tr>
+<td><code>-u</code></td>
+<td><strong>重複を除く</strong></td>
+</tr>
+<tr>
+<td><code>-h</code></td>
+<td><code>1K</code> <code>2M</code> のような人が読むサイズを比較</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ printf '10\n9\n100\n' | sort
+10
+100
+9
+$ printf '10\n9\n100\n' | sort -n
+9
+10
+100
+$ printf '10\n9\n100\n' | sort -nr
+100
+10
+9
+$ sort -k2,2nr fruit.txt | head -2
+date 120 brown
+apple 30 red
+$ sort -t' ' -k3,3 -k2,2n fruit.txt | head -3
+date 120 brown
+elder 7 purple
+cherry 7 red
+$ printf '1K\n2M\n500\n' | sort -h
+500
+1K
+2M
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：数字を <code>sort</code> だけで並べると <code>10 100 9</code> になる。<strong><code>-n</code> が必要</strong>。</p>
+</blockquote>
+<h3><code>uniq</code></h3>
+<p><strong>隣り合った</strong>重複行を扱う。<strong>事前に <code>sort</code> する</strong>のが決まり。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>（なし）</td>
+<td>連続する同じ行を1行にまとめる</td>
+</tr>
+<tr>
+<td><code>-c</code></td>
+<td>各行の <strong>出現回数</strong>を前に付ける</td>
+</tr>
+<tr>
+<td><code>-d</code></td>
+<td><strong>重複した行だけ</strong>表示</td>
+</tr>
+<tr>
+<td><code>-u</code></td>
+<td><strong>重複していない行だけ</strong>表示</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ uniq fruit.txt | wc -l           # 離れた重複は消えない
+6
+$ sort fruit.txt | uniq | wc -l
+5
+$ sort fruit.txt | uniq -c | head -3
+      2 apple 30 red
+      1 banana 12 yellow
+      1 cherry 7 red
+$ sort fruit.txt | uniq -d
+apple 30 red
+$ awk '{print $3}' fruit.txt | sort | uniq -c | sort -rn
+      3 red
+      1 yellow
+      1 purple
+      1 brown
+</code></pre>
+<p>最後は <strong>«並べ替え → 数え上げ → 多い順»</strong> の定番の組み合わせ。</p>
+<h3><code>sed</code>（行ごとに編集するストリームエディタ）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sed 's/旧/新/'</code></td>
+<td><strong>各行で最初に一致した1つ</strong>を置換</td>
+</tr>
+<tr>
+<td><code>sed 's/旧/新/g'</code></td>
+<td><strong>すべて</strong>置換（global）</td>
+</tr>
+<tr>
+<td><code>sed 's/旧/新/2'</code></td>
+<td><strong>2番目</strong>だけ置換</td>
+</tr>
+<tr>
+<td><code>sed -n '2,3p'</code></td>
+<td><strong>2〜3行目だけ</strong>表示（<code>-n</code> は自動出力の抑止、<code>p</code> が表示）</td>
+</tr>
+<tr>
+<td><code>sed '/apple/d'</code></td>
+<td><code>apple</code> を含む行を <strong>削除</strong></td>
+</tr>
+<tr>
+<td><code>sed '1d'</code></td>
+<td>1行目を削除</td>
+</tr>
+<tr>
+<td><code>sed -e 's/a/A/' -e 's/b/B/'</code></td>
+<td><strong>複数の編集</strong>を順に適用</td>
+</tr>
+<tr>
+<td><code>sed -i 's/旧/新/' ファイル</code></td>
+<td><strong>ファイルを直接書き換える</strong>（<code>-i.bak</code> でバックアップを残す）</td>
+</tr>
+<tr>
+<td><code>sed -E 's/(...)/\1/'</code></td>
+<td>拡張正規表現。<strong>後方参照 <code>\1</code></strong></td>
+</tr>
+<tr>
+<td><code>sed 's#/usr/bin#/opt/bin#'</code></td>
+<td><strong>区切り文字を <code>/</code> 以外に</strong>（パスを置換するときに便利）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ echo &quot;hello world hello&quot; | sed 's/hello/HI/'
+HI world hello
+$ echo &quot;hello world hello&quot; | sed 's/hello/HI/g'
+HI world HI
+$ echo &quot;hello world hello&quot; | sed 's/hello/HI/2'
+hello world HI
+$ sed -n '2,3p' fruit.txt
+banana 12 yellow
+cherry 7 red
+$ sed '/apple/d' fruit.txt | wc -l
+4
+$ sed -E 's/([a-z]+) ([0-9]+)/\2:\1/' fruit.txt | head -2
+30:apple red
+12:banana yellow
+$ sed 's#/usr/bin#/opt/bin#' &lt;&lt;&lt; &quot;/usr/bin/x&quot;
+/opt/bin/x
+$ cp fruit.txt f2.txt; sed -i.bak 's/red/RED/' f2.txt; ls f2.txt*
+f2.txt  f2.txt.bak
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>sed 's/a/b/'</code> は <strong>各行の最初の1つ</strong>だけ。全部なら <code>g</code>。</p>
+<p><strong>引っかけ</strong>：<code>sed -i</code> は元のファイルを <strong>上書き</strong>する。<strong>戻せない</strong>ので、まず <code>-i</code> なしで結果を確認するか、<code>-i.bak</code> で残す。</p>
+</blockquote>
+<h3><code>hexdump</code></h3>
+<p>中身を <strong>16進数</strong>で見る。<code>-C</code> は「16進＋ASCII」の標準的な形式。</p>
+<pre><code class="language-console">$ printf 'Linux\n' | hexdump -C
+00000000  4c 69 6e 75 78 0a                                 |Linux.|
+00000006
+</code></pre>
+<p><code>0a</code> は改行（LF）。改行コードやバイナリの確認に使う。</p>
+<hr />
+<h2>8. ストリーム・リダイレクト・パイプ</h2>
+<p>プロセスは3本の流れを持つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名前</th>
+<th>番号</th>
+<th>既定の接続先</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>標準入力（stdin）</strong></td>
+<td>0</td>
+<td>キーボード</td>
+</tr>
+<tr>
+<td><strong>標準出力（stdout）</strong></td>
+<td>1</td>
+<td>画面</td>
+</tr>
+<tr>
+<td><strong>標準エラー出力（stderr）</strong></td>
+<td>2</td>
+<td>画面</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記法</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&gt; ファイル</code></td>
+<td>標準出力を <strong>ファイルに上書き</strong></td>
+</tr>
+<tr>
+<td><code>&gt;&gt; ファイル</code></td>
+<td><strong>追記</strong></td>
+</tr>
+<tr>
+<td><code>&lt; ファイル</code></td>
+<td>標準入力を <strong>ファイルから</strong></td>
+</tr>
+<tr>
+<td><code>2&gt; ファイル</code></td>
+<td><strong>標準エラー</strong>だけをファイルへ（<code>1&gt; ファイル</code> は <code>&gt; ファイル</code> と同じ）</td>
+</tr>
+<tr>
+<td><code>&gt; ファイル 2&gt;&amp;1</code></td>
+<td><strong>標準出力もエラーも</strong>同じファイルへ（<code>2&gt;&amp;1</code> は «2 を 1 の今の行き先へ»）</td>
+</tr>
+<tr>
+<td><code>&amp;&gt; ファイル</code></td>
+<td>bash の短縮（上と同じ）</td>
+</tr>
+<tr>
+<td><code>2&gt; /dev/null</code></td>
+<td>エラーを <strong>捨てる</strong></td>
+</tr>
+<tr>
+<td><code>|</code>（パイプ）</td>
+<td>左の標準出力を <strong>右の標準入力</strong>へつなぐ</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ ls /nonexist /tmp/l4c &gt; both.txt 2&gt; err.txt
+$ cat err.txt
+ls: cannot access '/nonexist': No such file or directory
+$ ls /nonexist /tmp/l4c &gt; all.txt 2&gt;&amp;1
+$ cat all.txt
+ls: cannot access '/nonexist': No such file or directory
+/tmp/l4c:
+all.txt
+both.txt
+...
+ls /nonexist 2&gt;/dev/null; echo &quot;rc=$?&quot;
+rc=2
+</code></pre>
+<p><strong>順序が意味を持つ</strong>。リダイレクトは左から順に処理される。</p>
+<pre><code class="language-console">$ ls /nonexist /tmp/l4c 2&gt;&amp;1 &gt;/dev/null     # 2 が先に 1（画面）にくっつく → エラーは画面に出る
+ls: cannot access '/nonexist': No such file or directory
+$ ls /nonexist /tmp/l4c &gt;/dev/null 2&gt;&amp;1     # 先に 1 を捨て先へ → 2 もそこへ → 何も出ない
+$
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>2&gt;&amp;1 &gt; ファイル</code> と <code>&gt; ファイル 2&gt;&amp;1</code> は <strong>別物</strong>。後者が «両方をファイルへ» の正しい書き方。</p>
+<p><strong>引っかけ</strong>：<code>&gt; ファイル</code> は <strong>実行前にファイルを空にする</strong>。<code>sort file &gt; file</code> のように <strong>同じファイルを入力と出力にすると、中身が消える</strong>。<code>set -C</code>（noclobber）で上書きを禁止でき、そのときは <code>&gt;|</code> で強制上書き。</p>
+</blockquote>
+<h3><code>xargs</code>：標準入力を引数に変える</h3>
+<p><strong>パイプで受け取った文字列を、コマンドの引数として渡す</strong>。引数を取るコマンド（<code>rm</code> <code>ls</code> <code>mv</code>）に、リストを渡すときの定番。</p>
+<pre><code class="language-console">$ printf 'a b\nc\n' | xargs echo
+a b c
+$ printf '1\n2\n3\n4\n5\n' | xargs -n 2 echo
+1 2
+3 4
+5
+$ printf 'a\nb\n' | xargs -I{} echo &quot;file-{}.txt&quot;
+file-a.txt
+file-b.txt
+$ find . -name 'sp*' | xargs ls                 # 空白を含む名前が割れる
+ls: cannot access './sp': No such file or directory
+ls: cannot access 'ace': No such file or directory
+$ find . -name 'sp*' -print0 | xargs -0 ls     # NUL 区切りなら壊れない
+./sp ace
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-n N</code></td>
+<td><strong>1回の実行で渡す引数を N 個</strong>までにする</td>
+</tr>
+<tr>
+<td><code>-I{}</code></td>
+<td><strong>置換文字列</strong>。入力の1行ずつを <code>{}</code> の位置へ入れて実行</td>
+</tr>
+<tr>
+<td><code>-0</code></td>
+<td>区切りを <strong>NUL</strong> と見なす（<code>find -print0</code> と組む）</td>
+</tr>
+<tr>
+<td><code>-r</code></td>
+<td>入力が空なら <strong>コマンドを実行しない</strong>（GNU）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：GNU の <code>xargs</code> は <strong>入力が空でもコマンドを1回実行</strong>する（<code>printf '' | xargs echo EMPTY</code> は <code>EMPTY</code> と出る）。<code>-r</code> を付ける。</p>
+</blockquote>
+<p><strong>パイプとの違い</strong>：パイプはコマンドの <strong>標準入力</strong>に渡す。<code>xargs</code> は <strong>引数</strong>に渡す。<code>ls</code> や <code>rm</code> は標準入力を読まないので、<code>find ... | rm</code> は動かない（<code>| xargs rm</code>）。</p>
+<h3><code>tee</code>：画面とファイルの両方へ</h3>
+<pre><code class="language-console">$ echo hi | tee t1.txt
+hi
+$ echo hi2 | tee -a t1.txt &gt; /dev/null
+$ cat t1.txt
+hi
+hi2
+</code></pre>
+<p><code>-a</code> は <strong>追記</strong>（既定は上書き）。<strong>パイプの途中の結果を保存しながら、画面にも流したい</strong>ときや、<strong><code>sudo</code> でファイルに書く</strong>ときに使う（<code>echo x | sudo tee /etc/file</code>。<code>sudo echo x &gt; /etc/file</code> はリダイレクトが一般ユーザーの権限で行われて失敗する）。</p>
+<h3>ヒアドキュメントなど</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;&lt; EOT ... EOT</code></td>
+<td><strong>ヒアドキュメント</strong>。行を標準入力として渡す</td>
+</tr>
+<tr>
+<td><code>&lt;&lt;&lt; &quot;文字列&quot;</code></td>
+<td><strong>ヒアストリング</strong>。文字列を標準入力として渡す</td>
+</tr>
+<tr>
+<td><code>-</code>（<code>cat -</code>）</td>
+<td>標準入力を表すファイル名</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>9. 正規表現</h2>
+<p><strong>パターンで文字列を表す</strong>書き方。ワイルドカード（1.03.2）とは別の体系で、<code>*</code> の意味も違う（ワイルドカードの <code>*</code> は «任意の文字列»、正規表現の <code>*</code> は «直前の文字の0回以上の繰り返し»）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>基本（BRE）</th>
+<th>拡張（ERE）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.</code></td>
+<td>任意の1文字</td>
+<td>○</td>
+<td>○</td>
+</tr>
+<tr>
+<td><code>*</code></td>
+<td>直前の 0回以上</td>
+<td>○</td>
+<td>○</td>
+</tr>
+<tr>
+<td><code>^</code> <code>$</code></td>
+<td>行頭・行末</td>
+<td>○</td>
+<td>○</td>
+</tr>
+<tr>
+<td><code>[abc]</code> <code>[^abc]</code> <code>[a-z]</code></td>
+<td>文字クラス・否定・範囲</td>
+<td>○</td>
+<td>○</td>
+</tr>
+<tr>
+<td><code>[[:digit:]]</code> <code>[[:alpha:]]</code> <code>[[:upper:]]</code> <code>[[:space:]]</code></td>
+<td><strong>POSIX 文字クラス</strong></td>
+<td>○</td>
+<td>○</td>
+</tr>
+<tr>
+<td><code>+</code> 1回以上、<code>?</code> 0回か1回</td>
+<td></td>
+<td><strong><code>\+</code> <code>\?</code></strong>（GNU 拡張）</td>
+<td><strong><code>+</code> <code>?</code></strong></td>
+</tr>
+<tr>
+<td><code>{n,m}</code> 回数指定</td>
+<td></td>
+<td><strong><code>\{n,m\}</code></strong></td>
+<td><strong><code>{n,m}</code></strong></td>
+</tr>
+<tr>
+<td><code>|</code> 選択</td>
+<td></td>
+<td><code>|</code>（GNU 拡張）</td>
+<td><strong><code>|</code></strong>（記号そのもの）</td>
+</tr>
+<tr>
+<td><code>( )</code> グループ</td>
+<td></td>
+<td><strong><code>\( \)</code></strong></td>
+<td><strong><code>( )</code></strong></td>
+</tr>
+<tr>
+<td><code>\1</code> 後方参照</td>
+<td>○</td>
+<td>○</td>
+<td>○</td>
+</tr>
+<tr>
+<td><code>\b</code> 単語の境界、<code>\&lt;</code> <code>\&gt;</code> 語頭・語末</td>
+<td>GNU 拡張</td>
+<td>GNU 拡張</td>
+<td>GNU 拡張</td>
+</tr>
+</tbody>
+</table></div>
+<p>要点は <strong>BRE では <code>+ ? { } ( ) |</code> を使うとき <code>\</code> を付け、ERE（<code>grep -E</code>、<code>sed -E</code>）では付けない</strong>こと。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>.</code>（任意の1文字）と <code>\.</code>（ピリオドそのもの）。IP アドレスの検索で <code>192.168</code> と書くと <code>192x168</code> にも当たる。リテラルで探すなら <code>grep -F</code>。</p>
+</blockquote>
+<hr />
+<h2>10. <code>grep</code></h2>
+<p><strong>行ごとにパターンに一致するか調べて、一致した行を表示する</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-i</code></td>
+<td>大文字小文字を区別しない</td>
+</tr>
+<tr>
+<td><code>-v</code></td>
+<td><strong>一致しない行</strong>を表示</td>
+</tr>
+<tr>
+<td><code>-n</code></td>
+<td>行番号を付ける</td>
+</tr>
+<tr>
+<td><code>-c</code></td>
+<td>一致した <strong>行数</strong>だけ</td>
+</tr>
+<tr>
+<td><code>-l</code></td>
+<td>一致した <strong>ファイル名</strong>だけ</td>
+</tr>
+<tr>
+<td><code>-r</code></td>
+<td>ディレクトリを再帰的に検索</td>
+</tr>
+<tr>
+<td><code>-w</code></td>
+<td><strong>単語として</strong>一致</td>
+</tr>
+<tr>
+<td><code>-o</code></td>
+<td><strong>一致した部分だけ</strong>表示</td>
+</tr>
+<tr>
+<td><code>-A N</code> <code>-B N</code> <code>-C N</code></td>
+<td>一致行の <strong>後ろ・前・前後 N 行</strong>も表示</td>
+</tr>
+<tr>
+<td><code>-e パターン</code></td>
+<td>パターンを指定（複数可）。<code>-</code> で始まるパターンにも使う</td>
+</tr>
+<tr>
+<td><code>-q</code></td>
+<td>何も出力せず、<strong>終了コードだけ</strong>返す</td>
+</tr>
+<tr>
+<td><strong><code>-E</code></strong></td>
+<td><strong>拡張正規表現</strong>（ERE）</td>
+</tr>
+<tr>
+<td><strong><code>-F</code></strong></td>
+<td><strong>固定文字列</strong>（正規表現として解釈しない）</td>
+</tr>
+</tbody>
+</table></div>
+<p>終了コードは、<strong>一致あり 0、一致なし 1、エラー 2</strong>。</p>
+<pre><code class="language-console">$ cat g.txt
+Error: disk full
+warning: low memory
+error: timeout
+INFO ok 200
+INFO ok 404
+a.b
+a+b
+user@example.com
+tel 03-1234-5678
+$ grep -i error g.txt
+Error: disk full
+error: timeout
+$ grep -v INFO g.txt | head -2
+Error: disk full
+warning: low memory
+$ grep -n INFO g.txt
+4:INFO ok 200
+5:INFO ok 404
+$ grep -c INFO g.txt
+2
+$ grep -o '[0-9]\+' g.txt | head -3
+200
+404
+03
+$ grep -A1 'Error' g.txt
+Error: disk full
+warning: low memory
+$ grep -rl &quot;disk&quot; .
+./g.txt
+</code></pre>
+<p>基本・拡張・固定の違いを、同じ入力で比べる。</p>
+<pre><code class="language-console">$ grep 'a.b' g.txt          # . は任意の1文字
+a.b
+a+b
+$ grep -F 'a.b' g.txt       # 固定文字列 → ピリオドそのもの
+a.b
+$ grep 'a+b' g.txt          # BRE の + は文字そのもの
+a+b
+$ grep -E 'a+b' g.txt       # ERE の + は «1回以上»（ab, aab...）→ 該当なし
+$ grep 'a\+b' g.txt         # GNU の BRE で \+ も «1回以上» → 該当なし
+$ grep -E '^(Error|error)' g.txt
+Error: disk full
+error: timeout
+$ grep -E '[0-9]{3}$' g.txt
+INFO ok 200
+INFO ok 404
+tel 03-1234-5678
+$ grep '[0-9]\{3\}$' g.txt     # BRE では \{ \}
+INFO ok 200
+INFO ok 404
+tel 03-1234-5678
+$ grep -E '[[:digit:]]{2,4}-[[:digit:]]{4}' g.txt
+tel 03-1234-5678
+$ grep -E '^.{3}$' g.txt       # ちょうど3文字の行
+a.b
+a+b
+$ grep -E '[a-z]+@[a-z]+\.[a-z]+' g.txt
+user@example.com
+$ echo 'abcabc' | grep -E '(abc)\1'     # 後方参照
+abcabc
+$ grep -q error g.txt; echo &quot;q rc=$?&quot;
+q rc=0
+$ grep zzz g.txt; echo &quot;nomatch rc=$?&quot;
+nomatch rc=1
+$ grep error nofile; echo &quot;err rc=$?&quot;
+grep: nofile: No such file or directory
+err rc=2
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>grep -F</code> と <code>grep -E</code> は <strong>別のモード</strong>。<code>-F</code> は «固定文字列の高速な検索»、<code>-E</code> は «拡張正規表現»。<code>fgrep</code> <code>egrep</code> は旧式の別名（Version 11.0 の項目は <code>grep -E</code> <code>grep -F</code>）。</p>
+<p><strong>引っかけ</strong>：<code>grep</code> の <code>-c</code> は <strong>行数</strong>であって、一致した回数ではない（1行に2回あっても1）。回数を数えるなら <code>grep -o ... | wc -l</code>。</p>
+</blockquote>
+<hr />
+<h2>11. vi の基本操作</h2>
+<p><strong>vi</strong> は、<strong>ほぼすべてのシステムに入っている</strong>エディタで、サーバーでの緊急の編集に欠かせない。<strong>モード</strong>がある点が最大の特徴。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>状態</th>
+<th>入り方 / 戻り方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ノーマル（コマンド）モード</strong></td>
+<td>起動直後。キーが «命令» になる</td>
+<td><strong><code>ESC</code></strong> で戻る</td>
+</tr>
+<tr>
+<td><strong>挿入モード</strong></td>
+<td>文字を入力する</td>
+<td><code>i</code> <code>a</code> <code>o</code> などで入る</td>
+</tr>
+<tr>
+<td><strong>コマンドラインモード（ex）</strong></td>
+<td><code>:</code> で始まる保存・終了・置換</td>
+<td><code>:</code> を押す</td>
+</tr>
+</tbody>
+</table></div>
+<h3>挿入モードに入る</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キー</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>i</code></td>
+<td><strong>カーソルの手前</strong>から挿入</td>
+</tr>
+<tr>
+<td><code>a</code></td>
+<td><strong>カーソルの後ろ</strong>から挿入（append）</td>
+</tr>
+<tr>
+<td><code>A</code></td>
+<td>行末から挿入</td>
+</tr>
+<tr>
+<td><code>o</code> / <code>O</code></td>
+<td><strong>下／上に新しい行</strong>を作って挿入</td>
+</tr>
+</tbody>
+</table></div>
+<h3>カーソル移動（ノーマルモード）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キー</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>h</code> <code>j</code> <code>k</code> <code>l</code></td>
+<td><strong>左・下・上・右</strong>（端末に依存せず使える）</td>
+</tr>
+<tr>
+<td><code>gg</code> / <code>G</code></td>
+<td>先頭行 / 最終行</td>
+</tr>
+<tr>
+<td><code>0</code> / <code>$</code></td>
+<td>行頭 / 行末</td>
+</tr>
+<tr>
+<td><code>w</code> / <code>b</code></td>
+<td>次の単語 / 前の単語</td>
+</tr>
+</tbody>
+</table></div>
+<h3>編集（ノーマルモード）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キー</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x</code></td>
+<td><strong>カーソルの1文字を削除</strong></td>
+</tr>
+<tr>
+<td><code>dd</code></td>
+<td><strong>1行を削除（切り取り）</strong></td>
+</tr>
+<tr>
+<td><code>yy</code></td>
+<td><strong>1行をコピー</strong></td>
+</tr>
+<tr>
+<td><code>p</code> / <code>P</code></td>
+<td><strong>カーソルの下／上に貼り付け</strong></td>
+</tr>
+<tr>
+<td><code>u</code></td>
+<td><strong>取り消し</strong>（undo）</td>
+</tr>
+<tr>
+<td><code>2dd</code></td>
+<td>2行削除（数字で回数指定）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>保存と終了（コマンドラインモード）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>:w</code></td>
+<td>保存</td>
+</tr>
+<tr>
+<td><code>:wq</code>（<code>ZZ</code>）</td>
+<td><strong>保存して終了</strong></td>
+</tr>
+<tr>
+<td><code>:q</code></td>
+<td>終了（<strong>変更があると拒否される</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>:q!</code></strong></td>
+<td><strong>変更を破棄して強制終了</strong></td>
+</tr>
+<tr>
+<td><code>:%s/旧/新/g</code></td>
+<td><strong>全行で置換</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>検索</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キー</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/文字列</code></td>
+<td><strong>前方</strong>検索（<code>n</code> で次、<code>N</code> で前）</td>
+</tr>
+<tr>
+<td><code>?文字列</code></td>
+<td><strong>後方</strong>検索</td>
+</tr>
+</tbody>
+</table></div>
+<p>実際に、キー列をスクリプトとして vi に与えた結果（<code>t.txt</code> は <code>line1</code> <code>line2</code> <code>line3</code>）。</p>
+<pre><code class="language-console">キー列「gg dd G p :q!」            → :q! なので保存されず、元のまま
+line1
+line2
+line3
+キー列「gg yy G p :w :q」          → 1行目をコピーして最終行の下に貼り付け
+line1
+line2
+line3
+line1
+キー列「/line3 x :wq」             → line3 を検索して x で1文字削除
+line1
+line2
+ine3
+キー列「A end ESC o below ESC O above ESC :wq」   → A=行末へ、o=下に行、O=上に行
+line1end
+above
+below
+line2
+line3
+キー列「:%s/line/L/g :wq」         → 全行置換
+L1
+L2
+L3
+キー列「2dd ZZ」                   → 2行削除して保存終了
+line3
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：起動直後に文字を打っても <strong>入力にならない</strong>（ノーマルモードだから、<code>dd</code> などの命令として解釈される）。<strong>まず <code>i</code></strong>。</p>
+<p><strong>引っかけ</strong>：<code>:q</code> は変更があると拒否される。<strong>破棄するなら <code>:q!</code></strong>、保存して終わるなら <code>:wq</code> か <code>ZZ</code>。</p>
+<p><strong>引っかけ（Debian 系）</strong>：Debian の最小構成の <code>vi</code> は <strong><code>vim.tiny</code></strong>（<code>/usr/bin/vi -&gt; /etc/alternatives/vi -&gt; /usr/bin/vim.tiny</code>）で、機能が絞られている。RPM 系の最小構成では <code>vi</code> は <code>vim-minimal</code>。基本の操作はどちらも同じ。</p>
+</blockquote>
+<hr />
+<h2>12. 標準エディタを切り替える：<code>EDITOR</code>、<code>nano</code>、<code>emacs</code></h2>
+<p><code>crontab -e</code>、<code>visudo</code>、<code>git commit</code>（メッセージ省略時）など、<strong>別のプログラムがエディタを呼び出す</strong>とき、どれを使うかは <strong>環境変数 <code>EDITOR</code></strong>（と、優先される <code>VISUAL</code>）で決まる。<code>crontab -e</code> は、AlmaLinux 10 では <code>crontab(1)</code> に「<code>VISUAL</code> または <code>EDITOR</code> で指定したエディタ」とあり、Debian 13 では <code>sensible-editor</code> が <code>$VISUAL</code>、<code>$EDITOR</code>、… の順に探す。</p>
+<pre><code class="language-console">$ export EDITOR=nano
+$ echo $EDITOR
+nano
+</code></pre>
+<p>恒久的にするには <code>~/.bashrc</code> などに <code>export EDITOR=nano</code> を書く（1.08.1）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>エディタ</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>vi / vim</strong></td>
+<td>モード型。どこにでもある</td>
+</tr>
+<tr>
+<td><strong>nano</strong></td>
+<td><strong>画面下にキー操作が出る</strong>初心者向け。モードなし。<code>Ctrl+O</code> 保存、<code>Ctrl+X</code> 終了</td>
+</tr>
+<tr>
+<td><strong>emacs</strong></td>
+<td>多機能。<code>Ctrl+x Ctrl+s</code> 保存、<code>Ctrl+x Ctrl+c</code> 終了</td>
+</tr>
+</tbody>
+</table></div>
+<p>Debian 系は <strong><code>update-alternatives</code></strong> で、システム全体の既定エディタ（<code>editor</code> コマンド）を切り替える仕組みも持つ。</p>
+<pre><code class="language-console">$ update-alternatives --display editor | head -3
+editor - auto mode
+  link best version is /bin/nano
+  link currently points to /bin/nano
+$ ls -l /usr/bin/select-editor
+-rwxr-xr-x 1 root root 2678 Apr 21  2025 /usr/bin/select-editor
+</code></pre>
+<p><code>select-editor</code> は、自分のアカウントの既定エディタを対話的に選ぶ Debian 系のコマンド。</p>
+<hr />
+<h2>13. Version 10.0 までの教材との違い（この章の範囲）</h2>
+<p>Version 10.0 の出題範囲にはあって、Version 11.0 の項目の一覧には <strong>名前が無くなった</strong>コマンドがある。市販の旧版の教材には書かれているが、<strong>11.0 の学習では優先度を下げてよい</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>旧版の範囲にあった</th>
+<th>内容</th>
+<th>11.0 の扱い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cut</code> <code>paste</code> <code>join</code> <code>nl</code> <code>od</code> <code>split</code> <code>tr</code> <code>fmt</code> <code>pr</code> <code>expand</code> <code>unexpand</code></td>
+<td>テキストの切り出し・結合・変換</td>
+<td><strong>項目名から外れた</strong>（11.0 の 1.04.2 は <code>cat head less sed sort tail uniq wc hexdump</code>）。実務では使うが、カードにはしない</td>
+</tr>
+<tr>
+<td><code>egrep</code> <code>fgrep</code></td>
+<td><code>grep -E</code> <code>grep -F</code> の旧式の別名</td>
+<td><code>grep -E</code> <code>grep -F</code> に一本化</td>
+</tr>
+</tbody>
+</table></div>
+<p>実務では <code>cut -d: -f1</code> や <code>tr a-z A-Z</code> はよく使うので、存在だけは知っておく。</p>
+<hr />
+<h2>14. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>変数を子プロセスにも渡したい</td>
+<td><code>export</code></td>
+</tr>
+<tr>
+<td>変数を展開したくない</td>
+<td>シングルクォート</td>
+</tr>
+<tr>
+<td>空白を含む名前を1つの引数に</td>
+<td>ダブルクォート</td>
+</tr>
+<tr>
+<td>カレントのスクリプトが動かない</td>
+<td><code>./</code> を付ける、実行権（<code>chmod +x</code>）</td>
+</tr>
+<tr>
+<td><code>command not found</code> / <code>Permission denied</code> の終了コード</td>
+<td>127 / 126</td>
+</tr>
+<tr>
+<td>スクリプトの変数を呼び出し元に残したい</td>
+<td><code>source</code> / <code>.</code></td>
+</tr>
+<tr>
+<td>直前のコマンドを繰り返す</td>
+<td><code>!!</code>、<code>Ctrl+R</code></td>
+</tr>
+<tr>
+<td>数値で並べ替える</td>
+<td><code>sort -n</code></td>
+</tr>
+<tr>
+<td>重複を数える</td>
+<td><code>sort | uniq -c</code></td>
+</tr>
+<tr>
+<td>エラーも一緒にファイルへ</td>
+<td><code>&gt; ファイル 2&gt;&amp;1</code></td>
+</tr>
+<tr>
+<td>パイプで渡した行を引数にしたい</td>
+<td><code>xargs</code></td>
+</tr>
+<tr>
+<td>画面とファイルの両方へ出力</td>
+<td><code>tee</code></td>
+</tr>
+<tr>
+<td><code>+</code> や <code>|</code> を <code>\</code> なしで使いたい</td>
+<td><code>grep -E</code></td>
+</tr>
+<tr>
+<td>記号を文字のまま探したい</td>
+<td><code>grep -F</code></td>
+</tr>
+<tr>
+<td>vi で変更を捨てて終了</td>
+<td><code>:q!</code></td>
+</tr>
+<tr>
+<td>保存して終了</td>
+<td><code>:wq</code> / <code>ZZ</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（101-500）のみで問われる点（カードにしない）</h2>
+<p>LinuC 11.0 の項目の一覧には無く、LPIC-1 の目標にだけ挙がる。</p>
+<ul>
+<li><strong>テキスト処理</strong>：<code>cut</code> <code>nl</code> <code>od</code> <code>paste</code> <code>split</code> <code>tr</code>、<code>sha512sum</code>、<code>bzcat</code> <code>xzcat</code> <code>zcat</code>。</li>
+<li><strong>正規表現ツール</strong>：<code>egrep</code> <code>fgrep</code>、<code>regex(7)</code>。</li>
+<li><strong>vi</strong>：<code>o</code>（行を開いて挿入）、<code>ZZ</code>、<code>:w!</code>（LinuC は挿入に <code>i</code> <code>a</code>、保存に <code>:w</code> <code>:wq</code> <code>:q!</code>）。この章の vi の表には載せたが、問題には使わない。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>export</code> した変数だけが子プロセスに渡る</td>
+<td>実出力（bash 5.2）。<code>bash(1)</code> の <code>export</code></td>
+</tr>
+<tr>
+<td><code>set</code> は変数・関数を含めて出し、<code>env</code> は環境変数だけ</td>
+<td>実出力（<code>set | grep</code> と <code>env | grep</code> の両方で <code>V=1</code>、<code>set</code> には非 export の変数も出る）。<code>bash(1)</code></td>
+</tr>
+<tr>
+<td>シングルクォートは展開せず、ダブルクォートは <code>$</code> とコマンド置換を展開</td>
+<td><code>bash(1)</code> の QUOTING</td>
+</tr>
+<tr>
+<td><code>PATH</code> にカレントが無い場合は <code>./</code> が要る。<code>.</code> / <code>source</code> は今のシェルで実行</td>
+<td>実出力、<code>bash(1)</code></td>
+</tr>
+<tr>
+<td>127 は <code>command not found</code>、126 は実行権なし</td>
+<td>実出力の <code>echo $?</code>、<code>bash(1)</code> の COMMAND EXECUTION</td>
+</tr>
+<tr>
+<td>履歴は終了時に <code>~/.bash_history</code> に書かれる</td>
+<td>実出力（<code>exit</code> 後に <code>cat ~/.bash_history</code>）。<code>bash(1)</code> の HISTFILE</td>
+</tr>
+<tr>
+<td><code>HISTSIZE</code> と <code>HISTFILESIZE</code> の違い。履歴ファイルは <code>histappend</code> が無効なら最後に閉じたシェルが書き直す</td>
+<td><code>bash(1)</code>、Debian の <code>/etc/skel/.bashrc</code>（<code>HISTSIZE=1000</code> <code>HISTFILESIZE=2000</code> <code>shopt -s histappend</code>。実機で読み取り）</td>
+</tr>
+<tr>
+<td>man のセクション番号の意味</td>
+<td><code>man(1)</code></td>
+</tr>
+<tr>
+<td><code>less</code> のキー（<code>f</code> <code>b</code> <code>g</code> <code>G</code> <code>/</code> <code>n</code> <code>N</code> <code>q</code>）</td>
+<td><code>less(1)</code></td>
+</tr>
+<tr>
+<td><code>sort -n</code> <code>-k</code> <code>-t</code> <code>-u</code> <code>-h</code>、<code>uniq</code> が隣接のみ</td>
+<td><code>sort(1)</code>、<code>uniq(1)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>wc -m</code> はロケール依存（C では7、UTF-8 では3）</td>
+<td>実出力、<code>wc(1)</code></td>
+</tr>
+<tr>
+<td><code>sed</code> の <code>s///</code> <code>g</code> <code>2</code> <code>-n p</code> <code>d</code> <code>-i</code> <code>-E</code> と区切り文字</td>
+<td><code>sed(1)</code>、実出力（GNU sed 4.9）</td>
+</tr>
+<tr>
+<td>リダイレクトの順序（<code>2&gt;&amp;1 &gt;/dev/null</code> と <code>&gt;/dev/null 2&gt;&amp;1</code>）</td>
+<td><code>bash(1)</code> の REDIRECTION、実出力</td>
+</tr>
+<tr>
+<td><code>xargs</code> は入力が空でも1回実行する（GNU）。<code>-r</code> で抑止</td>
+<td><code>xargs(1)</code>、実出力</td>
+</tr>
+<tr>
+<td><code>1&gt;</code> は <code>&gt;</code> と同じ。<code>set -C</code> のもとでは <code>&gt;</code> <code>1&gt;</code> <code>&amp;&gt;</code> が拒否され、<code>&gt;&gt;</code> と `&gt;</td>
+<td>` は通る</td>
+</tr>
+<tr>
+<td><code>grep</code> の終了コード（0・1・2）、<code>-E</code> <code>-F</code> <code>-c</code> <code>-o</code> <code>-A</code></td>
+<td><code>grep(1)</code>（GNU grep 3.11）、実出力</td>
+</tr>
+<tr>
+<td>BRE の <code>\+</code> <code>\{ \}</code>、ERE の <code>+ {}</code></td>
+<td><code>grep(1)</code> の Basic vs Extended Regular Expressions、実出力</td>
+</tr>
+<tr>
+<td>vi のキー操作の結果</td>
+<td>実出力（vim 9.1 を <code>-s</code> でキー列から実行。Debian の <code>vi</code> は <code>vim.tiny</code>）</td>
+</tr>
+<tr>
+<td><code>/usr/bin/vi -&gt; /etc/alternatives/vi -&gt; /usr/bin/vim.tiny</code>、<code>editor</code> は nano</td>
+<td><code>ls -l</code>、<code>update-alternatives --display editor</code> の実出力（Debian 13）</td>
+</tr>
+<tr>
+<td><code>EDITOR</code> を環境変数で指定する</td>
+<td><code>bash(1)</code> の環境変数。各コマンド（<code>crontab(1)</code> <code>visudo(8)</code>）の説明</td>
+</tr>
+<tr>
+<td>Version 10.0 の範囲にあった <code>cut</code> <code>tr</code> などの項目名が 11.0 に無い</td>
+<td>LinuC の旧版・現行版の出題範囲ページの突き合わせ（コマンド名だけを比較。取得日 2026-12-10）</td>
+</tr>
+<tr>
+<td>〔再確認 2026-12-11〕<code>sort -k2</code> と <code>-k2,2n</code>、<code>uniq -u -d</code>、<code>head -n -4</code> <code>tail -n +5</code> <code>head -c</code>、<code>sed 's/X/-/2'</code>、<code>grep -c -o -w -x -l -L</code>、終了コード 126・127・2、<code>set -C</code> と `&gt;</td>
+<td><code>、</code>xargs<code> が空入力でも1回実行、</code>man -f -w -k<code>、Debian の </code>/etc/skel/.bashrc<code>（HISTSIZE=1000・HISTFILESIZE=2000・histappend）、AlmaLinux 10 は </code>/etc/profile` で HISTSIZE=1000</td>
+</tr>
+<tr>
+<td><strong>カード検証 2026-12-11</strong>：<code>crontab -e</code> が使うエディタは <code>VISUAL</code> が先、無ければ <code>EDITOR</code>。<code>sudo echo x &gt; /etc/file</code> は、<code>&gt;&gt;</code> に変えても、<code>echo x | sudo cat &gt; …</code>、<code>sudo -i echo x &gt; …</code> にしても、リダイレクトを一般ユーザーのシェルが行うので <code>Permission denied</code>。成功したのは <code>echo x | sudo tee /etc/file</code> だけ</td>
+<td><code>man crontab</code>（AlmaLinux 10.3）、<code>man sensible-editor</code>（Debian 13）、実出力（Debian 13、一般ユーザーに sudo を許したコンテナ）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-files.html">1.03 ファイル・ディレクトリの操作と管理（パーミッション・基本操作・リンク・FHS）</a></div><div><a href="05-packages.html">1.05 リポジトリとパッケージ管理（apt・dpkg と dnf・rpm）</a> →</div></div>
+</div></body></html>
