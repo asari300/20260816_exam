@@ -1,0 +1,1370 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1.08 シェルとスクリプト（起動ファイル・alias・PATH・Bash スクリプトの書き方） | LinuC レベル1 Version 11.0</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 1.08 シェルとスクリプト（起動ファイル・alias・PATH・Bash スクリプトの書き方）</nav>
+<h1>1.08 シェルとスクリプト</h1>
+<p>102試験の主題1.08（重要度の小計 <strong>9</strong>）。項目は 1.08.1「シェル環境のカスタマイズ」（重要度4）と 1.08.2「シェルスクリプト」（5）。
+101試験の 1.04（コマンドラインの基本・変数・パイプ）が土台なので、<code>export</code>・クォート・終了コードの意味はそちらで押さえてから読む。
+ここで問われるのは、<strong>どの起動ファイルがいつ読まれるか</strong>、<strong><code>$*</code> と <code>$@</code> の違い</strong>、<strong>スクリプトが動かないときの原因の切り分け</strong>の3つに集中する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.08.1</td>
+<td>ログイン時・新しいシェル生成時の環境変数設定（<code>/etc/profile</code> <code>/etc/bashrc</code> <code>/etc/bash.bashrc</code> <code>~/.bash_profile</code> <code>~/.bash_login</code> <code>~/.profile</code> <code>~/.bashrc</code> <code>~/.bash_logout</code>）</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>1.08.1</td>
+<td><code>.</code> <code>source</code>、リスト（<code>;</code> <code>&amp;&amp;</code> <code>||</code>）</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>1.08.1</td>
+<td>コマンドのエイリアス（<code>alias</code>）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>1.08.1</td>
+<td>コマンドサーチパス（<code>PATH</code>）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>1.08.2</td>
+<td>Bash の関数（<code>function</code>）</td>
+<td>12</td>
+</tr>
+<tr>
+<td>1.08.2</td>
+<td>先頭行（<code>#!</code>）とインタプリタ、指定するシェルによる構文の互換性</td>
+<td>7・8</td>
+</tr>
+<tr>
+<td>1.08.2</td>
+<td>スクリプトの位置・所有権・実行権（<code>chown</code> <code>chmod</code>）</td>
+<td>7・14</td>
+</tr>
+<tr>
+<td>1.08.2</td>
+<td>処理の分岐と繰り返し（<code>if</code> <code>case</code> <code>for</code> <code>while</code> <code>trap</code>）</td>
+<td>10・11・13</td>
+</tr>
+<tr>
+<td>1.08.2</td>
+<td>戻り値と終了（<code>$?</code> <code>exit</code>）</td>
+<td>9</td>
+</tr>
+<tr>
+<td>1.08.2</td>
+<td>引数の処理（<code>$#</code> <code>$*</code> <code>$@</code> <code>$0</code> <code>$1..$n</code> <code>shift</code>）</td>
+<td>8</td>
+</tr>
+<tr>
+<td>1.08.2</td>
+<td>利用者に依存しないスクリプト（<code>PATH</code>）</td>
+<td>6・14</td>
+</tr>
+<tr>
+<td>1.08.2</td>
+<td>デバッグ（<code>bash -v</code> <code>bash -x</code>）</td>
+<td>15</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 起動ファイルを読むのは «どの種類のシェルか» で決まる</h2>
+<p>シェルは起動の仕方で2つの性質を持つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>性質</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ログインシェル</strong></td>
+<td>ログインの結果として最初に起動したシェル</td>
+<td>コンソール・<code>ssh</code> で入ったとき、<code>su -</code>、<code>bash -l</code></td>
+</tr>
+<tr>
+<td><strong>対話型シェル</strong></td>
+<td>端末に向かって人が打つシェル</td>
+<td>ログイン後に <code>bash</code> と打って入った子シェル、端末エミュレータで開いたシェル</td>
+</tr>
+</tbody>
+</table></div>
+<p>組み合わせで読まれるファイルが変わる。Bash（<code>bash(1)</code> の INVOCATION）の規則は次のとおり。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>起動の種類</th>
+<th>読まれるファイル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ログインシェル</strong></td>
+<td><code>/etc/profile</code> → 次の <strong>最初に見つかった1つだけ</strong>：<code>~/.bash_profile</code>、<code>~/.bash_login</code>、<code>~/.profile</code></td>
+</tr>
+<tr>
+<td><strong>対話型の非ログインシェル</strong></td>
+<td><code>/etc/bash.bashrc</code>（Debian 系）または <code>/etc/bashrc</code>（RPM 系）、そして <code>~/.bashrc</code></td>
+</tr>
+<tr>
+<td><strong>非対話型（スクリプトの実行）</strong></td>
+<td><strong>何も読まない</strong>。ただし環境変数 <code>BASH_ENV</code> があれば、その指すファイルだけを読む</td>
+</tr>
+<tr>
+<td>ログインシェルの終了時</td>
+<td><code>~/.bash_logout</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>実機で確かめた（Debian 13 の Bash 5.2。各起動ファイルに「自分が読まれた」と表示する1行を入れた）。</p>
+<pre><code class="language-console">== bash -l（4つのファイルがすべてある）
+  [/etc/profile]
+  [~/.bash_profile]
+== ~/.bash_profile を消して bash -l
+  [/etc/profile]
+  [~/.bash_login]
+== ~/.bash_login も消して bash -l
+  [/etc/profile]
+  [~/.profile]
+== bash -i（対話型の非ログイン）
+  [/etc/bash.bashrc]
+  [~/.bashrc]
+== bash -c &quot;...&quot;（スクリプトと同じ非対話型）
+（何も表示されない）
+== BASH_ENV=/tmp/benv を付けて bash -c &quot;...&quot;
+  [BASH_ENV file]
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：ログインシェルは <code>~/.bash_profile</code> → <code>~/.bash_login</code> → <code>~/.profile</code> の <strong>全部を読むのではない</strong>。<strong>最初に見つかった1つ</strong>で止まる。<code>~/.bash_profile</code> を作ると <code>~/.profile</code> は <strong>読まれなくなる</strong>（Debian の <code>~/.profile</code> の冒頭にも「<code>~/.bash_profile</code> か <code>~/.bash_login</code> があれば bash はこのファイルを読まない」と書いてある）。</p>
+</blockquote>
+<blockquote>
+<p><strong>引っかけ</strong>：ログインシェルは <code>~/.bashrc</code> を <strong>自分では読まない</strong>。読ませたいなら <code>~/.bash_profile</code>（または <code>~/.profile</code>）の中で <code>~/.bashrc</code> を <code>.</code> で読み込む。多くの配布物の既定のファイルはこの書き方になっている（次節）。</p>
+</blockquote>
+<h3>Debian 系と RPM 系の既定の配線</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Debian 系</th>
+<th>RPM 系（AlmaLinux 10 で確認）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>システム全体の対話型設定</td>
+<td><code>/etc/bash.bashrc</code></td>
+<td><code>/etc/bashrc</code></td>
+</tr>
+<tr>
+<td><code>/etc/profile</code> から読まれるか</td>
+<td>対話型のときだけ <code>/etc/bash.bashrc</code> を読む</td>
+<td>同様に <code>/etc/bashrc</code> を読む。さらに <code>/etc/profile.d/*.sh</code></td>
+</tr>
+<tr>
+<td>新規ユーザーの雛形（<code>/etc/skel</code>）</td>
+<td><code>.bash_logout</code> <code>.bashrc</code> <code>.profile</code></td>
+<td><code>.bash_logout</code> <code>.bash_profile</code> <code>.bashrc</code></td>
+</tr>
+<tr>
+<td>雛形の中身</td>
+<td><code>.profile</code> が <code>~/.bashrc</code> を読み込み、<code>~/bin</code> と <code>~/.local/bin</code> があれば <code>PATH</code> に足す</td>
+<td><code>.bash_profile</code> が <code>~/.bashrc</code> を読み込み、<code>.bashrc</code> が <code>/etc/bashrc</code> を読み込む</td>
+</tr>
+<tr>
+<td><code>/bin/sh</code> の実体</td>
+<td><strong>dash</strong></td>
+<td><strong>bash</strong>（<code>/bin/sh -&gt; bash</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：Debian 系には既定で <code>~/.profile</code> があり、RPM 系には既定で <code>~/.bash_profile</code> がある。<strong>ファイル名が違うだけで、役割は同じ</strong>（ログイン時に1回読むファイルから <code>~/.bashrc</code> を呼ぶ）。</p>
+</blockquote>
+<p><code>/etc/profile.d/*.sh</code> は、<code>/etc/profile</code> を直接書き換えずに全員向けの設定を足すための置き場所で、<code>/etc/profile</code> から読み込まれる（RPM 系のコメントにも「<code>/etc/profile.d/</code> に <code>custom.sh</code> を作れ」とある）。</p>
+<h3>どこに何を書くか</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定したいもの</th>
+<th>書く場所</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>環境変数（<code>PATH</code> <code>LANG</code> <code>EDITOR</code>）</td>
+<td>ログインシェルが読む <code>~/.profile</code> / <code>~/.bash_profile</code></td>
+<td>一度だけ設定すれば、子プロセスすべてに <code>export</code> で引き継がれる</td>
+</tr>
+<tr>
+<td>alias・関数・プロンプト（<code>PS1</code>）</td>
+<td><code>~/.bashrc</code></td>
+<td>対話型シェルを開くたびに必要。環境変数ではなくシェルのものなので子プロセスに渡らない</td>
+</tr>
+<tr>
+<td>全員に効かせたい設定</td>
+<td><code>/etc/profile</code>（または <code>/etc/profile.d/</code>）、<code>/etc/bash.bashrc</code></td>
+<td>管理者が書く</td>
+</tr>
+<tr>
+<td>ログアウト時の後始末（画面消去など）</td>
+<td><code>~/.bash_logout</code></td>
+<td>ログインシェルの終了時に読まれる</td>
+</tr>
+</tbody>
+</table></div>
+<p>ssh で <strong>コマンドを指定して実行</strong>した場合（<code>ssh host command</code>）は、シェルは非ログイン・非対話だが、<code>bash(1)</code> に「rshd や sshd から実行されたと判断した場合は <code>/etc/bash.bashrc</code> と <code>~/.bashrc</code> を読む」と書かれている。Debian の <code>~/.bashrc</code> の先頭に「対話型でなければ何もせず抜ける」（<code>case $- in *i*) ;; *) return;; esac</code>）という処理があるのは、このとき余計な出力が出て ssh やファイル転送が壊れるのを防ぐため。</p>
+<hr />
+<h2>2. 設定を直したら «読み直す»：<code>.</code> と <code>source</code></h2>
+<p>起動ファイルを書き換えても、<strong>今開いているシェルには反映されない</strong>。次のどちらかで読み直す。</p>
+<pre><code class="language-bash">source ~/.bashrc
+. ~/.bashrc          # 同じ意味
+</code></pre>
+<p><code>.</code> と <code>source</code> は <strong>同じ動作</strong>で、<strong>今のシェルの中でファイルを実行</strong>する。<code>bash ファイル</code>（や <code>./ファイル</code>）は子プロセスで実行するので、<strong>中で設定した変数は呼び出し元に残らない</strong>。</p>
+<pre><code class="language-console">$ cat setv.sh
+V=from_script
+echo &quot;in script: V=$V&quot;
+$ bash setv.sh; echo &quot;after bash: V=[$V]&quot;
+in script: V=from_script
+after bash: V=[]
+$ . ./setv.sh; echo &quot;after . : V=[$V]&quot;
+in script: V=from_script
+after . : V=[from_script]
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>実行する場所</th>
+<th>変数・<code>cd</code> の結果が残るか</th>
+<th>実行権</th>
+<th>POSIX sh（dash）で使えるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>. ファイル</code></td>
+<td>今のシェル</td>
+<td><strong>残る</strong></td>
+<td>不要（読めればよい）</td>
+<td>使える</td>
+</tr>
+<tr>
+<td><code>source ファイル</code></td>
+<td>今のシェル</td>
+<td><strong>残る</strong></td>
+<td>不要</td>
+<td><strong>使えない</strong>（Bash の拡張）</td>
+</tr>
+<tr>
+<td><code>bash ファイル</code> / <code>./ファイル</code></td>
+<td>子プロセス</td>
+<td>残らない</td>
+<td><code>./ファイル</code> は必要</td>
+<td>－</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3. コマンドリスト：<code>;</code>、<code>&amp;&amp;</code>、<code>||</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>A ; B</code></td>
+<td>A が成功しても失敗しても、続けて B を実行</td>
+</tr>
+<tr>
+<td><code>A &amp;&amp; B</code></td>
+<td><strong>A が成功（終了コード0）したときだけ</strong> B を実行</td>
+</tr>
+<tr>
+<td><code>A || B</code></td>
+<td><strong>A が失敗（0以外）したときだけ</strong> B を実行</td>
+</tr>
+<tr>
+<td><code>A &amp;&amp; B || C</code></td>
+<td>A が成功なら B、<strong>A が失敗したか B が失敗したら C</strong>（if-then-else ではない）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ true &amp;&amp; echo &quot;yes&quot; || echo &quot;no&quot;
+yes
+$ false &amp;&amp; echo &quot;yes&quot; || echo &quot;no&quot;
+no
+$ true &amp;&amp; false || echo &quot;ここで C が実行される&quot;
+ここで C が実行される
+</code></pre>
+<p>最後の行が引っかけの正体。<code>A &amp;&amp; B || C</code> は <strong>B が失敗したときも C が動く</strong>。条件分岐は <code>if</code> を使う。</p>
+<p>典型的な使い方は、<code>mkdir -p /tmp/work &amp;&amp; cd /tmp/work</code>（作れたときだけ移動）と、<code>cd /nonexistent || exit 1</code>（移動できなかったら終了）。</p>
+<hr />
+<h2>4. <code>alias</code></h2>
+<p><code>alias</code> は <strong>コマンド名の置き換え</strong>。引数なしで一覧、<code>名前=値</code> で定義、<code>unalias</code> で削除する。</p>
+<pre><code class="language-console">$ alias ll='ls -l'
+$ type ll
+ll is aliased to `ls -l'
+$ alias ll
+alias ll='ls -l'
+$ unalias ll
+$ type ll
+bash: type: ll: not found
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>有効範囲</td>
+<td><strong>そのシェルだけ</strong>。子プロセスには渡らない。永続化は <code>~/.bashrc</code> に書く</td>
+</tr>
+<tr>
+<td><strong>スクリプトの中</strong></td>
+<td>非対話型のシェルでは <strong>展開されない</strong>（実機：スクリプト内の <code>alias hi='echo hello'</code> の次の <code>hi</code> は <code>hi: command not found</code>）。<code>shopt -s expand_aliases</code> で有効になる</td>
+</tr>
+<tr>
+<td>一時的に無効</td>
+<td><code>\ls</code>（バックスラッシュ）、<code>command ls</code>、<code>'ls'</code>（クォート）は alias を通さない</td>
+</tr>
+<tr>
+<td>値の引用</td>
+<td>空白を含む値は <code>'...'</code> で囲む</td>
+</tr>
+<tr>
+<td>引数を途中に入れたい</td>
+<td>alias では書けない。<strong>関数</strong>にする（節12）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：スクリプトで <code>ll</code> のような alias を使うと動かない。スクリプトでは alias ではなく本来のコマンド（<code>ls -l</code>）か関数を使う。</p>
+</blockquote>
+<hr />
+<h2>5. <code>PATH</code>：コマンドを探す順番</h2>
+<p><code>PATH</code> は <strong>コマンドを探すディレクトリを <code>:</code> で並べたもの</strong>で、<strong>左から順に探して最初に見つかったもの</strong>を実行する（101試験 1.04 の復習）。ここでは「設定の仕方」と「スクリプトでの扱い」を押さえる。</p>
+<pre><code class="language-console">$ echo &quot;$PATH&quot;
+/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+$ type -a ls
+ls is /usr/bin/ls
+ls is /bin/ls
+</code></pre>
+<p>自分用のコマンドを <code>~/bin</code> に置いて使う。<strong>足す位置</strong>で意味が変わる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PATH=&quot;$HOME/bin:$PATH&quot;</code></td>
+<td><code>~/bin</code> を <strong>先頭</strong>に足す。<strong>同名の標準コマンドより優先される</strong></td>
+</tr>
+<tr>
+<td><code>PATH=&quot;$PATH:$HOME/bin&quot;</code></td>
+<td><strong>末尾</strong>に足す。標準コマンドがあればそちらが優先</td>
+</tr>
+<tr>
+<td><code>export PATH</code></td>
+<td>子プロセスに渡す。すでに環境変数なら再度の <code>export</code> は要らない</td>
+</tr>
+<tr>
+<td><code>PATH=$PATH:.</code></td>
+<td>カレントディレクトリを足す。<strong>危険</strong>（他人が置いた同名のコマンドを知らずに実行しうる）なので勧められない</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ mytool                         # ~/bin/mytool は PATH に無い
+mytool: command not found
+$ PATH=&quot;$HOME/bin:$PATH&quot; mytool  # PATH に足すと見つかる
+mytool
+$ bash -c 'mytool'               # 足していない子シェルでは見つからない
+bash: line 1: mytool: command not found
+</code></pre>
+<p>最後の行に注意。<strong><code>PATH</code> の変更は、<code>export</code> された環境変数としてのみ子に渡る</strong>。ログインシェルの起動ファイル（<code>~/.profile</code> など）に書けば、以後のすべてのシェルが引き継ぐ。</p>
+<p><code>hash</code> は「一度見つけたコマンドの場所」を覚えている（<code>hash -r</code> で消去）。<code>PATH</code> を直したのに古い場所が使われるときは <code>hash -r</code>。</p>
+<hr />
+<h2>6. シェルスクリプトの基本</h2>
+<h3>1行目の <code>#!</code>（シバン）</h3>
+<p>スクリプトの <strong>1行目が <code>#!</code> で始まる</strong>と、カーネルが <strong>その後ろに書かれたプログラムでスクリプトを実行</strong>する（<code>execve(2)</code> の Interpreter scripts）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>#!/bin/bash</code></td>
+<td>Bash で実行</td>
+</tr>
+<tr>
+<td><code>#!/bin/sh</code></td>
+<td>POSIX sh で実行（Debian 系は dash、RPM 系は bash）</td>
+</tr>
+<tr>
+<td><code>#!/usr/bin/env bash</code></td>
+<td><code>PATH</code> から <code>bash</code> を探して実行（<code>bash</code> の場所が違う環境向け）</td>
+</tr>
+</tbody>
+</table></div>
+<p>シバンが無いスクリプトは、<strong>呼び出したシェルが解釈</strong>する（実機：シバン無しの実行権付きファイルを <code>./sb4.sh</code> で実行すると動いたが、<strong>どのシェルで動くかが呼び出し側次第</strong>になる）。</p>
+<h3>指定するシェルで構文が変わる</h3>
+<p><code>sh</code> と <code>bash</code> は同じではない。Debian 系では <code>/bin/sh</code> は <strong>dash</strong> で、Bash 独自の機能（<code>[[ ]]</code>、<code>source</code>、配列、<code>function</code> キーワード、<code>(( ))</code>）が使えない。</p>
+<pre><code class="language-console">$ cat sb2.sh
+#!/bin/sh
+echo &quot;[[ ok ]]&quot;; if [[ a == a ]]; then echo bash-ism; fi
+$ ./sb2.sh
+[[ ok ]]
+./sb2.sh: 2: [[: not found
+$ dash -c '[[ a == a ]]'; echo &quot;dash rc=$?&quot;
+dash: 1: [[: not found
+dash rc=127
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th><code>bash</code></th>
+<th><code>sh</code>（dash）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[ ]</code> / <code>test</code></td>
+<td>○</td>
+<td>○</td>
+</tr>
+<tr>
+<td><code>[[ ]]</code></td>
+<td>○</td>
+<td><strong>×</strong>（<code>[[: not found</code>）</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>○</td>
+<td>×（<code>.</code> を使う）</td>
+</tr>
+<tr>
+<td><code>(( ))</code>、<code>$(( ))</code></td>
+<td>○</td>
+<td><code>$(( ))</code> は ○</td>
+</tr>
+<tr>
+<td>配列、<code>function f { }</code></td>
+<td>○</td>
+<td>×</td>
+</tr>
+<tr>
+<td><code>echo -e</code> の挙動</td>
+<td>解釈する</td>
+<td>実装により異なる</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「AlmaLinux では動くのに Debian では動かない」は起きうる。RPM 系の <code>/bin/sh</code> は bash なので <code>[[ ]]</code> を <code>#!/bin/sh</code> のスクリプトに書いても通ってしまい、Debian 系に持っていって初めて壊れる。<strong>Bash の機能を使うなら <code>#!/bin/bash</code></strong>。</p>
+</blockquote>
+<h3>置き場所・所有者・実行権</h3>
+<p>スクリプトを他の利用者にも使わせるときは、<strong>置き場所・所有者・権限</strong>を決める。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>置き場所の例</th>
+<th>権限の例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>自分だけ</td>
+<td><code>~/bin</code></td>
+<td><code>chmod 700 ファイル</code></td>
+</tr>
+<tr>
+<td>全員が使う</td>
+<td><code>/usr/local/bin</code>（管理者が置く自作コマンド）</td>
+<td><code>chown root:root</code>、<code>chmod 755</code></td>
+</tr>
+<tr>
+<td>特定のグループだけ</td>
+<td>同上</td>
+<td><code>chgrp グループ</code>、<code>chmod 750</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ chmod +x sb.sh
+$ ls -l sb.sh
+-rwxrwxr-x 1 user user 39 Dec 10 17:05 sb.sh
+$ chmod -x setv.sh; ./setv.sh; echo &quot;rc=$?&quot;
+bash: ./setv.sh: Permission denied
+rc=126
+$ bash setv.sh                    # 実行権が無くても、読めれば bash に渡して実行できる
+in script: V=from_script
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：実行権が無いと <code>./スクリプト</code> は <code>Permission denied</code>（終了コード <strong>126</strong>）。同じファイルを <code>bash スクリプト</code> で実行すれば動く（読む権限は要る）。
+<strong>引っかけ</strong>：Linux は <strong>スクリプトの SUID/SGID ビットを無視する</strong>（<code>execve(2)</code>：「Linux はスクリプトの set-user-ID と set-group-ID ビットを無視する」）。スクリプトに <code>chmod u+s</code> しても root の権限では動かない。権限が要るなら <code>sudo</code>（1.12）を使う。</p>
+</blockquote>
+<hr />
+<h2>7. 引数：<code>$0</code>、<code>$1..$n</code>、<code>$#</code>、<code>$*</code>、<code>$@</code>、<code>shift</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>変数</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$0</code></td>
+<td>スクリプト自身の名前（呼び出した形のまま）</td>
+</tr>
+<tr>
+<td><code>$1</code> <code>$2</code> …</td>
+<td>第1引数、第2引数 …（10番目以降は <code>${10}</code>）</td>
+</tr>
+<tr>
+<td><code>$#</code></td>
+<td>引数の個数</td>
+</tr>
+<tr>
+<td><code>$*</code> <code>$@</code></td>
+<td>全引数（引用符の有無で違いが出る。次の表）</td>
+</tr>
+<tr>
+<td><code>$?</code></td>
+<td>直前のコマンドの終了ステータス</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ bash pos.sh one &quot;two words&quot; three four
+$0=pos.sh $#=4 $1=one $2=two words
+</code></pre>
+<p><code>&quot;two words&quot;</code> は <strong>1個の引数</strong>なので <code>$#</code> は 4。</p>
+<p><code>$*</code> と <code>$@</code> は、<strong>ダブルクォートで囲むかどうか</strong>で変わる（<code>bash(1)</code>：<code>$*</code> は囲むと「各引数を <code>IFS</code> の先頭文字で区切った1語」になる。実機で <code>for</code> で1語ずつ表示した）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>引数 <code>one</code> <code>two words</code> <code>three</code> <code>four</code> を <code>for</code> で回したとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$*</code>（囲まない）</td>
+<td><code>&lt;one&gt;&lt;two&gt;&lt;words&gt;&lt;three&gt;&lt;four&gt;</code>（空白で <strong>再分割</strong>される）</td>
+</tr>
+<tr>
+<td><code>$@</code>（囲まない）</td>
+<td><code>&lt;one&gt;&lt;two&gt;&lt;words&gt;&lt;three&gt;&lt;four&gt;</code>（同上）</td>
+</tr>
+<tr>
+<td><code>&quot;$*&quot;</code></td>
+<td><code>&lt;one two words three four&gt;</code>（<strong>全部で1語</strong>）</td>
+</tr>
+<tr>
+<td><code>&quot;$@&quot;</code></td>
+<td><code>&lt;one&gt;&lt;two words&gt;&lt;three&gt;&lt;four&gt;</code>（<strong>引数ごとに1語。元の区切りを保つ</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ cat ifs.sh
+IFS=,
+echo &quot;$*&quot;
+echo &quot;$@&quot;
+$ bash ifs.sh a b c
+a,b,c
+a b c
+</code></pre>
+<p><code>&quot;$*&quot;</code> は <strong><code>IFS</code> の先頭文字</strong>（ここでは <code>,</code>）で連結され、<code>&quot;$@&quot;</code> は空白で並ぶ。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：スクリプトが受け取った引数をそのまま別のコマンドに渡すなら、<strong><code>&quot;$@&quot;</code></strong>。<code>$*</code> や <code>$@</code> を囲まないと、空白を含むファイル名が割れる。</p>
+</blockquote>
+<p><code>shift</code> は引数を <strong>左へ詰める</strong>。<code>shift</code> で <code>$1</code> が消え、<code>$2</code> が <code>$1</code> になり、<code>$#</code> が1減る。<code>shift n</code> は n 個。</p>
+<pre><code class="language-console">$ bash pos.sh one &quot;two words&quot; three four     # 続き
+after shift: $#=3 $1=two words
+after shift 2: $#=1 $1=[four]
+</code></pre>
+<p><code>while [ $# -gt 0 ]; do ...; shift; done</code> は、引数を1つずつ処理する定番の型。<code>shift n</code> の n が <code>$#</code> より大きいと <strong>メッセージは出ず、引数は変わらず、終了ステータスは 1</strong>（<code>$#</code> が 0 の <code>shift</code> も同じ。<code>bash(1)</code>：「n が <code>$#</code> より大きいか負なら戻り値は 0 より大きい」。実機で確認）。<code>set -e</code> や <code>|| exit</code> で終了ステータスを見ているスクリプトでは、ここで止まりうる。</p>
+<hr />
+<h2>8. 終了ステータス：<code>$?</code> と <code>exit</code></h2>
+<p>コマンドは終了時に <strong>0〜255 の数</strong>を返し、<strong>0 が成功、0以外が失敗</strong>。直前の終了ステータスは <code>$?</code> で見る。スクリプト自身の終了ステータスは <strong><code>exit 数</code> で指定</strong>し、省略したときは <strong>最後に実行したコマンドの値</strong>になる。</p>
+<pre><code class="language-console">$ cat ex.sh
+#!/bin/bash
+grep -q &quot;$1&quot; /etc/passwd
+rc=$?
+echo &quot;grep rc=$rc&quot;
+exit $rc
+$ bash ex.sh root; echo &quot;script rc=$?&quot;
+grep rc=0
+script rc=0
+$ bash ex.sh zzzz; echo &quot;script rc=$?&quot;
+grep rc=1
+script rc=1
+$ bash -c 'exit 300'; echo &quot;status: $?&quot;
+status: 44
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>値</th>
+<th>意味（慣例）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>成功</td>
+</tr>
+<tr>
+<td>1</td>
+<td>一般的なエラー（<code>grep</code> では「一致なし」）</td>
+</tr>
+<tr>
+<td>2</td>
+<td>使い方の誤り（<code>grep</code> ではエラー）</td>
+</tr>
+<tr>
+<td>126</td>
+<td>実行できない（実行権なし）</td>
+</tr>
+<tr>
+<td>127</td>
+<td>コマンドが見つからない</td>
+</tr>
+<tr>
+<td>128+n</td>
+<td>シグナル n で終了（<code>130</code> = Ctrl+C = SIGINT）</td>
+</tr>
+</tbody>
+</table></div>
+<p>終了ステータスは <strong>0〜255 に切り詰められる</strong>（実機：<code>exit 300</code> は 300 mod 256 = <strong>44</strong>）。</p>
+<p><code>$?</code> は <strong>次のコマンドを実行すると上書きされる</strong>。使うなら、すぐ <code>rc=$?</code> のように別の変数へ移す。</p>
+<hr />
+<h2>9. 条件を調べる：<code>test</code>、<code>[ ]</code>、<code>[[ ]]</code></h2>
+<p><code>if</code> が見るのは <strong>コマンドの終了ステータス</strong>で、<code>[ ... ]</code> もコマンド（<code>test</code> の別名）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>正体</th>
+<th>sh で使えるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>test 式</code></td>
+<td>コマンド</td>
+<td>○</td>
+</tr>
+<tr>
+<td><code>[ 式 ]</code></td>
+<td><code>test</code> と同じコマンド。<strong><code>[</code> の後と <code>]</code> の前に空白が必須</strong></td>
+<td>○</td>
+</tr>
+<tr>
+<td><code>[[ 式 ]]</code></td>
+<td><strong>Bash のキーワード</strong>。パターン <code>==</code>、正規表現 <code>=~</code>、<code>&amp;&amp;</code> <code>||</code>、引用符なしの変数が安全</td>
+<td><strong>×</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>主な式：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>式</th>
+<th>真になる条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ファイル</td>
+<td><code>-e f</code></td>
+<td>存在する</td>
+</tr>
+<tr>
+<td></td>
+<td><code>-f f</code> / <code>-d f</code></td>
+<td>通常ファイル／ディレクトリ</td>
+</tr>
+<tr>
+<td></td>
+<td><code>-r f</code> <code>-w f</code> <code>-x f</code></td>
+<td>読める／書ける／実行できる</td>
+</tr>
+<tr>
+<td></td>
+<td><code>-s f</code></td>
+<td><strong>サイズが 0 でない</strong></td>
+</tr>
+<tr>
+<td></td>
+<td><code>f1 -nt f2</code> / <code>-ot</code></td>
+<td>f1 が新しい／古い</td>
+</tr>
+<tr>
+<td>文字列</td>
+<td><code>-z s</code> / <code>-n s</code></td>
+<td>空／空でない</td>
+</tr>
+<tr>
+<td></td>
+<td><code>s1 = s2</code> / <code>!=</code></td>
+<td>等しい／等しくない（<code>==</code> は Bash）</td>
+</tr>
+<tr>
+<td>数値</td>
+<td><code>-eq</code> <code>-ne</code> <code>-lt</code> <code>-le</code> <code>-gt</code> <code>-ge</code></td>
+<td>等しい・異なる・未満・以下・超・以上</td>
+</tr>
+<tr>
+<td>論理</td>
+<td><code>!</code> <code>-a</code> <code>-o</code>（<code>[ ]</code>）、<code>&amp;&amp;</code> <code>||</code>（<code>[[ ]]</code>）</td>
+<td>否定・かつ・または</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ [ &quot;10&quot; \&gt; &quot;9&quot; ] &amp;&amp; echo &quot;文字列で 10 &gt; 9&quot; || echo &quot;文字列では 10 &lt; 9&quot;
+文字列では 10 &lt; 9
+$ [ 10 -gt 9 ] &amp;&amp; echo &quot;数値で 10 &gt; 9&quot;
+数値で 10 &gt; 9
+$ unset e; [ $e = a ]; echo &quot;rc=$?&quot;
+bash: [: =: unary operator expected
+rc=2
+$ [ &quot;$e&quot; = a ]; echo &quot;rc=$? (引用符あり)&quot;
+rc=1 (引用符あり)
+$ [[ $e = a ]]; echo &quot;rc=$? ([[ は引用符なしでも安全)&quot;
+rc=1 ([[ は引用符なしでも安全)
+$ [[ abc == a* ]] &amp;&amp; echo &quot;[[ ではパターン一致&quot;
+[[ ではパターン一致
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>数値は <code>-eq</code> <code>-gt</code> など、文字列は <code>=</code> <code>!=</code></strong>。<code>[ 10 \&gt; 9 ]</code> のような文字列比較は辞書順で、<strong><code>10</code> は <code>9</code> より小さい</strong>。
+<strong>引っかけ</strong>：<code>[ $var = a ]</code> の <code>$var</code> が空だと式が崩れてエラー（終了コード <strong>2</strong>）。<code>[ &quot;$var&quot; = a ]</code> と <strong>ダブルクォートで囲む</strong>。<code>[[ ]]</code> なら囲まなくてよい。
+<strong>引っかけ</strong>：<code>[ ]</code> では <code>&lt;</code> <code>&gt;</code> は <strong>リダイレクトと解釈される</strong>ので <code>\&lt;</code> <code>\&gt;</code> と書く。<code>[[ ]]</code> なら不要。</p>
+</blockquote>
+<p><code>if</code> はコマンドの結果そのものを見るので、<code>[ ]</code> を使わなくてもよい。</p>
+<pre><code class="language-console">$ if grep -q root /etc/passwd; then echo &quot;root found&quot;; fi
+root found
+$ if ! grep -q zzzz /etc/passwd; then echo &quot;zzzz absent&quot;; fi
+zzzz absent
+</code></pre>
+<hr />
+<h2>10. 分岐：<code>if</code>、<code>case</code></h2>
+<pre><code class="language-bash">#!/bin/bash
+if [ $# -eq 0 ]; then
+  echo &quot;usage: $0 FILE&quot; &gt;&amp;2      # 使い方は標準エラー出力へ
+  exit 2
+fi
+if [ -d &quot;$1&quot; ]; then echo &quot;$1: directory&quot;
+elif [ -f &quot;$1&quot; ]; then echo &quot;$1: file&quot;
+else echo &quot;$1: not found&quot;; exit 1
+fi
+</code></pre>
+<pre><code class="language-console">$ ./if.sh; echo &quot;rc=$?&quot;
+usage: ./if.sh FILE
+rc=2
+$ ./if.sh /tmp
+/tmp: directory
+$ ./if.sh /nope; echo &quot;rc=$?&quot;
+/nope: not found
+rc=1
+</code></pre>
+<p><code>if 条件; then ...; elif 条件; then ...; else ...; fi</code> と、<strong>閉じは <code>fi</code></strong>（<code>if</code> を逆さにしたもの）。</p>
+<p><code>case</code> は <strong>1つの値を複数のパターンと照合</strong>する。パターンは <strong>ファイル名展開と同じ記法</strong>（<code>*</code> <code>?</code> <code>[0-9]</code> と <code>|</code> で「または」）。<strong>各節は <code>;;</code> で終える</strong>。</p>
+<pre><code class="language-bash">case &quot;$1&quot; in
+  start|begin) echo &quot;starting&quot; ;;
+  stop)        echo &quot;stopping&quot; ;;
+  [0-9]*)      echo &quot;number-ish&quot; ;;
+  *)           echo &quot;usage: $0 {start|stop}&quot; ;;
+esac
+</code></pre>
+<pre><code class="language-console">$ for a in start begin stop 42 x &quot;&quot;; do bash case.sh &quot;$a&quot;; done
+starting
+starting
+stopping
+number-ish
+usage: case.sh {start|stop}
+usage: case.sh {start|stop}
+</code></pre>
+<p><code>*)</code> は **「どれにも合わなかった場合」**で、<strong>最後に書く</strong>（上から順に照合し、最初に合った節で終わる）。閉じは <code>esac</code>（<code>case</code> の逆さ）。空文字列は <code>*)</code> に入る。</p>
+<hr />
+<h2>11. 繰り返し：<code>for</code>、<code>while</code>、<code>until</code></h2>
+<pre><code class="language-console">$ for i in 1 2 3; do printf '%s ' $i; done; echo
+1 2 3
+$ for ((i=0;i!=3;i++)); do printf 'c%s ' $i; done; echo     # C 風は Bash のみ
+c0 c1 c2
+$ n=0; while [ $n -lt 3 ]; do n=$((n+1)); printf 'w%s ' $n; done; echo
+w1 w2 w3
+$ n=3; until [ $n -eq 0 ]; do printf 'u%s ' $n; n=$((n-1)); done; echo
+u3 u2 u1
+$ for i in 1 2 3 4 5; do [ $i -eq 2 ] &amp;&amp; continue; [ $i -eq 4 ] &amp;&amp; break; printf 'b%s ' $i; done; echo
+b1 b3
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構文</th>
+<th>動き</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>for 変数 in 語...; do ...; done</code></td>
+<td>語を1つずつ変数に入れて繰り返す。語はファイル名展開（<code>*.sh</code>）やコマンド置換（<code>$(seq 1 3)</code>）の結果でもよい</td>
+</tr>
+<tr>
+<td><code>while 条件; do ...; done</code></td>
+<td>条件が <strong>真（0）の間</strong>繰り返す</td>
+</tr>
+<tr>
+<td><code>until 条件; do ...; done</code></td>
+<td>条件が <strong>偽になるまで</strong>繰り返す（<code>while</code> の逆）</td>
+</tr>
+<tr>
+<td><code>break</code> / <code>continue</code></td>
+<td>ループを抜ける／次の周回へ</td>
+</tr>
+<tr>
+<td><code>$(( 式 ))</code></td>
+<td>整数の算術展開（<code>$((7/2))</code> は <code>3</code>、<code>$((7%3))</code> は <code>1</code>、<code>$((2**10))</code> は <code>1024</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>ファイルを1行ずつ読む定番の形：</p>
+<pre><code class="language-console">$ while read -r line; do echo &quot;got: $line&quot;; done &lt; in.txt
+got: l1
+got: l2 x
+got: l3
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<code>cmd | while read ...</code> と <strong>パイプにつなぐと、<code>while</code> はサブシェルで動く</strong>ので、中で変数を変えても <strong>ループの後には残らない</strong>。実機：パイプ版は <code>c=0</code>、リダイレクト版（<code>done &lt; &lt;(...)</code> または <code>done &lt; ファイル</code>）は <code>c=2</code>。</p>
+</blockquote>
+<hr />
+<h2>12. 関数：<code>function</code></h2>
+<p>よく使う一連のコマンドに名前を付ける。<strong>2通りの書き方</strong>があり、どちらも Bash で使える。</p>
+<pre><code class="language-bash">greet() {                      # POSIX の書き方（sh でも使える）
+  local who=${1:-world}        # local: 関数の中だけの変数
+  echo &quot;hello, $who (args: $#)&quot;
+  return 3                     # 関数の終了ステータス
+}
+function bye { echo &quot;bye $1&quot;; }   # function キーワード（Bash のみ）
+</code></pre>
+<pre><code class="language-console">$ greet
+hello, world (args: 0)
+$ echo &quot;rc=$?&quot;
+rc=3
+$ greet Alice Bob
+hello, Alice (args: 2)
+$ type greet | head -1
+greet is a function
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>引数</td>
+<td>関数の中の <code>$1</code> <code>$#</code> は <strong>その関数に渡された引数</strong>（スクリプトの引数ではない）</td>
+</tr>
+<tr>
+<td>戻り値</td>
+<td><code>return 数</code> が関数の終了ステータス（<code>$?</code>）。<code>exit</code> は <strong>スクリプトごと終了</strong>する</td>
+</tr>
+<tr>
+<td>変数のスコープ</td>
+<td>何も付けないとスクリプト全体の変数。<code>local</code> で関数内に限る</td>
+</tr>
+<tr>
+<td>定義した場所</td>
+<td>その <strong>シェルの中だけ</strong>。永続化は <code>~/.bashrc</code> に書く。子プロセスには渡らない（<code>export -f</code> で Bash の子に渡せる）</td>
+</tr>
+<tr>
+<td>alias との違い</td>
+<td>関数は引数を途中で受け取れる。alias は単純な置き換え</td>
+</tr>
+</tbody>
+</table></div>
+<p>関数は <strong>呼び出す前に定義</strong>しておく（定義より前に呼ぶと <code>command not found</code>）。</p>
+<hr />
+<h2>13. シグナルを捕まえる：<code>trap</code></h2>
+<p><code>trap '命令' シグナル...</code> で、<strong>シグナルや終了時に実行する命令</strong>を登録する。一時ファイルの後始末が典型。</p>
+<pre><code class="language-bash">#!/bin/bash
+tmp=$(mktemp /tmp/work.XXXXXX)
+cleanup() { rm -f &quot;$tmp&quot;; echo &quot;cleanup done: $tmp removed&quot;; }
+trap cleanup EXIT                       # スクリプトが終わるとき
+trap 'echo &quot;caught INT&quot;; exit 130' INT  # Ctrl+C
+echo &quot;working with $tmp&quot;
+kill -INT $$
+echo &quot;not reached&quot;
+</code></pre>
+<pre><code class="language-console">$ bash trap.sh; echo &quot;rc=$?&quot;
+working with /tmp/work.OYuKPr
+caught INT
+cleanup done: /tmp/work.OYuKPr removed
+rc=130
+</code></pre>
+<p><code>INT</code> の処理が <code>exit 130</code> で終わると、続けて <code>EXIT</code> の <code>cleanup</code> も動く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>trap '命令' EXIT</code></td>
+<td>スクリプトの終了時（正常終了でも <code>exit</code> でも）</td>
+</tr>
+<tr>
+<td><code>trap '命令' INT TERM</code></td>
+<td>Ctrl+C（SIGINT）・SIGTERM を受けたとき</td>
+</tr>
+<tr>
+<td><code>trap '' INT</code></td>
+<td>そのシグナルを <strong>無視</strong>する（実機：<code>trap &quot;&quot; INT; kill -INT $$</code> の後も実行が続いた）</td>
+</tr>
+<tr>
+<td><code>trap - INT</code></td>
+<td>元の動作に戻す</td>
+</tr>
+<tr>
+<td><code>trap -p</code> / <code>trap -l</code></td>
+<td>登録内容／シグナルの一覧</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>SIGKILL</code>（9）と <code>SIGSTOP</code> は <strong>捕まえられない</strong>（1.02 のシグナルの表）。</p>
+<hr />
+<h2>14. 利用者・環境に依存しないスクリプトと «決まったコマンドだけ使わせる環境»</h2>
+<p>スクリプトは、<strong>誰がどう呼んでも同じに動く</strong>ように書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>注意</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>呼び出した利用者の <code>PATH</code> が違う（cron や <code>su</code> では最小限）</td>
+<td>スクリプトの先頭で <code>PATH=/usr/local/bin:/usr/bin:/bin</code> を決めて <code>export</code>。または <strong>絶対パス</strong>で書く</td>
+</tr>
+<tr>
+<td>カレントディレクトリが違う</td>
+<td><code>cd</code> して作業するか、絶対パスを使う</td>
+</tr>
+<tr>
+<td>ロケールで出力が変わる（<code>LANG</code>）</td>
+<td>出力を解析するなら <code>LC_ALL=C</code> を指定（1.10.3）</td>
+</tr>
+<tr>
+<td>利用者の alias に邪魔される</td>
+<td>スクリプト（非対話型）では alias は展開されない。ただし <code>source</code> で読むと別</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ cat fp.sh
+#!/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+export PATH
+echo &quot;PATH=$PATH&quot;
+$ env -i ./fp.sh          # 環境変数を空にして実行しても同じに動く
+PATH=/usr/local/bin:/usr/bin:/bin
+</code></pre>
+<h3>Linux を知らない利用者に決まったコマンドだけ使わせる</h3>
+<p>利用者に <strong>シェルを与えず</strong>、<strong>メニューを出すスクリプトを «ログインシェル» にする</strong>方法がある。<code>/etc/passwd</code> の最後のフィールド（シェル）を差し替える。</p>
+<pre><code class="language-console"># chsh -s /usr/local/bin/menu.sh guest
+chsh: Warning: /usr/local/bin/menu.sh is an invalid shell      # /etc/shells に無いと警告
+# echo /usr/local/bin/menu.sh &gt;&gt; /etc/shells                   # 登録しておく
+# chsh -s /usr/local/bin/menu.sh guest
+# getent passwd guest
+guest:x:1004:1005::/home/guest:/usr/local/bin/menu.sh
+# printf '1\nx\nq\n' | su - guest
+1) date  2) disk  q) quit
+2026
+1) date  2) disk  q) quit
+unknown: x
+1) date  2) disk  q) quit
+</code></pre>
+<p><code>menu.sh</code> は <code>while true</code> で <code>read</code> した入力を <code>case</code> で振り分けるだけのスクリプト（本文は上の動作から想像できる）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>点</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>登録</td>
+<td>ログインシェルは <strong><code>/etc/shells</code> に載せる</strong>のが決まり。載っていないと <code>chsh</code> が警告する（root は設定できるが、一般の利用者のログインに使われない場合がある）</td>
+</tr>
+<tr>
+<td>変更の方法</td>
+<td><code>chsh -s</code> または <code>usermod -s</code>（1.10.1）。<code>useradd -s</code> で作成時に指定</td>
+</tr>
+<tr>
+<td>コマンド実行</td>
+<td><code>su - guest -c 'echo hi'</code> のように <strong>コマンドを渡してもメニューが出る</strong>（実機：<code>-c</code> はスクリプトに渡されるだけで、スクリプトは無視した）。意図しないコマンド実行を防げる</td>
+</tr>
+<tr>
+<td>スクリプトの安全</td>
+<td><code>PATH</code> を固定する、利用者の入力をそのまま <code>eval</code> しない、ファイルの所有者を root・書き込み不可にする</td>
+</tr>
+<tr>
+<td>制限付きシェル</td>
+<td><code>rbash</code>（<code>bash -r</code>）は <code>cd</code>・<code>PATH</code> の変更・<code>/</code> を含むコマンド名の実行・リダイレクトを禁止する（<code>bash(1)</code> の RESTRICTED SHELL）。<code>/etc/shells</code> にも載っている</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>15. スクリプトのデバッグ：<code>bash -v</code>、<code>bash -x</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bash -v スクリプト</code></td>
+<td><strong>読み込んだ行をそのまま</strong>（展開前に）表示しながら実行</td>
+</tr>
+<tr>
+<td><code>bash -x スクリプト</code></td>
+<td><strong>展開した後の実行内容</strong>を <code>+</code> を付けて表示しながら実行</td>
+</tr>
+<tr>
+<td>スクリプトの中で <code>set -x</code> / <code>set +x</code></td>
+<td>一部だけ追跡の開始／終了</td>
+</tr>
+<tr>
+<td><code>PS4</code></td>
+<td><code>-x</code> の行頭の文字列（既定は <code>+ </code>。<code>PS4='+${LINENO}: '</code> で行番号を付けられる）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-console">$ cat dbg.sh
+#!/bin/bash
+name=${1:-x}
+if [ &quot;$name&quot; = x ]; then
+  echo &quot;name is x&quot;
+fi
+$ bash -v dbg.sh
+#!/bin/bash
+name=${1:-x}
+name is x
+if [ &quot;$name&quot; = x ]; then
+  echo &quot;name is x&quot;
+fi
+$ bash -x dbg.sh a
++ name=a
++ '[' a = x ']'
+$ PS4='+${LINENO}: ' bash -x dbg.sh
++2: name=x
++3: '[' x = x ']'
++4: echo 'name is x'
+name is x
+</code></pre>
+<ul>
+<li><code>-v</code> は <strong>ソースの行</strong>が見える。<code>if</code> の中身は実行前に（条件が偽でも）表示される。</li>
+<li><code>-x</code> は <strong>変数が展開された後の値</strong>が見える（<code>[ a = x ]</code>）。<strong>実行されなかった枝は出ない</strong>。「実際にどの値で動いたか」を調べるのは <code>-x</code>。</li>
+<li>構文だけを調べたいときは <code>bash -n スクリプト</code>（実行せずに構文を調べる）。</li>
+</ul>
+<hr />
+<h2>16. 判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ログインシェルが読むファイル</td>
+<td><code>/etc/profile</code> のあと <code>~/.bash_profile</code> → <code>~/.bash_login</code> → <code>~/.profile</code> の <strong>最初の1つ</strong></td>
+</tr>
+<tr>
+<td>対話型の非ログイン</td>
+<td><code>/etc/bash.bashrc</code>（Debian）または <code>/etc/bashrc</code>（RPM）、<code>~/.bashrc</code></td>
+</tr>
+<tr>
+<td>ログインしても alias が効かない</td>
+<td><code>~/.bash_profile</code> から <code>~/.bashrc</code> を読み込んでいるか</td>
+</tr>
+<tr>
+<td>起動ファイルを直したが反映されない</td>
+<td><code>source ~/.bashrc</code>（今のシェルで読み直す）</td>
+</tr>
+<tr>
+<td>スクリプトで設定した変数が呼び出し元に無い</td>
+<td><code>bash</code> / <code>./</code> は子プロセス。<code>source</code> / <code>.</code> で読む</td>
+</tr>
+<tr>
+<td><code>A &amp;&amp; B || C</code> が意図どおりでない</td>
+<td>B が失敗しても C が動く。<code>if</code> を使う</td>
+</tr>
+<tr>
+<td>スクリプトで alias が効かない</td>
+<td>非対話型では展開されない。関数に</td>
+</tr>
+<tr>
+<td><code>./script</code> が <code>Permission denied</code>（126）</td>
+<td>実行権（<code>chmod +x</code>）。<code>bash script</code> なら動く</td>
+</tr>
+<tr>
+<td><code>command not found</code>（127）</td>
+<td><code>PATH</code>、スペル、<code>./</code> の付け忘れ</td>
+</tr>
+<tr>
+<td><code>[[: not found</code></td>
+<td><code>#!/bin/sh</code>（dash）で Bash の構文を使った。<code>#!/bin/bash</code> にする</td>
+</tr>
+<tr>
+<td><code>unary operator expected</code></td>
+<td><code>[ $var = ... ]</code> で変数が空。<code>&quot;$var&quot;</code> と囲む</td>
+</tr>
+<tr>
+<td>引数をそのまま別のコマンドへ</td>
+<td><code>&quot;$@&quot;</code></td>
+</tr>
+<tr>
+<td>引数を1つずつ処理</td>
+<td><code>while [ $# -gt 0 ]; do ...; shift; done</code></td>
+</tr>
+<tr>
+<td>数値の比較</td>
+<td><code>-eq</code> <code>-lt</code> など。<code>=</code> は文字列</td>
+</tr>
+<tr>
+<td>一時ファイルを必ず消したい</td>
+<td><code>trap '...' EXIT</code></td>
+</tr>
+<tr>
+<td>変数が実行時にどうなったか見たい</td>
+<td><code>bash -x</code></td>
+</tr>
+<tr>
+<td>スクリプトで <code>PATH</code> が不安</td>
+<td>先頭で <code>PATH=...</code> を決めるか絶対パス</td>
+</tr>
+<tr>
+<td>決まったコマンドだけ使わせたい</td>
+<td>メニュースクリプトを <code>/etc/shells</code> に載せてログインシェルに</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>〔補足〕LPIC-1（102-500）のみで問われる点（カードにしない）</h2>
+<p>公式の LPIC-1 102-500 の目標（105.1・105.2）にはあるが、LinuC 11.0 の項目の一覧には名前が無いもの。LinuC 11.0 の学習ではカードにしない。</p>
+<ul>
+<li><strong>105.1</strong>：<code>env</code> <code>export</code> <code>set</code> <code>unset</code>（LinuC では 1.04 の項目に含まれるため、この主題には無い）。</li>
+<li><strong>105.2</strong>：<code>read</code> <code>seq</code> <code>exec</code>。条件付きでスーパーユーザーにメールを送る処理（MTA を使う。LinuC 11.0 の範囲には MTA が無い）。</li>
+<li>本文で <code>read</code> と <code>seq</code> を例に使ったが、これは項目の名前に挙がっていないので <strong>問題の主役にしない</strong>。</li>
+</ul>
+<hr />
+<h2>事実 → 根拠</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ログインシェルは <code>/etc/profile</code> のあと <code>~/.bash_profile</code> → <code>~/.bash_login</code> → <code>~/.profile</code> の最初の1つだけ読む</td>
+<td>実出力（Debian 13、Bash 5.2.37。ファイルを順に消して確認）。<code>bash(1)</code> INVOCATION</td>
+</tr>
+<tr>
+<td>対話型の非ログインは <code>/etc/bash.bashrc</code> と <code>~/.bashrc</code></td>
+<td>実出力（<code>bash -i</code>）。<code>bash(1)</code></td>
+</tr>
+<tr>
+<td>非対話型（<code>bash -c</code>）は何も読まず、<code>BASH_ENV</code> があればそのファイルだけ読む</td>
+<td>実出力。<code>bash(1)</code> の INVOCATION と <code>BASH_ENV</code></td>
+</tr>
+<tr>
+<td>ログインシェルの終了時に <code>~/.bash_logout</code></td>
+<td>実出力（pty で <code>bash -l -i</code> を終了）。<code>bash(1)</code> の FILES</td>
+</tr>
+<tr>
+<td>ssh などから非対話で実行されたときは <code>/etc/bash.bashrc</code> と <code>~/.bashrc</code> を読む</td>
+<td><code>bash(1)</code> INVOCATION（rshd・sshd に関する段落）。実出力（Debian 13、再確認 2026-12-11：自分のコンテナ内の sshd〔127.0.0.1〕に <code>ssh host 'echo $FOOBAR'</code> で接続すると、<code>~/.bashrc</code> の先頭に足した <code>export FOOBAR=fromrc</code> が効いた）</td>
+</tr>
+<tr>
+<td>Debian の <code>/etc/profile</code> は対話型のときだけ <code>/etc/bash.bashrc</code> を読む</td>
+<td><code>/etc/profile</code> の中身、実出力（<code>bash -l -c</code> では <code>/etc/bash.bashrc</code> が出ない）</td>
+</tr>
+<tr>
+<td>Debian の <code>/etc/skel</code> は <code>.bash_logout</code> <code>.bashrc</code> <code>.profile</code>、<code>~/.profile</code> が <code>~/.bashrc</code> を読み込む</td>
+<td><code>ls -la /etc/skel</code>、<code>cat /etc/skel/.profile</code>（Debian 13）</td>
+</tr>
+<tr>
+<td>RPM 系の <code>/etc/skel</code> は <code>.bash_logout</code> <code>.bash_profile</code> <code>.bashrc</code>。<code>.bash_profile</code> が <code>~/.bashrc</code> を、<code>.bashrc</code> が <code>/etc/bashrc</code> を読み込む。<code>/etc/profile.d/*.sh</code> を読む</td>
+<td><code>ls</code>・<code>cat</code>（AlmaLinux 10.3、bash 5.2.26）</td>
+</tr>
+<tr>
+<td><code>/bin/sh</code> は Debian では dash、AlmaLinux 10 では bash</td>
+<td><code>ls -l /bin/sh</code>（両方の実出力）</td>
+</tr>
+<tr>
+<td><code>.</code> と <code>source</code> は今のシェルで実行し、変数が残る。<code>bash ファイル</code> では残らない</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>source</code>・<code>[[ ]]</code> は dash で使えない</td>
+<td>実出力（<code>dash: 1: [[: not found</code>、rc 127）。<code>source</code> は <code>bash(1)</code>（<code>.</code> の同義語）。dash での <code>source</code> は実行していない</td>
+</tr>
+<tr>
+<td><code>&amp;&amp;</code> <code>||</code> の動作と <code>A &amp;&amp; B || C</code> の落とし穴</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td>alias は非対話型のスクリプト内では展開されず、<code>shopt -s expand_aliases</code> で有効になる。<code>type</code> で alias と分かる</td>
+<td>実出力。<code>bash(1)</code> の ALIASES</td>
+</tr>
+<tr>
+<td><code>PATH</code> は左から探す。<code>PATH</code> に無いと <code>command not found</code>、子シェルは変更を引き継がない</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td>実行権が無いと <code>Permission denied</code>（126）、<code>bash ファイル</code> なら動く</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>#!</code> は <code>execve</code> が解釈する。Linux はスクリプトの SUID/SGID を無視する</td>
+<td><code>execve(2)</code>（Interpreter scripts、316行目付近）。SUID スクリプトの実行は試していない</td>
+</tr>
+<tr>
+<td><code>$*</code> と <code>$@</code> の違い（囲まない場合・囲んだ場合、<code>IFS</code> の先頭文字で連結）</td>
+<td>実出力（<code>for</code> で1語ずつ表示、<code>IFS=,</code>）。<code>bash(1)</code> の Special Parameters</td>
+</tr>
+<tr>
+<td><code>shift</code> の動作</td>
+<td>実出力、<code>bash(1)</code> の <code>shift</code></td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：<code>shift</code> で n が <code>$#</code> を超えると引数は変わらず終了ステータス 1（旧版の「エラーにならない」は不正確だったので直した）</td>
+<td>実出力（Debian 13、<code>bash -c 'shift; echo rc=$?'</code> → <code>rc=1</code>、<code>set -- a; shift 2</code> → <code>$#</code> は 1 のまま <code>rc=1</code>）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：dash は <code>source</code> を知らない（<code>source: not found</code>、rc 127）</td>
+<td>実出力（Debian 13、<code>dash -c 'source ./f'</code>）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：<code>rbash</code> は <code>cd</code>（<code>restricted</code>）、<code>PATH</code> の変更（<code>readonly variable</code>）、<code>/</code> を含むコマンド名、<code>&gt;</code> のリダイレクトを拒否する</td>
+<td>実出力（Debian 13、<code>rbash -c ...</code> の 4 通り、いずれも rc 1）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：<code>${10}</code> は 10 番目、<code>$10</code> は <code>$1</code> と <code>0</code>。<code>bash -n</code> は構文エラーを rc 2 で報告し実行しない。<code>export -f</code> で関数が子の bash に渡る</td>
+<td>実出力（Debian 13）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：<code>$*</code> を囲まないと空白で再分割、<code>&quot;$*&quot;</code> は 1 語、<code>&quot;$@&quot;</code> は引数ごと。<code>[ -s ]</code> は空ファイルで偽（rc 1）</td>
+<td>実出力（Debian 13）</td>
+</tr>
+<tr>
+<td><strong>再確認</strong>：AlmaLinux 10.3 の <code>/etc/skel</code> は <code>.bash_logout</code> <code>.bash_profile</code> <code>.bashrc</code>、<code>/bin/sh -&gt; bash</code>、<code>/etc/profile</code> が非ログインでも <code>/etc/bashrc</code> を読む配線</td>
+<td>実出力（AlmaLinux 10.3、<code>ls -la /etc/skel</code>、<code>/etc/profile</code> の 78〜83 行）</td>
+</tr>
+<tr>
+<td><code>exit 300</code> は 44 になる</td>
+<td>実出力（<code>bash -c 'exit 300'</code>）</td>
+</tr>
+<tr>
+<td><code>[ $e = a ]</code> で <code>e</code> が空だと <code>unary operator expected</code>（rc 2）、<code>[[ ]]</code> は安全、文字列比較で <code>10 &lt; 9</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>-s</code> はサイズが 0 でない</td>
+<td>実出力（空ファイルで偽）。<code>test(1)</code></td>
+</tr>
+<tr>
+<td><code>case</code> の <code>;;</code>・<code>|</code>・<code>*)</code>、<code>for</code>・<code>while</code>・<code>until</code>・<code>break</code>・<code>continue</code></td>
+<td>実出力</td>
+</tr>
+<tr>
+<td>パイプ内の <code>while read</code> で変えた変数はループの後に残らない</td>
+<td>実出力（<code>c=0</code>／<code>c=2</code>）</td>
+</tr>
+<tr>
+<td>関数（<code>local</code> <code>return</code> <code>function</code> キーワード）</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>trap</code> の <code>EXIT</code> <code>INT</code>、<code>trap ''</code> で無視</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><code>bash -v</code> は読んだ行、<code>bash -x</code> は展開後、<code>PS4</code> で行番号</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td>ログインシェルを <code>/etc/shells</code> に載せないと <code>chsh</code> が警告、メニュースクリプトは <code>su - -c</code> のコマンドを無視</td>
+<td>実出力（Debian 13、コンテナ内の root で実行）</td>
+</tr>
+<tr>
+<td><code>rbash</code> が制限するもの</td>
+<td><code>bash(1)</code> の RESTRICTED SHELL（本文は読んだが、実際に <code>rbash</code> を動かしてはいない）</td>
+</tr>
+<tr>
+<td><code>env -i</code> では <code>PATH</code> が固定値になる（本文の <code>fp.sh</code> は自分で設定した値が出る）</td>
+<td>実出力</td>
+</tr>
+<tr>
+<td><strong>再確認 2026-12-11</strong>：<code>bash -l</code> は <code>~/.bash_profile</code> があればそれだけ、無ければ <code>~/.bash_login</code>、さらに無ければ <code>~/.profile</code>。<code>\ls</code>・<code>command ls</code>・<code>env ls</code> はどれもエイリアスを回避する。<code>bash -x</code> は <code>+ </code> 付きでコマンドを展開後に表示、<code>bash -v</code> は読んだ行をそのまま表示。非対話の <code>bash script</code> はエイリアスを展開しない（<code>shopt -s expand_aliases</code> で有効）。<code>trap ... EXIT</code> は <code>exit 5</code> の後にも走り終了ステータス 5 のまま。<code>local</code> の変数は関数の外に出ない。`cmd</td>
+<td>while read<code> の中の変数変更は親に残らない（</code>0<code>）が、</code>&lt; &lt;(cmd)<code> なら残る（</code>2<code>）。dash は </code>a=(1 2 3)<code>で</code>Syntax error: &quot;(&quot; unexpected<code>（rc 2）、</code>source<code>は</code>not found<code>（rc 127）。</code>case<code>の</code>[0-9]<em><code>は</code>7up<code> に当たる。</code>IFS=,<code>なら</code>&quot;$</em>&quot;<code>は</code>a,b,c`</td>
+</tr>
+<tr>
+<td><strong>カード検証 2026-12-11</strong>：<code>set -- a b; shift 3; echo &quot;rc=$? args=$*&quot;</code> は <code>rc=1 args=a b</code>（メッセージは出ない）</td>
+<td>実出力（Debian 13 の bash）</td>
+</tr>
+<tr>
+<td>LPIC-1 102-500 の 105.1・105.2 の用語</td>
+<td>https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0（2026-12-11 取得、User-Agent は <code>linuc-study-notes/1.0</code>。項目名と用語だけを引用）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="07-oss.html">1.07 オープンソースの文化（オープンソースの定義とライセンス）</a></div><div><a href="09-network.html">1.09 ネットワークの構成と利用（IPv4・ip・NetworkManager・名前解決・障害調査・ファイル取得）</a> →</div></div>
+</div></body></html>
