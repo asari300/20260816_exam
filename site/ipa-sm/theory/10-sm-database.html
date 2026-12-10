@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データベース（排他制御・2相ロック・2相コミット・バックアップと回復・DA と DBA・JupyterLab） | ITサービスマネージャ試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データベース（排他制御・2相ロック・2相コミット・バックアップと回復・DA と DBA・JupyterLab）</nav>
+<h1>データベース（排他制御・2相ロック・2相コミット・バックアップと回復・DA と DBA・JupyterLab）</h1>
+<p>5年で <strong>8問</strong>（R07-23・R06-11・R06-23・R05-11・R05-23・R04-23・R03-11・R03-23）。サービスマネジメント（バックアップ・復旧）に近い <strong>トランザクション・回復</strong> が中心。</p>
+<hr />
+<h2>1. 同時実行制御</h2>
+<h3>1-1. 排他制御（R07-23）</h3>
+<p><strong>複数のトランザクション処理プログラムが同一データベースを同時に更新するとき、論理的な矛盾を生じさせないために用いる技法 → 排他制御（エ）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：再編成</td>
+<td>更新で散らかった <strong>物理的な格納状態を整理</strong> する（性能の維持）</td>
+</tr>
+<tr>
+<td>イ：正規化</td>
+<td><strong>データの重複・更新の異常</strong> を防ぐため、表を設計し直す（設計の手法）</td>
+</tr>
+<tr>
+<td>ウ：整合性制約</td>
+<td>データが <strong>満たすべき条件</strong>（主キー・外部キー・値の範囲など）を DBMS が検査する</td>
+</tr>
+<tr>
+<td><strong>エ：排他制御</strong></td>
+<td>同じデータを <strong>同時に更新</strong> されないよう <strong>ロック</strong> をかける（正解）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>«同時に» «更新» «論理的な矛盾» ＝ 排他制御（ロック）</strong>。</p>
+</blockquote>
+<h3>1-2. 2相ロッキングプロトコル（R05-23）</h3>
+<p><strong>2相ロッキングプロトコル（2PL）</strong>：トランザクションを <strong>ロックを獲得する期間（成長相）</strong> と <strong>ロックを解放する期間（縮小相）</strong> の2つに分け、<strong>一度でもロックを解放したら、もう新しいロックは取らない</strong>。これに従うとスケジュールの <strong>直列化可能性（正しさ）が保証</strong> される。</p>
+<p><strong>R05-23：2相ロッキングプロトコルに従うトランザクションで発生する可能性のある現象 → デッドロック（イ）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>発生するか</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：ダーティリード</td>
+<td>しない</td>
+<td>未コミットのデータを読ませない（排他ロックが解放されるまで読めない）〔補足〕</td>
+</tr>
+<tr>
+<td><strong>イ：デッドロック</strong></td>
+<td><strong>する</strong></td>
+<td><strong>互いが相手のロックの解放を待つ</strong> 状態は、2PL でも起こる（正解）</td>
+</tr>
+<tr>
+<td>ウ：ノンリピータブルリード</td>
+<td>しない</td>
+<td>読んだデータにロックが残り、他者が更新できない〔補足〕</td>
+</tr>
+<tr>
+<td>エ：ロストアップデート</td>
+<td>しない</td>
+<td>更新前に排他ロックを取るので、更新が上書きされて消えることがない〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>2PL は «整合性を守る代わりに、デッドロックの可能性が残る»</strong>。デッドロックは <strong>検出して、一方のトランザクションを中止（ロールバック）</strong> して解消する。</p>
+</blockquote>
+<hr />
+<h2>2. 分散データベース：2相コミットプロトコル（R04-23）</h2>
+<p><strong>2相コミット</strong>：分散システムで、複数のシステム（参加者）の <strong>コミットを、全員が同じ結果（すべてコミット or すべてロールバック）にそろえる</strong> 方式。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>流れ</th>
+<th>図の番号（R04-23）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>第1相（投票）</strong></td>
+<td>調整役が参加者に <strong>コミットできるか問い合わせる</strong></td>
+<td>① <strong>コミット可否問合せ</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>参加者が <strong>可否を回答</strong> する</td>
+<td>② 可否の回答</td>
+</tr>
+<tr>
+<td><strong>第2相（決定）</strong></td>
+<td>全員が可なら、調整役が <strong>コミットの実行を指示</strong> する（1つでも不可ならロールバック指示）</td>
+<td>③ <strong>コミット実行指示</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>参加者が <strong>完了を報告</strong> する</td>
+<td>④ 完了報告</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R04-23 の答え：③＝コミット実行指示（ウ）</strong>。選択肢：ア アンロック実行指示／イ <strong>コミット可否問合せ（①）</strong>／<strong>ウ コミット実行指示（③）</strong>／エ ログ取得指示。</p>
+<blockquote>
+<p><strong>①問合せ → ②回答 → ③実行指示 → ④完了報告</strong>。<strong>③は第2相の始まり</strong>。</p>
+</blockquote>
+<hr />
+<h2>3. 障害の種類と回復</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>障害</th>
+<th>原因</th>
+<th>回復の方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>トランザクション障害</strong></td>
+<td>プログラムの異常終了・デッドロックなど</td>
+<td><strong>ロールバック</strong>（そのトランザクションの更新を取り消す。ログの更新前情報を使う）</td>
+</tr>
+<tr>
+<td><strong>システム障害</strong></td>
+<td>OS・DBMS の異常・電源断など（<strong>メモリの内容が消える</strong>）</td>
+<td><strong>チェックポイント以降</strong> のログで、<strong>ロールフォワード</strong>（コミット済みをやり直す）と <strong>ロールバック</strong>（未コミットを取り消す）</td>
+</tr>
+<tr>
+<td><strong>媒体障害</strong></td>
+<td><strong>ディスクの故障など</strong>（データベース自体が壊れる）</td>
+<td><strong>バックアップコピーから復元</strong> し、<strong>バックアップ取得以降のログ</strong> でロールフォワード</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-1. 媒体障害の回復に使うデータ（R03-23）</h3>
+<p><strong>媒体障害により停止したデータベースを回復するとき使うデータ → データベースのバックアップコピーと、バックアップ取得以降に発生した全てのトランザクションのログデータ（ウ）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>どの回復か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：異常終了したトランザクションのログデータ</td>
+<td>トランザクション障害（ロールバック）</td>
+</tr>
+<tr>
+<td>イ：障害発生時点でコミットもロールバックもしていなかった全てのトランザクションのログデータ</td>
+<td>システム障害（未コミットの取消し）</td>
+</tr>
+<tr>
+<td><strong>ウ：バックアップコピー＋バックアップ取得以降の全てのトランザクションのログデータ</strong></td>
+<td><strong>媒体障害</strong>（正解）</td>
+</tr>
+<tr>
+<td>エ：データベースバッファの内容と、チェックポイントレコード</td>
+<td>システム障害（チェックポイントからの回復）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-2. フルバックアップの間隔とログの反映（R05-11＝R03-11）</h3>
+<p><strong>«データの追加・変更・削除が少ないながら一定の頻度で行われる» データベースで、フルバックアップを取る間隔を2倍にした</strong> とき、適切な記述 → <strong>ア（復旧時に行うログ情報の反映の平均処理時間が約2倍になる）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア：復旧時に行うログ情報の反映の平均処理時間が約2倍になる</strong></td>
+<td><strong>○</strong></td>
+<td>フルバックアップから障害までの <strong>間隔が2倍</strong> → <strong>反映すべきログ（更新の量）が約2倍</strong> → ログ反映の時間が2倍</td>
+</tr>
+<tr>
+<td>イ：フルバックアップ1回あたりの <strong>磁気テープ使用量</strong> が約2倍</td>
+<td>✕</td>
+<td><strong>1回のフルバックアップの量はデータ量で決まる</strong>（間隔では変わらない）</td>
+</tr>
+<tr>
+<td>ウ：フルバックアップ1回あたりの磁気テープ使用量が約半分</td>
+<td>✕</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>エ：フルバックアップの <strong>取得の平均処理時間</strong> が約2倍</td>
+<td>✕</td>
+<td>1回の取得時間も <strong>データ量で決まる</strong>（間隔は無関係）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>«間隔を伸ばす» → バックアップの «回数» が減る（取得の総量は減る）／復旧時の «ログの量» が増える（復旧が遅くなる）</strong>。1回あたりの量・時間は変わらない。<strong>バックアップ間隔とログ反映時間（RTO）のトレードオフ</strong>。</p>
+</blockquote>
+<hr />
+<h2>4. データ管理者（DA）とデータベース管理者（DBA）（R06-11）</h2>
+<p><strong>DA と DBA を別々に任命した場合の DA の役割 → イ（システム開発の設計工程では、主に論理データベース設計を行い、データ項目を管理して標準化する）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>役割</th>
+<th>担当</th>
+<th>選択肢</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DA（データ管理者）</strong></td>
+<td><strong>業務・データの観点</strong>：<strong>論理データベース設計</strong>、<strong>データ項目の管理・標準化</strong>、データの定義</td>
+<td><strong>イ（正解）</strong></td>
+</tr>
+<tr>
+<td><strong>DBA（データベース管理者）</strong></td>
+<td><strong>DBMS・運用の観点</strong>：<strong>物理設計</strong>、<strong>容量計画（ディスクの増設）</strong>、<strong>性能チューニング</strong>、<strong>障害時の復旧・整合性チェック</strong></td>
+<td>ア（業務データ量の増加傾向を把握しディスク増設を計画）／ウ（パフォーマンスチューニング）／エ（障害時のデータ復旧・整合性チェック）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>DA＝«データの意味・論理»／DBA＝«DBMS の運用・物理・性能・復旧»</strong>。</p>
+</blockquote>
+<hr />
+<h2>5. JupyterLab（R06-23）</h2>
+<p><strong>機械学習を用いたビッグデータ分析で使用される JupyterLab → データ分析を行う際に使用する、対話型の開発環境（イ）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>該当するツール</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア：定期的に実行するタスクを制御するための、タスク管理ツール</td>
+<td><strong>ジョブスケジューラ</strong>（Apache Airflow など）〔補足〕</td>
+</tr>
+<tr>
+<td><strong>イ：データ分析を行う際に使用する、対話型の開発環境</strong></td>
+<td><strong>JupyterLab</strong>（正解。Python などをノートブックに書いて実行・可視化）</td>
+</tr>
+<tr>
+<td>ウ：並列分散処理を行うバッチシステム</td>
+<td><strong>Hadoop MapReduce</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>エ：マスターノードをもたない分散データベースシステム</td>
+<td><strong>Apache Cassandra</strong> など〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和3〜7年度 午前Ⅱで <strong>8問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-11.html">午前Ⅱ 問11</a></td>
+<td>必須</td>
+<td>データの追加・変更・削除が，少ないながらも一定の頻度で行われるデータベースがある。このデ…</td>
+</tr>
+<tr>
+<td>令和3年度（2021年度）</td>
+<td><a href="../explanations/R03/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>媒体障害により停止したデータベースを回復するときに使用するデータとして，適切なものはどれ…</td>
+</tr>
+<tr>
+<td>令和4年度（2022年度）</td>
+<td><a href="../explanations/R04/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>図は，分散システムにおける 2 相コミットプロトコルの正常処理の流れを表している。③の動…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-11.html">午前Ⅱ 問11</a></td>
+<td>必須</td>
+<td>データの追加・変更・削除が，少ないながらも一定の頻度で行われるデータベースがある。このデ…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>2 相ロッキングプロトコルに従うトランザクションで発生する可能性のある現象はどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-11.html">午前Ⅱ 問11</a></td>
+<td>必須</td>
+<td>基幹業務システムの構築及び運用において，データ管理者（DA）とデータベース管理者（DBA…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>機械学習を用いたビッグデータ分析において使用される JupyterLab の説明はどれか…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/AM2-23.html">午前Ⅱ 問23</a></td>
+<td>必須</td>
+<td>DBMS において，複数のトランザクション処理プログラムが同一データベースを同時に更新す…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="09-sm-system.html">システム構成要素（メモリインタリーブ・割込み・フェールセーフ/ソフト・仮想化・3層・SAN・クラウドのデータ）</a></div><div><a href="11-sm-network.html">ネットワーク（リンクアグリゲーション・NICチーミング・WebDAV・ターンアラウンドタイム・プロキシ）</a> →</div></div>
+</div></body></html>

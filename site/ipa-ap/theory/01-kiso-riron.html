@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>基礎理論（論理式・待ち行列・確率・誤り検出訂正・機械学習） | 応用情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 基礎理論（論理式・待ち行列・確率・誤り検出訂正・機械学習）</nav>
+<h1>基礎理論（論理式・待ち行列・確率・誤り検出訂正・機械学習）</h1>
+<p>令和6〜7年度の午前320問のうち、<strong>基礎理論は12問</strong>（R07A-1〜4、R07H-1・3、R06A-1・2、R06H-1〜4）。毎回 <strong>M/M/1 の待ち行列が1問</strong>（R07A-2・R06A-1・R06H-2）、<strong>AI（機械学習）が毎回1〜2問</strong>（R07A-3・R07H-3・R06A-2・R06H-3）出る。残りは論理式・確率・誤り検出訂正である。</p>
+<h2>0. 出題マップ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題</th>
+<th>問題</th>
+<th>答え</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>カルノー図と等価な論理式</td>
+<td>R07A-1</td>
+<td>エ（A̅・B̅・D̅＋B・D）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>M/M/1：平均待ち時間が T 秒以上となる利用率</td>
+<td>R07A-2</td>
+<td>イ（50%）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>ROC 曲線の偽陽性率</td>
+<td>R07A-3</td>
+<td>イ</td>
+<td>5</td>
+</tr>
+<tr>
+<td>CRC</td>
+<td>R07A-4</td>
+<td>ウ</td>
+<td>4</td>
+</tr>
+<tr>
+<td>含意を含む論理式で常に真になるもの</td>
+<td>R07H-1</td>
+<td>エ</td>
+<td>1</td>
+</tr>
+<tr>
+<td>過学習の解消方法</td>
+<td>R07H-3</td>
+<td>イ</td>
+<td>5</td>
+</tr>
+<tr>
+<td>M/M/1：利用率 25%→40% の待ち時間の倍率</td>
+<td>R06A-1</td>
+<td>ウ（2.00倍）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>教師あり学習の交差検証</td>
+<td>R06A-2</td>
+<td>エ</td>
+<td>5</td>
+</tr>
+<tr>
+<td>ベイズの定理で事後確率を求める場面</td>
+<td>R06H-1</td>
+<td>エ</td>
+<td>3</td>
+</tr>
+<tr>
+<td>M/M/1：ATM を2台から1台に統合</td>
+<td>R06H-2</td>
+<td>エ（2ρ/(1−2ρ)×Ts）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>ディープラーニング</td>
+<td>R06H-3</td>
+<td>ア</td>
+<td>5</td>
+</tr>
+<tr>
+<td>ハミング符号の誤り訂正（1000101）</td>
+<td>R06H-4</td>
+<td>エ（1010101）</td>
+<td>4</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>勉強の順序</strong>：①M/M/1 の式 ρ/(1−ρ) を暗記して、利用率→待ち時間の倍率を暗算できるようにする（3年で3問）②AI は «用語の定義文をそのまま選ぶ» 問題なので、過学習・交差検証・ROC・ディープラーニングの定義を押さえる③CRC・ハミング符号は手順どおりに計算する④論理式は真理値表で確かめる。</p>
+</blockquote>
+<hr />
+<h2>1. 論理式（R07A-1・R07H-1）</h2>
+<h3>基本の演算と法則</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>表記</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>論理積（AND）</td>
+<td>A・B、A∧B</td>
+<td>両方が1のときだけ1</td>
+</tr>
+<tr>
+<td>論理和（OR）</td>
+<td>A＋B、A∨B</td>
+<td>どちらかが1なら1</td>
+</tr>
+<tr>
+<td>否定（NOT）</td>
+<td>A̅、¬A</td>
+<td>0と1を反転</td>
+</tr>
+<tr>
+<td>排他的論理和（XOR）</td>
+<td>A⊕B</td>
+<td>異なるときだけ1</td>
+</tr>
+<tr>
+<td>含意（→）</td>
+<td>P→Q</td>
+<td><strong>P が真で Q が偽のときに限り偽</strong>。P→Q ＝ P̅∨Q</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>ド・モルガンの法則</strong>　<code>F-AP-010</code></p>
+<div class="math-block">\[ \overline{A \cdot B} = \overline{A} + \overline{B}, \quad \overline{A + B} = \overline{A} \cdot \overline{B} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>論理変数（0または1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>論理変数（0または1）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 積の否定は否定の和、和の否定は否定の積。含意は P→Q ＝ ¬P∨Q（R07H-1：前件が偽なら含意は常に真）。</p>
+</blockquote>
+<ul>
+<li><strong>吸収</strong>：A＋A・B ＝ A。<strong>分配</strong>：A・(B＋C) ＝ A・B＋A・C。<strong>二重否定</strong>：A̅̅ ＝ A。</li>
+<li><strong>含意は «前件が偽なら常に真»</strong>。「P→Q」は «P でないか Q である» と読み替える（P̅∨Q）。</li>
+</ul>
+<h3>カルノー図の読み方（R07A-1）</h3>
+<p>カルノー図は <strong>真理値表を、隣り合うマスが1ビットだけ違うように並べ替えた表</strong>。行・列の並びは 00・01・<strong>11・10</strong>（グレイコード）。<strong>1のマスを、2・4・8個の長方形（端と端も隣り合う）でできるだけ大きく囲み</strong>、囲みごとに «変わらない変数» だけを積で残し、囲みを和で結ぶ。</p>
+<p>R07A-1 の図（行 AB、列 CD）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>AB＼CD</th>
+<th>00</th>
+<th>01</th>
+<th>11</th>
+<th>10</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>00</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+</tr>
+<tr>
+<td>01</td>
+<td>0</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td>11</td>
+<td>0</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td>10</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>囲み①</strong>：AB＝00 の行の CD＝00 と CD＝10（左端と右端は隣り合う）。A＝0・B＝0・D＝0 が不変（C は 0 と 1 に変わる）→ <strong>A̅・B̅・D̅</strong></li>
+<li><strong>囲み②</strong>：AB＝01 と 11 の行、CD＝01 と 11 の列の 2×2。B＝1・D＝1 が不変 → <strong>B・D</strong></li>
+<li>よって Y ＝ A̅・B̅・D̅＋B・D（<strong>エ</strong>）。</li>
+</ul>
+<p>他の選択肢は、1のマスと0のマスを入れ替えて検算すると外れる（例：ウ A・B・D＋B̅・D̅ は AB＝10・CD＝00 のマスを1にするが、図では0）。<strong>«0 を囲んで否定を取る» 方法もあるが、まず1を囲む</strong> のが基本。</p>
+<h3>含意を含む論理式（R07H-1）</h3>
+<p><strong>条件：P、Q がともに真（P＝Q＝真）のとき、R の真偽にかかわらず真になる式。</strong> R が出てくる右辺が R 次第で変わるので、<strong>左辺（前件）が偽になる式を探す</strong>（前件が偽の含意は常に真）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>前件</th>
+<th>後件</th>
+<th>全体</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア ((P→Q)∧(Q→P))→(R→Q̅)</td>
+<td>真∧真＝真</td>
+<td>R→偽 ＝ R̅</td>
+<td><strong>R 次第</strong>（R が真なら偽）</td>
+</tr>
+<tr>
+<td>イ ((P→Q)∧(Q→P̅の否定))→(Q→R)</td>
+<td>真∧(偽の否定＝真)＝真</td>
+<td>Q→R ＝ R</td>
+<td><strong>R 次第</strong></td>
+</tr>
+<tr>
+<td>ウ ((P→Q̅)∨(Q→P))→(R→Q̅)</td>
+<td>偽∨真＝真</td>
+<td>R̅</td>
+<td><strong>R 次第</strong></td>
+</tr>
+<tr>
+<td><strong>エ ((P→Q̅)∨(Q→P̅))→(Q→R)</strong></td>
+<td><strong>偽∨偽＝偽</strong></td>
+<td>R</td>
+<td><strong>前件が偽なので常に真</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>答えはエ</strong>。P→Q̅ は 真→偽＝偽、Q→P̅ も 真→偽＝偽 なので前件が偽。イの «Q→P̅ の全体に否定が掛かる» を見落とさないこと。</p>
+<hr />
+<h2>2. 待ち行列（M/M/1）（R07A-2・R06A-1・R06H-2）</h2>
+<p><strong>M/M/1</strong> ＝ 到着がポアソン分布（M：到着間隔が指数分布）、サービス時間が指数分布（M）、<strong>窓口が1つ</strong>（1）、待ち行列の長さに制限なし。ここで <strong>利用率 ρ ＝ 到着率 λ × 平均サービス時間 Ts</strong>（0≦ρ＜1）。</p>
+<blockquote>
+<p><strong>M/M/1 の平均待ち時間</strong>　<code>F-AP-001</code></p>
+<div class="math-block">\[ W = \dfrac{\rho}{1 - \rho} \times T_{s} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(W\)</td>
+<td>平均待ち時間（待ち行列で待つ時間。サービス時間を含まない）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（0以上1未満）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間（処理時間）</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 到着はポアソン分布、サービス時間は指数分布、窓口は1つ、待ち行列の長さに制限なし。ρ＜1。</p>
+<p><strong>ポイント</strong>: R07A-2：Ts=T で W≧T ⇔ ρ/(1−ρ)≧1 ⇔ ρ≧0.5 → 50%（イ）。R06A-1：25%→40% は (2/3)÷(1/3)＝2.00倍（ウ）。R06H-2：2台を1台に統合すると利用率が 2ρ になり 2ρ/(1−2ρ)×Ts（エ）。</p>
+</blockquote>
+<blockquote>
+<p><strong>M/M/1 の平均応答時間（待ち時間＋サービス時間）</strong>　<code>F-AP-002</code></p>
+<div class="math-block">\[ T_{r} = W + T_{s} = \dfrac{T_{s}}{1 - \rho} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{r}\)</td>
+<td>平均応答時間（到着してからサービスが終わるまで）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(W\)</td>
+<td>平均待ち時間（待ち行列で待つ時間。サービス時間を含まない）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間（処理時間）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（0以上1未満）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 〔補足〕過去問は «サービス時間を含まない平均待ち時間» を使う。問題文の «含む／含まない» を読んで式を選ぶ。</p>
+</blockquote>
+<blockquote>
+<p><strong>利用率</strong>　<code>F-AP-003</code></p>
+<div class="math-block">\[ \rho = \lambda \times T_{s} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\rho\)</td>
+<td>利用率（0以上1未満）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\lambda\)</td>
+<td>平均到着率（単位時間あたりの到着件数）</td>
+<td>件/秒</td>
+</tr>
+<tr>
+<td>\(T_{s}\)</td>
+<td>平均サービス時間（処理時間）</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06H-2：統合後は到着率が2倍（利用者数が両支店の合計）でサービス時間は同じなので、利用率は 2ρ。</p>
+</blockquote>
+<p><strong>«待ち時間» は行列で待つ時間だけ（サービス時間を含まない）</strong>。サービスを受け終えるまでの合計（応答時間）は <strong>待ち時間＋Ts ＝ Ts/(1−ρ)</strong>。問題文に「平均待ち時間にはサービス時間を含まず」と書かれていれば前者を使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">利用率 ρ</th>
+<th style="text-align:right">ρ/(1−ρ)（Ts の何倍待つか）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0.25</td>
+<td style="text-align:right">1/3</td>
+</tr>
+<tr>
+<td style="text-align:right">0.4</td>
+<td style="text-align:right">2/3</td>
+</tr>
+<tr>
+<td style="text-align:right">0.5</td>
+<td style="text-align:right"><strong>1</strong></td>
+</tr>
+<tr>
+<td style="text-align:right">0.6</td>
+<td style="text-align:right">1.5</td>
+</tr>
+<tr>
+<td style="text-align:right">0.8</td>
+<td style="text-align:right">4</td>
+</tr>
+<tr>
+<td style="text-align:right">0.9</td>
+<td style="text-align:right">9</td>
+</tr>
+</tbody>
+</table></div>
+<p>利用率が高くなるほど、<strong>待ち時間は加速度的に増える</strong>（1に近づくと無限大に発散）。</p>
+<h3>過去問の再現</h3>
+<ul>
+<li><strong>R07A-2</strong>（答え：イ 50%）：平均サービス時間が T なので、待ち時間 W＝ρ/(1−ρ)×T が <strong>T 以上</strong> ⇒ ρ/(1−ρ)≧1 ⇒ ρ≧1−ρ ⇒ <strong>ρ≧0.5</strong>。<strong>少なくとも 50%</strong>。選択肢の 33・67・80 はそれぞれ待ち時間が 0.5T・2T・4T になる利用率。</li>
+<li><strong>R06A-1</strong>（答え：ウ 2.00倍）：ρ＝25% で 0.25/0.75＝1/3、ρ＝40% で 0.4/0.6＝2/3。(2/3)÷(1/3)＝<strong>2.00</strong>。Ts は同じなので比だけを取ればよい。<strong>1.25 や 1.60（＝40/25）は利用率の比</strong> で、待ち時間の比と取り違えた誤答。</li>
+<li><strong>R06H-2</strong>（答え：エ）：統合前は支店ごとに利用率 ρ。<strong>統合後は利用者数が2倍</strong>なので到着率が2倍、サービス時間 Ts は同じだから <strong>利用率は 2ρ</strong>。待ち時間は ρ の所を 2ρ に置き換えて <strong>2ρ/(1−2ρ)×Ts</strong>。<strong>1台でさばけるので 2ρ＜1</strong>（ρ＜0.5）が前提。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：①«サービス時間を含む／含まない» ②«利用率» と «待ち時間» の比を混同しない ③統合は ρ が <strong>2倍</strong>（「ρ に 2 を掛ける」のであって、分子だけに 2 を掛けるのではない：選択肢ウ 2ρ/(1−ρ) は分母を直し忘れ）。</p>
+</blockquote>
+<p>〔補足〕<strong>M/M/c</strong>（窓口が c 個）、<strong>M/G/1</strong>（サービス時間が一般分布。待ち時間は ρ/(1−ρ)×(1＋CV²)/2×Ts で、<strong>M/D/1＝サービス時間一定のとき M/M/1 のちょうど半分</strong>）。<strong>リトルの法則</strong>：系内の平均客数 L ＝ 到着率 λ × 系内の平均滞在時間。いずれも令和6〜7年度の過去問には出ていない。</p>
+<hr />
+<h2>3. 確率とベイズの定理（R06H-1）</h2>
+<p><strong>条件付き確率</strong> P(A|B)＝「B が起きたとき A が起きる確率」。<strong>ベイズの定理</strong> は、<strong>原因から結果の確率（尤度）</strong> を使って、<strong>結果から原因の確率（事後確率）</strong> を求める。</p>
+<blockquote>
+<p><strong>ベイズの定理</strong>　<code>F-AP-009</code></p>
+<div class="math-block">\[ P(A|B) = \dfrac{P(B|A) \, P(A)}{P(B)} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>確率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>原因となる事象（どの袋か、など）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>観測された結果の事象（取り出した玉の色、など）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06H-1：結果（玉の色）から原因（どの袋か）を推定する確率＝事後確率を求める場面がベイズの定理（エ）。P(B) は全ての原因について P(B|A)P(A) を足し合わせる。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味（袋の例）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>事前確率 P(A)</td>
+<td>結果を見る前の原因の確率（どの袋が選ばれやすいか）</td>
+</tr>
+<tr>
+<td>尤度 P(B</td>
+<td>A)</td>
+</tr>
+<tr>
+<td>**事後確率 P(A</td>
+<td>B)**</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06H-1 の答え：エ</strong>（取り出した玉の色から、<strong>どの袋から取り出されたのかを推定する確率</strong>）。ア・イ・ウは、玉の色や袋の選択を «前向き» に予測する確率（原因→結果）で、ベイズの定理で結果から原因を逆算する場面ではない。</p>
+<p><strong>〔補足〕数値例</strong>：袋 X（白3・赤1）と袋 Y（白1・赤3）を等確率で選び、白玉が出たとき袋 X だった確率は P(X|白)＝(3/4×1/2)/(3/4×1/2＋1/4×1/2)＝<strong>3/4</strong>。<strong>«白が出る確率 P(白)» は全部の袋について足し合わせる</strong>（分母）。</p>
+<hr />
+<h2>4. 誤り検出と訂正（R07A-4・R06H-4）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>検出</th>
+<th>訂正</th>
+<th>仕組み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>パリティチェック</td>
+<td>1ビット誤り</td>
+<td>×</td>
+<td>1の個数が偶数／奇数になるよう1ビット付加</td>
+</tr>
+<tr>
+<td>チェックサム</td>
+<td>〇</td>
+<td>×</td>
+<td>データの合計値を付加</td>
+</tr>
+<tr>
+<td><strong>CRC（巡回冗長検査）</strong></td>
+<td><strong>連続するビット誤り（バースト誤り）に強い</strong></td>
+<td>×</td>
+<td>生成多項式で割った余りを付加</td>
+</tr>
+<tr>
+<td><strong>ハミング符号</strong></td>
+<td>2ビット誤り</td>
+<td><strong>1ビット誤り</strong></td>
+<td>検査ビットを複数置き、誤り位置を特定</td>
+</tr>
+</tbody>
+</table></div>
+<h3>CRC（R07A-4、答え：ウ）</h3>
+<p><strong>送信側</strong>：検査対象のデータに0を並べたものを <strong>生成多項式で割った余り（検査用のデータ）</strong> を求め、データの後ろに付けて送る。<strong>受信側</strong>：<strong>受信したデータ全体を同じ生成多項式で割り、余りが0なら正しい</strong> と判断する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 検査用のデータは 1 ビットの値</td>
+<td>✕</td>
+<td>1ビットなのはパリティ。<strong>CRC の検査用データは生成多項式の次数と同じ長さ</strong>（例：CRC-16 なら 16 ビット）</td>
+</tr>
+<tr>
+<td>イ 付加された検査用のデータで検査対象のデータを割る</td>
+<td>✕</td>
+<td><strong>割るのは生成多項式</strong>で、検査用データではない</td>
+</tr>
+<tr>
+<td><strong>ウ 送信側は生成多項式でデータから検査用データを作り、付けて送信</strong></td>
+<td><strong>○</strong></td>
+<td>正しい</td>
+</tr>
+<tr>
+<td>エ 送信側と受信側で異なる生成多項式</td>
+<td>✕</td>
+<td><strong>同じ生成多項式を使う</strong>（そうしないと割り切れない）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕CRC の除算は <strong>排他的論理和（mod 2）による多項式の割り算</strong>（繰上がりなし）。通信（イーサネットの FCS）やストレージで使う。</p>
+<h3>ハミング符号（R06H-4、答え：エ）</h3>
+<p>符号長7・情報ビット4（<strong>(7,4) ハミング符号</strong>）。検査ビットは <strong>x1・x2・x4</strong> の位置（2の累乗の位置）、情報ビットは x3・x5・x6・x7。問題の手順どおり、受信語 <strong>1000101</strong>（x1＝1、x2＝0、x3＝0、x4＝0、x5＝1、x6＝0、x7＝1）で計算する。</p>
+<blockquote>
+<p><strong>ハミング符号（7,4）の誤り位置</strong>　<code>F-AP-004</code></p>
+<div class="math-block">\[ i = c_{0} + 2 c_{1} + 4 c_{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(i\)</td>
+<td>誤りビットの位置（0なら誤りなし。左から i ビット目を反転する）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(c_{0}\)</td>
+<td>検査値 x1＋x3＋x5＋x7（mod 2）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(c_{1}\)</td>
+<td>検査値 x2＋x3＋x6＋x7（mod 2）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(c_{2}\)</td>
+<td>検査値 x4＋x5＋x6＋x7（mod 2）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06H-4：受信語 1000101 は c0＝1、c1＝1、c2＝0 → i＝3、3ビット目を反転して 1010101（エ）。訂正後は c0＝c1＝c2＝0。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>検査式（mod 2）</th>
+<th>計算</th>
+<th>値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>c0 ＝ x1＋x3＋x5＋x7</td>
+<td>1＋0＋1＋1＝3 → 1</td>
+<td><strong>1</strong></td>
+</tr>
+<tr>
+<td>c1 ＝ x2＋x3＋x6＋x7</td>
+<td>0＋0＋0＋1＝1</td>
+<td><strong>1</strong></td>
+</tr>
+<tr>
+<td>c2 ＝ x4＋x5＋x6＋x7</td>
+<td>0＋1＋0＋1＝2 → 0</td>
+<td><strong>0</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>i ＝ 1＋1×2＋0×4 ＝ <strong>3</strong>。<strong>左から3ビット目</strong>を反転して 1000101 → <strong>1010101</strong>（エ）。訂正後の符号語は c0＝c1＝c2＝0 になる（x1＋x3＋x5＋x7＝1＋1＋1＋1＝0、x2＋x3＋x6＋x7＝0＋1＋0＋1＝0、x4＋x5＋x6＋x7＝0＋1＋0＋1＝0）ことで確かめられる。</p>
+<blockquote>
+<p><strong>«シンドローム（c2c1c0）＝誤りの位置»</strong>：検査式をそう設計してあるので、c が 000 でなければ、c2c1c0 を2進数と読んだ値が <strong>誤っているビットの位置</strong>。<strong>最小ハミング距離は3</strong>（1ビット訂正・2ビット検出。〔補足〕全体のパリティを足した拡張ハミング符号は <strong>SECDED</strong>＝1ビット訂正・2ビット検出で、ECC メモリに使う）。</p>
+</blockquote>
+<hr />
+<h2>5. AI・機械学習（R07A-3・R07H-3・R06A-2・R06H-3）</h2>
+<h3>学習の種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>教師あり学習</strong></td>
+<td>正解（ラベル）付きのデータで学習する。分類・回帰。</td>
+</tr>
+<tr>
+<td>教師なし学習</td>
+<td>正解なし。データの構造（クラスタリング・次元削減）を見つける。〔補足〕</td>
+</tr>
+<tr>
+<td>強化学習</td>
+<td>試行錯誤して、報酬が最大になる行動を学ぶ。〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<h3>評価指標と ROC 曲線（R07A-3、答え：イ）</h3>
+<p>2クラス分類の結果は <strong>混同行列</strong> にまとめる（問題では «正しい»＝陽性、«間違い»＝陰性）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>予測：正しい（陽性）</th>
+<th>予測：間違い（陰性）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>実際：正しい（陽性）</strong></td>
+<td>TP（真陽性）</td>
+<td>FN（偽陰性）</td>
+</tr>
+<tr>
+<td><strong>実際：間違い（陰性）</strong></td>
+<td><strong>FP（偽陽性）</strong></td>
+<td>TN（真陰性）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>偽陽性率（ROC 曲線の横軸）</strong>　<code>F-AP-005</code></p>
+<div class="math-block">\[ FPR = \dfrac{FP}{FP + TN} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(FPR\)</td>
+<td>偽陽性率（実際は陰性のデータのうち、誤って陽性と予測した割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(FP\)</td>
+<td>偽陽性の件数（実際は陰性だが陽性と予測）</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(TN\)</td>
+<td>真陰性の件数（実際も予測も陰性）</td>
+<td>件</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07A-3（イ）。分母は «実際の陰性»（FP＋TN）。特異度（TN/(FP＋TN)）との和は1。</p>
+</blockquote>
+<blockquote>
+<p><strong>再現率（真陽性率。ROC 曲線の縦軸）</strong>　<code>F-AP-006</code></p>
+<div class="math-block">\[ TPR = \dfrac{TP}{TP + FN} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(TPR\)</td>
+<td>真陽性率（再現率。実際は陽性のデータのうち、正しく陽性と予測した割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(TP\)</td>
+<td>真陽性の件数（実際も予測も陽性）</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(FN\)</td>
+<td>偽陰性の件数（実際は陽性だが陰性と予測）</td>
+<td>件</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: ROC 曲線は横軸が偽陽性率、縦軸が真陽性率。左上に膨らむほど良く、曲線の下の面積が AUC。</p>
+</blockquote>
+<blockquote>
+<p><strong>適合率</strong>　<code>F-AP-007</code></p>
+<div class="math-block">\[ Precision = \dfrac{TP}{TP + FP} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(Precision\)</td>
+<td>適合率（陽性と予測したデータのうち、実際に陽性だった割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(TP\)</td>
+<td>真陽性の件数（実際も予測も陽性）</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(FP\)</td>
+<td>偽陽性の件数（実際は陰性だが陽性と予測）</td>
+<td>件</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 〔補足〕過去問には出ていない。分母が «予測した陽性» のものが適合率、«実際の陰性» のものが偽陽性率。</p>
+</blockquote>
+<p><strong>ROC 曲線</strong>は、<strong>横軸を偽陽性率、縦軸を真陽性率（再現率）</strong> にして、判定のしきい値を動かしながら点を結んだ曲線。左上に膨らむほど良いモデルで、曲線の下の面積が <strong>AUC</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>何の指標か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア「間違い」と予測したデータのうち実際は「正しい」割合</td>
+<td>FN/(FN＋TN)（偽陰性の割合。〔補足〕名称は偽脱落率（FOR））</td>
+</tr>
+<tr>
+<td><strong>イ 実際に「間違い」であるデータに対し、誤って「正しい」と予測した割合</strong></td>
+<td><strong>偽陽性率 FP/(FP＋TN)（正解）</strong></td>
+</tr>
+<tr>
+<td>ウ 実際に「間違い」であるデータに対し、正しく「間違い」と予測した割合</td>
+<td>真陰性率（特異度）TN/(FP＋TN)＝1−偽陽性率</td>
+</tr>
+<tr>
+<td>エ 全データのうち実際に正しく予測できなかった割合</td>
+<td>誤り率 ＝ 1−正解率</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>偽陽性率の分母は «実際の陰性»</strong>（FP＋TN）。分母が «予測した陽性» なら適合率。<strong>偽陽性率＋特異度＝1</strong>。</p>
+</blockquote>
+<p>〔補足〕適合率と再現率はトレードオフで、<strong>F値</strong>（適合率と再現率の調和平均）で総合評価する。</p>
+<blockquote>
+<p><strong>F 値（適合率と再現率の調和平均）</strong>　<code>F-AP-008</code></p>
+<div class="math-block">\[ F_{1} = \dfrac{2 \times Precision \times Recall}{Precision + Recall} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(F_{1}\)</td>
+<td>F 値（適合率と再現率の調和平均）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Precision\)</td>
+<td>適合率（陽性と予測したデータのうち、実際に陽性だった割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Recall\)</td>
+<td>再現率（実際は陽性のデータのうち、正しく陽性と予測した割合）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: 〔補足〕過去問には出ていない。適合率と再現率のトレードオフを1つの値にまとめる。</p>
+</blockquote>
+<h3>過学習（R07H-3、答え：イ）</h3>
+<p><strong>過学習（過剰適合）</strong>＝<strong>訓練データに適合しすぎて、未知のデータに対する予測精度（汎化性能）が下がる状態</strong>。訓練データでの精度は高いのに、テストデータでは低いときに疑う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対策</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>訓練データを増やす（データ拡張）</strong></td>
+<td><strong>元のデータに回転・反転・ノイズなどの加工を施して量を増やす</strong>（R07H-3 の正解イ）</td>
+</tr>
+<tr>
+<td>正則化</td>
+<td>モデルの複雑さにペナルティを課す（R06A-2 のア）</td>
+</tr>
+<tr>
+<td>モデルを単純にする・特徴量を減らす</td>
+<td>〔補足〕</td>
+</tr>
+<tr>
+<td>早期終了・ドロップアウト</td>
+<td>〔補足〕学習を途中で止める／一部のノードを無効にしてニューラルネットで使う</td>
+</tr>
+</tbody>
+</table></div>
+<p>R07H-3 の誤り：ア（<strong>訓練データをテストデータに使う</strong>と、未知データでの性能が測れない）／ウ（<strong>モデルを複雑にする</strong>のは過学習をさらに悪化させる）／エ（<strong>汎化性能は «高く» したいのであって下げない</strong>）。</p>
+<h3>交差検証（R06A-2、答え：エ）</h3>
+<p><strong>交差検証（クロスバリデーション）</strong>＝<strong>データを k 個のグループに分け、1つを評価用・残りを学習用にして、評価用を順に入れ替えながら k 回繰り返す</strong>。<strong>汎化性能を評価する</strong>方法（k 分割交差検証）。少ないデータでも評価の偏りを減らせる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>何の説明か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア ペナルティ項を加えて過剰適合を防ぐ</td>
+<td><strong>正則化</strong>（リッジ・ラッソ）</td>
+</tr>
+<tr>
+<td>イ 複数の異なるアルゴリズムのモデルを組み合わせて評価</td>
+<td><strong>アンサンブル学習</strong>〔補足〕（名称は問題文に無い）</td>
+</tr>
+<tr>
+<td>ウ 単一のモデルで関連する複数の課題を学習し共通要因を獲得</td>
+<td><strong>マルチタスク学習</strong>〔補足〕（名称は問題文に無い）</td>
+</tr>
+<tr>
+<td><strong>エ データを複数のグループに分割し、順に評価用を入れ替えて繰り返す</strong></td>
+<td><strong>交差検証（正解）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>ディープラーニング（R06H-3、答え：ア）</h3>
+<p><strong>ディープラーニング（深層学習）</strong>＝<strong>人間の脳神経回路（ニューロン）を模したニューラルネットワークを多層に重ね、複雑な判断を可能にする</strong>手法。特徴量を自分で学習する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア 脳神経回路のように多層の処理を重ねて複雑な判断をできるようにする</strong></td>
+<td><strong>ディープラーニング（正解）</strong></td>
+</tr>
+<tr>
+<td>イ 大量のデータから未知の規則や仮説を発見する。想定から外れた例外を取り除きながら分析</td>
+<td><strong>データマイニング</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>ウ 三段論法・統計的手法・パターン認識を組み合わせた高度なデータ分析</td>
+<td><strong>ビッグデータ解析 など</strong>〔補足：該当する名称は問題文に無い〕</td>
+</tr>
+<tr>
+<td>エ ルールで知識を表現し、演繹的推論で結論を導く</td>
+<td><strong>エキスパートシステム</strong>〔補足〕（知識ベースと推論エンジン）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. 数値表現と誤差〔補足：令和6〜7年度の午前に出題なし〕</h2>
+<p>基礎理論の中分類には含まれるが、<strong>対象の4回では出題されていない</strong>。他年度で出る定番なので要点だけ押さえる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>2の補数</strong></td>
+<td>負数＝全ビットを反転して1を加える。nビットの表現範囲は <strong>−2ⁿ⁻¹〜2ⁿ⁻¹−1</strong>（8ビットなら −128〜127）。引き算は補数の加算で行う。</td>
+</tr>
+<tr>
+<td>固定小数点／浮動小数点</td>
+<td>浮動小数点は <strong>符号部・指数部・仮数部</strong>。IEEE 754 単精度は 1＋8＋23 ビット、指数のバイアス 127。</td>
+</tr>
+<tr>
+<td><strong>桁落ち</strong></td>
+<td>値のほぼ等しい数の <strong>引き算</strong> で有効桁数が減る</td>
+</tr>
+<tr>
+<td><strong>情報落ち</strong></td>
+<td>絶対値の大きく違う数の <strong>加減算</strong> で、小さい方が結果に反映されない</td>
+</tr>
+<tr>
+<td><strong>丸め誤差</strong></td>
+<td>表現できる桁数に収めるために四捨五入などで生じる</td>
+</tr>
+<tr>
+<td>打切り誤差</td>
+<td>無限級数や反復を途中で打ち切って生じる</td>
+</tr>
+<tr>
+<td>オーバフロー／アンダフロー</td>
+<td>表現できる範囲を超える／絶対値が小さすぎて0になる</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕<strong>10進小数 0.1 は2進数で無限小数</strong>になるので、浮動小数点では誤差が出る。</p>
+<p>その他の基礎理論（過去問に出ていない範囲）：集合とベン図、<strong>状態遷移図・有限オートマトン</strong>、形式言語（BNF・正規表現）、<strong>ハフマン符号</strong>（出現頻度の高い文字に短い符号）、情報量（確率 p の事象の情報量は −log₂p ビット）。</p>
+<hr />
+<h2>まとめ：基礎理論の «型»</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>出題</th>
+<th>答えの決め手</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M/M/1 の待ち時間</td>
+<td>R07A-2・R06A-1・R06H-2</td>
+<td><strong>W＝ρ/(1−ρ)×Ts</strong>（サービス時間を含まない）</td>
+</tr>
+<tr>
+<td>AI の用語</td>
+<td>R07A-3・R07H-3・R06A-2・R06H-3</td>
+<td>定義文の対応（偽陽性率／過学習／交差検証／深層学習）</td>
+</tr>
+<tr>
+<td>論理式</td>
+<td>R07A-1・R07H-1</td>
+<td>カルノー図は1を長方形で囲む／含意は前件が偽なら真</td>
+</tr>
+<tr>
+<td>誤り検出訂正</td>
+<td>R07A-4・R06H-4</td>
+<td>CRC は生成多項式で割る／ハミングは c を2進数にして誤り位置</td>
+</tr>
+<tr>
+<td>確率</td>
+<td>R06H-1</td>
+<td>ベイズの定理＝結果から原因（事後確率）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和6〜7年度（春期・秋期） 午前で <strong>12問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-01.html">午前 問1</a></td>
+<td>必須</td>
+<td>M/M/1 の待ち行列モデルにおいて，窓口の利用率が 25％から 40％に増えると，平均…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-02.html">午前 問2</a></td>
+<td>必須</td>
+<td>AI における教師あり学習での交差検証に関する記述はどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-01.html">午前 問1</a></td>
+<td>必須</td>
+<td>複数の袋からそれぞれ白と赤の玉を幾つかずつ取り出すとき，ベイズの定理を利用して事後確率を…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-02.html">午前 問2</a></td>
+<td>必須</td>
+<td>ATM（現金自動預払機）が 1 台ずつ設置してある二つの支店を統合し，統合後の支店には …</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-03.html">午前 問3</a></td>
+<td>必須</td>
+<td>AI におけるディープラーニングに関する記述として，最も適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-04.html">午前 問4</a></td>
+<td>必須</td>
+<td>符号長 7 ビット，情報ビット数 4 ビットのハミング符号による誤り訂正の方法を，次のと…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-01.html">午前 問1</a></td>
+<td>必須</td>
+<td>A，B，C，D を論理変数とするとき，次のカルノー図と等価な論理式はどれか。ここで，・は…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-02.html">午前 問2</a></td>
+<td>必須</td>
+<td>コンピュータによる伝票処理システムがある。このシステムは，伝票データをためる待ち行列をも…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-03.html">午前 問3</a></td>
+<td>必須</td>
+<td>AI における機械学習において，2 クラス分類モデルの評価方法の一つである ROC 曲線…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-04.html">午前 問4</a></td>
+<td>必須</td>
+<td>誤り検出方式である CRC に関する記述として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-01.html">午前 問1</a></td>
+<td>必須</td>
+<td>論理式 P，Q がいずれも真であるとき，論理式 R の真偽にかかわらず真になる式はどれか…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-03.html">午前 問3</a></td>
+<td>必須</td>
+<td>AI における機械学習の過程において，過学習と疑われたときの解消方法として，最も適切なも…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-algorithm.html">アルゴリズムとプログラミング（探索・ハッシュ・木・再帰・整列・プログラム言語）</a> →</div></div>
+</div></body></html>

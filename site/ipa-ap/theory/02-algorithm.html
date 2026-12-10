@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>アルゴリズムとプログラミング（探索・ハッシュ・木・再帰・整列・プログラム言語） | 応用情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ アルゴリズムとプログラミング（探索・ハッシュ・木・再帰・整列・プログラム言語）</nav>
+<h1>アルゴリズムとプログラミング（探索・ハッシュ・木・再帰・整列・プログラム言語）</h1>
+<p>令和6〜7年度の午前320問のうち <strong>13問</strong>（R07A-6・7、R07H-2・5・6・7、R06A-3・5・6・7、R06H-5・6・7）。データ構造（木・スタック）が毎回出る。<strong>図が付く問題は、手を動かして実際にたどる</strong> のが一番確実。</p>
+<h2>0. 出題マップ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題</th>
+<th>問題</th>
+<th>答え</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ブロック探索の平均比較回数</td>
+<td>R07A-6</td>
+<td>イ（m/2＋n/(2m)）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Scala の特徴</td>
+<td>R07A-7</td>
+<td>ア</td>
+<td>7</td>
+</tr>
+<tr>
+<td>二分法で (2) が実行される回数</td>
+<td>R07H-2</td>
+<td>ア（10回）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>スタックのデータ出力順序の数</td>
+<td>R07H-5</td>
+<td>ウ（5通り）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>2分探索木に 1 と 0 を追加した AVL 木</td>
+<td>R07H-6</td>
+<td>ウ</td>
+<td>4</td>
+</tr>
+<tr>
+<td>階乗 fact(n) の再帰的定義</td>
+<td>R07H-7</td>
+<td>ウ</td>
+<td>5</td>
+</tr>
+<tr>
+<td>逆ポーランド表記（A＋B×C）</td>
+<td>R06A-3</td>
+<td>ウ（ABC×＋）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>2分探索木から要素 12 を削除</td>
+<td>R06A-5</td>
+<td>ウ（13）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>ハッシュの衝突条件</td>
+<td>R06A-6</td>
+<td>イ（a−b が n の倍数）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>R 言語</td>
+<td>R06A-7</td>
+<td>ウ</td>
+<td>7</td>
+</tr>
+<tr>
+<td>2つの流れ図で結果を等しくする条件</td>
+<td>R06H-5</td>
+<td>ウ（n＞M）</td>
+<td>5</td>
+</tr>
+<tr>
+<td>2分木の再帰処理の出力</td>
+<td>R06H-6</td>
+<td>エ（ED－CB×÷A＋）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>バブルソートの記述</td>
+<td>R06H-7</td>
+<td>ア</td>
+<td>6</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 探索とハッシュ（R07A-6・R06A-6）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>前提</th>
+<th>平均比較回数</th>
+<th>最大比較回数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>線形探索</strong></td>
+<td>なし（順に調べる）</td>
+<td><strong>(n＋1)/2</strong>（≒n/2）</td>
+<td>n</td>
+</tr>
+<tr>
+<td><strong>2分探索</strong></td>
+<td><strong>整列済み</strong>の配列</td>
+<td>約 log₂n</td>
+<td>⌈log₂(n＋1)⌉</td>
+</tr>
+<tr>
+<td><strong>ブロック探索（R07A-6）</strong></td>
+<td>整列済み</td>
+<td>下記</td>
+<td>－</td>
+</tr>
+<tr>
+<td>ハッシュ</td>
+<td>キーから格納位置を計算</td>
+<td><strong>ほぼ1回</strong>（衝突がなければ）</td>
+<td>衝突の数による</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ブロック探索の平均比較回数（R07A-6、答え：イ）</h3>
+<p>n 個を <strong>m 個ずつのブロック（n/m 個）</strong> に分ける。<strong>①各ブロックの最後尾だけを線形探索</strong>（n/m 個のうちの1つを探す）→ 平均 (n/m)/2 回。<strong>②見つけたブロック内を線形探索</strong>（m 個のうちの1つ）→ 平均 m/2 回。合計：</p>
+<blockquote>
+<p><strong>ブロック探索の平均比較回数</strong>　<code>F-AP-011</code></p>
+<div class="math-block">\[ N_{blk} = \dfrac{m}{2} + \dfrac{n}{2m} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N_{blk}\)</td>
+<td>平均比較回数</td>
+<td>回</td>
+</tr>
+<tr>
+<td>\(m\)</td>
+<td>1ブロックのデータ数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>整列済みの全データ数（m の倍数）</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: データは整列済みで必ず表の中にある。m は十分に大きい。</p>
+<p><strong>ポイント</strong>: R07A-6（イ）。ブロックの最後尾を線形探索（ブロック数 n/m の半分）＋ブロック内を線形探索（m の半分）。</p>
+</blockquote>
+<p>m が十分大きいので «(n/m＋1)/2» の +1 は無視できる（問題文の「m は十分に大きく」）。<strong>ア（m＋n/m）は «最悪» の比較回数に近い</strong>（各ブロックを全部調べる）。ウ・エは片方の段階しか数えていない。<strong>«平均» は半分</strong>（÷2）が掛かるのが決め手。</p>
+<p>〔補足〕ブロックの大きさ m を √n にすると m/2＋n/(2m) が最小になる（約 √n 回）。</p>
+<h3>ハッシュ表（R06A-6、答え：イ）</h3>
+<p>キー x のハッシュ値 h(x) ＝ x mod n。<strong>衝突（シノニム）</strong>＝<strong>異なるキーが同じハッシュ値になること</strong>。</p>
+<blockquote>
+<p><strong>除算法ハッシュの衝突条件</strong>　<code>F-AP-015</code></p>
+<div class="math-block">\[ a \bmod n = b \bmod n \iff (a - b) \bmod n = 0 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a\)</td>
+<td>キー（自然数）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b\)</td>
+<td>別のキー（自然数）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>ハッシュ表の大きさ</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06A-6（イ）：a と b が衝突する条件は a−b が n の倍数。a＋b ではない。</p>
+</blockquote>
+<p><strong>a と b が衝突 ⇔ a mod n ＝ b mod n ⇔ a−b が n の倍数</strong>（イ）。ア（a＋b が n の倍数）は «和» で、a mod n ＝ −(b mod n) のとき。ウ・エは «n が a−b の倍数» という向きが逆（n は a−b の約数ではなく、a−b が n の倍数）。</p>
+<p><strong>例</strong>：n＝7 のとき a＝10、b＝24 は 10−24＝−14（7の倍数）で衝突（どちらも 3）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>衝突の解決</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>チェイン法（連鎖法）</strong></td>
+<td>同じハッシュ値のキーを <strong>リスト（鎖）でつなぐ</strong></td>
+</tr>
+<tr>
+<td><strong>オープンアドレス法</strong></td>
+<td>空いている別の位置を探す（線形探索法・再ハッシュ法など）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕ハッシュ表のサイズ n は <strong>素数</strong> にすると衝突が偏りにくい。上の2つの解決法は令和6〜7年度の過去問には出ていない。</p>
+<hr />
+<h2>2. 二分法（R07H-2）</h2>
+<p><strong>f(x) が 0≦x≦1 で単調増加、f(0)＜0≦f(1)</strong> のとき、区間 [x0, x1] の <strong>中点 x</strong> を取り、f(x)≧0 なら x1←x、そうでなければ x0←x として <strong>区間を半分にしていく</strong>（二分法）。</p>
+<p><strong>R07H-2：(2) は何回実行されるか（答え：ア 10回）</strong></p>
+<ul>
+<li>k 回目に (2) を実行したとき、区間の幅は 1/2^(k−1)（最初は幅 1）で、中点 x の <strong>x1−x は幅の半分＝1/2^k</strong>。</li>
+<li>(3) の終了条件 <strong>x1−x＜0.001</strong> ⇔ <strong>1/2^k＜0.001</strong> ⇔ <strong>2^k＞1000</strong>。</li>
+<li>2⁹＝512（満たさない）、<strong>2¹⁰＝1024（満たす）</strong> → <strong>k＝10</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>二分法の繰返し回数</strong>　<code>F-AP-012</code></p>
+<div class="math-block">\[ 2^{k} \gt \dfrac{L}{\varepsilon} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(k\)</td>
+<td>中点を求める手順を実行した回数</td>
+<td>回</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>最初の区間の幅</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\varepsilon\)</td>
+<td>終了条件の許容誤差（x1−x がこれ未満で終了）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07H-2：L＝1、ε＝0.001 なら 2^k＞1000 で k＝10（2¹⁰＝1024）。k 回目の x1−x は区間の半分 L/2^k。f の形に依らない。</p>
+</blockquote>
+<blockquote>
+<p><strong>f の中身に依らない</strong>：x1−x は区間の半分で、更新が x1←x か x0←x かに関わらず次の幅は半分になる。「約 log₂(1/許容誤差) 回」と覚える（1000≒2¹⁰）。<strong>1,000 回（エ）のように「許容誤差の逆数」と答えない</strong>のが引っかけ対策。</p>
+</blockquote>
+<hr />
+<h2>3. スタックとキュー（R07H-5）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>取出し</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スタック（LIFO）</strong></td>
+<td><strong>最後に入れたものから先に</strong>取り出す</td>
+<td>関数呼出しの戻り先、逆ポーランドの計算</td>
+</tr>
+<tr>
+<td><strong>キュー（FIFO）</strong></td>
+<td><strong>最初に入れたものから先に</strong>取り出す</td>
+<td>待ち行列、印刷スプール</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07H-5：A、B、C の順に入力。各データについてスタックへの挿入と取出しを1回ずつできるとき、出力順序は何通りか（答え：ウ 5通り）。</strong></p>
+<p>push と pop を並べた «正しい括弧» の数に等しく、<strong>n 個の場合は カタラン数</strong>。</p>
+<blockquote>
+<p><strong>スタックの出力順序の数（カタラン数）</strong>　<code>F-AP-014</code></p>
+<div class="math-block">\[ C_{n} = \dfrac{1}{n + 1} \binom{2n}{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C_{n}\)</td>
+<td>n 個のデータをスタックに順に入れたときの出力順序の数</td>
+<td>通り</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>データの個数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07H-5：n＝3 で (1/4)×20＝5 通り（ウ）。ABC・ACB・BAC・BCA・CBA。CAB は出せない。</p>
+</blockquote>
+<p>n＝3：C₃＝(1/4)×C(6,3)＝(1/4)×20＝<strong>5</strong>。実際に書き出すと次の5つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出力順</th>
+<th>操作（push／pop）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A B C</td>
+<td>A push→pop、B push→pop、C push→pop</td>
+</tr>
+<tr>
+<td>A C B</td>
+<td>A push→pop、B push、C push→pop、B pop</td>
+</tr>
+<tr>
+<td>B A C</td>
+<td>A push、B push→pop、A pop、C push→pop</td>
+</tr>
+<tr>
+<td>B C A</td>
+<td>A push、B push→pop、C push→pop、A pop</td>
+</tr>
+<tr>
+<td>C B A</td>
+<td>A、B、C を push して C、B、A を pop</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>C A B は出せない</strong>（C を出した時点でスタックの上は B で、A より先に B を出すしかない）。<strong>3! ＝6通りから «後入れ先出しで不可能な1通り» を引く</strong>と考えてもよい。</p>
+<hr />
+<h2>4. 木構造（R07H-6・R06A-3・R06A-5・R06H-6）</h2>
+<h3>2分探索木</h3>
+<p><strong>各ノードについて、左の部分木の値＜そのノード＜右の部分木の値</strong>。探索・挿入・削除が平均 O(log n)（偏ると O(n)）。<strong>中順（左→根→右）で走査すると昇順</strong>に並ぶ。</p>
+<p><strong>削除</strong>：①葉ならそのまま削除。②子が1つなら子で置き換える。③<strong>子が2つなら、左部分木の最大値、または右部分木の最小値</strong> をその位置に移す。</p>
+<p><strong>R06A-5（答え：ウ 13）</strong>：図の 12 は子を 2 つ（10 と 14）もつ。要素を <strong>1つだけ移動</strong> して木を再構成するには、</p>
+<ul>
+<li>左部分木（10 の木：9・10・11）の最大値 ＝ <strong>11</strong>（選択肢にない）</li>
+<li><strong>右部分木（14 の木：13・14・15）の最小値 ＝ 13</strong>（← 選択肢ウ）</li>
+</ul>
+<p>13 を 12 の位置に移すと 13 の元の位置は空になるだけで、他のノードは動かない。<strong>10（イ）や 14（エ）を移すと、そのノードの部分木をつなぎ直す必要があり «移動するだけ» では済まない</strong>。9（ア）は 10 の左の子で、12 の位置に置くと 11 が 9 より大きいのに左に来てしまう。</p>
+<h3>AVL 木（R07H-6、答え：ウ）</h3>
+<p><strong>AVL 木＝各ノードで左右の部分木の高さの差が1以下</strong> に保つ平衡2分探索木。挿入・削除で差が2になったら <strong>回転</strong> で直す。</p>
+<blockquote>
+<p><strong>AVL 木の平衡条件</strong>　<code>F-AP-016</code></p>
+<div class="math-block">\[ |h_{L} - h_{R}| \le 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(h_{L}\)</td>
+<td>あるノードの左部分木の高さ</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(h_{R}\)</td>
+<td>同じノードの右部分木の高さ</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07H-6：1 と 0 を追加するとノード2で差が2（LL 型）になり、右回転で 1 が親になる（ウ）。</p>
+</blockquote>
+<p>図の木（根5、5の左3、5の右7、3の左2、3の右4、7の左6）に <strong>1、0 を順に追加</strong>：</p>
+<ol>
+<li><strong>1 を追加</strong>：3→2→<strong>1（2の左の子）</strong>。2の左の部分木の高さ1、右は0で差1。OK。</li>
+<li><strong>0 を追加</strong>：1の左の子に 0。<strong>ノード2で左の高さ2、右0 → 差2（LL 型）</strong>。2を右に回す <strong>右回転（一重回転）</strong> で、<strong>1 が親になり 0 と 2 が子</strong>になる。</li>
+<li>結果：<strong>5（3（1（0，2），4），7（6））</strong>。各ノードの高さの差は 1 以下。</li>
+</ol>
+<p>これが <strong>ウ</strong>。エ は 5 の右が 6（7 を 6 の右に回す）になっていて、不要な回転をしている（7 の部分木 6 は元から平衡）。ア・イは根が 3・4 に変わっているが、根 5 の左右の高さの差は 3−2＝1 で回転は要らず、根は動かない。</p>
+<h3>木の走査と式の木（R06A-3・R06H-6）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>走査</th>
+<th>順序</th>
+<th>式の木では</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>前順（行きがけ）</strong></td>
+<td>根→左→右</td>
+<td><strong>前置表記（ポーランド表記）</strong>＋ A ×…</td>
+</tr>
+<tr>
+<td><strong>中順（通りがけ）</strong></td>
+<td>左→根→右</td>
+<td><strong>中置表記</strong>（通常の式。括弧が要る）</td>
+</tr>
+<tr>
+<td><strong>後順（帰りがけ）</strong></td>
+<td>左→右→根</td>
+<td><strong>後置表記（逆ポーランド表記）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>逆ポーランド表記（後置表記）</strong>：<strong>演算子を被演算子の後ろ</strong>に書く。括弧が不要で、<strong>スタックで左から順に計算</strong>できる（数をpush、演算子が来たら2つpopして計算し結果をpush）。</p>
+<p><strong>R06A-3：A＋B×C（答え：ウ ABC×＋）</strong>。× を先に計算する（優先順位が高い）ので <strong>B×C → BC×</strong>、これと A を + でつなぐと <strong>A BC× ＋ ＝ ABC×＋</strong>。ア（＋×CBA）は前置表記を逆順に書いたもの、イ（×＋ABC）は前置表記で演算の順序が違う、エは CBA の並びが誤り。</p>
+<p><strong>R06H-6：根から f を実行したときの出力（答え：エ ED－CB×÷A＋）</strong>。f(n) は <strong>右の子→左の子→自分</strong> の順（<strong>右から読む後順走査</strong>）。木は 根＋（左 A、右 ÷（左 ×（B、C）、右 −（D、E）））。</p>
+<ol>
+<li>f(＋)：右の子 ÷ を先に処理。</li>
+<li>f(÷)：右の子 − を先に処理。f(−)：右 E → 左 D → 自分 − ＝ <strong>E D −</strong></li>
+<li>f(÷) の続き：左 × を処理。f(×)：右 C → 左 B → 自分 × ＝ <strong>C B ×</strong>。続いて自分 <strong>÷</strong>。</li>
+<li>f(＋) の続き：左 A → 自分 <strong>＋</strong>。</li>
+</ol>
+<p>出力：<strong>E D − C B × ÷ A ＋</strong>（エ）。<strong>«右から» 読む後順走査</strong> なので、普通の後順（左から）ならイ（ABC×DE−÷＋）になる。イは «左から» の後順の答えで、これが引っかけ。</p>
+<hr />
+<h2>5. 再帰と流れ図（R07H-7・R06H-5）</h2>
+<p><strong>再帰</strong>＝関数が自分自身を呼ぶ。<strong>終了条件（基底）</strong> と <strong>自分を小さな問題で呼ぶ式</strong> の2つが要る。</p>
+<p><strong>R07H-7：階乗 fact(n)（答え：ウ）</strong>：0! ＝ <strong>1</strong>、n! ＝ <strong>n × (n−1)!</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア、イ（n＝0 で 0 を返す）</td>
+<td>✕ 0! ＝ 0 だと、すべての値が 0 になる</td>
+</tr>
+<tr>
+<td>イ、エ（fact(n＋1) を呼ぶ）</td>
+<td>✕ 引数が <strong>大きくなる</strong>ので終了しない</td>
+</tr>
+<tr>
+<td><strong>ウ n＝0 なら 1、それ以外は n×fact(n−1)</strong></td>
+<td><strong>○</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06H-5：2つの流れ図の結果 x が等しくなる条件 a（答え：ウ n＞M）</strong></p>
+<ul>
+<li><strong>左</strong>：x←1、n を M から 1 ずつ減らして 1 まで繰り返し x←x×n → <strong>x＝M×(M−1)×…×1＝M!</strong>。</li>
+<li><strong>右</strong>：x←1、n←1。ループで x←x×n、n←n＋1、<strong>条件 a が Yes なら終了</strong>。M! にするには <strong>n＝1、2、…、M まで掛ける</strong>。n＝M を掛けた直後に n←M＋1 となるので、<strong>その時点（n＝M＋1）で終了させる条件は n＞M</strong>。</li>
+</ul>
+<p><strong>検算（M＝3）</strong>：a が n＞M の場合：n＝1 で x＝1、n＝2；n＝2 で x＝2、n＝3；n＝3 で x＝6、n＝4 → n＞3 で終了。<strong>x＝6＝3!</strong> ✓。n＞M−1 だと n＝3（M−1＝2 を超えた）時点で止まり x＝2（3 が掛からない）、n＞M＋1 だと n＝4 まで掛けて 4!＝24。n＜M は最初から Yes にならず意味が逆。</p>
+<blockquote>
+<p><strong>流れ図の問題は、M＝3 のような小さな値で最後まで追う</strong>。«以上／より大きい»、「判定する位置（掛けた後にカウンタを増やすか）」で答えが1つずれる。</p>
+</blockquote>
+<hr />
+<h2>6. 整列（R06H-7）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>動作</th>
+<th>計算量（平均）</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>バブルソート</strong></td>
+<td><strong>隣り合う2要素を比較して入れ替える</strong>ことを繰り返す</td>
+<td>O(n²)</td>
+<td>安定</td>
+</tr>
+<tr>
+<td>選択ソート</td>
+<td>未整列部分から最小値を探して先頭と交換</td>
+<td>O(n²)</td>
+<td>不安定</td>
+</tr>
+<tr>
+<td>挿入ソート</td>
+<td>整列済み部分の適切な位置に1つずつ挿入</td>
+<td>O(n²)（ほぼ整列済みなら O(n)）</td>
+<td>安定</td>
+</tr>
+<tr>
+<td><strong>クイックソート</strong></td>
+<td>基準値（ピボット）で小さい群／大きい群に分けて再帰</td>
+<td><strong>O(n log n)</strong>（最悪 O(n²)）</td>
+<td>不安定</td>
+</tr>
+<tr>
+<td><strong>マージソート</strong></td>
+<td>半分に分割 → 整列 → <strong>併合</strong></td>
+<td><strong>O(n log n)</strong>（最悪も）</td>
+<td>安定</td>
+</tr>
+<tr>
+<td>ヒープソート</td>
+<td>ヒープ（半順序木）から最大・最小を取り出す</td>
+<td>O(n log n)</td>
+<td>不安定</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06H-7（答え：ア）</strong>：</p>
+<ul>
+<li><strong>ア：最後の数字から最初に向かって、隣り合う二つを比較して小さい方が前に来るよう入れ替える</strong> → <strong>バブルソート</strong></li>
+<li>イ：ランダムに基準を選んで二つのグループに分ける → <strong>クイックソート</strong></li>
+<li>ウ：ほぼ同じ長さの二つに分割していき、併合しながら整列 → <strong>マージソート</strong></li>
+<li>エ：未処理の中から最小値を探索し、先頭と入れ替える → <strong>選択ソート</strong></li>
+</ul>
+<blockquote>
+<p><strong>«隣同士» が決め手＝バブル、«最小値を探して入れ替え» ＝選択、«基準で二分» ＝クイック、«分割して併合» ＝マージ。</strong></p>
+</blockquote>
+<hr />
+<h2>7. プログラム言語の特徴（R07A-7・R06A-7）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>言語</th>
+<th>型</th>
+<th>特徴（過去問が確認している点は太字）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Scala</strong></td>
+<td>静的型付け</td>
+<td><strong>オブジェクト指向と関数型の両方が可能（R07A-7 の正解）</strong>。OSS。〔補足〕JVM（Java 仮想マシン）上で動作し、バイトコードにコンパイルする。クラスの多重継承はできず、<strong>トレイト</strong>で実装を混ぜ込む。</td>
+</tr>
+<tr>
+<td><strong>R</strong></td>
+<td><strong>動的型付け</strong>（変数に型がなく、代入されたオブジェクトの型は実行時に決まる）</td>
+<td><strong>統計解析や機械学習に向く。データ分析・グラフ描画のパッケージが豊富（R06A-7）</strong>。OSS。</td>
+</tr>
+<tr>
+<td>Go</td>
+<td>静的型付け</td>
+<td>〔補足〕Google が開発。コンパイルしてネイティブコードを生成。並行処理（goroutine）が得意。</td>
+</tr>
+<tr>
+<td>Kotlin</td>
+<td>静的型付け</td>
+<td>〔補足〕JetBrains が開発。JVM 上で動作し Java と互換。Android の公式言語。</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07A-7（答え：ア）の誤り選択肢</strong>：イ（<strong>クラスの多重継承が可能</strong>）✕／ウ（実行前にコンパイルして<strong>ネイティブコードを生成する必要</strong>がある）✕ ― JVM 向けのバイトコードを生成して仮想マシンが実行する／エ（変数の型が実行時に決まる<strong>動的型付け</strong>言語）✕ ― Scala は静的型付けで型推論をもつ。</p>
+<p><strong>R06A-7（答え：ウ R）</strong>：特徴の最後の «変数自体には型がなく、代入されるオブジェクトの型は実行時に決まる» は動的型付け。<strong>Go・Kotlin・Scala はいずれも静的型付け</strong>で、統計解析向けでもないので除ける。</p>
+<p>〔補足〕**コンパイラの処理順（字句解析→構文解析→意味解析→最適化→コード生成）**はソフトウェア章（R06A-20）で扱う。</p>
+<hr />
+<h2>まとめ：アルゴリズムの «型»</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>出題</th>
+<th>決め手</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>データ構造の数え上げ・図の変形</td>
+<td>R07H-5・R07H-6・R06A-5</td>
+<td>カタラン数／AVL の回転／削除は右部分木の最小値</td>
+</tr>
+<tr>
+<td>木の走査</td>
+<td>R06A-3・R06H-6</td>
+<td>逆ポーランド＝後順、右から読む後順に注意</td>
+</tr>
+<tr>
+<td>平均の探索回数</td>
+<td>R07A-6</td>
+<td>2段階の探索を足す、各段階で平均は半分</td>
+</tr>
+<tr>
+<td>繰返し回数</td>
+<td>R07H-2</td>
+<td>区間が半分になる → 2^k＞1/許容誤差</td>
+</tr>
+<tr>
+<td>再帰・流れ図</td>
+<td>R07H-7・R06H-5</td>
+<td>終了条件と、M＝3 などの具体値で検算</td>
+</tr>
+<tr>
+<td>整列・言語の用語</td>
+<td>R06H-7・R07A-7・R06A-7</td>
+<td>動作の説明文と名前の対応</td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和6〜7年度（春期・秋期） 午前で <strong>13問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-03.html">午前 問3</a></td>
+<td>必須</td>
+<td>式 A＋B×C の逆ポーランド表記法による表現として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-05.html">午前 問5</a></td>
+<td>必須</td>
+<td>次の 2 分探索木から要素 12 を削除したとき，その位置に別の要素を移動するだけで 2…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-06.html">午前 問6</a></td>
+<td>必須</td>
+<td>自然数をキーとするデータを，ハッシュ表を用いて管理する。キー x のハッシュ関数 h(x…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-07.html">午前 問7</a></td>
+<td>必須</td>
+<td>次の特徴をもつプログラム言語及び実行環境であって，オープンソースソフトウェアとして提供さ…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-05.html">午前 問5</a></td>
+<td>必須</td>
+<td>正の整数 M に対して，次の二つの流れ図に示すアルゴリズムを実行したとき，結果 x の値…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-06.html">午前 問6</a></td>
+<td>必須</td>
+<td>各ノードがもつデータを出力する再帰処理 f(ノード n)を定義した。この処理を，図の 2…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-07.html">午前 問7</a></td>
+<td>必須</td>
+<td>整列方法に関するアルゴリズムの記述のうち，バブルソートの記述はどれか。ここで，整列対象は…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-06.html">午前 問6</a></td>
+<td>必須</td>
+<td>異なる n 個のデータが昇順に整列された表がある。この表を m 個のデータごとのブロック…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-07.html">午前 問7</a></td>
+<td>必須</td>
+<td>OSS として公開されているプログラム言語である Scala の特徴はどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-02.html">午前 問2</a></td>
+<td>必須</td>
+<td>0 ≦ x ≦ 1 の範囲で単調に増加する連続関数 f(x) が f(0) ＜ 0 ≦ …</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-05.html">午前 問5</a></td>
+<td>必須</td>
+<td>A，B，C の順序で入力されるデータがある。各データについてスタックへの挿入と取出しを …</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-06.html">午前 問6</a></td>
+<td>必須</td>
+<td>図の 2 分探索木に 1 と 0 の二つの要素を順に追加した AVL 木として，適切なも…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-07.html">午前 問7</a></td>
+<td>必須</td>
+<td>fact(n) は，非負の整数 n に対して n の階乗を返す。fact(n) の再帰的…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-kiso-riron.html">基礎理論（論理式・待ち行列・確率・誤り検出訂正・機械学習）</a></div><div><a href="03-computer.html">コンピュータ構成要素（プロセッサ・パイプライン・キャッシュ・並列処理・DMA・ストレージ・量子コンピュータ）</a> →</div></div>
+</div></body></html>

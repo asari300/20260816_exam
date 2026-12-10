@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ソフトウェア（タスク管理・排他制御・デッドロック・仮想記憶・コンパイラ・OSS） | 応用情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ソフトウェア（タスク管理・排他制御・デッドロック・仮想記憶・コンパイラ・OSS）</nav>
+<h1>ソフトウェア（タスク管理・排他制御・デッドロック・仮想記憶・コンパイラ・OSS）</h1>
+<p>令和6〜7年度の午前320問のうち <strong>17問</strong>（R07A-5・15・16・17・18、R07H-14・15・16・17、R06A-16・17・18・20、R06H-16・17・18・19）。<strong>タスクのスケジューリングとデッドロック（R07A-15・18、R06A-16、R06H-16〜18）が6問</strong>で最も多く、仮想記憶（R07H-15・R06A-17・18）が続く。</p>
+<h2>0. 出題マップ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題</th>
+<th>問題</th>
+<th>答え</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ベストフィット方式の特徴</td>
+<td>R07A-5</td>
+<td>イ</td>
+<td>3</td>
+</tr>
+<tr>
+<td>処理時間順スケジューリングでジョブ B のターンアラウンドタイム</td>
+<td>R07A-15</td>
+<td>エ（11秒）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>I²C バスの2タスクを排他制御するリアルタイム OS の機能</td>
+<td>R07A-16</td>
+<td>イ（セマフォ）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>スレッドセーフの説明</td>
+<td>R07A-17</td>
+<td>ウ</td>
+<td>2</td>
+</tr>
+<tr>
+<td>デッドロックの発生を防ぐ方法</td>
+<td>R07A-18</td>
+<td>イ</td>
+<td>2</td>
+</tr>
+<tr>
+<td>プリエンプションによるタスクの遷移先</td>
+<td>R07H-14</td>
+<td>イ（実行可能状態）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>LRU でページインされる番地</td>
+<td>R07H-15</td>
+<td>ウ（6000）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>OSS ライセンスとソースコードの公開</td>
+<td>R07H-16</td>
+<td>ア</td>
+<td>6</td>
+</tr>
+<tr>
+<td>OpenAPI Specification の支援 OSS</td>
+<td>R07H-17</td>
+<td>エ（Swagger）</td>
+<td>6</td>
+</tr>
+<tr>
+<td>CPU 資源の割当てを待ち続ける可能性が最も高い方式</td>
+<td>R06A-16</td>
+<td>ウ</td>
+<td>1</td>
+</tr>
+<tr>
+<td>ページ置換えの頻発によるスラッシング</td>
+<td>R06A-17</td>
+<td>ア</td>
+<td>3</td>
+</tr>
+<tr>
+<td>ページング方式がセグメンテーション方式より優れる点</td>
+<td>R06A-18</td>
+<td>エ</td>
+<td>3</td>
+</tr>
+<tr>
+<td>コンパイラがコード生成までに行う処理の最後</td>
+<td>R06A-20</td>
+<td>ウ（最適化）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>ノンプリエンプティブ方式のタスクの状態遷移</td>
+<td>R06H-16</td>
+<td>イ</td>
+<td>1</td>
+</tr>
+<tr>
+<td>デッドロックを起こす可能性があるプロセス</td>
+<td>R06H-17</td>
+<td>イ（C，D）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>多重度 1 と 2 で全処理が終わるまでの時間の差</td>
+<td>R06H-18</td>
+<td>イ（7秒）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>モジュール・関数の実行回数・時間を収集するツール</td>
+<td>R06H-19</td>
+<td>エ（プロファイラ）</td>
+<td>5</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. タスク管理とスケジューリング（R07H-14・R06H-16・R06A-16・R07A-15・R06H-18）</h2>
+<h3>タスクの状態遷移</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状態</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>実行状態（実行中）</strong></td>
+<td>CPU が割り当てられて実行されている</td>
+</tr>
+<tr>
+<td><strong>実行可能状態（実行可能待ち／レディ）</strong></td>
+<td>実行できる状態で、CPU の割当てを待っている</td>
+</tr>
+<tr>
+<td><strong>待ち状態（待機）</strong></td>
+<td>入出力の完了などの <strong>事象を待っている</strong>。CPU を使えない</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>遷移</th>
+<th>きっかけ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>実行可能 → 実行</td>
+<td><strong>ディスパッチ</strong>（CPU の割当て）</td>
+</tr>
+<tr>
+<td><strong>実行 → 実行可能</strong></td>
+<td><strong>プリエンプション</strong>（より優先度の高いタスクの出現・タイムスライス満了で CPU を <strong>取り上げられる</strong>）</td>
+</tr>
+<tr>
+<td>実行 → 待ち</td>
+<td>入出力の要求、セマフォの待ちなどで <strong>自分から</strong> 待ちに入る</td>
+</tr>
+<tr>
+<td>待ち → 実行可能</td>
+<td>待っていた事象の発生（入出力の完了など）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R07H-14（答え：イ 実行可能状態）</strong>：プリエンプションは <strong>実行中のタスクから CPU を取り上げる</strong>ことで、タスクは <strong>実行状態から実行可能状態</strong>に遷移する（再び CPU が割り当てられるのを待つ）。休止・終了は別の状態遷移、<strong>待ち状態になるのは入出力などの事象待ちを自分で要求したとき</strong>。</p>
+<p><strong>R06H-16（答え：イ）</strong>：<strong>ノンプリエンプティブ方式</strong>では、OS が実行中のタスクの CPU を <strong>強制的に取り上げることはしない</strong>。<strong>実行中のタスクが自分で中断を OS に要求したとき（入出力の要求・待ち・終了など）にだけ</strong>、他のタスクに切り替わる。ア（優先度を上げて切替えを防ぐ）・ウ（無限ループを検知して終了させる）・エ（優先度の高いタスクが来たので中断する＝<strong>プリエンプティブ</strong>の動き）は不適切。</p>
+<h3>スケジューリング方式</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>到着順（FCFS）</strong></td>
+<td><strong>待ち行列の先頭から順に</strong>実行</td>
+<td>公平だが、長いタスクが先頭にあると全体が待たされる</td>
+</tr>
+<tr>
+<td><strong>処理時間順（SJF）</strong></td>
+<td><strong>処理予定時間が最も短いタスクを先に</strong></td>
+<td>平均待ち時間が最小。<strong>長いタスクが後回しになり続ける（飢餓状態）</strong></td>
+</tr>
+<tr>
+<td><strong>ラウンドロビン</strong></td>
+<td>一定のタイムスライスずつ順に CPU を割り当て、<strong>終わらなければ待ち行列の最後尾へ</strong></td>
+<td>待ち続けない。応答が均等</td>
+</tr>
+<tr>
+<td><strong>優先度順</strong></td>
+<td>優先度の高いタスクから実行。<strong>エージング</strong>（待ち時間に応じて優先度を徐々に上げる）で飢餓を防ぐ</td>
+<td>〔補足〕低優先度は待たされる</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-16（答え：ウ）</strong>：CPU 割当てを <strong>待ち続ける可能性が最も高い</strong>のは、<strong>処理予定時間が最も短いものから順に</strong>処理する方式（SJF。ウ）。<strong>短いタスクが次々に到着すると、長いタスクはいつまでも後回し</strong>になる。ア（優先度＋待ち時間で優先度を上げる＝エージング）とイ（ラウンドロビン）は <strong>待たせ続けない工夫</strong>、エ（到着順）も必ず順番が来る。</p>
+<h3>ターンアラウンドタイム（R07A-15、答え：エ 11秒）</h3>
+<p><strong>ターンアラウンドタイム＝完了時刻−到着時刻</strong>（到着から終わりまでの総時間）。</p>
+<blockquote>
+<p><strong>ターンアラウンドタイム</strong>　<code>F-AP-041</code></p>
+<div class="math-block">\[ T_{ta} = T_{end} - T_{arr} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{ta}\)</td>
+<td>ターンアラウンドタイム（到着から完了までの総時間）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(T_{end}\)</td>
+<td>ジョブの完了時刻</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(T_{arr}\)</td>
+<td>ジョブの到着時刻</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07A-15：処理時間順（多重度1）で A（0〜2）→C（2〜5）→E（5〜6）→D（6〜8）→B（8〜12）。B は 12−1＝11 秒（エ）。待ち時間7秒＋処理4秒とも一致。</p>
+</blockquote>
+<p><strong>多重度 1</strong>（同時に1つしか実行しない）・<strong>処理時間順</strong>（実行可能なジョブのうち処理時間が最短を選ぶ。実行中のジョブは中断しない）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>時刻</th>
+<th>状況</th>
+<th>選ばれるジョブ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>A（処理2）だけ到着</td>
+<td><strong>A</strong>（0〜2）</td>
+</tr>
+<tr>
+<td>2</td>
+<td>待ち：B（4、到着1）・C（3、到着2）</td>
+<td><strong>C</strong>（3 が最短）（2〜5）※ D は時刻3、E は時刻4 に到着</td>
+</tr>
+<tr>
+<td>5</td>
+<td>待ち：B（4）・D（2）・E（1）</td>
+<td><strong>E</strong>（5〜6）</td>
+</tr>
+<tr>
+<td>6</td>
+<td>待ち：B（4）・D（2）</td>
+<td><strong>D</strong>（6〜8）</td>
+</tr>
+<tr>
+<td>8</td>
+<td>待ち：B（4）</td>
+<td><strong>B</strong>（8〜12）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>B の完了は 12 秒、到着は 1 秒 → ターンアラウンドタイム＝12−1＝11 秒（エ）</strong>。B は処理時間 4 が長いので <strong>最後に回される</strong>。«待ち時間（開始−到着）7 秒＋処理時間 4 秒＝11» とも確かめられる。</p>
+<h3>多重度と全体の処理時間（R06H-18、答え：イ 7秒）</h3>
+<p><strong>多重度＝同時に実行できるタスクの数</strong>。<strong>多重度が 2 以下のときタスク処理時間は常に 4 秒</strong>。<strong>1 秒間隔で 4 件</strong>（時刻 0・1・2・3）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>多重度</th>
+<th>実行の様子</th>
+<th>全て終わる時刻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1</strong></td>
+<td>1 件目 0〜4、2 件目 4〜8、3 件目 8〜12、4 件目 12〜16</td>
+<td><strong>16 秒</strong></td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td>1 件目 0〜4、2 件目 1〜5、3 件目は 1 件目の終了を待って 4〜8、4 件目は 2 件目の終了を待って 5〜9</td>
+<td><strong>9 秒</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>差は 16−9＝<strong>7 秒（イ）</strong>。多重度 2 では、後ろの 2 件が前の 2 件の終了待ちになる点が計算の山。</p>
+<hr />
+<h2>2. 排他制御とデッドロック（R07A-16・R07A-17・R07A-18・R06H-17）</h2>
+<h3>排他制御（R07A-16、答え：イ セマフォ）</h3>
+<p><strong>共有資源（I²C バスなど）を複数のタスクが同時に使わない</strong>ようにするのが <strong>排他制御</strong>。リアルタイム OS では <strong>セマフォ</strong>（資源の使用権を表すカウンタ。P 操作で獲得、V 操作で解放）や ミューテックスを使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>何のための機能か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア キュー</td>
+<td>タスク間で <strong>データを順番に受け渡す</strong>〔補足〕</td>
+</tr>
+<tr>
+<td><strong>イ セマフォ</strong></td>
+<td><strong>排他制御・同期（正解）</strong></td>
+</tr>
+<tr>
+<td>ウ マルチスレッド</td>
+<td><strong>複数の処理を並行に実行する</strong>仕組み。排他の機能ではない</td>
+</tr>
+<tr>
+<td>エ メモリプール</td>
+<td><strong>固定サイズのメモリブロックを高速に確保・解放する</strong>〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<h3>スレッドセーフ（R07A-17、答え：ウ）</h3>
+<p><strong>スレッドセーフ＝複数のスレッドから同時に（並列に）呼び出されても、問題が生じない</strong>こと。共有データへのアクセスを排他制御するなど、<strong>競合しないように設計</strong>されている。ア・イ（スレッドから呼ばれない・単一スレッドで動かす）は <strong>スレッドセーフの実現ではなく回避</strong>で、エは競合が起きたときの停止（フェールセーフ）の話。</p>
+<h3>デッドロック</h3>
+<p><strong>デッドロック</strong>＝<strong>2つ以上のタスクが、互いに相手の持つ資源の解放を待ち、永遠に先へ進めなくなる</strong>状態。〔補足〕<strong>発生する4条件</strong>：①相互排除（排他的に使う）②保持と待機（持ったまま次を待つ）③横取り不可 ④循環待ち。<strong>どれか1つを崩せば起きない</strong>。</p>
+<p><strong>R07A-18（答え：イ）</strong>：<strong>資源獲得の順序を両方のタスクで同じ</strong>にする（<strong>資源に順序を付け、必ずその順で獲得する</strong>）と、循環待ちが起きない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 一方のタスクの優先度を高くする</td>
+<td>✕</td>
+<td>優先度は CPU の取り合いの順位で、資源の循環待ちは解けない</td>
+</tr>
+<tr>
+<td><strong>イ 資源獲得の順序を両方のタスクで同じにする</strong></td>
+<td><strong>○</strong></td>
+<td><strong>循環待ちの条件を崩す</strong></td>
+</tr>
+<tr>
+<td>ウ 資源獲得の順序を両方のタスクで逆にする</td>
+<td>✕</td>
+<td><strong>逆順にするとデッドロックの典型</strong>（A が X→Y、B が Y→X）</td>
+</tr>
+<tr>
+<td>エ 両方のタスクの優先度を同じにする</td>
+<td>✕</td>
+<td>優先度とデッドロックは無関係</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06H-17（答え：イ C，D）</strong>：プロセス A（資源 X→Y→Z の順に占有）と <strong>同時にもう1つ動かす</strong>とき、<strong>A と獲得順序が違うプロセスがデッドロックを起こしうる</strong>。表の数字は占有する順番。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プロセス</th>
+<th>占有順序</th>
+<th>A との関係</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>X → Y → Z</td>
+<td>－</td>
+</tr>
+<tr>
+<td>B</td>
+<td>X → Y → Z</td>
+<td><strong>A と同じ順序</strong> → デッドロックしない（先に X を取った方が最後まで進む）</td>
+</tr>
+<tr>
+<td><strong>C</strong></td>
+<td><strong>Z → X → Y</strong>（Z=1、X=2、Y=3）</td>
+<td><strong>A が X を持ち、C が Z を持つと、A は Z 待ち・C は X 待ち → デッドロック</strong></td>
+</tr>
+<tr>
+<td><strong>D</strong></td>
+<td><strong>Z → Y → X</strong>（Z=1、Y=2、X=3）</td>
+<td><strong>A が X を持ち、D が Z と Y を持つと、A は Y 待ち・D は X 待ち → デッドロック</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>答えは C、D（イ）</strong>。<strong>B のように獲得順序が A と同じなら、どちらかが先に最初の資源を取れば、後の資源は順に取れて終了する</strong>ので安全。</p>
+<hr />
+<h2>3. 仮想記憶と記憶領域の管理（R07H-15・R06A-17・R06A-18・R07A-5）</h2>
+<p><strong>仮想記憶</strong>＝補助記憶を使って、主記憶より大きなアドレス空間を提供する。<strong>ページング方式</strong>は、<strong>固定長のページ</strong>で主記憶と補助記憶の間を出入りさせる。<strong>ページフォールト</strong>＝参照したページが主記憶になく、補助記憶から読み込む（ページイン）こと。</p>
+<h3>ページ置換え（R07H-15、答え：ウ 6000）</h3>
+<p>主記憶のページ枠は <strong>4000・5000・6000・7000 番地</strong>の4つ。**LRU（最後の参照が最も古いページを追い出す）**で、参照順は 1→2→3→4→2→5→3→1→6→5→4。最初の 1〜4 でそれぞれ 4000、5000、6000、7000 番地に入る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>参照順</th>
+<th>ページ</th>
+<th>枠の状態（4000／5000／6000／7000）</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>1</td>
+<td>1／－／－／－</td>
+<td>ページイン</td>
+</tr>
+<tr>
+<td>2</td>
+<td>2</td>
+<td>1／2／－／－</td>
+<td>ページイン</td>
+</tr>
+<tr>
+<td>3</td>
+<td>3</td>
+<td>1／2／3／－</td>
+<td>ページイン</td>
+</tr>
+<tr>
+<td>4</td>
+<td>4</td>
+<td>1／2／3／4</td>
+<td>ページイン</td>
+</tr>
+<tr>
+<td>5</td>
+<td>2</td>
+<td>1／2／3／4</td>
+<td><strong>ヒット</strong>（2 の最終参照が更新）</td>
+</tr>
+<tr>
+<td>6</td>
+<td>5</td>
+<td><strong>5</strong>／2／3／4</td>
+<td>LRU は 1（参照時刻1）→ 4000 に 5</td>
+</tr>
+<tr>
+<td>7</td>
+<td>3</td>
+<td>5／2／3／4</td>
+<td><strong>ヒット</strong></td>
+</tr>
+<tr>
+<td>8</td>
+<td>1</td>
+<td>5／2／3／<strong>1</strong></td>
+<td>最終参照：5＝6、2＝5、3＝7、4＝4 → LRU は 4 → <strong>7000 に 1</strong></td>
+</tr>
+<tr>
+<td>9</td>
+<td>6</td>
+<td>5／<strong>6</strong>／3／1</td>
+<td>最終参照：5＝6、2＝5、3＝7、1＝8 → LRU は 2 → 5000 に 6</td>
+</tr>
+<tr>
+<td>10</td>
+<td>5</td>
+<td>5／6／3／1</td>
+<td><strong>ヒット</strong></td>
+</tr>
+<tr>
+<td>11</td>
+<td>4</td>
+<td>5／6／<strong>4</strong>／1</td>
+<td>最終参照：5＝10、6＝9、3＝7、1＝8 → LRU は 3（6000 番地）→ <strong>6000 に 4</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>最後の参照ページ 4 は 6000 番地（ウ）</strong>。LRU は «最近使われていない» ページを追い出す。FIFO（最初に入ったものを追い出す）とは結果が違うので、参照が <strong>ヒット</strong>したときに «最終参照時刻» が更新されることを忘れない。</p>
+<h3>スラッシング（R06A-17、答え：ア）</h3>
+<p><strong>ページ置換えが頻発し、CPU 時間の大半がページの出し入れに使われて、システムの処理能力が急激に低下する現象</strong>を <strong>スラッシング</strong>という（多重度が高すぎる・実メモリが不足するときに起きる）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア スラッシング</strong></td>
+<td><strong>正解</strong></td>
+</tr>
+<tr>
+<td>イ スワップアウト</td>
+<td>プロセス（またはページ）を <strong>主記憶から補助記憶へ追い出す</strong>こと</td>
+</tr>
+<tr>
+<td>ウ フラグメンテーション</td>
+<td><strong>記憶領域の断片化</strong>（小さな空きができて使えない）</td>
+</tr>
+<tr>
+<td>エ ページフォールト</td>
+<td><strong>主記憶にないページを参照した</strong>ときに起きる事象（スラッシングは、これが頻発する状態）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>ページングとセグメンテーション（R06A-18、答え：エ）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>ページング</th>
+<th>セグメンテーション</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>分割単位</td>
+<td><strong>固定長のページ</strong></td>
+<td><strong>論理的なまとまり（プログラム・データ・スタック）の可変長セグメント</strong></td>
+</tr>
+<tr>
+<td>断片化</td>
+<td><strong>外部断片化が発生しない</strong>（内部断片化はある）</td>
+<td>外部断片化が発生する</td>
+</tr>
+<tr>
+<td>保護・共用</td>
+<td>論理的な単位ではできない（物理的に分割）</td>
+<td><strong>論理的な単位で保護・共用</strong>しやすい</td>
+</tr>
+<tr>
+<td>領域の大きさ</td>
+<td>固定</td>
+<td><strong>動的に変えやすい</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ページングの長所は «主記憶の外部断片化が発生しない»（エ）</strong>。ア（アクセス保護を論理的な単位で）・イ（プログラム間で容易に共用）・ウ（実行時に大きさを動的に変える）は <strong>セグメンテーションの長所</strong>。</p>
+<h3>記憶領域の割当て方式（R07A-5、答え：イ ベストフィット）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>割当て先</th>
+<th>特徴（過去問が確認しているのは <strong>太字</strong>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ベストフィット</strong></td>
+<td><strong>要求を満たす最小の</strong>空きブロック</td>
+<td><strong>最終的に小さな空きブロックが多数残る傾向</strong>（R07A-5 のイ）。無駄は少ないが断片が増える</td>
+</tr>
+<tr>
+<td>ファーストフィット</td>
+<td><strong>先頭から探して最初に見つかった</strong>空きブロック</td>
+<td><strong>アドレスの下位のブロックを高い頻度で使う</strong>ので、<strong>上位に大きな空きが残る傾向</strong>（R07A-5 のア）〔補足：名称は問題文に無い〕</td>
+</tr>
+<tr>
+<td>ワーストフィット</td>
+<td><strong>最大の</strong>空きブロック</td>
+<td>〔補足〕大きな塊が壊れやすい</td>
+</tr>
+</tbody>
+</table></div>
+<p>R07A-5 の ウ（ハッシュ関数で空きブロックを検索）・エ（アドレス昇順に管理して隣接を併合）は、<strong>ベストフィットの特徴ではない</strong>（エは空き管理リストの工夫の説明）。</p>
+<hr />
+<h2>4. コンパイラ（R06A-20）</h2>
+<p><strong>手続型言語のコンパイラ</strong>がソースからコードを生成するまでの処理順：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>順</th>
+<th>処理</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>字句解析</strong></td>
+<td>ソースを <strong>トークン</strong>（予約語・識別子・演算子）に分ける</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>構文解析</strong></td>
+<td>トークン列が文法に合っているか調べ、<strong>構文木</strong>を作る</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>意味解析</strong></td>
+<td>型や宣言の整合性を調べる</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>最適化</strong></td>
+<td>実行速度や大きさを改善するようにコードを変換する</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>コード生成</strong></td>
+<td>目的プログラム（機械語）を出力する</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>コード生成までに行う処理のうち最後は最適化（ウ）</strong>。エ（字句解析）が最初。〔補足〕最適化は中間コードの段階で行うことが多い。</p>
+<hr />
+<h2>5. プロファイラ（R06H-19）</h2>
+<p><strong>プロファイラ</strong>＝<strong>プログラムの関数・モジュールごとの実行回数・実行時間</strong>など、<strong>性能改善のための分析に役立つ情報を収集するツール</strong>（R06H-19 の正解：エ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ツール</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>エミュレーター</td>
+<td>〔補足〕<strong>別のプロセッサ・システムの動作を実際に再現</strong>して、そのソフトウェアを動かす</td>
+</tr>
+<tr>
+<td>シミュレーター</td>
+<td>〔補足〕<strong>モデルをもとに動作を模擬</strong>して評価する</td>
+</tr>
+<tr>
+<td>デバッガ</td>
+<td>〔補足〕<strong>プログラムの誤りを見つけて修正する</strong>ため、停止・変数の確認などを行う</td>
+</tr>
+<tr>
+<td><strong>プロファイラ</strong></td>
+<td><strong>実行回数・実行時間の分析（正解）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. OSS（R07H-16・R07H-17）</h2>
+<h3>OSS ライセンスとソースコードの公開（R07H-16、答え：ア）</h3>
+<p>表は、OSS を利用したプログラムを配布するとき、ソースコードを公開しなければならない（○）かどうか。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>配布プログラム</th>
+<th>a</th>
+<th>b</th>
+<th>c</th>
+<th>d</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OSS のソースコードを修正して作ったプログラム</td>
+<td>○</td>
+<td>○</td>
+<td>○</td>
+<td>×</td>
+</tr>
+<tr>
+<td>OSS に静的にリンクしたプログラム</td>
+<td>○</td>
+<td>○</td>
+<td>×</td>
+<td>×</td>
+</tr>
+<tr>
+<td>OSS に動的にリンクしたプログラム</td>
+<td>○</td>
+<td>×</td>
+<td>×</td>
+<td>×</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ライセンス</th>
+<th>公開の範囲</th>
+<th>表の列</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GPL</strong></td>
+<td><strong>強いコピーレフト</strong>：<strong>リンクした（動的でも）プログラムまで</strong> GPL で公開が要る</td>
+<td><strong>a</strong>（3行すべて○）</td>
+</tr>
+<tr>
+<td><strong>LGPL</strong></td>
+<td><strong>ライブラリの改変部分は公開</strong>。<strong>静的リンクは公開が要る</strong>（再リンクできるようにする）。<strong>動的リンクなら公開不要</strong></td>
+<td><strong>b</strong>（○○×）</td>
+</tr>
+<tr>
+<td><strong>MPL</strong></td>
+<td><strong>ファイル単位</strong>のコピーレフト：<strong>修正した部分（ファイル）だけ公開</strong>。リンクしただけなら公開不要</td>
+<td><strong>c</strong>（○××）</td>
+</tr>
+<tr>
+<td><strong>BSD</strong></td>
+<td><strong>コピーレフトなし</strong>。著作権表示と免責の条件を守れば、<strong>ソースコードの公開義務なし</strong></td>
+<td><strong>d</strong>（×××）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>答えは ア（a：GPL、b：LGPL、c：MPL、d：BSD）</strong>。修正が公開されないのは BSD だけ（d）、動的リンクでも公開を求めるのは GPL だけ（a）から決められる。</p>
+<blockquote>
+<p><strong>公開の強さ：GPL ＞ LGPL ＞ MPL ＞ BSD</strong>（〔補足〕MPL はソースコードを公開する範囲がファイル単位で、LGPL より狭いと整理する）。</p>
+</blockquote>
+<h3>OpenAPI の支援ツール（R07H-17、答え：エ Swagger）</h3>
+<p><strong>OpenAPI Specification（OAS）に従った API の定義・開発を支援する OSS ＝ Swagger</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>〔補足〕何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア curl</td>
+<td>URL を指定してデータを転送する <strong>コマンドラインのツール</strong>（HTTP など）</td>
+</tr>
+<tr>
+<td>イ OpenAM</td>
+<td><strong>認証・シングルサインオン</strong>の OSS</td>
+</tr>
+<tr>
+<td>ウ Serverspec</td>
+<td><strong>サーバの構成を自動テスト</strong>する OSS（インフラのテスト）</td>
+</tr>
+<tr>
+<td><strong>エ Swagger</strong></td>
+<td><strong>API の設計・ドキュメント・テストを支援する OSS（正解）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>まとめ：ソフトウェアの «型»</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>出題</th>
+<th>決め手</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>スケジューリング</td>
+<td>R07A-15・R06A-16・R06H-18・R07H-14・R06H-16</td>
+<td>表を時系列に追う（処理時間順は長いジョブが最後）／プリエンプション＝実行→実行可能</td>
+</tr>
+<tr>
+<td>排他・デッドロック</td>
+<td>R07A-16・17・18・R06H-17</td>
+<td>セマフォ／同じ獲得順序／異なる順序の相手を探す</td>
+</tr>
+<tr>
+<td>仮想記憶</td>
+<td>R07H-15・R06A-17・R06A-18・R07A-5</td>
+<td>LRU はヒットで最終参照を更新／スラッシング／ページングは外部断片化なし／ベストフィットは小片が残る</td>
+</tr>
+<tr>
+<td>用語</td>
+<td>R06A-20・R06H-19・R07H-17</td>
+<td>最適化はコード生成の直前／プロファイラ／Swagger</td>
+</tr>
+<tr>
+<td>ライセンス</td>
+<td>R07H-16</td>
+<td>GPL ＞ LGPL ＞ MPL ＞ BSD の公開の強さ</td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和6〜7年度（春期・秋期） 午前で <strong>17問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-16.html">午前 問16</a></td>
+<td>必須</td>
+<td>タスクスケジューリング方式の説明のうち，特定のタスクが CPU 資源の割当てを待ち続ける…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-17.html">午前 問17</a></td>
+<td>必須</td>
+<td>ページング方式の仮想記憶において，ページ置換えの発生頻度が高くなり，システムの処理能力が…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-18.html">午前 問18</a></td>
+<td>必須</td>
+<td>仮想記憶方式において，セグメンテーション方式と比較した場合のページング方式の長所はどれか…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-20.html">午前 問20</a></td>
+<td>必須</td>
+<td>手続型言語のコンパイラがコード生成までに行う処理のうち，最後に行うものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-16.html">午前 問16</a></td>
+<td>必須</td>
+<td>ノンプリエンプティブ方式のタスクの状態遷移に関する記述として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-17.html">午前 問17</a></td>
+<td>必須</td>
+<td>三つの資源 X～Z を占有して処理を行う四つのプロセス A～D がある。各プロセスは処理…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-18.html">午前 問18</a></td>
+<td>必須</td>
+<td>複数のクライアントから接続されるサーバがある。このサーバのタスクの多重度が 2 以下の場…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-19.html">午前 問19</a></td>
+<td>必須</td>
+<td>プログラムを構成するモジュールや関数の実行回数，実行時間など，性能改善のための分析に役立…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-05.html">午前 問5</a></td>
+<td>必須</td>
+<td>記憶領域を管理するアルゴリズムのうち，ベストフィット方式の特徴として，適切なものはどれか…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-15.html">午前 問15</a></td>
+<td>必須</td>
+<td>五つのジョブ A～E に対して，ジョブの多重度が 1 で，処理時間順方式のスケジューリン…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-16.html">午前 問16</a></td>
+<td>必須</td>
+<td>一つの I²C バスに接続された二つのセンサーがある。それぞれのセンサー値を読み込む二つ…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-17.html">午前 問17</a></td>
+<td>必須</td>
+<td>スレッドセーフの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-18.html">午前 問18</a></td>
+<td>必須</td>
+<td>二つのタスクが共用する二つの資源を排他的に使用するとき，デッドロックが発生するおそれがあ…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-14.html">午前 問14</a></td>
+<td>必須</td>
+<td>リアルタイム OS において，実行中のタスクがプリエンプションによって遷移する状態はどれ…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-15.html">午前 問15</a></td>
+<td>必須</td>
+<td>仮想記憶管理におけるページ置換えアルゴリズムとして LRU 方式を採用する。主記憶のペー…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-16.html">午前 問16</a></td>
+<td>必須</td>
+<td>表は，OSS のライセンスごとに，そのライセンスの OSS を利用したプログラムを配布す…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-17.html">午前 問17</a></td>
+<td>必須</td>
+<td>OpenAPI Specification に従った API の定義・開発を支援する機能…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-system.html">システム構成要素（稼働率・信頼性設計・クラスタ・性能評価・ストレージ・IaC）</a></div><div><a href="06-hardware.html">ハードウェア（論理回路・組込みシステム・タイマー・D/A変換・センサー・電源）</a> →</div></div>
+</div></body></html>

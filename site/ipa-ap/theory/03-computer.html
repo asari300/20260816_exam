@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コンピュータ構成要素（プロセッサ・パイプライン・キャッシュ・並列処理・DMA・ストレージ・量子コンピュータ） | 応用情報技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ コンピュータ構成要素（プロセッサ・パイプライン・キャッシュ・並列処理・DMA・ストレージ・量子コンピュータ）</nav>
+<h1>コンピュータ構成要素（プロセッサ・パイプライン・キャッシュ・並列処理・DMA・ストレージ・量子コンピュータ）</h1>
+<p>令和6〜7年度の午前320問のうち <strong>17問</strong>（R07A-8・9・11・19、R07H-8・9・10・11、R06A-8・9・10・11、R06H-8・9・10・11・14）。<strong>キャッシュの実効アクセス時間（R06A-10・R06H-10）、並列処理の性能式（R07H-11・R06H-14）、量子コンピュータ（R06A-9・R06H-9）</strong> は複数回出ている。</p>
+<h2>0. 出題マップ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題</th>
+<th>問題</th>
+<th>答え</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コンパイル時に複数の動作を1つの複合命令にまとめる方式</td>
+<td>R07A-8</td>
+<td>エ（VLIW）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>ユニファイドメモリ方式のフレームバッファ</td>
+<td>R07A-9</td>
+<td>イ</td>
+<td>6</td>
+</tr>
+<tr>
+<td>HPC マシンの更新後ノード数と総理論ピーク演算性能</td>
+<td>R07A-11</td>
+<td>イ（2,000 ノード・640 TFLOPS）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>C2 を置換対象にするアルゴリズム</td>
+<td>R07A-19</td>
+<td>エ（LRU）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>CPU クロック周期と CPI から処理時間の比</td>
+<td>R07H-8</td>
+<td>ウ（2倍）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>DMA コントローラー</td>
+<td>R07H-9</td>
+<td>エ</td>
+<td>6</td>
+</tr>
+<tr>
+<td>オブジェクトストレージの特徴</td>
+<td>R07H-10</td>
+<td>ア</td>
+<td>7</td>
+</tr>
+<tr>
+<td>アムダールの法則で r＝0.9 が r＝0.3 の3倍になる台数</td>
+<td>R07H-11</td>
+<td>エ（6台）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>RISC の5段パイプラインの順序</td>
+<td>R06A-8</td>
+<td>ウ（④③②⑤①）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>量子超越性</td>
+<td>R06A-9</td>
+<td>ウ</td>
+<td>8</td>
+</tr>
+<tr>
+<td>キャッシュの実効アクセス時間（1/30・95%）</td>
+<td>R06A-10</td>
+<td>イ（0.08倍）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>FC（ファイバチャネル）</td>
+<td>R06A-11</td>
+<td>ウ</td>
+<td>7</td>
+</tr>
+<tr>
+<td>ブロック転送のパラメータ</td>
+<td>R06H-8</td>
+<td>エ</td>
+<td>9</td>
+</tr>
+<tr>
+<td>量子ゲート方式の量子コンピュータ</td>
+<td>R06H-9</td>
+<td>ウ</td>
+<td>8</td>
+</tr>
+<tr>
+<td>キャッシュのヒット率（60ns・10ns・15ns）</td>
+<td>R06H-10</td>
+<td>エ（0.9）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>圧縮プログラムの展開時間</td>
+<td>R06H-11</td>
+<td>ア（0.48秒）</td>
+<td>9</td>
+</tr>
+<tr>
+<td>マルチプロセッサ性能 P の上限</td>
+<td>R06H-14</td>
+<td>イ（10）</td>
+<td>3</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. プロセッサの方式とパイプライン（R07A-8・R06A-8）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CISC</strong></td>
+<td><strong>複雑な命令</strong>を多数もつ。命令長が可変で、1命令の実行に複数サイクル。</td>
+</tr>
+<tr>
+<td><strong>RISC</strong></td>
+<td><strong>単純な命令だけ</strong>。<strong>命令長が固定</strong>でパイプライン化しやすく、ロード／ストア以外はレジスタ間で演算する。</td>
+</tr>
+<tr>
+<td><strong>VLIW</strong></td>
+<td><strong>コンパイラが、同時に実行できる複数の動作（命令）を1つの長い命令語（複合命令）にまとめる</strong>。実行時の依存関係の判定をハードウェアが行わない。（R07A-8 の正解：エ）</td>
+</tr>
+<tr>
+<td><strong>MIMD</strong></td>
+<td><strong>複数の命令を複数のデータに同時に適用する</strong>並列処理の分類。（R07A-8 のイは方式ではなく <strong>並列計算機の分類（フリン分類）</strong> の名前）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕<strong>フリン分類</strong>：SISD（単一命令・単一データ。逐次処理）／SIMD（単一命令・複数データ。GPU・ベクトル演算）／MISD／<strong>MIMD</strong>（マルチプロセッサ・クラスタ）。</p>
+<p>R07A-8 の判定：「<strong>コンパイルの段階で</strong>」「<strong>複合命令に</strong>まとめる」で VLIW。CISC（ア）は <strong>複雑な命令をハードウェアが実行</strong>、RISC（ウ）は <strong>単純な命令を高速に</strong>。</p>
+<h3>5段パイプライン（R06A-8、答え：ウ ④③②⑤①）</h3>
+<p><strong>パイプライン</strong>＝命令の実行を <strong>段（ステージ）</strong> に分け、<strong>複数の命令を段ごとにずらして同時に処理</strong>する。1命令の所要時間は変わらないが、<strong>単位時間あたりに完了する命令数が増える</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>順</th>
+<th>ステージ</th>
+<th>略称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>④ <strong>命令フェッチ</strong></td>
+<td>IF</td>
+<td>命令を主記憶（キャッシュ）から読む</td>
+</tr>
+<tr>
+<td>2</td>
+<td>③ <strong>命令デコードとレジスタファイル読出し</strong></td>
+<td>ID</td>
+<td>命令を解読し、オペランドのレジスタを読む</td>
+</tr>
+<tr>
+<td>3</td>
+<td>② <strong>実行とアドレス生成</strong></td>
+<td>EX</td>
+<td>演算の実行、メモリアドレスの計算</td>
+</tr>
+<tr>
+<td>4</td>
+<td>⑤ <strong>メモリアクセス</strong></td>
+<td>MEM</td>
+<td>ロード・ストアのメモリアクセス</td>
+</tr>
+<tr>
+<td>5</td>
+<td>① <strong>書込み</strong></td>
+<td>WB</td>
+<td>結果をレジスタに書き込む</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>順序は 取出し→解読→実行→メモリ→書込み＝④③②⑤①（ウ）</strong>。命令を取り出す前に解読はできず、書込みは最後。ア・イ・エは ③ を ④ より前にしている、または ⑤ を ③ より前に置いている。</p>
+<blockquote>
+<p><strong>パイプラインの実行時間</strong>　<code>F-AP-028</code></p>
+<div class="math-block">\[ T_{pipe} = (k + n - 1) \times T_{st} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{pipe}\)</td>
+<td>n 個の命令を実行し終えるまでの時間</td>
+<td>ナノ秒</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>パイプラインの段数（ステージ数）</td>
+<td>段</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>実行する命令の数</td>
+<td>命令</td>
+</tr>
+<tr>
+<td>\(T_{st}\)</td>
+<td>1ステージの処理時間（クロック周期）</td>
+<td>ナノ秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ハザードによる乱れがなく、各ステージの時間が等しい。</p>
+<p><strong>ポイント</strong>: 〔補足〕過去問（R06A-8）は5段（命令フェッチ→デコード→実行→メモリアクセス→書込み）の順序だけを問う。この式は補足。</p>
+</blockquote>
+<p>〔補足〕パイプラインの乱れ（<strong>ハザード</strong>）：<strong>構造ハザード</strong>（同じ資源の取合い）、<strong>データハザード</strong>（前の命令の結果が必要）、<strong>制御ハザード</strong>（分岐命令で次の命令が決まらない）。分岐予測・フォワーディング・<strong>スーパスカラ</strong>（複数のパイプラインで同時に複数命令を発行）で緩和する。</p>
+<hr />
+<h2>2. CPU の性能：クロック周期と CPI（R07H-8）</h2>
+<p><strong>CPI（Cycles Per Instruction）＝1命令あたりの平均クロック数</strong>。</p>
+<blockquote>
+<p><strong>CPU の処理時間</strong>　<code>F-AP-020</code></p>
+<div class="math-block">\[ T_{cpu} = N_{inst} \times CPI \times T_{clk} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{cpu}\)</td>
+<td>プログラムの処理時間</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(N_{inst}\)</td>
+<td>実行する命令の総数</td>
+<td>命令</td>
+</tr>
+<tr>
+<td>\(CPI\)</td>
+<td>1命令あたりの平均クロック数（Cycles Per Instruction）</td>
+<td>クロック/命令</td>
+</tr>
+<tr>
+<td>\(T_{clk}\)</td>
+<td>CPU のクロック周期</td>
+<td>秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07H-8：A は 4.0×1 ns＝4 ns/命令、B は 0.5×4 ns＝2 ns/命令。命令数が同じなので A は B の 2 倍（ウ）。</p>
+</blockquote>
+<blockquote>
+<p><strong>MIPS（クロック周波数と CPI から）</strong>　<code>F-AP-021</code></p>
+<div class="math-block">\[ MIPS = \dfrac{f_{clk}}{CPI \times 10^{6}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(MIPS\)</td>
+<td>1秒間に実行する命令数（単位：百万命令）</td>
+<td>百万命令/秒</td>
+</tr>
+<tr>
+<td>\(f_{clk}\)</td>
+<td>CPU のクロック周波数</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(CPI\)</td>
+<td>1命令あたりの平均クロック数（Cycles Per Instruction）</td>
+<td>クロック/命令</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06A-15：100 MIPS＝1秒に 10⁸ 命令。命令数が違う（命令セットが違う）計算機は MIPS では比べられない。</p>
+</blockquote>
+<p><strong>R07H-8（答え：ウ 2倍）</strong>：同じ命令セット・同じプログラムなので <strong>命令数は同じ</strong>。1命令あたりの時間は、</p>
+<ul>
+<li>コンピュータ A：CPI 4.0 × 1 ns ＝ <strong>4 ns</strong></li>
+<li>コンピュータ B：CPI 0.5 × 4 ns ＝ <strong>2 ns</strong></li>
+</ul>
+<p>A の処理時間 ÷ B の処理時間 ＝ 4÷2 ＝ <strong>2倍</strong>。<strong>CPI の比（4.0÷0.5＝8、エ）やクロック周期の比（1÷4）だけで答えない</strong>。CPI が 0.5 というのは、1クロックで2命令を完了する（スーパスカラなど）ことを意味する。</p>
+<blockquote>
+<p><strong>«処理時間＝命令数×CPI×クロック周期»</strong>。MIPS 値（＝クロック周波数÷CPI÷10⁶）が大きいほど速い。命令数が違う（命令セットが違う）ときは MIPS で比べられない。</p>
+</blockquote>
+<hr />
+<h2>3. 並列処理の性能（R07H-11・R06H-14・R07A-11）</h2>
+<h3>アムダールの法則（R07H-11、答え：エ 6台）</h3>
+<p>処理のうち <strong>並列化できる割合 r</strong> を n 台で並列化したときの高速化率：</p>
+<blockquote>
+<p><strong>アムダールの法則（並列化による高速化率）</strong>　<code>F-AP-024</code></p>
+<div class="math-block">\[ E = \dfrac{1}{(1 - r) + \dfrac{r}{n}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(E\)</td>
+<td>高速化率（単一プロセッサのときと比べた倍率）</td>
+<td>倍</td>
+</tr>
+<tr>
+<td>\(r\)</td>
+<td>並列化が可能な処理の割合（0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>プロセッサの台数</td>
+<td>台</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 並列化に伴うオーバーヘッドは考慮しない。</p>
+<p><strong>ポイント</strong>: R07H-11：n＝6 で r＝0.9 は 4.00、r＝0.3 は 1.33 で、ちょうど3倍（エ）。n を無限大にしても上限は 1/(1−r)。</p>
+</blockquote>
+<p>並列化できない部分（1−r）は台数を増やしても速くならないので、<strong>n を無限に大きくしても E の上限は 1/(1−r)</strong>（r＝0.9 なら 10倍、r＝0.3 なら約 1.43倍）。</p>
+<p><strong>R07H-11：r＝0.9 の高速化率が r＝0.3 の 3 倍になる台数</strong>を n で調べる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>n</th>
+<th>E（r＝0.9）＝1/(0.1＋0.9/n)</th>
+<th>E（r＝0.3）＝1/(0.7＋0.3/n)</th>
+<th>比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3</td>
+<td>1/0.4＝2.50</td>
+<td>1/0.8＝1.25</td>
+<td>2.00</td>
+</tr>
+<tr>
+<td>4</td>
+<td>1/0.325≒3.08</td>
+<td>1/0.775≒1.29</td>
+<td>2.38</td>
+</tr>
+<tr>
+<td>5</td>
+<td>1/0.28≒3.57</td>
+<td>1/0.76≒1.32</td>
+<td>2.71</td>
+</tr>
+<tr>
+<td><strong>6</strong></td>
+<td><strong>1/0.25＝4.00</strong></td>
+<td><strong>1/0.75≒1.33</strong></td>
+<td><strong>3.00</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>n＝6 のとき ちょうど 3 倍</strong>（エ）。式で解くと、1/(0.1＋0.9/n)＝3/(0.7＋0.3/n)、0.7＋0.3/n＝0.3＋2.7/n、0.4＝2.4/n、<strong>n＝6</strong>。</p>
+<h3>オーバーヘッドを含む性能式（R06H-14、答え：イ 10）</h3>
+<p>P ＝ n/(1＋(n−1)a)（a：オーバーヘッドを表す定数）。台数を増やすごとに通信などの負荷が増える。</p>
+<blockquote>
+<p><strong>マルチプロセッサの性能（オーバーヘッドあり）</strong>　<code>F-AP-025</code></p>
+<div class="math-block">\[ P = \dfrac{n}{1 + (n - 1) a}, \quad P_{max} = \dfrac{1}{a} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>n 台のマルチプロセッサの性能（CPU 1台の性能を1とする）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>CPU の台数</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(a\)</td>
+<td>オーバーヘッドを表す定数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P_{max}\)</td>
+<td>n を無限に大きくしたときの性能の上限</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06H-14：a＝0.1 で n→∞ のとき P→1/a＝10（イ）。n＝4 なら 4/1.3≒3.08。</p>
+</blockquote>
+<p>n を大きくすると分母は a×n に近づき、<strong>P → n/(a×n) ＝ 1/a</strong>。<strong>a＝0.1 の上限は 1/0.1＝10（イ）</strong>。例：n＝4 なら 4/(1＋3×0.1)＝4/1.3≒3.08（問題文の «約3»）。n＝100 でも 100/(1＋9.9)≒9.17 で、10 を超えない。</p>
+<blockquote>
+<p><strong>R07H-11（アムダール）と R06H-14（オーバーヘッドモデル）は式が別物</strong>。前者は «並列化できない割合»、後者は «台数に比例して増える負荷»。どちらも <strong>性能に上限がある</strong>のが共通の結論。</p>
+</blockquote>
+<h3>HPC の理論ピーク演算性能（R07A-11、答え：イ）</h3>
+<p><strong>総理論ピーク演算性能＝ノード数 × ノードあたりコア数 × コアあたり性能</strong>（FLOPS は1秒あたりの浮動小数点演算回数）。</p>
+<blockquote>
+<p><strong>総理論ピーク演算性能</strong>　<code>F-AP-026</code></p>
+<div class="math-block">\[ P_{peak} = N_{node} \times N_{core} \times P_{core} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{peak}\)</td>
+<td>総理論ピーク演算性能</td>
+<td>FLOPS</td>
+</tr>
+<tr>
+<td>\(N_{node}\)</td>
+<td>ノード数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(N_{core}\)</td>
+<td>1ノードあたりのコア数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(P_{core}\)</td>
+<td>1コアあたりの理論ピーク演算性能</td>
+<td>FLOPS</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07A-11：総コア数が4倍（32,000）で1ノード16コアなら 2,000 ノード、20 GFLOPS×32,000＝640 TFLOPS（イ）。1 TFLOPS＝1,000 GFLOPS。</p>
+</blockquote>
+<ul>
+<li>現状：コアあたり 10 GFLOPS、ノードあたり 8 コア、1,000 ノード → 総コア数 8,000、総性能 8,000×10 GFLOPS ＝ 80 TFLOPS。</li>
+<li>更新条件：コア性能 <strong>2倍（20 GFLOPS）</strong>、ノードあたりコア数 <strong>2倍（16）</strong>、<strong>総コア数 4倍（32,000）</strong>。</li>
+<li><strong>ノード数＝総コア数÷ノードあたりコア数＝32,000÷16＝2,000</strong>。</li>
+<li><strong>総理論ピーク性能＝32,000×20 GFLOPS＝640,000 GFLOPS＝640 TFLOPS</strong>。</li>
+</ul>
+<p>→ <strong>ノード数 2,000・640 TFLOPS（イ）</strong>。«ノードあたりコアが2倍なのでノードは半分» ではなく、総コアが4倍だからノードは 4÷2＝<strong>2倍</strong>。ウ・エ（ノード 4,000）はコア数の変更を二重に数えた誤答。性能が 320 TFLOPS になるのは、コア性能の2倍を忘れた場合。</p>
+<hr />
+<h2>4. キャッシュメモリ（R07A-19・R06A-10・R06H-10）</h2>
+<p>CPU と主記憶の速度差を埋める <strong>高速・小容量のメモリ</strong>。<strong>ヒット率 h</strong>＝参照したデータがキャッシュにあった割合。</p>
+<h3>実効アクセス時間</h3>
+<blockquote>
+<p><strong>実効アクセス時間</strong>　<code>F-AP-022</code></p>
+<div class="math-block">\[ T_{eff} = h \times T_{c} + (1 - h) \times T_{m} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{eff}\)</td>
+<td>実効アクセス時間</td>
+<td>ナノ秒</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>キャッシュのヒット率（0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(T_{c}\)</td>
+<td>キャッシュメモリのアクセス時間</td>
+<td>ナノ秒</td>
+</tr>
+<tr>
+<td>\(T_{m}\)</td>
+<td>主記憶のアクセス時間</td>
+<td>ナノ秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06A-10：Tc＝Tm/30・h＝0.95 → 0.0317Tm＋0.05Tm＝0.0817Tm≒0.08倍（イ）。</p>
+</blockquote>
+<p><strong>R06A-10（答え：イ 0.08倍）</strong>：Tc＝Tm/30、h＝0.95。T＝0.95×(Tm/30)＋0.05×Tm ＝(0.0317＋0.05)Tm ＝<strong>0.0817 Tm ≒ 0.08倍</strong>。ア（0.03）はキャッシュだけの速さ、エ（0.95）は h を答えた誤答。ウ（0.37）は h＝0.65 付近の値。</p>
+<blockquote>
+<p><strong>ヒット率の逆算</strong>　<code>F-AP-023</code></p>
+<div class="math-block">\[ h = \dfrac{T_{m} - T_{eff}}{T_{m} - T_{c}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(h\)</td>
+<td>キャッシュのヒット率（0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(T_{m}\)</td>
+<td>主記憶のアクセス時間</td>
+<td>ナノ秒</td>
+</tr>
+<tr>
+<td>\(T_{eff}\)</td>
+<td>実効アクセス時間</td>
+<td>ナノ秒</td>
+</tr>
+<tr>
+<td>\(T_{c}\)</td>
+<td>キャッシュメモリのアクセス時間</td>
+<td>ナノ秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06H-10：Tm＝60・Tc＝10・実効 15 → (60−15)/(60−10)＝0.9（エ）。検算 10×0.9＋60×0.1＝15。</p>
+</blockquote>
+<p><strong>R06H-10（答え：エ 0.9）</strong>：Tm＝60、Tc＝10、T＝15。h＝(60−15)/(60−10)＝45/50＝<strong>0.9</strong>。検算：10×0.9＋60×0.1＝9＋6＝15 ✓。</p>
+<blockquote>
+<p><strong>ミスしたときに「キャッシュを引いてから主記憶（Tc＋Tm）」として計算する流儀もある</strong>が、本問は選択肢が合わない（R06H-10 で h＝0.9167 になり選択肢にない。R06A-10 は 0.083 で同じ答えのイ）。<strong>問題文が示す «実効アクセス時間» は T＝h×Tc＋(1−h)×Tm</strong>。</p>
+</blockquote>
+<h3>置換えアルゴリズム（R07A-19、答え：エ LRU）</h3>
+<p>キャッシュが一杯のとき、<strong>どのブロックを追い出すか</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>追い出す対象</th>
+<th>表の C0〜C3 では</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>FIFO</strong></td>
+<td><strong>最も早くロードされた</strong>ブロック</td>
+<td>ロード時刻が最小の <strong>C0</strong>（0:00）</td>
+</tr>
+<tr>
+<td><strong>LRU</strong></td>
+<td><strong>最後に参照された時刻が最も古い</strong>（最近使われていない）</td>
+<td>最終参照が最小の <strong>C2</strong>（0:05）</td>
+</tr>
+<tr>
+<td><strong>LFU</strong></td>
+<td><strong>参照回数が最も少ない</strong></td>
+<td>参照回数 1 の <strong>C1</strong></td>
+</tr>
+<tr>
+<td><strong>LIFO</strong></td>
+<td><strong>最も新しくロードされた</strong></td>
+<td>ロード時刻が最大の <strong>C3</strong>（0:05）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>C2 を置換対象にするのは LRU（エ）</strong>。</p>
+<p>〔補足〕<strong>書込み方式</strong>：<strong>ライトスルー</strong>（キャッシュと主記憶に同時に書く）／<strong>ライトバック</strong>（キャッシュだけに書き、追い出すときに主記憶へ戻す。バスの負荷が小さい）。<strong>マッピング</strong>：ダイレクト／フルアソシアティブ／セットアソシアティブ。令和6〜7年度の午前には出ていない。</p>
+<hr />
+<h2>5. 主記憶とストレージの基本（補足）</h2>
+<p>〔補足〕<strong>メモリインタリーブ</strong>（主記憶を複数バンクに分けて並列アクセス）・<strong>DRAM と SRAM</strong>（SRAM はキャッシュ、DRAM は主記憶）・<strong>ROM の種類</strong>・<strong>RAID</strong>・<strong>フラッシュメモリ（NAND、書換え回数の制限）</strong>・<strong>SSD</strong> は、令和6〜7年度の午前では扱いが小さい。システム構成要素章の信頼性・ストレージも参照。</p>
+<hr />
+<h2>6. DMA とユニファイドメモリ（R07H-9・R07A-9）</h2>
+<h3>DMA コントローラー（R07H-9、答え：エ）</h3>
+<p><strong>DMA（Direct Memory Access）</strong>＝<strong>メモリと入出力装置、またはメモリ同士のデータ転送を、MPU（CPU）を介さずに行う</strong>。CPU は転送の開始と終了後の処理だけを行い、転送中は別の仕事ができる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>何の説明か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア MPU では時間が掛かる積和演算を高速に行う</td>
+<td><strong>DSP</strong>（デジタル信号処理プロセッサ）</td>
+</tr>
+<tr>
+<td>イ 仮想メモリ機能、メモリ保護機能などのメモリ管理</td>
+<td><strong>MMU</strong>（メモリ管理ユニット）</td>
+</tr>
+<tr>
+<td>ウ 動作クロックに合わせてカウントするレジスタで時間の経過を保持</td>
+<td><strong>タイマー（カウンタ）</strong></td>
+</tr>
+<tr>
+<td><strong>エ メモリと入出力装置、又はメモリ同士のデータ転送を MPU を介さずに行う</strong></td>
+<td><strong>DMA コントローラー（正解）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>ユニファイドメモリ（R07A-9、答え：イ）</h3>
+<p><strong>画面表示用フレームバッファが «ユニファイドメモリ方式»</strong> ＝ <strong>主記憶の一部を表示領域（フレームバッファ）として使う</strong>（専用のビデオメモリを別に持たない）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 主記憶とは別に専用のフレームバッファをもつ</td>
+<td>✕ これは専用ビデオメモリ（<strong>非ユニファイド</strong>）方式</td>
+</tr>
+<tr>
+<td><strong>イ 主記憶の一部を表示領域として使用する</strong></td>
+<td><strong>○</strong></td>
+</tr>
+<tr>
+<td>ウ シリアル接続した表示デバイスに描画コマンドで表示</td>
+<td>✕ 描画コマンド方式の表示デバイスの説明</td>
+</tr>
+<tr>
+<td>エ 表示リフレッシュが不要</td>
+<td>✕ 表示のリフレッシュは必要（メモリ方式とは無関係）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕利点は部品点数とコストの削減で、欠点は <strong>CPU・描画処理が主記憶のバスを取り合う</strong>こと。組込み機器や SoC でよく使う。</p>
+<hr />
+<h2>7. ストレージ：オブジェクトストレージと FC（R07H-10・R06A-11）</h2>
+<h3>オブジェクトストレージ（R07H-10、答え：ア）</h3>
+<p>データを <strong>オブジェクト（データ＋メタデータ＋ユニークな識別子）</strong> として扱い、<strong>識別子でアクセス</strong>する（ファイルの階層構造を持たない）。大容量・拡張性・広域分散に向く。同じ題材は <strong>システム構成要素章の R06A-13・R06H-13</strong> にも出る。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア オブジェクトにはユニークな識別子が割り当てられ、識別子を使ってアクセスする</strong></td>
+<td><strong>○</strong></td>
+</tr>
+<tr>
+<td>イ 内容を更新する際、上書き更新をする</td>
+<td>✕ 〔補足〕更新は <strong>新しいオブジェクトとして置き換える（不変性を前提）</strong> のが一般的で、部分的な上書きはしない</td>
+</tr>
+<tr>
+<td>ウ 広域分散には、遠隔地のストレージと静止点を設けて同期を行う必要がある</td>
+<td>✕ 〔補足〕複数拠点へ <strong>非同期に複製（結果整合性）</strong> できるのが特徴で、静止点での同期を前提としない</td>
+</tr>
+<tr>
+<td>エ ストレージはディレクトリの概念を使った階層構造</td>
+<td>✕ <strong>フラットな構造</strong>（階層構造はファイルストレージ）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>FC（ファイバチャネル）（R06A-11、答え：ウ）</h3>
+<p><strong>FC は主にストレージ（SAN）で使う高速のシリアルインタフェース</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア TCP/IP の上位層として作られた規格</td>
+<td>✕ FC は <strong>TCP/IP とは別の独自のプロトコル体系</strong>（上位に SCSI などを載せる）</td>
+</tr>
+<tr>
+<td>イ 接続形態はスイッチを用いた n 対 n 接続に限られる</td>
+<td>✕ 〔補足〕<strong>ポイントツーポイント</strong>、<strong>FC-AL（アービトレイテッドループ）</strong>、**ファブリック（スイッチ）**のトポロジがある</td>
+</tr>
+<tr>
+<td><strong>ウ 伝送媒体には電気ケーブル又は光ケーブルを用いることができる</strong></td>
+<td><strong>○</strong></td>
+</tr>
+<tr>
+<td>エ 物理層としてパラレル SCSI を用いることができる</td>
+<td>✕ <strong>シリアル伝送</strong>で、パラレル SCSI とは別</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. 量子コンピュータ（R06A-9・R06H-9）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>量子ビット（qubit）</strong></td>
+<td><strong>0 と 1 の状態を同時に重ね合わせて表現</strong>する（古典ビットは 0 か 1）</td>
+</tr>
+<tr>
+<td><strong>量子超越性（Quantum Supremacy）</strong></td>
+<td><strong>従来のコンピュータでは実用的な時間で処理できない計算を、量子コンピュータが高速に実行できること</strong>（R06A-9 の正解：ウ）</td>
+</tr>
+<tr>
+<td><strong>量子ゲート方式</strong></td>
+<td><strong>量子ビットに量子ゲートを作用させて演算する</strong>汎用の方式。重ね合わせと干渉を利用する（R06H-9 の正解：ウ）</td>
+</tr>
+<tr>
+<td>量子アニーリング方式</td>
+<td>〔補足〕組合せ最適化問題に特化した方式（量子ゲート方式と区別する）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R06A-9 の誤り</strong>：ア（量子暗号の安全性の話）／イ（物理学の依拠先の話）／エ（物理的な大きさの話）。<strong>量子超越性は «計算できる／できない» の話</strong>。</p>
+<p><strong>R06H-9 の誤り</strong>：</p>
+<ul>
+<li>ア：演算が2進数ではなく、<strong>量子ビットの重ね合わせ</strong>で行われる（結果の観測では 0 か 1 が確率的に得られる）。</li>
+<li>イ：〔補足〕アルゴリズムが限定されるのは量子アニーリング方式の話で、量子ゲート方式は <strong>汎用的に</strong>さまざまな演算を組める。</li>
+<li>エ：<strong>観測すると重ね合わせの状態が壊れる</strong>。また〔補足〕超伝導方式などは <strong>極低温（絶対零度に近い）</strong> で動かすので、100℃以上の高温ではない。</li>
+</ul>
+<hr />
+<h2>9. ブロック転送と圧縮データの展開（R06H-8・R06H-11）</h2>
+<h3>ブロック転送の方向フラグ（R06H-8、答え：エ）</h3>
+<p>同一メモリ空間で、<strong>転送元 1001〜1004 を転送先 1003〜1006 に</strong>移す。<strong>転送元と転送先が重なっている</strong>ので、順序を誤ると元のデータを壊す。</p>
+<ul>
+<li><strong>昇順（方向フラグ 0）</strong>：1001→1003（1003 の元のデータが上書きされる）、1002→1004（1004 の元のデータが上書きされる）。その後 1003→1005、1004→1006 に <strong>すでに書き換わった値</strong> を送ってしまい <strong>誤り</strong>。</li>
+<li><strong>降順（方向フラグ 1）で、最後尾から</strong>：<strong>1004→1006</strong>、1003→1005、1002→1004、1001→1003 の順。<strong>まだコピーしていない元データを上書きしない</strong>。</li>
+</ul>
+<p>→ <strong>転送元の開始アドレス 1004、転送先の開始アドレス 1006、方向フラグ 1、転送語数 4（エ）</strong>。ウ（1004・1006・フラグ 0）は開始位置が最後尾なのに昇順で進めるので範囲を外れる。<strong>«転送先が転送元より後ろ（アドレスが大きい）で重なるときは降順»</strong>、逆なら昇順。</p>
+<h3>圧縮データの展開時間（R06H-11、答え：ア 0.48秒）</h3>
+<blockquote>
+<p><strong>圧縮データの転送と展開の時間</strong>　<code>F-AP-027</code></p>
+<div class="math-block">\[ T = \dfrac{S c}{B} + S c d \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T\)</td>
+<td>主記憶に展開されるまでの時間（転送と展開は同時に行わない）</td>
+<td>秒</td>
+</tr>
+<tr>
+<td>\(S\)</td>
+<td>元のプログラムのサイズ</td>
+<td>MB</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>圧縮後のサイズの割合（元のサイズに対する比）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>フラッシュメモリから主記憶への転送速度</td>
+<td>MB/秒</td>
+</tr>
+<tr>
+<td>\(d\)</td>
+<td>圧縮データ 1 MB の展開時間</td>
+<td>秒/MB</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06H-11：S＝15、c＝0.4、B＝20、d＝0.03 → 6/20＋6×0.03＝0.3＋0.18＝0.48 秒（ア）。展開は圧縮データ 1 MB あたり。</p>
+</blockquote>
+<ul>
+<li>圧縮後のサイズ＝15 MB×40%＝<strong>6 MB</strong></li>
+<li>転送時間＝6 MB÷20 MB/秒＝<strong>0.3 秒</strong></li>
+<li>展開時間＝「1 MB の圧縮データの展開に 0.03 秒」×6 MB＝<strong>0.18 秒</strong>（転送と展開は同時に行わないので <strong>足し算</strong>）</li>
+<li>合計＝0.3＋0.18＝<strong>0.48 秒</strong>（ア）</li>
+</ul>
+<p>イ（0.75）は元の 15 MB を転送（0.75 秒）しただけ。ウ（0.93）は元の 15 MB の転送（0.75 秒）に展開 0.18 秒を足した誤り（圧縮前のサイズで転送時間を数えている）。<strong>«展開に掛かるのは圧縮データ 1 MB あたり»</strong> を読み違えない。</p>
+<hr />
+<h2>まとめ：コンピュータ構成要素の «型»</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>出題</th>
+<th>決め手</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>実効アクセス時間・ヒット率</td>
+<td>R06A-10・R06H-10</td>
+<td><strong>T＝h×Tc＋(1−h)×Tm</strong></td>
+</tr>
+<tr>
+<td>並列処理の上限</td>
+<td>R07H-11・R06H-14</td>
+<td>アムダール E＝1/((1−r)＋r/n)／P の上限＝1/a</td>
+</tr>
+<tr>
+<td>性能比</td>
+<td>R07H-8・R07A-11</td>
+<td>命令数×CPI×周期／ノード数×コア数×コア性能</td>
+</tr>
+<tr>
+<td>用語の定義文</td>
+<td>R07A-8・R07A-9・R07H-9・R07H-10・R06A-9・R06A-11・R06H-9</td>
+<td>VLIW／ユニファイドメモリ／DMA／オブジェクトストレージ／量子超越性／FC／量子ゲート</td>
+</tr>
+<tr>
+<td>置換えアルゴリズム・パイプライン</td>
+<td>R07A-19・R06A-8</td>
+<td>表の時刻・回数を比べる／IF→ID→EX→MEM→WB</td>
+</tr>
+</tbody>
+</table></div>
+<h2>この分野の過去問</h2>
+<p>令和6〜7年度（春期・秋期） 午前で <strong>17問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-08.html">午前 問8</a></td>
+<td>必須</td>
+<td>RISC プロセッサの 5 段パイプラインの命令実行制御の順序はどれか。ここで，このパイ…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-09.html">午前 問9</a></td>
+<td>必須</td>
+<td>量子超越性（Quantum Supremacy）の説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-10.html">午前 問10</a></td>
+<td>必須</td>
+<td>キャッシュメモリのアクセス時間が主記憶のアクセス時間の 1/30 で，ヒット率が 95％…</td>
+</tr>
+<tr>
+<td>令和6年度秋期（2024年度秋期）</td>
+<td><a href="../explanations/R06A/AM-11.html">午前 問11</a></td>
+<td>必須</td>
+<td>ストレージのインタフェースとして用いられる FC（ファイバチャネル）の特徴として，適切な…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-08.html">午前 問8</a></td>
+<td>必須</td>
+<td>同一メモリ空間で，転送元の開始アドレス，転送先の開始アドレス，方向フラグ及び転送語数をパ…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-09.html">午前 問9</a></td>
+<td>必須</td>
+<td>量子ゲート方式の量子コンピュータの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-10.html">午前 問10</a></td>
+<td>必須</td>
+<td>主記憶のアクセス時間が 60 ナノ秒，キャッシュメモリのアクセス時間が 10 ナノ秒であ…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-11.html">午前 問11</a></td>
+<td>必須</td>
+<td>15 M バイトのプログラムを圧縮して，フラッシュメモリに格納している。プログラムのサイ…</td>
+</tr>
+<tr>
+<td>令和6年度春期（2024年度春期）</td>
+<td><a href="../explanations/R06H/AM-14.html">午前 問14</a></td>
+<td>必須</td>
+<td>1 台の CPU の性能を 1 とするとき，その CPU を n 台用いたマルチプロセッ…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-08.html">午前 問8</a></td>
+<td>必須</td>
+<td>プロセッサの高速化技法の一つとして，同時に実行可能な複数の動作を，コンパイルの段階でまと…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-09.html">午前 問9</a></td>
+<td>必須</td>
+<td>画面表示用フレームバッファがユニファイドメモリ方式であるシステムの特徴はどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-11.html">午前 問11</a></td>
+<td>必須</td>
+<td>現状の HPC（High Performance Computing）マシンの構成を，次…</td>
+</tr>
+<tr>
+<td>令和7年度秋期（2025年度秋期）</td>
+<td><a href="../explanations/R07A/AM-19.html">午前 問19</a></td>
+<td>必須</td>
+<td>4 ブロックのキャッシュメモリ C0～C3 が表に示す状態である。ここで，新たに別のブロ…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-08.html">午前 問8</a></td>
+<td>必須</td>
+<td>同じ命令セットをもつコンピュータ A と B とがある。それぞれの CPU クロック周期…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-09.html">午前 問9</a></td>
+<td>必須</td>
+<td>DMA コントローラーの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-10.html">午前 問10</a></td>
+<td>必須</td>
+<td>オブジェクトストレージの特徴として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度春期（2025年度春期）</td>
+<td><a href="../explanations/R07H/AM-11.html">午前 問11</a></td>
+<td>必須</td>
+<td>マルチプロセッサによる並列処理で得られる高速化率（単一プロセッサのときと比べた倍率）E …</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-algorithm.html">アルゴリズムとプログラミング（探索・ハッシュ・木・再帰・整列・プログラム言語）</a></div><div><a href="04-system.html">システム構成要素（稼働率・信頼性設計・クラスタ・性能評価・ストレージ・IaC）</a> →</div></div>
+</div></body></html>
