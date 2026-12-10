@@ -242,7 +242,7 @@ kubectl create rolebinding developer-binding-myuser --role=developer --user=myus
 ```
 
 - クライアント証明書用のサイナーは **`kubernetes.io/kube-apiserver-client`**、`usages` は **`client auth`**。
-- `expirationSeconds` は証明書の有効期間を短くするためのもの（最短 10 分は〔補足〕）。
+- `expirationSeconds` は証明書の有効期間を指定するもの（v1.22 以降）。**10 分より短くはできない**。
 
 ---
 
@@ -572,7 +572,7 @@ spec:
 | RBAC のオブジェクト・動詞・既定ロール・集約ロール・`roleRef` の不変性・`kubectl create role` の例・ServiceAccount の既定の権限 | https://kubernetes.io/docs/reference/access-authn-authz/rbac/ |
 | ServiceAccount・`kubectl create token`・v1.24 以降は Secret を自動作成しない・投影トークン | https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/ |
 | 証明書でユーザーを作る手順（CSR・`signerName`・`certificate approve`・`set-credentials`） | https://kubernetes.io/docs/tasks/tls/certificate-issue-client-csr/ |
-| CSR の API | https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/ |
+| CSR の API・`expirationSeconds`（v1.22 以降、最短 10 分） | https://kubernetes.io/docs/reference/access-authn-authz/certificate-signing-requests/ ・ https://kubernetes.io/docs/tasks/tls/certificate-issue-client-csr/ |
 | kubeconfig の操作 | https://kubernetes.io/docs/tasks/access-application-cluster/configure-access-multiple-clusters/ |
 | Kustomize（`kubectl apply -k`・`kubectl kustomize`） | https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/ |
 | CRI のソケット・containerd・CRI-O | https://kubernetes.io/docs/setup/production-environment/container-runtimes/ |
@@ -584,4 +584,4 @@ spec:
 | `kustomize build` の出力 | 手元で kustomize v5.8.3 と kubectl v1.37.4 を実行して確認 |
 | kubeadm のインストール手順で CNI を別途入れる | https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/ |
 
-〔補足〕を付けた点（`expirationSeconds` の最短値、Helm のリリース保存先、試験環境の Helm のバージョン、CNI の既定ディレクトリ、`kustomize edit fix`）は、カードにしない。
+〔補足〕を付けた点（Helm のリリース保存先、試験環境の Helm のバージョン、CNI の既定ディレクトリ、`kustomize edit fix`）は、カードにしない。

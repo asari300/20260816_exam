@@ -342,7 +342,7 @@ spec:
 ```
 
 - `maxSkew`：最も多いドメインと最も少ないドメインの Pod 数の差の許容値（1 以上）。
-- `whenUnsatisfiable: DoNotSchedule`（既定）は満たせないと Pending、`ScheduleAnyway` は偏りが少ない方を優先して置く。
+- **`whenUnsatisfiable` は必須項目**（`maxSkew`・`topologyKey` と並ぶ3つの必須。API 定義の `required`）。`DoNotSchedule` は満たせないと Pending、`ScheduleAnyway` は偏りが少ない方を優先して置く。
 - `labelSelector` は Pod 自身のラベルに合わせる。複数の制約は **AND**。
 
 ---
@@ -485,7 +485,7 @@ kubectl label namespace dev pod-security.kubernetes.io/enforce-
 | ResourceQuota（超過は 403・CPU／メモリの quota があると requests／limits の指定が要る） | https://kubernetes.io/docs/concepts/policy/resource-quotas/ |
 | nodeSelector・ノードアフィニティ（演算子・weight 1〜100）・Pod 間アフィニティ（`topologyKey`・`namespaceSelector`）・`nodeName` | https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/ |
 | taint と toleration（effect・`tolerationSeconds`・自動で付く taint・300 秒の既定）、`Gt`/`Lt` はアルファ | https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/ |
-| トポロジー分散制約（`maxSkew`・`whenUnsatisfiable`） | https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/ |
+| トポロジー分散制約（`maxSkew`・`whenUnsatisfiable`。3項目は必須） | https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/ 、必須の項目は v1.37.4 の OpenAPI（`core.v1.TopologySpreadConstraint` の `required`） |
 | PriorityClass と preemption（上限 10 億、組み込みの値、`globalDefault`、`preemptionPolicy`） | https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/ |
 | 静的 Pod（`staticPodPath`・`staticPodURL`・ミラー Pod の名前） | https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/ |
 | 複数のスケジューラー（`schedulerName`・リーダー選出） | https://kubernetes.io/docs/tasks/extend-kubernetes/configure-multiple-schedulers/ |

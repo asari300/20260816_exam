@@ -30,7 +30,7 @@ Kubernetes は、次の4つの規則が成り立つネットワークを前提�
 | Pod ↔ Service | Service の**仮想 IP**（ClusterIP）を介する。実体は kube-proxy が各ノードに作る転送ルール |
 
 - **Pod の IP は Pod ごとに一意で、Pod が作り直されると変わる**。だから Pod を直接ではなく、Service 経由で参照する。
-- アドレス空間は3つ：**ノードのネットワーク**・**Pod の CIDR**（CNI が割り当て。kubeadm の `--pod-network-cidr`）・**Service の CIDR**（既定 `10.96.0.0/12`。kube-apiserver の `--service-cluster-ip-range`）。互いに重ならないこと。
+- アドレス空間は3つ：**ノードのネットワーク**・**Pod の CIDR**（CNI が割り当て。kubeadm の `--pod-network-cidr`）・**Service の CIDR**（kubeadm の既定は `10.96.0.0/12`＝`kubeadm init --service-cidr`。kube-apiserver 側のフラグは `--service-cluster-ip-range`）。互いに重ならないこと。
 - Pod ネットワークは **CNI プラグイン**が作る。CNI が入っていない（または壊れた）ノードは `NotReady`、Pod は `ContainerCreating` のまま止まる。
 
 ```bash
@@ -408,6 +408,7 @@ kubectl -n kube-system rollout restart deployment coredns
 | DNS の切り分け手順（`dnsutils`・`k8s-app=kube-dns`・`system:coredns` の権限・ループ） | https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/ |
 | Corefile の例とスタブドメイン・上流ネームサーバー・FQDN 不可 | https://kubernetes.io/docs/tasks/administer-cluster/dns-custom-nameservers/ |
 | CoreDNS の概要 | https://kubernetes.io/docs/tasks/administer-cluster/coredns/ |
+| kubeadm の Service CIDR の既定 `10.96.0.0/12`（`--service-cidr`） | https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/kubelet-integration/ |
 | ネットワークモデル（Pod 間 NAT なし） | https://kubernetes.io/docs/concepts/services-networking/ |
 | ServiceTrafficDistribution は v1.33 で安定版 | https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/ |
 | `kubectl create service`・`kubectl expose` の書式と出力 | 手元で kubectl v1.37.4 を実行して確認 |
