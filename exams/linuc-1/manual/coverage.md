@@ -1,9 +1,9 @@
-# 範囲項目 → 理論書の節 → カード（101試験の範囲）
+# 範囲項目 → 理論書の節 → カード（101・102試験の範囲）
 
 項目番号と主題の重要度は公式の範囲ページ（Version 11.0）による。本文は引用せず、項目の言い換え（扱うコマンド・ファイル名）だけを書く。
 「カード」列は、カードを書く担当が埋める（カードIDを入れる）。空欄の項目は未カード化。
 
-重要度：1.01=8、1.02=7、1.03=13、1.04=15、1.05=6、1.06=9、1.07=2（計60）
+重要度：1.01=8、1.02=7、1.03=13、1.04=15、1.05=6、1.06=9、1.07=2（101 計60）、1.08=9、1.09=14、1.10=12、1.11=8、1.12=12、1.13=5（102 計60）
 
 | 項目 | 内容（コマンド・ファイル） | 理論書 | 節 | カード |
 | --- | --- | --- | --- | --- |
@@ -69,3 +69,48 @@
 | 1.07.1 | 代表的なライセンス（GPL・LGPL・AGPL・MPL・Apache・BSD・MIT）の特徴 | 07-oss.md | 3〜5 |  |
 | 1.07.1 | ライセンスの違いの判断、ライセンスの確認方法 | 07-oss.md | 6・7 |  |
 | 1.07.1 | ディストリビューションとコミュニティ | 07-oss.md | 8 |  |
+| 1.08.1 | ログイン／非ログイン／非対話シェルの起動ファイル（`/etc/profile` `/etc/bashrc` `/etc/bash.bashrc` `~/.bash_profile` `~/.bash_login` `~/.profile` `~/.bashrc` `~/.bash_logout`） | 08-shell.md | 1 |  |
+| 1.08.1 | `.` `source`、コマンドリスト（`;` `&&` `\|\|`） | 08-shell.md | 2・3 |  |
+| 1.08.1 | `alias`、`PATH` | 08-shell.md | 4・5 |  |
+| 1.08.2 | 関数（`function`）、先頭行（`#!`）とシェルによる構文の互換性、スクリプトの位置・所有権・実行権（`chown` `chmod`） | 08-shell.md | 6・12・14 |  |
+| 1.08.2 | `if` `case` `for` `while` `trap` | 08-shell.md | 9〜11・13 |  |
+| 1.08.2 | 戻り値（`$?` `exit`） | 08-shell.md | 8 |  |
+| 1.08.2 | 引数（`$#` `$*` `$@` `$0` `$1..$n` `shift`） | 08-shell.md | 7 |  |
+| 1.08.2 | 利用者に依存しないスクリプト（`PATH`）、デバッグ（`bash -v` `bash -x`） | 08-shell.md | 14・15 |  |
+| 1.09.1 | MAC アドレスと IP アドレス、ネットマスク・CIDR・サブネット化、パブリック／プライベート、ブロードキャスト | 09-network.md | 1〜3 |  |
+| 1.09.1 | デフォルトゲートウェイ、ループバック、TCP・UDP・ICMP、ポート番号（22/SSH 25/SMTP 53/DNS 80/HTTP 123/NTP 443/HTTPS） | 09-network.md | 3・5・6・9 |  |
+| 1.09.2 | インターフェース名と状態、`ip` | 09-network.md | 7・8 |  |
+| 1.09.2 | NetworkManager（`nmcli` `nmtui` `/etc/NetworkManager/`）、Netplan（`netplan apply` `/etc/netplan/`）、ifupdown（`ifup` `ifdown` `/etc/network/interfaces`） | 09-network.md | 10〜12 |  |
+| 1.09.2 | `iw`、`/etc/resolv.conf` `/etc/hosts` | 09-network.md | 13・14 |  |
+| 1.09.3 | `host` `dig` `ping` `nc` `ncat` `ss` `traceroute` `tracepath` | 09-network.md | 15〜18 |  |
+| 1.09.3 | インターフェースの追加・起動・停止・削除、`ip route` でのデフォルトルート訂正 | 09-network.md | 8〜12・9 |  |
+| 1.09.4 | `scp` `curl` `wget` `sha256sum` `md5sum` | 09-network.md | 20 |  |
+| 1.10.1 | `useradd` `userdel` `usermod` `groupadd` `groupdel` `groupmod`、`passwd` `id` | 10-admin.md | 2〜4 |  |
+| 1.10.1 | `/etc/default/useradd` `/etc/login.defs` `/etc/skel/`、`/etc/passwd` `/etc/shadow` `/etc/group` | 10-admin.md | 1・5 |  |
+| 1.10.2 | `crontab` `/var/spool/cron/` `/etc/crontab` `/etc/cron.{d,daily,hourly,monthly,weekly}/`、`/etc/cron.allow` `/etc/cron.deny` | 10-admin.md | 6 |  |
+| 1.10.2 | `at` `atq` `atrm`、`/etc/at.allow` `/etc/at.deny` | 10-admin.md | 7 |  |
+| 1.10.2 | `/etc/anacrontab` | 10-admin.md | 8・9 |  |
+| 1.10.2 | systemd timer（`systemctl list-timers` `/etc/systemd/system/*.timer` `*.service`） | 10-admin.md | 10 |  |
+| 1.10.3 | `LANG` `LC_ALL` `LC_*`、`locale` `localectl` | 10-admin.md | 12・13 |  |
+| 1.10.3 | 文字コード（ASCII・ISO-8859・Unicode・UTF-8・UTF-16・ISO-2022 系）、`iconv` | 10-admin.md | 14・15 |  |
+| 1.11.1 | `date` `timedatectl`、`hwclock` | 11-services.md | 1〜3 |  |
+| 1.11.1 | `/usr/share/zoneinfo/` `/etc/timezone` `/etc/localtime`、`TZ` `tzselect` | 11-services.md | 4・5 |  |
+| 1.11.1 | `chronyd` `chronyc` `chrony.conf`、`systemd-timesyncd` `/etc/systemd/timesyncd.conf` | 11-services.md | 6・7 |  |
+| 1.11.2 | `rsyslog.conf` `rsyslogd`、ファシリティ・優先度・アクション、`logger` | 11-services.md | 9・10 |  |
+| 1.11.2 | ログの送信と受信（中央のログサーバー） | 11-services.md | 11 |  |
+| 1.11.2 | `journalctl` `/etc/systemd/journald.conf` `/var/log/journal/`、`systemd-cat` | 11-services.md | 12・13 |  |
+| 1.11.2 | `logrotate` `/etc/logrotate.conf` `/etc/logrotate.d/` `/var/log/` | 11-services.md | 14 |  |
+| 1.12.1 | シャドウパスワード（`/etc/passwd` `/etc/shadow`） | 12-security.md | 1 |  |
+| 1.12.1 | `passwd` `usermod` `chage`、`/etc/login.defs` `/etc/nologin`、`TMOUT` | 12-security.md | 2〜4 |  |
+| 1.12.1 | `who` `w` `last`、`ulimit` | 12-security.md | 5・6 |  |
+| 1.12.1 | `visudo` `su` `sudo` `/etc/sudoers` `/etc/sudoers.d/` | 12-security.md | 7 |  |
+| 1.12.2 | `ss` `nmap` `lsof` `fuser`、`systemctl` による停止 | 12-security.md | 9・10 |  |
+| 1.12.2 | `firewalld` `firewall-cmd`（`--state` `--get-default-zone` `--list-all` `--add-service` `--remove-service` `--add-port` `--remove-port` `--permanent` `--reload`）、`ufw`（`status` `allow` `deny`） | 12-security.md | 11・12 |  |
+| 1.12.3 | 公開鍵暗号、`ssh-keygen` `ssh-agent` `ssh-add`、`rsa` `ecdsa` `ed25519` | 12-security.md | 14〜16 |  |
+| 1.12.3 | `/etc/ssh/ssh_config` `~/.ssh/config`、`~/.ssh/authorized_keys` `~/.ssh/known_hosts` `ssh-copy-id` | 12-security.md | 15・16 |  |
+| 1.12.3 | SSH ポート転送 | 12-security.md | 17 |  |
+| 1.12.3 | `gpg` `gpg-agent` `~/.gnupg/` | 12-security.md | 18 |  |
+| 1.13.1 | 物理マシン・仮想マシン・コンテナの違い、ホスト型とハイパーバイザー型、KVM・VirtualBox・Xen | 13-virt-cloud.md | 1〜4 |  |
+| 1.13.1 | `systemd-detect-virt` `lscpu`、`docker container run` `docker container ls` | 13-virt-cloud.md | 5・6 |  |
+| 1.13.2 | 揮発性ストレージ・メンテナンス・再起動、リージョン選択 | 13-virt-cloud.md | 7 |  |
+| 1.13.2 | 管理コンソールへのアクセス、多段階・多要素認証（MFA）、ワンタイムパスワード | 13-virt-cloud.md | 9 |  |

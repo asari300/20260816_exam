@@ -1022,7 +1022,8 @@ LinuC 11.0 の項目の一覧に無い、または名前だけ挙がる。LinuC 
 | `dig` の出力の読み方（`status` `flags` `ANSWER SECTION` `SERVER`） | 実出力（BIND dig 9.20.30）。`flags` の意味は一般的な説明で、`dig(1)` の本文では確認していない |
 | `ss -tulnp` の見方、`nc -zv`、`Connection refused`、UDP の待ち受け、`ss` の `-p` | 実出力（OpenBSD netcat 1.229）。`timed out` の例は実行していない（本文は一般的な説明） |
 | `nc`（OpenBSD 版）と `ncat`（nmap 付属）は別の実装でオプションが違う | `nc -h` と `ncat --version` の実出力（Debian 13 に両方入れた） |
-| RPM 系のパッケージ名（`iproute` `bind-utils` `nmap-ncat` `iputils`）と `nc` が `ncat` の別名であること | `iproute` だけ実出力（AlmaLinux 10.3：`rpm -qf /usr/sbin/ip`）。他は **未確認**（カードに使わない） |
+| RPM 系のパッケージ名（`iproute`（`ip`）`bind-utils`（`dig`）`nmap-ncat`（`ncat`）`iputils`（`tracepath`）`traceroute` `curl` `wget`） | 実出力（AlmaLinux 10.3：`dnf provides` で各コマンドの所属パッケージを確認） |
+| RPM 系で `nc` が `ncat` の別名であること | **未確認**（`ncat` が `nmap-ncat` に入ることだけ実出力。カードに使わない） |
 | `scp` の `-P` と `ssh` の `-p`、`-r`、SFTP プロトコルを使う（`-O` で旧方式） | 実出力（`scp -P 2222`）。`scp(1)` |
 | `curl` の `-s -o -O -I -f`、終了コード 7 と 22、`wget` の `-q -O --spider` | 実出力（curl・wget は Debian 13、サーバーは `python3 -m http.server`） |
 | `wget` が同名のファイルで `.1` を付ける | `wget` の既定の動作として知られているが、**実行して確認していない**（本文の実機の根拠にしない） |

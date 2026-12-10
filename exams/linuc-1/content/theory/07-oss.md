@@ -170,7 +170,7 @@ $ head -2 /usr/share/common-licenses/GPL-2 | tail -1
 
 ## 〔補足〕LPIC-1（101-500）のみで問われる点（カードにしない）
 
-- LPIC-1 側でこの主題に当たる項目の範囲は、公式の範囲ページで確認できていない。**未確認のため、補足は無し**（作業記録の「残したこと」に記載）。
+- LPIC-1 V5.0（101-500・102-500）の目標に、**この主題（オープンソースの定義・ライセンス）に当たる項目は見つからなかった**（https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0 の項目一覧を、2026-12-11 に User-Agent `linuc-study-notes/1.0` で取得して確認）。**近い内容は Linux Essentials 010-160 の「1.3 Open source software and licensing」**（https://wiki.lpi.org/ から同じ方法で取得。用語はオープンソース・フリーソフトウェア、ライセンス、コピーレフトなど）。LinuC 1.07 との対応は Linux Essentials の側にあり、LPIC-1 には無い。**この対応づけの根拠は項目名の比較で、範囲の詳細は未確認**。
 
 ---
 
@@ -184,5 +184,8 @@ $ head -2 /usr/share/common-licenses/GPL-2 | tail -1
 | AGPL-3 の第13条（ネットワーク越しのソース提供） | AGPL-3 本文「13. Remote Network Interaction」（https://www.gnu.org/licenses/agpl-3.0.txt、2026-12-11 取得） |
 | LGPL 2.1 / MPL 2.0 / Apache 2.0 の条項番号 | LGPL 2.1 全文、MPL 2.0 の `3.3. Distribution of a Larger Work`、Apache 2.0 の `3. Grant of Patent License` `4. Redistribution`（各公式の全文を取得） |
 | MIT の免責と著作権表示の条件、BSD 3条項の3つ目 | https://opensource.org/license/mit 、https://opensource.org/license/bsd-3-clause（2026-12-11 取得） |
-| LGPL は「利用する側のライセンスを選べる」「リンクの条件がある」、GPL v2 と v3 の非互換、BSD の 2条項と3条項の違い、強弱の整理 | 一般的な解説に基づく。**条文は要点のみ確認し、v2/v3 の互換性の細部は確認していない** |
+| LGPL は、ライブラリを使う側の作品を **選んだ条件で配布できる**（ただし、利用者が自分用に改変でき、その改変のためにリバースエンジニアリングできる条件であること） | LGPL-2.1 の第6条（`distribute that work under terms of your choice, provided that the terms permit modification of the work for the customer's own use and reverse engineering for debugging such modifications`）、LGPL-3 の第4条 Combined Works（同趣旨）。Debian 13 の `/usr/share/common-licenses/`（実出力）。**条件の細目（通知・ソースの提供など a)〜e)）は本文では省略した** |
+| GPL-2 の作品全体を GPL-2 で配布させる条項 | GPL-2 の第2条 b)（`licensed as a whole at no charge to all third parties under the terms of this License`）、GPL-3 の第5条 c)（`license the entire work, as a whole, under this License`）。**両方が「全体を自分の条件で」と求めるので、GPL-2 のみ（2 only）のコードと GPL-3 のコードを1つの作品に混ぜると、どちらの条件も同時には満たせない**（条文からの読み取り。FSF の FAQ は gnu.org に接続できず未確認） |
+| GPL-2 の「or any later version」と第9条 | GPL-2 の第9条（`If the Program specifies a version number of this License which applies to it and "any later version"...`）。**「v2 or later」ならば v3 の条件を選べる**（実出力） |
+| BSD の 2条項と3条項の違い、強弱の整理 | 一般的な解説に基づく。BSD 3条項の3つ目の条件は opensource.org のページで確認。**2条項との差（宣伝条項に当たる3つ目が無い）は確認していない** |
 | `/usr/share/common-licenses` の中身 | 実出力（Debian 13） |

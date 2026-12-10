@@ -15,7 +15,7 @@ desc: 物理マシン・仮想マシン・コンテナの違い・ホスト型�
 | 1.13.1 | ホスト型・ハイパーバイザー型、`KVM` `VirtualBox` `Xen` | 3 |
 | 1.13.1 | 実行環境の識別（`systemd-detect-virt` `lscpu`） | 5 |
 | 1.13.1 | Docker の基本（`docker container run` `docker container ls`） | 6 |
-| 1.13.2 | パブリッククラウドの制約（揮発性ストレージ、メンテナンス、再起動）、リージョン | 7・8 |
+| 1.13.2 | パブリッククラウドの制約（揮発性ストレージ、メンテナンス、再起動）、リージョン | 7 |
 | 1.13.2 | 管理コンソールへのアクセス、多段階・多要素認証（MFA）、ワンタイムパスワード | 9 |
 
 実機の出力は **Debian 13 のコンテナ**（podman で動かし、systemd が PID 1）と **podman 5.7.0**（Docker 互換のコマンド）で取った。**この環境には Docker 本体が無く、`docker` コマンドそのものは実行していない**。`docker container run` `docker container ls` の **書式とオプションは Docker の公式ドキュメント**（https://docs.docker.com/reference/cli/docker/container/run/ と `.../ls/`、2026-12-11 取得、User-Agent は `linuc-study-notes/1.0`）で確かめ、**出力の見え方は podman の実出力**で示す（列の見出しは同じ系統だが、完全に同一とは限らない）。クラウドの節は一般的な概念の説明で、**特定の事業者の仕様には立ち入らず、実機の確認も無い**。

@@ -185,7 +185,7 @@ $ ls /usr/lib/udev/rules.d | head -3
 | --- | --- | --- |
 | 登場 | 古い（BIOS 時代） | 新しい（UEFI と組み合わせる） |
 | **パーティション数** | **基本パーティション最大4つ**（それ以上は **拡張パーティション**の中に **論理パーティション**） | **既定で128**（それ以上も可能） |
-| ディスク容量の上限 | **2 TiB**（32ビットのセクタ番号 × 512バイト） | 8 ZiB 級（実質無制限） |
+| ディスク容量の上限 | **2 TiB**（32ビットのセクタ番号 × 512バイト） | 8 ZiB 級（実質無制限。64ビットのセクタ番号から計算） |
 | 識別 | パーティションごとの **タイプ ID**（`83` Linux、`82` swap、`ef` ESP、`8e` LVM） | **GUID**（ディスクとパーティションそれぞれ）と名前 |
 | 保護 | 無し | **先頭と末尾の2か所**に同じテーブルを持つ（バックアップ） |
 | 起動 | BIOS（MBR のブートコード） | UEFI（ESP）。BIOS でも使えるが特別な設定が要る |
@@ -647,8 +647,8 @@ ext4.img: LABEL="data" UUID="2f8d9683-bdaa-404c-bb6b-62fc5f49272e" BLOCK_SIZE="1
 
 | 項目 | Debian 系 | RPM 系 |
 | --- | --- | --- |
-| ファイルシステムの既定（インストーラー） | **ext4** | **XFS**（RHEL 系。Red Hat の文書上の方針。この環境ではインストーラーは動かしていない） |
-| パーティションツール | `fdisk` `gdisk` `parted`（`gdisk` は別パッケージ） | `fdisk` `parted`。`gdisk` は **別パッケージ**（RHEL 系では `gdisk`。この環境では AlmaLinux での入手性は未確認） |
+| ファイルシステムの既定（インストーラー） | **ext4**（Debian のインストーラーの既定。この環境では確認していない） | **XFS**（AlmaLinux 10 のインストーラー Anaconda の設定ファイル `/etc/anaconda/profile.d/rhel.conf` に `file_system_type = xfs`。実機。RHEL 本体の文書は未確認） |
+| パーティションツール | `fdisk` `gdisk` `parted`（`gdisk` は別パッケージ） | `fdisk` `parted`。**AlmaLinux 10 の BaseOS・AppStream・CRB・Extras のどれにも `gdisk`（`gptfdisk`）は無かった**（実機：`dnf provides '*/sbin/gdisk'`、`dnf repoquery gdisk gptfdisk`、`dnf search gptfdisk gdisk` がすべて `No matches found`）。**RPM 系で GPT を扱うなら `parted` か `fdisk`**（`fdisk` は GPT 対応） |
 | `lsblk` `blkid` `mount` `df` `du` `mkswap` `swapon` | 同じ（util-linux） | 同じ |
 | LVM | `lvm2` | `lvm2`（RHEL 系のインストーラーは既定で LVM を使うことが多い） |
 | `/etc/fstab` | 同じ書式 | 同じ書式 |
@@ -704,7 +704,9 @@ ext4.img: LABEL="data" UUID="2f8d9683-bdaa-404c-bb6b-62fc5f49272e" BLOCK_SIZE="1
 | LVM の PV・VG・LV の関係 | `lvm(8)`（`Physical Volume (PV)`、`Volume Group`、`Logical Volume (LV)`） |
 | `lvextend -r`（`--resizefs`）、ext2/3/4 は縮小・拡大とも可（マウント中は拡大のみ）、`xfs_growfs` は拡張専用 | `lvextend(8)`、`resize2fs(8)`、`xfs_growfs(8)`（`xfs_growfs expands an existing XFS filesystem`）。**LVM の実行はこの環境では不可。man ページによる** |
 | ext4・XFS・Btrfs・VFAT・exFAT の mkfs とラベル・UUID 形式 | `mkfs.ext4 / mkfs.xfs / mkfs.btrfs / mkfs.vfat / mkfs.exfat` と `blkid` の実出力 |
-| XFS が RHEL 系の既定、ext4 が Debian 系の既定、FAT32 の 4 GiB 制限、Btrfs のスナップショット | 各ディストリビューションの公式ドキュメントの一般的な記載。**この環境では確認していない（インストーラーを動かしていない）** |
+| XFS が RHEL 系の既定 | AlmaLinux 10 の `anaconda-core` パッケージ（40.22.3.57）の `/etc/anaconda/profile.d/rhel.conf` の `file_system_type = xfs`（実出力。AlmaLinux は RHEL の再構築で、**Red Hat の公式文書は 403 で取得できず未確認**） |
+| ext4 が Debian 系の既定、FAT32 の 4 GiB 制限、Btrfs のスナップショット | 一般的な記載。**この環境では確認していない（インストーラーを動かしていない）** |
+| AlmaLinux 10 のリポジトリに `gdisk` が無い | 実出力（`dnf repolist --all` で BaseOS・AppStream・CRB・Extras が有効な状態で検索。2026-12-11） |
 | tmpfs はメモリ上のファイルシステム | `tmpfs(5)`（`contents reside in virtual memory`） |
 | `mkfs` の既定は ext2 | `mkfs(8)`（`default filesystem type (currently ext2) is used`）、`mkfs(8)` の SYNOPSIS |
 | `mkswap` は領域を初期化し、権限は 0600 が推奨。穴あきファイルは `swapon` に拒否される | `mkswap(8)`、`swapon(8)`（Files with holes）、実出力（`insecure permissions 0644, 0600 suggested`） |
@@ -716,5 +718,6 @@ ext4.img: LABEL="data" UUID="2f8d9683-bdaa-404c-bb6b-62fc5f49272e" BLOCK_SIZE="1
 | `user` `users` `noauto` `nofail` の意味 | `mount(8)` のファイルシステム独立のマウントオプション |
 | `df -i` は iノードの使用状況、`du --apparent-size` は見かけのサイズ | `df(1)`、`du(1)`、実出力 |
 | `blkid` は UUID・ラベル・種類を表示する。`lsblk` の利用を推奨 | `blkid(8)` |
-| GPT の既定のパーティション数 128、8 ZiB 級の上限 | 一般的な説明（128 は GPT の標準的な既定。8 ZiB は64ビットのセクタ番号 × 512 バイトからの計算）。**この環境では確認していない** |
+| GPT の既定のパーティション数 128 | `gdisk(8)`（`The default partition table size is 128 entries`）。`fdisk(8)` にも「パーティション数は多くのツールで 128 に制限される」とある |
+| GPT の 8 ZiB 級の上限 | 64 ビットのセクタ番号 × 512 バイトからの**計算**（\(2^{64} \times 512\) バイト = 8 ZiB）。**UEFI 仕様書の記載は未確認**（試験では「実質無制限」の程度で足りる） |
 | リムーバブルメディアの自動マウント先（`/media/ユーザー名/ラベル`）、SSD の `fstrim`、HDD/SSD の一般的な特徴 | 一般的な説明。`fstrim(8)` の存在のみ確認。**自動マウントの挙動はデスクトップ環境に依存し、この環境では確認していない** |

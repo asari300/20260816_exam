@@ -219,7 +219,7 @@ Connection closed by 127.0.0.1 port 2222
 
 `/etc/nologin` の **中身がログイン拒否のときに表示される**。**ファイルを消せばすぐ戻る**（再起動不要）。
 
-シェルのパスは Debian 13 では **`/usr/sbin/nologin`**（実機）。RPM 系では **`/sbin/nologin`** と書かれることが多い（AlmaLinux 10 のコンテナでは未確認）。`/etc/shells` に載っていないシェルは `chsh` で選べない。
+シェルのパスは Debian 13 でも AlmaLinux 10 でも **`/usr/sbin/nologin`**（実機：AlmaLinux 10 の `bin` や `nobody` の `/etc/passwd` の行が `/usr/sbin/nologin`。AlmaLinux 10 は `/sbin` が `usr/sbin` へのリンクなので `/sbin/nologin` でも同じ）。古い資料では `/sbin/nologin` と書かれる。`/etc/shells` に載っていないシェルは `chsh` で選べない。
 
 > **引っかけ**：**`su -l` は `/etc/nologin` を見ない**。実機（Debian 13）で `/etc/nologin` があっても `su -l sec1 -c id` は成功した（`/etc/pam.d/su-l` に `pam_nologin` が無いため）。止まるのは **`login`（コンソール）と `sshd`**（AlmaLinux 10 の実機：`/etc/pam.d/sshd` と `/etc/pam.d/login` に `pam_nologin.so`）。
 > **引っかけ**：**`/etc/nologin` で root は拒否されない**（`nologin(5)` による。実機では root で試していない）。
@@ -543,7 +543,7 @@ op1 ALL=(ALL) NOPASSWD ALL
 | アカウントの期限を決める | `chage -E 日付`、`usermod -e` |
 | パスワードの期限は | 最終変更日 + 最長日数。猶予日数を足すとロック |
 | 新規ユーザーの既定値 | `/etc/login.defs`、`/etc/default/useradd`、`/etc/skel/`（既存ユーザーには効かない） |
-| サービス用ユーザーのログインを禁止 | シェルを `/usr/sbin/nologin`（RPM は `/sbin/nologin`） |
+| サービス用ユーザーのログインを禁止 | シェルを `/usr/sbin/nologin`（古い資料は `/sbin/nologin`） |
 | 全員を一時的にログイン禁止 | `/etc/nologin`（root 以外。`login` と `sshd` に効く） |
 | 放置したシェルを自動で終了 | `TMOUT=秒`（`readonly`） |
 | 今のログインを見る | `who`、`w` |
