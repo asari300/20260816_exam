@@ -253,7 +253,7 @@ AWS Security Token Service（AWS STS）は**一時的な認証情報**（アク�
 
 **転送時の暗号化**は TLS（HTTPS）が基本。
 
-- **AWS Certificate Manager（ACM）**：TLS 証明書を発行・管理する。**ACM の公開証明書**は、対応する AWS のサービス（ELB・CloudFront・API Gateway など）に関連付けて使い、**検証が済んで利用中なら自動更新**される。EC2 の中に直接インストールして使う用途には向かない。CloudFront で使う ACM の証明書は **バージニア北部（us-east-1）** に作る。
+- **AWS Certificate Manager（ACM）**：TLS 証明書を発行・管理する。**ACM の公開証明書**は、対応する AWS のサービス（ELB・CloudFront・API Gateway など）に関連付けて使い、**DNS 検証**で発行した証明書は、使われている限り ACM が**自動更新**する。**メール検証**の証明書は、更新時に届く通知への対応（承認）が要るので自動では済まない（DNS 検証が推奨）。EC2 の中に直接インストールして使う用途には向かない。CloudFront で使う ACM の証明書は **バージニア北部（us-east-1）** に作る。
 - S3 へは HTTPS を強制する（バケットポリシーで `aws:SecureTransport` が false の要求を拒否）。
 - ALB・NLB で TLS を終端するか、そのままバックエンドへ通す（NLB のパススルー）かは、要件（エンドツーエンドの暗号化・証明書管理の場所）で選ぶ。
 
