@@ -57,7 +57,7 @@ $m\ddot x=-kx$、$k=\rho q/(3\varepsilon_0)$ の形なので単振動で、周�
 
 > **例1.** $\rho=2.0\times10^{-6}\ \mathrm{C/m^3}$、$a=5.0\ \mathrm{cm}$ の球。
 > $r=3.0\ \mathrm{cm}$ の内部では $E=\rho r/(3\varepsilon_0)=2259\ \mathrm{V/m}$。
-> $r=10\ \mathrm{cm}$ の外部では $E=\rho a^3/(3\varepsilon_0r^2)=941\ \mathrm{V/m}$（全電荷 $Q=2.62\times10^{-10}$ C の点電荷の電界と一致）。
+> $r=10\ \mathrm{cm}$ の外部では $E=\rho a^3/(3\varepsilon_0r^2)=941\ \mathrm{V/m}$（全電荷 $Q=\tfrac43\pi a^3\rho=1.05\times10^{-9}$ C の点電荷の電界と一致）。
 > 電子（質量 $9.109\times10^{-31}$ kg、電荷 $-1.602\times10^{-19}$ C）が通路に沿って動くときの周期は
 > $T=2\pi\sqrt{3\varepsilon_0m/(\rho q)}=5.46\times10^{-8}\ \mathrm{s}$（54.6 ns）。
 
@@ -221,7 +221,7 @@ $W=\tfrac12L_1I_1^2+\tfrac12L_2I_2^2+MI_1I_2$ を $I_2/I_1=t$ の2次式と見�
 「$W$ の式に $(L_1+L_2)(I_1+I_2)^2$ のような積をつくる」という誤りが R07-RIRON-02 の選択肢に出る（自己エネルギーは各コイル単独の $\tfrac12LI^2$）。
 
 > **例10.** $M_0=2\ \mathrm{mH}$、$I_1=3\ \mathrm A$、$I_2=2\ \mathrm A$ のとき、トルクの最大は $M_0I_1I_2=12\ \mathrm{mN\cdot m}$（$\theta=\pm\pi/2$）。
-> コイル2を $f=50\ \mathrm{Hz}$ で回すとき、コイル1の電流 $I_2$ を一定に保てば誘導起電力の最大は $\omega M_0I_2=2\pi\cdot50\cdot2\times10^{-3}\cdot2=1.26\ \mathrm V$。
+> コイルを $f=50\ \mathrm{Hz}$ で回し（$\theta=\omega t$）、コイル2の電流 $I_2$ を一定に保てば、コイル1に誘導される起電力の最大は $\omega M_0I_2=2\pi\cdot50\cdot2\times10^{-3}\cdot2=1.26\ \mathrm V$（$\Phi_1=L_1I_1+M_0I_2\cos\omega t$ の微分）。
 
 ### 表皮効果（R06-RIRON-02）
 
@@ -244,7 +244,7 @@ $W=\tfrac12L_1I_1^2+\tfrac12L_2I_2^2+MI_1I_2$ を $I_2/I_1=t$ の2次式と見�
 | R07-RIRON-01 | 大地上の線の静電容量（影像法） | F-D2-012 | 影像は $-\lambda$。距離は $2h-x$。近似式と厳密式の差 |
 | R07-RIRON-02 | 回転コイルの相互インダクタンス | F-D2-019, 020 | $M^2\le L_1L_2$。自己の項は定数で消える |
 | R08-RIRON-01 | 帯電球の中の通路を動く電荷 | F-D2-002 | 外側の殻の電界は 0。単振動の周期は位置によらない |
-| R08-RIRON-02 | 回転するリング電荷の磁界と誘導起電力 | F-D2-013 | $I=\lambda r\omega$。軸に垂直な成分は消える。向きは $\mathrm d\boldsymbol l\times\boldsymbol r$ |
+| R08-RIRON-02 | 回転するリング電荷の磁界と誘導起電力 | F-D2-013 | $I=\lambda r\omega$（問題の記号では $r$ が円の半径。式集では $a$）。軸に垂直な成分は消える。向きは $\mathrm d\boldsymbol l\times\boldsymbol r$ |
 
 **全体の傾向。**(1) 5つの空欄が「閉曲線・閉曲面の選択 → 電荷（電流）の数え上げ → 電界（磁界）→ 積分 → 容量（インダクタンス・起電力）」の順に並ぶ。
 (2) 誤答選択肢は、次元が合わないもの、$2\pi$ と $4\pi$ の取り違え、符号の誤り、$a$ と $b$ の入れ替えが大半で、式の次元を確かめるだけで半分は消える。
