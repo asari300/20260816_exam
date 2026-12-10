@@ -26,7 +26,7 @@
 | アプリケーションの環境・構成・セキュリティ（25%） | Understand ConfigMaps | 08 章 1・2・5 | Z-ENV-007, Z-ENV-008, Z-ENV-009, Z-ENV-013, Z-ENV-014, S-ENV-006, S-ENV-007, S-ENV-011, S-ENV-012, S-ENV-013 |
 | アプリケーションの環境・構成・セキュリティ（25%） | Create & consume Secrets | 08 章 3・4 | Z-ENV-010, Z-ENV-011, Z-ENV-012, S-ENV-008, S-ENV-009, S-ENV-010 |
 | アプリケーションの環境・構成・セキュリティ（25%） | Understand ServiceAccounts | 09 章 4 | Z-ENV-019, Z-ENV-020, S-ENV-018, S-ENV-019, S-ENV-020 |
-| アプリケーションの環境・構成・セキュリティ（25%） | Understand Application Security (SecurityContexts, Capabilities, etc.) | 10 章 全体 | Z-ENV-022, Z-ENV-023, Z-ENV-024, Z-ENV-025, Z-ENV-026, Z-ENV-027, S-ENV-022, S-ENV-023, S-ENV-024, S-ENV-025, S-ENV-026, S-ENV-027 |
+| アプリケーションの環境・構成・セキュリティ（25%） | Understand Application Security (SecurityContexts, Capabilities, etc.) | 10 章 全体 | Z-ENV-022, Z-ENV-023, Z-ENV-024, Z-ENV-025, Z-ENV-026, Z-ENV-027, S-ENV-022, S-ENV-023, S-ENV-024, S-ENV-026, S-ENV-027 |
 | サービスとネットワーク（20%） | Demonstrate basic understanding of NetworkPolicies | 12 章 全体 | Z-NET-018, Z-NET-019, Z-NET-020, Z-NET-021, Z-NET-022, S-NET-013, S-NET-014, S-NET-015, S-NET-016, S-NET-017, S-NET-018, S-NET-019, S-NET-020 |
 | サービスとネットワーク（20%） | Provide and troubleshoot access to applications via services | 11 章 1〜5 | Z-NET-001, Z-NET-002, Z-NET-003, Z-NET-004, Z-NET-005, Z-NET-006, Z-NET-007, Z-NET-008, Z-NET-009, S-NET-001, S-NET-002, S-NET-003, S-NET-004, S-NET-005, S-NET-006, S-NET-007, S-NET-021, S-NET-022 |
 | サービスとネットワーク（20%） | Use Ingress rules to expose applications | 11 章 6・7 | Z-NET-010, Z-NET-011, Z-NET-012, Z-NET-013, Z-NET-014, Z-NET-015, Z-NET-016, Z-NET-017, S-NET-008, S-NET-009, S-NET-010, S-NET-011, S-NET-012 |
