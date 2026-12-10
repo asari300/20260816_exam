@@ -16,6 +16,8 @@ HTML版は `../../../../site/git-basic/index.html`、Ankiデッキは `../../../
 - [取り消しと復旧（reset・revert・reflog・stash・clean）](07-undo.md) — reset の3つのモード（--soft／--mixed／--hard）と何が動くか、履歴を残して打ち消す revert とマージの revert の罠、reflog による復旧、stash（未追跡・index・衝突）、clean、到達不能オブジェクトと gc
 - [リモートとタグ（remote・fetch・pull・push・追跡ブランチ・tag）](08-remote.md) — リモートと追跡ブランチ、fetch と pull の違い、divergent と pull.rebase、push の拒否と force（--force-with-lease）、upstream と push.default、ブランチ・タグの削除、軽量タグと注釈付きタグ
 - [大きめの運用（worktree・submodule・フック・署名・gc・部分クローン）](09-advanced.md) — 複数の作業ツリー（worktree）、サブモジュール（gitlink と protocol.file.allow）、フックと core.hooksPath、SSH 署名、オブジェクトの pack 化と gc、shallow／partial clone／sparse-checkout
+- [GitHub での共同作業（Issue・Pull Request・レビュー・fork・保護・マージ方法）](10-github-collab.md) — Git と GitHub の違い、GitHub flow、Issue と PR の連携キーワード、PR とレビュー、CODEOWNERS、3つのマージ方法が履歴に残すもの、fork と upstream、ブランチ保護、署名の Verified、HTTPS／SSH 認証
+- [GitHub Actions と安全な運用（ワークフローの基本・秘密情報・権限・Dependabot）](11-github-safety.md) — ワークフローの構造とイベント、GITHUB_TOKEN と permissions、secrets と fork の PR、スクリプトインジェクションとアクションの固定、コミットした秘密は履歴に残ること、Dependabot の3つの機能、push protection
 
 ## 出典
 
