@@ -1,0 +1,140 @@
+# 穴埋めカード（手書き）
+#
+# Claude Certified Architect – Foundations。過去問は公表されていないので、問題はすべてオリジナル（試験ガイドの例題は写していない）。
+# 出典は content/theory とその確認済みの記述（Anthropic 公式ドキュメント）だけ。理論書で〔補足〕とされた箇所は使わない。
+# 空欄は本文中に `[[答え]]` と書く。1枚の空欄は1〜3か所。答えは一意に決まる短い語句・数値。
+# `[[主|別名]]` は本当の別名だけ。
+# ID の記号  AGENT=エージェント設計とオーケストレーション  TOOL=ツール設計と MCP 連携
+#            CODE=Claude Code の設定とワークフロー  PROMPT=プロンプト設計と構造化出力
+#            CTX=コンテキスト管理と信頼性
+cards:
+- id: Z-AGENT-001
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics: [stop_reason]
+  text: 応答の stop_reason が [[tool_use]] ならツールを実行して結果を返し、[[end_turn]] ならループを終える。
+- id: Z-AGENT-002
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics: [ツール結果]
+  text: ツールが失敗しても tool_result は返し、その [[is_error]] を true にして失敗を示す。
+- id: Z-AGENT-003
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics: [subagent]
+  text: subagent は親の会話履歴を引き継がないので、必要な情報は Agent ツールの [[prompt]] に書いて渡す。
+- id: Z-AGENT-004
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics: [フック]
+  text: PreToolUse フックで呼び出しを拒否するには、permissionDecision に [[deny]] を返す。
+- id: Z-AGENT-005
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics: [フック]
+  text: PostToolUse フックで Claude が見るツール出力を置き換えるには、返り値の [[updatedToolOutput]] を使う。
+- id: Z-AGENT-006
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics: [セッション]
+  text: 履歴を複製して別のセッションを作り、元は変えずに別の方針を試すことを、セッションの [[fork]] という。
+- id: Z-TOOL-001
+  field: ツール設計と MCP 連携
+  importance: A
+  topics: [tool_choice]
+  text: tool_choice の [[any]] は必ず何らかのツールを呼ばせ、[[auto]] はテキストで答えてもよい既定値である。
+- id: Z-TOOL-002
+  field: ツール設計と MCP 連携
+  importance: A
+  topics: [MCP]
+  text: MCP でツール実行の失敗をモデルに伝えるには、結果の [[isError]] を true にする。
+- id: Z-TOOL-003
+  field: ツール設計と MCP 連携
+  importance: A
+  topics: [MCP, スコープ]
+  text: チームで共有する MCP サーバーの設定は、プロジェクト直下の [[.mcp.json]] に置く。
+- id: Z-TOOL-004
+  field: ツール設計と MCP 連携
+  importance: B
+  topics: [MCP]
+  text: MCP が公開する3種類の機能は、ツール、リソース、[[プロンプト]] である。
+- id: Z-TOOL-005
+  field: ツール設計と MCP 連携
+  importance: B
+  topics: [エラー]
+  text: 検索が成功して0件だったときは [[成功の空の結果]] として返し、タイムアウトなどの調べられなかった場合と区別する。
+- id: Z-CODE-001
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [CLAUDE.md]
+  text: チーム全員に共有する指示は、バージョン管理するプロジェクトの CLAUDE.md に書き、[[~/.claude/CLAUDE.md]] は自分だけに効く。
+- id: Z-CODE-002
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics: [CLAUDE.md, import]
+  text: CLAUDE.md の中で [[@path/to/file]] と書くと、別のファイルを取り込める。取り込みは最大4段まで再帰する。
+- id: Z-CODE-003
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [rules]
+  text: .claude/rules/ のルールを一致するファイルを扱うときだけ読み込むには、フロントマターに [[paths]] を書く。
+- id: Z-CODE-004
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [skills]
+  text: "skill のフロントマターに context: [[fork]] を書くと、隔離された subagent の文脈で実行される。"
+- id: Z-CODE-005
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [CI]
+  text: 非対話で実行するフラグは [[-p]] で、--output-format json と --json-schema を併用すると検証済み JSON が structured_output に入る。
+- id: Z-CODE-006
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics: [plan mode]
+  text: 複数ファイルに及ぶ大規模な変更では、まず [[plan mode]] で調査と計画を立て、承認してから実装する。
+- id: Z-PROMPT-001
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics: [Batches]
+  text: Message Batches API は標準料金の [[50]]% で処理でき、ほとんどは [[1]] 時間以内に終わるが、最大 [[24]] 時間で期限切れになる。
+- id: Z-PROMPT-002
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics: [Batches]
+  text: バッチの結果は入力順とは限らないので、各リクエストの [[custom_id]] で対応づける。
+- id: Z-PROMPT-003
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics: [few-shot]
+  text: 公式ドキュメントが few-shot の例の数として最良の結果の目安に挙げるのは [[3〜5]] 例である。
+- id: Z-PROMPT-004
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics: [スキーマ]
+  text: 拡張されうる分類のスキーマには、enum に other と、その詳細を入れる [[文字列]] の項目を足す。
+- id: Z-PROMPT-005
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics: [構造化出力]
+  text: "ツール定義に [[strict]]: true を付けると、ツール入力がスキーマに従うことが保証される。"
+- id: Z-CTX-001
+  field: コンテキスト管理と信頼性
+  importance: A
+  topics: [ステートレス]
+  text: Messages API は [[ステートレス]] なので、会話の一貫性を保つには毎回会話の全履歴を送る。
+- id: Z-CTX-002
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics: [Claude Code]
+  text: コンテキストの使用状況は [[/context]] で見られ、手動で要約して減らすには [[/compact]] を使う。
+- id: Z-CTX-003
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics: [context editing]
+  text: 古いツール結果を履歴から消す context editing の戦略は [[clear_tool_uses_20250919]] である。
+- id: Z-CTX-004
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics: [citations]
+  text: citations を有効にした文書があるとき、構造化出力の [[output_config.format]] を同時に指定すると 400 エラーになる。

@@ -1,0 +1,373 @@
+# 穴埋め選択（四肢択一・空欄に入る語句や数値を選ぶ）
+#
+# Claude Certified Architect – Foundations。過去問は公表されていないので、問題はすべてオリジナル。
+# 試験ガイドの例題（Sample Questions）は写しも言い換えもしていない。
+# `question` の中に空の空欄 `[[]]` をちょうど1つ置く。表面では □? になり、選択肢は A. / B. / … の記号で出る
+# （exam.yaml の anki.decks.mcq.choice_label: letter）。箱の幅は最長の選択肢に合わせる（エンジン側）。
+# ID は S-<記号>-連番。記号は cloze_cards.yaml と同じ。
+# ID の記号  AGENT=エージェント設計とオーケストレーション  TOOL=ツール設計と MCP 連携
+#            CODE=Claude Code の設定とワークフロー  PROMPT=プロンプト設計と構造化出力
+#            CTX=コンテキスト管理と信頼性
+# 出典は content/theory の「事実 → 出典」に挙げた公式ドキュメントで確認した記述だけ。〔補足〕の箇所は使わない。
+# 解説で選択肢を指すときは記号 A〜D だけを使う。
+cards:
+- id: S-AGENT-001
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics: [エージェントループ, stop_reason]
+  question: "応答の stop_reason が[[]]のとき、エージェントループはツールを実行して結果を返し、次の反復へ進む。"
+  choices: ["end_turn", "tool_use", "max_tokens", "stop_sequence"]
+  answer: 2
+  explanation: "Bは Claude がツールを呼ぼうとしている状態で、結果を返して継続する。Aは自然に応答を終えた状態でループの終了を表す。Cは出力の上限で切れた未完の状態。Dは指定した停止文字列が出た状態。"
+- id: S-AGENT-002
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics: [tool_result, エラー]
+  question: "ツールの実行が失敗しても対応する tool_result は返す。そのとき tool_result の[[]]を true にして失敗を示す。"
+  choices: ["is_error", "isRetryable", "stop_reason", "strict"]
+  answer: 1
+  explanation: "Aは tool_result ブロックの省略可能なフィールドで、失敗や不正な呼び出しを示す。Bは設計上の慣習でありAPIの項目ではない。Cは応答側の値。Dはツール定義でスキーマ厳守を指定するフィールド。"
+- id: S-AGENT-003
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics: [tool_result, 形式]
+  question: "tool_result を含む user メッセージでは、content 配列の[[]]に tool_result を置き、テキストはその後ろに置く。"
+  choices: ["中ほど", "末尾", "先頭", "どこでもよい"]
+  answer: 3
+  explanation: "Cが正しい。tool_result は先頭にまとめ、テキストを前に置くと 400 エラーになる。AとBは決まりに反する。Dは順序の規則があるので誤り。"
+- id: S-AGENT-004
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics: [Agent SDK, ResultMessage]
+  question: "maxTurns に達してループが終わったとき、ResultMessage の subtype は[[]]になる。"
+  choices: ["success", "error_max_turns", "error_during_execution", "error_max_budget_usd"]
+  answer: 2
+  explanation: "Bはターン数の上限に達したことを表す。Aは正常終了。Cは途中のエラーや中断。Dは予算の上限に達したときの値。"
+- id: S-AGENT-005
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics: [subagent, コンテキスト]
+  question: "subagent は親の会話履歴を引き継がないので、必要な情報は Agent ツールの[[]]に書いて渡す。"
+  choices: ["description", "tools", "prompt", "model"]
+  answer: 3
+  explanation: "Cが親から子へ渡る唯一の文字列で、ファイルパスや先行の調査結果もここに書く。Aは委任先を選ぶための説明で subagent への指示ではない。Bは使えるツールの絞り込み。Dはモデルの指定。"
+- id: S-AGENT-006
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics: [subagent, 並列]
+  question: "subagent を並列に動かすには、coordinator が[[]]に Agent ツールの呼び出しを複数並べる。"
+  choices: ["1回の応答の中", "別々のターン", "次のセッション", "フックの中"]
+  answer: 1
+  explanation: "Aのように同一応答で複数を出すと並列に動く。Bはターンを分けるので直列になる。Cは別の会話になる。Dは呼び出しの置き場として誤り。"
+- id: S-AGENT-007
+  field: エージェント設計とオーケストレーション
+  importance: A
+  topics: [フック, 決定的な強制]
+  question: "金銭に関わる手順の順序を確実に守らせたいとき、プロンプトの指示を足すより[[]]で強制する。"
+  choices: ["few-shot の例の追加", "PreToolUse フックによる前提条件のゲート", "反復回数の上限", "応答の長さの制限"]
+  answer: 2
+  explanation: "Bは条件を満たさない呼び出しをコードで拒否するので決定的に守られる。AとDはモデルの振る舞いに頼る確率的な方法。Cはループを止める安全策で順序を保証しない。"
+- id: S-AGENT-008
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics: [フック, PostToolUse]
+  question: "ツールの結果をモデルが読む前に形式のばらつきを揃えたいとき、PostToolUse フックの返り値の[[]]で結果を置き換える。"
+  choices: ["updatedInput", "permissionDecision", "updatedToolOutput", "additionalContext"]
+  answer: 3
+  explanation: "Cは Claude が見るツール出力を置き換える。Aは実行前の入力の書き換えで PreToolUse 用。Bは許可の判断。Dは結果に情報を追記するだけで元の出力は残る。"
+- id: S-AGENT-009
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics: [フック, PreToolUse]
+  question: "PreToolUse フックでツール呼び出しを拒否するには、hookSpecificOutput の permissionDecision に[[]]を返す。"
+  choices: ["block", "deny", "reject", "stop"]
+  answer: 2
+  explanation: "Bが正しい値で、allow・deny・ask・defer のいずれかを返す。A・C・D は permissionDecision の値ではない。"
+- id: S-AGENT-010
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics: [セッション, fork]
+  question: "同じ分析を出発点に2つの方針を試したいとき、セッションを[[]]して履歴の複製から別々に進める。"
+  choices: ["fork", "compact", "continue", "clear"]
+  answer: 1
+  explanation: "Aは元の履歴を複製した新しいセッションを作り、元は変わらない。Bは要約で圧縮する操作。Cは直近のセッションを続ける操作。Dは文脈を空にして新しく始める操作。"
+- id: S-AGENT-011
+  field: エージェント設計とオーケストレーション
+  importance: B
+  topics: [セッション, 古いツール結果]
+  question: "コードが変わって以前のツール結果が古くなったとき、resume で続けるより、[[]]ほうが確実なことが多い。"
+  choices: ["max_turns を増やす", "tool_choice を any にする", "構造化した要約を注入して新しいセッションを始める", "同じセッションで continue を繰り返す"]
+  answer: 3
+  explanation: "Cは古い結果に引きずられず、必要な事実だけを新しい文脈に入れられる。Aは長く回すだけ。Bはツールを呼ばせる設定で古さと無関係。Dは古いツール結果を持ち越したままになる。"
+- id: S-TOOL-001
+  field: ツール設計と MCP 連携
+  importance: A
+  topics: [ツール説明]
+  question: "Claude がどのツールを呼ぶかを決める主な手がかりは、ツールの[[]]である。"
+  choices: ["登録した順序", "description", "作成日", "戻り値の長さ"]
+  answer: 2
+  explanation: "Bは何をするか・いつ使うか・境界を伝える主な情報で、最小限だと似たツールの選択が不安定になる。A・C・D は選択の手がかりではない。"
+- id: S-TOOL-002
+  field: ツール設計と MCP 連携
+  importance: A
+  topics: [ツール説明, 重複]
+  question: "名前も説明もほぼ同じ2つのツールの取り違えを減らすには、まず[[]]。"
+  choices: ["説明に入力形式・例・境界を書き、機能の重なりをなくす", "反復回数の上限を下げる", "tool_choice を none にする", "ツールの数をさらに増やす"]
+  answer: 1
+  explanation: "Aは選択の根本原因である説明の曖昧さを直す。Bは終了条件の話で選択に効かない。Cはツールを呼ばせなくなる。Dは選択をさらに難しくする。"
+- id: S-TOOL-003
+  field: ツール設計と MCP 連携
+  importance: A
+  topics: [MCP, isError]
+  question: "MCP でツール実行の失敗をモデルに伝えるには、結果に[[]]: true を付ける。"
+  choices: ["isError", "error_code", "retriable", "failed"]
+  answer: 1
+  explanation: "Aは MCP の仕様がツール実行エラーを示すフィールドとして定めている。B・C・D は仕様のフィールドではない。"
+- id: S-TOOL-004
+  field: ツール設計と MCP 連携
+  importance: A
+  topics: [エラー, 空の結果]
+  question: "検索が成功して該当が0件だったとき、これを[[]]として返す。"
+  choices: ["エラー", "成功の空の結果", "タイムアウト", "権限エラー"]
+  answer: 2
+  explanation: "Bは調べた結果が0件だったという事実で、アクセスの失敗とは区別する。AとCとDは調べられなかった失敗の扱いで、不要な再試行を招く。"
+- id: S-TOOL-005
+  field: ツール設計と MCP 連携
+  importance: A
+  topics: [tool_choice]
+  question: "tool_choice に[[]]を指定すると、どのツールかは選ばせつつ、必ず何らかのツールを呼ばせる。"
+  choices: ["auto", "any", "none", "tool"]
+  answer: 2
+  explanation: "Bはツールの呼び出しを必須にし、選択は Claude に任せる。Aはテキストで答えてもよい既定値。Cはツールを呼ばせない。Dは名前を指定して特定のツールを強制する。"
+- id: S-TOOL-006
+  field: ツール設計と MCP 連携
+  importance: A
+  topics: [MCP, スコープ]
+  question: "チームで共有する MCP サーバーの設定は、プロジェクト直下の[[]]に置いてバージョン管理する。"
+  choices: ["~/.claude.json", ".mcp.json", "CLAUDE.local.md", ".claude/settings.local.json"]
+  answer: 2
+  explanation: "Bはプロジェクトスコープの設定ファイルで、チーム全員に共有される。Aは個人のユーザーやローカルの設定の置き場所。Cは個人の指示ファイル。Dは個人用でコミットしない設定。"
+- id: S-TOOL-007
+  field: ツール設計と MCP 連携
+  importance: B
+  topics: [MCP, resources]
+  question: "エージェントの探索のためのツール呼び出しを減らすには、課題の一覧やスキーマの目録を MCP の[[]]として公開する。"
+  choices: ["prompts", "roots", "resources", "sampling"]
+  answer: 3
+  explanation: "Cは読み取り用のデータを公開する機能で、何があるかを先に見せられる。Aは利用者が選ぶプロンプトのテンプレート。BとDは目録の公開に使う機能ではない。"
+- id: S-TOOL-008
+  field: ツール設計と MCP 連携
+  importance: B
+  topics: [組み込みツール, Edit]
+  question: "Edit は old_string が複数箇所に一致すると失敗する。確実に直したいとき、Read で全体を読んでから[[]]で書き直す。"
+  choices: ["Glob", "Write", "Grep", "Bash の find"]
+  answer: 2
+  explanation: "Bはファイル全体を上書きできるので一意な文字列がなくても直せる。AはファイルパスをパターンでさがすのみでCも内容検索のみ。Dは検索のコマンドで書き換えにならない。"
+- id: S-CODE-001
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [CLAUDE.md, 階層]
+  question: "新メンバーにチームの規約が効かない原因として最初に疑うのは、規約が[[]]に書かれていることである。"
+  choices: ["~/.claude/CLAUDE.md", ".claude/CLAUDE.md", "リポジトリ直下の CLAUDE.md", ".claude/rules/ 内のファイル"]
+  answer: 1
+  explanation: "Aは個人のユーザー階層で、バージョン管理されず他の人に届かない。B・C・Dはプロジェクトにコミットされるので全員に共有される。"
+- id: S-CODE-002
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics: [CLAUDE.md, import]
+  question: "CLAUDE.md から別のファイルを取り込む記法は[[]]である。"
+  choices: ["#include path", "@path/to/file", "import: path", "{{file}}"]
+  answer: 2
+  explanation: "Bの @ 記法で取り込まれ、最大4段まで再帰できる。A・C・D は CLAUDE.md の記法ではない。"
+- id: S-CODE-003
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [rules, paths]
+  question: "一致するファイルを扱うときだけ読み込むルールにするには、.claude/rules/ のファイルの先頭に YAML フロントマターの[[]]を書く。"
+  choices: ["globs", "scope", "paths", "match"]
+  answer: 3
+  explanation: "Cはルールのフロントマターで Claude Code が読む唯一のフィールドで、グロブの一覧を書く。A・B・D は読まれないので無視される。"
+- id: S-CODE-004
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [rules, グロブ]
+  question: "コードベース全体に散らばるテストファイルにだけ適用するルールの paths には、[[]]のようなグロブを書く。"
+  choices: ["tests/", "**/*.test.tsx", "src/*.md", "/*.ts"]
+  answer: 2
+  explanation: "Bは場所に関係なく拡張子付きの名前で一致する。Aは特定のディレクトリだけ。Cは別の種類のファイルを指す。Dはルート直下の ts ファイルだけ。"
+- id: S-CODE-005
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [skills, context fork]
+  question: "冗長な出力を出す skill を隔離した subagent の文脈で実行するには、フロントマターに context: [[]]を書く。"
+  choices: ["isolate", "fork", "clean", "sandbox"]
+  answer: 2
+  explanation: "Bを指定すると skill が新しい subagent の中で動き、結果だけが戻る。A・C・D はフロントマターの値ではない。"
+- id: S-CODE-006
+  field: Claude Code の設定とワークフロー
+  importance: B
+  topics: [skills, allowed-tools]
+  question: "現行ドキュメントでは、skill の allowed-tools は、リストしたツールを確認なしで使えるように[[]]する項目である。"
+  choices: ["事前承認", "使用禁止に", "改名", "並列化"]
+  answer: 1
+  explanation: "Aが現行ドキュメントの説明で、リストにないツールは権限設定のもとで呼べる。ツールを使えなくするのは disallowed-tools などの別の仕組み。C・D は allowed-tools の役割ではない。"
+- id: S-CODE-007
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [plan mode]
+  question: "45 ファイルに及ぶライブラリ移行のように方針の選択が必要な大規模変更では、まず[[]]で調査と計画を立てる。"
+  choices: ["直接実行", "非対話モード", "plan mode", "bare モード"]
+  answer: 3
+  explanation: "Cは編集の前に探索と設計ができ、高くつくやり直しを避けられる。Aは範囲が明確な単純な変更に向く。Bは CI 向けの実行方法。Dは起動の高速化のための省略モード。"
+- id: S-CODE-008
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [CI, 非対話]
+  question: "CI で対話の入力待ちによる停止を避けて Claude Code を実行するフラグは[[]]である。"
+  choices: ["-c", "-r", "-n", "-p"]
+  answer: 4
+  explanation: "Dは --print の短い形で、非対話で結果を出力する。Aは直近の会話を続ける。Bは会話を再開する。Cはセッション名を付ける。"
+- id: S-CODE-009
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [CI, json-schema]
+  question: "CI で機械可読な指摘を得るには、--output-format json と[[]]を併用し、結果の structured_output を読む。"
+  choices: ["--json-schema", "--max-turns", "--fork-session", "--append-system-prompt"]
+  answer: 1
+  explanation: "Aは print モードでスキーマに合う検証済み JSON を得る。Bはターン数の上限。Cは再開時に新しいセッションへ分岐する。Dはシステムプロンプトへの追記。"
+- id: S-CODE-010
+  field: Claude Code の設定とワークフロー
+  importance: A
+  topics: [CI, 独立レビュー]
+  question: "自分が生成したコードのレビューは、同じセッションより[[]]のほうが効果的である。"
+  choices: ["同じセッションでもう一度", "反復の上限を増やした同じセッション", "生成時の履歴を持たない独立した別のインスタンス", "temperature を下げた同じセッション"]
+  answer: 3
+  explanation: "Cは生成時の推論の文脈を持たないので自分の判断を疑いやすい。A・B・Dは同じ文脈を引き継ぐため、見落としが残りやすい。"
+- id: S-PROMPT-001
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics: [誤検出, 明示的な基準]
+  question: "誤検出を減らすには、「確信度が高いものだけ」と書くより、報告する問題の[[]]を具体的に定義する。"
+  choices: ["カテゴリ", "文字数", "言語", "出力の順序"]
+  answer: 1
+  explanation: "Aのように何を報告し何を飛ばすかを基準にすると精度が上がる。確信度の指示は線引きを与えない。B・C・D は誤検出の原因を扱わない。"
+- id: S-PROMPT-002
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics: [few-shot]
+  question: "公式ドキュメントが、few-shot の例の数として最良の結果の目安に挙げるのは[[]]例である。"
+  choices: ["1", "3〜5", "10〜20", "50以上"]
+  answer: 2
+  explanation: "Bが公式ドキュメントの目安。1例では多様性が足りず、C・D は多すぎて入力が長くなり、特定のパターンに偏りやすい。"
+- id: S-PROMPT-003
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics: [スキーマ, nullable]
+  question: "原文に無いかもしれない項目を捏造させないため、その項目のスキーマ上の扱いを[[]]にする。"
+  choices: ["必須", "nullable（任意）", "配列", "enum"]
+  answer: 2
+  explanation: "Bは「無い」を null で表せるので値を作って埋める必要がなくなる。Aは必須にすると捏造を招く。C・Dは欠落の扱いを解決しない。"
+- id: S-PROMPT-004
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics: [スキーマ, enum]
+  question: "拡張されうる分類は、enum に「other」と[[]]の文字列を足す設計にする。"
+  choices: ["詳細", "順序", "重み", "ハッシュ"]
+  answer: 1
+  explanation: "Aは想定外の値を other として受けつつ、その内容を文字列で残せる。B・C・D は分類の拡張の記録に使えない。"
+- id: S-PROMPT-005
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics: [再試行, 限界]
+  question: "検証エラーでの再試行が効かないのは、必要な情報が原文に[[]]場合である。"
+  choices: ["書かれていない", "日付の形式が違う", "別のフィールドに入っている", "単位が違う"]
+  answer: 1
+  explanation: "Aは与えられていない情報を読み直しても出せない。B・C・Dは形式や構造の誤りで、エラーを添えた再試行で直せる。"
+- id: S-PROMPT-006
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics: [Batches]
+  question: "Message Batches API は、標準料金の[[]]%で処理できる。"
+  choices: ["25", "50", "70", "90"]
+  answer: 2
+  explanation: "Bが公式ドキュメントの割引後の料金の比率。ただし完了までの時間の保証はなく、最大24時間で期限切れになる。"
+- id: S-PROMPT-007
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics: [Batches, custom_id]
+  question: "バッチの結果は入力順とは限らないので、各リクエストの[[]]で対応づける。"
+  choices: ["custom_id", "id", "index", "created_at"]
+  answer: 1
+  explanation: "Aは各リクエストに付ける一意の識別子で、結果の突き合わせに使う。B・C・D は結果の対応づけの手段として定められていない。"
+- id: S-PROMPT-008
+  field: プロンプト設計と構造化出力
+  importance: A
+  topics: [Batches, 同期]
+  question: "マージ前チェックのように開発者が結果を待つ処理には、遅延の保証がない[[]]ではなく同期の API を使う。"
+  choices: ["Message Batches API", "Models API", "Files API", "Token counting API"]
+  answer: 1
+  explanation: "Aは非ブロッキングで遅延に寛容な処理向けで、完了時間が保証されない。B・C・D は処理の実行方式の選択肢として違う。"
+- id: S-PROMPT-009
+  field: プロンプト設計と構造化出力
+  importance: B
+  topics: [レビュー, 複数パス]
+  question: "大きな変更のレビューは、ファイルごとの局所パスと、ファイルをまたぐ[[]]パスに分ける。"
+  choices: ["統合", "削除", "圧縮", "翻訳"]
+  answer: 1
+  explanation: "Aはデータの流れやインターフェースの整合を見る。1回で全体を読ませると注意が散り、矛盾した指摘が出る。B・C・Dはレビューの工程ではない。"
+- id: S-CTX-001
+  field: コンテキスト管理と信頼性
+  importance: A
+  topics: [ステートレス]
+  question: "Messages API はステートレスなので、会話の一貫性を保つには毎回[[]]を送る。"
+  choices: ["会話の全履歴", "直近の質問だけ", "要約だけ", "session_id だけ"]
+  answer: 1
+  explanation: "Aが正しい。履歴を送らなければモデルは前の内容を知らない。B・C・Dでは文脈が失われる。"
+- id: S-CTX-002
+  field: コンテキスト管理と信頼性
+  importance: A
+  topics: [エラー伝播, 空の結果]
+  question: "subagent が失敗を握りつぶして空の結果を成功として返すと、coordinator は[[]]と誤解する。"
+  choices: ["調べたが該当がなかった", "認証に失敗した", "予算を超えた", "タイムアウトした"]
+  answer: 1
+  explanation: "Aのように、失敗を知らないまま結論を出してしまう。B・C・Dは失敗を伝えていれば coordinator が判断できる内容。"
+- id: S-CTX-003
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics: [Claude Code, コンパクション]
+  question: "冗長な探索の出力でコンテキストが埋まってきたとき、手動で要約して使用量を減らすコマンドは[[]]である。"
+  choices: ["/clear", "/compact", "/rename", "/plan"]
+  answer: 2
+  explanation: "Bは会話を要約して文脈を空ける。Aは文脈を空にして新しい会話を始める。Cはセッション名の変更。Dは plan mode に入る。"
+- id: S-CTX-004
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics: [探索, スクラッチパッド]
+  question: "探索で見つけた重要事項をコンテキストの境界をまたいで残すため、エージェントが[[]]ファイルに書き残す。"
+  choices: ["ロック", "スクラッチパッド", "パッケージ定義", "証明書"]
+  answer: 2
+  explanation: "Bは発見を書き留め、後続の質問で参照するための作業メモ。A・C・D は役割が違う。"
+- id: S-CTX-005
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics: [citations, 構造化出力]
+  question: "citations を有効にした文書があるとき、output_config.format を同時に指定すると API は[[]]エラーを返す。"
+  choices: ["401", "400", "429", "529"]
+  answer: 2
+  explanation: "Bは不正なリクエストを表す。citations は引用ブロックをテキストに挟むため、厳密な JSON スキーマの制約と併用できない。Aは認証、Cはレート制限、Dは過負荷のエラー。"
+- id: S-CTX-006
+  field: コンテキスト管理と信頼性
+  importance: B
+  topics: [context editing]
+  question: "古いツール結果を履歴から消す context editing の戦略は[[]]である。"
+  choices: ["clear_tool_uses_20250919", "clear_thinking_20251015", "truncate_history", "drop_messages"]
+  answer: 1
+  explanation: "Aはしきい値を超えたときに古いツール結果を消す。Bは thinking ブロックを消す戦略。C・D は戦略名として存在しない。"
+- id: S-CTX-007
+  field: コンテキスト管理と信頼性
+  importance: A
+  topics: [ツール出力, 絞り込み]
+  question: "ツールの出力が文脈を大量に消費するときは、実装側かフックで[[]]だけを残して文脈に入れる。"
+  choices: ["関連する項目", "先頭の100文字", "最後の1行", "ハッシュ値"]
+  answer: 1
+  explanation: "Aは判断に必要な項目に絞る方法。B・Cは関連の有無と無関係に切るので必要な情報を失う。Dは内容を表さない。"
