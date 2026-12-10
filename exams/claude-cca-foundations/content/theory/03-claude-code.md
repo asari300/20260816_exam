@@ -87,7 +87,7 @@ CLAUDE.md の中で `@path/to/file` と書くと、そのファイルが展開�
 
 - **`paths` フロントマターの無いルールは、起動時に読み込まれ**、`.claude/CLAUDE.md` と同じ優先度になる。
 - `paths` のあるルールは**条件付き**（5章）。
-- ユーザー階層のルールも `~/.claude/rules/` に置ける。
+- ユーザー階層のルールも `~/.claude/rules/` に置ける。これは手元の**すべてのプロジェクト**に効き、リポジトリには入らない（チームには共有されない個人の規約向け）。
 
 ### `/memory` と読み込みの確認
 
@@ -333,7 +333,7 @@ git diff origin/main...HEAD | claude -p \
 | CLAUDE.md の場所・読み込み順・連結、`CLAUDE.local.md`、サブディレクトリは遅延読み込み、`@import`（最大4段）、200 行の目安、CLAUDE.md は強制ではない | https://code.claude.com/docs/en/memory |
 | `.claude/rules/`、`paths` フロントマター、グロブの表、`paths` は唯一のフィールド | https://code.claude.com/docs/en/memory |
 | `/memory`、`/context`、`/compact`、`/clear`、`/plan`、`/rename`、`/resume` | https://code.claude.com/docs/en/commands |
-| skills の場所、フロントマター（`context`・`agent`・`allowed-tools`・`argument-hint`・`disallowed-tools` ほか）、コマンドが skills に統合、同名の優先順位、`context: fork` | https://code.claude.com/docs/en/skills |
+| skills の場所、フロントマター（`context`・`agent`・`allowed-tools`・`argument-hint`・`disallowed-tools`・`user-invocable` ほか）、コマンドが skills に統合、同名の優先順位、`context: fork` | https://code.claude.com/docs/en/skills |
 | plan mode の入り方・承認フロー | https://code.claude.com/docs/en/permission-modes |
 | Explore subagent のツールと用途 | https://code.claude.com/docs/en/sub-agents |
 | ベストプラクティス（interview、具体的なプロンプト、独立レビュアー、`/clear`） | https://code.claude.com/docs/en/best-practices |

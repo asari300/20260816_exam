@@ -121,3 +121,22 @@
 ### 残したこと
 - 書き直した33枚は、新しい解き手での再解答がまだ（突合の「未解答」）。
 - 書き直したカードの一部の事実（フック出力の上限、MCP の出力上限、ツール名の長さ、バッチの上限と保持期間、MEMORY.md の読み込み量など）は理論書に載っていない。理論書への追記は未実施。
+
+## 恣意的な上限・個数の穴埋めを、設計を決める事実に差し替え（追補）
+
+- 依頼: 上限値・文字数・日数だけを問うカード（学習者に得るものが無く、試験ガイドも問わない）を、ガイドのタスク項目が問う「フィールド・値・フラグ・ファイル名・イベント名・名前のあるパターン」に替える。
+- 差し替えの前に、既存の250枚が問う内容を洗い出し、重複を避けた（例：tool_choice の any/auto/tool、stop_reason、PreToolUse の deny、.mcp.json と各スコープ、custom_id、null と other、独立レビュー、局所＋統合パスは既に別のカードがある）。
+- 差し替えた13枚（同じ ID）。恣意的な数値のカードは指示の10枚に、デッキ全体を見直して見つけた3枚（Z-CODE-002 の4段、Z-CODE-009 の200行、Z-PROMPT-009 の 400）を足した。
+  Z-AGENT-030（コマンドフックの timeout 600 秒）→ PostToolUseFailure。Z-TOOL-021（ツール名の長さ）→ Read と Bash。Z-TOOL-022（-32602）→ Grep の出力モード。
+  Z-PROMPT-009（400）→ enum の unclear。Z-PROMPT-010（20/24）→ 課金されるのは succeeded だけ。Z-PROMPT-012（10万件）→ バッチ内で共通の cache_control。
+  Z-PROMPT-018（29日）→ バッチで使えない stream。Z-PROMPT-024（3〜5個。ガイドと公式で数が違う点は避ける）→ バッチのリクエストの params。
+  Z-CTX-011（10000文字）→ ツールの response_format。Z-CTX-012（25000トークン）→ Stop フック。Z-CTX-014（200行）→ カバレッジの注記。
+  Z-CODE-002（4段）→ skill の user-invocable。Z-CODE-009（200行）→ skill の disallowed-tools。Z-CODE-002 の裁定（4段）は不要になったので消した。
+- 確認した公式の記述: PostToolUseFailure（code.claude.com/docs/en/agent-sdk/hooks）、バッチの errored/canceled/expired は課金されない・stream: true 不可・同じ cache_control・params
+  （platform.claude.com/docs/en/build-with-claude/batch-processing）、Grep の既定が files_with_matches（code.claude.com/docs/en/tools-reference）、
+  user-invocable・disallowed-tools（code.claude.com/docs/en/skills）、response_format（anthropic.com/research/writing-tools-for-agents）。
+- 理論書に足した記述（書き直したカードの根拠）: 01章に subagent の最終メッセージは Agent ツールの tool_result・maxTurns で止まると partial の印・同名の subagent の優先順位、
+  02章に `claude mcp add --transport`、03章に ~/.claude/rules/ の効く範囲と user-invocable の出典、04章にバッチの params・課金は succeeded だけ・stream 不可・共通の cache_control、
+  長い資料の渡し方（先頭に置く、document_content と source）、05章に partial の印と Stop フック。
+- 検証: resolve 未解決 0（書き直し分は未解答 穴埋め26問・穴埋め選択10問）、cards 250、validate ERROR 0 / WARN 0、theory 6ページ。
+- 残したこと: 書き直し36枚（穴埋め26・穴埋め選択10）は新しい解き手での再解答がまだ。

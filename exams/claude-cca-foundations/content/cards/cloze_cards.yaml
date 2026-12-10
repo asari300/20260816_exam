@@ -225,9 +225,9 @@ cards:
   importance: B
   topics:
   - フック
-  - timeout
-  text: 設定ファイルに書くコマンドフックで timeout を省略したときの既定は [[600]] 秒である（UserPromptSubmit では 30 秒に下がる）。
-  note: 秒数を半角数字で答える。
+  - PostToolUseFailure
+  text: ツールの実行が失敗したあとに動き、失敗の記録や処理に使えるフックのイベントは [[PostToolUseFailure]] である。
+  note: イベント名で答える（成功した後に動く PostToolUse とは別）。
 - id: Z-AGENT-031
   field: エージェント設計とオーケストレーション
   importance: B
@@ -405,19 +405,19 @@ cards:
   field: ツール設計と MCP 連携
   importance: B
   topics:
-  - ツール定義
-  - 名前
-  text: Claude API のツール名に使えるのは英数字・アンダースコア・ハイフンで、長さは最大 [[128]] 文字である。
-  note: 半角数字で答える。
+  - 組み込みツール
+  - Read
+  - Bash
+  text: ファイルの内容を行番号付きで読む組み込みツールは [[Read]] で、テスト・git・ビルドなどのシェルコマンドを実行する組み込みツールは [[Bash]] である。
+  note: 順に、ツール名で答える。
 - id: Z-TOOL-022
   field: ツール設計と MCP 連携
   importance: B
   topics:
-  - MCP
-  - エラー
-  - JSON-RPC
-  text: MCP の仕様の例では、未知のツール名を呼んだときのプロトコルエラー（JSON-RPC エラー）のコードは [[-32602]] である。
-  note: コードを半角で答える。
+  - 組み込みツール
+  - Grep
+  text: Grep の出力モードのうち、既定は [[files_with_matches]]（一致したファイルのパスだけ）で、一致の件数だけを返すのは [[count]] である。
+  note: 順に、出力モードの名前で答える。
 - id: Z-CODE-001
   field: Claude Code の設定とワークフロー
   importance: A
@@ -429,9 +429,10 @@ cards:
   field: Claude Code の設定とワークフロー
   importance: B
   topics:
-  - CLAUDE.md
-  - import
-  text: CLAUDE.md の中でパスの前に [[@]] を付けると別のファイルを取り込める。取り込みは最大 [[4]] 段まで再帰する。
+  - skills
+  - フロントマター
+  text: 'skill を / のメニューに出さず、Claude だけが使う背景知識にするには、フロントマターに [[user-invocable]]: false を書く。'
+  note: キー名で答える。
 - id: Z-CODE-003
   field: Claude Code の設定とワークフロー
   importance: A
@@ -479,9 +480,10 @@ cards:
   field: Claude Code の設定とワークフロー
   importance: B
   topics:
-  - CLAUDE.md
-  - 書き方
-  text: 公式の目安では、CLAUDE.md は1ファイル [[200]] 行未満に収める。長いと文脈を食って守られにくくなる。
+  - skills
+  - フロントマター
+  text: skill の実行中に、使えるツールから特定のものを取り除くフロントマターのキーは [[disallowed-tools]] で、allowed-tools は確認なしで使えるツールを事前承認するだけである。
+  note: キー名で答える。
 - id: Z-CODE-010
   field: Claude Code の設定とワークフロー
   importance: A
@@ -651,21 +653,21 @@ cards:
   text: 構造化出力が応答の上限で途中で切れると不完全な JSON になりうるので、リクエストの [[max_tokens]] を上げて再試行する。
 - id: Z-PROMPT-009
   field: プロンプト設計と構造化出力
-  importance: C
+  importance: B
   topics:
-  - 構造化出力
   - スキーマ
-  text: 任意のパラメータとユニオン型が多すぎるスキーマは、「Schema is too complex」という [[400]] エラーになりうる。
-  note: HTTP のステータスコード。対策の1つは任意の項目を減らすこと。
+  - enum
+  - unclear
+  text: あいまいなケースで推測して既存の値へ分類させないため、enum に、あいまいな場合を表す英語の [[unclear|unknown]] のような値を用意する。
+  note: 英語1語で答える（「不明瞭」の意味）。
 - id: Z-PROMPT-010
   field: プロンプト設計と構造化出力
   importance: A
   topics:
-  - 構造化出力
-  - strict
-  - 上限
-  text: 'strict: true にできるツールは1リクエストに最大 [[20]] 個で、strict のスキーマ全体の任意パラメータは合計で最大 [[24]] 個までである。'
-  note: 順に、半角数字で答える。
+  - Batches
+  - 課金
+  text: Message Batches API で課金されるのは、結果が [[succeeded]] のリクエストだけで、errored・canceled・expired の分は課金されない。
+  note: 結果の種類の名前で答える。
 - id: Z-PROMPT-011
   field: プロンプト設計と構造化出力
   importance: B
@@ -675,12 +677,12 @@ cards:
   text: 検証エラーで再試行するときは、元の文書、失敗した抽出に加えて、具体的な [[検証エラー]] を添えて頼み直す。
 - id: Z-PROMPT-012
   field: プロンプト設計と構造化出力
-  importance: A
+  importance: B
   topics:
   - Batches
-  - 上限
-  text: Message Batches API の1つのバッチは、最大 [[100000]] 件のリクエスト、または [[256]] MB のどちらか先に達する大きさまでである。
-  note: 順に、件数と MB。件数はカンマなしの半角数字で答える。
+  - プロンプトキャッシュ
+  text: バッチのリクエストでプロンプトキャッシュを効きやすくするには、共通の [[cache_control]] ブロックをバッチ内のすべてのリクエストに付ける。
+  note: フィールド名で答える。
 - id: Z-PROMPT-013
   field: プロンプト設計と構造化出力
   importance: B
@@ -722,9 +724,9 @@ cards:
   importance: A
   topics:
   - Batches
-  - 保持期間
-  text: Message Batches API の結果は、バッチの作成から [[29]] 日間ダウンロードできる。それより後はバッチを見られても結果は取れない。
-  note: 日数を半角数字で答える。
+  - 使えない機能
+  text: 'Message Batches API のリクエストでは、Messages API のパラメータのうち [[stream]]: true は使えない。結果は1つのファイルで返るからである。'
+  note: パラメータ名で答える。
 - id: Z-PROMPT-019
   field: プロンプト設計と構造化出力
   importance: B
@@ -766,10 +768,10 @@ cards:
   field: プロンプト設計と構造化出力
   importance: B
   topics:
-  - few-shot
-  - 個数
-  text: 公式の助言では、few-shot の例は最良の結果のために [[3]] 個から [[5]] 個を入れるのが目安である。
-  note: 順に、下限と上限を半角数字で答える。
+  - Batches
+  - リクエストの形
+  text: バッチの各リクエストは、結果と突き合わせる custom_id と、Messages API のパラメータを入れる [[params]] を持つ。
+  note: フィールド名で答える。
 - id: Z-PROMPT-025
   field: プロンプト設計と構造化出力
   importance: A
@@ -852,20 +854,19 @@ cards:
   field: コンテキスト管理と信頼性
   importance: B
   topics:
-  - コンテキスト
-  - フック
-  - 上限
-  text: フックが additionalContext などで会話に差し込む文字列は、1つあたり [[10000]] 文字が上限で、超えるとファイルに退避され、先頭の抜粋だけが残る。
-  note: カンマなしの半角数字で答える。
+  - ツール出力
+  - 絞り込み
+  text: ツール応答の詳細度を、呼び出し側が詳細か簡潔かから選べるようにするため、ツールに列挙型の [[response_format]] パラメータを持たせる。
+  note: パラメータ名で答える。
 - id: Z-CTX-012
   field: コンテキスト管理と信頼性
   importance: B
   topics:
-  - ツール出力
-  - 絞り込み
-  - MCP
-  text: Claude Code は、MCP ツールの成功した出力が既定の上限 [[25000]] トークンを超えるとファイルに保存する。この上限は環境変数 [[MAX_MCP_OUTPUT_TOKENS]] で変えられる。
-  note: 順に、既定の上限（カンマなしの半角数字）と環境変数名で答える。
+  - フック
+  - Stop
+  - 回復
+  text: クラッシュからの回復に備え、エージェントが終わるときに状態の保存や結果の検証をさせるフックのイベントは [[Stop]] である。
+  note: イベント名で答える。
 - id: Z-CTX-013
   field: コンテキスト管理と信頼性
   importance: A
@@ -878,10 +879,10 @@ cards:
   field: コンテキスト管理と信頼性
   importance: A
   topics:
-  - 自動メモリ
-  - MEMORY.md
-  text: Claude Code の自動メモリ MEMORY.md は、セッション開始時に先頭の [[200]] 行か 25KB のどちらか先に達するところまで読み込まれる。
-  note: 行数を半角数字で答える。
+  - エラー伝播
+  - カバレッジの注記
+  text: coordinator は、部分的な結果で先へ進むとき、最終出力に、裏付けのある内容と情報源が使えず空白の主題を示す [[カバレッジ|coverage]] の注記を付ける。
+  note: 英語名か、そのカタカナ表記で答える。
 - id: Z-CTX-015
   field: コンテキスト管理と信頼性
   importance: B

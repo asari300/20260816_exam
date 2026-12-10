@@ -212,7 +212,7 @@ resp = client.messages.create(
 | **resources** | **アプリケーション**（どの文脈を使うかをアプリが決める） | 読み取り用のデータ（ファイル、スキーマ、課題の一覧） | `resources/list`、`resources/read` |
 | **prompts** | **利用者**（明示的に選ぶ） | 再利用できるプロンプトのテンプレート | `prompts/list`、`prompts/get` |
 
-- トランスポートは、ローカル用の **stdio** と、リモート用の **Streamable HTTP**（Claude Code では `http`。旧来の SSE も使える）。
+- トランスポートは、ローカル用の **stdio** と、リモート用の **Streamable HTTP**（Claude Code では `http`。旧来の SSE も使える）。Claude Code では `claude mcp add --transport http …` のように `--transport` で選ぶ（`http`・`stdio`、`sse` は非推奨）。
 - 仕様は、ツール呼び出しに**人が介在できる**（拒否できる）ことを推奨している。
 
 ### resources でコンテンツの目録を見せる

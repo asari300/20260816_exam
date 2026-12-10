@@ -142,7 +142,8 @@ Claude Agent SDK は Claude Code と同じループを埋め込める。自分�
 ### subagent のコンテキストは分離されている
 
 - subagent は**新しい会話**で始まる。coordinator の会話履歴やツール結果は**自動では引き継がれない**。親から子へ渡るのは、**Agent ツールの `prompt` 文字列**だけ（加えてプロジェクトの CLAUDE.md とツール定義、`AgentDefinition.prompt`）。
-- subagent の途中のツール呼び出しや中間結果は subagent の中に留まり、**最終メッセージだけが親に返る**。これが「コンテキストの隔離」の利点で、coordinator のコンテキストが膨らまない。
+- subagent の途中のツール呼び出しや中間結果は subagent の中に留まり、**最終メッセージだけが親に返る**。親の会話では、これは **Agent ツールの `tool_result`** として届く。これが「コンテキストの隔離」の利点で、coordinator のコンテキストが膨らまない。
+- subagent が `maxTurns` の上限で止まると、Agent ツールの結果の出力には、**未完であることを示す `partial` の印**が付いて返る（Claude Code v2.1.246 以降）。coordinator は未完と分かるので、resume で続けさせるか、別の方法を選べる。
 - 呼び出し間で記憶を共有することもない。必要な事実は**その都度 prompt に書く**。
 
 ### coordinator の仕事
@@ -218,7 +219,7 @@ options = ClaudeAgentOptions(
 )
 ```
 
-- プログラムで定義した subagent は、`.claude/agents/` のファイル定義より**優先**される。
+- プログラムで定義した subagent は、`.claude/agents/` のファイル定義より**優先**される。ファイル定義どうしで同名があるときは、優先順位の高い場所が勝つ（上から、managed settings、`--agents` フラグ、プロジェクトの `.claude/agents/`、ユーザーの `~/.claude/agents/`、プラグイン）。
 - 深さと並行数にも上限がある（深さは既定で3層、環境変数 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`。並行数は `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`）。subagent のコストも合算される（`maxBudgetUsd` は subagent の支出を含む）。
 
 ### 完全な結果を prompt に入れる
@@ -431,7 +432,7 @@ async def normalize_dates(input_data, tool_use_id, context):
 | `tool_result` の形式・順序・`is_error`、並列のとき1つの user メッセージ | https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls ・ https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use |
 | Messages API はステートレス（毎回全履歴を送る） | https://platform.claude.com/docs/en/build-with-claude/working-with-messages |
 | Agent SDK のループ、`ResultMessage.subtype`、`max_turns`／`max_budget_usd` | https://platform.claude.com/docs/en/agent-sdk/agent-loop |
-| subagent の隔離、`AgentDefinition` の項目、`Agent` ツール（旧 `Task`）、深さ・並行数の上限 | https://platform.claude.com/docs/en/agent-sdk/subagents ・ https://code.claude.com/docs/en/sub-agents |
+| subagent の隔離（最終メッセージだけが返る）、`partial` の印、同名の定義の優先順位、`AgentDefinition` の項目、`Agent` ツール（旧 `Task`）、深さ・並行数の上限 | https://platform.claude.com/docs/en/agent-sdk/subagents ・ https://code.claude.com/docs/en/sub-agents |
 | フックのイベント、`permissionDecision`、`updatedInput`、`updatedToolOutput`、`onFailure` | https://platform.claude.com/docs/en/agent-sdk/hooks ・ https://code.claude.com/docs/en/hooks |
 | シェルフックの終了コード 2 でブロック | https://code.claude.com/docs/en/hooks |
 | `resume`／`continue`／`fork_session`、セッションの保存場所 | https://platform.claude.com/docs/en/agent-sdk/sessions |
