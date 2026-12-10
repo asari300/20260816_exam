@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>確率と確率分布（順列・組合せ・条件付き確率・ベイズ・代表的な分布・中心極限定理） | データサイエンティスト検定 リテラシーレベル</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 確率と確率分布（順列・組合せ・条件付き確率・ベイズ・代表的な分布・中心極限定理）</nav>
+<h1>確率と確率分布（順列・組合せ・条件付き確率・ベイズ・代表的な分布・中心極限定理）</h1>
+<p>スキルチェックリスト ver.6 の <strong>DS「統計数理基礎」（順列・組合せ、確率の基本概念、ベイズの定理、5つ以上の代表的な確率分布、二項分布の近似）</strong>、<strong>微分・積分基礎（確率密度関数の定積分）</strong> にあたる。ほぼすべてが <strong>必須スキル</strong> に指定されている項目なので、定義と使い分けを確実に押さえる。IPA の応用情報でもベイズが繰り返し出ている（ipa-ap R06H-AM-01・R06A-AM-76）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題範囲のキーワード（言い換え）</th>
+<th>出どころ</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>順列 nPr と組合せ nCr の使い分け</td>
+<td>DS 統計数理基礎</td>
+<td>1</td>
+</tr>
+<tr>
+<td>確率・条件付き確率・期待値・独立の意味</td>
+<td>DS 統計数理基礎</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>ベイズの定理（事後確率）</td>
+<td>DS 統計数理基礎</td>
+<td>4</td>
+</tr>
+<tr>
+<td>5つ以上の代表的な確率分布を説明できる</td>
+<td>DS 統計数理基礎</td>
+<td>5〜8</td>
+</tr>
+<tr>
+<td>二項分布は試行回数が増えるとどの分布に近づくか</td>
+<td>DS 統計数理基礎</td>
+<td>6</td>
+</tr>
+<tr>
+<td>確率密度関数の定積分が確率になる</td>
+<td>DS 微分・積分基礎</td>
+<td>8</td>
+</tr>
+<tr>
+<td>母集団と標本、標本平均の分布（中心極限定理）</td>
+<td>DS／カリキュラム 2-1</td>
+<td>9</td>
+</tr>
+<tr>
+<td>標準正規分布の平均と分散</td>
+<td>DS 統計数理基礎</td>
+<td>8（第4章も）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 順列と組合せ</h2>
+<blockquote>
+<p><strong>順列と組合せ</strong>　<code>F-DS-007</code></p>
+<div class="math-block">\[ {}_{n}P_{r} = \dfrac{n!}{(n-r)!} \qquad {}_{n}C_{r} = \dfrac{n!}{r!\,(n-r)!} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n\)</td>
+<td>全体の個数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(r\)</td>
+<td>取り出す個数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\({}_{n}P_{r}\)</td>
+<td>順列の数（順序を区別して並べる）</td>
+<td>通り</td>
+</tr>
+<tr>
+<td>\({}_{n}C_{r}\)</td>
+<td>組合せの数（順序を区別しない）</td>
+<td>通り</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 同じものを重複して取らない（非復元）。順序が結果を変えるなら順列、変えないなら組合せ。</p>
+<p><strong>ポイント</strong>: \({}_{n}P_{r} = {}_{n}C_{r} \times r!\)。5人から2人を選ぶなら組合せ 10通り、委員長と副委員長なら順列 20通り。</p>
+</blockquote>
+<p><strong>数値例</strong> 5人から2人：</p>
+<ul>
+<li>順序を区別する（委員長と副委員長）→ \({}_{5}P_{2}\) = 5×4 = <strong>20</strong> 通り。</li>
+<li>順序を区別しない（2人の代表）→ \({}_{5}C_{2}\) = 20/2 = <strong>10</strong> 通り。</li>
+</ul>
+<blockquote>
+<p><strong>使い分け</strong>：役割・順位・並び順が結果を変えるなら <strong>順列</strong>、集まりだけが問題なら <strong>組合せ</strong>。</p>
+</blockquote>
+<h2>2. 確率の基本</h2>
+<ul>
+<li><strong>確率</strong> は 0〜1。すべての場合を合わせると 1。事象 A の <strong>余事象</strong> の確率は 1−P(A)。</li>
+<li><strong>排反</strong>（同時に起きない）なら P(A または B) = P(A)+P(B)。そうでなければ P(A∪B) = P(A)+P(B)−P(A∩B)。</li>
+<li><strong>期待値</strong> は «確率で重みを付けた平均»。</li>
+</ul>
+<blockquote>
+<p><strong>条件付き確率と独立</strong>　<code>F-DS-008</code></p>
+<div class="math-block">\[ P(A \mid B) = \dfrac{P(A \cap B)}{P(B)} \qquad \text{独立} \iff P(A \cap B) = P(A)\,P(B) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P(A \mid B)\)</td>
+<td>B が起きたという条件の下で A が起きる確率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P(A \cap B)\)</td>
+<td>A と B が同時に起きる確率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P(B)\)</td>
+<td>B が起きる確率（0より大きい）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P(A)\)</td>
+<td>A が起きる確率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: P(B) ＞ 0。独立なら P(A|B) = P(A)（B を知っても A の確率は変わらない）。</p>
+<p><strong>ポイント</strong>: 排反（同時に起きない）と独立は別の概念。排反で確率が0でないなら、むしろ独立ではない。</p>
+</blockquote>
+<blockquote>
+<p><strong>離散確率変数の期待値と分散</strong>　<code>F-DS-010</code></p>
+<div class="math-block">\[ E[X] = \sum_{k} x_{k}\,p_{k} \qquad V[X] = E[X^{2}] - (E[X])^{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(E[X]\)</td>
+<td>期待値（確率で重みを付けた平均）</td>
+<td>X の単位</td>
+</tr>
+<tr>
+<td>\(V[X]\)</td>
+<td>分散</td>
+<td>X の単位の2乗</td>
+</tr>
+<tr>
+<td>\(x_{k}\)</td>
+<td>X がとりうる値</td>
+<td>X の単位</td>
+</tr>
+<tr>
+<td>\(p_{k}\)</td>
+<td>X = x_k となる確率（合計は1）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 線形性 E[aX+b] = aE[X]+b、V[aX+b] = a²V[X]。定数を足しても分散は変わらない。</p>
+<p><strong>ポイント</strong>: サイコロ1個の期待値は 3.5、分散は 35/12（約2.92）。</p>
+</blockquote>
+<p><strong>数値例</strong> サイコロ1個：E[X] = (1+2+…+6)/6 = <strong>3.5</strong>。E[X²] = 91/6、V[X] = 91/6 − 3.5² = <strong>35/12 ≈ 2.92</strong>。</p>
+<p><strong>条件付き確率の例</strong> P(A∩B)=0.3、P(B)=0.5 なら P(A∣B) = 0.3/0.5 = <strong>0.6</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>独立</strong> は «P(A∩B)=P(A)P(B)»。<strong>排反</strong> は «P(A∩B)=0»。確率が0でない2つの事象が排反なら、独立ではない。</p>
+</blockquote>
+<h2>3. 場合の数と確率の使い分け（確認表）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>使う道具</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>並べ方・順位</td>
+<td>順列</td>
+</tr>
+<tr>
+<td>選び方（メンバー）</td>
+<td>組合せ</td>
+</tr>
+<tr>
+<td>「B が起きたとき A が起きる確率」</td>
+<td>条件付き確率</td>
+</tr>
+<tr>
+<td>「結果から原因を推定」</td>
+<td>ベイズの定理</td>
+</tr>
+<tr>
+<td>「n 回のうち k 回成功」</td>
+<td>二項分布</td>
+</tr>
+<tr>
+<td>「一定時間にまれな事象が起きる回数」</td>
+<td>ポアソン分布</td>
+</tr>
+</tbody>
+</table></div>
+<h2>4. ベイズの定理</h2>
+<blockquote>
+<p><strong>ベイズの定理</strong>　<code>F-DS-009</code></p>
+<div class="math-block">\[ P(A \mid B) = \dfrac{P(B \mid A)\,P(A)}{P(B)} = \dfrac{P(B \mid A)\,P(A)}{P(B \mid A)\,P(A) + P(B \mid \bar{A})\,P(\bar{A})} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P(A)\)</td>
+<td>事前確率（A の起きやすさ。観測前の値）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P(B \mid A)\)</td>
+<td>尤度（A のとき B が観測される確率）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P(A \mid B)\)</td>
+<td>事後確率（B を観測したあとの A の確率）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P(B)\)</td>
+<td>B が観測される全確率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P(\bar{A})\)</td>
+<td>A が起きない確率（1−P(A)）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: A と \bar{A} が全事象を分割している（互いに排反で、合わせて1）。</p>
+<p><strong>ポイント</strong>: 〔取り違え注意〕P(B|A) と P(A|B) は別物。検査の感度が高くても、有病率が低ければ陽性の人が本当に病気である確率（事後確率）は低い。</p>
+</blockquote>
+<p><strong>数値例</strong> ある病気の有病率（事前確率）1%、検査の感度（病気の人が陽性）90%、偽陽性率（健康な人が陽性）5%。陽性が出たとき本当に病気である確率（事後確率）は</p>
+<p>P(病気|陽性) ＝ 0.9×0.01 ÷ (0.9×0.01 ＋ 0.05×0.99) ＝ 0.009 ÷ 0.0585 ≒ <strong>0.154（約15%）</strong>。</p>
+<p>感度が高くても、<strong>有病率が低いと陽性の大半は偽陽性</strong>になる（Python で検算済み）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>事前確率</td>
+<td>観測前の確率 P(A)</td>
+</tr>
+<tr>
+<td>尤度</td>
+<td>A のときデータ B が得られる確率 P(B∣A)</td>
+</tr>
+<tr>
+<td><strong>事後確率</strong></td>
+<td>データを得た後の確率 P(A∣B)（ベイズの定理で求める）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ベイズ統計</strong>：<strong>事前分布・事後分布</strong> といった確率の考え方に基づいて体系化された統計理論。機械学習・迷惑メールフィルターなどに利用される（ipa-ap R06A-AM-76）。<strong>事後確率を求める場面</strong>は «取り出した玉の色から、どの袋から取り出されたのかを推定する»（ipa-ap R06H-AM-01）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：原因から結果の確率（P(玉の色|袋)）は <strong>尤度</strong>、結果から原因の確率（P(袋|玉の色)）が <strong>事後確率</strong>。逆向きを混同しない。</p>
+</blockquote>
+<h2>5. 確率変数と分布の分類</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>変数</th>
+<th>代表例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>離散</strong></td>
+<td>とびとびの値（回数・個数）</td>
+<td>ベルヌーイ・二項・ポアソン・幾何</td>
+</tr>
+<tr>
+<td><strong>連続</strong></td>
+<td>連続した値（時間・身長）</td>
+<td>一様・指数・正規・t・カイ二乗・F</td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 離散分布：ベルヌーイ・二項・ポアソン</h2>
+<ul>
+<li><strong>ベルヌーイ分布</strong>：1回の試行で成功(1)／失敗(0)、成功確率 p。平均 p、分散 p(1−p)。</li>
+<li><strong>二項分布</strong>：ベルヌーイ試行を <strong>n 回独立に</strong> 行ったときの成功回数。</li>
+</ul>
+<blockquote>
+<p><strong>二項分布の確率・平均・分散</strong>　<code>F-DS-011</code></p>
+<div class="math-block">\[ P(X=k) = {}_{n}C_{k}\,p^{k}(1-p)^{n-k} \qquad E[X]=np \qquad V[X]=np(1-p) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(X\)</td>
+<td>n 回の試行での成功回数</td>
+<td>回</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>試行回数</td>
+<td>回</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>成功回数（0以上n以下）</td>
+<td>回</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>1回の試行で成功する確率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\({}_{n}C_{k}\)</td>
+<td>n 回のうち k 回成功する選び方の数</td>
+<td>通り</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各試行は独立で、成功確率 p が一定（ベルヌーイ試行）。n が大きいと正規分布で近似できる（平均 np・分散 np(1−p)）。</p>
+<p><strong>ポイント</strong>: n=10、p=0.3 なら平均3・分散2.1。p=0.5 のとき分布は左右対称。</p>
+</blockquote>
+<p><strong>数値例</strong> n=10、p=0.3：平均 = <strong>3</strong>、分散 = <strong>2.1</strong>。ちょうど2回成功する確率 = \({}_{10}C_{2}\) × 0.3² × 0.7⁸ = 45×0.09×0.0576 ≒ <strong>0.2335</strong>。</p>
+<p><strong>二項分布の近似（必須）</strong>：<strong>試行回数 n が大きくなると、二項分布は正規分布（平均 np・分散 np(1−p)）に近づく</strong>。n が大きく p が小さいときは平均 λ=np の <strong>ポアソン分布</strong> で近似できる。
+<strong>数値例</strong> n=100、p=0.5：平均 50、標準偏差 √(100×0.25) = <strong>5</strong>。約95%が 40〜60 の範囲に入る（±2σ）。</p>
+<blockquote>
+<p><strong>ポアソン分布</strong>　<code>F-DS-012</code></p>
+<div class="math-block">\[ P(X=k) = \dfrac{\lambda^{k} e^{-\lambda}}{k!} \qquad E[X]=V[X]=\lambda \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(X\)</td>
+<td>一定の期間・区間に起きる事象の回数</td>
+<td>回</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>起きた回数（0以上の整数）</td>
+<td>回</td>
+</tr>
+<tr>
+<td>\(\lambda\)</td>
+<td>期間あたりの平均発生回数（平均＝分散）</td>
+<td>回</td>
+</tr>
+<tr>
+<td>\(e\)</td>
+<td>ネイピア数（約2.718）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 事象が独立にまれに起き、平均発生率が一定。コールセンターへの1時間あたりの着信数や稀な不良品の個数に使う。</p>
+<p><strong>ポイント</strong>: 平均と分散が等しいのが特徴。二項分布で n が大きく p が小さいとき、λ=np のポアソン分布で近似できる。</p>
+</blockquote>
+<p><strong>数値例</strong> λ=2 なら P(X=0) = e⁻² ≒ <strong>0.1353</strong>、P(X=3) = e⁻² × 8/6 ≒ <strong>0.1804</strong>。</p>
+<h2>7. 連続分布：一様・指数</h2>
+<ul>
+<li><strong>一様分布</strong>：区間内のどの値も同じ確率密度（サイコロの目が離散一様、乱数が連続一様）。</li>
+<li><strong>指数分布</strong>：事象が起きる <strong>間隔（待ち時間）</strong> の分布。ポアソン過程で、事象の発生回数がポアソン分布なら、次の発生までの時間は指数分布。平均が λ の逆数〔補足〕。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：ポアソン分布は <strong>回数</strong>（離散）、指数分布は <strong>間隔の長さ</strong>（連続）。同じ現象の2つの側面。</p>
+</blockquote>
+<h2>8. 正規分布と標準正規分布</h2>
+<blockquote>
+<p><strong>正規分布の確率密度と標準化</strong>　<code>F-DS-013</code></p>
+<div class="math-block">\[ f(x) = \dfrac{1}{\sqrt{2\pi\sigma^{2}}} \exp\!\left(-\dfrac{(x-\mu)^{2}}{2\sigma^{2}}\right) \qquad Z = \dfrac{X-\mu}{\sigma} \sim N(0,1) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f(x)\)</td>
+<td>確率密度（面積が確率になる。値そのものは確率ではない）</td>
+<td>1/x の単位</td>
+</tr>
+<tr>
+<td>\(\mu\)</td>
+<td>平均（分布の中心）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(\sigma\)</td>
+<td>標準偏差（広がり）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(Z\)</td>
+<td>標準化した確率変数（標準正規分布に従う）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 平均を中心に左右対称の釣り鐘型。標準正規分布 N(0,1) は平均0・分散1。確率は確率密度関数を区間で定積分した面積。</p>
+<p><strong>ポイント</strong>: 平均±1σに約68%、±2σに約95%、±3σに約99.7%。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区間</th>
+<th>含まれる割合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>平均 ± 1σ</td>
+<td>約 <strong>68.3%</strong></td>
+</tr>
+<tr>
+<td>平均 ± 2σ</td>
+<td>約 <strong>95.4%</strong></td>
+</tr>
+<tr>
+<td>平均 ± 3σ</td>
+<td>約 <strong>99.7%</strong></td>
+</tr>
+<tr>
+<td>± 1.96σ</td>
+<td>ちょうど約 <strong>95%</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>標準正規分布 N(0,1)</strong> は平均0・分散1（標準偏差1）。任意の正規分布は標準化（z スコア）で N(0,1) に直せる。</li>
+<li><strong>連続分布の確率は面積</strong>：確率密度関数 f(x) を区間 [a,b] で <strong>定積分</strong> した値が P(a≦X≦b)。f(x) の値そのものは確率ではない（1 を超えてもよい）。全区間の積分は 1。1点の確率は 0。</li>
+<li>左右対称・釣り鐘型。平均 ＝ 中央値 ＝ 最頻値。</li>
+</ul>
+<p><strong>数値例</strong> X ~ N(50, 10²) のとき、70 点の z は (70−50)/10 = 2 → 上側確率は約 2.3%（偏差値70）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：確率密度は «密度» であって確率ではない。連続変数で P(X=a) は 0。</p>
+</blockquote>
+<h2>9. 標本の分布：大数の法則・中心極限定理</h2>
+<ul>
+<li><strong>大数の法則</strong>：標本の大きさを増やすと、標本平均は母平均に近づく。</li>
+<li><strong>中心極限定理</strong>：平均 μ・<strong>有限の分散 σ²</strong> をもつ母集団から <strong>独立に</strong> 標本を取るとき、母集団がどんな分布でも、<strong>標本の大きさ n が大きければ、標本平均の分布は平均 μ・標準偏差 σ/√n の正規分布に近づく</strong>。推定・検定の理論的な土台（第6章）。«標本平均の分布» の話で、元のデータの分布が正規分布になるわけではない。
+<ul>
+<li>確認（Python）：指数分布（右に裾が長い。歪度 1.96）から標本平均を2万回求めると、n＝1 で歪度 1.96、n＝5 で 0.87、n＝50 で 0.26 と対称に近づき、標準偏差は理論値 σ/√n（n＝50 で 0.141）と一致し、±1.96σ/√n に 95.4% が入った。</li>
+<li>大数の法則との違い：大数の法則は標本平均が <strong>母平均に近づく</strong>（値の話）、中心極限定理は標本平均の <strong>分布の形が正規分布に近づく</strong>（分布の話）。</li>
+</ul>
+</li>
+</ul>
+<h2>10. 推定・検定で使う分布（予告）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分布</th>
+<th>使う場面</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>t 分布</strong></td>
+<td>母分散が未知のときの平均の検定・推定</td>
+<td>n が大きいと正規分布に近づく。自由度 n−1</td>
+</tr>
+<tr>
+<td><strong>カイ二乗分布</strong></td>
+<td>独立性の検定・適合度の検定</td>
+<td>非負の値。右に裾が長い</td>
+</tr>
+<tr>
+<td><strong>F 分布</strong></td>
+<td>分散の比の検定・分散分析</td>
+<td>〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<h2>数値の確認</h2>
+<ul>
+<li>順列・組合せ、ベイズの事後確率、二項分布の確率、ポアソン、正規分布の被覆率（誤差関数）は Python で検算済み。</li>
+<li>標準正規分布の値：±1.645 で約90%、±1.96 で約95%、±2.576 で約99%（誤差関数で計算して一致を確認）。</li>
+</ul>
+<h2>引っかけまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>順列 / 組合せ</td>
+<td>順序を区別する（多い）／しない（少ない）</td>
+</tr>
+<tr>
+<td>独立 / 排反</td>
+<td>掛け算で書ける／同時に起きない</td>
+</tr>
+<tr>
+<td>尤度 P(B∣A) / 事後確率 P(A∣B)</td>
+<td>原因から結果／結果から原因</td>
+</tr>
+<tr>
+<td>二項分布 / ポアソン分布</td>
+<td>n 回中の成功回数（n 固定）／一定区間の発生回数（上限なし）</td>
+</tr>
+<tr>
+<td>確率密度 / 確率</td>
+<td>密度（面積が確率）／面積そのもの</td>
+</tr>
+<tr>
+<td>標準正規分布の平均・分散</td>
+<td>0・1</td>
+</tr>
+</tbody>
+</table></div>
+<h2>根拠（fact → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>順列・組合せ・確率の基本・ベイズの定理・5つ以上の確率分布・二項分布の近似・標準正規分布の平均と分散・確率密度関数の定積分（★1・必須）</td>
+<td>スキルチェックリスト ver.6 DS（https://www.datascientist.or.jp/common/docs/skillcheck_ver6.00.xlsx）</td>
+</tr>
+<tr>
+<td>ベイズ統計の説明、事後確率を求める場面</td>
+<td>ipa-ap R06A-AM-76、ipa-ap R06H-AM-01</td>
+</tr>
+<tr>
+<td>数値例の計算（事後確率 0.1538、二項 0.2335、ポアソン 0.1353 など）と正規分布の被覆率</td>
+<td>Python による検算</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕指数分布の平均、F 分布の用途は公式の項目文面に無く、一般的な統計の知識による。カードには使わない。中心極限定理の名称は公式の項目文面に無いが、標準的な定理で、上の Python の確認で挙動を検証した（正確さ B）。</p>
+
+<div class="pager"><div>← <a href="04-stats.html">統計の基礎（尺度・代表値・ばらつき・標準化・相関・サンプリング・実験計画）</a></div><div><a href="06-inference.html">推定と検定（点推定・区間推定・仮説検定・p 値・2種類の過誤・t 検定・カイ二乗検定）</a> →</div></div>
+</div></body></html>
