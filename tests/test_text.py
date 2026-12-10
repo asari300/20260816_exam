@@ -239,6 +239,22 @@ def test_structure_columns():
     assert validate_columns(exam, rec) == []     # 解答数 = 必須2 + 選択1問×2小問 = 4
 
 
+def test_table_from_manual():
+    """`answers: table` の目視転記。選択範囲は exam.yaml の choose で決まり、配点計は転記側の値と突き合う。"""
+    from examkit.steps.extract_answers import blocks_from_manual, structure_table
+    exam = _stub_exam({"range": [3, 4], "count": 1})
+    rec = {"1": {"points": 15, "each": 3, "answers": list("カリホヲロ")},
+           "2": {"points": 10, "each": 2, "answers": list("イロハニホ")},
+           "3": {"points": 10, "each": 2, "answers": ["ロ g", "イ c", "ホ e", "ハ b", "ニ a"]},
+           "4": {"points": 10, "each": 2, "answers": list("ヌルリロニ")}}
+    blocks = blocks_from_manual(exam, "X", rec)
+    assert [(b["no"], b["mode"], len(b["blanks"])) for b in blocks] == [
+        (1, "必須", 5), (2, "必須", 5), (3, "選択", 5), (4, "選択", 5)]
+    assert blocks[2]["blanks"][0] == {"no": "1", "group": "", "answer": "ロ g", "points": 2, "remark": ""}
+    # 15 + 10 + (10×2問から1問選択) = 35。配点計の取り違えは構造の満点に出る
+    assert [b["points"] for b in structure_table(exam, "X", blocks)] == [25, 10]
+
+
 def test_syllabus_exam():
     """過去問を持たない試験（kind: syllabus）。years も sections も scoring も無くて読める。"""
     from pathlib import Path
