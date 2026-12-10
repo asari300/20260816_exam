@@ -1,0 +1,1137 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コンピュートリソースの展開と管理（ARM・Bicep・VM・コンテナー・App Service） | Microsoft Azure Administrator</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ コンピュートリソースの展開と管理（ARM・Bicep・VM・コンテナー・App Service）</nav>
+<h1>コンピュートリソースの展開と管理（ARM・Bicep・VM・コンテナー・App Service）</h1>
+<p>この分野は学習ガイドで <strong>20〜25%</strong>（このリポジトリの weight は中央値の 22.5%）。「<strong>テンプレートで展開する</strong>」「<strong>VM とそのディスク・可用性を設計する</strong>」「<strong>コンテナーと App Service の使い分け</strong>」が柱。製品の選択（ACI／ACA／AKS、VM／App Service）と、<strong>層（SKU）ごとの機能差</strong>（スロットは Standard 以上など）が問われやすい。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>学習ガイドの項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ARM テンプレート／Bicep ファイルを読み解く</td>
+<td>2</td>
+</tr>
+<tr>
+<td>既存の ARM テンプレートを変更する</td>
+<td>2</td>
+</tr>
+<tr>
+<td>既存の Bicep ファイルを変更する</td>
+<td>2</td>
+</tr>
+<tr>
+<td>ARM テンプレート／Bicep でリソースを展開する</td>
+<td>3</td>
+</tr>
+<tr>
+<td>展開をテンプレートとしてエクスポートする、または ARM テンプレートを Bicep に変換する</td>
+<td>4</td>
+</tr>
+<tr>
+<td>仮想マシンを作成する</td>
+<td>5</td>
+</tr>
+<tr>
+<td>仮想マシンのホストでの暗号化を構成する</td>
+<td>6</td>
+</tr>
+<tr>
+<td>仮想マシンを別のリソースグループ・サブスクリプション・リージョンへ移動する</td>
+<td>7</td>
+</tr>
+<tr>
+<td>仮想マシンのサイズを管理する</td>
+<td>8</td>
+</tr>
+<tr>
+<td>仮想マシンのディスクを管理する</td>
+<td>9</td>
+</tr>
+<tr>
+<td>仮想マシンを可用性ゾーンと可用性セットに展開する</td>
+<td>10</td>
+</tr>
+<tr>
+<td>仮想マシンスケールセットを展開・構成する</td>
+<td>11</td>
+</tr>
+<tr>
+<td>Azure Container Registry を作成・管理する</td>
+<td>13</td>
+</tr>
+<tr>
+<td>Azure Container Instances でコンテナーをプロビジョニングする</td>
+<td>14</td>
+</tr>
+<tr>
+<td>Azure Container Apps でコンテナーをプロビジョニングする</td>
+<td>15</td>
+</tr>
+<tr>
+<td>コンテナーのサイズとスケールを管理する（ACI・ACA）</td>
+<td>14・15</td>
+</tr>
+<tr>
+<td>App Service プランをプロビジョニングする</td>
+<td>17</td>
+</tr>
+<tr>
+<td>App Service プランのスケールを構成する</td>
+<td>18</td>
+</tr>
+<tr>
+<td>App Service を作成する</td>
+<td>17</td>
+</tr>
+<tr>
+<td>App Service の証明書と TLS を構成する</td>
+<td>19</td>
+</tr>
+<tr>
+<td>既存のカスタム DNS 名を App Service にマップする</td>
+<td>19</td>
+</tr>
+<tr>
+<td>App Service のバックアップを構成する</td>
+<td>20</td>
+</tr>
+<tr>
+<td>App Service のネットワーク設定を構成する</td>
+<td>21</td>
+</tr>
+<tr>
+<td>App Service のデプロイスロットを構成する</td>
+<td>22</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 全体像：製品の選び方</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要件</th>
+<th>選ぶもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OS から自分で管理したい、既存アプリをそのまま移したい</td>
+<td><strong>仮想マシン（VM）</strong></td>
+</tr>
+<tr>
+<td>同じ VM を自動で増減させたい</td>
+<td><strong>仮想マシンスケールセット（VMSS）</strong></td>
+</tr>
+<tr>
+<td>Web アプリ・API を、OS を意識せず動かしたい</td>
+<td><strong>App Service</strong></td>
+</tr>
+<tr>
+<td>単発・短時間のコンテナーを、オーケストレーションなしで</td>
+<td><strong>Azure Container Instances（ACI）</strong></td>
+</tr>
+<tr>
+<td>HTTP／イベント駆動のコンテナーを、Kubernetes を意識せず（ゼロスケールあり）</td>
+<td><strong>Azure Container Apps（ACA）</strong></td>
+</tr>
+<tr>
+<td>Kubernetes の API・制御が必要</td>
+<td>AKS（学習ガイドの範囲外。比較のために名前だけ）</td>
+</tr>
+<tr>
+<td>コンテナーイメージを保管</td>
+<td><strong>Azure Container Registry（ACR）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. ARM テンプレートと Bicep を読む・変更する</h2>
+<p><strong>ARM テンプレート</strong>は JSON、<strong>Bicep</strong> は同じ内容を書く簡潔な宣言型の言語（コンパイルすると ARM テンプレートになる）。どちらも<strong>宣言型</strong>で、<strong>冪等</strong>（何度展開しても同じ状態に収束する）。</p>
+<h3>2.1 ARM テンプレートの構造</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>セクション</th>
+<th>内容</th>
+<th>必須か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$schema</code></td>
+<td>スキーマの場所</td>
+<td><strong>必須</strong></td>
+</tr>
+<tr>
+<td><code>contentVersion</code></td>
+<td>テンプレートのバージョン</td>
+<td><strong>必須</strong></td>
+</tr>
+<tr>
+<td><code>parameters</code></td>
+<td>展開時に渡す値（型・既定値・許可値）</td>
+<td>任意</td>
+</tr>
+<tr>
+<td><code>variables</code></td>
+<td>テンプレート内で使い回す値</td>
+<td>任意</td>
+</tr>
+<tr>
+<td><code>functions</code></td>
+<td>ユーザー定義関数</td>
+<td>任意</td>
+</tr>
+<tr>
+<td><code>resources</code></td>
+<td>展開するリソース</td>
+<td><strong>必須</strong></td>
+</tr>
+<tr>
+<td><code>outputs</code></td>
+<td>展開後に返す値</td>
+<td>任意</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>上限（ドキュメントの記載）：パラメーター <strong>256</strong>、変数 <strong>256</strong>、リソース <strong>800</strong>、出力 <strong>64</strong>、テンプレートのサイズ <strong>4 MB</strong>。</li>
+<li><code>copy</code> でリソースやプロパティを<strong>繰り返し</strong>作れる（<code>mode: serial|parallel</code>、<code>batchSize</code>）。</li>
+<li><strong>依存関係</strong>：ほかのリソースを<strong>参照すると暗黙の依存</strong>になる。明示の <code>dependsOn</code> はまれにしか要らない。</li>
+</ul>
+<h3>2.2 Bicep の主な書き方</h3>
+<pre><code class="language-bicep">param location string = resourceGroup().location
+param storageName string
+
+resource sa 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: storageName
+  location: location
+  sku: { name: 'Standard_LRS' }
+  kind: 'StorageV2'
+}
+
+output endpoint string = sa.properties.primaryEndpoints.blob
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キーワード</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>param</code></td>
+<td>パラメーター</td>
+</tr>
+<tr>
+<td><code>var</code></td>
+<td>変数</td>
+</tr>
+<tr>
+<td><code>resource</code></td>
+<td>展開するリソース（シンボル名・種類@API バージョン）</td>
+</tr>
+<tr>
+<td><code>existing</code></td>
+<td><strong>既存のリソースを参照</strong>（展開はしない）</td>
+</tr>
+<tr>
+<td><code>module</code></td>
+<td>別の Bicep ファイルを部品として呼ぶ</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>出力</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>シンボル名で参照するだけで<strong>暗黙の依存</strong>になる。</li>
+<li><strong>変更するとき</strong>は、リソースの <code>properties</code> と、パラメーターの既定値・許可値を読み、<strong>API バージョンと SKU・場所</strong>に注意する。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：ARM テンプレートで必須なのは <code>$schema</code>・<code>contentVersion</code>・<code>resources</code> の3つ。<code>parameters</code>・<code>variables</code>・<code>outputs</code> は任意。</p>
+</blockquote>
+<hr />
+<h2>3. テンプレートで展開する</h2>
+<h3>3.1 展開のスコープとコマンド</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>スコープ</th>
+<th>Azure CLI</th>
+<th>PowerShell</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>リソースグループ</td>
+<td><code>az deployment group create --resource-group rg --template-file main.bicep</code></td>
+<td><code>New-AzResourceGroupDeployment -ResourceGroupName rg -TemplateFile main.bicep</code></td>
+</tr>
+<tr>
+<td>サブスクリプション</td>
+<td><code>az deployment sub create --location japaneast --template-file ...</code></td>
+<td><code>New-AzSubscriptionDeployment</code></td>
+</tr>
+<tr>
+<td>管理グループ</td>
+<td><code>az deployment mg create --management-group-id ... --location ...</code></td>
+<td><code>New-AzManagementGroupDeployment</code></td>
+</tr>
+<tr>
+<td>テナント</td>
+<td><code>az deployment tenant create --location ...</code></td>
+<td><code>New-AzTenantDeployment</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>サブスクリプション・管理グループ・テナントの展開には <code>--location</code></strong> が要る（展開のメタデータの保存先）。リソースグループへの展開には不要（グループの場所を使う）。</li>
+<li>パラメーターの渡し方：<code>--parameters key=value</code>、またはパラメーターファイル（JSON、または <code>.bicepparam</code>）。<code>.bicepparam</code> を使うときは <code>--template-file</code> を付けずに <code>--parameters x.bicepparam</code> と書く。</li>
+</ul>
+<h3>3.2 展開モード</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>動き</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Incremental</strong>（既定）</td>
+<td>テンプレートに書かれたリソースを作成・更新。<strong>書かれていない既存リソースはそのまま</strong></td>
+</tr>
+<tr>
+<td><strong>Complete</strong></td>
+<td>テンプレートに<strong>無い</strong>リソースグループ内のリソースを<strong>削除</strong>する</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Complete は<strong>ルートレベルのテンプレートにだけ</strong>指定できる（リンクされた・入れ子のテンプレートは Incremental）。サブスクリプションスコープの展開では使えない。ドキュメントは Complete を「推奨しない」としており、<strong>デプロイメントスタック</strong>を案内している。</li>
+<li><strong>What-if</strong>：実際に展開する前に変更内容を確認する。<code>az deployment group what-if</code>、または <code>create --confirm-with-what-if</code>、PowerShell は <code>-Whatif</code>。変更の種類は Create／Delete／Modify／NoChange／Ignore／Deploy／NoEffect。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「テンプレートに無いリソースも削除して、環境を完全にテンプレートに揃えたい」→ <strong>Complete モード</strong>。既定は Incremental で、何も消さない。</p>
+</blockquote>
+<hr />
+<h2>4. エクスポートと変換（タスク：エクスポートと Bicep への変換）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>既存リソースグループをテンプレートにする</td>
+<td>ポータルの「<strong>テンプレートのエクスポート</strong>」、または <code>az group export --name rg</code></td>
+</tr>
+<tr>
+<td>過去の展開をそのままテンプレートにする</td>
+<td>展開の履歴から<strong>エクスポート／保存</strong>（元のテンプレートそのもの）</td>
+</tr>
+<tr>
+<td>ARM テンプレート（JSON）を Bicep にする</td>
+<td><code>az bicep decompile --file main.json</code>（<code>--force</code> で上書き）</td>
+</tr>
+<tr>
+<td>Bicep を ARM テンプレートにする</td>
+<td><code>az bicep build --file main.bicep</code></td>
+</tr>
+<tr>
+<td>パラメーターファイルを変換</td>
+<td><code>az bicep build-params</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>エクスポートはスナップショット</strong>。<strong>1回で最大 200 リソース</strong>。エクスポートしたテンプレートは、そのままでは再展開できないことがある（パラメーター化や調整が要る）。</li>
+<li><strong>decompile は移行の補助</strong>で、<strong>手作業での修正が必要</strong>になることがある。</li>
+<li><strong>テンプレートスペック</strong>（<code>az ts create</code>）は、ARM テンプレートを Azure に保存して再利用・共有する仕組み（読み取りには Template Spec Reader、作成には Template Spec Contributor）。</li>
+</ul>
+<hr />
+<h2>5. 仮想マシンの作成（タスク：仮想マシンを作成する）</h2>
+<p>作成時に決める主な項目：サブスクリプション・リソースグループ、VM 名、<strong>リージョン</strong>、<strong>可用性のオプション</strong>（なし／可用性ゾーン／可用性セット／スケールセット）、<strong>イメージ</strong>、<strong>サイズ</strong>、認証（SSH 鍵／パスワード）、ディスク（OS ディスクの種類・暗号化）、ネットワーク（VNet・サブネット・パブリック IP・NSG）、管理（診断・バックアップ・自動シャットダウン）。</p>
+<pre><code class="language-bash">az vm create --resource-group rg-app --name vm1 --image Ubuntu2204 \
+  --size Standard_D2s_v5 --admin-username azureuser --generate-ssh-keys \
+  --zone 1
+</code></pre>
+<p>〔補足：イメージの別名 <code>Ubuntu2204</code> とサイズ名は一例で、ページでは確認していない。試験ではサイズの選び方（ファミリー）を問われる〕</p>
+<h3>5.1 VM の状態と課金</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状態</th>
+<th>コンピュートの課金</th>
+<th>ディスク・ネットワーク</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Running</td>
+<td>あり</td>
+<td>あり</td>
+</tr>
+<tr>
+<td><strong>Stopped（OS から停止）</strong></td>
+<td><strong>あり</strong>（割り当てが残る）</td>
+<td>あり</td>
+</tr>
+<tr>
+<td><strong>Stopped (deallocated)</strong></td>
+<td><strong>なし</strong></td>
+<td>あり（ディスク・パブリック IP の設定など）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：ゲスト OS の中から shutdown しても、<strong>VM は deallocate されない</strong>（コンピュートの課金が続く）。Azure から<strong>停止</strong>操作をして初めて deallocated になる。</p>
+</blockquote>
+<hr />
+<h2>6. ホストでの暗号化（タスク：encryption at host）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>何を暗号化するか</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>サーバー側暗号化（SSE）</strong></td>
+<td>管理ディスク（保存データ）</td>
+<td><strong>常に有効</strong>。<strong>一時ディスクとキャッシュは含まれない</strong></td>
+</tr>
+<tr>
+<td><strong>ホストでの暗号化（encryption at host）</strong></td>
+<td><strong>一時ディスク・キャッシュ</strong>を含め、VM のホストで暗号化。ストレージへの流れも暗号化</td>
+<td>サブスクリプションで機能の登録が要る。VM は<strong>割り当て解除（deallocate）した状態</strong>で有効化</td>
+</tr>
+<tr>
+<td><strong>Azure Disk Encryption（ADE）</strong></td>
+<td>ゲスト OS 内（BitLocker／dm-crypt）で OS・データディスクを暗号化</td>
+<td>ドキュメントは<strong>ADE の提供を 2028-09-15 に終了</strong>と案内している</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">az feature register --namespace Microsoft.Compute --name EncryptionAtHost
+az vm create ... --encryption-at-host
+az vm update --resource-group rg-app --name vm1 --set securityProfile.encryptionAtHost=true
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>一時ディスクとキャッシュも</strong>暗号化したい」→ SSE では足りず、<strong>ホストでの暗号化</strong>。有効化するには VM を<strong>割り当て解除</strong>してから。</p>
+</blockquote>
+<hr />
+<h2>7. VM の移動（タスク：リソースグループ・サブスクリプション・リージョンへの移動）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>移動先</th>
+<th>方法</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>別のリソースグループ／サブスクリプション</strong></td>
+<td><code>az resource move --destination-group &lt;rg&gt; --ids &lt;リソースID...&gt;</code>（別サブスクリプションなら <code>--destination-subscription-id</code>）</td>
+<td><strong>同じテナント内</strong>。移動元・移動先のリソースグループが<strong>最大4時間ロック</strong>。<strong>リソース ID が変わる</strong>。<strong>リージョンは変わらない</strong>。VM に付随するリソース（NIC・ディスク・パブリック IP など）も一緒に移す。1回で最大 800 リソース</td>
+</tr>
+<tr>
+<td><strong>別のリージョン</strong></td>
+<td><strong>Azure Resource Mover</strong>（スポット VM は非対応）</td>
+<td>リージョンの変更は別の手順になる。<code>az resource move</code> では移せない</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足：Site Recovery を使ったリージョン移動の手順は、今回のページ調査では確認していない〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：リソースグループの移動で<strong>リージョンは変わらない</strong>。VM を別リージョンへ動かすなら Resource Mover（またはイメージ・ディスクのコピーでの再作成）。</p>
+</blockquote>
+<hr />
+<h2>8. VM のサイズの管理（タスク：VM サイズの管理）</h2>
+<pre><code class="language-bash">az vm list-vm-resize-options --resource-group rg-app --name vm1
+az vm resize --resource-group rg-app --name vm1 --size Standard_D4s_v5
+</code></pre>
+<ul>
+<li><strong>実行中の VM は再起動</strong>される。現在のクラスター（ハードウェア）で使えないサイズへ変えるなら、<strong>先に deallocate</strong> が要る。</li>
+<li>変更先のサイズは、VM のリージョン・ハードウェアで使えるものに限られる（<code>list-vm-resize-options</code> で確認）。</li>
+<li>サイズが VM の<strong>ディスクの種類</strong>に対応しているか（Premium SSD は「s」付きのサイズなど）も確認する。</li>
+</ul>
+<hr />
+<h2>9. VM のディスク（タスク：ディスクの管理）</h2>
+<h3>9.1 ディスクの種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>最大 IOPS（1ディスク）</th>
+<th>最大サイズ</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Standard HDD</td>
+<td>2,000</td>
+<td>32,767 GiB</td>
+<td>低コスト、バックアップ・開発用</td>
+</tr>
+<tr>
+<td>Standard SSD</td>
+<td>6,000</td>
+<td>32,767 GiB</td>
+<td>Web サーバー・軽い業務</td>
+</tr>
+<tr>
+<td>Premium SSD</td>
+<td>20,000</td>
+<td>32,767 GiB</td>
+<td>本番の標準</td>
+</tr>
+<tr>
+<td>Premium SSD v2</td>
+<td>80,000</td>
+<td>65,536 GiB</td>
+<td><strong>OS ディスクにできない</strong>。容量と性能を別々に設定</td>
+</tr>
+<tr>
+<td>Ultra Disk</td>
+<td>400,000</td>
+<td>65,536 GiB</td>
+<td><strong>OS ディスクにできない</strong>。最高性能</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>OS ディスク</strong>と<strong>データディスク</strong>がある。<strong>一時ディスク</strong>はホスト上でデータが残らない。</li>
+<li><strong>データディスクの追加</strong>：<code>az vm disk attach --resource-group rg --vm-name vm1 --name disk1 --new --size-gb 50</code>。追加後は OS 内で初期化・フォーマットが要る。</li>
+<li><strong>拡張</strong>：<code>az vm deallocate</code> → <code>az disk update --size-gb &lt;新しい値&gt;</code> → <code>az vm start</code>。<strong>縮小はできない</strong>。データディスクは割り当て解除なしで拡張できる場合もあるが、<strong>4 TiB 以下から 4 TiB 超へ広げるときは割り当て解除が必要</strong>（Ultra と Premium SSD v2 は除く）。</li>
+<li><strong>共有ディスク</strong>：複数の VM に同じディスクを接続（クラスター用）。Ultra・Premium SSD v2・Premium SSD・Standard SSD で使える。共有数（<code>maxShares</code>）は<strong>切り離した状態でしか変えられない</strong>。共有できる Premium SSD は OS ディスクにできない。</li>
+<li><strong>エフェメラル OS ディスク</strong>：キャッシュ・一時ディスク上に OS を置く。停止・割り当て解除ができず、<strong>サイズ変更や再展開で OS のデータを失う</strong>。バックアップ・Site Recovery・Azure Disk Encryption・スナップショットは非対応。</li>
+<li>冗長性：マネージドディスクは <strong>LRS または ZRS</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ディスクを<strong>小さく</strong>したい」→ できない。新しいディスクを作ってデータを移す。</p>
+</blockquote>
+<hr />
+<h2>10. 可用性セットと可用性ゾーン（タスク）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>可用性セット</th>
+<th>可用性ゾーン</th>
+<th>スケールセット（Flexible）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>守る範囲</td>
+<td><strong>1つのデータセンター内</strong>のラック・電源・更新の障害</td>
+<td><strong>データセンター（ゾーン）単位</strong>の障害</td>
+<td>ゾーンまたは障害ドメインにまたがって分散</td>
+</tr>
+<tr>
+<td>仕組み</td>
+<td>**障害ドメイン（FD）<strong>と</strong>更新ドメイン（UD）**に分散</td>
+<td><strong>リージョン内の物理的に別の場所</strong>（独立した電源・冷却・ネットワーク）に VM を置く</td>
+<td>FD／ゾーンへの自動分散と自動スケール</td>
+</tr>
+<tr>
+<td>数</td>
+<td><strong>FD 最大 3、UD 最大 20</strong>（作成時に決定、変更不可）</td>
+<td>サポートするリージョンに<strong>3つ</strong>のゾーン</td>
+<td>Flexible は<strong>最大 1,000 VM</strong>（FD：リージョナル 3、ゾーンありは 5。更新ドメインなし）</td>
+</tr>
+<tr>
+<td>SLA（ドキュメントの記載）</td>
+<td><strong>99.95%</strong>（2 台以上）</td>
+<td><strong>99.99%</strong>（ゾーンにまたがる構成）</td>
+<td>FD にまたがれば 99.95%、ゾーンにまたがれば 99.99%</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>可用性セットは<strong>1つのサービスに複数の VM</strong>を入れる前提。1台だけでは意味がない。</li>
+<li>ゾーンは、VM を<strong>特定のゾーン（1・2・3）に固定</strong>して作る。複数のゾーンに VM を分けて置き、<strong>ゾーン冗長のロードバランサー</strong>につなぐ。</li>
+<li>〔補足：可用性セットの既定値（FD 2・UD 5）、作成後に既存の VM を可用性セットへ入れられるか、可用性セットとゾーンの併用の可否は、今回のページ調査では確認していない〕</li>
+</ul>
+<pre><code class="language-bash">az vm create --resource-group rg-app --name vm1 --image Ubuntu2204 --availability-set avset1 ...
+az vm create --resource-group rg-app --name vm2 --image Ubuntu2204 --zone 2 ...
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>データセンター全体の障害</strong>に備える」→ 可用性ゾーン。可用性セットは<strong>同じデータセンター内</strong>の分散なので、ゾーン障害には耐えない。</p>
+<p><strong>引っかけ</strong>：「<strong>リージョン全体の障害</strong>に備える」→ ゾーンでもない。<strong>Site Recovery</strong>（5章）などでリージョンをまたぐ。</p>
+</blockquote>
+<hr />
+<h2>11. 仮想マシンスケールセット VMSS（タスク：スケールセットの展開と構成）</h2>
+<ul>
+<li><strong>同一構成の VM のグループ</strong>を、負荷に応じて自動で増減させる。<strong>オーケストレーションモード</strong>は <strong>Flexible</strong>（推奨、<strong>作成後に変更不可</strong>）と <strong>Uniform</strong>。</li>
+<li>比較（ドキュメントの記載）：Flexible は最大 1,000 VM。Uniform は 100 VM、更新ドメイン 5。可用性セットは 200 VM。</li>
+<li>2023 年 11 月以降、<code>az vmss create</code> の既定は <strong>Flexible</strong>。</li>
+</ul>
+<pre><code class="language-bash">az vmss create --resource-group rg-app --name vmss1 --image Ubuntu2204 \
+  --instance-count 2 --vm-sku Standard_D2s_v5 --scale-in-policy OldestVM --zones 1 2 3
+</code></pre>
+<p>〔補足：<code>az vmss create</code> のフラグの一部と <code>az vmss scale --new-capacity</code> は、今回のページ調査では確認していない〕</p>
+<h3>11.1 スケールセットの構成要素</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>自動スケール</td>
+<td><strong>Azure Monitor のオートスケール</strong>。設定あたり<strong>最大 20 プロファイル</strong>、プロファイルあたり<strong>最大 10 ルール</strong></td>
+</tr>
+<tr>
+<td>スケールアウトの条件</td>
+<td><strong>いずれかの</strong>ルールを満たしたとき</td>
+</tr>
+<tr>
+<td>スケールインの条件</td>
+<td><strong>すべての</strong>ルールを満たしたとき</td>
+</tr>
+<tr>
+<td>スケールインポリシー</td>
+<td><strong>Default</strong>（ゾーン・FD の均衡を優先）／<strong>NewestVM</strong>／<strong>OldestVM</strong></td>
+</tr>
+<tr>
+<td>アップグレードポリシー</td>
+<td><strong>Manual</strong>／<strong>Automatic</strong>／<strong>Rolling</strong>（Rolling は<strong>ヘルスプローブ</strong>か Application Health 拡張機能が要る）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：スケールアウトは「<strong>どれか1つ</strong>」の条件で動き、スケールインは「<strong>すべて</strong>」の条件が必要。これで、増やす方向が速く、減らす方向が慎重になる。</p>
+</blockquote>
+<hr />
+<h2>12. 判断の型（VM 系）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同じ VM を負荷に応じて増減</td>
+<td>VMSS（Flexible）＋オートスケール</td>
+</tr>
+<tr>
+<td>ラック障害・計画メンテナンスの影響を減らす（同じデータセンター）</td>
+<td>可用性セット</td>
+</tr>
+<tr>
+<td>データセンター障害にも耐える</td>
+<td>可用性ゾーン</td>
+</tr>
+<tr>
+<td>一時ディスクとキャッシュも暗号化</td>
+<td>ホストでの暗号化</td>
+</tr>
+<tr>
+<td>VM を別のサブスクリプションへ</td>
+<td><code>az resource move</code>（同テナント）</td>
+</tr>
+<tr>
+<td>VM を別リージョンへ</td>
+<td>Azure Resource Mover</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>13. Azure Container Registry ACR（タスク：ACR の作成と管理）</h2>
+<p>プライベートなコンテナーイメージのレジストリ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>SKU</th>
+<th>ストレージ</th>
+<th>Webhook</th>
+<th>主な違い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Basic</td>
+<td>10 GiB</td>
+<td>2</td>
+<td>学習・小規模</td>
+</tr>
+<tr>
+<td>Standard</td>
+<td>100 GiB</td>
+<td>10</td>
+<td>本番の標準</td>
+</tr>
+<tr>
+<td><strong>Premium</strong></td>
+<td>500 GiB</td>
+<td>500</td>
+<td><strong>geo レプリケーション、プライベートリンク、コンテンツ信頼、カスタマーマネージドキー、専用データエンドポイント</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>名前</strong>：全体で一意、<strong>5〜50 文字の英数字</strong>（小文字）。</li>
+<li><strong>認証</strong>：<code>az acr login --name &lt;名前&gt;</code>（トークンは 3 時間）。<strong>管理者ユーザー</strong>は既定で<strong>無効</strong>（有効にするとパスワード2つ。RBAC で制御できない）。</li>
+<li><strong>組み込みロール</strong>：<strong>AcrPull</strong>（取得）、<strong>AcrPush</strong>（取得＋プッシュ）、AcrDelete、AcrImageSigner。</li>
+<li><strong>リポジトリスコープのトークン</strong>（全 SKU）：<code>az acr token create</code> と <code>az acr scope-map create</code>。ワイルドカードは <code>/*</code> で終わる。</li>
+</ul>
+<pre><code class="language-bash">az acr create --resource-group rg-app --name myregistry001 --sku Standard
+az acr login --name myregistry001
+docker tag app:1 myregistry001.azurecr.io/app:1
+docker push myregistry001.azurecr.io/app:1
+az acr update --name myregistry001 --sku Premium
+</code></pre>
+<p>〔補足：<code>az acr build</code>（クラウド上のビルド）は一般に知られるが、今回のページ調査では確認していない〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：geo レプリケーションやプライベートリンクが要るなら <strong>Premium</strong>。SKU は後から上げられる（<code>az acr update --sku</code>）。</p>
+</blockquote>
+<hr />
+<h2>14. Azure Container Instances ACI（タスク：ACI のプロビジョニングとサイズ）</h2>
+<ul>
+<li>サーバーレスで<strong>コンテナーを数秒で起動</strong>する。オーケストレーションの機能（自動スケールなど）は無い。</li>
+<li><strong>コンテナーグループ</strong>：同じホストに置かれ、<strong>ライフサイクル・ネットワーク・ストレージを共有</strong>する複数のコンテナー。<strong>複数コンテナーのグループは Linux のみ</strong>。</li>
+<li><strong>再起動ポリシー</strong>：<strong>Always（既定）</strong>／OnFailure／Never。単発の処理は Never か OnFailure。</li>
+<li><strong>CPU とメモリ</strong>は作成時に指定する。<strong>作成後に CPU・メモリ・OS の種類・再起動ポリシーを変えるには、削除して再展開</strong>が要る。</li>
+<li><strong>ボリューム</strong>：Azure Files（<strong>Linux のみ</strong>）、emptyDir、secret、gitRepo。</li>
+<li><strong>ネットワーク</strong>：パブリック IP と DNS 名ラベル、または <strong>VNet に展開</strong>（<strong>委任されたサブネット</strong>）。</li>
+</ul>
+<pre><code class="language-bash">az container create --resource-group rg-app --name aci1 --image mcr.microsoft.com/azuredocs/aci-helloworld \
+  --dns-name-label my-aci-001 --ports 80 --os-type linux --cpu 1 --memory 1.5
+az container logs --resource-group rg-app --name aci1
+az container exec --resource-group rg-app --name aci1 --exec-command &quot;/bin/bash&quot;
+</code></pre>
+<hr />
+<h2>15. Azure Container Apps ACA（タスク：ACA のプロビジョニングとスケール）</h2>
+<ul>
+<li>Kubernetes を意識せずに、<strong>HTTP アプリ・API・イベント駆動・ジョブ</strong>を動かす。<strong>環境（environment）</strong> にアプリを置く。環境の既定は<strong>ワークロードプロファイル</strong>。</li>
+<li><strong>リビジョン</strong>：アプリの不変のスナップショット。<strong>単一リビジョンモード（既定）</strong> と<strong>複数リビジョンモード</strong>（<strong>トラフィックを分割</strong>して、ブルーグリーンやカナリアに使う）。</li>
+<li><strong>イングレス</strong>：外部（インターネット）／内部（環境内）。</li>
+<li><strong>スケール</strong>：<code>minReplicas</code> の既定は <strong>0</strong>（<strong>ゼロにスケールできる</strong>）、<code>maxReplicas</code> の既定は <strong>10</strong>、どちらも上限 1,000。ルールの種類は <strong>HTTP・TCP・カスタム（KEDA）</strong>。HTTP／TCP の同時実行の既定は 10。</li>
+<li><strong>サイズ</strong>（従量課金プラン）：コンテナーあたり 0.25 vCPU／0.5 GiB から <strong>4.0 vCPU／8.0 GiB</strong> まで。</li>
+<li><strong>ジョブ</strong>：Manual／Schedule（cron、UTC）／Event。</li>
+</ul>
+<pre><code class="language-bash">az containerapp up --name app1 --resource-group rg-app --location japaneast \
+  --environment env1 --image myregistry001.azurecr.io/app:1 --target-port 80 --ingress external
+</code></pre>
+<hr />
+<h2>16. ACI・ACA・AKS の比較</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>観点</th>
+<th>ACI</th>
+<th>ACA</th>
+<th>AKS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>位置づけ</td>
+<td>単純なコンテナーの起動</td>
+<td>サーバーレスのコンテナーアプリ</td>
+<td>マネージド Kubernetes</td>
+</tr>
+<tr>
+<td>自動スケール</td>
+<td><strong>なし</strong></td>
+<td><strong>あり</strong>（HTTP・TCP・KEDA、<strong>ゼロまで</strong>）</td>
+<td>あり（HPA・Cluster Autoscaler）</td>
+</tr>
+<tr>
+<td>トラフィック分割・リビジョン</td>
+<td>なし</td>
+<td><strong>あり</strong></td>
+<td>Kubernetes の機能で構成</td>
+</tr>
+<tr>
+<td>向く用途</td>
+<td>バッチ、検証、タスクの自動化</td>
+<td>Web アプリ、API、マイクロサービス、イベント処理</td>
+<td>完全な制御が要る大規模・複雑な構成</td>
+</tr>
+<tr>
+<td>サイズ変更</td>
+<td>作成後は<strong>再展開</strong></td>
+<td>リビジョンとして更新</td>
+<td>ノードプール・Pod の設定</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>ゼロまでスケールダウン</strong>して課金を抑えたいコンテナーの Web API」→ <strong>ACA</strong>。ACI にオートスケールは無い。</p>
+</blockquote>
+<hr />
+<h2>17. App Service プランと App Service（タスク：プロビジョニング）</h2>
+<ul>
+<li><strong>App Service プラン</strong>＝<strong>コンピュート資源</strong>（OS・リージョン・インスタンス数・サイズ・価格レベル）。<strong>1つのプランに複数のアプリ</strong>を置け、<strong>アプリはプランの VM を共有</strong>する（スロットも同じ VM 上で動く）。</li>
+<li>アプリを別のプランへ移すには、<strong>同じリソースグループ・リージョン・OS</strong>であること。</li>
+<li><strong>App Service</strong>＝その上で動く<strong>アプリ</strong>（Web アプリ、API アプリなど）。ランタイム（.NET、Java、Node.js、Python、PHP、コンテナー）を選ぶ。</li>
+</ul>
+<h3>17.1 価格レベルと機能</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レベル</th>
+<th>種類</th>
+<th>主な機能・制約（ドキュメントの記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Free／Shared</strong></td>
+<td>共有コンピュート</td>
+<td>カスタムドメインは <strong>Free は不可</strong>（Shared 以上は可）。ストレージ：Free 1 GB</td>
+</tr>
+<tr>
+<td><strong>Basic</strong></td>
+<td>専用 VM</td>
+<td><strong>手動スケールアウト（最大 3）</strong>、<strong>カスタムドメイン・TLS 証明書のバインド</strong>、バックアップ（本番スロットのみ）、VNet 統合</td>
+</tr>
+<tr>
+<td><strong>Standard</strong></td>
+<td>専用 VM</td>
+<td><strong>オートスケール</strong>（最大 10）、<strong>デプロイスロット（5 つ）</strong>、バックアップ</td>
+</tr>
+<tr>
+<td><strong>Premium（v2／v3／v4）</strong></td>
+<td>専用 VM</td>
+<td>スケールアウト最大 30、スロット <strong>20 個</strong>、自動スケーリング（Premium v2〜v4）</td>
+</tr>
+<tr>
+<td><strong>Isolated（IsolatedV2）</strong></td>
+<td>専用 VM（App Service Environment）</td>
+<td>完全に分離した環境、スケールアウト最大 100</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>デプロイスロットは Standard 以上</strong>。Basic 以下にスロットは無い。</p>
+<p><strong>引っかけ</strong>：<strong>オートスケールは Standard 以上</strong>、<strong>手動のスケールアウトは Basic 以上</strong>。</p>
+</blockquote>
+<pre><code class="language-bash">az appservice plan create --resource-group rg-app --name plan1 --sku S1
+az webapp create --resource-group rg-app --plan plan1 --name myapp-001 --runtime &quot;NODE:20-lts&quot;
+</code></pre>
+<p>〔補足：<code>--is-linux</code>、<code>--runtime</code> の値の書式、<code>az appservice plan update --sku</code> は、今回のページ調査では確認していない。ドキュメントの例で確認できたのは <code>az appservice plan create ... --sku p1v3 --number-of-workers 25</code> の形〕</p>
+<hr />
+<h2>18. App Service プランのスケール（タスク：スケールの構成）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方向</th>
+<th>意味</th>
+<th>方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>スケールアップ／ダウン</strong></td>
+<td><strong>価格レベル（サイズ）を変える</strong>＝1台あたりの能力を上げる</td>
+<td>プランの価格レベルを変更</td>
+</tr>
+<tr>
+<td><strong>スケールアウト／イン</strong></td>
+<td><strong>インスタンス数を変える</strong></td>
+<td>手動（<strong>Basic 以上</strong>）／<strong>オートスケール</strong>（<strong>Standard 以上</strong>）／<strong>自動スケーリング</strong>（Premium v2〜v4、最大バースト 30）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>自動スケーリング（automatic scaling）：<code>az appservice plan update --elastic-scale true --max-elastic-worker-count N</code>、<code>az webapp update --minimum-elastic-instance-count N --prewarmed-instance-count N</code>。</li>
+<li><strong>Always On</strong>：既定でオフ。オフだと、<strong>20 分アイドルでアプリがアンロード</strong>される。オンなら 5 分ごとに ping。<strong>継続的な WebJob に必要</strong>。〔補足：Always On が使える最低の層は今回確認していない〕</li>
+<li>スケールを変えると、<strong>そのプラン内のすべてのアプリ</strong>に効く。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>1台あたりの性能</strong>を上げたい」→ スケールアップ。「<strong>台数</strong>を増やしたい」→ スケールアウト。アプリ側のコードがスケールアウトに対応している（状態を持たない）必要がある。</p>
+</blockquote>
+<hr />
+<h2>19. 証明書・TLS・カスタムドメイン（タスク）</h2>
+<h3>19.1 証明書の種類</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>証明書</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>App Service マネージド証明書</strong></td>
+<td><strong>無料</strong>。<strong>ワイルドカード不可</strong>、<strong>エクスポート不可</strong>、App Service Environment 不可、プライベート DNS 不可。<strong>サブドメイン</strong>は CNAME をアプリの <code>&lt;アプリ名&gt;.azurewebsites.net</code> に直接向ける。<strong>ルート（apex）ドメイン</strong>は A レコード。発行元は DigiCert</td>
+</tr>
+<tr>
+<td><strong>Azure Key Vault の証明書</strong></td>
+<td>Key Vault から取り込み。<strong>24 時間ごとに同期</strong></td>
+</tr>
+<tr>
+<td><strong>アップロードした PFX</strong></td>
+<td><strong>パスワード付き PFX</strong>、<strong>チェーン全体</strong>を含める。サーバー認証の EKU が要る</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>証明書のバインドには <strong>Basic 以上</strong>が必要。<strong>IP ベースの SSL は Standard 以上</strong>。<strong>SNI は無料</strong>。</li>
+<li>設定：<strong>HTTPS のみ</strong>（HTTP を HTTPS にリダイレクト）、<strong>最小 TLS バージョン</strong>（既定は <strong>1.2</strong>）は「全般設定／TLS・SSL」で変更。</li>
+</ul>
+<h3>19.2 カスタムドメインのマップ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ドメインの種類</th>
+<th>追加する DNS レコード</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>サブドメイン</strong>（www.contoso.com）</td>
+<td><strong>CNAME</strong>（<code>&lt;アプリ名&gt;.azurewebsites.net</code> へ）＋ <strong>TXT</strong> <code>asuid.www</code>（検証用）</td>
+</tr>
+<tr>
+<td><strong>ルート（apex）ドメイン</strong>（contoso.com）</td>
+<td><strong>A レコード</strong>（アプリの IP）＋ <strong>TXT</strong> <code>asuid</code></td>
+</tr>
+<tr>
+<td><strong>ワイルドカード</strong></td>
+<td>CNAME</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>前提：プランが <strong>Free ではない</strong>こと。ドメインの所有を <strong>ドメイン確認 ID の TXT レコード</strong>で検証する。</li>
+</ul>
+<pre><code class="language-bash">az webapp config hostname add --webapp-name myapp-001 --resource-group rg-app --hostname www.contoso.com
+</code></pre>
+<p>〔補足：証明書のバインド（<code>az webapp config ssl bind --certificate-thumbprint ... --ssl-type SNI</code>）は、今回のページ調査では PowerShell の記述しか確認していない〕</p>
+<blockquote>
+<p><strong>引っかけ</strong>：ルートドメインに <strong>CNAME は置けない</strong>（DNS の制約）。A レコード＋ TXT。Azure DNS なら<strong>エイリアスレコード</strong>で対応できる（04-network）。</p>
+</blockquote>
+<hr />
+<h2>20. App Service のバックアップ（タスク）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容（ドキュメントの記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>自動バックアップ</strong></td>
+<td><strong>1時間ごと</strong>、保持 <strong>30 日</strong>、<strong>30 GB</strong>、ストレージアカウントは不要</td>
+</tr>
+<tr>
+<td><strong>カスタムバックアップ</strong></td>
+<td><strong>ストレージアカウント</strong>（SAS）にバックアップ。<strong>アプリ＋データベースで 10 GB</strong>（うちデータベースは 4 GB）。最小 <strong>2 時間ごと</strong>、<strong>1日最大 12 回</strong>、保持は 0〜30 日または無期限</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>バックアップは <strong>Basic 以上</strong>（Basic は本番スロットのみ）。<code>_backup.filter</code> で除外するファイルを指定できる。</li>
+<li>復元は、既存のアプリ／スロット／<strong>新しいアプリ</strong>へ。</li>
+<li>〔補足：<code>az webapp config backup create</code> は、今回のページ調査では確認していない。<code>az webapp config snapshot list|restore</code> は記載がある〕</li>
+</ul>
+<hr />
+<h2>21. App Service のネットワーク（タスク）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方向</th>
+<th>機能</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>受信（inbound）</strong></td>
+<td><strong>アクセス制限</strong>（IP・サービスタグ・VNet のルール）</td>
+<td>最大 512 ルール。<strong>ルールを1つ作ると暗黙の拒否</strong>になる</td>
+</tr>
+<tr>
+<td>受信</td>
+<td><strong>サービスエンドポイント</strong></td>
+<td>特定のサブネットからのみに制限</td>
+</tr>
+<tr>
+<td>受信</td>
+<td><strong>プライベートエンドポイント</strong></td>
+<td>アプリに<strong>プライベート IP</strong>で到達</td>
+</tr>
+<tr>
+<td><strong>送信（outbound）</strong></td>
+<td><strong>VNet 統合</strong></td>
+<td><strong>送信のみ</strong>。<strong>Basic 以上</strong>。<strong>同じリージョンの VNet</strong>。<strong>専用のサブネット</strong>（最小 <strong>/28</strong>、ポータルは /27 を作る）。インスタンスごとに 1 IP。<strong>1つのプランで統合できる VNet は最大 2 つ</strong></td>
+</tr>
+<tr>
+<td>送信</td>
+<td><strong>ハイブリッド接続</strong></td>
+<td>オンプレミスのリソースへ。<strong>Hybrid Connection Manager</strong> のエージェントと<strong>ポート 443</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">az webapp config access-restriction add --resource-group rg-app --name myapp-001 \
+  --rule-name allow-office --action Allow --ip-address 203.0.113.0/24 --priority 100
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>VNet 統合は送信専用</strong>。アプリへの<strong>受信</strong>を VNet 内に閉じたいなら<strong>プライベートエンドポイント</strong>。</p>
+<p><strong>引っかけ</strong>：アクセス制限に<strong>許可ルールを1つ足した時点で</strong>、それ以外は<strong>暗黙で拒否</strong>になる。</p>
+</blockquote>
+<hr />
+<h2>22. デプロイスロット（タスク：デプロイスロットの構成）</h2>
+<ul>
+<li><strong>Standard・Premium・Isolated</strong> の層だけ。スロットの数：<strong>Standard 5、Premium／Isolated 20</strong>。<strong>追加料金は無い</strong>（同じプランの VM を使う）。</li>
+<li><strong>ステージングスロットでアプリを検証し、本番とスワップ</strong>する。スワップ前にステージングが<strong>ウォームアップ</strong>され、切り替えは<strong>ダウンタイムなし</strong>で、**元に戻す（再度スワップ）**こともできる。</li>
+<li><strong>スワップされる設定</strong>：アプリ設定、接続文字列、ランタイム、WebSockets など。<strong>スロット固定（sticky）にした設定はスワップされない</strong>（<code>--slot-settings</code>）。</li>
+<li><strong>スワップされない設定</strong>：カスタムドメイン、プライベート証明書と TLS 設定、スケール設定、Always On、IP 制限、VNet 統合、マネージド ID、HTTPS のみ・TLS。</li>
+<li><strong>トラフィックの振り分け</strong>（テスト運用）：本番へのトラフィックの一部を別スロットへ。<code>az webapp traffic-routing set --distribution &lt;スロット&gt;=15</code>。クライアントは <code>x-ms-routing-name</code> Cookie で 1 時間固定される。</li>
+<li><strong>自動スワップ</strong>：Linux と Web App for Containers では未対応。<strong>ウォームアップ</strong>は <code>applicationInitialization</code>（Web.config）で構成。</li>
+</ul>
+<pre><code class="language-bash">az webapp deployment slot create --name myapp-001 --resource-group rg-app --slot staging
+az webapp deployment slot swap --resource-group rg-app --name myapp-001 --slot staging --target-slot production
+az webapp config appsettings set --resource-group rg-app --name myapp-001 --slot staging --slot-settings DB_MODE=test
+</code></pre>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>デプロイ先ごとに変えたい</strong>設定（ステージング用 DB など）」→ <strong>スロット固定の設定</strong>にしておく。そうしないとスワップで本番に持ち込まれる。</p>
+<p><strong>引っかけ</strong>：スワップされるのは「アプリ」。<strong>カスタムドメインと証明書は付いていかない</strong>（スロットに固定）。</p>
+</blockquote>
+<hr />
+<h2>23. 判断の型（App Service・コンテナー）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ダウンタイムなしで新バージョンへ切り替え</td>
+<td>デプロイスロット（Standard 以上）のスワップ</td>
+</tr>
+<tr>
+<td>一部のユーザーだけ新バージョンを試す</td>
+<td>スロットのトラフィック振り分け（App Service）／複数リビジョン（ACA）</td>
+</tr>
+<tr>
+<td>ゼロまでスケールインしたいコンテナーアプリ</td>
+<td>ACA</td>
+</tr>
+<tr>
+<td>単発のタスクをコンテナーで実行</td>
+<td>ACI（再起動ポリシー Never）</td>
+</tr>
+<tr>
+<td>プライベートなコンテナーイメージを geo レプリケートしたい</td>
+<td>ACR Premium</td>
+</tr>
+<tr>
+<td>App Service に自社ドメインと無料の証明書</td>
+<td>CNAME＋ TXT（asuid）＋ App Service マネージド証明書（Basic 以上、ワイルドカード不可）</td>
+</tr>
+<tr>
+<td>App Service から VNet 内の DB へ接続（送信）</td>
+<td>VNet 統合</td>
+</tr>
+<tr>
+<td>インターネットから App Service へ直接アクセスさせない</td>
+<td>プライベートエンドポイント＋アクセス制限</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>出典（確認した事実の URL）</h2>
+<p>すべて learn.microsoft.com/en-us/azure/ 配下。取得日 2026-12-10。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>URL（パス）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>展開モード・What-if・CLI・テンプレートの構造・上限</td>
+<td>azure-resource-manager/templates/deployment-modes ／ deploy-cli ／ deploy-what-if ／ syntax ／ management/azure-subscription-service-limits</td>
+</tr>
+<tr>
+<td>Bicep の CLI・decompile・依存関係・エクスポート・テンプレートスペック</td>
+<td>azure-resource-manager/bicep/bicep-cli ／ decompile ／ resource-dependencies ／ templates/export-template-portal ／ template-specs</td>
+</tr>
+<tr>
+<td>ディスク暗号化（SSE・ホストでの暗号化・ADE の終了）</td>
+<td>virtual-machines/disk-encryption-overview ／ linux/disks-enable-host-based-encryption-cli</td>
+</tr>
+<tr>
+<td>VM の移動・リージョン移動・サイズ変更・状態と課金</td>
+<td>azure-resource-manager/management/move-resource-group-and-subscription ／ resource-mover/overview ／ virtual-machines/resize-vm ／ states-billing</td>
+</tr>
+<tr>
+<td>ディスクの種類・拡張・共有ディスク・エフェメラル OS ディスク</td>
+<td>virtual-machines/disks-types ／ linux/add-disk ／ linux/expand-disks ／ disks-shared ／ ephemeral-os-disks</td>
+</tr>
+<tr>
+<td>可用性セット・ゾーン・スケールセットのモード</td>
+<td>virtual-machines/availability-set-overview ／ availability ／ virtual-machine-scale-sets/virtual-machine-scale-sets-orchestration-modes</td>
+</tr>
+<tr>
+<td>オートスケール・スケールインポリシー・アップグレードポリシー</td>
+<td>azure-monitor/autoscale/autoscale-overview ／ virtual-machine-scale-sets/virtual-machine-scale-sets-scale-in-policy ／ virtual-machine-scale-sets-upgrade-policy</td>
+</tr>
+<tr>
+<td>ACR の SKU・認証・ロール・トークン</td>
+<td>container-registry/container-registry-skus ／ container-registry-authentication ／ container-registry-rbac-built-in-roles-overview ／ container-registry-token-based-repository-permissions</td>
+</tr>
+<tr>
+<td>ACI（再起動ポリシー・グループ・更新・ボリューム・VNet）</td>
+<td>container-instances/container-instances-restart-policy ／ container-instances-container-groups ／ container-instances-update ／ container-instances-volume-azure-files ／ container-instances-vnet</td>
+</tr>
+<tr>
+<td>ACA（環境・リビジョン・スケール・サイズ・ジョブ）</td>
+<td>container-apps/environment ／ revisions ／ scale-app ／ containers ／ ingress-overview ／ jobs</td>
+</tr>
+<tr>
+<td>App Service プラン・スケール・自動スケーリング・Always On</td>
+<td>app-service/overview-hosting-plans ／ app-service-plan-manage ／ manage-scale-up ／ manage-automatic-scaling ／ configure-common</td>
+</tr>
+<tr>
+<td>証明書・カスタムドメイン・TLS</td>
+<td>app-service/configure-ssl-certificate ／ configure-ssl-bindings ／ app-service-web-tutorial-custom-domain</td>
+</tr>
+<tr>
+<td>バックアップ・ネットワーク・VNet 統合・アクセス制限</td>
+<td>app-service/manage-backup ／ networking-features ／ app-service-ip-restrictions ／ overview-vnet-integration</td>
+</tr>
+<tr>
+<td>デプロイスロット</td>
+<td>app-service/deploy-staging-slots</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-storage.html">ストレージの実装と管理（ストレージアカウント・アクセス制御・Azure Files・Blob）</a></div><div><a href="04-network.html">仮想ネットワークの実装と管理（VNet・NSG・Bastion・エンドポイント・DNS・負荷分散）</a> →</div></div>
+</div></body></html>
