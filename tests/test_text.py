@@ -239,6 +239,30 @@ def test_structure_columns():
     assert validate_columns(exam, rec) == []     # 解答数 = 必須2 + 選択1問×2小問 = 4
 
 
+def test_syllabus_exam():
+    """過去問を持たない試験（kind: syllabus）。years も sections も scoring も無くて読める。"""
+    from pathlib import Path
+    from examkit.config import Exam
+    from examkit.cli import NEEDS_QUESTIONS, STEPS, run_step
+    cfg = {"name": "X", "stage": "Y", "kind": "syllabus",
+           "fields": [{"name": "A", "weight": 30}, {"name": "B"}],
+           "sources": {"syllabus": [{"name": "g.pdf", "url": "https://x/g.pdf"}]}}
+    ex = Exam(slug="x", cfg=cfg, root=Path("/nonexistent"))
+    assert ex.years == [] and ex.sections == {} and not ex.has_questions
+    assert ex.questions_total == 0 and ex.answers_total == 0
+    assert "過去問なし" in ex.catalog_label
+    assert ex.field_weight("A") == "30%" and ex.field_weight("B") == ""
+    assert [d["name"] for d in ex.syllabus_docs] == ["g.pdf"]
+    # 過去問が前提の手順は、存在しない正典を読みに行かずに素通りする
+    assert NEEDS_QUESTIONS <= set(STEPS)
+    for step in sorted(NEEDS_QUESTIONS):
+        assert run_step(step, [ex]) == []
+    # 既定（kind を書かない試験）は従来どおり過去問あり
+    old = {k: v for k, v in cfg.items() if k != "kind"} | {"years": ["R1"], "years_label": "令和1年度"}
+    ex2 = Exam(slug="y", cfg=old, root=Path("/nonexistent"))
+    assert ex2.has_questions and ex2.catalog_label == "令和1年度"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

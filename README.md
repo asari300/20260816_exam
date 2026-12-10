@@ -11,6 +11,7 @@ Python は **uv** で管理する。
 | [エネルギー管理士 熱分野](exams/energy-kanrishi-netsu/) | `exams/energy-kanrishi-netsu/` | 完成（72問・1002空欄・287枚・検証通過）。全問を再解答して公式正答と全一致 |
 | [基本情報技術者試験 科目A・科目B](exams/kihon-joho/) | `exams/kihon-joho/` | 完成（公開問題104問・622枚・検証通過）。択一・穴埋めを全問解き直して原稿と突合済み |
 | [空気調和・衛生工学会設備士 空調部門](exams/shase-setsubishi-kucho/) | `exams/shase-setsubishi-kucho/` | カード4種（公式・一問一答・択一・穴埋め 1376枚・突合済み）。過去問PDFがスキャン画像で正答表も無いため、正典・解説は作らない |
+| [AWS Certified Solutions Architect - Associate (SAA-C03)](exams/aws-saa/) | `exams/aws-saa/` | 骨組みのみ（過去問なし・`kind: syllabus`。理論・カードは未執筆） |
 | [空気調和・衛生工学会設備士 衛生部門](exams/shase-setsubishi-eisei/) | `exams/shase-setsubishi-eisei/` | カード4種（公式・一問一答・択一・穴埋め 1330枚・突合済み）。同上 |
 
 ## 使い方
@@ -138,6 +139,26 @@ uv run examkit resolve          # 再解答と公式正答を突合する
 
 第二次検定のように出題形式が根本的に違うものは、同じ試験でも別の slug にする
 （`...-1ji` / `...-2ji`）。処理系を共有できないため。
+
+### 過去問を持たない試験 — `kind: syllabus`
+
+クラウド系の認定資格やDS検定のように、**過去問が公表されず公式のシラバス（試験ガイド）しか無い**試験は、
+exam.yaml に `kind: syllabus` と書く（既定は過去問あり）。作るのは理論書とオリジナル問題のAnkiカードだけ。
+
+| 項目 | 内容 |
+| --- | --- |
+| `years` / `sections` / `scoring` | 書かなくてよい（空扱い） |
+| `fields[].weight` | シラバスが公表する分野の出題比率（%）。トップページに出る。任意 |
+| `sources.syllabus` | `[{name, url, retrieved, note}]`。`fetch` が `sources/pdf/` に取得し、取得日つきで `SOURCES.md` を書く |
+| `sources.provenance` / `notes` | SOURCES.md の本文。ベンダーの著作権表記を書く |
+
+- `fetch` はシラバスだけを取得する。`extract-answers` / `extract-questions` / `render` / `explanations` は
+  «過去問を持たない試験» としてスキップされる（`build --extract` でも失敗しない）。
+- `theory` は分野ページの過去問表と解説へのリンクを出さない。`validate` は正典・解説の検査（V001/V002/V114 など）を行わず、
+  カードに `source:` があれば V125（ERROR）。`cards` と `resolve`（再解答の突合）は通常どおり。
+- 試験一覧には年度の代わりに「過去問なし（シラバス準拠のオリジナル問題）」と出る。
+- ベンダーのガイドは再配布不可のことが多い。取得したPDFは `exams/<slug>/sources/.gitignore` でコミットから外す（例: `exams/aws-saa/`）。
+- 問題は**すべてオリジナル**。ベンダーの例題・模擬問題は写さない。分野名・タスク名は言い換える。
 
 ### 穴埋め問題 — `content/cards/cloze_cards.yaml`
 

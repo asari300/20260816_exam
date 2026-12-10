@@ -170,8 +170,10 @@ def write_md_index(exam, pages: list[dict]) -> None:
     def link_to(path) -> str:
         return os.path.relpath(path, exam.theory_dir).replace(os.sep, "/")
 
+    basis = (f"{exam.years_label} {exam.stage}の過去問を一次資料として作成した基礎理論。"
+             if exam.has_questions else "公式のシラバス（試験ガイド）に沿って作成した理論とオリジナル問題。")
     lines = [f"# {exam.title} 学習教材（Markdown版）", "",
-             f"{exam.years_label} {exam.stage}の過去問を一次資料として作成した基礎理論。", "",
+             basis, "",
              f"HTML版は `{link_to(exam.site_dir / 'index.html')}`、"
              f"Ankiデッキは `{link_to(exam.dist_dir)}/` にある。", "",
              "## 目次", ""]
@@ -185,6 +187,10 @@ def write_md_index(exam, pages: list[dict]) -> None:
 
 def about(exam) -> str:
     """教材の作り方の説明。設問文を持てるかどうかで書くべきことが違う。"""
+    if not exam.has_questions:
+        return ("この試験は過去問が公表されていないので、公式のシラバス（試験ガイド）の出題範囲に沿って"
+                "理論を書き、問題はすべて原稿のオリジナル。ベンダーの例題は写していない。"
+                "択一・穴埋めは解答を伏せて解き直し、原稿の正答と突合してある。")
     if exam.questions_mode == "image" and exam.unit != "blank":
         return ("問題冊子は公式PDFがスキャン画像で、設問文の機械抽出ができない。"
                 "そのため設問文と選択肢はページ画像を見て転記し、正答は公式の解答例から"
@@ -199,6 +205,13 @@ def about(exam) -> str:
             f"解説の正答は公式正答肢と全{exam.questions_total}問で突合してある。")
 
 
+def weights_html(exam) -> str:
+    """出題分野と比率（シラバスが公表する試験だけ。比率を持つ分野が無ければ空）。"""
+    items = [f"<li>{site.esc(f['name'])} {site.esc(exam.field_weight(f['name']))}</li>"
+             for f in exam.fields if exam.field_weight(f["name"])]
+    return f"<h2>出題分野と比率</h2><ul>{''.join(items)}</ul>" if items else ""
+
+
 def write_top(exam, pages: list[dict], data: dict, mathjax: str) -> None:
     """試験のトップページ（`site/<slug>/index.html`）。"""
     dist = os.path.relpath(exam.dist_dir, exam.site_dir).replace(os.sep, "/")
@@ -211,10 +224,11 @@ def write_top(exam, pages: list[dict], data: dict, mathjax: str) -> None:
             f'<span class="d">全{len(pages) - 1}分野＋公式集</span></a></li>'
             f'<li><a href="theory/00-formulas.html"><span class="t">公式集</span>'
             f'<span class="d">公式{nf}件・定数{nc}件</span></a></li>'
-            f'<li><a href="explanations/index.html"><span class="t">過去問解説</span>'
-            f'<span class="d">{site.esc(exam.years_label)}・{exam.questions_total}問'
-            f'（年度別／分野別）</span></a></li>'
-            f"</ul>"
+            + (f'<li><a href="explanations/index.html"><span class="t">過去問解説</span>'
+               f'<span class="d">{site.esc(exam.years_label)}・{exam.questions_total}問'
+               f'（年度別／分野別）</span></a></li>' if exam.has_questions else "")
+            + f"</ul>"
+            f"{weights_html(exam)}"
             f"<h2>Ankiデッキ</h2>"
             f"<p>暗記用のカードは <code>{dist}/</code> にある（TSV と .apkg）。"
             f"取り込み方は <code>{dist}/IMPORT.md</code> を参照。</p>"

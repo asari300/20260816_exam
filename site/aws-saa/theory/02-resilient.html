@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>回復力の高いアーキテクチャの設計（疎結合・スケーリング・高可用性・災害対策） | AWS Certified Solutions Architect - Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 回復力の高いアーキテクチャの設計（疎結合・スケーリング・高可用性・災害対策）</nav>
+<h1>回復力の高いアーキテクチャの設計（疎結合・スケーリング・高可用性・災害対策）</h1>
+<p>採点対象の約 26% を占める。キーワードは <strong>疎結合・スケール・単一障害点の排除・復旧目標に見合う災害対策</strong>。「障害が起きても動き続ける（耐障害）」と「止まっても早く戻せる（復旧）」を、要件の <strong>RTO／RPO とコスト</strong>から選び分ける。過去問は公表されていないので、設計判断の理由を中心にまとめる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドのタスク（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2.1 スケーラブルで疎結合なアーキテクチャを設計する（API・メッセージング・イベント駆動・マイクロサービス・コンテナ・サーバーレス・キャッシュ・ストレージ種別・レプリカ）</td>
+<td>1・2・3・4・5・6</td>
+</tr>
+<tr>
+<td>2.2 高可用性・耐障害性のあるアーキテクチャを設計する（リージョンと AZ・DR 方式・フェイルオーバー・不変インフラ・プロキシ・クォータ・可視化・レガシーの信頼性向上）</td>
+<td>7・8・9・10・11・12</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 疎結合の考え方とメッセージング（タスク2.1）</h2>
+<p><strong>密結合</strong>（呼び出し元が相手の処理完了を待つ・相手の台数や場所を知っている）だと、相手の障害や遅延がそのまま伝わる。<strong>疎結合</strong>は、間に<strong>キュー・トピック・イベントバス</strong>を挟み、送る側と受ける側が<strong>互いに独立して</strong>スケールし、片方が止まってももう片方が影響を受けにくい構造にする。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>モデル</th>
+<th>特徴</th>
+<th>向く場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Amazon SQS</strong></td>
+<td>キュー（受信者がポーリングして取り出す）</td>
+<td>処理が終わったメッセージを<strong>消費者が削除</strong>する。バッファとして働く</td>
+<td>負荷の平準化・非同期処理・ワーカーの水平スケール</td>
+</tr>
+<tr>
+<td><strong>Amazon SNS</strong></td>
+<td><strong>パブリッシュ／サブスクライブ</strong>（トピックから<strong>プッシュ</strong>）</td>
+<td>1つのメッセージを複数の購読先（SQS・Lambda・HTTP・メール等）へ配信</td>
+<td><strong>ファンアウト</strong>・通知</td>
+</tr>
+<tr>
+<td><strong>Amazon EventBridge</strong></td>
+<td>イベントバス（ルールでパターン一致→ターゲットへ）</td>
+<td>AWS サービスや SaaS のイベントを受け、<strong>ルールで振り分け</strong>。スケジュール実行も可能</td>
+<td>イベント駆動の連携・定期実行</td>
+</tr>
+<tr>
+<td><strong>Amazon Kinesis Data Streams</strong></td>
+<td>ストリーム（シャード単位で順序を保つ）</td>
+<td><strong>複数の消費者が同じデータを読める・一定期間保持して再読み取りできる</strong></td>
+<td>リアルタイム分析・順序が要るログ処理</td>
+</tr>
+<tr>
+<td><strong>Amazon MQ</strong></td>
+<td>既存のメッセージブローカー（ActiveMQ・RabbitMQ）</td>
+<td><strong>JMS・AMQP・MQTT など標準プロトコル</strong>をそのまま使える</td>
+<td>オンプレのメッセージングの<strong>移行</strong>（コードを変えたくない）</td>
+</tr>
+<tr>
+<td><strong>AWS Step Functions</strong></td>
+<td>ワークフロー（ステートマシン）</td>
+<td>複数の処理の<strong>順序・分岐・並列・再試行・待機</strong>を定義して実行を管理</td>
+<td>複数サービスにまたがる業務フローのオーケストレーション</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：SQS は<strong>消費者が取りに行く（プル）</strong>、SNS は<strong>配信が押し出される（プッシュ）</strong>。「注文イベントを在庫・請求・通知の3つのシステムへ同時に渡す」なら <strong>SNS → 各システムの SQS</strong>（ファンアウト）。SQS 単体では、1つのメッセージは基本的に<strong>1つの消費者</strong>にしか渡らない。「既存の JMS／AMQP アプリを書き換えずに移す」は Amazon MQ。</p>
+</blockquote>
+<h3>1-1. SQS の要点（キューの種類と設定）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>標準キュー</th>
+<th>FIFO キュー</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>順序</td>
+<td>ベストエフォート（入れ替わりうる）</td>
+<td><strong>順序を保証</strong>（メッセージグループ単位）</td>
+</tr>
+<tr>
+<td>重複</td>
+<td><strong>少なくとも1回</strong>配信（重複しうる）</td>
+<td><strong>重複排除</strong>（ちょうど1回の処理を実現）</td>
+</tr>
+<tr>
+<td>スループット</td>
+<td>ほぼ無制限に近い</td>
+<td>標準より低い（高スループットモードで拡張）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>可視性タイムアウト</strong>：受信したメッセージが他の消費者から<strong>見えなくなる時間</strong>。既定は30秒、最大12時間。処理が終わる前に切れると、<strong>同じメッセージが再配信され二重処理</strong>になる。処理時間より長めに設定する。</li>
+<li><strong>メッセージ保持期間</strong>：既定4日、最大<strong>14日</strong>。それを過ぎると削除される。</li>
+<li><strong>ロングポーリング</strong>：受信リクエストがメッセージの到着を待つ（最大20秒）。空の応答と API 呼び出しを減らし、<strong>コストを下げる</strong>。</li>
+<li><strong>デッドレターキュー（DLQ）</strong>：処理に何度も失敗したメッセージを退避させる。原因調査や再処理に使う。</li>
+<li>最大メッセージサイズは1 MiB。それ以上は S3 に置いて参照を送る（拡張クライアントライブラリ）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「順序が重要で、同じ注文を二重に処理してはいけない」は <strong>FIFO</strong>。「大量のイベントを順序を問わず処理」は標準。「ワーカーが処理中に落ちたら別のワーカーに任せたい」は、<strong>削除しない限りタイムアウト後に再び見える</strong>というキューの性質で実現される。</p>
+</blockquote>
+<h3>1-2. Kinesis と SQS の使い分け</h3>
+<ul>
+<li><strong>SQS</strong>：メッセージは<strong>1つの消費者が処理して削除</strong>する。再読み取りはできない。<strong>ジョブキュー</strong>向き。</li>
+<li><strong>Kinesis Data Streams</strong>：データは保持期間中<strong>残り</strong>、複数のアプリが<strong>別々のペースで読める</strong>・過去に遡って<strong>再処理</strong>できる。<strong>ストリーム処理</strong>向き。シャードごとに順序が保たれる。</li>
+</ul>
+<hr />
+<h2>2. API の公開（タスク2.1）</h2>
+<p><strong>Amazon API Gateway</strong> は API の入口を作るマネージドサービス。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API の種類</td>
+<td>REST API・HTTP API（軽量・低コスト）・WebSocket API（双方向）</td>
+</tr>
+<tr>
+<td>バックエンド統合</td>
+<td>Lambda・HTTP エンドポイント・他の AWS サービス</td>
+</tr>
+<tr>
+<td>認証・認可</td>
+<td>IAM・<strong>Cognito オーソライザー</strong>・<strong>Lambda オーソライザー</strong></td>
+</tr>
+<tr>
+<td><strong>スロットリング／使用量プラン</strong></td>
+<td>リクエスト数を制限し、バックエンドを保護。API キーと使用量プランで利用者別に制御</td>
+</tr>
+<tr>
+<td>キャッシュ</td>
+<td>ステージ単位で応答をキャッシュしてバックエンドの負荷とレイテンシーを下げる</td>
+</tr>
+<tr>
+<td>保護</td>
+<td>AWS WAF と連携、ステージでのデプロイ管理（カナリアなど）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Lambda ＋ API Gateway ＋ DynamoDB</strong> は代表的な<strong>サーバーレスの3層</strong>。サーバーの管理がなく、リクエストに応じて自動でスケールし、使った分だけ課金される。</p>
+<hr />
+<h2>3. マイクロサービス・ステートレス・スケーリング（タスク2.1）</h2>
+<h3>3-1. ステートレス設計</h3>
+<p>サーバー（インスタンス）に<strong>セッションや状態を持たせない</strong>ことで、台数の増減と置き換えが自由になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状態の種類</th>
+<th>置き場所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ユーザーのセッション</td>
+<td><strong>Amazon ElastiCache</strong>（インメモリ）・DynamoDB。ロードバランサーのスティッキーセッションは<strong>暫定策</strong>で、台数の偏りと障害時の喪失がある</td>
+</tr>
+<tr>
+<td>アップロードされたファイル・成果物</td>
+<td><strong>S3</strong>（インスタンスのローカルディスクに置かない）</td>
+</tr>
+<tr>
+<td>共有で見えるファイル</td>
+<td>EFS・FSx</td>
+</tr>
+<tr>
+<td>設定</td>
+<td>Parameter Store・Secrets Manager</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「複数のインスタンスで同じデータを見たい」を <strong>EBS</strong> で解こうとするのは筋が悪い（EBS は通常<strong>1つの AZ・1台</strong>にアタッチ）。共有なら <strong>S3／EFS／FSx</strong>。</p>
+</blockquote>
+<h3>3-2. 水平スケールと垂直スケール</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>水平（スケールアウト／イン）</th>
+<th>垂直（スケールアップ／ダウン）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方法</td>
+<td><strong>台数を増減</strong></td>
+<td>同じ台数で<strong>インスタンスのサイズを変更</strong></td>
+</tr>
+<tr>
+<td>可用性</td>
+<td>複数台なので<strong>高まる</strong></td>
+<td>変更時に<strong>停止</strong>が伴うことが多く、単一障害点が残る</td>
+</tr>
+<tr>
+<td>上限</td>
+<td>ほぼ無い</td>
+<td>インスタンスの最大サイズに制約される</td>
+</tr>
+<tr>
+<td>前提</td>
+<td>ステートレスな設計</td>
+<td>設計の変更は少ない</td>
+</tr>
+</tbody>
+</table></div>
+<p>クラウドの基本は<strong>水平スケール</strong>。<strong>Amazon EC2 Auto Scaling</strong>（グループ）が台数を調整し、ロードバランサーと組み合わせる（スケーリング方式は性能の章で詳述）。</p>
+<h3>3-3. 多層構成</h3>
+<p>Web／アプリ／データの各層を<strong>別々のサブネット（複数 AZ）<strong>に置き、層ごとに</strong>独立してスケール</strong>させる。層の間は<strong>ロードバランサーまたはキュー</strong>で結び、直接の IP 指定に依存しない。</p>
+<hr />
+<h2>4. コンテナとサーバーレス（タスク2.1）</h2>
+<h3>4-1. 計算基盤の選択</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要件</th>
+<th>選ぶもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OS からの完全な制御・既存のソフトをそのまま動かす</td>
+<td><strong>Amazon EC2</strong></td>
+</tr>
+<tr>
+<td>イベントを契機に短時間の処理を動かし、サーバーを一切管理したくない</td>
+<td><strong>AWS Lambda</strong></td>
+</tr>
+<tr>
+<td>コンテナを動かしたいが、<strong>サーバー（ノード）の管理はしたくない</strong></td>
+<td><strong>AWS Fargate</strong>（ECS／EKS のサーバーレスなデータプレーン）</td>
+</tr>
+<tr>
+<td>コンテナを動かす・オーケストレーションを AWS 流で簡単に</td>
+<td><strong>Amazon ECS</strong></td>
+</tr>
+<tr>
+<td>標準の <strong>Kubernetes</strong> を使いたい／移植性を重視</td>
+<td><strong>Amazon EKS</strong></td>
+</tr>
+<tr>
+<td>コンテナイメージの保管</td>
+<td><strong>Amazon ECR</strong></td>
+</tr>
+<tr>
+<td>アプリのコードを渡せば環境の構築・スケール・ヘルスチェックを任せられる</td>
+<td><strong>AWS Elastic Beanstalk</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>ECS／EKS はオーケストレーター、EC2／Fargate は「コンテナを実行する計算基盤（起動タイプ）」</strong>。Fargate は ECS と EKS の<strong>どちらでも</strong>使える。「Kubernetes ならそのまま使いたい」は EKS、「AWS 独自でシンプルに」は ECS。</p>
+</blockquote>
+<h3>4-2. Lambda の特徴</h3>
+<ul>
+<li><strong>イベント駆動</strong>（S3 へのアップロード・SQS・API Gateway・EventBridge のスケジュールなど）で起動し、<strong>実行時間とリクエスト数で課金</strong>される。</li>
+<li>実行時間には<strong>上限</strong>がある（長時間の処理には向かない）。<strong>〔補足〕</strong> 最大タイムアウトは従来15分だったが、確認した公式ドキュメント（取得日 2026-12-10）では最大1,800秒（30分）と記載されている。設計では「上限が有限なので、長い処理は Fargate／Batch／Step Functions に分ける」という判断だけを使う。</li>
+<li>同時実行数にはアカウントのクォータがある。特定の関数に枠を取る<strong>予約済み同時実行</strong>と、コールドスタートを避ける<strong>プロビジョニング済み同時実行</strong>は別物。</li>
+</ul>
+<h3>4-3. コンテナへの移行</h3>
+<p>既存のアプリをコンテナにするのは、(1) アプリを<strong>コンテナイメージ化</strong>して ECR に置く、(2) ECS／EKS（Fargate か EC2）で動かす、(3) ALB の背後で複数のタスクを動かす、という流れ。**状態を外に出す（ステートレス化）**ことが前提で、設定は環境変数や Secrets Manager から渡す。</p>
+<hr />
+<h2>5. ロードバランサーの選択（タスク2.1・2.2）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>レイヤー</th>
+<th>主な特徴</th>
+<th>選ぶ場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Application Load Balancer（ALB）</strong></td>
+<td><strong>L7</strong>（HTTP/HTTPS・gRPC・WebSocket）</td>
+<td><strong>パス・ホスト名・ヘッダー</strong>でルーティング。ターゲットは EC2・IP・<strong>Lambda</strong>・コンテナ。Cognito 認証・WAF と連携</td>
+<td>Web アプリ・マイクロサービス・コンテナの入口</td>
+</tr>
+<tr>
+<td><strong>Network Load Balancer（NLB）</strong></td>
+<td><strong>L4</strong>（TCP・UDP・TLS）</td>
+<td><strong>超低遅延・高スループット</strong>。AZ ごとに**固定 IP（Elastic IP も可）**を使える。PrivateLink のサービスの前段に置く</td>
+<td>固定 IP が必要・非 HTTP のプロトコル・極端な性能</td>
+</tr>
+<tr>
+<td><strong>Gateway Load Balancer（GWLB）</strong></td>
+<td><strong>L3</strong>（IP パケット・GENEVE でカプセル化）</td>
+<td><strong>仮想アプライアンス</strong>（ファイアウォール・IPS など）へ通信を透過的に振り分けスケールさせる</td>
+<td>サードパーティーの検査装置を挟む</td>
+</tr>
+<tr>
+<td>Classic Load Balancer</td>
+<td>L4／L7（旧世代）</td>
+<td>新規では使わない</td>
+<td>既存の古い構成</td>
+</tr>
+</tbody>
+</table></div>
+<p>共通の機能：<strong>ヘルスチェック</strong>で不健全なターゲットを外す、複数 AZ に分散、<strong>クロスゾーン</strong>負荷分散、登録解除時の<strong>接続の排出（deregistration delay）</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>パスごとに別のサービスへ</strong>振り分けたい」は ALB、「<strong>固定の IP アドレス</strong>を取引先に開示したい」は NLB（ALB の IP は変わりうる）。「ファイアウォール製品を経由させる」は GWLB。<strong>ELB は複数 AZ に分散してくれるが、リージョンをまたいで分散するわけではない</strong>（リージョン間は Route 53 や Global Accelerator）。</p>
+</blockquote>
+<hr />
+<h2>6. キャッシュ・ストレージ種別・リードレプリカ（タスク2.1）</h2>
+<h3>6-1. キャッシュ戦略（どこにキャッシュを置くか）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>場所</th>
+<th>サービス</th>
+<th>効果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>エッジ</td>
+<td><strong>Amazon CloudFront</strong>（CDN）</td>
+<td>静的コンテンツ（動的も可）をユーザーの近くから返し、<strong>オリジンの負荷とレイテンシーを下げる</strong></td>
+</tr>
+<tr>
+<td>API の前</td>
+<td>API Gateway のキャッシュ</td>
+<td>バックエンドの呼び出しを減らす</td>
+</tr>
+<tr>
+<td>アプリとデータベースの間</td>
+<td><strong>Amazon ElastiCache</strong>（Redis OSS／Memcached）</td>
+<td>DB の読み取り負荷を下げ、<strong>ミリ秒未満</strong>の応答を得る</td>
+</tr>
+<tr>
+<td>DynamoDB の前</td>
+<td><strong>DynamoDB Accelerator（DAX）</strong></td>
+<td>DynamoDB 専用のインメモリキャッシュ。API 互換でコードの変更が小さい</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>キャッシュの書き方</strong>：**遅延読み込み（Lazy loading／キャッシュアサイド）**はミスのとき DB から読んでキャッシュに入れる（古いデータが残りうる）。<strong>ライトスルー</strong>は書き込み時に DB とキャッシュを同時に更新する（常に新しいが書き込みが重い）。<strong>TTL</strong> で古さを制限する。</p>
+<h3>6-2. ストレージの種類（オブジェクト・ファイル・ブロック）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>サービス</th>
+<th>特徴</th>
+<th>典型の用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>オブジェクト</td>
+<td><strong>Amazon S3</strong></td>
+<td>HTTP API でアクセス。ほぼ無制限・高い耐久性（11 9s）。ファイルシステムではない</td>
+<td>静的ファイル・データレイク・バックアップ・ログ</td>
+</tr>
+<tr>
+<td>ファイル</td>
+<td><strong>Amazon EFS</strong>（Linux・NFS）／<strong>Amazon FSx</strong></td>
+<td>複数のインスタンスから<strong>同時に共有マウント</strong>。EFS は複数 AZ で使える</td>
+<td>共有のコンテンツ・ホームディレクトリ・コンテナの共有ストレージ</td>
+</tr>
+<tr>
+<td>ブロック</td>
+<td><strong>Amazon EBS</strong>／インスタンスストア</td>
+<td><strong>1台のインスタンス</strong>に接続するディスク。EBS は <strong>AZ 内</strong>に閉じる。インスタンスストアは<strong>一時的</strong>で停止・故障で消える</td>
+<td>OS ディスク・DB のデータ・低遅延の I/O</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：S3 の<strong>耐久性（11 9s）<strong>と</strong>可用性（99.99% など）<strong>は別の数字。耐久性は「データが失われにくさ」、可用性は「使いたいときに使える確率」。インスタンスストアは</strong>永続化したいデータの置き場にしてはいけない</strong>（再生成できる一時データ・キャッシュ向き）。</p>
+</blockquote>
+<h3>6-3. リードレプリカを使う場面</h3>
+<p>**リードレプリカは「読み取りの負荷分散」**のための仕組みで、<strong>可用性の確保（マルチ AZ）とは目的が違う</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Multi-AZ</th>
+<th>リードレプリカ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目的</td>
+<td><strong>障害時の自動フェイルオーバー</strong>（可用性）</td>
+<td><strong>読み取りのスケール</strong>（性能）</td>
+</tr>
+<tr>
+<td>複製</td>
+<td><strong>同期</strong>（標準のマルチ AZ 配置）</td>
+<td><strong>非同期</strong>（遅延＝レプリカラグが生じうる）</td>
+</tr>
+<tr>
+<td>読み取りに使えるか</td>
+<td>標準のマルチ AZ のスタンバイは<strong>読めない</strong></td>
+<td><strong>読める</strong>（別のエンドポイント）</td>
+</tr>
+<tr>
+<td>昇格</td>
+<td>自動</td>
+<td>手動で昇格させて独立した DB にできる（DR にも使える）</td>
+</tr>
+</tbody>
+</table></div>
+<p>読み取りが多く、<strong>多少の遅延を許容できる</strong>レポート・分析・検索をレプリカへ逃がす。<strong>書き込みは増やせない</strong>（書き込みの拡張は別の設計）。</p>
+<hr />
+<h2>7. 可用性の基本：リージョン・AZ・単一障害点（タスク2.2）</h2>
+<ul>
+<li><strong>AZ の障害</strong>に備えて、重要な層は<strong>最低2つの AZ</strong>に分散する（ELB と Auto Scaling グループを複数 AZ にまたがせる）。</li>
+<li><strong>リージョンの障害</strong>まで備えるなら、<strong>マルチリージョン</strong>（データのクロスリージョン複製と、Route 53 や Global Accelerator によるトラフィックの切り替え）にする。コストと複雑さが増すので、要件で決める。</li>
+<li><strong>単一障害点（SPOF）を探す</strong>：1台の EC2、1つの AZ のサブネットだけ、1つの NAT ゲートウェイ、1つの VPN トンネル、1つの DB インスタンス、などはすべて SPOF。</li>
+</ul>
+<h3>7-1. 可用性の計算</h3>
+<blockquote>
+<p><strong>直列構成の可用性</strong>　<code>F-SAA-001</code></p>
+<div class="math-block">\[ A = A_{1} \times A_{2} \times \cdots \times A_{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>システム全体の可用性（0以上1以下）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{i}\)</td>
+<td>i 番目の構成要素の可用性（どれか1つが止まると全体が止まる関係）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各要素は独立に故障する。1つでも止まれば全体が止まる（例: Web 層→アプリ層→DB 層を1系統でつないだ構成）。</p>
+<p><strong>ポイント</strong>: 直列にすると、どの要素よりも全体の可用性が下がる。単一障害点（SPOF）が1つ増えるごとに掛け算で下がる。</p>
+</blockquote>
+<blockquote>
+<p><strong>並列（冗長）構成の可用性</strong>　<code>F-SAA-002</code></p>
+<div class="math-block">\[ A = 1 - (1 - A_{1}) \times (1 - A_{2}) \times \cdots \times (1 - A_{n}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>冗長化した部分全体の可用性（0以上1以下）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{i}\)</td>
+<td>i 番目の同等な構成要素の可用性（1つでも動いていれば全体が動く関係）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各要素は独立に故障する。切り替えは瞬時で失敗しないと仮定する。同じ AZ・同じ電源など共通の原因で同時に止まる構成には当てはまらない。</p>
+<p><strong>ポイント</strong>: 複数の AZ に分けるのは、独立に故障する前提を成り立たせるため。実際の切り替え時間（フェイルオーバー）の分だけ、計算値より悪くなる。</p>
+</blockquote>
+<p>例：可用性 0.99 の要素を<strong>2つ直列</strong>にすると 0.99×0.99＝0.9801。<strong>2つ並列</strong>にすると 1−0.01×0.01＝0.9999。冗長化すると桁が上がり、直列に増やすと下がる。ただし並列の計算は、2つが<strong>独立に壊れる</strong>（別の AZ に置く）という前提が成り立つときだけ使える。</p>
+<h3>7-2. 主なサービスの回復力の仕組み</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>回復力の仕組み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Amazon S3（Standard 等）</td>
+<td>複数の AZ に冗長化。<strong>1つの AZ の喪失に耐えるよう設計</strong>されている</td>
+</tr>
+<tr>
+<td>Amazon RDS Multi-AZ</td>
+<td>別 AZ に<strong>同期のスタンバイ</strong>を持ち、障害時に<strong>自動でフェイルオーバー</strong>（エンドポイントは同じ）</td>
+</tr>
+<tr>
+<td>Amazon Aurora</td>
+<td>ストレージが<strong>複数の AZ にコピー</strong>を持つ。リーダー（<strong>最大15</strong>）を別 AZ に置け、障害時にリーダーを昇格</td>
+</tr>
+<tr>
+<td>Amazon DynamoDB</td>
+<td>複数の AZ に自動で複製。<strong>グローバルテーブル</strong>でマルチリージョン・マルチアクティブ</td>
+</tr>
+<tr>
+<td>Amazon EFS（標準）</td>
+<td>複数の AZ に冗長化</td>
+</tr>
+<tr>
+<td>ELB</td>
+<td>複数の AZ にノードを展開し、不健全なターゲットを外す</td>
+</tr>
+<tr>
+<td>EC2</td>
+<td><strong>1つの AZ に属する</strong>。AZ をまたぐ冗長は Auto Scaling グループで実現する</td>
+</tr>
+<tr>
+<td>EBS</td>
+<td><strong>AZ 内</strong>で複製。AZ をまたぐ保護はスナップショット（リージョン内に保存）で</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>〔補足〕</strong> Aurora のストレージは「3つの AZ に6つのコピー」と説明されることが多いが、この数は本文の確認範囲では公式の概要ページに「各 AZ にコピーがある」とあるところまでしか確かめていない。</p>
+<hr />
+<h2>8. DNS とフェイルオーバー（タスク2.2）</h2>
+<p><strong>Amazon Route 53</strong> は DNS サービスで、ヘルスチェックと組み合わせて<strong>切り替え</strong>ができる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ルーティングポリシー</th>
+<th>動き</th>
+<th>使う場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>シンプル</td>
+<td>1つ（または複数の値を返し、クライアントが選ぶ）</td>
+<td>単一のリソース</td>
+</tr>
+<tr>
+<td><strong>加重</strong></td>
+<td>比率で振り分け</td>
+<td><strong>段階的な切り替え・A/B テスト</strong></td>
+</tr>
+<tr>
+<td><strong>レイテンシー</strong></td>
+<td>遅延が最小のリージョンへ</td>
+<td><strong>世界に分散したユーザー</strong>の性能</td>
+</tr>
+<tr>
+<td><strong>フェイルオーバー</strong></td>
+<td>プライマリが不健全ならセカンダリへ（<strong>アクティブ／パッシブ</strong>）</td>
+<td><strong>DR の切り替え</strong></td>
+</tr>
+<tr>
+<td><strong>位置情報（ジオロケーション）</strong></td>
+<td><strong>ユーザーの所在地</strong>で決める</td>
+<td>法規制・言語・地域別コンテンツ</td>
+</tr>
+<tr>
+<td><strong>ジオプロキシミティ</strong></td>
+<td>距離（バイアスで調整）で決める</td>
+<td>リソースの位置を基準に配分</td>
+</tr>
+<tr>
+<td>マルチバリュー応答</td>
+<td>健全な複数の値を返す</td>
+<td>簡易的な分散</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>エイリアスレコード</strong>は AWS のリソース（ELB・CloudFront・S3 など）を指す Route 53 独自の機能で、<strong>ゾーンの頂点（example.com）にも使える</strong>。CNAME は頂点には置けない。</li>
+<li><strong>ヘルスチェック</strong>でエンドポイントを監視し、不健全なら応答から外す。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>所在地</strong>で振り分け」は位置情報、「<strong>一番速い</strong>ところへ」はレイテンシー。「DNS の切り替えは <strong>TTL とキャッシュ</strong>の影響を受けるので、即座にはならない」点が、固定 IP で切り替わる <strong>Global Accelerator</strong> との違い。</p>
+</blockquote>
+<p><strong>Global Accelerator</strong> は<strong>エニーキャストの固定 IP</strong>を入口にして、AWS のネットワークを使い、<strong>ヘルスチェックに基づいて高速に</strong>健全なエンドポイントへ切り替える（DNS のキャッシュに依存しない）。<strong>CloudFront のオリジンフェイルオーバー</strong>は、プライマリのオリジンへのリクエストが失敗したとき、<strong>リクエスト単位</strong>でセカンダリのオリジンへ送る。</p>
+<hr />
+<h2>9. 災害対策（DR）の方式（タスク2.2）</h2>
+<h3>9-1. RTO と RPO</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+<th>問われ方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RPO（目標復旧時点）</strong></td>
+<td><strong>どの時点まで</strong>のデータ喪失を許容するか（時間の長さ）。<strong>バックアップの間隔・複製の遅延</strong>で決まる</td>
+<td>「直近5分以内のデータは失えない」→ 継続的な複製</td>
+</tr>
+<tr>
+<td><strong>RTO（目標復旧時間）</strong></td>
+<td><strong>止まってから</strong>何時間（分）で<strong>元に戻す</strong>か。<strong>切り替えの手順・待機環境の準備度</strong>で決まる</td>
+<td>「1時間以内に再開」→ 待機環境を温めておく</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>RPO ＝ データ（過去へどれだけ戻るか）、RTO ＝ 時間（復旧まで何時間かかるか）</strong>。混ぜない。値が小さいほど厳しい要件で、<strong>費用は高くなる</strong>。</p>
+</blockquote>
+<h3>9-2. 4つの方式（公式ホワイトペーパーの整理に沿う）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>復旧側（DR リージョン）の状態</th>
+<th>RTO／RPO</th>
+<th>コスト</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>バックアップと復元</strong></td>
+<td>データのバックアップだけ。<strong>障害時にインフラを再構築・データを復元</strong></td>
+<td>長い（時間〜日）／バックアップ間隔</td>
+<td><strong>最も低い</strong></td>
+</tr>
+<tr>
+<td><strong>パイロットライト</strong></td>
+<td><strong>データ層は常時稼働・複製</strong>。アプリ層などは**停止（または未起動）**で、障害時に起動して拡張</td>
+<td>中（数十分〜時間）</td>
+<td>低い</td>
+</tr>
+<tr>
+<td><strong>ウォームスタンバイ</strong></td>
+<td><strong>縮小した完全な環境が常に稼働</strong>し、少量のトラフィックを<strong>すぐ処理できる</strong>。障害時にスケールアップ</td>
+<td>短い（分）</td>
+<td>中〜高</td>
+</tr>
+<tr>
+<td><strong>マルチサイト アクティブ／アクティブ</strong></td>
+<td><strong>複数のリージョンが同時に本番トラフィックを処理</strong></td>
+<td><strong>ほぼゼロ</strong></td>
+<td><strong>最も高い</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>パイロットライトとウォームスタンバイの違いは、<strong>「追加の操作なしにリクエストを処理できるか」</strong>。前者は起動・追加のデプロイが要るが、後者は縮小したまま<strong>すぐ処理でき</strong>、<strong>スケールアップだけ</strong>で済む。</p>
+<p><strong>データの複製手段</strong>：S3 のクロスリージョンレプリケーション、RDS のクロスリージョンリードレプリカ、<strong>Aurora グローバルデータベース</strong>（通常1秒未満の複製遅延・セカンダリを1分未満で昇格）、<strong>DynamoDB グローバルテーブル</strong>（同時更新は後勝ち）、AWS Backup のリージョン間・アカウント間コピー。<strong>AWS Elastic Disaster Recovery</strong> は、サーバーを継続的にブロックレベルで複製し、パイロットライトの方式で復旧環境を作る（オンプレミスや他クラウドからも使える）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：「<strong>リージョン全体の障害</strong>に備えたい」ならバックアップをクロスリージョンへ。同じリージョン内の Multi-AZ は <strong>AZ の障害</strong>までしか守らない。また、<strong>複製はデータの破損・誤削除もそのまま複製してしまう</strong>ので、**ポイントインタイムのバックアップ（バージョニング・スナップショット）**も別に持つ。</p>
+</blockquote>
+<h3>9-3. DR の運用上の注意</h3>
+<ul>
+<li>**IaC（AWS CloudFormation など）**で環境を定義し、DR リージョンへ同じ構成を素早く展開する。AMI もリージョンへコピーしておく。</li>
+<li><strong>サービスクォータ</strong>：DR リージョンの上限（インスタンス数・EIP など）を、<strong>本番並みに拡張できるよう事前に引き上げて</strong>おく。スタンバイ側の上限が低いままだと、障害時にスケールアップできない。</li>
+<li>フェイルオーバーは<strong>手順を自動化</strong>して定期的に<strong>訓練</strong>する。自動のフェイルオーバーは誤検知（実際は問題がない）でも切り替わるので、慎重に設計する。</li>
+</ul>
+<hr />
+<h2>10. 不変インフラ・自動化・可視化（タスク2.2）</h2>
+<ul>
+<li><strong>不変インフラ（immutable infrastructure）</strong>：稼働中のサーバーを<strong>修正せず</strong>、新しいバージョンの AMI／コンテナイメージから<strong>新しいインスタンスを作り、古いものを置き換える</strong>。設定のずれ（ドリフト）を防ぎ、<strong>ロールバックは古いイメージへ戻すだけ</strong>になる。Auto Scaling グループ・ブルー／グリーンデプロイ・CloudFormation と相性が良い。</li>
+<li><strong>自動化によるインフラの整合性</strong>：CloudFormation（IaC）、Systems Manager、Auto Scaling の<strong>ヘルスチェックで不健全なインスタンスを自動で置き換える</strong>、<strong>EC2 のオートリカバリー</strong>。</li>
+<li><strong>可視化（ワークロードの見える化）</strong>：<strong>Amazon CloudWatch</strong>（メトリクス・ログ・アラーム）、<strong>AWS X-Ray</strong>（リクエストを<strong>分散トレース</strong>して、どのサービスで遅延・エラーが出ているか特定）、<strong>AWS Health ダッシュボード</strong>（AWS 側の障害・計画イベント）、CloudTrail（操作の記録）。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「マイクロサービスのどこで遅いのか」は <strong>X-Ray</strong>。「CPU やメモリのメトリクスのアラーム」は CloudWatch。X-Ray はメトリクスの収集サービスではない。</p>
+</blockquote>
+<hr />
+<h2>11. プロキシとリクエストの制御（タスク2.2）</h2>
+<p><strong>Amazon RDS Proxy</strong> は、RDS・Aurora の前に置くマネージドの<strong>データベースプロキシ</strong>で、次を提供する。</p>
+<ul>
+<li><strong>接続のプーリング</strong>：多数の接続を少数に集約し、<strong>接続数の急増</strong>（特に Lambda の同時実行で起きやすい）による DB の過負荷を防ぐ。</li>
+<li><strong>フェイルオーバー時間の短縮</strong>：アプリの接続を維持したまま、DB の切り替えを速やかに処理する。</li>
+<li><strong>IAM 認証と Secrets Manager</strong> による認証情報の管理。</li>
+</ul>
+<p><strong>スロットリングとバッファ</strong>：API Gateway のスロットリング・使用量プラン、<strong>SQS を間に置いて急増を吸収</strong>、Lambda の予約済み同時実行で<strong>下流への流量を制限</strong>する。AWS の各 API やサービスには<strong>クォータ</strong>があり、急なスケールで超えると<strong>スロットリング</strong>される（指数バックオフで再試行する）。</p>
+<hr />
+<h2>12. レガシーや移行元への信頼性の追加（タスク2.2）</h2>
+<p>アプリを<strong>書き換えられない</strong>とき、周辺のサービスで信頼性を足す。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>手段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1台のサーバーが SPOF</td>
+<td><strong>ロードバランサー＋ Auto Scaling グループ</strong>（台数を最小1にしてもヘルスチェックで自動復旧）、<strong>EC2 のオートリカバリー</strong></td>
+</tr>
+<tr>
+<td>ファイルを共有したい旧式のアプリ</td>
+<td><strong>EFS／FSx</strong>（NFS／SMB でそのまま使える）</td>
+</tr>
+<tr>
+<td>オンプレミスの DB をそのまま<strong>高可用に</strong></td>
+<td><strong>RDS／Aurora の Multi-AZ</strong>へ <strong>AWS DMS</strong> で移行</td>
+</tr>
+<tr>
+<td>オンプレミスのサーバーを<strong>そのままクラウドへ</strong>（リホスト）</td>
+<td><strong>AWS Application Migration Service</strong>（ブロックレベルで複製して移行）</td>
+</tr>
+<tr>
+<td>固定 IP の取引先連携</td>
+<td><strong>NLB の固定 IP</strong>や Elastic IP を保つ</td>
+</tr>
+<tr>
+<td>サーバーの状態（セッション）を別へ</td>
+<td>ElastiCache や DynamoDB へ外出し</td>
+</tr>
+<tr>
+<td>継続的なサーバー複製による DR</td>
+<td><strong>AWS Elastic Disaster Recovery</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>12-1. 目的特化のマネージドサービスを使う</h3>
+<p>試験ガイドは「<strong>目的特化のサービス（purpose-built）を選ぶ</strong>」ことを繰り返し求める。自前で作らず、用途に合うマネージドを選ぶ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Amazon Comprehend</strong></td>
+<td>テキストの自然言語処理（感情・エンティティ・キーフレーズ）</td>
+</tr>
+<tr>
+<td><strong>Amazon Polly</strong></td>
+<td>テキストから音声を合成</td>
+</tr>
+<tr>
+<td><strong>Amazon Transcribe</strong></td>
+<td>音声からテキストへ（文字起こし）</td>
+</tr>
+<tr>
+<td><strong>Amazon Translate</strong></td>
+<td>機械翻訳</td>
+</tr>
+<tr>
+<td><strong>Amazon Rekognition</strong></td>
+<td>画像・動画の分析（物体・顔・不適切なコンテンツ）</td>
+</tr>
+<tr>
+<td><strong>Amazon Textract</strong></td>
+<td>文書から文字・表・フォームを抽出（OCR を超えて構造を理解）</td>
+</tr>
+<tr>
+<td><strong>Amazon Lex</strong></td>
+<td>会話型のボット（音声・チャット）</td>
+</tr>
+<tr>
+<td><strong>Amazon SageMaker AI</strong></td>
+<td>機械学習モデルの構築・学習・デプロイ</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>Transcribe は音声→文字、Polly は文字→音声</strong>（向きが逆）。<strong>Textract は文書の構造化抽出、Rekognition は画像・動画の分析</strong>。画像内の文字を「読む」だけなら Rekognition の文字検出もあるが、請求書・フォームの項目の抽出は Textract。</p>
+</blockquote>
+<hr />
+<h2>13. この分野の判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>処理の急増を吸収し、後ろで非同期に処理</td>
+<td><strong>SQS</strong>（ワーカーをキューの深さでスケール）</td>
+</tr>
+<tr>
+<td>1つのイベントを複数の宛先へ</td>
+<td><strong>SNS（ファンアウト）→ SQS</strong></td>
+</tr>
+<tr>
+<td>イベントのルール振り分け・スケジュール</td>
+<td><strong>EventBridge</strong></td>
+</tr>
+<tr>
+<td>順序が必要で、再読み取りしたい</td>
+<td><strong>Kinesis Data Streams</strong>／順序と重複排除のキュー：<strong>SQS FIFO</strong></td>
+</tr>
+<tr>
+<td>JMS・AMQP の既存アプリを移したい</td>
+<td><strong>Amazon MQ</strong></td>
+</tr>
+<tr>
+<td>複数の処理の順序・再試行・分岐</td>
+<td><strong>Step Functions</strong></td>
+</tr>
+<tr>
+<td>サーバー管理を避けたい（コンテナ）</td>
+<td><strong>Fargate</strong></td>
+</tr>
+<tr>
+<td>固定 IP／非 HTTP／超低遅延</td>
+<td><strong>NLB</strong>／パスルーティング：<strong>ALB</strong>／検査装置：<strong>GWLB</strong></td>
+</tr>
+<tr>
+<td>読み取りの負荷を逃がす</td>
+<td><strong>リードレプリカ・ElastiCache</strong></td>
+</tr>
+<tr>
+<td>可用性（自動フェイルオーバー）</td>
+<td><strong>Multi-AZ</strong></td>
+</tr>
+<tr>
+<td>RPO が短い・RTO が短い・コストを抑える</td>
+<td>複製（Aurora グローバル等）／ウォームスタンバイ／<strong>パイロットライト</strong></td>
+</tr>
+<tr>
+<td>最も安い DR</td>
+<td><strong>バックアップと復元</strong></td>
+</tr>
+<tr>
+<td>DB の接続数の急増・フェイルオーバーを速く</td>
+<td><strong>RDS Proxy</strong></td>
+</tr>
+<tr>
+<td>どのサービスで遅いか</td>
+<td><strong>X-Ray</strong></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-secure.html">安全なアーキテクチャの設計（アクセス管理・ワークロード保護・データ保護）</a></div><div><a href="03-performant.html">高性能なアーキテクチャの設計（ストレージ・コンピュート・データベース・ネットワーク・データ取り込み）</a> →</div></div>
+</div></body></html>

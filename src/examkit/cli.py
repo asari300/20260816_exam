@@ -33,12 +33,19 @@ STEPS: dict[str, tuple] = {
 }
 
 
+# 過去問（正典）が前提の手順。kind: syllabus の試験では走らせない。
+NEEDS_QUESTIONS = {"extract-answers", "extract-questions", "render", "explanations"}
+
+
 def run_step(name: str, exams, **kwargs) -> list[str]:
     """1手順を対象の試験すべてに対して走らせ、失敗した試験名を返す。"""
     fn, label, _ = STEPS[name]
     failed = []
     for exam in exams:
         print(f"\n▶ {label}  [{name}] {exam.slug}")
+        if name in NEEDS_QUESTIONS and not exam.has_questions:
+            print("  スキップ（過去問を持たない試験: kind: syllabus）")
+            continue
         t = time.time()
         code = fn(exam, **kwargs)
         print(f"  ({time.time() - t:.1f}s)" + ("" if code == 0 else f"  ← 失敗 (exit {code})"))
@@ -85,7 +92,7 @@ def cmd_exams(_args) -> int:
         return 1
     for slug in slugs:
         e = load_exam(slug)
-        print(f"  {slug:24s} {e.title}  ({e.years_label}・{e.questions_total}問)")
+        print(f"  {slug:24s} {e.title}  ({e.catalog_label}{f"・{e.questions_total}問" if e.has_questions else ""})")
     return 0
 
 

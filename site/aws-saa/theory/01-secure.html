@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>安全なアーキテクチャの設計（アクセス管理・ワークロード保護・データ保護） | AWS Certified Solutions Architect - Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 安全なアーキテクチャの設計（アクセス管理・ワークロード保護・データ保護）</nav>
+<h1>安全なアーキテクチャの設計（アクセス管理・ワークロード保護・データ保護）</h1>
+<p>この分野は採点対象の約 30% を占め、4分野のなかで最も比重が大きい。問われるのは「どのサービスを、どの設定で組み合わせると要件を満たすか」で、<strong>最小権限・多層防御・暗号化の既定化</strong>の3つが判断の軸になる。この章は試験ガイドの3つのタスク記述に沿って並べる。過去問は公表されていないので、出題は特定せず、<strong>設計判断の理由</strong>を中心にまとめる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験ガイドのタスク（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.1 AWS リソースへの安全なアクセスを設計する（IAM・STS・複数アカウント・フェデレーション・共有責任）</td>
+<td>1・2・3</td>
+</tr>
+<tr>
+<td>1.2 安全なワークロードとアプリケーションを設計する（VPC・ネットワーク制御・脅威対策・外部接続・認証情報）</td>
+<td>4・5・6・7</td>
+</tr>
+<tr>
+<td>1.3 適切なデータ保護の統制を決める（暗号化・鍵管理・バックアップ・保持・ライフサイクル・コンプライアンス）</td>
+<td>8・9・10・11</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 共有責任モデルとグローバルインフラ（タスク1.1）</h2>
+<p><strong>AWS は「クラウドそのものの安全」、利用者は「クラウドの中の安全」</strong> に責任を持つ。境界はサービスの種類で動く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>層</th>
+<th>EC2（IaaS 寄り）</th>
+<th>RDS（マネージド）</th>
+<th>Lambda・S3（より抽象化）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>物理施設・ハードウェア・ハイパーバイザー</td>
+<td>AWS</td>
+<td>AWS</td>
+<td>AWS</td>
+</tr>
+<tr>
+<td>OS のパッチ・ミドルウェア</td>
+<td><strong>利用者</strong></td>
+<td>AWS（OS とエンジンのパッチ適用を提供。適用時期の設定は利用者）</td>
+<td>AWS</td>
+</tr>
+<tr>
+<td>データの分類・暗号化の選択</td>
+<td><strong>利用者</strong></td>
+<td><strong>利用者</strong></td>
+<td><strong>利用者</strong></td>
+</tr>
+<tr>
+<td>IAM・アクセス権の設計</td>
+<td><strong>利用者</strong></td>
+<td><strong>利用者</strong></td>
+<td><strong>利用者</strong></td>
+</tr>
+<tr>
+<td>ネットワークの設定（セキュリティグループ等）</td>
+<td><strong>利用者</strong></td>
+<td><strong>利用者</strong></td>
+<td>該当する範囲は利用者</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「マネージドサービスを使えばセキュリティは AWS がすべて担う」は誤り。<strong>データとアクセス権は常に利用者の責任</strong>。「OS パッチを AWS がやってくれる」は EC2 では誤り、RDS では正しい。</p>
+</blockquote>
+<p><strong>グローバルインフラ</strong>：リージョンは地理的に離れた領域、アベイラビリティゾーン（AZ）はリージョン内の物理的に分離されたデータセンター群。データは<strong>指定しない限りリージョンの外へ出ない</strong>ので、データ所在地（レジデンシー）の要件はリージョンの選択で満たす。IAM やグローバルな管理サービスの一部はリージョンに属さない（IAM はアカウント全体で共通）。</p>
+<hr />
+<h2>2. IAM の基本と最小権限（タスク1.1）</h2>
+<h3>2-1. 主体と権限の部品</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>部品</th>
+<th>役割</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IAM ユーザー</td>
+<td>長期の認証情報をもつ個別の主体</td>
+<td>アクセスキーは漏れると危険。できれば作らず、ロールに寄せる</td>
+</tr>
+<tr>
+<td>IAM グループ</td>
+<td>ユーザーをまとめてポリシーを付ける入れ物</td>
+<td>グループ自体は<strong>主体にならない</strong>（ポリシーの <code>Principal</code> に書けない）</td>
+</tr>
+<tr>
+<td>IAM ロール</td>
+<td>一時的な認証情報を引き受ける仕組み</td>
+<td>EC2・Lambda・他アカウント・フェデレーションのユーザーが使う。長期キーが要らない</td>
+</tr>
+<tr>
+<td>ポリシー</td>
+<td>許可・拒否を JSON で記述</td>
+<td>アイデンティティベースとリソースベースがある</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>アクセス管理の鉄則</strong>は次のとおり。</p>
+<ul>
+<li><strong>ルートユーザー</strong>は日常の作業に使わない。MFA を有効にし、アクセスキーは作らない。ルートユーザーでなければできない操作（アカウント自体の解約など）のときだけ使う。</li>
+<li><strong>EC2 や Lambda からの AWS 呼び出しは、ロール（インスタンスプロファイル／実行ロール）を使う</strong>。アクセスキーをコードや AMI に埋め込まない。</li>
+<li>人間の利用者には MFA を求める。</li>
+</ul>
+<h3>2-2. ポリシーの種類と評価の順序</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>付ける先</th>
+<th>何を決めるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アイデンティティベースのポリシー</td>
+<td>ユーザー・グループ・ロール</td>
+<td>その主体が<strong>何をしてよいか</strong></td>
+</tr>
+<tr>
+<td>リソースベースのポリシー</td>
+<td>S3 バケット・SQS・KMS キー・Lambda など</td>
+<td>そのリソースを<strong>誰が使えるか</strong>（<code>Principal</code> を書く）</td>
+</tr>
+<tr>
+<td>信頼ポリシー</td>
+<td>ロール</td>
+<td><strong>誰がそのロールを引き受けられるか</strong></td>
+</tr>
+<tr>
+<td>アクセス許可の境界（permissions boundary）</td>
+<td>ユーザー・ロール</td>
+<td>付与できる権限の<strong>上限</strong></td>
+</tr>
+<tr>
+<td>SCP（サービスコントロールポリシー）</td>
+<td>Organizations の OU・アカウント</td>
+<td>アカウント全体の権限の<strong>上限</strong></td>
+</tr>
+<tr>
+<td>セッションポリシー</td>
+<td>一時的な認証情報の発行時</td>
+<td>そのセッションの権限の上限</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>評価の基本ルール</strong>：（1）既定はすべて<strong>暗黙の拒否</strong>、（2）許可があれば通る、（3）どこかに<strong>明示的な拒否</strong>があれば必ず拒否（明示的な拒否が最優先）。</p>
+<ul>
+<li>同じアカウント内では、アイデンティティベースかリソースベースの<strong>どちらか一方が許可すれば</strong>通る（明示的な拒否がないことが条件）。</li>
+<li><strong>別のアカウント</strong>のリソースを使うときは、<strong>アクセス元のアイデンティティ側の許可と、リソース側（リソースポリシー）の許可の両方</strong>が必要になる。</li>
+<li>SCP や境界は<strong>許可を与えない</strong>。「ここまでしか付けられない」という上限を決めるだけで、実際の許可は別途必要。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「SCP で S3 を許可すれば、アカウント内のユーザーがすぐ使える」は誤り。SCP は<strong>上限</strong>であり、IAM ポリシーでの許可も別に要る。また SCP は Organizations の<strong>管理アカウントには効かない</strong>。</p>
+</blockquote>
+<hr />
+<h2>3. 複数アカウントとフェデレーション（タスク1.1）</h2>
+<h3>3-1. STS とクロスアカウントアクセス</h3>
+<p>AWS Security Token Service（AWS STS）は<strong>一時的な認証情報</strong>（アクセスキー・シークレット・セッショントークン）を発行する。ロールの引き受け（<code>AssumeRole</code>）が中心の操作。</p>
+<p>クロスアカウントの流れ：</p>
+<ol>
+<li>利用される側のアカウントに<strong>ロール</strong>を作り、<strong>信頼ポリシー</strong>で「アカウント A のこの主体を信頼する」と書く。</li>
+<li>ロールに<strong>権限ポリシー</strong>を付ける（何をしてよいか）。</li>
+<li>アカウント A の主体が <code>AssumeRole</code> を呼び、一時的な認証情報で作業する（コンソールの「ロールの切り替え」も同じ仕組み）。</li>
+</ol>
+<p>リソースベースのポリシーをもつ S3 などは、ロールを引き受けずに<strong>直接</strong>別アカウントの主体を許可する方法もある。ロールを引き受けると、元の主体の権限は一時的に脇に置かれ、<strong>ロールの権限だけ</strong>で動く点が違う。</p>
+<h3>3-2. AWS Organizations・Control Tower・RAM</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>何をするか</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS Organizations</td>
+<td>複数アカウントを OU（組織単位）で階層管理。<strong>SCP</strong>・一括請求（コスト章）を提供</td>
+<td>アカウントを環境や部門で分け、上限の権限を一括で縛る</td>
+</tr>
+<tr>
+<td>AWS Control Tower</td>
+<td>推奨構成のマルチアカウント環境（ランディングゾーン）を自動で構築し、<strong>ガードレール</strong>（予防的は SCP、発見的は AWS Config のルール）で統制</td>
+<td>新しい組織を安全な既定で素早く立ち上げる</td>
+</tr>
+<tr>
+<td>AWS Resource Access Manager（AWS RAM）</td>
+<td>サブネット・Transit Gateway などを<strong>他アカウントと共有</strong></td>
+<td>共有 VPC のサブネットや TGW を複数アカウントで使う</td>
+</tr>
+<tr>
+<td>AWS CloudTrail</td>
+<td>API 呼び出しの記録（監査）。組織全体の証跡も作れる</td>
+<td>「誰がいつ何をしたか」</td>
+</tr>
+<tr>
+<td>AWS Config</td>
+<td>リソースの設定の履歴とルール評価</td>
+<td>設定のコンプライアンス監査</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>アカウントを分ける理由</strong>は、爆発半径（障害・侵害の影響範囲）を限定し、請求と権限の境界を明確にするため。本番と開発を別アカウントにして、本番には SCP で危険な操作（CloudTrail の無効化など）を禁止する、が定番。</p>
+<h3>3-3. ディレクトリとフェデレーション</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要件</th>
+<th>選ぶもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>社員が既存の ID（Active Directory 等）で複数の AWS アカウントやアプリに<strong>シングルサインオン</strong></td>
+<td><strong>AWS IAM Identity Center</strong>（既存の ID プロバイダーや AD と接続し、権限セットでアカウントごとの権限を割り当てる）</td>
+</tr>
+<tr>
+<td>外部の ID プロバイダー（SAML 2.0・OIDC）から IAM ロールを引き受けさせる</td>
+<td><strong>IAM の ID プロバイダー＋ロール</strong>（SAML／OIDC フェデレーション）</td>
+</tr>
+<tr>
+<td>モバイル・Web アプリの<strong>エンドユーザー</strong>のサインアップ・サインイン</td>
+<td><strong>Amazon Cognito</strong>（ユーザープールで認証、ID プールで AWS の一時認証情報を払い出す）</td>
+</tr>
+<tr>
+<td>AWS 上でマネージドの Active Directory</td>
+<td><strong>AWS Directory Service</strong>（AWS Managed Microsoft AD）</td>
+</tr>
+<tr>
+<td>オンプレミスの AD をそのまま使い、AWS はプロキシにしたい</td>
+<td><strong>AD Connector</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>IAM Identity Center は「社員」向け（ワークフォースの SSO）、Cognito は「アプリの利用者（顧客）」向け</strong>。会員制サイトのログインを IAM ユーザーで作る、という選択肢は常に誤り。Cognito のユーザープールは「ログインして JWT を得る」、ID プールは「AWS リソースを呼ぶ一時認証情報を得る」で、役割が違う。</p>
+</blockquote>
+<hr />
+<h2>4. VPC によるネットワーク保護（タスク1.2）</h2>
+<h3>4-1. サブネット設計とセグメンテーション</h3>
+<p>典型的な3層構成：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>層</th>
+<th>置く場所</th>
+<th>置くもの</th>
+<th>インターネットとの関係</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>公開層</td>
+<td>パブリックサブネット（ルートにインターネットゲートウェイ）</td>
+<td>ALB・NAT ゲートウェイ・踏み台</td>
+<td>双方向</td>
+</tr>
+<tr>
+<td>アプリ層</td>
+<td>プライベートサブネット</td>
+<td>EC2・コンテナ・Lambda（VPC 内）</td>
+<td>出るだけなら NAT 経由</td>
+</tr>
+<tr>
+<td>データ層</td>
+<td>プライベートサブネット（さらに分離）</td>
+<td>RDS・ElastiCache</td>
+<td>直接はつながない</td>
+</tr>
+</tbody>
+</table></div>
+<p>「パブリックサブネット」とは、<strong>ルートテーブルにインターネットゲートウェイ向きのルートがあるサブネット</strong>のこと。名前ではなくルートで決まる。</p>
+<h3>4-2. セキュリティグループと NACL</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>セキュリティグループ</th>
+<th>ネットワーク ACL（NACL）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>適用単位</td>
+<td>ENI（インスタンス等）</td>
+<td><strong>サブネット</strong></td>
+</tr>
+<tr>
+<td>状態</td>
+<td><strong>ステートフル</strong>（許可した通信の戻りは自動で通る）</td>
+<td><strong>ステートレス</strong>（行きと戻りを別々に書く）</td>
+</tr>
+<tr>
+<td>ルール</td>
+<td><strong>許可のみ</strong>（拒否は書けない）</td>
+<td><strong>許可と拒否</strong>の両方。番号の小さい順に評価</td>
+</tr>
+<tr>
+<td>既定</td>
+<td>受信は全拒否、送信は全許可</td>
+<td>既定の NACL は全許可</td>
+</tr>
+<tr>
+<td>参照先</td>
+<td><strong>別のセキュリティグループを送信元に指定できる</strong></td>
+<td>CIDR のみ</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：特定の IP を<strong>拒否</strong>したいときは NACL（セキュリティグループには拒否が書けない）。ステートレスなので、NACL では戻りの通信（エフェメラルポート）も許可しないと通信が成立しない。層ごとの許可は、アプリ層のセキュリティグループの送信元に「ALB のセキュリティグループ」を指定する形が定石。</p>
+</blockquote>
+<h3>4-3. 出口と私的接続</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>部品</th>
+<th>役割</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>インターネットゲートウェイ</td>
+<td>VPC とインターネットを結ぶ</td>
+<td>双方向。パブリック IP／Elastic IP が必要</td>
+</tr>
+<tr>
+<td>NAT ゲートウェイ</td>
+<td>プライベートサブネットから<strong>外向きだけ</strong>インターネットへ出る</td>
+<td><strong>パブリックサブネットに置き</strong>、Elastic IP を割り当てる。外から入る通信は受けない。AZ ごとに置くのが可用性の定石</td>
+</tr>
+<tr>
+<td>VPC エンドポイント（ゲートウェイ型）</td>
+<td><strong>S3 と DynamoDB</strong> にインターネットを経由せず到達</td>
+<td>ルートテーブルにルートを足す。エンドポイントポリシーで絞れる</td>
+</tr>
+<tr>
+<td>VPC エンドポイント（インターフェイス型）／AWS PrivateLink</td>
+<td>多くの AWS サービスや他社のサービスに、**VPC 内のプライベート IP（ENI）**で到達</td>
+<td>セキュリティグループを付ける。オンプレミスからも使える</td>
+</tr>
+<tr>
+<td>Systems Manager Session Manager</td>
+<td>踏み台（SSH 用のポート開放）なしでインスタンスに入る</td>
+<td>インバウンドのポートを開けずに済み、操作が記録に残る</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：S3 にプライベートにアクセスするには、<strong>ゲートウェイ型</strong>エンドポイント（S3 と DynamoDB 専用）か、インターフェイス型エンドポイントがある。ゲートウェイ型は<strong>ルートテーブル</strong>を使い、インターフェイス型は <strong>ENI と DNS</strong> を使う、という仕組みの違いが選択の理由になる。</p>
+</blockquote>
+<hr />
+<h2>5. アプリケーション層の防御（タスク1.2）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>脅威</th>
+<th>対策サービス</th>
+<th>補足</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL インジェクション・クロスサイトスクリプティング・悪質なボット</td>
+<td><strong>AWS WAF</strong></td>
+<td>レイヤー7のルール。CloudFront・ALB・API Gateway などに関連付ける。レート制限や IP 制限もできる</td>
+</tr>
+<tr>
+<td>DDoS（L3/L4 が中心）</td>
+<td><strong>AWS Shield</strong></td>
+<td>Standard は全利用者に自動で適用。Advanced は追加の保護・検知・支援。<strong>CloudFront・Route 53・Global Accelerator</strong> を前に置くと吸収しやすい</td>
+</tr>
+<tr>
+<td>組織全体での WAF・Shield・セキュリティグループの一括管理</td>
+<td><strong>AWS Firewall Manager</strong></td>
+<td>Organizations と連携</td>
+</tr>
+<tr>
+<td>VPC の入口・出口での詳細なパケット検査（IPS／ドメインフィルタ）</td>
+<td><strong>AWS Network Firewall</strong></td>
+<td>VPC のトラフィックに対するマネージドのファイアウォール</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：SQL インジェクション対策に Shield や NACL を選ぶのは誤り（それはレイヤー7＝WAF）。一方、DDoS の volumetric な攻撃を WAF だけで止めようとするのも筋が違う。**「L7 のパターン検査 ＝ WAF」「大量の攻撃トラフィック ＝ Shield＋エッジ」**と覚える。</p>
+</blockquote>
+<h3>5-1. 脅威検出・調査サービスの使い分け</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>サービス</th>
+<th>何を見るか</th>
+<th>一言</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Amazon GuardDuty</strong></td>
+<td>CloudTrail・VPC フローログ・DNS ログなどを分析し、不審な挙動を<strong>検出</strong></td>
+<td>「侵害や不正の兆候」を知らせる</td>
+</tr>
+<tr>
+<td><strong>Amazon Inspector</strong></td>
+<td>EC2・コンテナイメージ・Lambda の<strong>脆弱性</strong>を自動でスキャン</td>
+<td>「穴が空いていないか」</td>
+</tr>
+<tr>
+<td><strong>Amazon Macie</strong></td>
+<td><strong>S3</strong> 内の機密データ（個人情報など）を検出・分類</td>
+<td>「S3 に何が入っているか」</td>
+</tr>
+<tr>
+<td><strong>Amazon Detective</strong></td>
+<td>上記などの結果を元に、<strong>原因を調査</strong>しやすく可視化</td>
+<td>「何が起きたかの調査」</td>
+</tr>
+<tr>
+<td><strong>AWS Security Hub</strong></td>
+<td>各サービスの検出結果を<strong>集約</strong>し、標準への準拠を評価</td>
+<td>「結果の一元管理」</td>
+</tr>
+<tr>
+<td>AWS Artifact</td>
+<td>AWS のコンプライアンスレポートや契約をダウンロード</td>
+<td>監査対応の資料</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「S3 の個人情報を見つけたい」は Macie、「EC2 のパッチ不足や脆弱性」は Inspector、「普段と違う API 呼び出しや通信」は GuardDuty。GuardDuty は<strong>脆弱性スキャナーではなく、脅威検出</strong>。</p>
+</blockquote>
+<hr />
+<h2>6. アプリケーションの認証情報とアクセス制御（タスク1.2）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要件</th>
+<th>選ぶもの</th>
+<th>補足</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DB のパスワードや API キーの保管と<strong>自動ローテーション</strong></td>
+<td><strong>AWS Secrets Manager</strong></td>
+<td>RDS などと連携したローテーションを標準で備える。KMS で暗号化</td>
+</tr>
+<tr>
+<td>設定値・単純な機密の保管（ローテーションは不要）</td>
+<td><strong>Systems Manager Parameter Store</strong>（SecureString）</td>
+<td>標準の機能に自動ローテーションはなく、<strong>Secrets Manager との差</strong>になる。コスト面で有利な使い分けもある</td>
+</tr>
+<tr>
+<td>アプリ利用者のログインと API の認可</td>
+<td>Cognito＋API Gateway のオーソライザー</td>
+<td>3-3 を参照</td>
+</tr>
+<tr>
+<td>コードに認証情報を埋め込まない</td>
+<td><strong>IAM ロール</strong></td>
+<td>実行ロール・インスタンスプロファイルを使う</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「ソースコードや環境変数に平文でパスワードを置く」「AMI にアクセスキーを焼き込む」は常に誤答。<strong>Secrets Manager か Parameter Store、またはロール</strong>に寄せる。「ローテーションを自動化」が出たら Secrets Manager。</p>
+</blockquote>
+<hr />
+<h2>7. 外部ネットワーク接続の保護（タスク1.2）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>経路</th>
+<th>暗号化</th>
+<th>立ち上げ</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS Site-to-Site VPN</td>
+<td>インターネット上の <strong>IPsec</strong> トンネル</td>
+<td>あり</td>
+<td>早い</td>
+<td>冗長のため1接続あたり2本のトンネル。帯域や遅延は経路次第</td>
+</tr>
+<tr>
+<td>AWS Client VPN</td>
+<td>利用者の端末から VPC へ</td>
+<td>あり（TLS）</td>
+<td>早い</td>
+<td>リモートワーカー向け</td>
+</tr>
+<tr>
+<td>AWS Direct Connect</td>
+<td><strong>専用線</strong></td>
+<td><strong>既定では暗号化なし</strong></td>
+<td>週〜月単位</td>
+<td>安定した帯域・低い遅延。暗号化が要るなら VPN を重ねる（または MACsec 対応の接続）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：「Direct Connect は専用線だから暗号化されている」は誤り。<strong>暗号化が要件なら VPN を併用</strong>する。また、Direct Connect は<strong>すぐには開通しない</strong>ので、「今週中に接続したい」なら VPN が先で、後から Direct Connect に移る（または併用してバックアップにする）設計が定石。</p>
+</blockquote>
+<hr />
+<h2>8. 暗号化と鍵管理（タスク1.3）</h2>
+<h3>8-1. AWS KMS の基本</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>KMS キー</td>
+<td>暗号化に使う論理的な鍵（以前の名称は CMK）。実際の鍵素材は KMS の中にあり、取り出せない</td>
+</tr>
+<tr>
+<td>AWS 所有のキー</td>
+<td>サービス側が管理。利用者には見えない</td>
+</tr>
+<tr>
+<td>AWS マネージドキー</td>
+<td>利用者のアカウントに作られ、サービスが使う。<strong>ローテーションは自動（利用者は変更できない）</strong></td>
+</tr>
+<tr>
+<td>カスタマーマネージドキー</td>
+<td>利用者が作成・管理。<strong>鍵ポリシー</strong>・有効化・ローテーションを自分で制御できる</td>
+</tr>
+<tr>
+<td>データキー</td>
+<td>実際のデータを暗号化する鍵。KMS キーで暗号化して保管する（<strong>エンベロープ暗号化</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>エンベロープ暗号化</strong>：大きなデータを KMS のキーで直接暗号化せず、(1) KMS が<strong>データキー</strong>を生成、(2) データキーでデータを暗号化、(3) データキー自体を KMS キーで暗号化して暗号文と一緒に保存、という手順をとる。KMS を呼ぶ回数と転送量を抑えられる。</p>
+<h3>8-2. 鍵のアクセス制御</h3>
+<ul>
+<li><strong>鍵ポリシー</strong>が KMS キーのアクセス制御の<strong>中心</strong>で、キーごとに必須。IAM ポリシーだけでは使えず、<strong>鍵ポリシー側で IAM ポリシーによる制御を許可</strong>しておく必要がある（既定の鍵ポリシーはアカウントの IAM に権限を委ねる形）。</li>
+<li><strong>別アカウント</strong>がキーを使うには、鍵ポリシーでそのアカウントを許可し、相手側の IAM でも許可する。</li>
+<li><strong>グラント</strong>は、一時的・プログラム的に権限を委譲する仕組み（AWS のサービスが利用者の代わりに鍵を使うときなど）。</li>
+</ul>
+<h3>8-3. 鍵のローテーション（確認済みの事実）</h3>
+<ul>
+<li>カスタマーマネージドキーの<strong>自動ローテーションは任意</strong>で、有効にすると既定では<strong>1年ごと</strong>に新しい鍵素材を作る（日数の指定もできる）。<strong>キー ID は変わらない</strong>ので、アプリの変更は不要。</li>
+<li>ローテーションしても<strong>過去の鍵素材は保持</strong>され、古い暗号文はそのまま復号できる。<strong>既存のデータを再暗号化するわけではない</strong>。</li>
+<li><strong>AWS マネージドキー</strong>は AWS が毎年自動でローテーションし、利用者は無効化できない。</li>
+<li>自動ローテーションに対応するのは、AWS が生成した鍵素材をもつ<strong>対称暗号化キー</strong>。<strong>非対称キー・HMAC キー・カスタムキーストアのキー</strong>は自動ローテーション対象外で、新しいキーを作って切り替える<strong>手動</strong>の方法をとる。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ローテーションすると、既存のデータが新しい鍵で再暗号化される」は誤り。<strong>新しい暗号化から新しい鍵素材が使われ、古い暗号文は古い素材で復号される</strong>。</p>
+</blockquote>
+<h3>8-4. KMS と CloudHSM</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>AWS KMS</th>
+<th>AWS CloudHSM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>管理</td>
+<td>マネージド（AWS のサービスとの統合が広い）</td>
+<td><strong>専有の</strong>ハードウェアセキュリティモジュール。鍵は<strong>利用者が排他的に管理</strong></td>
+</tr>
+<tr>
+<td>使いどころ</td>
+<td>ほとんどの暗号化の要件</td>
+<td>規制で<strong>専有の HSM</strong>や自前の鍵管理が必須、独自の暗号処理</td>
+</tr>
+</tbody>
+</table></div>
+<p>「鍵を AWS にも見せたくない／専有の HSM が要件」は CloudHSM、それ以外の暗号化は KMS が基本。</p>
+<h3>8-5. 保存時と転送時の暗号化</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対象</th>
+<th>保存時の暗号化</th>
+<th>補足</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Amazon S3</td>
+<td><strong>SSE-S3</strong>（S3 が鍵を管理）／<strong>SSE-KMS</strong>（KMS キーで制御・監査）／SSE-C（利用者が鍵を提供）／クライアント側暗号化</td>
+<td>新しいオブジェクトは<strong>既定で SSE-S3 で暗号化</strong>される。鍵の使用履歴を CloudTrail に残したい・鍵ポリシーで制御したいなら SSE-KMS</td>
+</tr>
+<tr>
+<td>Amazon EBS</td>
+<td>KMS で暗号化。<strong>スナップショットも暗号化</strong>され、そこから作ったボリュームも暗号化される</td>
+<td>暗号化の有無はボリューム作成時に決める。既存の非暗号化ボリュームは、スナップショットを暗号化付きでコピーして作り直す</td>
+</tr>
+<tr>
+<td>Amazon RDS</td>
+<td>作成時に暗号化を指定。<strong>レプリカ・バックアップ・スナップショットも暗号化</strong>される</td>
+<td>既存の非暗号化 DB は、スナップショットを暗号化付きでコピーして復元する</td>
+</tr>
+<tr>
+<td>DynamoDB</td>
+<td>常に保存時に暗号化される</td>
+<td>鍵の種類（AWS 所有／マネージド／カスタマーマネージド）を選ぶ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>転送時の暗号化</strong>は TLS（HTTPS）が基本。</p>
+<ul>
+<li><strong>AWS Certificate Manager（ACM）</strong>：TLS 証明書を発行・管理する。<strong>ACM の公開証明書</strong>は、対応する AWS のサービス（ELB・CloudFront・API Gateway など）に関連付けて使い、<strong>DNS 検証</strong>で発行した証明書は、使われている限り ACM が<strong>自動更新</strong>する。<strong>メール検証</strong>の証明書は、更新時に届く通知への対応（承認）が要るので自動では済まない（DNS 検証が推奨）。EC2 の中に直接インストールして使う用途には向かない。CloudFront で使う ACM の証明書は <strong>バージニア北部（us-east-1）</strong> に作る。</li>
+<li>S3 へは HTTPS を強制する（バケットポリシーで <code>aws:SecureTransport</code> が false の要求を拒否）。</li>
+<li>ALB・NLB で TLS を終端するか、そのままバックエンドへ通す（NLB のパススルー）かは、要件（エンドツーエンドの暗号化・証明書管理の場所）で選ぶ。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：「ACM の証明書を EC2 にダウンロードして入れる」は基本的にできない（ACM の公開証明書の秘密鍵は取り出せない）。EC2 上で TLS を終端したいなら、サードパーティー証明書や ACM Private CA の利用を検討する。通常は <strong>ALB／CloudFront で終端</strong>する。</p>
+</blockquote>
+<hr />
+<h2>9. S3 のデータ保護（タスク1.3）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>機能</th>
+<th>守るもの</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S3 ブロックパブリックアクセス</td>
+<td>意図しない公開</td>
+<td>アカウント単位・バケット単位で有効にできる。<strong>まず有効にするのが既定の方針</strong></td>
+</tr>
+<tr>
+<td>バケットポリシー</td>
+<td>アクセス元の制限</td>
+<td>特定の VPC エンドポイント（<code>aws:sourceVpce</code>）や特定の組織からのみ許可、など</td>
+</tr>
+<tr>
+<td><strong>バージョニング</strong></td>
+<td>誤削除・上書き</td>
+<td>削除は「削除マーカー」を付けるだけで、以前のバージョンは残る。<strong>一度有効にすると無効にはできず、一時停止だけ</strong>できる</td>
+</tr>
+<tr>
+<td>MFA Delete</td>
+<td>バージョンの完全削除</td>
+<td>バージョニングと併用。ルートユーザーが設定する</td>
+</tr>
+<tr>
+<td><strong>S3 オブジェクトロック</strong></td>
+<td><strong>WORM</strong>（書き込み後は変更・削除不可）</td>
+<td><strong>ガバナンスモード</strong>は特権のある利用者なら解除でき、<strong>コンプライアンスモード</strong>は保持期間中は**誰も（ルートも）**解除できない。バージョニングが前提</td>
+</tr>
+<tr>
+<td>S3 Glacier ボールトロック</td>
+<td>Glacier のボールトのポリシーを固定</td>
+<td>監査向けの不変性</td>
+</tr>
+<tr>
+<td>レプリケーション（CRR／SRR）</td>
+<td>別リージョン／同一リージョンへの複製</td>
+<td><strong>バージョニングが送信元・送信先の両方で必須</strong>。有効にした後に作られたオブジェクトが対象（既存分は別途の操作）</td>
+</tr>
+<tr>
+<td>アクセスポイント</td>
+<td>用途ごとの権限を分けて管理</td>
+<td>共有データセットで利用者別にポリシーを持たせる</td>
+</tr>
+<tr>
+<td>事前署名付き URL</td>
+<td>一時的に特定のオブジェクトへアクセスを許可</td>
+<td>署名した主体の権限で、期限付き</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：コンプライアンス要件の「<strong>保持期間中は誰も削除・変更できない</strong>」には、<strong>オブジェクトロックのコンプライアンスモード</strong>。バージョニングだけでは、権限があれば特定のバージョンを削除できるので WORM にはならない。「特定のユーザーだけに期限付きでダウンロードさせる」は事前署名付き URL（バケットを公開にするのは誤り）。</p>
+</blockquote>
+<hr />
+<h2>10. バックアップ・保持・ライフサイクル（タスク1.3）</h2>
+<ul>
+<li><strong>AWS Backup</strong>：EBS・EC2・RDS・Aurora・DynamoDB・EFS・FSx・Storage Gateway などのバックアップを<strong>ポリシー（バックアッププラン）で一元管理</strong>する。リージョン間・アカウント間のコピーができ、<strong>バックアップボールトロック</strong>で不変にできる。</li>
+<li>EBS のスナップショットは<strong>増分</strong>で、S3（AWS 管理）に保存される。ライフサイクルは <strong>Amazon Data Lifecycle Manager</strong> か AWS Backup で自動化する。</li>
+<li>RDS：<strong>自動バックアップ</strong>（保持期間を指定、ポイントインタイムリカバリが可能）と、手動スナップショット（自分で消すまで残る）。DynamoDB：**PITR（ポイントインタイムリカバリ）**とオンデマンドバックアップ。</li>
+<li><strong>S3 ライフサイクル</strong>：一定日数でストレージクラスを移行し、期限で削除する（コスト章で詳述）。保持ポリシー（例：7年間保管）と削除の要件を同じルールに表す。</li>
+<li><strong>データの分類</strong>：Macie で機密を検出し、タグ（例：<code>classification=confidential</code>）に基づいて IAM の条件（ABAC）やライフサイクル・暗号化のポリシーを変える。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけ</strong>：バックアップの「<strong>保存先を別リージョン・別アカウントにする</strong>」のは、リージョン障害や<strong>アカウントの侵害・ランサムウェア</strong>への備え。同じアカウントの同じリージョンだけに置くバックアップは、その観点では足りない。</p>
+</blockquote>
+<hr />
+<h2>11. コンプライアンスとガバナンス（タスク1.3）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要件</th>
+<th>選ぶもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS 自身の第三者監査レポート・契約の入手</td>
+<td>AWS Artifact</td>
+</tr>
+<tr>
+<td>設定が規則に合っているかの継続評価と履歴</td>
+<td>AWS Config（ルール・コンフォーマンスパック）</td>
+</tr>
+<tr>
+<td>API 操作の監査記録（誰が・いつ・何を）</td>
+<td>AWS CloudTrail（組織の証跡、ログの整合性検証）</td>
+</tr>
+<tr>
+<td>データの所在地を限定する</td>
+<td>リージョンの選択＋ SCP でリージョンを制限</td>
+</tr>
+<tr>
+<td>複数アカウントへの統制の一括適用</td>
+<td>Organizations＋ SCP、Control Tower のガードレール</td>
+</tr>
+<tr>
+<td>機密データの検出</td>
+<td>Macie</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>12. この分野の判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EC2／Lambda が AWS を呼ぶ</td>
+<td><strong>IAM ロール</strong>（アクセスキーを埋め込まない）</td>
+</tr>
+<tr>
+<td>別アカウントのリソースを使う</td>
+<td><strong>クロスアカウントのロール＋信頼ポリシー</strong>（または リソースポリシー）</td>
+</tr>
+<tr>
+<td>アカウント全体の権限に上限を設けたい</td>
+<td><strong>SCP</strong>（許可を与えるものではない）</td>
+</tr>
+<tr>
+<td>社員の SSO</td>
+<td><strong>IAM Identity Center</strong>／顧客のサインイン：<strong>Cognito</strong></td>
+</tr>
+<tr>
+<td>特定 IP の拒否／戻りの通信も明記</td>
+<td><strong>NACL</strong>／許可は<strong>セキュリティグループ</strong></td>
+</tr>
+<tr>
+<td>SQL インジェクション対策</td>
+<td><strong>WAF</strong></td>
+</tr>
+<tr>
+<td>DDoS</td>
+<td><strong>Shield</strong>＋ CloudFront など</td>
+</tr>
+<tr>
+<td>不審な挙動の検知／脆弱性／S3 の機密</td>
+<td><strong>GuardDuty／Inspector／Macie</strong></td>
+</tr>
+<tr>
+<td>パスワードの自動ローテーション</td>
+<td><strong>Secrets Manager</strong></td>
+</tr>
+<tr>
+<td>専有の HSM</td>
+<td><strong>CloudHSM</strong>／それ以外は <strong>KMS</strong></td>
+</tr>
+<tr>
+<td>変更・削除を許さない保管</td>
+<td><strong>オブジェクトロック（コンプライアンスモード）</strong></td>
+</tr>
+<tr>
+<td>暗号化の鍵の使用を監査したい</td>
+<td><strong>SSE-KMS（カスタマーマネージドキー）</strong></td>
+</tr>
+<tr>
+<td>暗号化が要る専用線</td>
+<td><strong>Direct Connect＋ VPN</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>〔補足〕</strong> 試験ガイドは IAM Identity Center の「権限セット」や ABAC などの細目まで列挙していない。ここで述べた ABAC（タグに基づく認可）の位置づけは一般的な設計手法として扱い、細部の仕様には踏み込まない。</p>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-resilient.html">回復力の高いアーキテクチャの設計（疎結合・スケーリング・高可用性・災害対策）</a> →</div></div>
+</div></body></html>

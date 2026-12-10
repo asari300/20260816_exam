@@ -345,6 +345,19 @@ class Validator:
                     if fid not in formula_ids:
                         self.add("V207", "ERROR", qid, f"未定義の公式ID {fid}")
 
+    def check_no_question_refs(self) -> None:
+        """過去問を持たない試験（kind: syllabus）のカードは過去問IDを参照できない。
+
+        正典が無いので参照先が存在しない。出題元を示す `source:` は書かない
+        （ベンダーの例題を写していない、という前提もここで守る）。
+        """
+        for name in ("mcq_cards", "mcq2_cards", "theory_cards", "cloze_cards"):
+            for c in self.load(self.exam.cards_dir / f"{name}.yaml").get("cards") or []:
+                if c.get("source") or c.get("sources"):
+                    self.add("V125", "ERROR", c["id"],
+                             "過去問を持たない試験のカードに source: がある",
+                             "過去問IDは参照できない。消す")
+
     # ----------------------------------------------------------------- 正典
     def check_exams(self) -> None:
         """正典の検査。出題形式によって «正しさの意味» が違うので分けて見る。"""
@@ -494,8 +507,11 @@ def main(exam) -> int:
     v.check_sources()
     v.check_theory_md()
     v.check_traps_md()
-    v.check_exams()
-    v.check_explanations()
+    if exam.has_questions:
+        v.check_exams()
+        v.check_explanations()
+    else:
+        v.check_no_question_refs()
 
     errors = [f for f in v.findings if f["severity"] == "ERROR"]
     warns = [f for f in v.findings if f["severity"] == "WARN"]
