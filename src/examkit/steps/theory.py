@@ -171,7 +171,9 @@ def write_md_index(exam, pages: list[dict]) -> None:
         return os.path.relpath(path, exam.theory_dir).replace(os.sep, "/")
 
     basis = (f"{exam.years_label} {exam.stage}の過去問を一次資料として作成した基礎理論。"
-             if exam.has_questions else "公式のシラバス（試験ガイド）に沿って作成した理論とオリジナル問題。")
+             if exam.has_questions else
+             "範囲を自分で決めて作成した理論とオリジナル問題。" if exam.own_scope else
+             "公式のシラバス（試験ガイド）に沿って作成した理論とオリジナル問題。")
     lines = [f"# {exam.title} 学習教材（Markdown版）", "",
              basis, "",
              f"HTML版は `{link_to(exam.site_dir / 'index.html')}`、"
@@ -187,6 +189,10 @@ def write_md_index(exam, pages: list[dict]) -> None:
 
 def about(exam) -> str:
     """教材の作り方の説明。設問文を持てるかどうかで書くべきことが違う。"""
+    if not exam.has_questions and exam.own_scope:
+        return ("この教材は特定の試験の対策ではなく、取り上げる範囲を自分で決めている。"
+                "理論は公式ドキュメントと実行結果に基づいて書き、問題はすべて原稿のオリジナル。"
+                "択一・穴埋めは解答を伏せて解き直し、原稿の正答と突合してある。")
     if not exam.has_questions:
         return ("この試験は過去問が公表されていないので、公式のシラバス（試験ガイド）の出題範囲に沿って"
                 "理論を書き、問題はすべて原稿のオリジナル。ベンダーの例題は写していない。"
@@ -209,7 +215,8 @@ def weights_html(exam) -> str:
     """出題分野と比率（シラバスが公表する試験だけ。比率を持つ分野が無ければ空）。"""
     items = [f"<li>{site.esc(f['name'])} {site.esc(exam.field_weight(f['name']))}</li>"
              for f in exam.fields if exam.field_weight(f["name"])]
-    return f"<h2>出題分野と比率</h2><ul>{''.join(items)}</ul>" if items else ""
+    head = "分野の配分（カード枚数の目安）" if exam.own_scope else "出題分野と比率"
+    return f"<h2>{head}</h2><ul>{''.join(items)}</ul>" if items else ""
 
 
 def write_top(exam, pages: list[dict], data: dict, mathjax: str) -> None:

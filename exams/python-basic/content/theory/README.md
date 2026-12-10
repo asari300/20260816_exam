@@ -1,6 +1,6 @@
 # Python プログラミング（基礎〜中級） 学習教材（Markdown版）
 
-公式のシラバス（試験ガイド）に沿って作成した理論とオリジナル問題。
+範囲を自分で決めて作成した理論とオリジナル問題。
 
 HTML版は `../../../../site/python-basic/index.html`、Ankiデッキは `../../../../dist/python-basic/` にある。
 

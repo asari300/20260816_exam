@@ -187,7 +187,8 @@ exam.yaml に `kind: syllabus` と書く（既定は過去問あり）。作る�
 | 項目 | 内容 |
 | --- | --- |
 | `years` / `sections` / `scoring` | 書かなくてよい（空扱い） |
-| `fields[].weight` | シラバスが公表する分野の出題比率（%）。トップページに出る。任意 |
+| `scope` | `own` と書くと «範囲を自分で決めた学習セット»（公式のシラバスに準拠していない）。固定の説明文・試験一覧の表記・比率の見出し（「分野の配分（カード枚数の目安）」）がそれに合わせて変わる。書かなければ公式シラバス準拠として扱う。任意 |
+| `fields[].weight` | シラバスが公表する分野の出題比率（%）。トップページに出る。`scope: own` のときはカード枚数の配分。任意 |
 | `sources.syllabus` | `[{name, url, retrieved, note}]`。`fetch` が `sources/pdf/` に取得し、取得日つきで `SOURCES.md` を書く |
 | `sources.provenance` / `notes` | SOURCES.md の本文。ベンダーの著作権表記を書く |
 

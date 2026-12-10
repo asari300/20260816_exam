@@ -285,6 +285,19 @@ def test_apkg_models_follow_decks():
         assert out.stat().st_size > 0
 
 
+def test_scope_own():
+    """`scope: own` は説明文だけを変える。書かなければ従来どおり（公式シラバス準拠）。"""
+    from pathlib import Path
+    from examkit.config import Exam
+    from examkit.steps.theory import about, weights_html
+    base = {"kind": "syllabus", "fields": [{"name": "f", "weight": 5}]}
+    std, own = Exam("t", dict(base), Path(".")), Exam("t", {**base, "scope": "own"}, Path("."))
+    assert not std.own_scope and own.own_scope
+    assert "シラバス" in about(std) and "シラバス" not in about(own)
+    assert "出題分野と比率" in weights_html(std) and "出題分野と比率" not in weights_html(own)
+    assert "シラバス" not in own.catalog_label and "シラバス" in std.catalog_label
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

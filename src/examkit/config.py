@@ -166,10 +166,17 @@ class Exam:
     @property
     def has_questions(self) -> bool: return self.kind != "syllabus"
 
+    # `scope: own` — 範囲も比率も自分で決めた学習セット（公式のシラバスに準拠していない）。
+    # 固定の説明文と «出題分野と比率» の見出しの言い方だけが変わる。既定（書かない）は公式シラバス準拠。
+    @property
+    def own_scope(self) -> bool: return self.cfg.get("scope") == "own"
+
     @property
     def catalog_label(self) -> str:
         """試験一覧に出す «何を元にした教材か»。"""
-        return self.years_label if self.has_questions else "過去問なし（シラバス準拠のオリジナル問題）"
+        if self.has_questions:
+            return self.years_label
+        return "過去問なし（範囲を自分で決めたオリジナル問題）" if self.own_scope else "過去問なし（シラバス準拠のオリジナル問題）"
 
     @property
     def syllabus_docs(self) -> list[dict]:
