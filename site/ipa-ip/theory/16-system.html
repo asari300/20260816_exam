@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>システム構成要素（RAID・稼働率・クラスタリング・フールプルーフ・エッジコンピューティング・NAS・ベンチマーク） | ITパスポート試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ システム構成要素（RAID・稼働率・クラスタリング・フールプルーフ・エッジコンピューティング・NAS・ベンチマーク）</nav>
+<h1>システム構成要素（RAID・稼働率・クラスタリング・フールプルーフ・エッジコンピューティング・NAS・ベンチマーク）</h1>
+<p>4回で <strong>9問</strong>。<strong>計算が4問</strong>（RAID の容量2問・稼働率2問）、残りは <strong>「信頼性・性能の用語」</strong> を問う。計算はどれも小学生レベルの掛け算・引き算で、<strong>式を知っているかどうか</strong> だけが問われる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RAID の容量</td>
+<td>R05-IP-63・R06-IP-69</td>
+</tr>
+<tr>
+<td>稼働率</td>
+<td>R06-IP-67・R07-IP-94</td>
+</tr>
+<tr>
+<td>信頼性を高める技法・考え方</td>
+<td>R05-IP-70・R05-IP-93</td>
+</tr>
+<tr>
+<td>処理の分散（IoT）</td>
+<td>R05-IP-71</td>
+</tr>
+<tr>
+<td>記憶装置・性能評価</td>
+<td>R08-IP-87・R08-IP-62</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. RAID（R05-IP-63・R06-IP-69）</h2>
+<p><strong>RAID＝複数台の HDD を組み合わせて、1台の大きな（または信頼性の高い）ディスクとして使う技術</strong>。性能を上げるか、故障に備えるかで方式が違う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>動き</th>
+<th>特徴</th>
+<th>実効容量（1台の容量 C、N台）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RAID0</strong>（ストライピング）</td>
+<td><strong>データを分割して複数台に分散して書く</strong></td>
+<td>高速。<strong>冗長性なし</strong>（1台壊れると全部失う）〔補足〕</td>
+<td><strong>N × C</strong>（全部使える）</td>
+</tr>
+<tr>
+<td><strong>RAID1</strong>（ミラーリング）</td>
+<td><strong>同じデータを複数台に同時に書く</strong></td>
+<td>1台が壊れても続けられる</td>
+<td><strong>C</strong>（台数によらず 1台分）</td>
+</tr>
+<tr>
+<td><strong>RAID5</strong></td>
+<td><strong>データと «パリティ（誤り訂正情報）» を複数台に分散</strong></td>
+<td>1台壊れても復元できる</td>
+<td><strong>(N−1) × C</strong>（パリティで1台分を使う）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>RAID0（ストライピング）の実効容量</strong>　<code>F-IP-112</code></p>
+<div class="math-block">\[ C_{r0} = N \times C \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C_{r0}\)</td>
+<td>RAID0 の実効容量</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>HDD の台数</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(C\)</td>
+<td>HDD1台の容量</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R05-IP-63：500 GB の HDD を2台 → 2×500 GB＝1 TB。冗長性はない（〔補足〕）。</p>
+</blockquote>
+<blockquote>
+<p><strong>RAID1（ミラーリング）の実効容量</strong>　<code>F-IP-113</code></p>
+<div class="math-block">\[ C_{r1} = C \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C_{r1}\)</td>
+<td>RAID1 の実効容量（2台のミラーなら1台分）</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(C\)</td>
+<td>HDD1台の容量</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R05-IP-63：500 GB の HDD を2台でミラーリング → 実効容量 500 GB。同じデータを複数台に書くので、台数によらず1台分。</p>
+</blockquote>
+<blockquote>
+<p><strong>RAID5 の実効容量</strong>　<code>F-IP-114</code></p>
+<div class="math-block">\[ C_{r5} = (N - 1) \times C \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C_{r5}\)</td>
+<td>RAID5 の実効容量</td>
+<td>バイト</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>HDD の台数</td>
+<td>台</td>
+</tr>
+<tr>
+<td>\(C\)</td>
+<td>HDD1台の容量</td>
+<td>バイト</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06-IP-69：1 TB の HDD を4台、1台分をパリティに使う → (4−1)×1 TB＝3 TB（イ）。</p>
+</blockquote>
+<p><strong>R05-IP-63（答え：イ）</strong>：500 GB の HDD を2台。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>計算</th>
+<th>実効容量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RAID0</td>
+<td>2 × 500 GB</td>
+<td><strong>1 TB</strong></td>
+</tr>
+<tr>
+<td>RAID1</td>
+<td>500 GB（もう1台はコピー）</td>
+<td><strong>500 GB</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>RAID0：1 TB、RAID1：500 GB（イ）</strong>。</p>
+<p><strong>R06-IP-69（答え：イ 3 TB）</strong>：RAID5 で 1 TB の HDD を4台、<strong>1台分をパリティに使う</strong>。実効容量＝ (4−1) × 1 TB ＝ <strong>3 TB</strong>。ウ 4 TB は4台の合計（パリティ分を引き忘れ）、エ 5 TB は 4 TB を超えるので成り立たない。ア 2 TB は引きすぎ（2台分をパリティやコピーに使う計算）。</p>
+<blockquote>
+<p><strong>«台数×容量» から冗長分を引く</strong>：RAID0 は引かない、RAID1 は «1台分だけ残る»、RAID5 は «パリティの 1台分» を引く。</p>
+</blockquote>
+<hr />
+<h2>2. 稼働率（R06-IP-67・R07-IP-94）</h2>
+<p><strong>稼働率＝システムが正常に動いている時間の割合</strong>（0〜1）。MTBF（平均故障間隔）と MTTR（平均修復時間）から求める（AP R07A-13）。</p>
+<blockquote>
+<p><strong>稼働率（MTBF と MTTR）</strong>　<code>F-IP-108</code></p>
+<div class="math-block">\[ A = \dfrac{MTBF}{MTBF + MTTR} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>稼働率（システムが正常に動いている時間の割合。0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(MTBF\)</td>
+<td>平均故障間隔（故障から次の故障までの稼働時間の平均）</td>
+<td>時間</td>
+</tr>
+<tr>
+<td>\(MTTR\)</td>
+<td>平均修復時間（故障してから直るまでの時間の平均）</td>
+<td>時間</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: AP R07A-13。IP の過去問では稼働率の値が直接与えられる（R06-IP-67・R07-IP-94）。</p>
+</blockquote>
+<p>複数の装置を組み合わせたときは <strong>つなぎ方</strong> で決まる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>つなぎ方</th>
+<th>全体が動く条件</th>
+<th>稼働率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>直列</strong></td>
+<td><strong>全部</strong> が動いていること（1台でも止まれば止まる）</td>
+<td><strong>積</strong>：A₁ × A₂</td>
+</tr>
+<tr>
+<td><strong>並列</strong></td>
+<td><strong>少なくとも1台</strong> が動いていること</td>
+<td><strong>1 −（止まる確率の積）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>直列システムの稼働率</strong>　<code>F-IP-109</code></p>
+<div class="math-block">\[ A_{ser} = A_{1} \times A_{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{ser}\)</td>
+<td>直列に接続したシステム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{1}\)</td>
+<td>1つ目の装置の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{2}\)</td>
+<td>2つ目の装置の稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06-IP-67：並列部分 0.96 と DB サーバ 0.9 の直列 → 0.96×0.9＝0.864（≒0.86）（ウ）。どれか1台が止まれば止まるので積。</p>
+</blockquote>
+<blockquote>
+<p><strong>並列システムの稼働率（2台）</strong>　<code>F-IP-110</code></p>
+<div class="math-block">\[ A_{par} = 1 - (1 - A_{1})(1 - A_{2}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{par}\)</td>
+<td>並列に接続したシステム全体の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{1}\)</td>
+<td>1つ目の装置の稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A_{2}\)</td>
+<td>2つ目の装置の稼働率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R06-IP-67：Web サーバ（0.8）2台並列 → 1−0.2×0.2＝0.96。全部が同時に止まったときだけ止まる。</p>
+</blockquote>
+<h3>2-1. Web サーバ2台（並列）＋ DB サーバ（直列）（R06-IP-67・答え：ウ 0.86）</h3>
+<p>Web サーバ（稼働率 0.8）2台が <strong>並列</strong>、その後ろに DB サーバ（0.9）が <strong>直列</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手順</th>
+<th>計算</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web サーバ2台とも止まる確率</td>
+<td>0.2 × 0.2 ＝ 0.04</td>
+</tr>
+<tr>
+<td>並列部分の稼働率</td>
+<td>1 − 0.04 ＝ <strong>0.96</strong></td>
+</tr>
+<tr>
+<td>システム全体（直列）</td>
+<td>0.96 × 0.9 ＝ <strong>0.864 ≒ 0.86</strong></td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>何の値か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 0.04</td>
+<td>Web サーバが <strong>両方止まる確率</strong>（稼働率ではない）</td>
+</tr>
+<tr>
+<td>イ 0.58</td>
+<td><strong>直列</strong> だとして計算（0.8×0.8×0.9＝0.576）</td>
+</tr>
+<tr>
+<td><strong>ウ 0.86</strong></td>
+<td><strong>答え</strong></td>
+</tr>
+<tr>
+<td>エ 0.96</td>
+<td>Web サーバの並列部分だけ（DB サーバを忘れた）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>2-2. 同じ装置を n 台並列にする（R07-IP-94・答え：イ 3台）</h3>
+<p>稼働率 0.9 の装置を並列にして、<strong>全体を 0.999 にする</strong> には何台か。</p>
+<blockquote>
+<p><strong>同一装置を n 台並列にした稼働率</strong>　<code>F-IP-111</code></p>
+<div class="math-block">\[ A_{n} = 1 - (1 - A)^{n} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{n}\)</td>
+<td>n 台を並列にしたシステムの稼働率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>装置1台の稼働率（0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>並列にした装置の台数</td>
+<td>台</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ポイント</strong>: R07-IP-94：A＝0.9 で 0.999 以上にするには 1−0.1ⁿ≧0.999 → n＝3（イ）。台数を1台増やすごとに止まる確率が1/10になる。</p>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">台数 n</th>
+<th style="text-align:right">全体が止まる確率 0.1ⁿ</th>
+<th style="text-align:right">稼働率</th>
+<th>0.999 以上か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td style="text-align:right">0.1</td>
+<td style="text-align:right">0.9</td>
+<td>×</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0.01</td>
+<td style="text-align:right">0.99</td>
+<td>×</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>3</strong></td>
+<td style="text-align:right"><strong>0.001</strong></td>
+<td style="text-align:right"><strong>0.999</strong></td>
+<td><strong>○（ちょうど 0.999）</strong></td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">0.0001</td>
+<td style="text-align:right">0.9999</td>
+<td>○（ただし最低台数ではない）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>最低3台（イ）</strong>。「少なくとも0.999」なので 0.999 ちょうどでよい。<strong>台数を1台増やすごとに «止まる確率» が 1/10 になる</strong>（桁が1つ減る）と覚える。</p>
+<blockquote>
+<p><strong>直列＝積（稼働率は下がる）、並列＝止まる確率の積を1から引く（稼働率は上がる）</strong>。「止まる確率」で考えるとミスしにくい。</p>
+</blockquote>
+<hr />
+<h2>3. 信頼性を高める技法・考え方</h2>
+<h3>3-1. クラスタリング（R05-IP-70・答え：ア）</h3>
+<p><strong>クラスタリング＝複数のコンピュータを連携させ、全体として1つのコンピュータであるかのように動作させる</strong>技法。<strong>1台が故障しても他の台が処理を引き継ぎ（信頼性）、多量のアクセスも分担して処理できる（負荷分散）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア クラスタリング</strong></td>
+<td><strong>答え</strong></td>
+</tr>
+<tr>
+<td>イ スプーリング</td>
+<td>印刷などの <strong>低速な装置向けのデータを一旦ディスクにためて</strong>、処理待ちを減らす仕組み〔補足〕</td>
+</tr>
+<tr>
+<td>ウ バッファリング</td>
+<td>速度の違う装置の間で、データを <strong>一時的に蓄えて</strong> 速度差を吸収する〔補足〕</td>
+</tr>
+<tr>
+<td>エ ミラーリング</td>
+<td><strong>同じデータを複数のディスクに書く</strong>（RAID1）。コンピュータを連携させるのではない</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-2. フールプルーフ（R05-IP-93・答え：エ）</h3>
+<p>信頼性設計の考え方を <strong>何から何を守るか</strong> で区別する（AP R06H-12 と同じ整理）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>考え方</th>
+<th>内容</th>
+<th>R05-IP-93 の選択肢</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>フールプルーフ</strong></td>
+<td><strong>利用者が誤った操作をしても、危険や異常終了につながらない</strong> ようにする</td>
+<td><strong>エ</strong>「ファイルを削除するとき、<strong>削除してよいかの確認メッセージを表示</strong>」</td>
+</tr>
+<tr>
+<td>フェールソフト</td>
+<td>故障しても、<strong>機能を縮小して処理を継続</strong> する</td>
+<td>イ「最低限の機能を維持して処理を継続」</td>
+</tr>
+<tr>
+<td>フォールトトレランス（冗長化）</td>
+<td><strong>故障に備えて予備を持ち、機能を維持</strong> する</td>
+<td>ア「HDD を RAID で構成」・ウ「システムを二重化」</td>
+</tr>
+<tr>
+<td>フェールセーフ</td>
+<td>故障したとき <strong>安全な側に止める</strong></td>
+<td>（選択肢にはない。〔補足〕）</td>
+</tr>
+</tbody>
+</table></div>
+<p>答え：<strong>エ</strong>。<strong>«人の操作ミス» を防ぐ設計がフールプルーフ</strong>。故障（装置の側）への備えとは区別する。</p>
+<h3>3-3. エッジコンピューティング（R05-IP-71・答え：ア）</h3>
+<p><strong>エッジコンピューティング＝IoT デバイスの増加による IoT サーバの負荷を軽減するために、IoT デバイスに近いところで、可能な限りデータ処理を行う</strong>考え方。通信の遅れも減らせる〔補足〕。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア IoT デバイスの近くでデータ処理を行う</strong></td>
+<td><strong>答え</strong></td>
+</tr>
+<tr>
+<td>イ 取引をまとめたデータに直前のデータのハッシュ値を埋め込み、改ざんを困難にする</td>
+<td><strong>ブロックチェーン</strong></td>
+</tr>
+<tr>
+<td>ウ ネットワークの先のデータセンター上のコンピュータ資源を、ネットワーク経由で遠隔地から利用する</td>
+<td><strong>クラウドコンピューティング</strong></td>
+</tr>
+<tr>
+<td>エ 明示的にプログラミングせず、データから知識やルールを獲得させる</td>
+<td><strong>機械学習</strong>（<a href="13-kiso-riron.md">基礎理論</a>）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. 記憶装置と性能評価</h2>
+<h3>4-1. NAS（R08-IP-87・答え：ア）</h3>
+<p><strong>NAS（Network Attached Storage）＝PC やスマートフォンなどから、ネットワーク経由で利用できるように、ネットワークに直接接続して使う外部記憶装置</strong>（ファイルサーバ専用機）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア ネットワークに直接接続して使う外部記憶装置</strong></td>
+<td><strong>NAS（答え）</strong></td>
+</tr>
+<tr>
+<td>イ データの位置や書込み順序に関係なく、直接アクセスできるファイル形式</td>
+<td><strong>ランダムアクセス（直接アクセス）のファイル</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>ウ 複数の記憶装置を1台として管理し、分散して格納して高速化・耐障害性を図る技術</td>
+<td><strong>RAID</strong>（§1）</td>
+</tr>
+<tr>
+<td>エ 無線 LAN のネットワークを識別する文字列</td>
+<td><strong>SSID（ESSID）</strong>（R06-IP-70。<a href="23-security.md">セキュリティ</a>）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>4-2. ベンチマークテスト（R08-IP-62・答え：エ）</h3>
+<p><strong>ベンチマークテスト＝標準的な処理（評価用プログラム）を設定し、評価対象のシステム上で実際に実行させて性能を評価する</strong>方法。<strong>複数のシステムを同じ条件で比べる</strong> ときに使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア 同じデータ・プログラムを、ほかの疑似システム上で実行</td>
+<td>本物の対象システムでは実行していない → ベンチマークではない</td>
+</tr>
+<tr>
+<td>イ 動作特性を <strong>モデル化したもの</strong> を、ほかの疑似システム上で実行</td>
+<td><strong>シミュレーション</strong>による評価（AP R06H-15）</td>
+</tr>
+<tr>
+<td>ウ プログラムステップ数・ハードウェア性能・I/O 回数の <strong>机上計算値</strong> から処理時間を積算</td>
+<td><strong>実際には動かさない</strong>、計算による見積り〔補足〕</td>
+</tr>
+<tr>
+<td><strong>エ 標準的な処理を、評価対象のシステム上で実際に実行</strong></td>
+<td><strong>答え</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>«実際の対象システムで、標準的な処理を動かす» ＝ ベンチマーク</strong>。実機で動かさないのはシミュレーションや机上計算。</p>
+</blockquote>
+<hr />
+<h2>5. 〔補足〕システムの形態</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クライアントサーバシステム</td>
+<td><strong>サービスを要求するクライアントと、提供するサーバ</strong> に役割を分ける形態。Web システムは「Web サーバ・アプリケーションサーバ・DB サーバ」の3層に分けることが多い</td>
+</tr>
+<tr>
+<td>集中処理と分散処理</td>
+<td>1台に集める／複数台で分担する。<strong>クラスタリングや負荷分散</strong> は分散処理の一種</td>
+</tr>
+<tr>
+<td>二重化の方式</td>
+<td><strong>デュアルシステム</strong>（2系統が同時に同じ処理をして結果を照合）、<strong>デュプレックスシステム</strong>（主系が処理し、従系が待機）</td>
+</tr>
+<tr>
+<td>クラウドサービス</td>
+<td><strong>SaaS</strong>（ソフトウェア）・<strong>PaaS</strong>（開発・実行環境）・<strong>IaaS</strong>（サーバ・ネットワークなどの基盤）。提供範囲が違う</td>
+</tr>
+<tr>
+<td>仮想化</td>
+<td>1台の物理サーバ上に、複数の仮想的なサーバを動かす</td>
+</tr>
+<tr>
+<td>シンクライアント</td>
+<td>手元の端末には最低限の機能しか持たせず、処理とデータをサーバ側に置く</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>まとめ：システム構成要素の «型»</h2>
+<ol>
+<li><strong>RAID の実効容量</strong>：RAID0 は N×C、RAID1 は C、RAID5 は (N−1)×C。<strong>ストライピング＝分散して速く、ミラーリング＝同じものを複数台に、5＝パリティ</strong>。</li>
+<li><strong>稼働率：直列＝積、並列＝1−(止まる確率の積)</strong>。<strong>«止まる確率» を先に書く</strong>。0.8 の2台並列＝1−0.2²＝0.96。</li>
+<li><strong>n台並列で 0.999 以上</strong>：1−0.1ⁿ ≥ 0.999 → n＝3。</li>
+<li><strong>クラスタリング＝複数台を1台のように使う（信頼性＋負荷分散）</strong>。<strong>ミラーリングは «ディスク»、クラスタリングは «コンピュータ»</strong>。</li>
+<li><strong>フールプルーフ＝誤操作に強い。フェールソフト＝縮退して続ける。冗長化（RAID・二重化）＝故障に備える</strong>。</li>
+<li><strong>エッジコンピューティング＝デバイスの近くで処理、クラウド＝遠隔のデータセンターで処理</strong>。</li>
+<li><strong>NAS＝ネットワークにつなぐ外部記憶装置、ベンチマーク＝実機で標準処理を動かして測る</strong>。</li>
+</ol>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 公開問題で <strong>9問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/IP-63.html">公開問題 問63</a></td>
+<td>必須</td>
+<td>容量が500 G バイトの HDD を2台使用して，RAID0，RAID1を構成したとき…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/IP-70.html">公開問題 問70</a></td>
+<td>必須</td>
+<td>Web サービスなどにおいて，信頼性を高め，かつ，利用者からの多量のアクセスを処理するた…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/IP-71.html">公開問題 問71</a></td>
+<td>必須</td>
+<td>IoT システムにおけるエッジコンピューティングに関する記述として，最も適切なものはどれ…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/IP-93.html">公開問題 問93</a></td>
+<td>必須</td>
+<td>フールプルーフの考え方を適用した例として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/IP-67.html">公開問題 問67</a></td>
+<td>必須</td>
+<td>図に示す2台の Web サーバと1台のデータベースサーバから成る Web システムがある…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/IP-69.html">公開問題 問69</a></td>
+<td>必須</td>
+<td>障害に備えるために，4台の HDD を使い，1台分の容量をパリティ情報の記録に使用する …</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/IP-94.html">公開問題 問94</a></td>
+<td>必須</td>
+<td>稼働率0.9の装置で並列システムを構成したい。このシステムの稼働率を0.999とするため…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/IP-62.html">公開問題 問62</a></td>
+<td>必須</td>
+<td>システムの性能評価におけるベンチマークテストに関する記述として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/IP-87.html">公開問題 問87</a></td>
+<td>必須</td>
+<td>NAS の説明として，適切なものはどれか。…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="15-computer.html">コンピュータ構成要素（記憶装置・半導体メモリと光ディスク・GPU と VRAM・センサー）</a></div><div><a href="17-software.html">ソフトウェア（OSS とコピーレフト・仮想記憶・マクロ・表計算の式・バックアップの復旧）</a> →</div></div>
+</div></body></html>

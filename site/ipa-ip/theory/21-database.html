@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データベース（表・主キーと外部キー・結合・LIKE・正規化・トランザクション・チェックポイント・レプリケーション） | ITパスポート試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データベース（表・主キーと外部キー・結合・LIKE・正規化・トランザクション・チェックポイント・レプリケーション）</nav>
+<h1>データベース（表・主キーと外部キー・結合・LIKE・正規化・トランザクション・チェックポイント・レプリケーション）</h1>
+<p>4回で <strong>17問</strong>。<strong>関係データベース</strong> の用語と、<strong>トランザクション処理</strong> の用語が中心。<strong>表を読んで答える問題</strong>（正規化・LIKE・条件の組合せ・追加順序）は手を動かせば確実に取れる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>論点</th>
+<th>出題</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>関係データベースの構成・キー・索引</td>
+<td>R06-IP-60・R05-IP-78・R08-IP-57・R07-IP-65・R08-IP-72</td>
+</tr>
+<tr>
+<td>表の操作・検索条件</td>
+<td>R05-IP-100・R06-IP-93・R07-IP-66</td>
+</tr>
+<tr>
+<td>正規化</td>
+<td>R05-IP-59・R06-IP-81・R08-IP-69</td>
+</tr>
+<tr>
+<td>トランザクションと障害回復</td>
+<td>R05-IP-66・R06-IP-74・R07-IP-61・R08-IP-56・R07-IP-82</td>
+</tr>
+<tr>
+<td>データ分析</td>
+<td>R07-IP-95</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 関係データベースの構成</h2>
+<p><strong>関係データベース＝データを «表（テーブル）» の形で管理し、表どうしを関連付けて使う</strong> データベース。<strong>DBMS（データベース管理システム）</strong> が管理する。</p>
+<h3>1-1. 表・レコード・フィールド（R06-IP-60・答え：イ）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>意味</th>
+<th>表の中では</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>関係データベース</td>
+<td><strong>表の集まり</strong>（a）</td>
+<td>円筒（データベース全体）</td>
+</tr>
+<tr>
+<td><strong>表（テーブル）</strong></td>
+<td><strong>レコードの集まり</strong>（b）</td>
+<td>項目1、項目2、項目3…の列をもつ表</td>
+</tr>
+<tr>
+<td><strong>レコード（行）</strong></td>
+<td><strong>フィールドの集まり</strong>（c）</td>
+<td>表の太枠で示した 1 行</td>
+</tr>
+<tr>
+<td><strong>フィールド（列）</strong></td>
+<td>1 つの項目の値</td>
+<td>1 つの列（属性）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>a：表、b：レコード、c：フィールド（イ）</strong>。ア・ウ・エは、レコードとフィールドの大小が逆になっている。<strong>«データベース ⊃ 表 ⊃ レコード（行）⊃ フィールド（列）»</strong>。</p>
+<h3>1-2. 主キー（R05-IP-78・答え：イ a, d）</h3>
+<p><strong>主キー＝表の中で 1 つのレコードを特定するために使う、重複しない値をもつフィールド</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記述</th>
+<th>判定</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>a 値が他のレコードと重複するものは主キーとして使用できない</strong></td>
+<td><strong>○</strong></td>
+<td>主キーの値は <strong>一意</strong> でなければならない</td>
+</tr>
+<tr>
+<td>b インデックスとの重複設定はできない</td>
+<td>× 同じフィールドに主キーとインデックスを設定できる（〔補足〕。主キーに自動で索引が作られる DBMS が多い）</td>
+<td></td>
+</tr>
+<tr>
+<td>c 主キーの値は数値でなければならない</td>
+<td>× 文字列でもよい（R08-IP-57 の学生番号 'G001' など）</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>d 複数のフィールドを使って主キーを構成できる</strong></td>
+<td><strong>○</strong></td>
+<td><strong>複合主キー</strong>（R08-IP-57 の成績表：学生番号と科目コードの組）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>1-3. 外部キー（R08-IP-57・答え：ウ）</h3>
+<p><strong>外部キー＝他の表の主キーを参照するフィールド</strong>。<strong>表どうしの関連（参照）を表す</strong>。「学生表に登録されていない学生や、科目表に登録されていない科目は成績表に登録できない」という条件は <strong>外部キーによる参照整合性</strong> で実現する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表</th>
+<th>主キー</th>
+<th>外部キー</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>学生</td>
+<td>学生番号</td>
+<td>なし</td>
+</tr>
+<tr>
+<td>科目</td>
+<td>科目コード</td>
+<td>なし</td>
+</tr>
+<tr>
+<td><strong>成績</strong></td>
+<td><strong>学生番号と科目コードの組</strong></td>
+<td><strong>学生番号（→ 学生表）、科目コード（→ 科目表）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア「学生」表の学生番号と「成績」表の学生番号</td>
+<td>× 学生表の学生番号は <strong>主キー</strong>（外部キーではない）</td>
+</tr>
+<tr>
+<td>イ 学生名・科目名</td>
+<td>× 参照関係のないフィールド</td>
+</tr>
+<tr>
+<td><strong>ウ「成績」表の学生番号と科目コード</strong></td>
+<td><strong>○</strong></td>
+</tr>
+<tr>
+<td>エ 成績</td>
+<td>× 参照元のないただの値</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>外部キーは «参照する側の表» にある</strong>。主キー（参照される側）と区別する。</p>
+</blockquote>
+<h3>1-4. 表にデータを追加する順序（R08-IP-72・答え：イ 顧客 → 口座 → 取引明細）</h3>
+<p>外部キーがあるので、<strong>参照先のレコードが先に存在していなければ、参照する側のレコードを追加できない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>表</th>
+<th>外部キー</th>
+<th>参照先</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>口座</td>
+<td>顧客番号</td>
+<td><strong>顧客</strong></td>
+</tr>
+<tr>
+<td>取引明細</td>
+<td>口座番号</td>
+<td><strong>口座</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>顧客（参照される側）→ 口座 → 取引明細（参照する側）の順（イ）</strong>。新規顧客が口座を開設して入金するので、<strong>顧客を登録 → 口座を開設（残高）→ 入金の取引を記録</strong>、とも自然に対応する。</p>
+<h3>1-5. インデックス（R07-IP-65・答え：ア）</h3>
+<p><strong>インデックス（索引）＝DBMS で、データの検索を高速に行う目的で、必要に応じて設定して利用する情報</strong>。本の索引と同じ働き（引き換えに、更新時の負荷とデータ量が増える。〔補足〕）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ア インデックス</strong></td>
+<td><strong>答え</strong></td>
+</tr>
+<tr>
+<td>イ 外部キー</td>
+<td>他の表を参照するフィールド（§1-3）</td>
+</tr>
+<tr>
+<td>ウ 主キー</td>
+<td>レコードを一意に特定するフィールド（§1-2）</td>
+</tr>
+<tr>
+<td>エ スキーマ</td>
+<td><strong>データベースの構造（表の定義・関係）の定義</strong>〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2. 表の操作と検索</h2>
+<h3>2-1. 結合（R05-IP-100・答え：エ）</h3>
+<p>関係データベースの代表的な操作（〔補足〕：関係代数）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>内容</th>
+<th>R05-IP-100 の選択肢</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>選択</strong></td>
+<td><strong>条件を満たすレコード（行）を抜き出す</strong></td>
+<td>ア</td>
+</tr>
+<tr>
+<td><strong>射影</strong></td>
+<td><strong>特定のフィールド（列）を抜き出す</strong></td>
+<td>イ</td>
+</tr>
+<tr>
+<td><strong>結合</strong></td>
+<td><strong>二つの表を、フィールドの値によって関連付けて 1 つの表にする</strong></td>
+<td><strong>エ（答え）</strong></td>
+</tr>
+<tr>
+<td>共通（積）（〔補足〕）</td>
+<td>二つの表から、同じ値をもつレコードを抜き出す</td>
+<td>ウ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>行を取り出す＝選択、列を取り出す＝射影、表をつなぐ＝結合</strong>。結合は、たとえば受注表と商品表を <strong>商品番号</strong> でつなぐ。</p>
+<h3>2-2. 文字列の検索条件 LIKE（R06-IP-93・答え：イ 2名）</h3>
+<p>条件 <strong>'%葉_'</strong> の意味：<strong>% ＝ 0 文字以上の任意の文字列、_ ＝ 任意の 1 文字</strong>。つまり <strong>「（何でも）＋『葉』＋（ちょうど 1 文字）」で終わる氏名</strong>＝<strong>後ろから 2 文字目が «葉»</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>従業員</th>
+<th>氏名</th>
+<th>後ろから2文字目</th>
+<th>該当</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S001</td>
+<td>千葉翔</td>
+<td><strong>葉</strong></td>
+<td><strong>○</strong></td>
+</tr>
+<tr>
+<td>S002</td>
+<td>葉山花子</td>
+<td>花</td>
+<td>×</td>
+</tr>
+<tr>
+<td>S003</td>
+<td>鈴木葉子</td>
+<td><strong>葉</strong></td>
+<td><strong>○</strong></td>
+</tr>
+<tr>
+<td>S004</td>
+<td>佐藤乙葉</td>
+<td>乙（葉は末尾）</td>
+<td>×</td>
+</tr>
+<tr>
+<td>S005</td>
+<td>秋葉彩葉</td>
+<td>彩</td>
+<td>×</td>
+</tr>
+<tr>
+<td>S006</td>
+<td>稲葉小春</td>
+<td>小</td>
+<td>×</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>該当は 2 名（イ）</strong>。<strong>'葉_'</strong> のように «葉の後ろに 1 文字ちょうどある» ことが条件で、佐藤乙葉（葉が最後）は後ろに 1 文字がないので外れる。</p>
+<h3>2-3. 条件の組合せ（R07-IP-66・答え：イ 営業部、システム部、人事部）</h3>
+<p>条件：<strong>ログイン結果が失敗となったことのある、または、2022年4月10日09:00:00 以前に成功となったことのある</strong> 従業員が所属する部署。<strong>「または」＝どちらか一方でも満たせばよい（論理和）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>条件</th>
+<th>該当するログイン記録</th>
+<th>部署番号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>失敗</strong></td>
+<td>08:50:42（10004）・09:39:22（10005）・10:00:02（10011）</td>
+<td>003・003・<strong>001</strong></td>
+</tr>
+<tr>
+<td><strong>09:00:00 以前に成功</strong></td>
+<td>08:53:15（10004）・08:55:48（10002）</td>
+<td>003・<strong>002</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>部署番号は <strong>001（営業部）、002（システム部）、003（人事部）</strong> の3つとも該当。<strong>イ</strong>。<strong>09:00:15 の成功（10001）は 09:00:00 より後</strong> なので条件に入らない（それでも 001 は 10:00:02 の失敗で該当する）。</p>
+<hr />
+<h2>3. 正規化（R05-IP-59・R06-IP-81・R08-IP-69）</h2>
+<p><strong>正規化＝データの重複を排除し、データの一貫性を保つために、表を分割して整理する</strong> こと（R08-IP-69 の答え：ウ <strong>a：一貫性を保つ、b：一つの表が複数の表に分割される</strong>）。<strong>正規化を進めると表の数が増える</strong>（統合されるのではない）。圧縮率の向上が目的ではない（ア・イは誤り）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>取り除くもの（AP R07H-26）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第1正規形</td>
+<td>繰返し項目</td>
+</tr>
+<tr>
+<td>第2正規形</td>
+<td><strong>部分関数従属</strong>（主キーの一部だけで決まる項目）</td>
+</tr>
+<tr>
+<td>第3正規形</td>
+<td><strong>推移的関数従属</strong>（非キーから非キーが決まる項目）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>分け方の考え方：「ある項目が決まれば別の項目が一意に決まる」関係（関数従属）で、表を分ける</strong>。</p>
+<h3>3-1. 会員管理表の分割（R05-IP-59・答え：エ）</h3>
+<p>元の表：<strong>主キーは（店舗コード、会員番号）の組</strong>。分割後の「店舗」表（店舗コード、店舗名）・「会員種別」表（会員種別コード、会員種別名）が先にできているので、<strong>残りが「会員」表</strong>。</p>
+<ul>
+<li><strong>店舗名</strong> は <strong>店舗コードだけで決まる</strong>（部分関数従属）→ 店舗表へ。</li>
+<li><strong>会員種別名</strong> は <strong>会員種別コードだけで決まる</strong> → 会員種別表へ。</li>
+<li><strong>会員名・会員種別コード</strong> は、<strong>店舗コード＋会員番号の組で決まる</strong>（会員番号は店舗ごとに付与するので、店舗が違えば同じ番号でも別の会員）→ <strong>会員表に残す</strong>。</li>
+</ul>
+<p>→ 「会員」表＝<strong>会員番号（主キー）、店舗コード（主キー）、会員名、会員種別コード（エ）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア・イ 主キーが <strong>会員番号だけ</strong></td>
+<td>× 会員番号は店舗ごとに付くので重複する（'1' が札幌・東京・大阪にある）</td>
+</tr>
+<tr>
+<td>ウ 主キーは組だが <strong>会員種別コードが無い</strong></td>
+<td>× 会員の種別が分からなくなる</td>
+</tr>
+<tr>
+<td><strong>エ</strong></td>
+<td><strong>○</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-2. 受注データの分割（R06-IP-81・答え：エ）</h3>
+<p><strong>受注データ（受注番号、発注者名、商品番号、商品名、個数、単価）</strong> を、「受注に関する情報」と「商品に関する情報」に分ける。</p>
+<ul>
+<li><strong>商品名・単価</strong> は <strong>商品番号だけで決まる</strong>（同一商品で単価が異なれば商品番号も異なるという条件）→ <strong>商品の表</strong>。</li>
+<li><strong>発注者名</strong> は <strong>受注番号で決まる</strong>。<strong>個数</strong> は <strong>その受注の商品の数</strong> → <strong>受注の表</strong>。</li>
+</ul>
+<p>→ <strong>［受注番号、発注者名、商品番号、個数］、［商品番号、商品名、単価］（エ）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア</td>
+<td>× 商品の表に <strong>個数</strong>（受注ごとに違う）が入り、受注の表に商品番号がない</td>
+</tr>
+<tr>
+<td>イ</td>
+<td>× 商品の表に <strong>個数</strong> が残っている</td>
+</tr>
+<tr>
+<td>ウ</td>
+<td>× <strong>単価</strong> を受注の表に残している（商品番号で決まるので重複する）。商品の表に単価がない</td>
+</tr>
+<tr>
+<td><strong>エ</strong></td>
+<td><strong>○</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>商品に付く項目（商品名・単価）は商品の表、注文ごとに違う項目（個数・発注者名）は受注の表</strong>。商品番号が «受注 → 商品» をつなぐ外部キーになる。</p>
+</blockquote>
+<hr />
+<h2>4. トランザクション処理と障害回復</h2>
+<p><strong>トランザクション＝データベースに対する一連の処理のまとまり</strong>。<strong>全部成功して確定するか、途中で失敗したら処理前の状態に戻すか</strong>のどちらかにする（R07-IP-61 の答え：ウ）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+<th>問題での位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>コミット</strong></td>
+<td><strong>トランザクションが正常に処理されたときに、データベースへの更新を確定させる</strong></td>
+<td>R05-IP-66 の答え（イ）。ア＝排他制御、ウ＝ロールバック、エ＝結合 の説明</td>
+</tr>
+<tr>
+<td><strong>ロールバック</strong></td>
+<td><strong>正常に処理されなかったときに、データベースをトランザクション開始前の状態に戻す</strong></td>
+<td>R05-IP-66 ウ・R08-IP-56 イ</td>
+</tr>
+<tr>
+<td><strong>排他制御（ロック）</strong></td>
+<td><strong>複数のトランザクションが同じデータを更新しようとするとき、他からの更新を禁止して、矛盾が起きないようにする</strong></td>
+<td>R05-IP-66 ア・R06-IP-74 ウ</td>
+</tr>
+<tr>
+<td><strong>ログ</strong></td>
+<td><strong>データベースの更新履歴を記録したファイル</strong>。障害からの回復に使う</td>
+<td>R06-IP-74 の答え（エ）</td>
+</tr>
+<tr>
+<td><strong>チェックポイント</strong></td>
+<td><strong>複数のトランザクションによるメモリ上のデータ更新の結果を、一度にまとめて HDD などの外部記憶装置に書き込む操作・その時点</strong>（AP R06A-31）</td>
+<td>R08-IP-56 の答え（エ）</td>
+</tr>
+<tr>
+<td><strong>デッドロック</strong></td>
+<td><strong>互いに相手のロックの解放を待って、処理が進まなくなる状態</strong></td>
+<td>R08-IP-56 ウ</td>
+</tr>
+</tbody>
+</table></div>
+<h3>4-1. R06-IP-74（答え：エ）の選択肢の入れ替え</h3>
+<p>ア〜ウは <strong>説明が別の用語のものと入れ替わっている</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢と書かれた説明</th>
+<th>実は何の説明か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア コミット ＝ 正常に処理されなかったとき、開始前の状態に戻す</td>
+<td>→ <strong>ロールバック</strong> の説明</td>
+</tr>
+<tr>
+<td>イ 排他制御 ＝ 正常に処理されたとき、内容を確定させる</td>
+<td>→ <strong>コミット</strong> の説明</td>
+</tr>
+<tr>
+<td>ウ ロールバック ＝ 同時に同一データを更新するとき、矛盾が起きないようにする</td>
+<td>→ <strong>排他制御</strong> の説明</td>
+</tr>
+<tr>
+<td><strong>エ ログ ＝ 更新履歴を記録したファイル</strong></td>
+<td><strong>○</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>4-2. R07-IP-61（答え：ウ）の選択肢</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何の説明か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア あるデータベースの内容を他のデータベースに複製し、同期をとる</td>
+<td><strong>レプリケーション</strong>（§4-3）</td>
+</tr>
+<tr>
+<td>イ データベースに対して行った操作を、順次記録する</td>
+<td><strong>ログ</strong>（更新履歴）</td>
+</tr>
+<tr>
+<td><strong>ウ 一連の処理が全て成功したら変更結果を確定し、途中で失敗したら処理前の状態に戻す</strong></td>
+<td><strong>トランザクション（答え）</strong></td>
+</tr>
+<tr>
+<td>エ 表の索引を作成し、検索時には索引を使用する</td>
+<td><strong>インデックス</strong>（§1-5）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>4-3. レプリケーション（R07-IP-82・答え：ウ）</h3>
+<p><strong>レプリケーション＝あるコンピュータのデータベースの内容を他のコンピュータのデータベースに複製して、両者の内容が一致するように同期させる DBMS の機能</strong>。性能の向上（読出しの分散）や障害対策（待機系のデータベース）に使う〔補足〕。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア アーカイブ</td>
+<td><strong>複数のファイルを 1 つにまとめる</strong>、または古いデータを長期保存すること〔補足〕</td>
+</tr>
+<tr>
+<td>イ バックアップ</td>
+<td>障害に備えて <strong>データの写しを取っておく</strong>。同期をとり続ける機能ではない</td>
+</tr>
+<tr>
+<td><strong>ウ レプリケーション</strong></td>
+<td><strong>答え</strong></td>
+</tr>
+<tr>
+<td>エ ロールバック</td>
+<td>処理前の状態に戻す（§4）</td>
+</tr>
+</tbody>
+</table></div>
+<p>バックアップの種類と復旧は <a href="17-software.md">ソフトウェア</a> の R08-IP-86（フルバックアップと差分バックアップ）で出題される。</p>
+<hr />
+<h2>5. データベースの設計と活用</h2>
+<h3>5-1. データ分析（R07-IP-95・答え：ウ）</h3>
+<p><strong>データベース設計における «データ分析»＝必要なデータ項目を洗い出し、項目間の関連を整理すること</strong>（設計の入口。そのあとに表を設計し正規化する）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>実は何か</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ア データウェアハウスから業務ごとに必要な情報を抽出する</td>
+<td><strong>データマート</strong>（DWH から目的別に取り出したもの）〔補足〕</td>
+</tr>
+<tr>
+<td>イ データ項目の内容が条件を満たす <strong>行だけを抽出</strong> する</td>
+<td><strong>選択</strong>（§2-1）</td>
+</tr>
+<tr>
+<td><strong>ウ 必要なデータ項目を洗い出し、項目間の関連を整理する</strong></td>
+<td><strong>答え</strong></td>
+</tr>
+<tr>
+<td>エ 膨大な情報から統計的手法などを用いて、ビジネスに活用できる情報を探索する</td>
+<td><strong>データマイニング</strong>（AP R06H-3 のイ）〔補足〕</td>
+</tr>
+</tbody>
+</table></div>
+<h3>5-2. 〔補足〕SQL とデータ活用</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL</td>
+<td>関係データベースを操作する言語。<strong>SELECT（検索）・INSERT（追加）・UPDATE（更新）・DELETE（削除）</strong>。条件は <strong>WHERE</strong>、集計は <strong>GROUP BY</strong>、表の結合は <strong>JOIN</strong></td>
+</tr>
+<tr>
+<td><strong>ER 図</strong></td>
+<td>データを <strong>実体（エンティティ）と関連（リレーションシップ）</strong> で表す図。データベース設計の最初に書く</td>
+</tr>
+<tr>
+<td><strong>データウェアハウス</strong></td>
+<td>分析のために、<strong>複数の業務システムのデータを蓄積・整理した大規模なデータベース</strong></td>
+</tr>
+<tr>
+<td><strong>データマイニング</strong></td>
+<td>大量のデータから <strong>統計的な手法などで、有用な規則や傾向を発見する</strong></td>
+</tr>
+<tr>
+<td>トランザクションの性質（ACID）</td>
+<td><strong>原子性</strong>（全部成功か全部取消し）・<strong>一貫性</strong>・<strong>独立性</strong>・<strong>永続性</strong>（確定した結果は障害後も残る）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>まとめ：データベースの «型»</h2>
+<ol>
+<li><strong>データベース ⊃ 表 ⊃ レコード（行）⊃ フィールド（列）</strong>。</li>
+<li><strong>主キー＝重複しない。複数フィールドの組もよい。外部キー＝他の表の主キーを参照する側にある。</strong> 追加は <strong>参照される表（主キー側）が先</strong>。</li>
+<li><strong>選択＝行、射影＝列、結合＝表をつなぐ</strong>。<strong>LIKE：% ＝ 0文字以上、_ ＝ ちょうど1文字</strong>。<strong>「または」は論理和</strong>。</li>
+<li><strong>正規化＝重複を排除して一貫性を保つ。表は分割され、数が増える</strong>。<strong>「Aが決まればBが決まる」項目を別の表へ</strong>。</li>
+<li><strong>コミット＝確定、ロールバック＝元に戻す、排他制御＝同時更新の矛盾防止、ログ＝更新履歴、チェックポイント＝まとめて外部記憶に書き出す、デッドロック＝待ち合い</strong>。</li>
+<li><strong>レプリケーション＝複製して同期、バックアップ＝写しを取る</strong>。</li>
+<li><strong>インデックスは検索の高速化</strong>（引き換えに更新の負荷）。</li>
+</ol>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 公開問題で <strong>17問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/IP-59.html">公開問題 問59</a></td>
+<td>必須</td>
+<td>関係データベースで管理された“会員管理”表を正規化して，“店舗”表，“会員種別”表及び“…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/IP-66.html">公開問題 問66</a></td>
+<td>必須</td>
+<td>トランザクション処理におけるコミットの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/IP-78.html">公開問題 問78</a></td>
+<td>必須</td>
+<td>関係データベースの主キーの設定に関する記述として，適切なものだけを全て挙げたものはどれか…</td>
+</tr>
+<tr>
+<td>令和5年度（2023年度）</td>
+<td><a href="../explanations/R05/IP-100.html">公開問題 問100</a></td>
+<td>必須</td>
+<td>関係データベースにおける結合操作はどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/IP-60.html">公開問題 問60</a></td>
+<td>必須</td>
+<td>関係データベースを構成する要素の関係を表す図において，図中の a～c に入れる字句の適切…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/IP-74.html">公開問題 問74</a></td>
+<td>必須</td>
+<td>トランザクション処理に関する記述のうち，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/IP-81.html">公開問題 問81</a></td>
+<td>必須</td>
+<td>一つの表で管理されていた受注データを，受注に関する情報と商品に関する情報に分割して，正規…</td>
+</tr>
+<tr>
+<td>令和6年度（2024年度）</td>
+<td><a href="../explanations/R06/IP-93.html">公開問題 問93</a></td>
+<td>必須</td>
+<td>関係データベースで管理している“従業員”表から，氏名が'%葉_'に該当する従業員を抽出し…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/IP-61.html">公開問題 問61</a></td>
+<td>必須</td>
+<td>DBMS のトランザクションに関する記述として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/IP-65.html">公開問題 問65</a></td>
+<td>必須</td>
+<td>DBMS において，データの検索を高速に行う目的で，必要に応じて設定して利用する情報はど…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/IP-66.html">公開問題 問66</a></td>
+<td>必須</td>
+<td>関係データベースで管理している次の“ログイン記録”表及び“部署”表において，ログイン結果…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/IP-82.html">公開問題 問82</a></td>
+<td>必須</td>
+<td>あるコンピュータのデータベースの内容を他のコンピュータのデータベースに複製して，両者の内…</td>
+</tr>
+<tr>
+<td>令和7年度（2025年度）</td>
+<td><a href="../explanations/R07/IP-95.html">公開問題 問95</a></td>
+<td>必須</td>
+<td>データベース設計におけるデータ分析で行うこととして，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/IP-56.html">公開問題 問56</a></td>
+<td>必須</td>
+<td>DBMS におけるチェックポイントの説明として，適切なものはどれか。…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/IP-57.html">公開問題 問57</a></td>
+<td>必須</td>
+<td>関係データベースで管理している“学生”表，“科目”表，“成績”表がある。1人の学生は複数…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/IP-69.html">公開問題 問69</a></td>
+<td>必須</td>
+<td>関係データベースにおけるデータの正規化に関する次の記述中の a，b に入れる字句の適切な…</td>
+</tr>
+<tr>
+<td>令和8年度（2026年度）</td>
+<td><a href="../explanations/R08/IP-72.html">公開問題 問72</a></td>
+<td>必須</td>
+<td>関係データベースで管理している“口座”表，“顧客”表及び“取引明細”表がある。新たな顧客…</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="20-media.html">情報メディア（画像・音声・動画のデータ量・標本化・圧縮・画像形式・AR と VR）</a></div><div><a href="22-network.html">ネットワーク（TCP/IP・DNS・メール・プロキシ・ポート番号・IoT の無線通信・携帯電話の電波）</a> →</div></div>
+</div></body></html>

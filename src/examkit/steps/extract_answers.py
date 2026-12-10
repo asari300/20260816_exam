@@ -445,10 +445,18 @@ def build_year_symbols(exam, year: str) -> dict:
         ans_pdf = exam.pdf_path(year, exam.answers_kind(sec))
         qs_pdf = exam.pdf_path(year, sec)
         answers = anslist.read(ans_pdf, fmt["answer_list"])
+        # sections.<sec>.range: 1冊子に複数区分（ITパスポートの分野、SG の科目A/B）が載る試験で、
+        # 区分ごとの問番号の範囲。無ければ解答表のすべてがその区分。
+        sec_range = exam.sections[sec].get("range")
+        if sec_range:
+            answers = {n: a for n, a in answers.items() if sec_range[0] <= n <= sec_range[1]}
         # 問題冊子がスキャン画像の試験は表紙を読めない。format.cover を省くと、
         # 範囲は sections.<sec>.count、選択方式は必須、公開問題数は count とみなす。
         if fmt.get("cover"):
             cover = anslist.read_cover(qs_pdf, fmt["cover"])
+            if sec_range:   # 表紙は冊子全体の数。区分の数は exam.yaml が持つ
+                cover.update(published=exam.section_count(sec),
+                             exam_count=exam.section_exam_count(sec) or exam.section_count(sec))
         else:
             cover = {"range": [1, exam.section_count(sec)], "mode": "必須",
                      "exam_count": exam.section_exam_count(sec) or exam.section_count(sec),
@@ -460,7 +468,7 @@ def build_year_symbols(exam, year: str) -> dict:
         sections[sec] = {str(no): {"answers": [ans], "n_required": 1}
                          for no, ans in sorted(answers.items())}
 
-        lo, hi = cover["range"] or [1, len(sections[sec])]
+        lo, hi = sec_range or cover["range"] or [1, len(sections[sec])]
         # published / exam_count は range から導ける total とは別に表紙の文面から
         # 独立に読んだ数値。読み取りが崩れたときに両者が食い違うことで気づける。
         structure[sec] = [{
@@ -495,7 +503,8 @@ def validate_symbols(exam, rec: dict) -> list[str]:
         if len(data) != want:
             errs.append(f"{year} {label} の件数が {len(data)} (期待 {want})")
         nums = sorted(int(k) for k in data)
-        if nums and nums != list(range(1, len(nums) + 1)):
+        lo = (exam.sections[sec].get("range") or [1])[0]
+        if nums and nums != list(range(lo, lo + len(nums))):
             errs.append(f"{year} {label} の問題番号が連番でない")
         for k, v in data.items():
             for a in v["answers"]:
