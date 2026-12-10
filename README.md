@@ -23,6 +23,7 @@ Python は **uv** で管理する。
 | [プロジェクトマネージャ試験](exams/ipa-pm/) | `exams/ipa-pm/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書17章・解説125問・319枚・検証通過）。択一は127/128（裁定1）、穴埋めは236/238か所（裁定2）、未解決0 |
 | [システム監査技術者試験](exams/ipa-au/) | `exams/ipa-au/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書18章・解説125問・286枚・検証通過）。択一は127/130（裁定3）、穴埋めは224/229か所（裁定5）、未解決0 |
 | [ITサービスマネージャ試験](exams/ipa-sm/) | `exams/ipa-sm/` | 完成（午前Ⅱ125問〔R03〜R07の5年度×25問〕・理論書17章・解説125問・310枚・検証通過）。択一は127/127、穴埋めは201/202か所（裁定1）、未解決0 |
+| [データサイエンティスト検定 リテラシーレベル (DS検定★)](exams/ds-kentei-literacy/) | `exams/ds-kentei-literacy/` | 完成（過去問なし・`kind: syllabus`・理論書14章・公式38・393枚・検証通過）。択一は182/182、穴埋めは147/147か所一致、未解決0 |
 | [空気調和・衛生工学会設備士 空調部門](exams/shase-setsubishi-kucho/) | `exams/shase-setsubishi-kucho/` | カード4種（公式・一問一答・択一・穴埋め 1485枚・突合済み）。過去問PDFがスキャン画像で正答表も無いため、正典・解説は作らない |
 | [空気調和・衛生工学会設備士 衛生部門](exams/shase-setsubishi-eisei/) | `exams/shase-setsubishi-eisei/` | カード4種（公式・一問一答・択一・穴埋め 1439枚・突合済み）。同上 |
 | [AWS Certified Solutions Architect - Associate (SAA-C03)](exams/aws-saa/) | `exams/aws-saa/` | 完成（過去問なし・`kind: syllabus`・理論書4章・257枚・検証通過）。択一は125/125、穴埋めは150/151か所（裁定1）、未解決0 |
@@ -221,7 +222,7 @@ cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable inst
 
 ## 現状と残課題
 
-- 2026-12-10 時点で `exams/` の23試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
+- 2026-12-10 時点で `exams/` の24試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
   2026-11-15 の時点では5試験だった。
 - 2026-11-15 に全体を監査し、指摘を issue #1〜#13 にして直した（作業記録
   `logs/work/2026-11-15-audit-fixes.md`）。主なもの:

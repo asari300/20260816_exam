@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>データ基盤・分散処理・クラウド（環境構築・データ収集と共有・Hadoop／Spark・オブジェクトストレージ・MLOps） | データサイエンティスト検定 リテラシーレベル</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ データ基盤・分散処理・クラウド（環境構築・データ収集と共有・Hadoop／Spark・オブジェクトストレージ・MLOps）</nav>
+<h1>データ基盤・分散処理・クラウド（環境構築・データ収集と共有・Hadoop／Spark・オブジェクトストレージ・MLOps）</h1>
+<p>スキルチェックリスト ver.6 の <strong>DE「環境構築」「データ収集」「データ蓄積（分散技術・クラウド）」「データ共有」</strong> と <strong>AIエンジニアリング（AIシステム運用）</strong>、モデルカリキュラム <strong>1-4（データ・AI利活用のための技術）</strong> にあたる。«分析のための環境とデータの流れ» を、手を動かす前提で理解しているか問う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題範囲のキーワード（言い換え）</th>
+<th>出どころ</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>分析システムの要件整理、サーバー1〜10台規模の構築・運用、バックアップ・アーカイブ</td>
+<td>DE 環境構築</td>
+<td>1</td>
+</tr>
+<tr>
+<td>ノーコード／ローコード、コンテナと Docker イメージ、クラウド上のマネージドな機械学習サービス、YAML／JSON の構成ファイル</td>
+<td>DE 環境構築 アーキテクチャ設計</td>
+<td>2・3</td>
+</tr>
+<tr>
+<td>SDK・API の概要、Web クローラー／スクレイピング、HTTPS・SFTP、ログ出力の仕様</td>
+<td>DE データ収集</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Hadoop・Spark の基本的な仕組みと構成</td>
+<td>DE データ蓄積 分散技術</td>
+<td>5・6</td>
+</tr>
+<tr>
+<td>クラウドのオブジェクトストレージへ接続し格納（必須）</td>
+<td>DE データ蓄積 クラウド</td>
+<td>7</td>
+</tr>
+<tr>
+<td>CSV／XML／JSON／Excel で出力、DB のテーブルへ挿入（必須）、REST の Web API、SFTP からのダウンロード（必須）</td>
+<td>DE データ共有</td>
+<td>8</td>
+</tr>
+<tr>
+<td>BI ツールでレポート・ダッシュボード作成、自由検索でグラフ</td>
+<td>DE データ共有 データ連携</td>
+<td>8</td>
+</tr>
+<tr>
+<td>AutoML、バージョン管理（Git）、MLOps の流れ、モニタリング項目、AIOps</td>
+<td>AIエンジニアリング AIシステム運用</td>
+<td>9</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. オンプレミスとクラウド</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>形態</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>オンプレミス</strong></td>
+<td>自社の設備（サーバー・ネットワーク）で運用する</td>
+</tr>
+<tr>
+<td><strong>クラウド</strong></td>
+<td>事業者のサービスを <strong>インターネット経由で利用</strong> する。必要なときに増減でき、<strong>初期投資を抑えやすい</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>クラウドの <strong>提供形態（サービスモデル）</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>形態</th>
+<th>利用者が管理するもの</th>
+<th>提供されるもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IaaS</strong></td>
+<td>OS・ミドルウェア・アプリ</td>
+<td><strong>サーバー・ストレージ・ネットワークなどのインフラ</strong></td>
+</tr>
+<tr>
+<td><strong>PaaS</strong></td>
+<td>アプリ・データ</td>
+<td>OS・ミドルウェア（実行基盤）まで</td>
+</tr>
+<tr>
+<td><strong>SaaS</strong></td>
+<td>データの利用のみ</td>
+<td><strong>アプリケーションそのもの</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>（ipa-ap R07H-AM-56：オンプレから段階的にクラウドへ移行するとき、最初は «ネットワークとサーバを IaaS に移行» する、という出題。）</p>
+<p><strong>定常運用の例</strong>：オンプレや IaaS 上の DB にある分析データの <strong>バックアップ</strong> と <strong>アーカイブ</strong>（長期保管用に移す）を手順書に従って実施。サーバー1〜10台規模の構築・運用を <strong>手順書をもとに実行</strong> できることが ★1。</p>
+<p><strong>要件整理</strong>：公開されている <strong>オープンデータ</strong> を集めて使う分析システムなら、<strong>何のデータを・どの頻度で・どこに置き・誰が使うか</strong> を整理する（第3章の分析設計）。</p>
+<h2>2. コンテナ</h2>
+<ul>
+<li><strong>コンテナ</strong> ＝ アプリとその <strong>実行に必要なものを1つにまとめて、OS の上で独立して動かす</strong> 仕組み。OS 全体を仮想化する仮想マシンより <strong>軽量</strong>。</li>
+<li><strong>Docker</strong> ＝ 代表的なコンテナのツール。<strong>Docker イメージ</strong> ＝ コンテナの <strong>設計図・ひな形</strong>。<strong>既存のイメージを使う</strong> ことで、Python や分析ライブラリがそろった <strong>分析環境を短時間で再現</strong> できる。</li>
+<li><strong>効果</strong>：<strong>環境の差（«自分の PC では動く»）を減らし、再現性</strong> を保つ。</li>
+<li>ipa-sa R07-AM2-21 は、コンテナ型仮想化における <strong>オーケストレーション</strong>（複数コンテナの配置・スケール・復旧の管理）を問う〔補足〕。</li>
+</ul>
+<h2>3. クラウドの機械学習サービスとノーコード</h2>
+<ul>
+<li><strong>マネージドな分析環境（機械学習プラットフォーム）</strong>：<strong>Amazon SageMaker・Azure Machine Learning・Google Cloud Vertex AI・IBM watsonx.ai Studio</strong> など。学習用の計算機・Notebook・デプロイを <strong>サービスとして用意</strong> してくれる。これらを使って <strong>機械学習モデルを開発</strong> できる。</li>
+<li><strong>ノーコード／ローコード</strong>：<strong>プログラムをほとんど書かずに</strong>（ノーコード）、または少量のコードで、画面の部品を組み合わせてアプリ・ツールを作る。要件に合わせてツールを組み合わせて設計する。</li>
+<li><strong>構成・設定ファイル</strong>：<strong>YAML</strong>（インデントで階層を表す・読みやすい）、<strong>JSON</strong>（<code>{&quot;キー&quot;: 値}</code>）などの <strong>プロジェクトが指定する形式</strong> を理解し、書いて管理する。
+<ul>
+<li>JSON：キーは必ず二重引用符、末尾にカンマを付けない、コメント不可。</li>
+<li>YAML：<strong>インデント（空白）が構造を決める</strong>。タブ不可。コメントは <code>#</code>。</li>
+</ul>
+</li>
+</ul>
+<h2>4. データ収集</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>API</strong></td>
+<td>ソフトウェアが提供する <strong>呼び出しの窓口</strong>（Web API なら HTTP でデータをやり取り）</td>
+</tr>
+<tr>
+<td><strong>SDK</strong></td>
+<td>その API を使う <strong>開発キット</strong>（ライブラリ・ツール一式）。Python などから呼び出しやすくなる</td>
+</tr>
+<tr>
+<td><strong>Web クローラー／スクレイピング</strong></td>
+<td><strong>Web サイトを巡回して静的なコンテンツ（HTML）を取得</strong> し、分析用データにする。巡回してページを集めるプログラムが <strong>Web クローラー</strong>、集めた HTML から必要な部分を取り出す処理が <strong>スクレイピング</strong>（実務では両方をまとめて呼ぶことも多い）。<strong>利用規約・robots.txt・アクセス頻度</strong> を確認する〔補足〕</td>
+</tr>
+<tr>
+<td><strong>通信プロトコル</strong></td>
+<td><strong>HTTPS</strong>（通信を暗号化した HTTP）、<strong>SFTP</strong>（SSH 上で動く <strong>暗号化されたファイル転送</strong>）で、収集先にデータを安全に送る</td>
+</tr>
+<tr>
+<td><strong>ログ出力の仕様</strong></td>
+<td>既存のサービスに、<strong>分析をするためのログ出力</strong>（何を・いつ・どの形式で記録するか）を整理する</td>
+</tr>
+<tr>
+<td><strong>社内システムからの抽出</strong></td>
+<td>必要な情報を取り出して、<strong>Excel 形式の小規模なデータセット</strong> にする（必須）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：FTP は <strong>暗号化されない</strong>。暗号化するなら <strong>SFTP</strong>（または FTPS）。HTTP は暗号化されない、<strong>HTTPS</strong> で暗号化。</p>
+</blockquote>
+<h2>5. 分散処理と Hadoop</h2>
+<ul>
+<li><strong>分散処理</strong> ＝ <strong>大量のデータや処理を複数のコンピュータ（ノード）に分けて並列に実行</strong>。1台の性能を上げる <strong>スケールアップ</strong> より、台数を増やす <strong>スケールアウト</strong> を前提にする。</li>
+<li><strong>Hadoop</strong> は <strong>分散処理のオープンソース基盤</strong>。主要な構成：
+<ul>
+<li><strong>HDFS</strong>（分散ファイルシステム）：ファイルを <strong>ブロック</strong> に分け、<strong>複数のノードに複製して保存</strong>。
+<ul>
+<li><strong>NameNode</strong>：<strong>マスター</strong>。ファイルの名前空間（どのブロックがどのノードにあるか）を管理。ファイルの中身は NameNode を通らない。</li>
+<li><strong>DataNode</strong>：各ノードにあり、実際のブロックを保存し、読み書きに応じる。NameNode に定期的に <strong>ハートビート</strong> を送る。</li>
+</ul>
+</li>
+<li><strong>MapReduce</strong>：<strong>Map（各ノードで並列に処理）→ Reduce（結果を集約）</strong> の分散処理モデル。</li>
+</ul>
+</li>
+<li>HDFS の <strong>設計思想</strong>：<strong>«書き込みは一度、読み出しは何度も»（write-once-read-many）</strong>。<strong>計算をデータの近くに移す</strong> ほうが、データを移動するより安い（<strong>データの局所性</strong>）。</li>
+<li>典型的なブロックサイズは 128 MB（Apache Hadoop の設計文書）。複製数はファイルごとに設定でき、<strong>3</strong> を例に説明されている。</li>
+</ul>
+<p><strong>数値例</strong> 1 GB（≒ 1,024 MB）のファイルをブロックサイズ 128 MB で保存 → <strong>8 ブロック</strong>。複製数 3 なら <strong>8×3 ＝ 24 個</strong> のブロックが保存され、実際に使う容量は <strong>約 3 GB</strong>（元の3倍）。<strong>ノードが1台故障しても、他のノードの複製から読める</strong>（耐障害性）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：MapReduce は <strong>処理モデル</strong>、HDFS は <strong>ストレージ</strong>。両方とも Hadoop の部品。NameNode が落ちると全体が止まる（単一障害点）ため、冗長化する構成がある〔補足〕。</p>
+</blockquote>
+<h2>6. Spark</h2>
+<ul>
+<li><strong>Apache Spark</strong> は <strong>大規模データ分析のための統合的なエンジン</strong>。Java・Scala・<strong>Python</strong>・R の API を提供し、上位のツールとして <strong>Spark SQL</strong>（構造化データ）・<strong>MLlib</strong>（機械学習）・<strong>GraphX</strong>（グラフ処理）・<strong>Structured Streaming</strong>（ストリーム処理）などを持つ（Spark 公式サイト）。</li>
+<li><strong>RDD（Resilient Distributed Dataset）</strong>：<strong>耐障害性のある分散データ集合</strong>。これに対する <strong>変換</strong> を組み合わせて処理する（ipa-db R03-AM2-18）。</li>
+<li><strong>Hadoop MapReduce との違い</strong>：MapReduce は <strong>ディスクに中間結果を書き出しながら</strong> 処理（バッチ向き）。Spark は <strong>メモリ上に保持</strong> して処理でき、<strong>反復計算（機械学習）や対話的な分析で速い</strong>〔補足〕。</li>
+<li>ipa-db R03-AM2-18 の誤選択肢：<strong>MapReduce のバッチ処理に特化</strong>、<strong>Pub/Sub のメッセージング（Kafka など）</strong>、<strong>マスターを持たないキーバリューストア（Cassandra など）</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Hadoop（MapReduce）</th>
+<th>Spark</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>中心のデータ構造</td>
+<td>ファイル（HDFS）</td>
+<td><strong>RDD</strong>（などの分散データ集合）</td>
+</tr>
+<tr>
+<td>処理</td>
+<td>バッチ（ディスクベース）</td>
+<td>バッチ・ストリーム・機械学習・SQL を <strong>統合</strong></td>
+</tr>
+<tr>
+<td>速度〔補足〕</td>
+<td>遅め</td>
+<td>速い（メモリ活用）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. クラウドのオブジェクトストレージ</h2>
+<ul>
+<li><strong>オブジェクトストレージ</strong> ＝ データを <strong>オブジェクト（データ本体＋メタデータ＋ユニークな識別子）</strong> として保存し、<strong>識別子（キー）でアクセス</strong> する。<strong>ディレクトリの階層構造ではなく、フラットな名前空間</strong>（ipa-ap R06A-AM-13・R07H-AM-10）。</li>
+<li>代表サービス：<strong>Amazon S3・Azure Blob Storage・Google Cloud Storage・IBM Cloud Object Storage</strong>。<strong>SDK・API・CLI</strong> で接続してデータを格納する。</li>
+<li>特徴：<strong>容量を事実上無制限に拡張</strong>でき、<strong>安価で耐久性が高い</strong>。画像・動画・ログ・バックアップなどの <strong>非構造化データ</strong> に向く。<strong>データレイク</strong> の保存先にもなる（第12章）。</li>
+<li>〔補足〕<strong>更新は上書きではなくオブジェクトの置き換え</strong>（一部を書き換える操作は苦手）。データベースのような <strong>高頻度の細かい更新</strong> には向かない。</li>
+<li>ipa-ap R06A-AM-13 の誤選択肢：<strong>ファイルシステムを構成してファイル単位</strong>（ファイルストレージ）、<strong>論理ボリュームを固定サイズに分割（ブロック）</strong>、<strong>階層構造で管理</strong>。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>ファイルストレージ</th>
+<th>ブロックストレージ</th>
+<th>オブジェクトストレージ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>単位</td>
+<td>ファイル</td>
+<td>固定長のブロック</td>
+<td>オブジェクト</td>
+</tr>
+<tr>
+<td>構造</td>
+<td><strong>ディレクトリの階層</strong></td>
+<td>ボリューム</td>
+<td><strong>フラット（識別子で指す）</strong></td>
+</tr>
+<tr>
+<td>向く用途</td>
+<td>共有フォルダ</td>
+<td>DB・OS のディスク</td>
+<td>大量の非構造化データ・バックアップ</td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. データの出力と共有</h2>
+<ul>
+<li><strong>書き出し形式</strong>：<strong>CSV</strong>（カンマ区切り・軽い・型情報がない）、<strong>XML</strong>（タグで階層を表す・冗長）、<strong>JSON</strong>（軽量で Web API の標準的な形式）、<strong>Excel</strong>（人が見る・配布）。<strong>指定のフォーマットに変換してエクスポート</strong> する（必須）。</li>
+<li><strong>DB への書き込み</strong>：加工・分析の結果を、<strong>接続先 DB のテーブル仕様（列の名前・型・主キー）に合わせて</strong> レコードを挿入する（必須）。</li>
+<li><strong>REST などの Web API でデータ取得</strong>：HTTP のメソッド（<strong>GET：取得</strong>・POST：作成・PUT：更新・DELETE：削除）で要求し、JSON で受け取る。</li>
+<li><strong>SFTP サーバー／ファイル共有サーバー</strong> からデータファイルをダウンロードして、表計算ソフトに取り込む（必須）。</li>
+<li><strong>BI ツール</strong>：DB のテーブルを参照して <strong>新規レポート・ダッシュボードを作り、指定のユーザーグループに公開</strong>。<strong>自由検索（ドリルダウン・フィルタ）</strong> で、必要なデータを抽出してグラフを作る。</li>
+</ul>
+<h2>9. AI システムの運用（AutoML・MLOps・AIOps）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AutoML</strong></td>
+<td><strong>予測対象を判定するために最適な入力データの組合せと予測モデルを、自動で探索・抽出</strong>。モデル選択・特徴量・ハイパーパラメータ調整を自動化</td>
+</tr>
+<tr>
+<td><strong>Git</strong></td>
+<td><strong>バージョン管理</strong> ソフトウェア。<strong>分析プログラムのソースをリポジトリに登録し、変更履歴を残してチームで共有</strong>。ブランチ・コミット・プルリクエスト</td>
+</tr>
+<tr>
+<td><strong>MLOps</strong></td>
+<td>機械学習モデルの <strong>開発（Dev）と運用（Ops）を一体にして、性能を維持・管理する</strong> 仕組み。基本の流れ：<strong>データ準備 → 学習・評価 → デプロイ → モニタリング → 再学習</strong> のサイクル</td>
+</tr>
+<tr>
+<td><strong>モニタリング項目</strong></td>
+<td><strong>AI モデルの劣化状況</strong>（精度の低下）、<strong>予測対象データの不備</strong>（欠損・分布の変化＝データドリフト。第8章）、<strong>AI システムの異常</strong>（遅延・エラー）</td>
+</tr>
+<tr>
+<td><strong>AIOps</strong></td>
+<td><strong>IT システムの運用に AI を使う</strong>（障害の予兆検知・ログ分析・自動復旧）。運用負荷を減らし、障害の早期発見・原因特定を助ける</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：MLOps は <strong>ML のための運用</strong>、AIOps は <strong>IT 運用のための AI</strong>。矢印の向きが逆。</p>
+</blockquote>
+<h2>10. データ量・転送時間の見積り</h2>
+<ul>
+<li><strong>1 バイト ＝ 8 ビット</strong>。データ量はバイト、回線速度はビット／秒で書くのが一般的。</li>
+<li><strong>数値例</strong> 100 GB のデータを 1 Gbps の回線で、実効効率 80% で送る時間 ＝ 100×10⁹ × 8 ÷ (10⁹ × 0.8) ＝ <strong>1,000 秒（約 17 分）</strong>。</li>
+<li>〔補足〕接頭辞は、通信は 10 の累乗（k＝10³）、記憶容量は 2 の累乗（1 KiB ＝ 1,024 B）で扱うことが多く、試験問題の指示に従う。</li>
+</ul>
+<hr />
+<h2>引っかけまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IaaS / PaaS / SaaS</td>
+<td>インフラ／実行基盤／アプリ</td>
+</tr>
+<tr>
+<td>HDFS / MapReduce</td>
+<td>分散ストレージ／分散処理モデル</td>
+</tr>
+<tr>
+<td>NameNode / DataNode</td>
+<td>メタデータ管理／ブロックを保存</td>
+</tr>
+<tr>
+<td>Hadoop / Spark</td>
+<td>ディスク中心のバッチ／RDD・メモリ活用の統合エンジン</td>
+</tr>
+<tr>
+<td>FTP / SFTP</td>
+<td>暗号化なし／SSH で暗号化</td>
+</tr>
+<tr>
+<td>オブジェクト / ファイル / ブロック</td>
+<td>識別子でフラット／階層／固定長</td>
+</tr>
+<tr>
+<td>MLOps / AIOps</td>
+<td>ML の運用／AI による IT 運用</td>
+</tr>
+<tr>
+<td>SDK / API</td>
+<td>開発キット／呼び出しの窓口</td>
+</tr>
+</tbody>
+</table></div>
+<h2>根拠（fact → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>環境構築・データ収集・蓄積・共有・AI システム運用の ★1 項目</td>
+<td>スキルチェックリスト ver.6 DE（https://www.datascientist.or.jp/common/docs/skillcheck_ver6.00.xlsx）</td>
+</tr>
+<tr>
+<td>NameNode／DataNode の役割、write-once-read-many、データの局所性、ブロックサイズ 128 MB（典型）、複製数 3（例）</td>
+<td>https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html</td>
+</tr>
+<tr>
+<td>Spark が大規模データ分析の統合エンジン（Java／Scala／Python／R、Spark SQL・MLlib・GraphX・Structured Streaming）</td>
+<td>https://spark.apache.org/docs/latest/</td>
+</tr>
+<tr>
+<td>Spark の RDD、誤選択肢（MapReduce・Pub/Sub・マスターなし KVS）</td>
+<td>ipa-db R03-AM2-18</td>
+</tr>
+<tr>
+<td>オブジェクトストレージ（識別子とメタデータ、階層構造でない）</td>
+<td>ipa-ap R06A-AM-13、R07H-AM-10</td>
+</tr>
+<tr>
+<td>IaaS への段階的移行</td>
+<td>ipa-ap R07H-AM-56</td>
+</tr>
+<tr>
+<td>数値例（HDFS のブロック数と容量、転送時間）</td>
+<td>Python による検算</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕IaaS／PaaS／SaaS の管理範囲の表、コンテナの定義、スクレイピングの注意、Spark が反復計算に速い理由、YAML/JSON の書式、REST メソッドの対応、AIOps の効果、単位の接頭辞は一般的な説明で、公式資料の項目文面ではない。カードには使わない。</p>
+
+<div class="pager"><div>← <a href="12-database.html">データベースとSQL（リレーショナルモデル・正規化・SELECT・JOIN・集計・DWH・NoSQL）</a></div><div><a href="14-prog-sec.html">プログラミングとセキュリティ（Python の基礎・フローチャート・テスト・API・計算量・暗号・ハッシュ・認証・情報セキュリティの3要素）</a> →</div></div>
+</div></body></html>

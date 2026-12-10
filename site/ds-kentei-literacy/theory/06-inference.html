@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>推定と検定（点推定・区間推定・仮説検定・p 値・2種類の過誤・t 検定・カイ二乗検定） | データサイエンティスト検定 リテラシーレベル</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 推定と検定（点推定・区間推定・仮説検定・p 値・2種類の過誤・t 検定・カイ二乗検定）</nav>
+<h1>推定と検定（点推定・区間推定・仮説検定・p 値・2種類の過誤・t 検定・カイ二乗検定）</h1>
+<p>スキルチェックリスト ver.6 の <strong>DS「推定・検定」「因果推論」</strong>（★1。必須スキルは因果推論の2項目）にあたる。公式式の暗記より、<strong>用語の意味と、どの場面でどの検定を選ぶか</strong> を問われる章。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題範囲のキーワード（言い換え）</th>
+<th>出どころ</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>点推定と区間推定の違い、区間推定（信頼区間）の重要性</td>
+<td>DS 推定・検定</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>帰無仮説と対立仮説</td>
+<td>DS 推定・検定</td>
+<td>3</td>
+</tr>
+<tr>
+<td>第1種の過誤・第2種の過誤、p 値、有意水準とその関係</td>
+<td>DS 推定・検定</td>
+<td>4・5</td>
+</tr>
+<tr>
+<td>片側検定と両側検定の使い分け</td>
+<td>DS 推定・検定</td>
+<td>6</td>
+</tr>
+<tr>
+<td>対応の有無を考慮した検定手法の選択（t 検定・z 検定など）</td>
+<td>DS 推定・検定</td>
+<td>7</td>
+</tr>
+<tr>
+<td>処置群と対照群、交絡（共変量）、選択バイアス</td>
+<td>DS 因果推論</td>
+<td>8</td>
+</tr>
+<tr>
+<td>母集団と標本抽出、標本平均の分布</td>
+<td>カリキュラム 2-1</td>
+<td>1</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 標準誤差と推定</h2>
+<ul>
+<li><strong>推定</strong> は、標本から母集団の値（母平均・母比率・母分散）を見積もる。</li>
+<li><strong>点推定</strong>：1つの値で推定する（標本平均 x̄ を母平均の推定値にする）。</li>
+<li><strong>区間推定</strong>：幅をもたせて推定する（<strong>信頼区間</strong>）。<strong>不確実性の大きさ</strong> を示せる点が重要（点推定は «どのくらい外れうるか» を示さない）。</li>
+</ul>
+<blockquote>
+<p><strong>標本平均の標準誤差</strong>　<code>F-DS-014</code></p>
+<div class="math-block">\[ SE = \dfrac{\sigma}{\sqrt{n}} \quad (\text{母標準偏差が未知なら } \sigma \text{ を } u \text{ で代用}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(SE\)</td>
+<td>標準誤差（標本平均のばらつきの大きさ）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(\sigma\)</td>
+<td>母集団の標準偏差</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(u\)</td>
+<td>不偏分散の平方根（母標準偏差の推定値）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>標本の大きさ</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 標本平均は平均 μ、標準偏差 σ/√n のまわりに分布する。中心極限定理により、母集団の分散が有限なら、n が大きいとき元の分布によらず標本平均の分布は正規分布に近づく。</p>
+<p><strong>ポイント</strong>: 精度を2倍にするにはデータを4倍にする必要がある（√n に反比例）。標準誤差は «標本平均の» ばらつきで、データそのもののばらつき（標準偏差）とは別物。</p>
+</blockquote>
+<p><strong>数値例</strong> σ=10、n=25 → SE = 10/√25 = <strong>2</strong>。n を4倍の100にすると SE = 10/√100 = 1（半分）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：標準偏差（データのばらつき）と標準誤差（標本平均のばらつき）は別物。標準誤差は n を増やすと小さくなるが、標準偏差は（母集団の性質なので）小さくならない。</p>
+</blockquote>
+<h2>2. 信頼区間</h2>
+<blockquote>
+<p><strong>母平均の信頼区間</strong>　<code>F-DS-015</code></p>
+<div class="math-block">\[ \bar{x} \pm z \cdot \dfrac{\sigma}{\sqrt{n}} \qquad (\sigma \text{ 未知ならば } z \to t_{n-1},\ \sigma \to u) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\bar{x}\)</td>
+<td>標本平均</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(z\)</td>
+<td>信頼水準に対応する標準正規分布の値（95%なら1.96）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\sigma\)</td>
+<td>母標準偏差</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>標本の大きさ</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(t_{n-1}\)</td>
+<td>自由度 n−1 の t 分布の両側点（σ が未知のとき z の代わりに使う）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(u\)</td>
+<td>不偏分散の平方根</td>
+<td>x と同じ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 「母平均が95%の確率でこの区間に入る」ではなく、「同じ方法で区間を作り直し続けると、その95%が母平均を含む」。</p>
+<p><strong>ポイント</strong>: 信頼水準を上げる（95%→99%）と区間は広がる。n を増やすと狭まる。</p>
+</blockquote>
+<p><strong>数値例</strong> 標本平均 50、σ=10、n=25 → 95% 信頼区間は 50 ± 1.96×2 ＝ <strong>[46.08, 53.92]</strong>。信頼水準を99%（z=2.576）にすると 50 ± 5.15 に広がる。</p>
+<blockquote>
+<p><strong>母比率の信頼区間（正規近似）</strong>　<code>F-DS-016</code></p>
+<div class="math-block">\[ \hat{p} \pm z \sqrt{\dfrac{\hat{p}(1-\hat{p})}{n}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\hat{p}\)</td>
+<td>標本比率（標本での割合）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(z\)</td>
+<td>信頼水準に対応する標準正規分布の値</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>標本の大きさ</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: n が十分大きく、np̂ と n(1−p̂) がともに十分大きい（目安として5〜10以上）。</p>
+<p><strong>ポイント</strong>: 世論調査の誤差の見積もりに使う。</p>
+</blockquote>
+<p><strong>数値例</strong> 標本比率 0.4、n=100：標準誤差 = √(0.4×0.6/100) ≒ 0.049、95% 信頼区間は 0.4 ± 1.96×0.049 ＝ 0.4 ± <strong>0.096</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>条件を変えると</th>
+<th>区間の幅</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>信頼水準を上げる（95%→99%）</td>
+<td><strong>広がる</strong></td>
+</tr>
+<tr>
+<td>標本の大きさ n を増やす</td>
+<td><strong>狭まる</strong>（1/√n）</td>
+</tr>
+<tr>
+<td>データのばらつき σ が大きい</td>
+<td><strong>広がる</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>信頼区間の解釈（引っかけ）</strong>：「この区間に母平均が入る確率が95%」ではなく、<strong>「同じ方法で標本を取り直して区間を作り続けると、その95%が母平均を含む」</strong>。母平均は一定の値で、区間のほうが標本ごとに変わる。</p>
+<h2>3. 仮説検定の枠組み</h2>
+<ol>
+<li><strong>帰無仮説 H₀</strong>：«差がない・効果がない» という、棄却したい仮説（例：新しい広告のクリック率は旧と同じ）。</li>
+<li><strong>対立仮説 H₁</strong>：«差がある・効果がある» という、示したい仮説。</li>
+<li><strong>有意水準 α</strong>：H₀ を誤って棄却してもよい確率の上限（慣例で 5% や 1%）。<strong>検定の前に決める</strong>。</li>
+<li>データから <strong>検定統計量</strong> を計算し、<strong>p 値</strong> を求める。</li>
+<li><strong>p 値が有意水準 α 以下なら H₀ を棄却</strong>（«有意な差»）。p ＞ α なら棄却できない（「差がないと証明された」わけではない）。</li>
+</ol>
+<p><strong>p 値</strong>：<strong>H₀ が正しいと仮定したとき、観測した結果と同じか、それ以上に極端な結果が得られる確率</strong>（米国統計学会 2016年声明の定義：指定した統計モデルのもとで、データの統計的要約が観測値と同じか、それより極端になる確率）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：p 値は «H₀ が正しい確率» ではない。p＝0.03 は «H₀ が3%の確率で正しい» という意味ではない。</p>
+<p><strong>引っかけ</strong>：p ＞ α は «H₀ が正しい» の証明ではない。<strong>棄却できなかった</strong>だけ（データ不足かもしれない）。</p>
+<p><strong>引っかけ</strong>：p 値が小さい ≠ 効果が大きい。標本が非常に大きいと、ごく小さな差でも p は小さくなる〔補足〕。</p>
+</blockquote>
+<h2>4. 2種類の過誤</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>H₀ は正しい（本当は差がない）</th>
+<th>H₀ は誤り（本当は差がある）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>H₀ を棄却した</strong></td>
+<td><strong>第1種の過誤</strong>（誤って棄却。確率 α）</td>
+<td>正しい判断（確率 1−β ＝ <strong>検出力</strong>）</td>
+</tr>
+<tr>
+<td><strong>H₀ を棄却しない</strong></td>
+<td>正しい判断</td>
+<td><strong>第2種の過誤</strong>（見逃し。確率 β）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>第1種の過誤＝偽陽性（あわてもの）</strong>：差がないのに «ある» と言う。確率が <strong>有意水準 α</strong>。</li>
+<li><strong>第2種の過誤＝偽陰性（ぼんやりもの）</strong>：差があるのに見逃す。確率 β。<strong>検出力 = 1−β</strong>。</li>
+<li><strong>α を小さくすると β は大きくなる</strong>（標本の大きさ n が同じなら、片方を下げると他方が上がる）。<strong>α を固定したまま n を増やせば β を小さくできる</strong>（検出力が上がる）。</li>
+</ul>
+<h2>5. p 値と有意水準・検定統計量の関係</h2>
+<ul>
+<li>p 値が <strong>有意水準以下</strong> なら棄却。有意水準 5% なら p が 0.05 以下で有意（境界を含めるかは流儀による。連続分布では p がちょうど α になる確率は0）。</li>
+<li>検定統計量の絶対値が <strong>棄却限界値（臨界値）より大きい</strong>ことと、p ≦ α は同じ意味。</li>
+<li><strong>有意水準を事後に動かさない</strong>（p が出てから都合のよい α に変えるのは誤り）。</li>
+<li>〔補足〕同じデータで多数の検定を繰り返すと、偶然で有意になるものが出る（<strong>多重比較</strong>）。</li>
+</ul>
+<h2>6. 片側検定と両側検定</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>対立仮説</th>
+<th>使う場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>両側検定</strong></td>
+<td>「μ ≠ μ₀」（どちらに差があるかは問わない）</td>
+<td>変化の方向が事前に決まらない／増減どちらも重要</td>
+</tr>
+<tr>
+<td><strong>片側検定</strong></td>
+<td>「μ ＞ μ₀」（または ＜）。<strong>一方向だけ</strong></td>
+<td>方向があらかじめ決まっている（新薬が既存薬より <strong>効果が高い</strong> ことだけを示したい）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>同じ統計量なら、<strong>片側検定の p 値は両側検定の約半分</strong>（対称な分布のとき）。有意になりやすい。だからこそ、方向を <strong>データを見る前</strong> に決めておく必要がある。</li>
+<li>両側5%検定の臨界値は ±1.96（z）、片側5%は 1.645（z）。</li>
+</ul>
+<h2>7. 検定の選び方</h2>
+<blockquote>
+<p><strong>1標本の t 統計量</strong>　<code>F-DS-017</code></p>
+<div class="math-block">\[ t = \dfrac{\bar{x} - \mu_{0}}{u / \sqrt{n}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(t\)</td>
+<td>検定統計量（自由度 n−1 の t 分布に従う）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\bar{x}\)</td>
+<td>標本平均</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(\mu_{0}\)</td>
+<td>帰無仮説で置く母平均</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(u\)</td>
+<td>不偏分散の平方根（標本から推定した標準偏差）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>標本の大きさ</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 母集団が正規分布で、母分散が未知。母分散が既知なら z 検定（u の代わりに σ）。2群の比較では «対応のある» かで検定を使い分ける。</p>
+<p><strong>ポイント</strong>: 分子は «標本平均と帰無仮説の平均の差»、分母は標準誤差。|t| が大きいほど p 値は小さい。</p>
+</blockquote>
+<p><strong>数値例</strong> 標本平均 53、帰無仮説の平均 50、不偏標準偏差 10、n=25：t = (53−50)/(10/√25) = <strong>1.5</strong>。自由度24の両側5%の臨界値 ≒ 2.064。|1.5| ＜ 2.064 なので <strong>H₀ を棄却できない</strong>（両側 p ≒ 0.147）。Python（数値積分）で検算済み。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>場面</th>
+<th>検定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>母平均が既知の値と異なるか（母分散が既知、または n が大きい）</td>
+<td><strong>z 検定</strong></td>
+</tr>
+<tr>
+<td>母平均が既知の値と異なるか（母分散が未知、正規分布を仮定）</td>
+<td><strong>1標本 t 検定</strong></td>
+</tr>
+<tr>
+<td>2つの群の平均を比べる、<strong>同じ対象の前後（対応あり）</strong></td>
+<td><strong>対応のある t 検定</strong>（差の平均が0か）</td>
+</tr>
+<tr>
+<td>2つの群の平均を比べる、<strong>別々の対象（対応なし）</strong></td>
+<td><strong>対応のない（2標本）t 検定</strong></td>
+</tr>
+<tr>
+<td>割合（クリック率など）の差</td>
+<td>比率の検定（z 検定）、2×2 の表なら <strong>カイ二乗検定</strong></td>
+</tr>
+<tr>
+<td>2つの質的変数が関連するか</td>
+<td><strong>カイ二乗検定（独立性の検定）</strong></td>
+</tr>
+<tr>
+<td>3つ以上の群の平均を比べる</td>
+<td>〔補足〕分散分析（ANOVA）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>対応の有無が重要</strong>：同じ人の施策前後を測ったなら、対応のある検定（個人差が除かれ検出力が高い）。<strong>対応を無視して対応なし検定を使うのは不適切</strong>。</p>
+<blockquote>
+<p><strong>カイ二乗統計量</strong>　<code>F-DS-018</code></p>
+<div class="math-block">\[ \chi^{2} = \sum \dfrac{(O - E)^{2}}{E} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\chi^{2}\)</td>
+<td>カイ二乗統計量</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(O\)</td>
+<td>観測度数（実際に数えた件数）</td>
+<td>件</td>
+</tr>
+<tr>
+<td>\(E\)</td>
+<td>期待度数（帰無仮説の下で期待される件数）</td>
+<td>件</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: クロス集計表の独立性の検定、適合度の検定に使う。期待度数が小さすぎる（目安として5未満）と近似が悪い。自由度は独立性の検定なら (行数−1)×(列数−1)。</p>
+<p><strong>ポイント</strong>: 差の2乗を期待度数で割って足す。0に近いほど観測と期待が合っている。</p>
+</blockquote>
+<p><strong>数値例</strong> 観測 [30, 20, 50]、期待 [40, 20, 40]：χ² = 100/40 + 0 + 100/40 = <strong>5.0</strong>。自由度 2（カテゴリ数−1）の5%点は 5.991。5.0 ＜ 5.991 なので H₀ を棄却できない。<strong>独立性の検定</strong>の自由度は (行数−1)×(列数−1)。</p>
+<h2>8. 因果推論の基礎</h2>
+<ul>
+<li>ある処置の効果を測るには、<strong>処置群（実験群）と対照群</strong> に分けて比較する（必須）。他の変数や外部の影響を除くため。</li>
+<li><strong>交絡因子</strong>（共変量）：処置と結果の <strong>双方に影響する</strong> 変数（喫煙と疾病の双方に年齢が影響する）。考慮しないと因果効果を取り違える。</li>
+<li><strong>無作為化</strong>で割り当てると、交絡が群の間で均される。観察データでは <strong>層別・回帰で調整</strong> する〔補足〕。</li>
+<li><strong>選択バイアス</strong>：分析の対象を定める段階で偏りが入る（途中離脱者・欠損データの除外など）（必須）。</li>
+<li><strong>A/B テスト</strong>：2案を無作為に割り当てて同時に比べる。結果の差の検定には上記の検定を使う。</li>
+</ul>
+<hr />
+<h2>引っかけまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>紛らわしい組</th>
+<th>区別</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>点推定 / 区間推定</td>
+<td>1つの値／幅（不確実性）をもたせる</td>
+</tr>
+<tr>
+<td>標準偏差 / 標準誤差</td>
+<td>データのばらつき／標本平均のばらつき</td>
+</tr>
+<tr>
+<td>第1種の過誤 / 第2種の過誤</td>
+<td>偽陽性（α）／偽陰性（β）</td>
+</tr>
+<tr>
+<td>p 値 / 有意水準</td>
+<td>データから出す／事前に決める基準</td>
+</tr>
+<tr>
+<td>片側 / 両側</td>
+<td>方向を決めて一方だけ／両方</td>
+</tr>
+<tr>
+<td>対応あり / 対応なし</td>
+<td>同じ対象の前後・ペア／別々の群</td>
+</tr>
+<tr>
+<td>信頼水準 99% / 95%</td>
+<td>区間は広い／狭い</td>
+</tr>
+</tbody>
+</table></div>
+<h2>根拠（fact → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>p 値の定義</td>
+<td>Wasserstein &amp; Lazar（2016）The ASA's Statement on p-Values, The American Statistician 70(2)（https://doi.org/10.1080/00031305.2016.1154108）</td>
+</tr>
+<tr>
+<td>点推定・区間推定、帰無／対立仮説、第1種・第2種の過誤、p 値・有意水準、片側／両側、検定手法の選択、処置群と対照群、交絡、選択バイアス（★1）</td>
+<td>スキルチェックリスト ver.6 DS（https://www.datascientist.or.jp/common/docs/skillcheck_ver6.00.xlsx）</td>
+</tr>
+<tr>
+<td>標準正規分布の 1.96・1.645・2.576 の包含率、t 分布の臨界値 2.064（df=24）と p≒0.147、χ²（df=2）の 5%点 5.991、信頼区間・t 値・χ² の数値例</td>
+<td>Python による検算（誤差関数と数値積分。χ² 自由度2の上側確率 exp(−x/2) で 5.991 → 0.05 を確認）</td>
+</tr>
+<tr>
+<td>交差検証・データ分割</td>
+<td>第8章</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕片側 p 値が約半分、多重比較、分散分析、効果量と有意性の区別は一般的な統計の説明で、公式文書の記述ではない。カードには使わない。</p>
+
+<div class="pager"><div>← <a href="05-prob.html">確率と確率分布（順列・組合せ・条件付き確率・ベイズ・代表的な分布・中心極限定理）</a></div><div><a href="07-math.html">数学の基礎（線形代数・微分積分・集合・指数と対数・勾配降下法）</a> →</div></div>
+</div></body></html>
