@@ -310,7 +310,7 @@ async def gate_credit(input_data, tool_use_id, context):
 | `PostToolUse` | ツール実行の**後** | 結果の正規化・追記、監査 |
 | `PostToolUseFailure` | ツールの失敗後 | 失敗の記録・処理 |
 | `UserPromptSubmit` | プロンプト送信時 | 文脈の追加 |
-| `Stop` | エージェント終了時 | 状態の保存、結果の検証 |
+| `Stop` | Claude が応答を終えたとき | 終了コード2などで、止まらず作業を続けさせる（Claude Code のフック） |
 | `SubagentStart` / `SubagentStop` | subagent の開始・終了 | 並列タスクの追跡と集約 |
 | `PreCompact` | コンテキストの圧縮前 | 全文の退避 |
 | `PermissionRequest` | 許可の判断が要るとき | 独自の許可処理 |

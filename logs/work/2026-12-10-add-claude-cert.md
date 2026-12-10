@@ -140,3 +140,11 @@
   長い資料の渡し方（先頭に置く、document_content と source）、05章に partial の印と Stop フック。
 - 検証: resolve 未解決 0（書き直し分は未解答 穴埋め26問・穴埋め選択10問）、cards 250、validate ERROR 0 / WARN 0、theory 6ページ。
 - 残したこと: 書き直し36枚（穴埋め26・穴埋め選択10）は新しい解き手での再解答がまだ。
+
+## 2回目の再解答の後の小修正
+
+- Z-CODE-017: 解き手は「個人」と答えた。設問は場所を問うておらず同じ側を指すので、`[[~/.claude/skills/|個人|個人用]]` と別表記を宣言。記録した答えは残した。
+- Z-CODE-025: 公式（code.claude.com/docs/en/memory のパスの表）は `*.md` がベースディレクトリ以下のどこの .md にも、`/*.md` が直下だけに一致する。原稿は正しいが空欄2が `**/*.md` も通すので、`*.md` は設問文で示し、直下に限るパターンだけを問う空欄1つに書き直した。記録した答えは消した。
+- Z-PROMPT-009: 「英語の［］のような値」は unclear/unknown/other などに割れるので、同じ課題（推測で埋めさせないスキーマ設計）を `required` のキーワードを問う形に差し替え。理論書の根拠は 04章のスキーマ設計の表（〔補足〕ではない）に `required` に入れない旨を足した。null・other のカードとは問うものが違う。記録した答えは消した。
+- Z-CTX-012: 公式（code.claude.com/docs/en/hooks）の記述は Stop が「When Claude finishes responding」、終了コード2で「Prevents Claude from stopping, continues the conversation」。クラッシュからの回復や状態保存の記述は無いので、カードと理論書（01章のフックの表、05章のクラッシュからの回復の行）から削り、公式にある記述だけにした。答えは Stop のまま、イベント名を問う点も同じなので記録した答えは残した。
+- 検証: resolve 一致 125/125・穴埋め 148/148 か所・未解決 0・未解答 2 問（Z-CODE-025, Z-PROMPT-009）、cards 250、validate ERROR 0 / WARN 0。
