@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>情報セキュリティの基礎（CIA・リスク分析・多層防御・暗号とTLS/IPsec・サイバー攻撃・関連法規） | さくらのクラウド検定 ベーシック</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 情報セキュリティの基礎（CIA・リスク分析・多層防御・暗号とTLS/IPsec・サイバー攻撃・関連法規）</nav>
+<h1>情報セキュリティの基礎（CIA・リスク分析・多層防御・暗号とTLS/IPsec・サイバー攻撃・関連法規）</h1>
+<p>シラバスの中項目 1.4（4つの小項目）を扱う。**「汎用の用語を、取り違えずに言える」**ことが最優先。さくらのクラウド固有のセキュリティ機能（IAM・暗号化・パケットフィルタなど）は、第8章「セキュリティ・可用性・拡張性の設計」で扱う。IPA の理論書（応用情報・基本情報のセキュリティ章）と同じ定義を使い、確認できた過去問は ID を付けた。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>シラバスの小項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.4.1 情報セキュリティ管理（情報資産・CIA・インシデント・リスク分析・緊急時対応・ISMS・関連組織）</td>
+<td>1・2・3</td>
+</tr>
+<tr>
+<td>1.4.2 情報セキュリティ対策（人的・技術的・物理的・多層防御・アクセス制御・DMZ・FW・WAF・IPS/IDS・UTM・SSL アクセラレータ）</td>
+<td>4・5</td>
+</tr>
+<tr>
+<td>1.4.3 セキュリティ実装技術（IPsec・SSL/TLS・SSH・HTTPS・パケットフィルタリング・VPN・サイバー攻撃手法と対策）</td>
+<td>6・7</td>
+</tr>
+<tr>
+<td>1.4.4 セキュリティ関連法規（サイバーセキュリティ基本法・不正アクセス禁止法・個人情報保護法・基準）</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 情報資産と CIA（1.4.1）</h2>
+<h3>1-1. 情報資産</h3>
+<p><strong>情報資産</strong>は、組織にとって価値があり、<strong>守る対象</strong>となるもの。<strong>データそのもの</strong>（顧客情報・設計図・ログ）に加えて、<strong>システム・機器・ソフトウェア・文書・人の知識</strong>も含む。<strong>何が資産かを洗い出して価値を付ける</strong>ことが、対策の出発点になる。</p>
+<h3>1-2. 情報セキュリティの3要素（CIA）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要素</th>
+<th>英語</th>
+<th>定義</th>
+<th>損なわれる例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>機密性</strong></td>
+<td>Confidentiality</td>
+<td><strong>認可されていない者に情報を使用させず、開示しない</strong>こと</td>
+<td>情報漏えい</td>
+</tr>
+<tr>
+<td><strong>完全性</strong></td>
+<td>Integrity</td>
+<td>情報が<strong>破壊・改ざん・消去されていない</strong>こと（正確で完全）</td>
+<td>改ざん</td>
+</tr>
+<tr>
+<td><strong>可用性</strong></td>
+<td>Availability</td>
+<td>認可された者が<strong>必要なときに情報にアクセスして使える</strong>こと</td>
+<td>サービス停止・DoS 攻撃</td>
+</tr>
+</tbody>
+</table></div>
+<p>JIS Q 27000 の用語としては、さらに<strong>真正性</strong>（主張どおりの本物であること）と<strong>信頼性</strong>（意図する行動と結果が一貫していること）がある。IPA の過去問では、この2つの定義の取り違えが出ている（R07A-41）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>3つの要素の説明の入れ替え</strong>が定番。「機密性＝改ざんされていないこと」は誤り（それは完全性）。<strong>英語名と組にして覚える</strong>。</p>
+</blockquote>
+<h3>1-3. 情報セキュリティ事象とインシデント</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>情報セキュリティ事象</strong></td>
+<td>情報セキュリティの<strong>方針違反や管理策の不具合を示す可能性のある発生事象</strong>（疑わしいものを含む）。例：不審なログイン試行</td>
+</tr>
+<tr>
+<td><strong>情報セキュリティインシデント</strong></td>
+<td><strong>事業運営を危うくし、情報セキュリティを脅かす可能性の高い</strong>事象。例：実際の情報漏えい、サービス停止</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕JIS Q 27000 では「<strong>事象</strong>は兆候を含む広い概念、<strong>インシデント</strong>はそのうち影響の大きいもの」という関係。試験では <strong>「事象≧インシデント」ではなく「インシデントは事象のうち重大なもの」</strong> と覚える。</p>
+<hr />
+<h2>2. リスク分析・緊急時対応・ISMS</h2>
+<h3>2-1. リスクと分析の流れ</h3>
+<p><strong>リスク</strong>は、<strong>脅威</strong>が<strong>脆弱性</strong>に付け込んで資産に<strong>損害を与える可能性</strong>。リスク分析（リスクアセスメント）は次の順で進める。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① リスクの<strong>特定</strong></td>
+<td>資産・脅威・脆弱性を洗い出す</td>
+</tr>
+<tr>
+<td>② リスクの<strong>分析</strong></td>
+<td>発生の<strong>可能性</strong>と<strong>影響の大きさ</strong>で見積もる</td>
+</tr>
+<tr>
+<td>③ リスクの<strong>評価</strong></td>
+<td>許容できる水準と比べ、<strong>対応の優先順位</strong>を決める</td>
+</tr>
+</tbody>
+</table></div>
+<p>評価のあとの<strong>リスク対応</strong>には4つの選択肢がある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>対応</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>低減</strong>（軽減）</td>
+<td>対策で<strong>発生可能性や影響を下げる</strong></td>
+<td>パッチ適用・アクセス制御</td>
+</tr>
+<tr>
+<td><strong>回避</strong></td>
+<td>リスクの<strong>原因となる活動をやめる</strong></td>
+<td>危険なサービスの提供停止</td>
+</tr>
+<tr>
+<td><strong>移転</strong>（共有）</td>
+<td>第三者に<strong>負担を移す</strong></td>
+<td>保険・外部委託</td>
+</tr>
+<tr>
+<td><strong>保有</strong>（受容）</td>
+<td><strong>そのまま受け入れる</strong></td>
+<td>影響が小さく対策費が見合わない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>保険に入る＝移転</strong>（低減ではない）。<strong>「残るリスク」（残留リスク）が許容できるかの判断</strong>は、対応のあとに必要。</p>
+</blockquote>
+<h3>2-2. 緊急時対応計画・BCP・DR</h3>
+<ul>
+<li><strong>緊急時対応計画</strong>（コンティンジェンシープラン）：災害・障害・攻撃などの<strong>非常時に、何を誰がどの順で行うか</strong>を事前に決めた計画。</li>
+<li><strong>BCP</strong>（事業継続計画）：非常時にも<strong>重要な事業を継続する／早期に復旧する</strong>ための計画（詳細はシステムマネジメントの章）。</li>
+<li><strong>DR</strong>（災害復旧）：被災した<strong>システムを回復</strong>すること。</li>
+</ul>
+<p>脅威は<strong>自然災害</strong>（地震・水害・停電）、<strong>システム障害</strong>（機器故障・ソフトのバグ）、<strong>人為的なもの</strong>（誤操作・内部不正・攻撃）に大別でき、<strong>予防策</strong>（冗長化・バックアップ・耐震・訓練）と<strong>事後対応</strong>（検知・封じ込め・復旧）の両方を計画する。</p>
+<h3>2-3. ISMS と関連組織</h3>
+<ul>
+<li><strong>ISMS</strong>（情報セキュリティマネジメントシステム）：組織が**情報セキュリティを、計画（Plan）→実施（Do）→点検（Check）→改善（Act）**で継続的に管理する仕組み。規格は <strong>ISO/IEC 27001（日本では JIS Q 27001）</strong>。クラウド固有の管理策の規格に <strong>ISO/IEC 27017</strong> がある（第三者認証は第8章）。</li>
+<li><strong>CSIRT</strong>（Computer Security Incident Response Team）：<strong>組織内</strong>のシステムで起きたインシデントに対応する。<strong>PSIRT</strong>：<strong>自社製品</strong>の脆弱性に起因するインシデントに対応する。<strong>SOC</strong>：<strong>ログを監視</strong>してインシデントを検知する。IPA の過去問で、この3者の区別が出ている（R07A-40・R06H-39）。</li>
+<li>〔補足〕国内の関連組織の例：<strong>IPA</strong>（情報処理推進機構）、<strong>JPCERT/CC</strong>（インシデント対応の調整と情報発信）、<strong>NISC</strong>（内閣のサイバーセキュリティ政策の中枢）。</li>
+</ul>
+<hr />
+<h2>3. 情報セキュリティ対策の3つの種類（1.4.2）</h2>
+<p>対策は、<strong>人</strong>・<strong>技術</strong>・<strong>物理</strong>の3つに分けて整理する。<strong>どれか1つでは足りない</strong>。この教材とカードは、この<strong>人的・技術的・物理的の3分類</strong>で統一する（資料によっては「組織的」を加えた4分類で整理するが、ここでは3分類に含めない）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>人的</strong>セキュリティ対策</td>
+<td><strong>人の行動・意識</strong>を整える</td>
+<td>教育・訓練、規程、秘密保持契約、退職時の権限削除</td>
+</tr>
+<tr>
+<td><strong>技術的</strong>セキュリティ対策</td>
+<td><strong>システム側</strong>の機能で守る</td>
+<td>認証・アクセス制御、暗号化、FW・IPS、マルウェア対策、ログ管理</td>
+</tr>
+<tr>
+<td><strong>物理的</strong>セキュリティ対策</td>
+<td><strong>設備・場所</strong>を守る</td>
+<td>施錠管理・入退室管理・監視カメラ・耐震・電源</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：入退室管理（IC カード・生体認証）は<strong>物理的</strong>対策。<strong>パスワードポリシー</strong>は技術的対策（強制する場合）と人的対策（教育する場合）の両面があるが、<strong>システムで強制する設定</strong>は技術的に分類する。</p>
+</blockquote>
+<hr />
+<h2>4. 技術的対策の中身</h2>
+<h3>4-1. 利用者アクセスの管理とアクセス制御</h3>
+<ul>
+<li><strong>識別</strong>（誰か）→ <strong>認証</strong>（本人か）→ <strong>認可</strong>（何をしてよいか）の3段階。</li>
+<li><strong>認証の3要素</strong>：<strong>知識</strong>（パスワード）・<strong>所持</strong>（IC カード・スマートフォン）・<strong>生体</strong>（指紋・顔）。<strong>異なる要素を2つ以上組み合わせる</strong>のが多要素認証（2要素認証）。</li>
+<li><strong>最小権限の原則</strong>：仕事に必要な<strong>最小限の権限</strong>だけを与える。退職・異動のときに外す。</li>
+<li><strong>アクセス制御</strong>：誰（主体）が、何（資源）に、どの操作（読み・書き・実行）をしてよいかを制御する。</li>
+</ul>
+<p>IPA の過去問では、他サイトから流出した ID・パスワードのリストでログインを試す<strong>パスワードリスト攻撃</strong>への対策は、<strong>サイトごとに別のパスワードを使う・多要素認証</strong>（R06A-40）。</p>
+<h3>4-2. ログ管理</h3>
+<p><strong>誰が・いつ・何をしたか</strong>の記録（ログ）は、<strong>不正の検知・原因の調査・責任追跡</strong>のために取る。<strong>改ざんされないように別の場所へ保管</strong>し、<strong>保管期間を決める</strong>。<strong>時刻が合っていない</strong>ログは突合できないので、時刻同期（NTP）も重要。</p>
+<h3>4-3. 脆弱性管理とマルウェア対策</h3>
+<ul>
+<li><strong>脆弱性管理</strong>：脆弱性情報（<strong>CVE</strong> などの識別子）を<strong>継続的に収集</strong>し、影響を評価して、<strong>パッチ適用や設定変更</strong>を行う。<strong>OS・ミドルウェア・アプリ</strong>のすべてが対象。</li>
+<li><strong>マルウェア対策</strong>：ウイルス対策ソフトの<strong>定義ファイルを更新</strong>する。<strong>未知の脅威</strong>には、振る舞い検知・メールやダウンロードの検査・<strong>添付ファイルを開かない教育</strong>も要る。</li>
+</ul>
+<h3>4-4. 多層防御と DMZ</h3>
+<p><strong>多層防御</strong>は、<strong>単一の対策が破られても被害を最小化</strong>できるよう、<strong>複数の防御を重ねる</strong>考え方。</p>
+<pre><code>インターネット → [FW・WAF・IPS] → DMZ（公開サーバ） → [FW] → 内部ネットワーク（DB など）
+</code></pre>
+<p><strong>DMZ</strong>（非武装地帯）は、インターネットと内部ネットワークの<strong>中間にある区画</strong>。<strong>外部に公開するサーバ（Web・メール）<strong>をここに置くと、乗っ取られても</strong>内部への直接の侵入を防げる</strong>。</p>
+<h3>4-5. 防御装置・機能の比較</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>装置・機能</th>
+<th>何をするか</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ファイアウォール</strong></td>
+<td><strong>IP アドレス・ポート番号</strong>で通信を許可／遮断</td>
+<td>通信の<strong>中身</strong>は見ない</td>
+</tr>
+<tr>
+<td><strong>パケットフィルタリング</strong></td>
+<td>ファイアウォールの基本方式。<strong>ルールの上から順に</strong>評価</td>
+<td>ルールの順序と、<strong>どれにも合致しなかったとき</strong>の動作に注意</td>
+</tr>
+<tr>
+<td><strong>WAF</strong>（Web Application Firewall）</td>
+<td>**HTTP/HTTPS（アプリケーション層）**を検査し、<strong>Web アプリへの攻撃</strong>（SQL インジェクション・XSS など）を遮断</td>
+<td>Web アプリ専用。API も HTTP なので対象（R06H-41）</td>
+</tr>
+<tr>
+<td><strong>IDS</strong>（侵入検知）</td>
+<td>不正な通信の<strong>兆候を検知して通知</strong></td>
+<td><strong>遮断はしない</strong></td>
+</tr>
+<tr>
+<td><strong>IPS</strong>（侵入防止）</td>
+<td>不正な通信を検知して<strong>自動で遮断</strong></td>
+<td>誤検知で正常な通信を止めるおそれ</td>
+</tr>
+<tr>
+<td><strong>UTM</strong></td>
+<td>FW・IPS・マルウェア対策などを<strong>1台に統合</strong></td>
+<td>性能と<strong>単一障害点</strong>に注意</td>
+</tr>
+<tr>
+<td><strong>SSL アクセラレータ</strong></td>
+<td><strong>TLS（暗号化・復号）の処理を肩代わり</strong>し、サーバの負荷を下げる</td>
+<td>セキュリティ「検査」の装置ではなく、<strong>性能向上</strong>の装置</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>IDS と IPS の取り違え</strong>。<strong>D</strong>etection＝検知して<strong>通知</strong>、<strong>P</strong>revention＝<strong>防止（遮断）</strong>。<strong>WAF と FW の取り違え</strong>：FW は L3/L4、WAF は <strong>L7（アプリケーション層）</strong>。</p>
+</blockquote>
+<h3>4-6. 物理的対策の具体例</h3>
+<p><strong>施錠管理・入退室管理（カード・生体）・監視カメラ・防犯ゲート・耐震・無停電電源・消火設備</strong>。データセンターの設備としては、さくらインターネットのハウジングのページにも<strong>無停電電源装置と非常用発電機</strong>がある、と記載されている。</p>
+<hr />
+<h2>5. 暗号の基礎</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>鍵の使い方</th>
+<th>特徴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>共通鍵暗号</strong></td>
+<td>暗号化と復号に<strong>同じ鍵</strong></td>
+<td><strong>高速</strong>。鍵の<strong>受渡しが課題</strong>。<strong>2者の組ごと</strong>に別の鍵が必要（n人なら n(n−1)/2 個）</td>
+</tr>
+<tr>
+<td><strong>公開鍵暗号</strong></td>
+<td><strong>公開鍵</strong>で暗号化し、<strong>秘密鍵</strong>で復号</td>
+<td>鍵の配布が容易。<strong>各人が鍵ペア1組</strong>（n人なら 2n 個）。処理は遅い（R06H-38）</td>
+</tr>
+<tr>
+<td><strong>ハッシュ関数</strong></td>
+<td>任意長のデータから<strong>固定長の値</strong>を作る</td>
+<td><strong>元に戻せない</strong>。改ざんの検出・パスワード保存に使う</td>
+</tr>
+<tr>
+<td><strong>電子署名</strong></td>
+<td><strong>秘密鍵で署名</strong>し、<strong>公開鍵で検証</strong></td>
+<td><strong>改ざん検出</strong>と<strong>本人確認</strong>（否認防止）</td>
+</tr>
+<tr>
+<td><strong>電子証明書</strong>（PKI）</td>
+<td><strong>公開鍵の持ち主を第三者（認証局）が保証</strong></td>
+<td>サーバ証明書・コードサイニング証明書など</td>
+</tr>
+</tbody>
+</table></div>
+<p>実際の通信では、<strong>公開鍵暗号で共通鍵を安全に渡し、以後は高速な共通鍵暗号で通信する</strong>（TLS の考え方）。</p>
+<hr />
+<h2>6. セキュリティ実装技術（1.4.3）</h2>
+<h3>6-1. 通信の暗号化プロトコル</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>技術</th>
+<th>層</th>
+<th>何を守るか</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TLS</strong>（SSL の後継）</td>
+<td>トランスポート層の上</td>
+<td>Web・メールなど<strong>アプリの通信</strong></td>
+<td><strong>サーバ証明書</strong>で相手を確認し、通信を暗号化。<strong>HTTPS＝HTTP＋TLS</strong></td>
+</tr>
+<tr>
+<td><strong>IPsec</strong></td>
+<td><strong>ネットワーク層</strong></td>
+<td><strong>IP パケット</strong>を暗号化・認証</td>
+<td><strong>VPN の基盤</strong>。アプリを変更せずに全通信を保護できる</td>
+</tr>
+<tr>
+<td><strong>SSH</strong></td>
+<td>アプリケーション層</td>
+<td><strong>リモート操作・ファイル転送</strong>を暗号化</td>
+<td>公開鍵認証が使える。Telnet・FTP の代替</td>
+</tr>
+<tr>
+<td><strong>L2TP</strong></td>
+<td>データリンク層</td>
+<td>PPP をトンネルで運ぶ</td>
+<td><strong>暗号化は IPsec に任せる</strong>（L2TP/IPsec）</td>
+</tr>
+</tbody>
+</table></div>
+<p>IPA の過去問で、<strong>VPN のプロトコルの層の順（上から TLS・IPsec・L2TP）</strong>（R07H-43）と、<strong>IPv6 で PC とサーバの通信をネットワーク層で暗号化するのは IPsec</strong>（R06H-42）が出ている。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>SSL と TLS</strong>。<strong>現在使われているのは TLS</strong>（SSL は古く脆弱）。ただし「SSL 証明書」「SSL アクセラレータ」という呼び名は習慣的に残っている。</p>
+</blockquote>
+<h3>6-2. VPN</h3>
+<p><strong>VPN</strong>（Virtual Private Network）は、インターネットなどの<strong>共用の回線の上に、暗号化で仮想的な専用ネットワークを作る</strong>技術。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>インターネット VPN</strong></td>
+<td>安価で手軽。<strong>IPsec</strong> や TLS を使う</td>
+</tr>
+<tr>
+<td><strong>IP-VPN・閉域網</strong></td>
+<td>通信事業者の<strong>閉じたネットワーク</strong>を使う。<strong>インターネットを経由しない</strong>。品質は高いが費用も高い</td>
+</tr>
+<tr>
+<td><strong>リモートアクセス VPN</strong></td>
+<td>個人の端末から社内などへ接続</td>
+</tr>
+<tr>
+<td><strong>サイト間 VPN</strong></td>
+<td>拠点のルータ同士を接続</td>
+</tr>
+</tbody>
+</table></div>
+<p>さくらのクラウドの VPN ルータは、L2TP/IPsec・PPTP・WireGuard などのリモートアクセスと、IPsec のサイト間 VPN を提供する（設計の章）。</p>
+<h3>6-3. サイバー攻撃の手法と対策</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>攻撃</th>
+<th>内容</th>
+<th>主な対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DoS／DDoS</strong></td>
+<td>大量の通信で<strong>サービスを停止</strong>させる（DDoS は多数の端末から）</td>
+<td>回線の増強・遮断・分散、事業者の防御サービス</td>
+</tr>
+<tr>
+<td><strong>ブルートフォース（総当たり）</strong></td>
+<td>パスワードを<strong>片っ端から</strong>試す</td>
+<td>試行回数の制限・長いパスワード・多要素認証</td>
+</tr>
+<tr>
+<td><strong>パスワードリスト攻撃</strong></td>
+<td><strong>流出した ID・パスワードの組</strong>を他サイトで試す</td>
+<td><strong>サイトごとに別のパスワード</strong>・多要素認証（R06A-40）</td>
+</tr>
+<tr>
+<td><strong>SQL インジェクション</strong></td>
+<td>入力に <strong>SQL 文を紛れ込ませ</strong>、DB を不正操作</td>
+<td><strong>プレースホルダ</strong>の使用</td>
+</tr>
+<tr>
+<td><strong>XSS</strong>（クロスサイトスクリプティング）</td>
+<td>入力に<strong>スクリプト</strong>を埋め込み、閲覧者のブラウザで実行</td>
+<td>出力のエスケープ</td>
+</tr>
+<tr>
+<td><strong>フィッシング</strong></td>
+<td><strong>偽サイト・偽メール</strong>でパスワード等を入力させる</td>
+<td>URL 確認・多要素認証・メールの検査</td>
+</tr>
+<tr>
+<td><strong>ランサムウェア</strong></td>
+<td>データを<strong>暗号化</strong>し、復号の見返りに金銭を要求</td>
+<td><strong>バックアップ（切り離して保管）</strong>・パッチ・権限の最小化</td>
+</tr>
+<tr>
+<td><strong>標的型攻撃</strong></td>
+<td>特定の組織を狙い、<strong>巧妙なメール等で侵入</strong></td>
+<td>教育・多層防御・検知と対応体制</td>
+</tr>
+<tr>
+<td><strong>中間者攻撃</strong></td>
+<td>通信の<strong>途中に入り込んで盗聴・改ざん</strong></td>
+<td>TLS・証明書の検証</td>
+</tr>
+<tr>
+<td><strong>ゼロデイ攻撃</strong></td>
+<td><strong>修正パッチが出る前</strong>の脆弱性を突く</td>
+<td>多層防御・早期検知</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>ランサムウェア対策の本命は切り離されたバックアップ</strong>。バックアップが同じネットワークに常時つながっていると、<strong>同時に暗号化される</strong>。</p>
+</blockquote>
+<hr />
+<h2>7. 判断の型（セキュリティ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>改ざんされていないこと</td>
+<td>完全性</td>
+</tr>
+<tr>
+<td>必要なときに使えること</td>
+<td>可用性</td>
+</tr>
+<tr>
+<td>許可された者だけが見られる</td>
+<td>機密性</td>
+</tr>
+<tr>
+<td>保険に入る</td>
+<td>リスク移転</td>
+</tr>
+<tr>
+<td>検知して通知だけ</td>
+<td>IDS</td>
+</tr>
+<tr>
+<td>検知して自動遮断</td>
+<td>IPS</td>
+</tr>
+<tr>
+<td>Web アプリへの攻撃を L7 で防ぐ</td>
+<td>WAF</td>
+</tr>
+<tr>
+<td>外部公開サーバを内部と分離して置く</td>
+<td>DMZ</td>
+</tr>
+<tr>
+<td>TLS 処理を専用機に任せて負荷軽減</td>
+<td>SSL アクセラレータ</td>
+</tr>
+<tr>
+<td>IP 層で暗号化・VPN の基盤</td>
+<td>IPsec</td>
+</tr>
+<tr>
+<td>リモート操作を暗号化</td>
+<td>SSH</td>
+</tr>
+<tr>
+<td>流出した ID・パスワードの組で他サイトへ</td>
+<td>パスワードリスト攻撃</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>8. セキュリティ関連法規（1.4.4）</h2>
+<p>e-Gov 法令検索の API で取得した条文（2026-12-10 取得）に基づく。</p>
+<h3>8-1. 不正アクセス行為の禁止等に関する法律（不正アクセス禁止法、平成11年法律第128号）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>条</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第1条</td>
+<td><strong>不正アクセス行為を禁止</strong>し、罰則と再発防止の援助措置を定めて、<strong>電気通信回線を通じた犯罪の防止とアクセス制御による秩序の維持</strong>を図る</td>
+</tr>
+<tr>
+<td>第3条</td>
+<td>何人も<strong>不正アクセス行為</strong>（他人の識別符号の入力、または<strong>アクセス制御の穴を突く情報・指令の入力</strong>によって、制限されている利用ができる状態にすること）をしてはならない</td>
+</tr>
+<tr>
+<td>第4条</td>
+<td>不正アクセスの目的で、<strong>他人の識別符号を取得</strong>してはならない</td>
+</tr>
+<tr>
+<td>第5条</td>
+<td>正当な理由なく、他人の識別符号を<strong>アクセス管理者・利用権者以外へ提供</strong>してはならない</td>
+</tr>
+<tr>
+<td>第6条</td>
+<td>不正アクセスの目的で、不正に取得された<strong>他人の識別符号を保管</strong>してはならない</td>
+</tr>
+<tr>
+<td>第7条</td>
+<td><strong>アクセス管理者になりすまして</strong>識別符号の入力を求める（<strong>フィッシング</strong>）ことの禁止</td>
+</tr>
+<tr>
+<td>第8条</td>
+<td>アクセス管理者は、<strong>識別符号を適正に管理</strong>し、<strong>アクセス制御機能の有効性を検証</strong>して、必要なら高度化する<strong>努力義務</strong></td>
+</tr>
+<tr>
+<td>第11条</td>
+<td>第3条違反は<strong>3年以下の拘禁刑または100万円以下の罰金</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>識別符号</strong>は、ID・パスワードなど、利用者を識別するための符号。<strong>アクセス管理者</strong>は、サーバなどの利用を管理する者（クラウドでは利用者自身がアクセス管理者になる）。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>「他人の ID とパスワードを無断で使ってログインする」だけでなく、「セキュリティ上の欠陥を突いてログインする」ことも不正アクセス行為</strong>（第2条第4項第2号・第3号）。<strong>識別符号を他人に教える</strong>ことも、正当な理由がなければ禁止。</p>
+</blockquote>
+<h3>8-2. サイバーセキュリティ基本法（平成26年法律第104号）</h3>
+<ul>
+<li><strong>目的</strong>（第1条）：サイバーセキュリティに関する<strong>施策の基本理念・国と地方公共団体の責務・戦略の策定・サイバーセキュリティ戦略本部の設置</strong>を定める。</li>
+<li><strong>定義</strong>（第2条）：「サイバーセキュリティ」は、<strong>電磁的方式で記録・伝送される情報の漏えい・滅失・毀損の防止</strong>と、<strong>情報システム・情報通信ネットワークの安全性・信頼性の確保</strong>のために必要な措置が講じられ、<strong>その状態が適切に維持管理されている</strong>こと。</li>
+<li><strong>基本理念</strong>（第3条）：<strong>国・地方公共団体・重要社会基盤事業者</strong>など多様な主体の<strong>連携</strong>による対応、国民一人ひとりの認識と自発的な対応、<strong>強靱な体制</strong>の構築、国際協調など。</li>
+<li><strong>責務</strong>：国（第4条）・地方公共団体（第5条）は<strong>施策を策定し実施</strong>する責務。<strong>重要社会基盤事業者</strong>（第6条）と<strong>サイバー関連事業者</strong>等（第7条）は、<strong>自主的かつ積極的に確保に努め、国等の施策に協力する努力義務</strong>。</li>
+</ul>
+<h3>8-3. 個人情報の保護に関する法律（個人情報保護法、平成15年法律第57号）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語・条</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>個人情報</strong>（第2条第1項）</td>
+<td><strong>生存する個人</strong>に関する情報で、<strong>特定の個人を識別できるもの</strong>（他の情報と<strong>容易に照合</strong>できて識別できるものを含む）、または<strong>個人識別符号</strong>を含むもの</td>
+</tr>
+<tr>
+<td><strong>個人識別符号</strong>（同第2項）</td>
+<td>身体の一部の特徴を変換した符号（指紋・顔データなど）、<strong>個人ごとに異なる番号</strong>（マイナンバー・運転免許証番号など。政令で指定）等</td>
+</tr>
+<tr>
+<td><strong>要配慮個人情報</strong>（同第3項）</td>
+<td>人種・信条・社会的身分・<strong>病歴</strong>・犯罪の経歴など、<strong>不当な差別や偏見が生じないよう特に配慮が要る</strong>情報</td>
+</tr>
+<tr>
+<td><strong>利用目的の特定</strong>（第17条）</td>
+<td>取り扱うときは、<strong>利用目的をできる限り特定</strong>する</td>
+</tr>
+<tr>
+<td><strong>利用目的による制限</strong>（第18条）</td>
+<td><strong>あらかじめ本人の同意なく</strong>、特定した利用目的の<strong>範囲を超えて</strong>取り扱ってはならない</td>
+</tr>
+<tr>
+<td><strong>安全管理措置</strong>（第23条）</td>
+<td>漏えい・滅失・毀損の防止など、<strong>個人データの安全管理のために必要かつ適切な措置</strong>を講じる</td>
+</tr>
+<tr>
+<td><strong>従業者・委託先の監督</strong>（第24・25条）</td>
+<td>従業者と、取扱いを<strong>委託した先</strong>に対する<strong>必要かつ適切な監督</strong></td>
+</tr>
+<tr>
+<td><strong>漏えい等の報告</strong>（第26条）</td>
+<td>個人の権利利益を害するおそれが大きい事態は、<strong>個人情報保護委員会への報告</strong>と<strong>本人への通知</strong></td>
+</tr>
+<tr>
+<td><strong>第三者提供の制限</strong>（第27条）</td>
+<td><strong>本人の同意なく</strong>第三者に提供してはならない（法令に基づく場合などを除く）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕<strong>クラウドに個人データを預ける</strong>ことは、通常は**「委託」<strong>に当たり、委託元が委託先（事業者）を</strong>監督する責任**を負う（第25条）。どこまでが事業者の責任か（責任分界点）は契約とサービス仕様で決まり、さくらのクラウドの責任分界点は第8章で扱う。</p>
+<h3>8-4. 「情報セキュリティに関する基準」</h3>
+<p>シラバスのキーワードには**「情報セキュリティに関する基準」<strong>とあり、<strong>ISMS（ISO/IEC 27001）</strong>・<strong>クラウド固有の管理策（ISO/IEC 27017）</strong>・<strong>政府情報システムのためのセキュリティ評価制度（ISMAP）</strong> のような</strong>第三者が確認する基準・制度<strong>を指していると考えられる。〔補足〕個別の法令ではなく</strong>基準名と目的を言えるか**が問われる想定。さくらのクラウドの取得状況は第8章で扱う。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>不正アクセス禁止法は「サーバを攻撃する行為」の法律</strong>で、<strong>情報を守る側の義務</strong>（個人情報の安全管理）は<strong>個人情報保護法</strong>。<strong>サイバーセキュリティ基本法は施策の枠組み</strong>（罰則で行為を禁止する法律ではない）。</p>
+</blockquote>
+<hr />
+<h2>出典（事実 → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>内容</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CIA・多層防御・IDS/IPS/UTM/DMZ・IPsec・NAT</td>
+<td>基本情報の理論書 <code>exams/kihon-joho/content/theory/11-security.md</code></td>
+</tr>
+<tr>
+<td>真正性・信頼性の定義</td>
+<td>応用情報の理論書 <code>exams/ipa-ap/content/theory/11-security.md</code>。R07A-41</td>
+</tr>
+<tr>
+<td>CSIRT・PSIRT・SOC</td>
+<td>同 R07A-40・R06H-39</td>
+</tr>
+<tr>
+<td>公開鍵暗号の鍵の数</td>
+<td>同 R06H-38</td>
+</tr>
+<tr>
+<td>パスワードリスト攻撃</td>
+<td>同 R06A-40</td>
+</tr>
+<tr>
+<td>WAF</td>
+<td>同 R06H-41</td>
+</tr>
+<tr>
+<td>VPN のプロトコルの層／ネットワーク層の暗号化</td>
+<td>同 R07H-43・R06H-42</td>
+</tr>
+<tr>
+<td>不正アクセス禁止法</td>
+<td>e-Gov 法令検索 <a href="https://laws.e-gov.go.jp/law/411AC0000000128">https://laws.e-gov.go.jp/law/411AC0000000128</a>（API v2 で条文取得）</td>
+</tr>
+<tr>
+<td>サイバーセキュリティ基本法</td>
+<td><a href="https://laws.e-gov.go.jp/law/426AC1000000104">https://laws.e-gov.go.jp/law/426AC1000000104</a></td>
+</tr>
+<tr>
+<td>個人情報保護法</td>
+<td><a href="https://laws.e-gov.go.jp/law/415AC0000000057">https://laws.e-gov.go.jp/law/415AC0000000057</a></td>
+</tr>
+<tr>
+<td>データセンターの UPS と非常用発電機</td>
+<td>ハウジング仕様 <a href="https://datacenter.sakura.ad.jp/housing/">https://datacenter.sakura.ad.jp/housing/</a></td>
+</tr>
+<tr>
+<td>試験のシラバスの項目</td>
+<td><a href="https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf">https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf</a></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-network.html">ネットワークとインターネット（接続装置・OSI参照モデルとTCP/IP・IPアドレスとNAT・IX/ISP/DNS）</a></div><div><a href="04-infra.html">システム運用・事業継続とクラウド基盤技術（運用管理・BCP/DR・稼働率とSLA・データセンター・仮想化・コンテナ・クラウドネイティブ）</a> →</div></div>
+</div></body></html>

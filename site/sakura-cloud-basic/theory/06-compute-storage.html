@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>さくらのクラウドの構成要素と設計 前半（ゾーン・サーバ・ディスク・ストレージ・アーカイブ） | さくらのクラウド検定 ベーシック</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ さくらのクラウドの構成要素と設計 前半（ゾーン・サーバ・ディスク・ストレージ・アーカイブ）</nav>
+<h1>さくらのクラウドの構成要素と設計 前半（ゾーン・サーバ・ディスク・ストレージ・アーカイブ）</h1>
+<p>シラバスの大項目「さくらのクラウドでのアーキテクチャ設計」のうち、<strong>中項目 3.1（さくらのクラウドで実現するシステム構成設計）<strong>の前半（<strong>コンピューティング・ストレージ・データ処理</strong>とゾーンの基本）を扱う。ネットワーク・データベース・他サービス連携は次の章。<strong>試験の中心</strong>で、さくらのクラウドの</strong>製品名・仕様の数値・「どの製品がどの層で何をするか」<strong>が問われる。</strong>「同じ分類の製品を比べる表」を軸に覚える</strong>（ストレージ4種・サーバプラン4種）。</p>
+<p>事実は公式マニュアル（<a href="https://manual.sakura.ad.jp/cloud/">https://manual.sakura.ad.jp/cloud/</a>）の記述に基づく（取得日 2026-12-10）。<strong>価格は書かない</strong>。上限値や数値は改定されるので、最新は章末の URL で確認する。確認できなかった点は〔補足〕とし、カードには使わない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>シラバスの小項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.1.1 コンピューティングリソース（サーバプラン・専有ホスト・コア専有・高火力 VRT・パブリックアーカイブ・スタートアップスクリプト）</td>
+<td>2</td>
+</tr>
+<tr>
+<td>3.1.2 ストレージ（ディスクプラン・ディスク IOPS・クローン・専有ストレージ・ISO イメージ・NFS アプライアンス・オブジェクトストレージ）</td>
+<td>3</td>
+</tr>
+<tr>
+<td>3.1.3 ネットワークのうち「リージョンとゾーン」</td>
+<td>1</td>
+</tr>
+<tr>
+<td>3.1.5 データ処理（アーカイブ・ディスクマイグレーション）</td>
+<td>4</td>
+</tr>
+<tr>
+<td>（3.1.3 ネットワーク・3.1.4 データベース・3.1.6 他サービス連携）</td>
+<td>次の章</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. リージョン・ゾーンとリソースの基本</h2>
+<h3>1-1. リージョンとゾーン</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>リージョン</strong></td>
+<td>主に<strong>都市単位</strong>の割当て（東京・石狩）。<strong>リージョンに直接リソースは作れない</strong>（必ず1つ以上のゾーンの下）</td>
+</tr>
+<tr>
+<td><strong>ゾーン</strong></td>
+<td><strong>利用者が実際に操作し、配置先を指定する最小単位</strong>。「リージョン名＋ゾーン名」（例：石狩 第1）。現在は<strong>石狩第1〜第3、東京第1〜第2</strong></td>
+</tr>
+<tr>
+<td><strong>Sandbox</strong></td>
+<td><strong>テスト用のゾーン</strong>。実際に稼働するリソースは作れない</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>同一リージョンのゾーンは、別室・別階層または別の建物</strong>に置かれ、<strong>物理的に隔離</strong>される。ただし<strong>同じ建屋・同じ論理ネットワークを共有する場合は、電源やネットワークの障害が複数ゾーンに波及しうる</strong>。<strong>地域全体の災害対策は、リージョンをまたぐ構成（ブリッジ・GSLB・ハイブリッド接続など）が有効</strong>で、<strong>同一リージョン内のゾーン分散だけでは推奨されない</strong>（マニュアル）。</p>
+<h3>1-2. 「ゾーンに閉じる操作」と「グローバルリソース」</h3>
+<p><strong>同一ゾーン内のリソース同士でしかできない操作</strong>（リージョンが同じでもゾーンをまたげない）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>サーバ関連</td>
+<td>サーバとディスクの接続、<strong>サーバ NIC の接続先（スイッチ）</strong>、スイッチへの接続</td>
+</tr>
+<tr>
+<td>アーカイブ</td>
+<td><strong>ディスク↔アーカイブ</strong>、アーカイブ同士のコピー（※アーカイブは<strong>ゾーン間の転送が可能</strong>。次節）</td>
+</tr>
+<tr>
+<td>その他</td>
+<td><strong>ISO イメージのマウント</strong>、<strong>ロードバランサ・データベース・NFS・VPN ルータ</strong>（いずれもスイッチ接続が必要）、<strong>専有ホストへの収容</strong>、<strong>パケットフィルタの適用</strong>、自動バックアップ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>どのゾーンを選んでも使える「グローバルリソース」</strong>：<strong>ローカルルータ・GSLB・エンハンスドロードバランサ・DNS・シンプル監視・AWS 接続</strong>、さくらのウェブアクセラレータ、ライセンス（Windows Server・Sophos UTM）、公開鍵、スタートアップスクリプト、アイコン。</p>
+<p><strong>ゾーンをまたぐ機能</strong>：<strong>ブリッジ接続</strong>（スイッチを L2 で接続）、<strong>ハイブリッド接続</strong>（ゾーン間と他サービスとを L2 接続）、<strong>アーカイブのゾーン間転送</strong>。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>「ゾーンが違うサーバにディスクを繋ぐ」「ゾーンが違うスイッチにサーバをつなぐ」は不可</strong>。別ゾーンにつなげたいなら、<strong>ブリッジ接続</strong>でスイッチどうしを L2 接続する。<strong>グローバルリソースはゾーンを選ばずに作れる</strong>（DNS・GSLB・エンハンスドロードバランサ・ローカルルータ・シンプル監視・AWS 接続）。</p>
+</blockquote>
+<hr />
+<h2>2. コンピューティングリソース（3.1.1）</h2>
+<h3>2-1. サーバとサーバプラン</h3>
+<p><strong>サーバ</strong>は<strong>仮想サーバ</strong>。作るときに<strong>プラン（CPU 仮想コア数とメモリ）</strong>、<strong>ディスク</strong>、<strong>NIC の接続先</strong>を選ぶ。公式ページの記載：<strong>最大 192 仮想コア・メモリ 1024GB</strong>まで。<strong>課金は月額・日額・時間額の3種類</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>上限（プロジェクトごと・初期値）</th>
+<th>値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>サーバ</td>
+<td><strong>ゾーンごとに 100 台</strong>（個人会員は 20 台）</td>
+</tr>
+<tr>
+<td><strong>NIC</strong></td>
+<td><strong>サーバごとに 10 個</strong>（変更不可）</td>
+</tr>
+<tr>
+<td><strong>接続するディスク</strong></td>
+<td><strong>サーバごとに 3 個</strong>（変更不可）</td>
+</tr>
+<tr>
+<td>メモリ割当量</td>
+<td>全ゾーン合計で 300GB</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>サーバプランの種類</strong>（公式ページ）：<strong>通常プラン／コア専有プラン／機密 VM プラン／高火力 VRT／専有ホスト</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>プラン</th>
+<th>CPU の扱い</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>通常プラン</strong></td>
+<td><strong>ホストの CPU コアを複数の仮想サーバで共有</strong></td>
+<td>同時に高負荷になると<strong>一時的な性能低下</strong>がありうる。メモリはホストごとに専有領域が固定的に確保される</td>
+</tr>
+<tr>
+<td><strong>コア専有プラン</strong></td>
+<td><strong>CPU コアが固定的に仮想サーバに割り当てられる</strong></td>
+<td><strong>他のサーバの負荷の影響を受けにくい</strong>。<strong>既存サーバから通常プランへ（またはその逆に）変更できる</strong></td>
+</tr>
+<tr>
+<td><strong>専有ホスト</strong></td>
+<td><strong>ホストサーバの CPU・メモリを丸ごと専有</strong>（次項）</td>
+<td>コンプライアンス要件・ホストのスペックに依存するライセンスに向く</td>
+</tr>
+<tr>
+<td><strong>高火力 VRT</strong>（GPU）</td>
+<td><strong>GPU を 1 サーバ 1 基専有</strong>（H100／V100）</td>
+<td><strong>石狩第 1 ゾーンのみ</strong>。<strong>専有ホスト上では作れず、コア専有との組合せもない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>コア専有プラン（Intel Xeon）の選択肢</strong>（マニュアル）：2 コア／4GB、4 コア／8・16GB、6 コア／32GB、8 コア／16・32GB、10 コア／24・32・48・96GB、24 コア／192GB（<strong>東京第 2・石狩第 3 のみ</strong>）。<strong>コア専有プランのコア数の合計には、プロジェクトごとの上限</strong>がある（Intel 24 コア・AMD EPYC 7003 は 128 コア・EPYC 9004 は 192 コア）。〔補足〕<strong>機密 VM プラン</strong>の仕様は今回取得していない。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>コア専有プランは「ネットワークを含めて専有」ではない</strong>。<strong>ネットワークを含めすべてを専有するのは専有ホスト</strong>。<strong>専有ホストに収容してもコア専有プランにはならない</strong>（通常プラン扱い）。</p>
+</blockquote>
+<h3>2-2. 専有ホスト</h3>
+<p><strong>専有ホスト</strong>は、<strong>ホストサーバの CPU とメモリを自分専用</strong>にするサービス（マニュアルの記述）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>位置づけ</td>
+<td><strong>ベアメタルではない</strong>。<strong>クラウドの仮想化基盤の一部</strong>で、<strong>ホストに直接 OS は入れられない</strong></td>
+</tr>
+<tr>
+<td>専有される部分／共有される部分</td>
+<td><strong>専有</strong>＝CPU とメモリ。<strong>共有</strong>＝インターネット・スイッチへの接続、<strong>ディスクと ISO イメージ</strong>（ストレージ装置は共用型）</td>
+</tr>
+<tr>
+<td>構成</td>
+<td>専有ホスト：<strong>物理 20 コア／最大仮想 200 コア／224GB</strong>。Windows 用も同仕様。<strong>専有ストレージ用：96 コア／最大 960 仮想コア／1024GB</strong></td>
+</tr>
+<tr>
+<td>収容の制約</td>
+<td>合計<strong>メモリは物理メモリを超えられない</strong>。<strong>合計コアは物理コアを超えても可（最大仮想コアまで）</strong>。<strong>Windows 専有ホストには Windows 以外は入れられない</strong></td>
+</tr>
+<tr>
+<td>障害時</td>
+<td><strong>別の専有ホストが自動で割り当てられ</strong>、起動中だったサーバも<strong>起動した状態で復旧</strong>する。<strong>冗長化のために複数契約する必要はない</strong></td>
+</tr>
+<tr>
+<td>課金</td>
+<td><strong>契約した時点から課金</strong>（稼働状況に関係なく）。専有ホスト上のサーバの時間は<strong>サーバの課金対象時間に入らない</strong></td>
+</tr>
+<tr>
+<td>注意</td>
+<td><strong>アプライアンス（VPN ルータ・ロードバランサ）は収容できない</strong>。<code>@group</code> タグは専有ホスト上では効かない。<strong>ゾーンごとに契約</strong>する</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>専有ホストの最大仮想コア数は「物理コア数の 10 倍」まで収容できる上限</strong>だが、<strong>大きく超えた収容の高負荷時の性能は保証されない</strong>。<strong>メモリは超えられない</strong>（残り 32GB に 48GB のサーバは入らない）。</p>
+</blockquote>
+<h3>2-3. パブリックアーカイブ</h3>
+<p><strong>パブリックアーカイブ</strong>は、さくらインターネットが提供する<strong>OS 導入済みのディスクイメージ</strong>（Ubuntu・Rocky Linux など）。<strong>利用者は作成・削除・内容の変更ができない</strong>が、<strong>ディスクにコピーしてサーバで変更し、マイアーカイブとして保存できる</strong>。サーバ作成時に選んで使う。</p>
+<h3>2-4. スタートアップスクリプト</h3>
+<p><strong>スタートアップスクリプト</strong>は、<strong>サーバ作成時に選んだスクリプトを、起動時に自動で実行</strong>する機能（パッケージ導入・ユーザ登録・設定の自動化）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラス</td>
+<td><strong>SHELL</strong>（シェルスクリプト）と <strong>YAML_CLOUD_CONFIG</strong>（cloud-init の形式）の2種類</td>
+</tr>
+<tr>
+<td>実行</td>
+<td>SHELL は起動時に実行。<code>@sacloud-once</code> を指定すると<strong>終了コード 0 で終わった後は再実行されない</strong>。指定が無ければ<strong>起動のたびに実行</strong></td>
+</tr>
+<tr>
+<td>対応 OS</td>
+<td>AlmaLinux・Rocky Linux・MIRACLE LINUX・Debian・Ubuntu。<strong>動作保証はさくらのパブリックアーカイブのみ</strong></td>
+</tr>
+<tr>
+<td>注意</td>
+<td><strong>パスワードを入力すると、スクリプト・実行ログ・生成ファイルに残る</strong>。YAML_CLOUD_CONFIG では <code>@sacloud-once</code> と <code>@sacloud-apikey</code> は使えない</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>グローバルリソース</strong>で、どのゾーンでも使える。<strong>API と組み合わせた自動スケールアウトにも使われる</strong>（マニュアル）。</p>
+<hr />
+<h2>3. ストレージ（3.1.2）</h2>
+<h3>3-1. 4種類のストレージの比較</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>何か</th>
+<th>サーバへの接続</th>
+<th>主な用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ディスク</strong></td>
+<td><strong>ブロックストレージ</strong>（サーバの内蔵ディスクのように使う）</td>
+<td><strong>サーバに接続</strong>（1 台に最大 3 個）</td>
+<td>OS・データ領域</td>
+</tr>
+<tr>
+<td><strong>アーカイブ</strong>（第4節）</td>
+<td><strong>保管用</strong>の領域</td>
+<td><strong>接続できない</strong>（FTP で出し入れ・ディスクへ書き戻す）</td>
+<td>内容をあまり変えないデータ・バックアップ・イメージ</td>
+</tr>
+<tr>
+<td><strong>NFS アプライアンス</strong></td>
+<td><strong>セットアップ済みの NFS ファイルサーバ</strong></td>
+<td><strong>スイッチ</strong>経由で複数サーバから</td>
+<td>共有ファイル・DB のバックアップ先</td>
+</tr>
+<tr>
+<td><strong>オブジェクトストレージ</strong></td>
+<td><strong>HTTPS＋S3 互換 API</strong> でオブジェクトを保管</td>
+<td>**ネットワーク（インターネット）**から</td>
+<td>静的ファイル・バックアップ・大容量</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-2. ディスク</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ディスクプラン</td>
+<td><strong>SSD プラン</strong>と<strong>標準プラン</strong>。<strong>料金と作成できる容量はプランと作成先リージョンで異なる</strong></td>
+</tr>
+<tr>
+<td>作成方法（ディスクソース）</td>
+<td><strong>ブランク</strong>（空）・<strong>アーカイブ</strong>（パブリック／マイアーカイブからコピー）・<strong>既存ディスクからコピー</strong>（<strong>クローン</strong>）</td>
+</tr>
+<tr>
+<td>インターフェース</td>
+<td><strong>VirtIO</strong>（多くの Linux 向け・高性能）と <strong>IDE</strong>（互換性重視）。混在時は IDE が先に認識される</td>
+</tr>
+<tr>
+<td>接続</td>
+<td><strong>1 サーバに最大 3 個</strong>。<strong>接続・取り外しはサーバが停止している時だけ</strong>。<strong>接続中のディスクは削除できず、削除したディスクは復旧できない</strong></td>
+</tr>
+<tr>
+<td>暗号化</td>
+<td><strong>ディスク暗号化機能</strong>（<strong>新規作成時のみ有効化</strong>、<strong>AES256-XTS</strong>、鍵は<strong>利用者が KMS で管理</strong>）。詳細は第8章</td>
+</tr>
+<tr>
+<td>課金</td>
+<td><strong>作成完了後から課金され、削除するまで</strong>（サーバが止まっていても課金される）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>ストレージ分散</strong>：<strong>指定したディスクとは別のストレージに収容</strong>でき、耐障害性を高められる（在庫が少ないと使えないことがある）。<strong>より大きいディスクにコピーした場合は、サーバ停止中・未接続の間に OS 操作なしでパーティションを拡張</strong>できる。</p>
+<p>〔補足〕シラバスのキーワードの**「ディスク IOPS」**は、ディスクの I/O 性能（1 秒あたりの入出力回数）の観点を指すが、<strong>今回確認したマニュアルのディスクのページには IOPS の記載がなかった</strong>ので、数値は扱わない。参考に、NFS アプライアンスのマニュアルには、<strong>標準プランの Read・Write が各約 200 IOPS、SSD プランの Read が約 5,000・Write が約 800 IOPS</strong>（ベストエフォートの目安）とある。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>ディスクの課金はサーバの停止中も続く</strong>（サーバの課金とは別）。<strong>サーバの課金は起動時間の総和</strong>（第9章）。</p>
+</blockquote>
+<h3>3-3. ISO イメージ</h3>
+<p><strong>ISO イメージ</strong>は、<strong>利用者が用意した ISO ファイルをアップロードし、サーバの仮想 CD-ROM ドライブに挿入</strong>して使う機能。<strong>提供中のパブリックアーカイブやパブリック ISO イメージに希望の OS が無い</strong>とき、<strong>OS のインストール・ディスクの回復・ディスクレスサーバのブート</strong>に使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アップロード</td>
+<td><strong>FTPS</strong>。作成後に表示される接続情報を使い、アップロード後に**「FTP を完了」**を実行</td>
+</tr>
+<tr>
+<td>容量</td>
+<td>作成時に <strong>5GB・10GB・20GB</strong> から選ぶ。<strong>作成後に変更できない</strong></td>
+</tr>
+<tr>
+<td>ファイル名</td>
+<td>転送後は <strong>cdrom.img</strong> に固定（アーカイブは archive.img）</td>
+</tr>
+<tr>
+<td>上限</td>
+<td><strong>ゾーンごとに 50 個</strong>（リソース上限）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3-4. NFS アプライアンス</h3>
+<p><strong>スイッチ配下のローカルネットワークに設置する、セットアップ済みの NFS ファイルサーバ</strong>。OS の導入・設定が不要。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>プロトコル</td>
+<td><strong>NFSv3・NFSv4</strong>。マウントポイントは <strong>/export</strong></td>
+</tr>
+<tr>
+<td>プラン</td>
+<td><strong>標準プラン</strong>（100GB〜12TB）と <strong>SSD プラン</strong>（20GB〜4TB）。標準は約 40MB/s・SSD は約 100MB/s（ベストエフォート）</td>
+</tr>
+<tr>
+<td>接続</td>
+<td><strong>スイッチのみ</strong>（<strong>作成後に接続先スイッチは変更できない</strong>）。<strong>IPv4 のみ</strong>。<strong>グローバル IP の環境からは接続できない</strong></td>
+</tr>
+<tr>
+<td>認証</td>
+<td><strong>ユーザ認証の仕組みは無い</strong></td>
+</tr>
+<tr>
+<td>障害時</td>
+<td><strong>自動復旧プログラムによる自動再起動</strong>（目安 10〜15 分）。RAID などの冗長化の記載は無い</td>
+</tr>
+<tr>
+<td>機能</td>
+<td><strong>クローン</strong>（任意時点の複製）、<strong>ディスク暗号化</strong>、SNMP 監視</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>上限</strong>：<strong>ゾーンごとに 20 台</strong>。</p>
+<h3>3-5. オブジェクトストレージ</h3>
+<p><strong>HTTPS で、ファイル（オブジェクト）を保管・取得する</strong>サービス（マニュアル）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方式</td>
+<td><strong>Amazon S3 互換</strong>（Signature v4 対応）。<strong>HTTPS</strong></td>
+</tr>
+<tr>
+<td><strong>サイト</strong></td>
+<td><strong>データが実際に格納される物理的な場所</strong>。<strong>ゾーンとは別の概念</strong>（<strong>石狩第 1 サイト・東京第 1 サイト</strong>）</td>
+</tr>
+<tr>
+<td>耐久性</td>
+<td>**「理論上は年間 99.999999999% 相当」**とうたう。<strong>データは指定したサイトにのみ存在し、他サイトに複製されない</strong>（バックアップは利用者が別途）</td>
+</tr>
+<tr>
+<td>上限（初期値）</td>
+<td><strong>バケット 20 個／プロジェクト</strong>、<strong>1 バケット 10TiB・1,000 万オブジェクト</strong>、<strong>1 オブジェクト 5TiB</strong></td>
+</tr>
+<tr>
+<td><strong>課金</strong></td>
+<td><strong>バケットごとの月額のみ</strong>（<strong>日割・時間割はない</strong>）。<strong>請求月内で最も多く使った容量</strong>が適用される</td>
+</tr>
+<tr>
+<td>暗号化</td>
+<td>通信は HTTPS。保存データには<strong>サーバサイド暗号化（SSE-KMS）</strong></td>
+</tr>
+<tr>
+<td>その他</td>
+<td><strong>バケットバージョニング・リージョン間レプリケーション・アーカイブプラン</strong>などの機能がある</td>
+</tr>
+</tbody>
+</table></div>
+<p>シラバスは拡張性の設計（第8章）で、オブジェクトストレージを<strong>スケーラブルなストレージ</strong>として挙げている。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>オブジェクトストレージの「サイト」は、ディスクの「ゾーン」とは別</strong>。<strong>ゾーンの障害がサイトに及ばない場合がある</strong>。<strong>ローカル用のスイッチ配下のサーバからは、スイッチの拡張機能「サービスエンドポイントゲートウェイ」で、オブジェクトストレージなどインターネット経由のマネージドサービスに接続できる</strong>（スイッチのマニュアル）。</p>
+</blockquote>
+<h3>3-6. 専有ストレージ</h3>
+<p><strong>物理的なストレージ筐体を占有</strong>して使う高性能ストレージ。<strong>他の利用者の影響を受けにくい安定した I/O</strong>を狙う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>前提</td>
+<td><strong>「専有ホスト（専有ストレージ用）」と組み合わせて使う</strong>。<strong>他のサーバやホストでは使えない</strong></td>
+</tr>
+<tr>
+<td>性能・容量</td>
+<td><strong>最大 IOPS 50,000</strong>、<strong>スループット 1GB/s</strong>。<strong>最大 32TB</strong>、<strong>1 ディスク最大 16TB</strong>、<strong>ディスク最大 500 個</strong></td>
+</tr>
+<tr>
+<td>機能</td>
+<td><strong>オンライン容量拡張</strong>（停止せずに拡張。<strong>縮小は不可</strong>）、<strong>スナップショット</strong></td>
+</tr>
+<tr>
+<td>課金・提供</td>
+<td><strong>月額固定のみ</strong>（契約と同時に課金）。<strong>東京第 2 ゾーンのみ</strong>。<strong>利用前に審査</strong>（5 営業日程度）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. データ処理：アーカイブとディスクマイグレーション（3.1.5）</h2>
+<h3>4-1. アーカイブ</h3>
+<p><strong>アーカイブ</strong>は、<strong>内容をあまり変えないデータ（OS イメージ・バックアップ）を保管する</strong>機能。<strong>サーバに接続して直接読み書きすることはできない</strong>が、<strong>安価</strong>に保管できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>パブリックアーカイブ</strong></td>
+<td>さくらが提供。<strong>利用者は作成・削除・変更ができない</strong></td>
+</tr>
+<tr>
+<td><strong>マイアーカイブ</strong>（公式の呼び名）</td>
+<td>利用者が<strong>自由に作成・削除</strong>できる</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕シラバスは「プライベートアーカイブ」ではなく「アーカイブ」と書く。マニュアルの表記は<strong>マイアーカイブ</strong>。</p>
+<p><strong>作成元（アーカイブソース）</strong>：<strong>ブランク</strong>（作成後に FTP でアップロード）・<strong>ディスク</strong>（同一ゾーン）・<strong>アーカイブ</strong>（<strong>他ゾーンのアーカイブも指定可</strong>＝ゾーン間の転送）・<strong>VPS ディスク</strong>（同じ会員 ID の VPS から。コピーに数時間）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>比較</th>
+<th>ディスク</th>
+<th>アーカイブ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>サーバへの接続</td>
+<td><strong>可能</strong></td>
+<td><strong>不可</strong></td>
+</tr>
+<tr>
+<td>用途</td>
+<td>ブロックストレージ</td>
+<td><strong>直接入出力しないデータの保管</strong></td>
+</tr>
+<tr>
+<td>FTP での送受信</td>
+<td>不可</td>
+<td><strong>可能</strong></td>
+</tr>
+<tr>
+<td><strong>他ゾーン・VPS ディスクからのコピー</strong></td>
+<td>不可</td>
+<td><strong>可能</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>共有機能</strong>：マイアーカイブは<strong>ランダムな共有キー</strong>で共有でき、<strong>キーを知っていれば、リージョンやプロジェクトの制限なく</strong>使える（キーは<strong>一度しか表示されない</strong>）。</p>
+<p><strong>上限（ゾーンごと）</strong>：<strong>アーカイブ 200 個・合計 40TB</strong>／ディスク 100 個・合計 20TB。</p>
+<blockquote>
+<p><strong>引っかけ</strong>：<strong>アーカイブ側では暗号化処理はされない</strong>（ディスクがファイルシステムレベルで暗号化されていればそのまま保存）。<strong>暗号化ディスクからはアーカイブへコピーできない</strong>（第8章）。<strong>Windows Server のようにライセンスが付くイメージは FTP が使えない</strong>。</p>
+</blockquote>
+<h3>4-2. ディスクマイグレーション</h3>
+<p><strong>老朽化した（撤去予定の）ストレージ機器から、稼働を続ける別の機器へディスクを移す</strong>機能（ディスクの「移行」）。<strong>移行先は利用者が選べず、「移行開始」ボタンで自動的に決まる</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象</td>
+<td><strong>休止予定のストレージ</strong>に収容されたディスク（<strong>標準プランと SSD プラン</strong>）。一覧に<strong>警告マーク</strong></td>
+</tr>
+<tr>
+<td><strong>変わらないもの</strong></td>
+<td><strong>リソース ID・接続サーバ情報・課金状態・プラン・サイズ</strong></td>
+</tr>
+<tr>
+<td>手順</td>
+<td>①ディスク詳細で**「移行開始」<strong>（サーバは</strong>稼働したまま<strong>コピー）→②サーバを</strong>停止**→③**「移行終了」**（差分を同期）</td>
+</tr>
+<tr>
+<td>ダウンタイム</td>
+<td><strong>サーバ停止から移行終了の完了まで</strong>（ディスクの読み書き・再起動不可）</td>
+</tr>
+<tr>
+<td>制限</td>
+<td>移行中は<strong>このディスクを元にしたコピー・自動バックアップが動かない</strong>。プランやサイズを変えたいなら<strong>ディスクコピー機能</strong></td>
+</tr>
+<tr>
+<td>近年の変更</td>
+<td>**2025 年 4 月以降の老朽化装置は「ディスクライブマイグレーション」**に切り替わり、<strong>利用者側の操作は不要</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<hr />
+<h2>判断の型（まとめ）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>まず疑う答え</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>サーバ作成時に自動で実行する設定</td>
+<td>スタートアップスクリプト</td>
+</tr>
+<tr>
+<td>CPU コアを固定して他者の影響を避ける</td>
+<td>コア専有プラン</td>
+</tr>
+<tr>
+<td>CPU とメモリをホストごと専有</td>
+<td>専有ホスト</td>
+</tr>
+<tr>
+<td>ディスクのように繋げない保管用</td>
+<td>アーカイブ</td>
+</tr>
+<tr>
+<td>S3 互換・バケット単位の月額課金</td>
+<td>オブジェクトストレージ</td>
+</tr>
+<tr>
+<td>撤去予定のストレージからディスクを移す</td>
+<td>ディスクマイグレーション</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>出典（事実 → URL）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>内容</th>
+<th>出典</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>リージョン・ゾーン・グローバルリソース・ゾーンに閉じる操作・サイト</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/support/region-zone.html">https://manual.sakura.ad.jp/cloud/support/region-zone.html</a></td>
+</tr>
+<tr>
+<td>作成可能なリソースの上限（サーバ・NIC・ディスク・アーカイブ・ISO・LB・DB・NFS など）</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/payment/resource-limit.html">https://manual.sakura.ad.jp/cloud/payment/resource-limit.html</a></td>
+</tr>
+<tr>
+<td>サーバ関連の一覧・サーバプランの種類・ゾーン</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/product-computing.html">https://manual.sakura.ad.jp/cloud/product-computing.html</a> ・ <a href="https://cloud.sakura.ad.jp/products/server/">https://cloud.sakura.ad.jp/products/server/</a></td>
+</tr>
+<tr>
+<td>専有ホスト</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/server/private-host.html">https://manual.sakura.ad.jp/cloud/server/private-host.html</a></td>
+</tr>
+<tr>
+<td>コア専有プラン（Intel Xeon）</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/server/dedicated-cpu-plan.html">https://manual.sakura.ad.jp/cloud/server/dedicated-cpu-plan.html</a></td>
+</tr>
+<tr>
+<td>高火力 VRT（GPU プラン）</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/server/gpu-plan.html">https://manual.sakura.ad.jp/cloud/server/gpu-plan.html</a></td>
+</tr>
+<tr>
+<td>スタートアップスクリプト</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/startup-script/about.html">https://manual.sakura.ad.jp/cloud/startup-script/about.html</a></td>
+</tr>
+<tr>
+<td>ディスク</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/storage/disk.html">https://manual.sakura.ad.jp/cloud/storage/disk.html</a></td>
+</tr>
+<tr>
+<td>ディスク暗号化</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/storage/disk-encryption.html">https://manual.sakura.ad.jp/cloud/storage/disk-encryption.html</a></td>
+</tr>
+<tr>
+<td>アーカイブ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/storage/archive.html">https://manual.sakura.ad.jp/cloud/storage/archive.html</a></td>
+</tr>
+<tr>
+<td>ISO イメージ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/storage/isoimage.html">https://manual.sakura.ad.jp/cloud/storage/isoimage.html</a></td>
+</tr>
+<tr>
+<td>ディスクマイグレーション</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/storage/disk-migration.html">https://manual.sakura.ad.jp/cloud/storage/disk-migration.html</a></td>
+</tr>
+<tr>
+<td>NFS アプライアンス</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/appliance/nfs/index.html">https://manual.sakura.ad.jp/cloud/appliance/nfs/index.html</a></td>
+</tr>
+<tr>
+<td>オブジェクトストレージ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/objectstorage/about.html">https://manual.sakura.ad.jp/cloud/objectstorage/about.html</a></td>
+</tr>
+<tr>
+<td>専有ストレージ</td>
+<td><a href="https://manual.sakura.ad.jp/cloud/storage/dedicated-storage/about.html">https://manual.sakura.ad.jp/cloud/storage/dedicated-storage/about.html</a></td>
+</tr>
+<tr>
+<td>試験のシラバスの項目</td>
+<td><a href="https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf">https://www.sakura.ad.jp/certification/pdf/basic-syllabus_v2.0.pdf</a></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-services.html">さくらインターネットのサービス（クラウド・VPS・レンタルサーバ・専用サーバPHY・ハウジング・周辺サービス）</a></div><div><a href="07-network-db.html">さくらのクラウドの構成要素と設計 後半（ネットワーク・アプライアンス・データベース・他サービス連携）</a> →</div></div>
+</div></body></html>
