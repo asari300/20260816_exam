@@ -56,7 +56,7 @@ n×n 行列 A の **行列式** $\det A$ は、A が表す線形変換が **体�
 
 {{formula:F-LA-012}}
 
-**例** 30° 回転 $R=\begin{pmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{pmatrix}$ は $R^TR=I$、$\det R=1$、$R(1,0)^T=(0.866,0.5)^T$。**証明** $\|Qx\|^2=x^TQ^TQx=x^Tx$。条件数が 1（8 章）で、掛けても誤差が増幅されない。5 章の QR 分解・7 章の SVD の部品になる。
+**例** 30° 回転 $R=\begin{pmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{pmatrix}$ は $R^TR=I$、$\det R=1$、$R(1,0)^T=(0.866,0.5)^T$。**証明** $\|Qx\|^2=x^TQ^TQx=x^Tx$。2 ノルムの条件数が 1（8 章）で、掛けても誤差が増幅されない（1 ノルム・∞ ノルムの条件数は 1 ではない。この 30° 回転で $1.87$）。5 章の QR 分解・7 章の SVD の部品になる。
 
 ## 4. 行列式の大小で特異性を判断してはいけない
 
