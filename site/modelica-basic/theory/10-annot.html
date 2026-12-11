@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>注釈と実験設定（annotation・experiment・Documentation・単位・版） | Modelica によるモデリング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 注釈と実験設定（annotation・experiment・Documentation・単位・版）</nav>
+<h1>注釈と実験設定（annotation・experiment・Documentation・単位・版）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>annotation</code> が<strong>計算の意味を変えない</strong>付加情報であることと、その書式の規則を説明できる。</li>
+<li><code>experiment</code> で開始時刻・終了時刻・許容誤差・出力間隔をモデルに持たせ、継承と上書きの規則を使える。</li>
+<li><code>Documentation</code>・<code>HideResult</code>・<code>Evaluate</code>・<code>Icon</code> が何のための注釈かを言い分けられる。</li>
+<li><code>version</code>・<code>uses</code>・<code>conversion</code> でライブラリの版と依存を宣言できる。</li>
+<li><code>unit</code> の不整合を処理系の警告で見つけられる。</li>
+</ul>
+<p>教材全体での比重は <strong>6%</strong>（教材独自の配分）。仕様 3.7 の 18 章が中心。例は OpenModelica 1.27.2。</p>
+<hr />
+<h2>1. annotation とは</h2>
+<p><code>annotation(...)</code> は、クラスや要素の末尾に付ける<strong>付加情報</strong>（仕様 18 章）。</p>
+<ul>
+<li>書式は<strong>修飾</strong>（<code>a = 値</code>、<code>名前(…)</code>）と同じ。注釈の意味は、同名のコンポーネント宣言（値の修飾）か同名のレコードクラス（レコードの修飾）として解釈される（18.1 節）。</li>
+<li><strong>方程式の意味を変えない</strong>。実験設定・文書・図・ツールへの指示を運ぶ。</li>
+<li>空の注釈（<code>annotation(Dialog())</code>）は意味が無い。値の無い要素だけの注釈（<code>annotation(Dialog)</code>）は<strong>非推奨</strong>（18.2 節）。</li>
+<li>注釈の中では、<strong><code>final</code>・<code>each</code>・<code>redeclare</code>・<code>replaceable</code>・<code>constrainedby</code> を使ってはならない</strong>（18.2 節。<code>final experiment(StopTime = 2)</code> で継承先の上書きを防ぐことはできない）。</li>
+<li><strong>ベンダー固有の注釈</strong>は、識別子が <code>__ベンダー名</code> で始まる。他の処理系は解釈しなくてよいが、<strong>ファイルを保存するときは、そのまま残さなければならない</strong>（18.4 節）。</li>
+</ul>
+<p>注釈は仕様の側では「ツールが読む」もので、<strong>扱いは処理系ごとに違う</strong>。以下、動作は OpenModelica 1.27.2 のもの。</p>
+<hr />
+<h2>2. experiment</h2>
+<pre><code class="language-modelica">annotation(experiment(StartTime = 1, StopTime = 3, Interval = 0.5, Tolerance = 1e-8));
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味（仕様 18.7 節）</th>
+<th>既定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>StartTime</code></td>
+<td>開始時刻 [s]</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>StopTime</code></td>
+<td>終了時刻 [s]</td>
+<td>（無い。処理系が決める）</td>
+</tr>
+<tr>
+<td><code>Interval</code></td>
+<td>結果の出力の時間間隔（「適切な時間分解能」） [s]</td>
+<td>処理系が決める</td>
+</tr>
+<tr>
+<td><code>Tolerance</code></td>
+<td>積分の相対許容誤差</td>
+<td>処理系が決める</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>Interval</code>・<code>Tolerance</code> を省略したときは、<strong>ツールが適切な既定値を使う</strong>。</li>
+<li><strong>継承される</strong>: 派生クラスは、項目ごとに上書きできる（仕様 18.7 節）。部分モデルにも書ける。</li>
+<li><strong><code>StopTime</code> を持つ非 partial モデルは、シミュレーションできるモデルでなければならない</strong>（仕様 18.7 節）。</li>
+<li>ツールは、モデルを書き換えずに、これらの設定を上書きしてよい。</li>
+</ul>
+<pre><code class="language-modelica">model Decay &quot;x' = -x。実験設定を annotation で持つ&quot;
+  Real x(start = 1, fixed = true);
+equation
+  der(x) = -x;
+  annotation(experiment(StartTime = 1, StopTime = 3, Interval = 0.5, Tolerance = 1e-8));
+end Decay;
+
+model DecayChild &quot;継承した実験設定のうち StopTime だけを上書きする&quot;
+  extends Decay;
+  annotation(experiment(StopTime = 2));
+end DecayChild;
+
+model DecayNone &quot;experiment なし&quot;
+  Real x(start = 1, fixed = true);
+equation
+  der(x) = -x;
+end DecayNone;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c10_exp.mo&quot;);
+(a, b, c, d, e) := getSimulationOptions(Decay);
+print(&quot;Decay      start / stop / tolerance / numberOfIntervals / interval = &quot; + String(a) + &quot; / &quot; + String(b) + &quot; / &quot; + String(c) + &quot; / &quot; + String(d) + &quot; / &quot; + String(e) + &quot;\n&quot;);
+(a, b, c, d, e) := getSimulationOptions(DecayChild);
+print(&quot;DecayChild start / stop / tolerance / numberOfIntervals / interval = &quot; + String(a) + &quot; / &quot; + String(b) + &quot; / &quot; + String(c) + &quot; / &quot; + String(d) + &quot; / &quot; + String(e) + &quot;\n&quot;);
+(a, b, c, d, e) := getSimulationOptions(DecayNone);
+print(&quot;DecayNone  start / stop / tolerance / numberOfIntervals / interval = &quot; + String(a) + &quot; / &quot; + String(b) + &quot; / &quot; + String(c) + &quot; / &quot; + String(d) + &quot; / &quot; + String(e) + &quot;\n&quot;);
+simulate(Decay);
+print(&quot;Decay: x(1) = &quot; + String(val(x, 1.0)) + &quot;, x(3) = &quot; + String(val(x, 3.0)) + &quot;  analytic exp(-2) = &quot; + String(exp(-2.0)) + &quot;, result points = &quot; + String(readSimulationResultSize(&quot;Decay_res.mat&quot;)) + &quot;\n&quot;);
+simulate(Decay, stopTime = 2);
+print(&quot;Decay(stopTime = 2): x(2) = &quot; + String(val(x, 2.0)) + &quot;  analytic exp(-1) = &quot; + String(exp(-1.0)) + &quot;\n&quot;);
+simulate(DecayChild);
+print(&quot;DecayChild: x(2) = &quot; + String(val(x, 2.0)) + &quot;, result points = &quot; + String(readSimulationResultSize(&quot;DecayChild_res.mat&quot;)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Decay      start / stop / tolerance / numberOfIntervals / interval = 1 / 3 / 1e-08 / 4 / 0.5
+DecayChild start / stop / tolerance / numberOfIntervals / interval = 1 / 2 / 1e-08 / 2 / 0.5
+DecayNone  start / stop / tolerance / numberOfIntervals / interval = 0 / 1 / 1e-06 / 500 / 0.002
+Decay: x(1) = 1, x(3) = 0.135335  analytic exp(-2) = 0.135335, result points = 6
+Decay(stopTime = 2): x(2) = 0.367879  analytic exp(-1) = 0.367879
+DecayChild: x(2) = 0.367879, result points = 4
+</code></pre>
+<ul>
+<li><code>Decay</code>: <code>experiment</code> どおり、1〜3 秒、許容誤差 1e-8、間隔 0.5（4 区間・結果 6 点）。<code>x(3) = exp(-2)</code> と一致（<code>x' = -x</code> を <code>t = 1</code> から <code>x = 1</code> で始めたので <code>x(t) = exp(-(t - 1))</code>）。</li>
+<li><code>DecayChild</code>: 継承した <code>StartTime</code>・<code>Tolerance</code>・<code>Interval</code> はそのまま、<code>StopTime</code> だけ 2 に上書きされた（結果 4 点）。</li>
+<li><code>DecayNone</code>: <code>experiment</code> が無いと OpenModelica の既定値（0〜1 秒、許容誤差 1e-6、500 区間）。<strong>この既定値は処理系のもの</strong>で、仕様にはない。</li>
+<li><code>simulate(Decay, stopTime = 2)</code> のように、<strong>呼び出しの引数が注釈より優先</strong>された（OpenModelica の挙動）。</li>
+</ul>
+<hr />
+<h2>3. Documentation・HideResult・Evaluate・Icon</h2>
+<h3>Documentation</h3>
+<p><code>Documentation(info = &quot;...&quot;, revisions = &quot;...&quot;)</code> は、クラスの説明と改訂履歴（仕様 18.5 節）。</p>
+<ul>
+<li>文字列が <code>&lt;html&gt;</code> で始まれば HTML、そうでなければ<strong>そのまま</strong>表示される。リンクには <code>modelica:/…</code> の URI で、別のクラスを参照できる。</li>
+<li><code>revisions</code> は <code>info</code> と同じ解釈で、印刷では省略してよい。</li>
+<li>ツールが <code>Documentation</code> をどう扱うかは、<strong>仕様では定めない</strong>。</li>
+</ul>
+<h3>HideResult</h3>
+<p><code>HideResult = true</code> は、<strong>この変数の結果を表示しないことをモデル作者が提案する</strong>（仕様 18.7 節）。OpenModelica 1.27.2 では、結果ファイルに<strong>その変数が入らない</strong>（<code>z not found in …_res.mat</code>。下の <code>c10_misc</code>）。</p>
+<h3>Evaluate</h3>
+<p><code>Evaluate = true</code> は、評価できるパラメータを<strong>翻訳時に値が決まるもの（評価済みのパラメータ）にしなければならない</strong>ことを意味し、<code>false</code> は、そのパラメータを<strong>評価できないパラメータ</strong>にする（評価できる式が要る場所、たとえば配列の寸法には使えなくなる）。値を記号処理に使うかどうかは、どちらも「作者の提案」（仕様 18.6 節）。計算の結果は変わらず、<strong>計算の効率・変更のしやすさ</strong>に関わる。注釈が無いときの扱いは<strong>ツール依存</strong>。<code>parameter</code> と <code>constant</code> にだけ付けられる。OpenModelica 1.27.2 は、<code>Evaluate = false</code> のパラメータを配列の寸法に使ったモデルを <code>checkModel</code> で通した（仕様違反を検査しない例）。</p>
+<h3>Icon・Diagram</h3>
+<p><code>Icon</code>・<code>Diagram</code> は、アイコンと図の<strong>図形</strong>の注釈（仕様 18.9 節）。計算には影響しない。MSL のすべての部品が持つ。この教材では<strong>図形の注釈の詳細は扱わない</strong>。</p>
+<pre><code class="language-modelica">model Misc &quot;さまざまな注釈（計算結果には影響しない）&quot;
+  parameter Real k = 2 annotation(Evaluate = true, Dialog(group = &quot;係数&quot;));
+  Real y(start = 0, fixed = true);
+  Real z annotation(HideResult = true);
+equation
+  der(y) = k;
+  z = 3 * y;
+  annotation(
+    Icon(coordinateSystem(extent = {{-100, -100}, {100, 100}}),
+      graphics = {Rectangle(extent = {{-80, 80}, {80, -80}}), Text(extent = {{-60, 20}, {60, -20}}, textString = &quot;%name&quot;)}),
+    Diagram(coordinateSystem(extent = {{-100, -100}, {100, 100}})),
+    __MyVendor(anything = 1),
+    experiment(StopTime = 2));
+end Misc;
+
+model BadAnn &quot;仕様が禁止する final experiment&quot;
+  Real x(start = 0, fixed = true);
+equation
+  der(x) = 1;
+  annotation(final experiment(StopTime = 2));
+end BadAnn;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c10_misc.mo&quot;);
+print(String(checkModel(Misc)) + &quot;\n&quot;);
+simulate(Misc);
+print(&quot;y(2) = &quot; + String(val(y, 2.0)) + &quot;  (k t = 4)\n&quot;);
+print(&quot;z(2) = &quot; + String(val(z, 2.0)) + &quot;\n&quot;);
+getErrorString();
+checkModel(BadAnn);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+
+record SimulationResult
+    resultFile = &quot;Misc_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+y(2) = 4  (k t = 4)
+
+z(2) = nan
+
+&quot;Error: z not found in Misc_res.mat
+&quot;
+&quot;Check of BadAnn completed successfully.
+Class BadAnn has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).&quot;
+&quot;&quot;
+</code></pre>
+<ul>
+<li><code>Evaluate</code>・<code>Dialog</code>・<code>Icon</code>・<code>Diagram</code>・ベンダー固有の <code>__MyVendor(…)</code> が付いていても、<strong>計算結果は変わらない</strong>（<code>y(2) = k t = 4</code>）。</li>
+<li><code>HideResult = true</code> の <code>z</code> は結果ファイルに無い。</li>
+<li><code>BadAnn</code>: 仕様が禁止する <code>final experiment(…)</code> を、OpenModelica 1.27.2 の <code>checkModel</code> は<strong>通した</strong>（<strong>OM の寛容さ</strong>。仕様の規則を、処理系が検査するとは限らない）。</li>
+</ul>
+<hr />
+<h2>4. 版と依存（version・uses・conversion）</h2>
+<p>最上位のクラス（パッケージ）に、版と依存を注釈で書く（仕様 18.11 節）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>注釈</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>version = &quot;0.2.0&quot;</code></td>
+<td>このクラスの版。<strong>中のすべてのクラスが同じ版</strong>を持つ</td>
+</tr>
+<tr>
+<td><code>uses(Modelica(version = &quot;4.1.0&quot;))</code></td>
+<td>このクラスが使うライブラリとその版</td>
+</tr>
+<tr>
+<td><code>conversion(noneFromVersion = &quot;4.0.0&quot;)</code></td>
+<td>指定した版を使ったモデルは、<strong>変更なしで</strong>この版に上げられる</td>
+</tr>
+<tr>
+<td><code>conversion(from(version = {…}, script = &quot;…&quot;))</code></td>
+<td>指定した版から、変換スクリプトで上げられる</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-modelica">package MyPkg &quot;版と依存を宣言したパッケージ&quot;
+  model A
+    Real x = 1;
+  end A;
+  annotation(version = &quot;0.2.0&quot;, uses(Modelica(version = &quot;4.1.0&quot;)));
+end MyPkg;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c10_ver.mo&quot;);
+getVersion(MyPkg);
+getUses(MyPkg);
+</code></pre>
+<pre><code class="language-text">true
+&quot;0.2.0&quot;
+{{&quot;Modelica&quot;, &quot;4.1.0&quot;}}
+</code></pre>
+<ul>
+<li><code>getVersion</code>・<code>getUses</code> は OpenModelica の問い合わせ関数。</li>
+<li>MSL 4.1.0 の <code>package.mo</code> は、<code>uses(Complex(version = &quot;4.1.0&quot;), ModelicaServices(version = &quot;4.1.0&quot;))</code> と <code>conversion(noneFromVersion = &quot;4.0.0&quot;, from(version = {&quot;3.0&quot;, …, &quot;3.2.3&quot;}, script = &quot;…ConvertModelica_from_3.2.3_to_4.0.0.mos&quot;))</code> を持つ。<strong>3.2.3 以前からは変換スクリプトで、4.0.0 からは変更なしで</strong>上げられる、という宣言（9 章）。</li>
+</ul>
+<hr />
+<h2>5. 単位の検査</h2>
+<p><code>Real</code> の <code>unit</code> 属性（2 章）を付けておくと、処理系が<strong>式の単位の整合</strong>を検査できる（検査するかどうかは処理系しだい）。</p>
+<pre><code class="language-modelica">model Documented &quot;Documentation と単位つき変数&quot;
+  parameter Real m(unit = &quot;kg&quot;, min = 0) = 2 &quot;質量&quot;;
+  Real F(unit = &quot;N&quot;) = 3 &quot;力&quot;;
+  Real a(unit = &quot;m/s2&quot;) &quot;加速度&quot;;
+equation
+  a = F / m;
+  annotation(
+    Documentation(info = &quot;&lt;html&gt;&lt;p&gt;F = m a を解くだけのモデル。&lt;/p&gt;&lt;/html&gt;&quot;),
+    experiment(StopTime = 1));
+end Documented;
+
+model UnitBad &quot;単位が合わない式（a の単位は m/s2 のはず）&quot;
+  parameter Real m(unit = &quot;kg&quot;) = 2;
+  Real F(unit = &quot;N&quot;) = 3;
+  Real a(unit = &quot;m&quot;) &quot;単位を取り違えた&quot;;
+equation
+  a = F / m;
+end UnitBad;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c10_doc.mo&quot;);
+getDocumentationAnnotation(Documented);
+simulate(Documented);
+val(a, 1.0);
+</code></pre>
+<pre><code class="language-text">true
+{&quot;&lt;html&gt;&lt;p&gt;F = m a を解くだけのモデル。&lt;/p&gt;&lt;/html&gt;&quot;, &quot;&quot;, &quot;&quot;}
+record SimulationResult
+    resultFile = &quot;Documented_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+1.5
+</code></pre>
+<p>単位を取り違えたモデル（<code>a</code> の単位が <code>m</code>）:</p>
+<pre><code class="language-modelica">loadFile(&quot;c10_doc.mo&quot;);
+checkModel(UnitBad);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+&quot;Check of UnitBad completed successfully.
+Class UnitBad has 2 equation(s) and 2 variable(s).
+1 of these are trivial equation(s).&quot;
+&quot;[c10_doc.mo:17:3-17:12:writable] Warning: The following equation is INCONSISTENT due to specified unit information: a = F / m
+Warning: The units of following sub-expressions need to be equal:
+- sub-expression \&quot;F / m\&quot; has unit \&quot;m.s-2\&quot;
+- sub-expression \&quot;a\&quot; has unit \&quot;m\&quot;
+&quot;
+</code></pre>
+<ul>
+<li>OpenModelica 1.27.2 の <code>checkModel</code> は、<code>F / m</code>（<code>N / kg</code>）が <code>m.s-2</code> になるのに <code>a</code> が <code>m</code> なので、<strong>不整合の警告</strong>を出した。翻訳は成功する（警告であって、エラーではない）。</li>
+<li>単位を付けておくと、<strong>式の写し間違い・単位換算の漏れ</strong>を機械が見つけてくれる。<code>unit</code> は SI の単位式（仕様 19 章）で書く。</li>
+<li>検査は<strong>警告</strong>。出力が正しいことの証明ではない。</li>
+</ul>
+<hr />
+<h2>判断の型</h2>
+<ol>
+<li><strong>実験設定はモデルに持たせる</strong>: <code>experiment(StopTime = …, Tolerance = …)</code> を書き、誰が実行しても同じ条件にする。</li>
+<li><strong>注釈は意味を変えない</strong>: 計算に必要なことは、方程式・属性に書く。注釈に頼らない。</li>
+<li><strong>ライブラリには版と依存を書く</strong>: <code>version</code>・<code>uses</code>。互換性のある版は <code>conversion</code> で宣言する。</li>
+<li><strong>変数・パラメータには <code>unit</code> を付ける</strong>: 単位の不整合を警告で拾う。</li>
+<li><strong>説明は <code>&quot;文字列&quot;</code> と <code>Documentation</code></strong>: 文字列コメントは短い説明、<code>Documentation</code> は長い説明。</li>
+<li><strong>処理系依存の注釈は <code>__ベンダー名</code> で</strong>。</li>
+</ol>
+<h2>落としやすい点</h2>
+<ol>
+<li><strong>注釈の中で <code>final</code>・<code>each</code>・<code>redeclare</code> を使う</strong>（仕様は禁止）。</li>
+<li><strong><code>experiment</code> を継承しないと思う</strong>（項目ごとに継承される）。</li>
+<li><strong><code>StopTime</code> を書いたモデルがシミュレーションできない</strong>（部分モデルでない限り不可）。</li>
+<li><strong>注釈の意味を処理系が検査する・守ると思う</strong>（<code>HideResult</code>・<code>Evaluate</code> は提案）。</li>
+<li><strong><code>Evaluate = true</code> が結果を変えると思う</strong>（変えない。効率と変更可否の問題）。<code>Evaluate = false</code> のパラメータを、評価できる式が要る場所（配列の寸法など）に使う（仕様違反）。</li>
+<li><strong><code>Interval</code> を積分の刻みだと思う</strong>（結果の出力の間隔。積分の刻みは解法が決める）。</li>
+<li><strong><code>Tolerance</code> が絶対誤差だと思う</strong>（相対許容誤差）。</li>
+<li><strong>他のベンダーの <code>__</code> 注釈を、保存時に消してよいと思う</strong>（仕様は、そのまま残すことを要求する）。</li>
+<li><strong>単位の警告を無視する</strong>（式の誤りのことが多い）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（仕様の節・URL・実行）</h2>
+<p>仕様 = Modelica Language Specification 3.7（<a href="https://specification.modelica.org/maint/3.7/">https://specification.modelica.org/maint/3.7/</a>）。OM = OpenModelica 1.27.2。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>注釈は修飾の形で書く。意味は同名の宣言・レコードとして解釈される。空の注釈は意味が無く、値の無い要素だけの注釈は非推奨</td>
+<td>仕様 18.1・18.2 節</td>
+</tr>
+<tr>
+<td>注釈の中で <code>final</code>・<code>each</code>・<code>redeclare</code>・<code>replaceable</code>・<code>constrainedby</code> は使えない</td>
+<td>仕様 18.2 節</td>
+</tr>
+<tr>
+<td>OM の <code>checkModel</code> は <code>final experiment</code> を通す（<strong>OM の寛容さ</strong>）</td>
+<td>実行：<code>c10_misc</code>（<code>BadAnn</code>）</td>
+</tr>
+<tr>
+<td>ベンダー固有の注釈は <code>__</code> で始まる。保存時にそのまま残す</td>
+<td>仕様 18.4 節。実行：<code>c10_misc</code>（<code>__MyVendor</code>）</td>
+</tr>
+<tr>
+<td><code>experiment</code> の項目は <code>StartTime</code>・<code>StopTime</code>・<code>Interval</code>・<code>Tolerance</code>。省略時はツールの既定値</td>
+<td>仕様 18.7 節</td>
+</tr>
+<tr>
+<td><code>experiment</code> は継承され、項目ごとに上書きできる</td>
+<td>仕様 18.7 節。実行：<code>c10_exp</code>（<code>DecayChild</code>）</td>
+</tr>
+<tr>
+<td><code>StopTime</code> を持つ非 partial モデルはシミュレーションできるモデルでなければならない</td>
+<td>仕様 18.7 節</td>
+</tr>
+<tr>
+<td><code>experiment</code> どおりに実行され、結果が解析解に一致する</td>
+<td>実行：<code>c10_exp</code>（<code>Decay</code>：<code>x(3) = 0.135335 = exp(-2)</code>）</td>
+</tr>
+<tr>
+<td><code>experiment</code> が無いと、OM は 0〜1 秒・1e-6・500 区間（<strong>OM の既定値</strong>）</td>
+<td>実行：<code>c10_exp</code>（<code>DecayNone</code>）</td>
+</tr>
+<tr>
+<td>呼び出しの引数が注釈に優先する（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c10_exp</code>（<code>stopTime = 2</code>）</td>
+</tr>
+<tr>
+<td><code>Documentation.info</code> は <code>&lt;html&gt;</code> で始まれば HTML。リンクに <code>modelica:/</code> の URI。扱いは未規定</td>
+<td>仕様 18.5 節。実行：<code>c10_doc</code>（<code>getDocumentationAnnotation</code>）</td>
+</tr>
+<tr>
+<td><code>HideResult = true</code> は結果を表示しない提案。OM は結果ファイルに入れない（<strong>OM の挙動</strong>）</td>
+<td>仕様 18.7 節。実行：<code>c10_misc</code>（<code>z not found</code>）</td>
+</tr>
+<tr>
+<td><code>Evaluate = true</code> は評価できるパラメータを評価済みにする（記号処理に使うのは提案）。<code>false</code> は評価できないパラメータにする。<code>parameter</code>・<code>constant</code> にだけ。結果は変えない。OM は <code>false</code> のパラメータの寸法使用を通した（<strong>OM の寛容さ</strong>）</td>
+<td>仕様 18.6 節。実行：<code>c10_misc</code>（<code>y(2) = 4</code>）・<code>pa9</code>（<code>Evaluate = false</code> と寸法）</td>
+</tr>
+<tr>
+<td><code>Icon</code>・<code>Diagram</code> は図形の注釈で、計算に影響しない</td>
+<td>仕様 18.9 節。実行：<code>c10_misc</code></td>
+</tr>
+<tr>
+<td><code>version</code>・<code>uses</code>・<code>conversion(noneFromVersion/from)</code> の意味</td>
+<td>仕様 18.11.2 節。実行：<code>c10_ver</code>。MSL 4.1.0 の <code>package.mo</code></td>
+</tr>
+<tr>
+<td><code>unit</code> の不整合を OM の <code>checkModel</code> が警告する（<strong>OM の機能</strong>。仕様は検査を義務付けない〔補足〕）</td>
+<td>実行：<code>c10_unit</code>（<code>m.s-2</code> と <code>m</code>）</td>
+</tr>
+<tr>
+<td><code>Documentation</code> の <code>figures</code>・<code>styleSheets</code>、<code>obsolete</code>、<code>Dialog</code> の詳細、<code>choices</code>、<code>TestCase</code></td>
+<td>〔補足〕この教材では扱わない。カードにしない</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="09-package.html">パッケージと標準ライブラリ（package・import・within・Modelica Standard Library）</a></div><div><a href="11-debug.html">よくある誤りとデバッグ（方程式の数・特異・初期化・高指数・Zeno）</a> →</div></div>
+</div></body></html>

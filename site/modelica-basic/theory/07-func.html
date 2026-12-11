@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>アルゴリズム節と関数（algorithm・文・function・external） | Modelica によるモデリング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ アルゴリズム節と関数（algorithm・文・function・external）</nav>
+<h1>アルゴリズム節と関数（algorithm・文・function・external）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>algorithm</code> 節の<strong>文が上から順に実行される</strong>ことと、<code>equation</code> 節との違い（代入と等式、記憶を持てないこと）を説明できる。</li>
+<li><code>if</code>・<code>for</code>・<code>while</code>・<code>break</code>・<code>return</code> を <code>algorithm</code> 節と関数の中で使える。</li>
+<li><code>function</code> を書き、既定値・名前つき引数・複数の出力を使って呼び出せる。</li>
+<li>関数に課される制約（入力は読み取り専用・方程式を持てない など）を言える。</li>
+<li><code>external</code> 関数の概要を言える。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。仕様 3.7 の 11 章と 12 章が中心。<code>when</code> 文は 8 章。例は OpenModelica 1.27.2。</p>
+<hr />
+<h2>1. algorithm 節</h2>
+<p><code>algorithm</code> 節は、<strong>手続き型の文</strong>（<code>:=</code>）を上から順に書く節。<code>equation</code> 節との違いは次のとおり（仕様 11.1 節）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>equation</code> 節</th>
+<th><code>algorithm</code> 節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>書くもの</td>
+<td>方程式（<code>=</code>）</td>
+<td>文（<code>:=</code>・<code>if</code>・<code>for</code>・<code>while</code> など）</td>
+</tr>
+<tr>
+<td>順序</td>
+<td>意味が無い</td>
+<td><strong>上から順に実行される</strong></td>
+</tr>
+<tr>
+<td>入出力</td>
+<td>区別しない</td>
+<td>入力（右辺）と出力（左辺）を区別する</td>
+</tr>
+<tr>
+<td><code>=</code></td>
+<td>等号</td>
+<td><strong>書けない</strong>（等式 <code>=</code> や <code>connect</code> などの方程式は書けない）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>左辺に現れる変数（出力）は、<strong>節が実行されるたびに初期化</strong>される（仕様 11.1.2 節）。連続時間の変数は <code>start</code> の値で、離散時間の変数は <code>pre(v)</code> で初期化される。<strong>したがって <code>algorithm</code> 節は「前の値」を覚えて累積できない</strong>（累積は離散時間の変数が <code>when</code> の中で行う。8 章）。</li>
+<li>1 つの <code>algorithm</code> 節は、左辺の<strong>異なる変数の数 N</strong> の「N 本の方程式」として数える。節の中の文は<strong>バラバラにせず</strong>、1 まとまりでソートされる（仕様 1.2・11.1.2 節）。</li>
+<li>同じ変数を <code>equation</code> と <code>algorithm</code> の両方で決めると、<strong>方程式が余る</strong>。</li>
+</ul>
+<pre><code class="language-modelica">model AlgSeq &quot;algorithm 節：文は上から順に実行される&quot;
+  Real y;
+  Real s;
+algorithm
+  y := 1;
+  y := y + 2;
+  s := 0;
+  for i in 1:4 loop
+    s := s + i ^ 2;
+  end for;
+end AlgSeq;
+
+model AlgNoMemory &quot;algorithm は前の値を覚えない&quot;
+  Real z(start = 10);
+algorithm
+  z := z + 1;
+end AlgNoMemory;
+
+model EqSame &quot;同じ計算を equation で書くと矛盾する&quot;
+  Real y;
+equation
+  y = 1;
+  y = y + 2;
+end EqSame;
+
+model Both &quot;同じ変数を equation と algorithm の両方で決める&quot;
+  Real y;
+equation
+  y = 1;
+algorithm
+  y := 2;
+end Both;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c7_alg.mo&quot;);
+print(checkModel(AlgSeq) + &quot;\n&quot;);
+simulate(AlgSeq, stopTime = 1, numberOfIntervals = 1);
+print(&quot;y = &quot; + String(val(y, 1.0)) + &quot;, s = &quot; + String(val(s, 1.0)) + &quot;  (1+4+9+16 = 30)\n&quot;);
+print(checkModel(AlgNoMemory) + &quot;\n&quot;);
+simulate(AlgNoMemory, stopTime = 1, numberOfIntervals = 1);
+print(&quot;z = &quot; + String(val(z, 1.0)) + &quot;  (start 10 に 1 を足した値)\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of AlgSeq completed successfully.
+Class AlgSeq has 2 equation(s) and 2 variable(s).
+0 of these are trivial equation(s).
+y = 3, s = 30  (1+4+9+16 = 30)
+Check of AlgNoMemory completed successfully.
+Class AlgNoMemory has 1 equation(s) and 1 variable(s).
+0 of these are trivial equation(s).
+z = 11  (start 10 に 1 を足した値)
+</code></pre>
+<ul>
+<li><code>AlgSeq</code>: <code>y := 1; y := y + 2;</code> で <code>y = 3</code>。文が<strong>順に</strong>実行されるので、2 つ目の文は 1 つ目の結果を使う。<code>for</code> で <code>s = 1 + 4 + 9 + 16 = 30</code>。</li>
+<li><code>AlgNoMemory</code>: <code>z := z + 1</code> の <code>z</code> は、節に入るたびに <code>start = 10</code> に初期化されるので、結果は <code>11</code>。<strong>時間が進んでも 12、13 と増えない</strong>。</li>
+<li>同じ内容を <code>equation</code> に書くと（<code>EqSame</code>: <code>y = 1; y = y + 2</code>）、2 本の方程式が矛盾し、過決定になる。<code>Both</code> も、同じ <code>y</code> を決める方程式が 2 本（algorithm 1 本 ＋ equation 1 本）で、過決定。</li>
+</ul>
+<pre><code class="language-modelica">loadFile(&quot;c7_alg.mo&quot;);
+simulate(EqSame);
+getErrorString();
+simulate(Both);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: EqSame&quot;
+end SimulationResult;
+&quot;Error: Too many equations, over-determined system. The model has 2 equation(s) and 1 variable(s).
+[c7_alg.mo:23:3-23:12:writable] Warning: Equation 2 (size: 1) y = 2.0 + y is not big enough to solve for enough variables.
+  Remaining unsolved variables are:
+  Already solved: y
+  Equations used to solve those variables:
+    Equation 1 (size: 1): y = 1.0
+&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: Both&quot;
+end SimulationResult;
+&quot;Error: Too many equations, over-determined system. The model has 2 equation(s) and 1 variable(s).
+[c7_alg.mo:29:3-29:8:writable] Warning: Equation 2 (size: 1) y = 1.0 is not big enough to solve for enough variables.
+  Remaining unsolved variables are:
+  Already solved: y
+  Equations used to solve those variables:
+    Equation 1 (size: 1): algorithm
+  y := 2.0;
+&quot;
+</code></pre>
+<hr />
+<h2>2. 文</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>文</th>
+<th>書き方</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>代入</td>
+<td><code>x := expr;</code>、<code>(a, b) := f(x);</code></td>
+<td>左辺は <code>type</code>・<code>record</code>・<code>connector</code> の部品（仕様 11.2.1.2 節）。入力変数には代入できない</td>
+</tr>
+<tr>
+<td><code>if</code></td>
+<td><code>if c then … elseif … else … end if;</code></td>
+<td>条件は <code>Boolean</code></td>
+</tr>
+<tr>
+<td><code>for</code></td>
+<td><code>for i in range loop … end for;</code></td>
+<td>範囲は評価できる式でなくてもよい（<code>algorithm</code> 内。仕様 11.2.2 節）。<code>for i in n-1:-1:1 loop</code> のように逆順もできる</td>
+</tr>
+<tr>
+<td><code>while</code></td>
+<td><code>while c loop … end while;</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>break</code>・<code>return</code></td>
+<td><code>break;</code>・<code>return;</code></td>
+<td>ループを抜ける・関数から戻る（11.2.4・11.2.5 節）</td>
+</tr>
+<tr>
+<td><code>when</code></td>
+<td>8 章</td>
+<td>離散的な更新</td>
+</tr>
+<tr>
+<td><code>assert</code>・<code>terminate</code></td>
+<td></td>
+<td><code>assert</code> は 3 章</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>if</code> 方程式と違い、<code>if</code> 文の分岐ごとに代入する数は揃えなくてよい</strong>。ただし左辺の変数は条件によらず初期化される（1 節の規則）ので、<strong>代入しない分岐では <code>start</code> の値のまま</strong>になる。</li>
+</ul>
+<pre><code class="language-modelica">model IfStmt &quot;代入しない分岐では start の値のまま&quot;
+  Real y(start = 5);
+  Real n &quot;n:1 の範囲は空&quot;;
+algorithm
+  if time &gt; 100 then
+    y := 1;
+  end if;
+  n := 0;
+  for i in 3:1 loop
+    n := n + 1;
+  end for;
+end IfStmt;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c7_if.mo&quot;);
+simulate(IfStmt, stopTime = 1, numberOfIntervals = 1);
+print(&quot;y = &quot; + String(val(y, 1.0)) + &quot;, n = &quot; + String(val(n, 1.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">y = 5, n = 0
+</code></pre>
+<ul>
+<li>条件が偽なので <code>y</code> は <code>start = 5</code> のまま。<code>for i in 3:1 loop</code> は<strong>空の範囲</strong>で、1 回も実行されず <code>n = 0</code>（範囲は増加方向のみ。逆順は <code>3:-1:1</code>）。</li>
+</ul>
+<hr />
+<h2>3. 関数</h2>
+<p>関数は<strong>専用クラス</strong>（<code>function</code>）。宣言は <code>input</code>（引数）と <code>output</code>（結果）を並べ、本体は 1 つの <code>algorithm</code> 節（または <code>external</code>）。</p>
+<pre><code class="language-modelica">function Poly &quot;多項式 a0 + a1 x + a2 x^2 を Horner 法で計算&quot;
+  input Real[:] a &quot;係数（a[1] が定数項）&quot;;
+  input Real x;
+  output Real y;
+protected
+  Integer n = size(a, 1);
+algorithm
+  y := a[n];
+  for i in n - 1:-1:1 loop
+    y := y * x + a[i];
+  end for;
+end Poly;
+
+function MinMax &quot;最小値と最大値を返す（複数の出力）&quot;
+  input Real[:] v;
+  output Real lo = v[1];
+  output Real hi = v[1];
+algorithm
+  for i in 2:size(v, 1) loop
+    if v[i] &lt; lo then
+      lo := v[i];
+    end if;
+    if v[i] &gt; hi then
+      hi := v[i];
+    end if;
+  end for;
+end MinMax;
+
+function Scale &quot;既定値つきの入力&quot;
+  input Real x;
+  input Real k = 2;
+  output Real y;
+algorithm
+  y := k * x;
+end Scale;
+
+function CountDown &quot;while と break と return&quot;
+  input Integer n;
+  output Integer steps = 0;
+protected
+  Integer m = n;
+algorithm
+  while true loop
+    if m &lt;= 0 then
+      break;
+    end if;
+    m := m - 3;
+    steps := steps + 1;
+  end while;
+end CountDown;
+
+function Sine &quot;C の関数を呼ぶ external 関数&quot;
+  input Real x;
+  output Real y;
+external &quot;C&quot; y = sin(x);
+end Sine;
+
+model UseFunc
+  Real p = Poly({1, 2, 3}, 2) &quot;1 + 2*2 + 3*4 = 17&quot;;
+  Real lo;
+  Real hi;
+  Real a = Scale(5) &quot;既定値 k = 2 を使う&quot;;
+  Real b = Scale(k = 3, x = 5) &quot;名前つき引数&quot;;
+  Integer c = CountDown(10);
+  Real s = Sine(1.0);
+equation
+  (lo, hi) = MinMax({3, -1, 7, 2});
+end UseFunc;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c7_func.mo&quot;);
+print(checkModel(UseFunc) + &quot;\n&quot;);
+simulate(UseFunc, stopTime = 1, numberOfIntervals = 1);
+print(&quot;p = &quot; + String(val(p, 1.0)) + &quot;, lo = &quot; + String(val(lo, 1.0)) + &quot;, hi = &quot; + String(val(hi, 1.0)) + &quot;\n&quot;);
+print(&quot;a = &quot; + String(val(a, 1.0)) + &quot;, b = &quot; + String(val(b, 1.0)) + &quot;, c = &quot; + String(val(c, 1.0)) + &quot;, s = &quot; + String(val(s, 1.0)) + &quot;  sin(1) = &quot; + String(sin(1.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of UseFunc completed successfully.
+Class UseFunc has 7 equation(s) and 7 variable(s).
+7 of these are trivial equation(s).
+p = 17, lo = -1, hi = 7
+a = 10, b = 15, c = 4, s = 0.841471  sin(1) = 0.841471
+</code></pre>
+<ul>
+<li><code>Poly</code>: Horner 法の多項式。<code>p = 1 + 2·2 + 3·4 = 17</code>。配列の入力 <code>Real[:] a</code> の寸法は呼び出しから決まる（<code>size(a, 1)</code>）。ループは <code>n - 1:-1:1</code> と<strong>逆順</strong>。</li>
+<li><code>MinMax</code>: <strong>複数の出力</strong>。<code>(lo, hi) = MinMax(...)</code> と書く（これは<strong>方程式</strong> 2 本として数える。3 章）。出力にも既定値（<code>= v[1]</code>）を付けられる。</li>
+<li><code>Scale</code>: <strong>既定値つきの入力</strong>（<code>k = 2</code>）。<code>Scale(5)</code> は既定値を使い 10、<code>Scale(k = 3, x = 5)</code> は<strong>名前つき引数</strong>で 15。位置引数の順序が意味を持つのは、位置で渡すときだけ（仕様 12.1.1・12.4.1 節）。</li>
+<li><code>CountDown</code>: <code>while true</code> と <code>break</code>。10 から 3 ずつ引いて 0 以下になるまでの回数は 4。</li>
+<li><code>Sine</code>: <code>external &quot;C&quot; y = sin(x);</code> で、C 言語の関数を呼ぶ。結果は <code>sin(1) = 0.841471</code> と一致。</li>
+</ul>
+<h3>3-1. 関数の制約</h3>
+<p>仕様 12.2 節の主な制約。</p>
+<ul>
+<li>公開の要素には <code>input</code> か <code>output</code> が必要。<strong>入力は読み取り専用</strong>（代入できない）。</li>
+<li><strong>方程式（<code>equation</code>）を持てない</strong>。<code>initial algorithm</code> も、<code>connect</code> も、<code>when</code> 文も持てない。</li>
+<li><code>algorithm</code> 節か <code>external</code> のどちらか <strong>1 つだけ</strong>。</li>
+<li>部品にできるのは <code>type</code>・<code>record</code>・<code>function</code> などだけ（<code>model</code>・<code>block</code>・<code>connector</code> は不可）。</li>
+</ul>
+<pre><code class="language-modelica">function AssignInput
+  input Real x;
+  output Real y;
+algorithm
+  x := 2;
+  y := x;
+end AssignInput;
+
+function WithEquation
+  input Real x;
+  output Real y;
+equation
+  y = x;
+end WithEquation;
+
+function Unassigned &quot;出力に値を代入しない&quot;
+  input Real x;
+  output Real y;
+algorithm
+  // y に代入していない
+end Unassigned;
+
+model T1
+  Real r = AssignInput(1);
+end T1;
+
+model T2
+  Real r = WithEquation(1);
+end T2;
+
+model T3
+  Real r = Unassigned(1);
+end T3;
+
+model T4 &quot;引数の数が違う&quot;
+  Real r = Scale(1, 2, 3);
+end T4;
+
+function Scale
+  input Real x;
+  input Real k = 2;
+  output Real y;
+algorithm
+  y := k * x;
+end Scale;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c7_bad.mo&quot;);
+checkModel(T1);
+getErrorString();
+checkModel(T2);
+getErrorString();
+simulate(T3, stopTime = 1, numberOfIntervals = 1);
+getErrorString();
+checkModel(T4);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+&quot;&quot;
+&quot;[c7_bad.mo:5:3-5:9:writable] Error: Trying to assign to input component x.
+&quot;
+&quot;&quot;
+&quot;[c7_bad.mo:9:1-14:17:writable] Error: Function WithEquation has more than one algorithm section or external declaration.
+&quot;
+record SimulationResult
+    resultFile = &quot;T3_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+&quot;[c7_bad.mo:18:3-18:16:writable] Warning: Output parameter y was not assigned a value
+&quot;
+&quot;&quot;
+&quot;[c7_bad.mo:36:3-36:26:writable] Error: No matching function found for Scale(/*Integer*/ 1, /*Integer*/ 2, /*Integer*/ 3).
+Candidates are:
+  Scale(Real x, Real k = 2) =&gt; Real
+&quot;
+</code></pre>
+<ul>
+<li><code>AssignInput</code>: 入力 <code>x</code> への代入は、「入力に代入しようとした」とエラー。</li>
+<li><code>WithEquation</code>: <code>equation</code> を書いた関数は拒否された。OpenModelica のメッセージは「アルゴリズム節が複数、または外部宣言」と、原因とは別の文言である（OpenModelica の挙動。メッセージを鵜呑みにせず、関数の本体は <code>algorithm</code> だけと確かめる）。</li>
+<li><code>Unassigned</code>: <strong>出力に代入しない</strong>関数は、翻訳は通り、<strong>警告</strong>だけ（<code>Output parameter y was not assigned a value</code>）。出力の値は決まらない。</li>
+<li>引数の数が違う呼び出しは「一致する関数が無い」と、候補を示してエラー。</li>
+</ul>
+<p>関数は、方程式の中で呼び出すと<strong>式</strong>として扱われる。関数の中では <code>der</code>・<code>pre</code>・<code>edge</code>・<code>change</code>・<code>reinit</code>・<code>sample</code>・<code>initial</code> などの組み込み演算子を使えない（仕様 12.2 節）。</p>
+<h3>3-2. external の概要</h3>
+<p><code>external &quot;C&quot; y = sin(x);</code> のように、関数の本体を<strong>外部の関数</strong>（C 言語や Fortran など）にできる（仕様 12.9 節）。言語の指定を省くと C。引数と出力の対応を <code>=</code> の形で書く。
+MSL の多くの関数（<code>Modelica.Math.sin</code> など）がこの形で実装されている。この教材では、ライブラリの作り方（ヘッダ・リンク）は扱わない。</p>
+<blockquote>
+<p>〔補足〕<code>pure</code>／<code>impure</code>（12.3 節）、関数の導関数の指定（12.7 節）、関数のインライン化（12.8 節）は、実行していない。カードにしない。</p>
+</blockquote>
+<hr />
+<h2>判断の型</h2>
+<ol>
+<li><strong>関係式は <code>equation</code>、手順は <code>algorithm</code></strong>: 物理の関係は方程式で。反復計算・場合分けの手順（多項式の評価・探索）は関数の <code>algorithm</code> で書き、方程式から呼ぶ。</li>
+<li><strong><code>algorithm</code> 節に累積を期待しない</strong>: 状態を持つ処理は、状態変数（<code>der</code>）か <code>when</code> と <code>pre</code> で。</li>
+<li><strong>複数の値を返すなら、複数の <code>output</code></strong>。位置で受けるか、名前つき引数で入力の順序を気にしない。</li>
+<li><strong>既定値は入力に付ける</strong>: 呼び出しが短くなる。変えたいものは名前で渡す。</li>
+<li><strong>関数の中で状態を持たない</strong>: 関数は引数だけで結果が決まる（副作用なし）ように書く。</li>
+</ol>
+<h2>落としやすい点</h2>
+<ol>
+<li><strong><code>algorithm</code> 節で <code>=</code> を使う／<code>equation</code> 節で <code>:=</code> を使う</strong>。</li>
+<li><strong><code>algorithm</code> 内の <code>z := z + 1</code> が累積すると思う</strong>（毎回 <code>start</code> から）。</li>
+<li><strong>同じ変数を <code>equation</code> と <code>algorithm</code> の両方で決める</strong>（過決定）。</li>
+<li><strong>関数の入力に代入する</strong>（エラー）。</li>
+<li><strong>関数に <code>equation</code> を書く</strong>（エラー）。</li>
+<li><strong>出力に代入し忘れる</strong>（警告だけで通る）。</li>
+<li><strong>位置引数の順序を取り違える</strong>: 名前つき引数なら取り違えない。</li>
+<li><strong><code>for</code> の逆順の範囲</strong>（<code>n - 1:-1:1</code>。<code>n:1</code> は空）。</li>
+<li><strong><code>if</code> 文で代入しない分岐を作る</strong>（<code>start</code> のまま）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（仕様の節・URL・実行）</h2>
+<p>仕様 = Modelica Language Specification 3.7（<a href="https://specification.modelica.org/maint/3.7/">https://specification.modelica.org/maint/3.7/</a>）。OM = OpenModelica 1.27.2。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>algorithm</code> 節は文の並びで、入力から出力を計算する。<code>=</code> などの方程式は書けない</td>
+<td>仕様 11.1 節</td>
+</tr>
+<tr>
+<td>文は書かれた順に実行され、左辺の変数は実行のたびに初期化される（連続は <code>start</code>、離散は <code>pre</code>）</td>
+<td>仕様 11.1.2 節。実行：<code>c7_alg</code>（<code>AlgNoMemory</code>：<code>z = 11</code>）</td>
+</tr>
+<tr>
+<td>N 個の左辺変数を持つ <code>algorithm</code> 節は N 本の方程式として数える</td>
+<td>仕様 11.1.2 節・1.2 節</td>
+</tr>
+<tr>
+<td>同じ変数を <code>equation</code> と <code>algorithm</code> で決めると過決定（OM）</td>
+<td>実行：<code>c7_alg2</code>（<code>Both</code>・<code>EqSame</code>）</td>
+</tr>
+<tr>
+<td>文の順序実行（<code>y := 1; y := y + 2</code> で 3）</td>
+<td>実行：<code>c7_alg</code>（<code>AlgSeq</code>）</td>
+</tr>
+<tr>
+<td><code>for</code>・<code>while</code>・<code>break</code>・<code>return</code>・<code>if</code> 文</td>
+<td>仕様 11.2 節。実行：<code>c7_func</code>（<code>Poly</code>・<code>MinMax</code>・<code>CountDown</code>）・<code>c7_if</code>（代入しない分岐は <code>start</code> のまま、<code>3:1</code> は空）</td>
+</tr>
+<tr>
+<td>代入の左辺にできるのは <code>type</code>・<code>record</code>・<code>operator record</code>・<code>connector</code> の部品</td>
+<td>仕様 11.2.1.2 節</td>
+</tr>
+<tr>
+<td><code>function</code> は専用クラス。<code>input</code>・<code>output</code>・<code>algorithm</code>（または <code>external</code>）で書く</td>
+<td>仕様 12.1 節</td>
+</tr>
+<tr>
+<td>入力・出力の宣言の順序が位置引数と複数出力の対応を決める</td>
+<td>仕様 12.1.1 節</td>
+</tr>
+<tr>
+<td>関数の制約（公開要素は <code>input</code>/<code>output</code>、入力は読み取り専用、方程式・<code>initial algorithm</code>・<code>when</code> 文を持てない、本体は 1 つ）</td>
+<td>仕様 12.2 節。実行：<code>c7_bad</code>（<code>AssignInput</code>・<code>WithEquation</code>）</td>
+</tr>
+<tr>
+<td>既定値つきの入力、名前つき引数、複数の出力の呼び出し</td>
+<td>仕様 12.4・12.4.1・12.4.3 節。実行：<code>c7_func</code>（<code>Scale(5) = 10</code>、<code>Scale(k = 3, x = 5) = 15</code>、<code>(lo, hi) = ...</code>）</td>
+</tr>
+<tr>
+<td><code>(lo, hi) = f(...)</code> は方程式の数に出力の数だけ数える</td>
+<td>仕様 4.8 節（定義 4.4）。実行：<code>c7_func</code>（<code>7 equation(s)</code>）</td>
+</tr>
+<tr>
+<td>出力に代入しない関数は OM で警告</td>
+<td>実行：<code>c7_bad</code>（<code>Unassigned</code>）</td>
+</tr>
+<tr>
+<td>引数の数が違う呼び出しは OM が候補を示してエラー</td>
+<td>実行：<code>c7_bad</code>（<code>T4</code>）</td>
+</tr>
+<tr>
+<td>関数の中では <code>der</code>・<code>pre</code>・<code>edge</code>・<code>change</code>・<code>reinit</code>・<code>sample</code>・<code>initial</code> などは使えない（OM は <code>der is not allowed in a function</code> と拒否）</td>
+<td>仕様 12.2 節。実行：<code>pa7</code>（関数内の <code>der</code>）</td>
+</tr>
+<tr>
+<td><code>external &quot;C&quot;</code> で C の関数を呼べる</td>
+<td>仕様 12.9 節。実行：<code>c7_func</code>（<code>Sine</code>：0.841471）</td>
+</tr>
+<tr>
+<td><code>pure</code>／<code>impure</code>・導関数の指定・インライン化</td>
+<td>〔補足〕実行していない。カードにしない</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="06-array.html">配列（宣言・内包表記・for 方程式・配列関数・配列の部品）</a></div><div><a href="08-hybrid.html">離散・ハイブリッド（when・pre・edge・reinit・noEvent・sample、イベントとゼロ交差）</a> →</div></div>
+</div></body></html>

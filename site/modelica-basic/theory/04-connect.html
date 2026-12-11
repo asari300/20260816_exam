@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コネクタと接続（potential・flow・connect の意味、因果つきコネクタ） | Modelica によるモデリング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ コネクタと接続（potential・flow・connect の意味、因果つきコネクタ）</nav>
+<h1>コネクタと接続（potential・flow・connect の意味、因果つきコネクタ）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>connector</code> に <strong>ポテンシャル変数</strong>（potential）と <strong>流れ変数</strong>（flow）を宣言し、物理の接続点を表せる。</li>
+<li><code>connect(a, b)</code> が<strong>どんな方程式を作るか</strong>（ポテンシャルは等値、流れは和が 0）と、内側・外側のコネクタで符号が変わることを説明できる。</li>
+<li>部品を <code>connect</code> でつないで回路を組み、解析解と照合できる。</li>
+<li><strong>未接続の流れ変数は 0 になる</strong>ことと、<strong>流れの符号の約束が部品の側にある</strong>ことを知っている。</li>
+<li>コネクタの釣り合い（流れ変数の数 ＝ ポテンシャル変数の自由度）と、<code>input</code>／<code>output</code> を持つコネクタ（ブロック線図）の規則を知っている。</li>
+<li><code>stream</code> と <code>expandable</code> が何のためにあるか、概要を言える。</li>
+</ul>
+<p>教材全体での比重は <strong>10%</strong>（教材独自の配分）。仕様 3.7 の 9 章（と 15 章の導入）が中心。例は OpenModelica 1.27.2、標準ライブラリは MSL 4.1.0。</p>
+<hr />
+<h2>1. コネクタの変数</h2>
+<p>部品どうしが接する点を <code>connector</code> で表す。コネクタの変数は 3 種類に分かれる（仕様 9 章・15 章）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>宣言</th>
+<th>例（電気）</th>
+<th>例（並進）</th>
+<th>例（熱）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ポテンシャル（across）</td>
+<td>接頭辞なし</td>
+<td>電位 <code>v</code></td>
+<td>位置 <code>s</code></td>
+<td>温度 <code>T</code></td>
+</tr>
+<tr>
+<td>流れ（through）</td>
+<td><code>flow</code></td>
+<td>電流 <code>i</code></td>
+<td>力 <code>f</code></td>
+<td>熱流量 <code>Q_flow</code></td>
+</tr>
+<tr>
+<td>ストリーム</td>
+<td><code>stream</code></td>
+<td>（流体の比エンタルピーなど）</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>MSL 4.1.0 の <code>Modelica.Electrical.Analog.Interfaces.Pin</code> は、<code>SI.ElectricPotential v</code> と <code>flow SI.Current i</code>（「ピンへ流れ込む電流」）。
+<code>Mechanics.Translational.Interfaces.Flange</code> は <code>SI.Position s</code> と <code>flow SI.Force f</code>、<code>Thermal.HeatTransfer.Interfaces.HeatPort</code> は <code>SI.Temperature T</code> と <code>flow SI.HeatFlowRate Q_flow</code>（「外から部品へ流れ込む向きが正」）。</p>
+<ul>
+<li><strong>流れ変数の正の向き</strong>（ほとんどのライブラリで「部品へ流れ込む向きが正」）は、<strong>ライブラリの約束</strong>で、言語の規則ではない。言語が決めるのは、次節の「和が 0」の式である。自作の部品を MSL の部品とつなぐなら、同じ約束に合わせる。</li>
+<li><code>flow</code> は <code>Real</code>（または <code>Integer</code>）の部分型にだけ付けられる（仕様 4.4.2.2）。</li>
+<li>コネクタ部品は <code>parameter</code>・<code>constant</code> にできない（仕様 9.3 節）。</li>
+</ul>
+<hr />
+<h2>2. connect の意味</h2>
+<p><code>connect(a, b)</code> は、<strong>関数呼び出しではなく、方程式を作る宣言</strong>である。意味は次の 3 段階（仕様 9.1・9.2 節）。</p>
+<ol>
+<li><code>connect</code> ごとに、両方のコネクタの<strong>同名の変数</strong>を組にして、<strong>接続集合</strong>（connection set）を作る。同じ変数を含む集合は<strong>合併</strong>する（つなぎ方を重ねても、1 つの集合になる）。</li>
+<li><strong>ポテンシャル変数</strong>の集合には、すべてが<strong>等しい</strong>という方程式を作る（<code>a1 = a2 = ... = an</code>）。</li>
+<li><strong>流れ変数</strong>の集合には、<strong>和が 0</strong> という方程式を作る（<code>z1 + z2 + ... + zn = 0</code>）。ただし符号は、<strong>内側</strong>（inside）のコネクタの変数が <code>+</code>、<strong>外側</strong>（outside）のコネクタの変数が <code>-</code>。</li>
+</ol>
+<p>内側と外側は、<strong>その <code>connect</code> を書いたクラスから見て</strong>決まる（仕様 9.1.2 節）。そのクラスの<strong>自分のコネクタ</strong>は外側、<strong>部品のコネクタ</strong>（<code>m.c</code>）は内側。</p>
+<ul>
+<li>1 つの接続集合には、流れ変数だけ、またはそうでない変数だけが入る（9.1.1 節）。</li>
+<li><strong>どこにもつながれていない内側（inside）のコネクタの流れ変数は、それだけの集合を作り、0 になる</strong>（9.2 節）。電流が流れ出る先がない部品の端子は、電流 0 の端子になる。外側のコネクタ（自分のクラスの公開コネクタ）は、この規則の対象ではない（下の <code>Hub</code> の <code>p.i = 0.0</code> を参照）。</li>
+<li>両方のコネクタは、<strong>同じ名前・同じ次元の要素</strong>を持ち、同名の要素は<strong>同じ型</strong>で、<code>flow</code> は <code>flow</code> どうし（9.3 節）。ポテンシャル変数と流れ変数を取り違えるとエラー。</li>
+</ul>
+<p>小さい例で、どんな方程式になるか確かめる。</p>
+<pre><code class="language-modelica">connector Pin
+  Real v;
+  flow Real i;
+end Pin;
+
+model Dummy &quot;端子を 1 つだけ持つ部品&quot;
+  Pin p;
+end Dummy;
+
+model Inside3 &quot;3 つの部品の端子を 1 点につなぐ（すべて内側のコネクタ）&quot;
+  Dummy a, b, c;
+equation
+  connect(a.p, b.p);
+  connect(b.p, c.p);
+end Inside3;
+
+model Hub &quot;自分の外側のコネクタ p を、内側の 2 つにつなぐ&quot;
+  Pin p;
+  Dummy d1, d2;
+equation
+  connect(p, d1.p);
+  connect(d1.p, d2.p);
+end Hub;
+
+model Open &quot;端子 d.p をどこにもつながない&quot;
+  Dummy d;
+end Open;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c4_sets.mo&quot;);
+print(instantiateModel(Inside3));
+print(instantiateModel(Hub));
+print(instantiateModel(Open));
+</code></pre>
+<pre><code class="language-text">class Inside3 &quot;3 つの部品の端子を 1 点につなぐ（すべて内側のコネクタ）&quot;
+  Real a.p.v;
+  Real a.p.i;
+  Real b.p.v;
+  Real b.p.i;
+  Real c.p.v;
+  Real c.p.i;
+equation
+  b.p.v = c.p.v;
+  b.p.v = a.p.v;
+  c.p.i + b.p.i + a.p.i = 0.0;
+end Inside3;
+class Hub &quot;自分の外側のコネクタ p を、内側の 2 つにつなぐ&quot;
+  Real p.v;
+  Real p.i;
+  Real d1.p.v;
+  Real d1.p.i;
+  Real d2.p.v;
+  Real d2.p.i;
+equation
+  d1.p.v = d2.p.v;
+  d1.p.v = p.v;
+  d2.p.i + d1.p.i - p.i = 0.0;
+  p.i = 0.0;
+end Hub;
+class Open &quot;端子 d.p をどこにもつながない&quot;
+  Real d.p.v;
+  Real d.p.i;
+equation
+  d.p.i = 0.0;
+end Open;
+</code></pre>
+<ul>
+<li><code>Inside3</code>: 3 つの部品の端子を 1 点に集めた。電位はすべて等しく、電流は <code>c.p.i + b.p.i + a.p.i = 0</code>（キルヒホッフの電流則そのもの）。</li>
+<li><code>Hub</code>: 自分のコネクタ <code>p</code>（外側）と部品 2 個（内側）をつないだ。<code>d2.p.i + d1.p.i - p.i = 0</code> と、<strong>外側の <code>p.i</code> だけ符号が <code>-</code></strong>。
+<code>p.i = 0.0</code> は、<code>Hub</code> を単独でシミュレーションすると外に何もつながっていない <code>p</code> の流れが 0 になる、という OpenModelica の出力である〔補足〕: この式の仕様上の根拠は確かめていない。</li>
+<li><code>Open</code>: どこにもつながない <code>d.p</code> は、<code>d.p.i = 0.0</code> になる。電位 <code>d.p.v</code> には方程式がつかない。</li>
+</ul>
+<hr />
+<h2>3. 部品をつないで回路を作る</h2>
+<p>電気の 2 端子部品の基底 <code>OnePort</code> を作り、<code>extends</code> で抵抗・コンデンサ・電圧源を作る（<code>extends</code> は 5 章）。<code>connect</code> で RC 回路を組む。</p>
+<pre><code class="language-modelica">connector Pin &quot;電気の端子&quot;
+  Real v &quot;電位 [V]（ポテンシャル変数）&quot;;
+  flow Real i &quot;端子へ流れ込む電流 [A]（流れ変数）&quot;;
+end Pin;
+
+partial model OnePort &quot;2 端子の部品の共通部分&quot;
+  Pin p;
+  Pin n;
+  Real v &quot;p から n への電圧降下&quot;;
+  Real i &quot;p から n へ流れる電流&quot;;
+equation
+  v = p.v - n.v;
+  p.i + n.i = 0;
+  i = p.i;
+end OnePort;
+
+model Resistor
+  extends OnePort;
+  parameter Real R = 1000;
+equation
+  v = R * i;
+end Resistor;
+
+model Capacitor
+  extends OnePort;
+  parameter Real C = 1e-3;
+  Real vc(start = 0, fixed = true);
+equation
+  vc = v;
+  C * der(vc) = i;
+end Capacitor;
+
+model ConstantVoltage
+  extends OnePort;
+  parameter Real V = 5;
+equation
+  v = V;
+end ConstantVoltage;
+
+model Ground
+  Pin p;
+equation
+  p.v = 0;
+end Ground;
+
+model Circuit &quot;電圧源 - 抵抗 - コンデンサ の閉回路&quot;
+  ConstantVoltage source(V = 5);
+  Resistor r(R = 1000);
+  Capacitor c(C = 1e-3);
+  Ground gnd;
+equation
+  connect(source.p, r.p);
+  connect(r.n, c.p);
+  connect(c.n, source.n);
+  connect(source.n, gnd.p);
+end Circuit;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c4_circuit.mo&quot;);
+print(checkModel(Circuit) + &quot;\n&quot;);
+simulate(Circuit, stopTime = 3, numberOfIntervals = 30, tolerance = 1e-8);
+for t in {1.0, 3.0} loop
+  print(&quot;t=&quot; + String(t) + &quot;  c.vc simulated &quot; + String(val(c.vc, t))
+        + &quot;  analytic &quot; + String(5 * (1 - exp(-t))) + &quot;\n&quot;);
+end for;
+print(&quot;t=1  i(source) simulated &quot; + String(val(source.i, 1.0)) + &quot;  analytic (V/R) exp(-1) = &quot; + String(5 / 1000 * exp(-1.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of Circuit completed successfully.
+Class Circuit has 21 equation(s) and 21 variable(s).
+15 of these are trivial equation(s).
+t=1  c.vc simulated 3.1606  analytic 3.1606
+t=3  c.vc simulated 4.75106  analytic 4.75106
+t=1  i(source) simulated -0.0018394  analytic (V/R) exp(-1) = 0.0018394
+</code></pre>
+<ul>
+<li>数値は、1 章の RC 回路の解析解（<code>5 (1 - exp(-t))</code>）と一致した。電流は <code>-V/R exp(-t)</code> で、<strong>電源の電流 <code>source.i</code> は負</strong>になる。<code>source.i = source.p.i</code> は <code>p</code> へ<strong>流れ込む</strong>電流で、電源は <code>p</code> から電流を送り出すので負になる。<strong>符号は約束どおり</strong>。</li>
+<li><code>Ground</code> が電位 0 を与える。<strong>電位は差しか決まらないので、基準を 1 か所与える</strong>（無いと電位が決まらず、OpenModelica 1.27.2 は翻訳で失敗する。11 章 2 節）。</li>
+<li>方程式 21 本・未知数 21 個で釣り合う。<code>connect</code> が作る方程式（電位の等値 4 本・電流の和 3 本）も数に入っている。</li>
+</ul>
+<h3>3-1. 符号を間違えると何が起きるか</h3>
+<p>流れ変数の向きの約束を破ると、<strong>エラーにならず、物理的に誤った結果</strong>になる。</p>
+<pre><code class="language-modelica">model WrongSign &quot;抵抗の電流式の符号を取り違えた部品（p.i + n.i = 0 の代わりに p.i = n.i）&quot;
+  Pin p;
+  Pin n;
+  parameter Real R = 1000;
+  Real v;
+  Real i;
+equation
+  v = p.v - n.v;
+  p.i = n.i;           // 本来は p.i + n.i = 0
+  i = p.i;
+  v = R * i;
+end WrongSign;
+
+model CircuitWrong
+  ConstantVoltage source(V = 5);
+  WrongSign r;
+  Capacitor c;
+  Ground gnd;
+equation
+  connect(source.p, r.p);
+  connect(r.n, c.p);
+  connect(c.n, source.n);
+  connect(source.n, gnd.p);
+end CircuitWrong;
+
+model CircuitOpen &quot;コンデンサの n 端子をどこにもつながない&quot;
+  ConstantVoltage source(V = 5);
+  Resistor r;
+  Capacitor c;
+  Ground gnd;
+equation
+  connect(source.p, r.p);
+  connect(r.n, c.p);
+  connect(source.n, gnd.p);
+end CircuitOpen;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c4_circuit.mo&quot;);
+loadFile(&quot;c4_sign.mo&quot;);
+simulate(Circuit, stopTime = 1, numberOfIntervals = 10);
+print(&quot;正しい回路  : c.vc(1) = &quot; + String(val(c.vc, 1.0)) + &quot;, source.i(1) = &quot; + String(val(source.i, 1.0)) + &quot;\n&quot;);
+simulate(CircuitWrong, stopTime = 1, numberOfIntervals = 10);
+print(&quot;符号の誤り  : c.vc(1) = &quot; + String(val(c.vc, 1.0)) + &quot;, source.i(1) = &quot; + String(val(source.i, 1.0)) + &quot;, r.i(1) = &quot; + String(val(r.i, 1.0)) + &quot;\n&quot;);
+simulate(CircuitOpen, stopTime = 1, numberOfIntervals = 10);
+print(&quot;端子を開放  : c.vc(1) = &quot; + String(val(c.vc, 1.0)) + &quot;, r.i(1) = &quot; + String(val(r.i, 1.0)) + &quot;, c.n.v(1) = &quot; + String(val(c.n.v, 1.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">正しい回路  : c.vc(1) = 3.16061, source.i(1) = -0.00183939
+符号の誤り  : c.vc(1) = -8.59143, source.i(1) = -0.0135914, r.i(1) = 0.0135914
+端子を開放  : c.vc(1) = 0, r.i(1) = 0, c.n.v(1) = 5
+</code></pre>
+<ul>
+<li><code>WrongSign</code> は、<code>p.i + n.i = 0</code>（流れ込む電流の和が 0）を <code>p.i = n.i</code> と書いた抵抗。検査も翻訳も通り、コンデンサ電圧が <code>-8.59</code> V と<strong>電源 5 V を超えた誤った値</strong>になった。<strong>この種の誤りは数値が妥当か自分で確かめるしかない</strong>。</li>
+<li><code>CircuitOpen</code>（コンデンサの <code>n</code> を開放）: 未接続の <code>c.n.i</code> が 0 になり、回路に電流が流れず、<code>c.vc</code> は 0 のまま、<code>c.n.v = 5</code> と決まった。<strong>未接続の端子はエラーにならず、黙って電流 0 になる</strong>。つなぎ忘れに気づきにくい。</li>
+</ul>
+<hr />
+<h2>4. コネクタの釣り合い</h2>
+<p>仕様は、<code>connector</code> クラスに<strong>釣り合い</strong>を求める（9.3.1 節）。<strong>流れ変数の数 ＝ ポテンシャル変数の自由度の和</strong>。電気の <code>Pin</code>（<code>v</code> 1 個・<code>i</code> 1 個）は釣り合う。
+理由は 3 章の数え方につながる。部品を使う側からは、その部品の公開コネクタの <code>flow</code>（と <code>input</code>）の数だけ方程式（<code>connect</code> が作る和ゼロの式）が与えられると数える（仕様 4.8 節の定義 4.4）。ポテンシャル変数は部品の中で決まるので、<strong>個数が合わないと部品を使うときに方程式が過不足になる</strong>。</p>
+<ul>
+<li>例外: <code>partial</code>・<code>expandable</code> のコネクタと、<code>input</code>・<code>output</code>・<code>stream</code>・<code>flow</code> を持たない<strong>単純コネクタ</strong>（時間で変わる変数を持つもの）。単純コネクタの部品は <code>input</code>・<code>output</code> か <code>protected</code> で宣言する（9.3.1 節）。因果つきのコネクタ（<code>input</code>・<code>output</code> だけを持つ。下の 5 節）は、流れ変数もポテンシャル変数も無いので 0 ＝ 0 で釣り合う。</li>
+<li><code>Pin</code> の配列版 <code>Pin p[m]</code> を入れた階層コネクタも、全体で数が合っていればよい。</li>
+</ul>
+<pre><code class="language-modelica">connector Pin
+  Real v;
+  flow Real i;
+end Pin;
+
+connector BadPin &quot;流れ変数が無い&quot;
+  Real v;
+end BadPin;
+
+connector BadPin2 &quot;ポテンシャル 2 つに対して流れ 1 つ&quot;
+  Real v1;
+  Real v2;
+  flow Real i;
+end BadPin2;
+
+model UseBad
+  BadPin a;
+  BadPin2 b;
+end UseBad;
+
+connector RealOut = output Real;
+connector RealIn = input Real;
+
+block Source &quot;定数を出力する&quot;
+  RealOut y;
+equation
+  y = 1;
+end Source;
+
+block Sink &quot;入力を受ける&quot;
+  RealIn u;
+  Real z = u;
+end Sink;
+
+model TwoSources &quot;出力どうしをつなぐ&quot;
+  Source s1;
+  Source s2;
+  Sink k;
+equation
+  connect(s1.y, s2.y);
+  connect(s1.y, k.u);
+end TwoSources;
+
+model PinFlowToPot &quot;流れ変数とポテンシャル変数を取り違える&quot;
+  connector P1
+    Real v;
+    flow Real i;
+  end P1;
+  connector P2
+    flow Real v;
+    Real i;
+  end P2;
+  P1 a;
+  P2 b;
+equation
+  connect(a, b);
+end PinFlowToPot;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c4_bad.mo&quot;);
+checkModel(UseBad);
+getErrorString();
+checkModel(PinFlowToPot);
+getErrorString();
+checkModel(TwoSources);
+simulate(TwoSources);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+&quot;Check of UseBad completed successfully.
+Class UseBad has 1 equation(s) and 4 variable(s).
+1 of these are trivial equation(s).&quot;
+&quot;[c4_bad.mo:17:3-17:11:writable] Warning: Connector a is not balanced: The number of potential variables (1) is not equal to the number of flow variables (0).
+[c4_bad.mo:18:3-18:12:writable] Warning: Connector b is not balanced: The number of potential variables (2) is not equal to the number of flow variables (1).
+&quot;
+&quot;&quot;
+&quot;[c4_bad.mo:56:3-56:16:writable] Error: The connectors in connect(a, b) are not type compatible.
+&quot;
+&quot;Check of TwoSources completed successfully.
+Class TwoSources has 5 equation(s) and 4 variable(s).
+5 of these are trivial equation(s).&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: TwoSources&quot;
+end SimulationResult;
+&quot;Error: Too many equations, over-determined system. The model has 5 equation(s) and 4 variable(s).
+[c4_bad.mo:41:3-41:21:writable] Warning: Equation 2 (size: 1) s1.y = s2.y is not big enough to solve for enough variables.
+  Remaining unsolved variables are:
+  Already solved: s1.y, s2.y
+  Equations used to solve those variables:
+    Equation 3 (size: 1): s1.y = 1.0
+    Equation 4 (size: 1): s2.y = 1.0
+&quot;
+</code></pre>
+<ul>
+<li><code>BadPin2</code>（ポテンシャル 2・流れ 1）は、仕様が求める釣り合い（流れ変数の数 ＝ ポテンシャルの自由度の和）に反する。OpenModelica は<strong>警告</strong>を出し、<code>checkModel</code> は成功した。</li>
+<li><code>BadPin</code>（ポテンシャル 1・流れ 0）は、仕様の言う<strong>単純コネクタ</strong>（時間で変わる変数を持ち、<code>input</code>・<code>output</code>・<code>stream</code>・<code>flow</code> を持たない）なので、釣り合いの規則の対象外である。ただし単純コネクタの部品は <code>input</code>・<code>output</code> か <code>protected</code> で宣言しなければならず（9.3.1 節）、この例の <code>BadPin a;</code> はその点で仕様違反になる。OpenModelica はこれも「釣り合っていない」という警告で報告した（理由の書き方が仕様と違う。OpenModelica の挙動）。</li>
+<li><code>--strict</code>（「言語の規則をより厳しく守らせる」オプション。OpenModelica）を指定すると、同じ違反がエラーになった。</li>
+</ul>
+<pre><code class="language-modelica">loadFile(&quot;c4_bad.mo&quot;);
+setCommandLineOptions(&quot;--strict&quot;);
+checkModel(UseBad);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+true
+&quot;&quot;
+&quot;[c4_bad.mo:17:3-17:11:writable] Error: Connector a is not balanced: The number of potential variables (1) is not equal to the number of flow variables (0).
+&quot;
+</code></pre>
+<ul>
+<li><code>PinFlowToPot</code>: 流れ変数 <code>i</code> とポテンシャル変数 <code>v</code> を入れ替えた 2 つのコネクタを <code>connect</code> すると、<strong>型が互換でない</strong>エラー（仕様 9.3 節）。</li>
+</ul>
+<hr />
+<h2>5. 因果つきのコネクタ（ブロック線図）</h2>
+<p><code>input</code>／<code>output</code> を付けた変数だけのコネクタは、<strong>信号</strong>を表す。<code>connector RealOutput = output Real;</code> のように短く宣言する。MSL では <code>Modelica.Blocks.Interfaces.RealInput</code>・<code>RealOutput</code>。</p>
+<ul>
+<li>信号の接続には<strong>向き</strong>がある。<code>output</code> は <code>input</code> につなぐ（仕様 9.3 節：流れ・ストリーム・因果の変数は同種どうし）。</li>
+<li>1 つの接続集合に<strong>信号の源は 1 つ</strong>まで（内側の <code>output</code> か、公開の外側の <code>input</code> が 1 つ）。源が 1 つも無い集合は、<code>partial</code> でなければ許されない。</li>
+<li>因果つきのコネクタ（<code>input</code>・<code>output</code> の変数だけ）には<strong>流れ変数もポテンシャル変数も無い</strong>（<code>input</code>・<code>output</code> はポテンシャルに数えない）ので、4 節の釣り合いは 0 ＝ 0 で成り立つ（9.3.1 節）。</li>
+</ul>
+<p><code>TwoSources</code>（出力 <code>s1.y</code> と <code>s2.y</code> を直接つなぐ）は、仕様の規則（信号の源は 1 つまで）に反する。OpenModelica の <code>checkModel</code> は通ったが、翻訳で<strong>過決定</strong>として失敗した（<code>c4_bad</code> の後半。方程式 5 本・未知数 4 個）。<strong>因果つきのコネクタの向きの違反は、釣り合いの崩れとして現れる</strong>ことがある。</p>
+<hr />
+<h2>6. stream と expandable（概要だけ）</h2>
+<ul>
+<li><strong>stream コネクタ</strong>: ポテンシャルと流れの 2 種類では、流体の<strong>対流で運ばれる量</strong>（比エンタルピーなど）を数値的に安定に書けない。そこで 3 つ目の <code>stream</code> 変数を足す（仕様 15 章の導入）。
+<code>stream</code> 変数の値は、「流体がその端子から<strong>出ていく</strong>と仮定したときの量」。1 つのコネクタに <code>flow</code> 変数がちょうど 1 つ必要。向きに応じた値を取り出す <code>inStream</code>・<code>actualStream</code> が使える。この教材では <code>stream</code> の方程式を扱わない（仕様 15 章・付録 C）。</li>
+<li><strong>expandable コネクタ</strong>: 接続するときに要素を<strong>後から足せる</strong>コネクタで、制御信号をまとめる「バス」に使う（仕様 9.1.3 節）。釣り合いの規則の対象外。この教材では扱わない。</li>
+</ul>
+<hr />
+<h2>判断の型</h2>
+<ol>
+<li><strong>物理の接続点か、信号か</strong>: 物理量が両方向にやり取りされるなら potential と flow のペア。一方向の信号なら <code>input</code>／<code>output</code>。</li>
+<li><strong>コネクタの変数の選び方</strong>: 各領域で「保存される量」が flow、「差が駆動力になる量」が potential。電気は電流（保存）と電位、並進は力と位置、熱は熱流量と温度。</li>
+<li><strong>流れの向きはライブラリの約束に合わせる</strong>: MSL は「部品へ流れ込む向きが正」。自作の部品も揃える。</li>
+<li><strong>基準を 1 つ与える</strong>: 電位の <code>Ground</code>、機械の固定端など、potential の基準になる部品が要る。</li>
+<li><strong><code>connect</code> は部品の外側（上位のモデル）に書く</strong>: 部品の中の方程式は、自分のコネクタの変数だけで書く。</li>
+<li><strong>未接続の端子は電流 0</strong>: 意図して開放するなら良い。つなぎ忘れに注意し、検査の個数で気づく。</li>
+</ol>
+<h2>落としやすい点</h2>
+<ol>
+<li><strong>流れの向きの取り違え</strong>: <code>p.i + n.i = 0</code> を <code>p.i = n.i</code> と書くなど。エラーにならず、誤った結果になる（3-1 節）。</li>
+<li><strong>釣り合わないコネクタ</strong>: 流れ変数の数がポテンシャルと合わない。OpenModelica は警告にとどまる。</li>
+<li><strong>未接続の端子</strong>: 電流 0 として黙って扱われる（3-1 節）。</li>
+<li><strong>基準電位の欠落</strong>: <code>Ground</code> が無いと電位が決まらない（OpenModelica 1.27.2 は翻訳で失敗する。11 章 2 節）。</li>
+<li><strong>ポテンシャルと流れの取り違え</strong>: 型が互換でないエラー。</li>
+<li><strong>信号の源が複数</strong>: 出力どうしの接続は過決定になる。</li>
+<li><strong><code>connect</code> を <code>algorithm</code> 節に書く</strong>: 書けない（<code>equation</code> 節だけ。仕様 9.3 節）。</li>
+<li><strong>コネクタに <code>parameter</code>／<code>constant</code> を付ける</strong>: 書けない（9.3 節）。</li>
+<li><strong><code>connect</code> を関数呼び出しだと思う</strong>: 方程式を作る宣言で、実行順は無い。</li>
+<li><strong>内側・外側の符号</strong>: 上位モデルの自分のコネクタ（外側）は和ゼロの式で <code>-</code>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（仕様の節・URL・実行）</h2>
+<p>仕様 = Modelica Language Specification 3.7（<a href="https://specification.modelica.org/maint/3.7/">https://specification.modelica.org/maint/3.7/</a>）。OM = OpenModelica 1.27.2。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>connect</code> は 2 つのコネクタ参照を取り、配列は要素どうしを組にする</td>
+<td>仕様 9.1 節</td>
+</tr>
+<tr>
+<td>接続集合は流れ変数だけ、またはそうでない変数だけを含む</td>
+<td>仕様 9.1.1 節</td>
+</tr>
+<tr>
+<td>内側・外側のコネクタの定義</td>
+<td>仕様 9.1.2 節</td>
+</tr>
+<tr>
+<td>ポテンシャルは等値、流れは和が 0（内側 <code>+</code>、外側 <code>-</code>）</td>
+<td>仕様 9.2 節。実行：<code>c4_sets</code>（<code>Inside3</code>・<code>Hub</code>）</td>
+</tr>
+<tr>
+<td>未接続の内側コネクタの流れ変数は 0 になる（流れ変数 1 個だけの接続集合が作られる）</td>
+<td>仕様 9.2 節。実行：<code>c4_sets</code>（<code>Open</code>）・<code>c4_sign</code>（<code>CircuitOpen</code>）</td>
+</tr>
+<tr>
+<td>同名要素の型・次元の一致、<code>flow</code> は <code>flow</code> どうし、因果つきは因果つきどうし</td>
+<td>仕様 9.3 節。実行：<code>c4_bad</code>（<code>PinFlowToPot</code>のエラー）</td>
+</tr>
+<tr>
+<td>コネクタ部品は <code>parameter</code>・<code>constant</code> にできない</td>
+<td>仕様 9.3 節</td>
+</tr>
+<tr>
+<td>接続集合の同名変数の <code>quantity</code> は一致が必要</td>
+<td>仕様 9.3 節</td>
+</tr>
+<tr>
+<td>信号の源は接続集合に 1 つまで。源が無いのは <code>partial</code> でなければ許されない</td>
+<td>仕様 9.3 節</td>
+</tr>
+<tr>
+<td>コネクタの釣り合い（流れ変数の数 ＝ ポテンシャルの自由度の和）</td>
+<td>仕様 9.3.1 節</td>
+</tr>
+<tr>
+<td>釣り合わないコネクタ（<code>BadPin2</code>）を OM は警告にとどめ、<code>--strict</code> でエラーにする。単純コネクタ（<code>BadPin</code>）は仕様では釣り合いの対象外だが、OM は同じ警告を出す（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c4_bad</code>（<code>UseBad</code>）・<code>c4_strict</code></td>
+</tr>
+<tr>
+<td>出力どうしの接続は OM の <code>checkModel</code> を通るが、<code>simulate</code> が過決定で失敗する（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c4_bad</code>（<code>TwoSources</code>）</td>
+</tr>
+<tr>
+<td>MSL の <code>Pin</code>・<code>Flange</code>・<code>HeatPort</code> の変数と流れの向きの約束</td>
+<td>MSL 4.1.0 のソース（<code>Electrical/Analog/Interfaces/Pin.mo</code>・<code>Mechanics/Translational/Interfaces/Flange.mo</code>・<code>Mechanics/Rotational/Interfaces/Flange.mo</code>・<code>Thermal/HeatTransfer/Interfaces/HeatPort.mo</code>）</td>
+</tr>
+<tr>
+<td>流れの正の向き（「部品へ流れ込む向き」）は言語の規則ではなく、ライブラリの約束</td>
+<td>仕様 9.2 節（和ゼロの式の符号しか定めない）・MSL のコメント</td>
+</tr>
+<tr>
+<td>RC 回路を <code>connect</code> で組むと解析解と一致する（<code>t = 1</code> で 3.1606）</td>
+<td>実行：<code>c4_circuit</code></td>
+</tr>
+<tr>
+<td>符号を取り違えると検査は通るが、誤った結果になる（<code>c.vc(1) = -8.59</code>）</td>
+<td>実行：<code>c4_sign</code></td>
+</tr>
+<tr>
+<td><code>stream</code> 変数の意味と、<code>flow</code> 変数が 1 つ必要なこと</td>
+<td>仕様 15 章の導入・15.1 節</td>
+</tr>
+<tr>
+<td><code>expandable</code> コネクタの存在</td>
+<td>仕様 9.1.3 節</td>
+</tr>
+<tr>
+<td><code>Hub</code> の <code>p.i = 0.0</code> の仕様上の根拠</td>
+<td>〔補足〕確かめていない。カードにしない</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-equation.html">方程式と初期化（equation 節、der、initial equation、start と fixed、方程式と未知数の釣り合い）</a></div><div><a href="05-inherit.html">継承・修正・再宣言（extends、修飾、replaceable・redeclare、partial と final）</a> →</div></div>
+</div></body></html>

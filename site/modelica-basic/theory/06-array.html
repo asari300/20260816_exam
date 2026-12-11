@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>配列（宣言・内包表記・for 方程式・配列関数・配列の部品） | Modelica によるモデリング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 配列（宣言・内包表記・for 方程式・配列関数・配列の部品）</nav>
+<h1>配列（宣言・内包表記・for 方程式・配列関数・配列の部品）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>Real a[n]</code>・<code>Real M[m, n]</code> を宣言し、リテラル・内包表記・スライスで値を与えられる。</li>
+<li>配列の演算（<code>*</code> と <code>.*</code>）と主な配列関数（<code>size</code>・<code>sum</code>・<code>fill</code>・<code>zeros</code>・<code>ones</code>・<code>identity</code>・<code>linspace</code>・<code>cat</code>・<code>transpose</code>）を使える。</li>
+<li><code>for</code> 方程式で、同じ形の方程式を並べて書ける（暗黙の範囲 <code>for i loop</code> を含む）。</li>
+<li>部品の配列を宣言し、<code>each</code> を使って修飾し、<code>connect</code> を <code>for</code> で並べられる。</li>
+<li>配列の添字・寸法・修飾でよくあるエラーを読める。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。仕様 3.7 の 10 章（と 8.3.2・7.2.5）が中心。例は OpenModelica 1.27.2。</p>
+<hr />
+<h2>1. 宣言と添字</h2>
+<p>配列は 2 つの書き方で宣言する。<code>Real a[3];</code> と <code>Real[3] a;</code> は同じ意味（仕様 10.1 節の表）。</p>
+<ul>
+<li><strong>添字は 1 から</strong>始まり、上限は寸法の大きさ。範囲外の添字（<code>a[0]</code>・<code>a[4]</code>）はエラー。<code>Boolean</code> や列挙型で添字を付ける配列もある（仕様 10.1.1 節）。</li>
+<li>寸法には <code>parameter Integer</code> を使える（<code>Real sq[n]</code>）。</li>
+<li><code>Real x[:]</code> は寸法が未定の宣言で、<strong>束縛方程式</strong>（<code>= {1, 2, 3}</code>）か属性の配列から決まる。<strong>ほかの方程式やアルゴリズムからは決められない</strong>（10.1 節）。</li>
+<li>ベクトルに「行ベクトル」と「列ベクトル」の区別は無い（10.1 節）。</li>
+</ul>
+<pre><code class="language-modelica">model ArrayBasics
+  parameter Integer n = 4;
+  Real a[3] = {1, 2, 3} &quot;ベクトル（添字は 1 から）&quot;;
+  Real M[2, 2] = [1, 2; 3, 4] &quot;行列&quot;;
+  Real sq[n] = {i ^ 2 for i in 1:n} &quot;内包表記&quot;;
+  Real dot = a * a &quot;内積（ベクトルどうしの * はスカラー）&quot;;
+  Real had[3] = a .* a &quot;要素ごとの積&quot;;
+  Real Mv[2] = M * {1, 1} &quot;行列とベクトルの積&quot;;
+  Real total = sum(sq) &quot;総和&quot;;
+  Real part[2] = a[2:3] &quot;スライス&quot;;
+  Real last = a[end] &quot;最後の要素&quot;;
+  Real z[3] = zeros(3);
+  Real lin[5] = linspace(0, 1, 5);
+  Integer nn = size(M, 1) &quot;行数&quot;;
+end ArrayBasics;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c6_basic.mo&quot;);
+print(checkModel(ArrayBasics) + &quot;\n&quot;);
+simulate(ArrayBasics, stopTime = 1, numberOfIntervals = 1);
+print(&quot;sq    = {&quot; + String(val(sq[1], 1.0)) + &quot;, &quot; + String(val(sq[2], 1.0)) + &quot;, &quot; + String(val(sq[3], 1.0)) + &quot;, &quot; + String(val(sq[4], 1.0)) + &quot;}\n&quot;);
+print(&quot;dot   = &quot; + String(val(dot, 1.0)) + &quot;\n&quot;);
+print(&quot;had   = {&quot; + String(val(had[1], 1.0)) + &quot;, &quot; + String(val(had[2], 1.0)) + &quot;, &quot; + String(val(had[3], 1.0)) + &quot;}\n&quot;);
+print(&quot;Mv    = {&quot; + String(val(Mv[1], 1.0)) + &quot;, &quot; + String(val(Mv[2], 1.0)) + &quot;}\n&quot;);
+print(&quot;total = &quot; + String(val(total, 1.0)) + &quot;\n&quot;);
+print(&quot;part  = {&quot; + String(val(part[1], 1.0)) + &quot;, &quot; + String(val(part[2], 1.0)) + &quot;}\n&quot;);
+print(&quot;last  = &quot; + String(val(last, 1.0)) + &quot;\n&quot;);
+print(&quot;lin   = {&quot; + String(val(lin[1], 1.0)) + &quot;, &quot; + String(val(lin[2], 1.0)) + &quot;, &quot; + String(val(lin[3], 1.0)) + &quot;, &quot; + String(val(lin[4], 1.0)) + &quot;, &quot; + String(val(lin[5], 1.0)) + &quot;}\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of ArrayBasics completed successfully.
+Class ArrayBasics has 30 equation(s) and 30 variable(s).
+14 of these are trivial equation(s).
+sq    = {1, 4, 9, 16}
+dot   = 14
+had   = {1, 4, 9}
+Mv    = {3, 7}
+total = 30
+part  = {2, 3}
+last  = 3
+lin   = {0, 0.25, 0.5, 0.75, 1}
+</code></pre>
+<ul>
+<li><code>{1, 2, 3}</code> が配列のリテラル、<code>[1, 2; 3, 4]</code> が行列（<code>;</code> が行の区切り）。</li>
+<li><code>{i ^ 2 for i in 1:n}</code> は<strong>内包表記</strong>（配列構築子の反復子つき形。10.4.1 節）。<code>sum(i ^ 2 for i in 1:n)</code> のような<strong>縮約式</strong>も書ける（10.3.4.1 節）。</li>
+<li><strong>ベクトルどうしの <code>*</code> は内積（スカラー）</strong>。要素ごとの積は <code>.*</code>（10.6 節）。行列とベクトルの <code>*</code> は行列積。</li>
+<li><code>a[2:3]</code> は<strong>スライス</strong>、<code>a[end]</code> は最後の要素（10.5.2 節）。</li>
+</ul>
+<h3>1-1. 主な配列関数</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>働き</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>size(A, k)</code>・<code>size(A)</code></td>
+<td><code>k</code> 番目の寸法の大きさ・全寸法</td>
+</tr>
+<tr>
+<td><code>ndims(A)</code></td>
+<td>寸法の数</td>
+</tr>
+<tr>
+<td><code>zeros(n…)</code>・<code>ones(n…)</code>・<code>fill(s, n…)</code></td>
+<td>全要素が 0・1・<code>s</code> の配列</td>
+</tr>
+<tr>
+<td><code>identity(n)</code>・<code>diagonal(v)</code></td>
+<td>単位行列・対角行列</td>
+</tr>
+<tr>
+<td><code>linspace(x1, x2, n)</code></td>
+<td><code>x1</code> から <code>x2</code> まで <code>n</code> 点の等間隔</td>
+</tr>
+<tr>
+<td><code>cat(k, A, B, …)</code></td>
+<td><code>k</code> 番目の寸法に沿って連結</td>
+</tr>
+<tr>
+<td><code>transpose(A)</code></td>
+<td>転置</td>
+</tr>
+<tr>
+<td><code>sum</code>・<code>product</code>・<code>min</code>・<code>max</code></td>
+<td>縮約</td>
+</tr>
+</tbody>
+</table></div>
+<p>実行して確かめたもの。</p>
+<pre><code class="language-modelica">model Funcs
+  Real f[2, 3] = fill(7, 2, 3);
+  Real o[2] = ones(2);
+  Real I[2, 2] = identity(2);
+  Real Mt[3, 2] = transpose(f);
+  Real c[5] = cat(1, {1, 2}, {3, 4, 5});
+  Real p = product({1, 2, 3, 4});
+  Real mn = min({4, 2, 9});
+  Real mx = max({4, 2, 9});
+  Integer nd = ndims(f);
+  Integer sz = size(f, 2);
+  Real x[3](each start = 1, each fixed = true);
+equation
+  for i loop
+    der(x[i]) = -i * x[i];
+  end for;
+end Funcs;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c6_funcs.mo&quot;);
+print(checkModel(Funcs) + &quot;\n&quot;);
+simulate(Funcs, stopTime = 1, numberOfIntervals = 1, tolerance = 1e-8);
+print(&quot;fill: f[2,3] = &quot; + String(val(f[2,3], 1.0)) + &quot;, identity: I[1,1], I[1,2] = &quot; + String(val(I[1,1], 1.0)) + &quot;, &quot; + String(val(I[1,2], 1.0)) + &quot;\n&quot;);
+print(&quot;transpose: Mt[3,2] = &quot; + String(val(Mt[3,2], 1.0)) + &quot;, cat: c[3] = &quot; + String(val(c[3], 1.0)) + &quot;, c[5] = &quot; + String(val(c[5], 1.0)) + &quot;\n&quot;);
+print(&quot;product = &quot; + String(val(p, 1.0)) + &quot;, min = &quot; + String(val(mn, 1.0)) + &quot;, max = &quot; + String(val(mx, 1.0)) + &quot;, ndims = &quot; + String(val(nd, 1.0)) + &quot;, size(f,2) = &quot; + String(val(sz, 1.0)) + &quot;\n&quot;);
+print(&quot;x[3](1) = &quot; + String(val(x[3], 1.0)) + &quot;  analytic exp(-3) = &quot; + String(exp(-3.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of Funcs completed successfully.
+Class Funcs has 31 equation(s) and 31 variable(s).
+25 of these are trivial equation(s).
+fill: f[2,3] = 7, identity: I[1,1], I[1,2] = 1, 0
+transpose: Mt[3,2] = 7, cat: c[3] = 3, c[5] = 5
+product = 24, min = 2, max = 9, ndims = 2, size(f,2) = 3
+x[3](1) = 0.0497871  analytic exp(-3) = 0.0497871
+</code></pre>
+<h3>1-2. 配列のエラー</h3>
+<pre><code class="language-modelica">model SizeMismatch &quot;要素数の違う代入&quot;
+  Real a[3] = {1, 2};
+end SizeMismatch;
+
+model IndexZero &quot;添字 0（下限は 1）&quot;
+  Real a[3] = {1, 2, 3};
+  Real b = a[0];
+end IndexZero;
+
+model IndexOver &quot;添字が上限を超える&quot;
+  Real a[3] = {1, 2, 3};
+  Real b = a[4];
+end IndexOver;
+
+model FromBinding &quot;寸法を束縛から決める&quot;
+  parameter Real k[:] = {1, 2, 3};
+  Real y = sum(k);
+end FromBinding;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c6_errors.mo&quot;);
+checkModel(SizeMismatch);
+getErrorString();
+checkModel(IndexZero);
+getErrorString();
+checkModel(IndexOver);
+getErrorString();
+checkModel(FromBinding);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+&quot;&quot;
+&quot;[c6_errors.mo:2:3-2:21:writable] Error: Type mismatch in binding 'a = {1.0, 2.0}', expected array dimensions [3], got [2].
+&quot;
+&quot;&quot;
+&quot;[c6_errors.mo:7:3-7:16:writable] Error: Subscript '0' for dimension 1 (size = 3) of a is out of bounds.
+&quot;
+&quot;&quot;
+&quot;[c6_errors.mo:12:3-12:16:writable] Error: Subscript '4' for dimension 1 (size = 3) of a is out of bounds.
+&quot;
+&quot;Check of FromBinding completed successfully.
+Class FromBinding has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).&quot;
+&quot;&quot;
+</code></pre>
+<ul>
+<li><code>SizeMismatch</code>: 寸法 3 の配列に要素 2 個を代入すると「寸法が違う」エラー。</li>
+<li><code>IndexZero</code>・<code>IndexOver</code>: 定数の添字が範囲外なら<strong>翻訳時</strong>にエラー。</li>
+<li><code>FromBinding</code>: <code>parameter Real k[:] = {1, 2, 3}</code> は、束縛から寸法が決まる。</li>
+</ul>
+<hr />
+<h2>2. for 方程式</h2>
+<p><code>for</code> 方程式は、<strong>同じ形の方程式を、添字を変えて並べる</strong>。</p>
+<ul>
+<li><code>for i in 1:n loop … end for;</code> の範囲は、<code>1:n</code>・<code>{1, 3, 6}</code>・<code>1.0:1.5:5.5</code>・列挙型など、<strong>評価できる配列の式</strong>（仕様 8.3.2.1 節）。ループ変数に代入はできない。</li>
+<li>範囲を省いた <code>for i loop</code> は、<code>i</code> を<strong>添字に使った配列の寸法</strong>から決まる（8.3.2.2 節）。<code>for i loop x[i] = 2 * y[i]; end for;</code> は <code>for i in 1:size(x, 1) loop …</code> と同じ。</li>
+<li>ループ変数が同名の変数を隠す書き方は、仕様が「やめた方がよい」とする。</li>
+<li><code>for</code> の中には、等式・<code>connect</code>・入れ子の <code>for</code> を書ける（この章の例）。</li>
+</ul>
+<h3>2-1. ベクトルの ODE と熱伝導</h3>
+<p><code>der(x) = A * x</code> のように、<strong>配列に対する方程式 1 本</strong>で、要素ごとの方程式を書ける（配列方程式。仕様 10.6.1 節）。</p>
+<pre><code class="language-modelica">model VectorOde &quot;x' = A x（A = [0, 1; -4, 0] は x'' = -4x）&quot;
+  parameter Real A[2, 2] = [0, 1; -4, 0];
+  Real x[2](start = {1, 0}, each fixed = true) &quot;each: 配列の全要素に同じ値&quot;;
+equation
+  der(x) = A * x;
+end VectorOde;
+
+model Rod &quot;1 次元の熱伝導（差分化）：両端の温度を固定&quot;
+  parameter Integer N = 5 &quot;節点数&quot;;
+  parameter Real a = 1 &quot;拡散係数に相当（格子間隔 1）&quot;;
+  parameter Real TL = 100 &quot;左端の温度&quot;;
+  parameter Real TR = 0 &quot;右端の温度&quot;;
+  Real T[N] &quot;温度&quot;;
+equation
+  T[1] = TL;
+  T[N] = TR;
+  for i in 2:N - 1 loop
+    der(T[i]) = a * (T[i - 1] - 2 * T[i] + T[i + 1]);
+  end for;
+initial equation
+  for i in 2:N - 1 loop
+    T[i] = 0;
+  end for;
+end Rod;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c6_loops.mo&quot;);
+print(checkModel(VectorOde) + &quot;\n&quot;);
+simulate(VectorOde, stopTime = 1, numberOfIntervals = 10, tolerance = 1e-8);
+print(&quot;x[1](1) = &quot; + String(val(x[1], 1.0)) + &quot;  analytic cos(2) = &quot; + String(cos(2.0)) + &quot;\n&quot;);
+print(&quot;x[2](1) = &quot; + String(val(x[2], 1.0)) + &quot;  analytic -2 sin(2) = &quot; + String(-2 * sin(2.0)) + &quot;\n&quot;);
+print(checkModel(Rod) + &quot;\n&quot;);
+simulate(Rod, stopTime = 40, numberOfIntervals = 10, tolerance = 1e-8);
+print(&quot;T(40) = {&quot; + String(val(T[1], 40.0)) + &quot;, &quot; + String(val(T[2], 40.0)) + &quot;, &quot; + String(val(T[3], 40.0)) + &quot;, &quot; + String(val(T[4], 40.0)) + &quot;, &quot; + String(val(T[5], 40.0)) + &quot;}\n&quot;);
+print(&quot;定常解 = {100, 75, 50, 25, 0}\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of VectorOde completed successfully.
+Class VectorOde has 2 equation(s) and 2 variable(s).
+0 of these are trivial equation(s).
+x[1](1) = -0.416147  analytic cos(2) = -0.416147
+x[2](1) = -1.81859  analytic -2 sin(2) = -1.81859
+Check of Rod completed successfully.
+Class Rod has 5 equation(s) and 5 variable(s).
+2 of these are trivial equation(s).
+T(40) = {100, 75, 50, 25, 0}
+定常解 = {100, 75, 50, 25, 0}
+</code></pre>
+<ul>
+<li><code>VectorOde</code>: <code>x'' = -4x</code>（<code>x(0) = 1</code>、<code>x'(0) = 0</code>）を状態ベクトルで書いた。<code>x[1](1) = cos 2</code>・<code>x[2](1) = -2 sin 2</code> の解析解に一致。</li>
+<li><code>Rod</code>: 両端の温度を固定した棒（節点 5 個）。<code>for</code> 方程式で内部の節点の方程式を並べ、<code>initial equation</code> の <code>for</code> で初期値を与える。長時間後に<strong>定常解</strong>（<code>100, 75, 50, 25, 0</code> の線形分布）に一致。<strong>境界の <code>T[1]</code>・<code>T[N]</code> は代数変数</strong>なので、<code>fixed = true</code> の <code>start</code> を付けると初期化が矛盾する（3 章）。</li>
+<li><code>each start = 0</code> のように、<strong>配列の全要素に同じ値</strong>を与えるときは <code>each</code> を付ける（次節）。</li>
+</ul>
+<hr />
+<h2>3. 部品の配列と each</h2>
+<p><code>Resistor r[N]</code> のように、部品も配列にできる。<code>connect</code> を <code>for</code> の中に並べれば、直列・並列のつなぎ方を <code>N</code> に依らず書ける。</p>
+<pre><code class="language-modelica">model Ladder &quot;抵抗を N 個直列につなぐ（配列と for の connect）&quot;
+  parameter Integer N = 4;
+  ConstantVoltage source(V = 8);
+  Resistor r[N](R = {100, 100, 100, 100});
+  Ground gnd;
+equation
+  connect(source.p, r[1].p);
+  for i in 1:N - 1 loop
+    connect(r[i].n, r[i + 1].p);
+  end for;
+  connect(r[N].n, source.n);
+  connect(source.n, gnd.p);
+end Ladder;
+
+model LadderEach &quot;each で全要素に同じ値&quot;
+  parameter Integer N = 4;
+  ConstantVoltage source(V = 8);
+  Resistor r[N](each R = 200);
+  Ground gnd;
+equation
+  connect(source.p, r[1].p);
+  for i in 1:N - 1 loop
+    connect(r[i].n, r[i + 1].p);
+  end for;
+  connect(r[N].n, source.n);
+  connect(source.n, gnd.p);
+end LadderEach;
+
+model NoEach &quot;each を忘れる（スカラーを配列に修飾）&quot;
+  Resistor r[3](R = 200);
+end NoEach;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c4_circuit.mo&quot;);
+loadFile(&quot;c6_comp.mo&quot;);
+simulate(Ladder, stopTime = 1, numberOfIntervals = 1);
+print(&quot;Ladder    : r[1].i = &quot; + String(val(r[1].i, 1.0)) + &quot;  analytic 8/400 = &quot; + String(8 / 400) + &quot;\n&quot;);
+print(&quot;Ladder    : r[2].p.v = &quot; + String(val(r[2].p.v, 1.0)) + &quot;  analytic 8 - 2 = &quot; + String(8 - 2) + &quot;\n&quot;);
+simulate(LadderEach, stopTime = 1, numberOfIntervals = 1);
+print(&quot;LadderEach: r[4].i = &quot; + String(val(r[4].i, 1.0)) + &quot;  analytic 8/800 = &quot; + String(8 / 800) + &quot;\n&quot;);
+print(String(loadFile(&quot;c6_comp.mo&quot;)) + &quot;\n&quot;);
+print(checkModel(NoEach) + &quot;\n&quot;);
+print(getErrorString());
+</code></pre>
+<pre><code class="language-text">Ladder    : r[1].i = 0.02  analytic 8/400 = 0.02
+Ladder    : r[2].p.v = 6  analytic 8 - 2 = 6
+LadderEach: r[4].i = 0.01  analytic 8/800 = 0.01
+true
+
+[c6_comp.mo:30:17-30:24:writable] Notification: From here:
+[c4_circuit.mo:19:3-19:26:writable] Error: Non-array modification '200' for array component 'R', possibly due to missing 'each'.
+</code></pre>
+<ul>
+<li><code>Ladder</code>: <code>R = {100, 100, 100, 100}</code>（要素ごとの値）。<code>N = 4</code> で電流は <code>8 / 400 = 0.02</code> A、<code>r[2].p.v</code> は 2 つ目の抵抗の入口で <code>8 - 2 = 6</code> V。解析解と一致。</li>
+<li><code>LadderEach</code>: <code>each R = 200</code> は、<strong>配列の全要素にスカラーの値</strong>を与える。<code>r[4].i = 8 / 800 = 0.01</code> A。</li>
+<li><code>NoEach</code>: 配列の部品にスカラーの値を <code>each</code> なしで与えると、「<code>each</code> が抜けているのでは」とエラー。</li>
+<li><strong>規則</strong>（仕様 7.2.5 節）: 修飾の値が配列なら、要素数が部品の数と同じでなければならず、<strong>先頭から 1 つずつ割り当てられる</strong>。<code>each</code> を付けると、<strong>配列の各要素に同じ値</strong>が入る。</li>
+<li>配列の部品のコネクタを <code>connect</code> すると、<code>connect(a, b)</code> は<strong>要素ごと</strong>の接続になる（9.1 節）。寸法は一致していなければならない。</li>
+</ul>
+<hr />
+<h2>判断の型</h2>
+<ol>
+<li><strong>同じ形の方程式は <code>for</code></strong>: 要素の数が <code>N</code> で変わるなら、<code>parameter Integer N</code> と <code>for i in 1:N loop</code>。</li>
+<li><strong>配列で書ける式は配列で書く</strong>: <code>der(x) = A * x</code>、<code>y = M * u</code>（ベクトルと行列の積）。</li>
+<li><strong>内積と要素ごとの積を区別する</strong>: <code>a * b</code>（ベクトル）はスカラー、<code>a .* b</code> は要素ごと。</li>
+<li><strong>境界が内部と違うなら、境界の方程式を <code>for</code> の外に別に書く</strong>（<code>T[1] = TL; T[N] = TR</code>）。</li>
+<li><strong>配列の部品に同じ値を渡すなら <code>each</code></strong>、要素ごとに違う値なら配列で渡す。</li>
+<li><strong>配列の初期条件は <code>initial equation</code> の <code>for</code></strong>（<code>start</code> の配列でもよい）。</li>
+</ol>
+<h2>落としやすい点</h2>
+<ol>
+<li><strong>添字は 1 から</strong>（<code>a[0]</code> は誤り）。</li>
+<li><strong><code>a * b</code> を要素ごとの積だと思う</strong>（ベクトルどうしは内積）。</li>
+<li><strong><code>each</code> を付け忘れる</strong>: スカラーを配列の部品へ渡すとエラー。</li>
+<li><strong>要素数が合わない代入</strong>（<code>Real a[3] = {1, 2}</code>）。</li>
+<li><strong>境界の変数に <code>fixed = true</code> を付ける</strong>: 代数変数に初期条件を二重に与える（3 章）。</li>
+<li><strong><code>for</code> の範囲が評価できない式</strong>（変数に依存。仕様 8.3.2.1 節）。</li>
+<li><strong><code>x[:]</code> の寸法を方程式から決めようとする</strong>: 決められるのは束縛か属性の配列だけ（仕様）。</li>
+<li><strong>ベクトルを行ベクトルと列ベクトルに分けて考える</strong>: Modelica にその区別は無い。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（仕様の節・URL・実行）</h2>
+<p>仕様 = Modelica Language Specification 3.7（<a href="https://specification.modelica.org/maint/3.7/">https://specification.modelica.org/maint/3.7/</a>）。OM = OpenModelica 1.27.2。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>配列の宣言の 2 形式。ベクトルに行・列の区別は無い</td>
+<td>仕様 10.1 節</td>
+</tr>
+<tr>
+<td><code>[:]</code> の寸法は、束縛方程式か属性の配列から決まり、他の方程式・アルゴリズムからは決まらない</td>
+<td>仕様 10.1 節</td>
+</tr>
+<tr>
+<td>添字の下限は 1、上限は寸法の大きさ。<code>Boolean</code>・列挙型の添字もある</td>
+<td>仕様 10.1.1 節</td>
+</tr>
+<tr>
+<td>範囲外の定数添字は翻訳時のエラー（OM のメッセージ）</td>
+<td>実行：<code>c6_errors</code>（<code>IndexZero</code>・<code>IndexOver</code>）</td>
+</tr>
+<tr>
+<td>寸法の違う代入はエラー（OM のメッセージ）</td>
+<td>実行：<code>c6_errors</code>（<code>SizeMismatch</code>）</td>
+</tr>
+<tr>
+<td>束縛から寸法が決まる</td>
+<td>実行：<code>c6_errors</code>（<code>FromBinding</code>）</td>
+</tr>
+<tr>
+<td>配列関数（<code>size</code>・<code>ndims</code>・<code>zeros</code>・<code>ones</code>・<code>fill</code>・<code>identity</code>・<code>linspace</code>・<code>cat</code>・<code>transpose</code>・<code>sum</code>・<code>product</code>・<code>min</code>・<code>max</code>）</td>
+<td>仕様 10.3 節。実行：<code>c6_basic</code>・<code>c6_funcs</code></td>
+</tr>
+<tr>
+<td>配列構築子の反復子（内包表記）と縮約式</td>
+<td>仕様 10.4.1・10.3.4.1 節。実行：<code>c6_basic</code>（<code>sq = {1, 4, 9, 16}</code>、<code>total = 30</code>）</td>
+</tr>
+<tr>
+<td>ベクトルどうしの <code>*</code> は内積、<code>.*</code> は要素ごと、行列とベクトルの <code>*</code> は行列積</td>
+<td>仕様 10.6 節。実行：<code>c6_basic</code>（<code>dot = 14</code>、<code>had = {1, 4, 9}</code>、<code>Mv = {3, 7}</code>）</td>
+</tr>
+<tr>
+<td>スライス <code>a[2:3]</code> と <code>a[end]</code></td>
+<td>仕様 10.5・10.5.2 節。実行：<code>c6_basic</code></td>
+</tr>
+<tr>
+<td><code>for</code> 方程式の範囲は評価できる式。ループ変数は代入できない</td>
+<td>仕様 8.3.2.1 節</td>
+</tr>
+<tr>
+<td>範囲を省いた <code>for i loop</code> は、添字から範囲が決まる</td>
+<td>仕様 8.3.2.2 節。実行：<code>c6_funcs</code>（<code>x[3](1) = exp(-3)</code>）</td>
+</tr>
+<tr>
+<td>配列方程式 <code>der(x) = A * x</code></td>
+<td>仕様 10.6.1 節。実行：<code>c6_loops</code>（<code>VectorOde</code> が解析解と一致）</td>
+</tr>
+<tr>
+<td>熱伝導の差分モデルが定常解に収束する</td>
+<td>実行：<code>c6_loops</code>（<code>Rod</code>：<code>{100, 75, 50, 25, 0}</code>）</td>
+</tr>
+<tr>
+<td><code>each</code> は配列の全要素に同じ修飾を与える。配列の修飾の値は先頭から割り当てられ、要素数は一致</td>
+<td>仕様 7.2.5 節。実行：<code>c6_comp</code>（<code>LadderEach</code>・<code>NoEach</code>）</td>
+</tr>
+<tr>
+<td>配列のコネクタの <code>connect</code> は要素ごと。寸法は一致が必要</td>
+<td>仕様 9.1 節。実行：<code>c6_comp</code>（<code>Ladder</code>：電流 0.02）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-inherit.html">継承・修正・再宣言（extends、修飾、replaceable・redeclare、partial と final）</a></div><div><a href="07-func.html">アルゴリズム節と関数（algorithm・文・function・external）</a> →</div></div>
+</div></body></html>
