@@ -283,3 +283,76 @@ formulas:
     conditions: PA=LU の L は対角が 1 なので積に現れない。
     note: 値が極端に大きい・小さいときは対数で（Σ log|U_ii|）。slogdet がそうする。
 
+  # ================================================================== 05 直交性・QR分解・最小二乗
+  - id: F-LA-023
+    field: 直交性・QR分解・最小二乗
+    topic: グラム・シュミット
+    name: グラム・シュミットの直交化
+    latex: 'v_{j} = a_{j} - \sum_{i=1}^{j-1} (q_{i} \cdot a_{j})\, q_{i},\qquad q_{j} = \dfrac{v_{j}}{\|v_{j}\|}'
+    vars:
+      - {sym: 'a_{j}', desc: 線形独立な元のベクトル（A の第 j 列）, unit: '-'}
+      - {sym: 'q_{j}', desc: 作られる正規直交ベクトル, unit: '-'}
+      - {sym: 'v_{j}', desc: a_j から先に作った q_i への射影を引いた残り, unit: '-'}
+    conditions: 列が線形独立のとき。計算では «修正グラム・シュミット»（引いた後のベクトルに内積を取る）のほうが直交性の損失が小さいが、条件数の大きい行列では Householder 法に劣る。
+    note: 前に作った方向を順に取り除き、残りを長さ 1 にする。
+
+  - id: F-LA-024
+    field: 直交性・QR分解・最小二乗
+    topic: QR分解
+    name: QR 分解
+    latex: 'A = QR,\qquad Q^{T}Q = I,\quad R \text{ は上三角}'
+    vars:
+      - {sym: 'A', desc: m×n の行列（m ≧ n、列が線形独立）, unit: '-'}
+      - {sym: 'Q', desc: m×n の、列が正規直交な行列（簡約 QR）, unit: '-'}
+      - {sym: 'R', desc: n×n の上三角行列, unit: '-'}
+    conditions: R の対角の符号は流儀で決まる（グラム・シュミットは正、NumPy・Julia の Householder 実装は負になることがある）。R の対角を正に統一すると一意。
+    note: R_ij = q_i · a_j（i ≦ j）。完全 QR は Q を m×m の直交行列に拡張したもの。
+
+  - id: F-LA-025
+    field: 直交性・QR分解・最小二乗
+    topic: 最小二乗
+    name: 最小二乗問題と正規方程式
+    latex: '\min_{x}\|Ax-b\|_{2}^{2}\ \iff\ A^{T}A\,x = A^{T}b'
+    vars:
+      - {sym: 'A', desc: m×n の係数行列（m ≧ n）, unit: '-'}
+      - {sym: 'b', desc: m 次元の観測ベクトル, unit: '-'}
+      - {sym: 'x', desc: n 次元の未知ベクトル（パラメータ）, unit: '-'}
+    conditions: rank A = n のとき解が一意で、A^T A は正定値。
+    note: 解は «残差 b − Ax が A の列空間と直交する» 条件（A^T(b − Ax) = 0）と同じ。数学として正しいが、数値計算では勧められない（次の式）。
+
+  - id: F-LA-026
+    field: 直交性・QR分解・最小二乗
+    topic: 条件数
+    name: 正規方程式の条件数
+    latex: '\kappa_{2}(A^{T}A) = \kappa_{2}(A)^{2}'
+    vars:
+      - {sym: '\kappa_{2}(A)', desc: A の 2 ノルム条件数（最大特異値÷最小特異値）, unit: '-'}
+      - {sym: 'A', desc: 列が線形独立な m×n の行列, unit: '-'}
+    conditions: A^T A の固有値は A の特異値の 2 乗なので、比も 2 乗になる。
+    note: κ(A) が 10⁸ なら正規方程式は 10¹⁶ ＝ 倍精度の限界。QR や SVD で解けば κ(A) のまま扱える。
+
+  - id: F-LA-027
+    field: 直交性・QR分解・最小二乗
+    topic: QR による最小二乗
+    name: QR 分解による最小二乗解
+    latex: 'R\,x = Q^{T} b,\qquad \|b - Ax\|_{2}^{2} = \|b\|_{2}^{2} - \|Q^{T}b\|_{2}^{2}'
+    vars:
+      - {sym: 'Q, R', desc: A の簡約 QR 分解の因子（A = QR）, unit: '-'}
+      - {sym: 'x', desc: 最小二乗解, unit: '-'}
+      - {sym: 'b', desc: 観測ベクトル, unit: '-'}
+    conditions: rank A = n（R の対角がすべて 0 でない）。ランクが落ちるときは SVD（7 章）。
+    note: 右辺 Q^T b を作って R で後退代入するだけ。正規方程式を作らないので条件数が 2 乗にならない。
+
+  - id: F-LA-028
+    field: 直交性・QR分解・最小二乗
+    topic: 射影
+    name: 列空間への直交射影
+    latex: 'P = Q Q^{T} = A(A^{T}A)^{-1}A^{T},\qquad \hat b = P b,\quad r = b - \hat b \perp \operatorname{col}(A)'
+    vars:
+      - {sym: 'P', desc: A の列空間への直交射影行列（対称で P²=P）, unit: '-'}
+      - {sym: '\hat b', desc: 当てはめ値（b の列空間への射影）, unit: '-'}
+      - {sym: 'r', desc: 残差ベクトル, unit: '-'}
+      - {sym: '\operatorname{col}(A)', desc: A の列空間, unit: '-'}
+    conditions: rank A = n。実際に P を m×m の行列として作らず、Q^T b を計算して Q を掛ける。
+    note: 回帰の «ハット行列» と同じもの。残差平方和は ‖b‖² − ‖Q^T b‖²。
+
