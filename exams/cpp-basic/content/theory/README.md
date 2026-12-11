@@ -18,6 +18,7 @@ HTML版は `../../../../site/cpp-basic/index.html`、Ankiデッキは `../../../
 - [イテレータとアルゴリズム（範囲・erase-remove・ranges の入口）](09-algo.md) — イテレータの種類と半開区間、標準アルゴリズム、remove が消さないこと、erase-remove と std::erase、コピー先の大きさ、比較関数の条件、ranges と views と射影、遅延評価とぶら下がりの防止
 - [スマートポインタと所有権（unique_ptr・shared_ptr・weak_ptr・make_*）](10-smartptr.md) — 所有者と観察者、unique_ptr とムーブ、shared_ptr と参照カウント、weak_ptr による循環の解消、make_unique と make_shared、同じ生ポインタから 2 つの shared_ptr を作る誤り、カスタムデリータ、多態とデストラクタ
 - [ラムダ・関数オブジェクト・constexpr（キャプチャ・std::function・コンパイル時計算）](11-lambda.md) — 関数オブジェクトとラムダ式、キャプチャ（値・参照・初期化つき・this）、ぶら下がるキャプチャ、ジェネリックラムダ、std::function、constexpr と consteval、コンパイル時の未定義動作の検出
+- [例外と未定義動作・安全な書き方（例外・noexcept・サニタイザ・警告）](12-error.md) — 例外の投げ方と捕まえ方、値で捕まえる誤り、throw と throw e の違い、noexcept と std::terminate、デストラクタの例外、optional と expected、未定義・処理系定義・未規定・不適格、サニタイザと警告、最適化と未定義動作
 
 ## 出典
 
