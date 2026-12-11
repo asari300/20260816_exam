@@ -418,7 +418,7 @@ WithStiff : x(1) = 1.00568  analytic 1.00568
 
 - `WithDamper` の `instantiateModel` の結果で、`force` が `Spring` から `Damper` に変わっている（`force.c = 2.0`）。
 - 解析解との比較（x(0) = 1、v(0) = 1）。`WithSpring`: `cos(w) + sin(w)/w`（`w = sqrt(10)`）、`WithDamper`: `v = exp(-2t)` から `1 + (1 - exp(-2))/2`、`WithStiff`（`force(k = 40)` の修飾）。いずれも一致した。
-- 元の `replaceable` 宣言に付いた修飾（`replaceable Spring force(k = 7)` の `k = 7`）と、拘束型に付けた修飾（`constrainedby Force(...)`）は、再宣言の後も**合成されて引き継がれる**。同じ要素の修飾は、**再宣言側が優先**される（仕様 7.3.2 節の例: `replaceable A a(x = 1)` を `redeclare B a(y = 2)` で再宣言すると `B a(x = 1, y = 2)`）。したがって、新しい型に無い要素（`Damper` に `k`）への引き継ぎ修飾は、仕様では誤りになる。OpenModelica 1.27.2 は、この場合に**エラーを出さず修飾を黙って捨てた**（`force.c` だけが残る。OpenModelica の挙動）。
+- `redeclare` で型を差し替えたとき、元の宣言に付いた修飾がどうなるかは、**拘束型を書いたかどうか**で変わる（仕様 7.3.2 節）。拘束型を**省略**した宣言では、宣言の型が拘束型になり、元の宣言の修飾も拘束型の修飾になって、再宣言に**合成されて引き継がれる**（同じ要素の修飾は再宣言側が優先。仕様の例: `replaceable A a(x = 1)` を `redeclare B a(y = 2)` で再宣言すると `B a(x = 1, y = 2)`）。そのため新しい型に無い要素（`Damper` に `k`）への修飾は誤りになり、OpenModelica 1.27.2 も「Modified element k not found in class Damper」とエラーにした。`constrainedby Force` を**書いた**宣言（`replaceable Spring force(k = 7) constrainedby Force`）では、宣言に付けた `k = 7` は引き継がれず、引き継がれるのは拘束型に付けた修飾（`constrainedby Force(...)`）だけである。OpenModelica 1.27.2 も、この場合は `k = 7` を出さず（`force.c` だけが残る）成功した。`constrainedby Force(k = 7)` と書けば `Force` に `k` が無いのでエラーになる。
 - 再宣言の規則（仕様 7.3.3 節）:
   - `replaceable` な要素だけが新しい型に再宣言できる。
   - 新しい型は、拘束型と**互換**（拘束型の要素をすべて持つ）でなければならない。
@@ -493,7 +493,7 @@ true
 | 存在しない要素の修飾はエラー（OM のメッセージ） | 実行：`c5_modify`（`ModUnknown`） |
 | `redeclare` は修飾の中でも要素としても書ける。`replaceable` は自動的に `redeclare` として扱われる | 仕様 7.3 節 |
 | 再宣言では、書かなかった接頭辞（`public`／`protected`・`flow`・`parameter` など）が元の宣言から引き継がれる | 仕様 7.3 節 |
-| 拘束型を省略すると、宣言した型が拘束型。元の宣言の修飾と拘束型の修飾は、後続の再宣言に合成されて引き継がれる（再宣言側が優先）。OM は引き継ぎ先に無い要素の修飾を黙って捨てた（**OM の挙動**） | 仕様 7.3.2 節。実行：`pa5`（再宣言の検算）（`instantiateModel` に `force.k` が現れない） |
+| 拘束型を省略すると、宣言した型が拘束型になり、元の宣言の修飾も拘束型の修飾として後続の再宣言に合成されて引き継がれる（再宣言側が優先）。拘束型を書いた宣言では、宣言自身の修飾は引き継がれず、拘束型に付けた修飾だけが引き継がれる。OM も同じ（省略した宣言は `Modified element k not found in class Damper` のエラー、`constrainedby Force` を書いた宣言は `force.k` が出ず成功）（**OM は仕様に沿う**） | 仕様 7.3.2 節。実行：`pa5`（再宣言の検算）・追加の `instantiateModel` |
 | `replaceable` な要素だけを、拘束型と互換な新しい型に再宣言できる。`constant`・`final` は再宣言できない。`protected` と `public` は変えられない | 仕様 7.3.3 節。実行：`c5_redecl2`（`BadRedeclare1`） |
 | 力の発生源を差し替えた振動子が解析解と一致する | 実行：`c5_redecl`（`x(1) = -1.00633`・`1.43233`・`1.00568`） |
 | `class extends`・`inner`／`outer`・`break` | 仕様 7.3.1・5.4・7.2.7 節。〔補足〕実行していない。カードにしない |

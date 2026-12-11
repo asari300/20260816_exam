@@ -311,7 +311,7 @@ t = 4: v simulated 6.14314  analytic 6.14314
 - 1 回目の跳ね返りの頂点の高さは `(e v1)^2 / (2 g) = 6.4`（シミュレーション 6.39998）。
 - 2 回目の衝突は `t1 + 2 e |v1| / g = 3.71239`、その後の `t = 4` の `h = 2.17255`・`v = 6.14314` も解析解と一致した。
 - **`reinit` を使わず `v = -e * v` とは書けない**（方程式として矛盾する）。
-- `reinit` を状態でない変数に使うと、仕様は**エラー**とするが、OpenModelica 1.27.2 は**警告**（「状態として選べない」）だけで翻訳を通した（`c8_bad` の `ReinitNonState`。OpenModelica の挙動）。
+- `reinit(x, expr)` は x に `stateSelect = StateSelect.always` を含意し、x が状態として選ばれることが前提である。状態に選べない（`x = time` のように時間から直接決まる）変数に使うと、仕様 8.3.6 節は、状態に選べないときはエラーとする。OpenModelica 1.27.2 は**警告**（「状態として選べない」）だけで翻訳を通した（`c8_bad` の `ReinitNonState`。OpenModelica の挙動）。
 
 ---
 
@@ -426,7 +426,7 @@ system("./NoEventVer -lv=LOG_STATS 2>&1 | grep -E 'state events|time events'");
 2. **`when` を「条件の間ずっと」と思う**（成り立った瞬間だけ）。
 3. **同じ変数を 2 つの `when`、または `when` と `when` の外の方程式で決める**（過決定。仕様の単一代入の規則）。
 4. **`when` の入れ子**。
-5. **`reinit` を状態でない変数に使う／同じ変数に 2 回使う／`algorithm` の `when` で使う**。
+5. **`reinit` を状態に選べない変数に使う／同じ変数に 2 回使う／`algorithm` の `when` で使う**。
 6. **`when` の条件は離散時間の Boolean 式**でなければならない（`x > 2` のような関係式は、仕様の例のとおり書ける）。
 7. **`if` 式の条件が状態で決まる**と、状態イベントが起きる。積分が止まる回数が多いと遅くなる。
 8. **`sample` の間隔が 0 以下**、または `start`・`interval` が変数。
@@ -453,7 +453,7 @@ system("./NoEventVer -lv=LOG_STATS 2>&1 | grep -E 'state events|time events'");
 | `pre` を付けない `n = n + 1` は解けない（OM のエラー） | 実行：`c8_bad`（`NoPre`） |
 | `reinit` は `equation` 節の `when` の中で状態を書き換える。同じ変数に使えるのは 1 つの `when` 方程式だけ（その各節は可）。OM は `algorithm` 内の `reinit` をエラーにし、別々の `when` 2 つの `reinit` は通した（**OM の挙動**） | 仕様 3.7.5 節（演算子 3.27）・8.3.6 節。実行：`pa8`（`reinit` の検算） |
 | 跳ね返るボールの数値が解析解に一致する | 実行：`c8_ball`（頂点 6.39998、`t = 4` の `h`・`v`） |
-| 状態でない変数への `reinit` は仕様ではエラー、OM は警告で通す（**OM の挙動**） | 実行：`c8_bad`（`ReinitNonState`） |
+| `reinit` は x に `stateSelect = always` を含意し、x は状態として選ばれる必要がある。状態に選べない変数への `reinit` は、仕様ではエラー、OM は警告で通す（**OM の挙動**） | 仕様 8.3.6 節。実行：`c8_bad`（`ReinitNonState`） |
 | `sample(start, interval)` は `start + i * interval` に時刻イベントを起こす。`start`・`interval` はパラメータ式 | 仕様 3.7.5 節（演算子 3.23）。実行：`c8_when`（`Sample`：`n = 4`） |
 | `elsewhen` は前の条件が有効なときは無効 | 仕様 8.3.5 節・8.6 節。実行：`c8_when`（`ElseWhen`） |
 | `algorithm` の `when` 文では離散変数が `pre` で初期化される（累積する） | 仕様 11.1.2 節。実行：`c8_when`（`AlgWhen`：3） |
