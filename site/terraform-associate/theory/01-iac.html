@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Infrastructure as Code（IaC）と Terraform | HashiCorp Certified Terraform Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ Infrastructure as Code（IaC）と Terraform</nav>
+<h1>Infrastructure as Code（IaC）と Terraform</h1>
+<p>Exam Content List 004 の目標 1（項目 1a〜1c）に対応する章。試験の対象版は <strong>Terraform 1.12</strong>（HashiCorp の試験ページが «Version tested: Terraform 1.12» と書く）。</p>
+<h2>この章を終えると</h2>
+<ul>
+<li>IaC を「手作業の手順書」ではなく「望む状態を書いたファイル」として説明できる。</li>
+<li>IaC の利点を、再現性・レビュー・差分・共有・自動化の観点で挙げられる。</li>
+<li>Terraform が <strong>宣言的</strong> であること、<strong>プロバイダー</strong> を介して多くのサービスを同じ書き方で扱えること、<strong>状態（state）</strong> と <strong>計画（plan）</strong> で変更を管理することを説明できる。</li>
+<li>「マルチクラウド」「ハイブリッドクラウド」「特定のサービスに依存しない（service-agnostic）」が、Terraform でどう実現されるかを区別して言える。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験の項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1a IaC とは何かを説明する</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>1b IaC の方式の利点を述べる</td>
+<td>3</td>
+</tr>
+<tr>
+<td>1c Terraform がマルチクラウド・ハイブリッドクラウド・サービス非依存の運用をどう扱うか</td>
+<td>4・5</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>0. この教材の実行環境（全章共通）</h2>
+<p>理論書のコードと出力は、<strong>公式の <code>hashicorp/terraform</code> イメージを digest で固定し、rootless の podman で動かして得た本物の出力</strong>。クラウドのアカウントは使わず、アカウント不要のプロバイダー（<code>local</code>・<code>random</code>・<code>null</code>・<code>time</code>・<code>archive</code>）と、Terraform 本体が持つ <code>terraform_data</code>・<code>terraform_remote_state</code> だけを使った。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>試験の対象版</td>
+<td>Terraform <strong>1.12</strong>。実行したのは 1.12 系の最終パッチ <strong>1.12.2</strong></td>
+</tr>
+<tr>
+<td>現行版（2026-12-11）</td>
+<td><strong>1.17.3</strong>（公式イメージの最新タグ）。差が出た箇所は章中に「1.13 以降」「1.15 以降」のように書く</td>
+</tr>
+<tr>
+<td>実行したプロバイダー</td>
+<td><code>hashicorp/local</code> 2.9.1・<code>hashicorp/random</code> 3.9.1・<code>hashicorp/null</code> 3.3.2・<code>hashicorp/time</code> 0.14.2・<code>hashicorp/archive</code> 2.8.1</td>
+</tr>
+<tr>
+<td>実行の形</td>
+<td><code>podman run --rm --memory=512m</code>、特権なし、ポート公開なし、作業ディレクトリだけをマウント。ネットワークはプロバイダーの取得だけに使った</td>
+</tr>
+<tr>
+<td>出力の整形</td>
+<td>色の制御文字を除き、<code>local_file</code> のハッシュ値の行（<code>content_sha1</code> など）は長いので省いた</td>
+</tr>
+</tbody>
+</table></div>
+<p>以降の章で「実行」と書いたものは、すべてこの環境での結果。HCP Terraform（8 章）だけは実行できないので、公式ドキュメントの記載に基づく概念の説明になる。</p>
+<hr />
+<h2>1. IaC とは</h2>
+<p><strong>Infrastructure as Code（IaC）</strong> は、サーバー・ネットワーク・DNS・権限といったインフラを、コンソールのクリックや手順書の実行ではなく、<strong>ファイル（コード）に書いて作り・変える</strong>やり方。ファイルを読み込んだツールが、実際のインフラをその記述に合わせる。</p>
+<p>押さえる点は 3 つ。</p>
+<ol>
+<li><strong>記述がインフラの設計書になる</strong>。「いま何があるはずか」がコードに残る。</li>
+<li><strong>ツールが実行する</strong>。人が手でコマンドを順に打つのではなく、ツールが依存関係を解いて順序を決める。</li>
+<li><strong>コードとして扱う</strong>。バージョン管理（Git など）・レビュー・自動テスト・CI の対象にできる。</li>
+</ol>
+<h3>宣言的と手続き的</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>書くもの</th>
+<th>例えると</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>宣言的（declarative）</strong></td>
+<td>最終的に <strong>どうなっていてほしいか</strong></td>
+<td>「この部屋に机が 1 つ、椅子が 2 つ」という完成図</td>
+</tr>
+<tr>
+<td>手続き的（imperative）</td>
+<td><strong>どういう順で何をするか</strong></td>
+<td>「机を買う → 運ぶ → 置く」という作業手順</td>
+</tr>
+</tbody>
+</table></div>
+<p>Terraform は宣言的。「サーバーを 3 台」と書けば、いま 0 台なら 3 台作り、2 台なら 1 台足し、4 台なら 1 台減らす。<strong>同じ構成を何度適用しても同じ結果になる</strong>（冪等）。手続き的なスクリプトは「3 台作れ」と書くため、2 度流すと 6 台になりうる。</p>
+<p>次の実行で確かめる。小さな構成（<code>random_pet</code> と <code>local_file</code>）を作る。</p>
+<pre><code class="language-hcl">variable &quot;greeting&quot; {
+  type    = string
+  default = &quot;hello&quot;
+}
+
+resource &quot;random_pet&quot; &quot;name&quot; {
+  length = 2
+  keepers = {
+    greeting = var.greeting
+  }
+}
+
+resource &quot;local_file&quot; &quot;note&quot; {
+  filename = &quot;${path.module}/out/note.txt&quot;
+  content  = &quot;${var.greeting}, ${random_pet.name.id}\n&quot;
+}
+</code></pre>
+<p>適用後にもう一度 <code>plan</code> を実行する（Terraform 1.12.2・実行）。</p>
+<pre><code class="language-text">$ terraform apply tfplan
+random_pet.name: Creating...
+random_pet.name: Creation complete after 0s [id=inspired-raptor]
+local_file.note: Creating...
+local_file.note: Creation complete after 0s [id=1c25e6c334ac350935edeb4fad2f89f3b4d0c003]
+
+Apply complete! Resources: 2 added, 0 changed, 0 destroyed.
+
+$ terraform plan
+random_pet.name: Refreshing state... [id=inspired-raptor]
+local_file.note: Refreshing state... [id=1c25e6c334ac350935edeb4fad2f89f3b4d0c003]
+
+No changes. Your infrastructure matches the configuration.
+</code></pre>
+<p>「No changes」。望む状態と現実が一致しているので、何もしない。これが宣言的の結果。</p>
+<hr />
+<h2>2. Terraform の基本の仕組み</h2>
+<p>Terraform は、HashiCorp が作る IaC ツール。設定は <strong>HCL</strong>（HashiCorp Configuration Language）で書く。登場人物は 4 つ。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>部品</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>構成（configuration）</strong></td>
+<td><code>.tf</code> ファイル。リソースなど望む状態を書く</td>
+</tr>
+<tr>
+<td><strong>Terraform 本体（core）</strong></td>
+<td>構成を読み、依存関係のグラフを作り、計画を立て、実行する</td>
+</tr>
+<tr>
+<td><strong>プロバイダー（provider）</strong></td>
+<td>各サービスの API を呼ぶプラグイン。クラウド・Kubernetes・GitHub・DNS など</td>
+</tr>
+<tr>
+<td><strong>状態（state）</strong></td>
+<td>構成のリソースと、現実のオブジェクトの対応を記録したもの</td>
+</tr>
+</tbody>
+</table></div>
+<h3>作業は 3 段階（Write → Plan → Apply）</h3>
+<ol>
+<li><strong>Write</strong>：望む状態を <code>.tf</code> に書く（複数のプロバイダーをまたいでもよい）。</li>
+<li><strong>Plan</strong>：構成・状態・現実を比べ、「何を作る・変える・消すか」を提示する。<strong>この段階では何も変えない</strong>。</li>
+<li><strong>Apply</strong>：承認を受けて実行する。依存関係の順（たとえばネットワークが先、その中のサーバーが後）で行い、依存しないものは並列に処理する。</li>
+</ol>
+<p>この前に <strong>init</strong>（作業ディレクトリの初期化）が要り、不要になれば <strong>destroy</strong>（管理下のものを全部消す）で片付ける。詳細は 3 章。</p>
+<h3>依存関係のグラフ</h3>
+<p>リソースが別のリソースの属性を参照すると、Terraform はその前後関係を読み取る。上の例では <code>local_file.note</code> が <code>random_pet.name.id</code> を参照しているので、<code>random_pet</code> が先に作られる。<code>terraform graph</code> で見られる（実行例は 4 章）。</p>
+<h3>状態があるから差分が取れる</h3>
+<p>状態は、「構成のこのリソース = 現実のあのオブジェクト」という対応表。ないと、構成から「名前が同じだから同じものだろう」と推測するしかなくなる。詳しくは 2・6 章。</p>
+<hr />
+<h2>3. IaC の利点（1b）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>利点</th>
+<th>内容</th>
+<th>Terraform での現れ方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>再現性</strong></td>
+<td>同じ記述から同じ環境を何度でも作れる。開発・検証・本番の差を小さくできる</td>
+<td>変数と <code>module</code> で環境ごとの違いだけを切り替える</td>
+</tr>
+<tr>
+<td><strong>変更の可視化</strong></td>
+<td>変更前に差分を見られる</td>
+<td><code>terraform plan</code></td>
+</tr>
+<tr>
+<td><strong>バージョン管理とレビュー</strong></td>
+<td>変更履歴・承認・巻き戻しの根拠が Git に残る</td>
+<td>構成ファイル、<code>.terraform.lock.hcl</code> をコミットする</td>
+</tr>
+<tr>
+<td><strong>自動化</strong></td>
+<td>人手の手順を減らし、ミスと待ち時間を減らす</td>
+<td>CI から <code>plan</code> / <code>apply</code>、HCP Terraform の実行</td>
+</tr>
+<tr>
+<td><strong>標準化と共有</strong></td>
+<td>良い構成を部品にして使い回せる</td>
+<td>モジュール、レジストリ</td>
+</tr>
+<tr>
+<td><strong>ドキュメントとしての役割</strong></td>
+<td>「いまの設計」が実行できる形で残る</td>
+<td>構成そのもの</td>
+</tr>
+<tr>
+<td><strong>コスト・無駄の管理</strong></td>
+<td>使わない環境を確実に片付けられる</td>
+<td><code>terraform destroy</code></td>
+</tr>
+<tr>
+<td><strong>ドリフトの検出</strong></td>
+<td>手作業で変えられた差を見つけられる</td>
+<td><code>plan</code> / <code>plan -refresh-only</code>（6 章）</td>
+</tr>
+</tbody>
+</table></div>
+<p>利点は「コードを書くこと」自体にあるのではなく、<strong>コードを正とし、現実をコードに合わせる運用を守ること</strong>から出る。コンソールで直接変更を続けると、利点は崩れる（ドリフト）。</p>
+<h3>変更が差分になる例</h3>
+<p>変数 <code>greeting</code> を変えて計画を見る（実行）。</p>
+<pre><code class="language-text">$ terraform plan -var greeting=hi -detailed-exitcode
+...
+  # local_file.note must be replaced
+-/+ resource &quot;local_file&quot; &quot;note&quot; {
+      ~ content              = &lt;&lt;-EOT
+            hello, inspired-raptor
+        EOT -&gt; (known after apply) # forces replacement
+        # (3 unchanged attributes hidden)
+    }
+
+  # random_pet.name must be replaced
+-/+ resource &quot;random_pet&quot; &quot;name&quot; {
+      ~ id        = &quot;inspired-raptor&quot; -&gt; (known after apply)
+      ~ keepers   = { # forces replacement
+          ~ &quot;greeting&quot; = &quot;hello&quot; -&gt; &quot;hi&quot;
+        }
+        # (2 unchanged attributes hidden)
+    }
+
+Plan: 2 to add, 0 to change, 2 to destroy.
+</code></pre>
+<p>読み方：<code>-/+</code> は「壊して作り直す（replace）」、<code>~</code> は属性の変更、<code># forces replacement</code> はその変更が作り直しを強いるという印。<strong>適用する前に、何が壊れるかを人が確認できる</strong>ことが IaC の利点の一つ。<code>-detailed-exitcode</code> を付けると、差分なしで 0、エラーで 1、差分ありで 2 を返す（実行で確認。CI の判定に使える）。</p>
+<hr />
+<h2>4. マルチクラウド・ハイブリッドクラウド・サービス非依存（1c）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+<th>Terraform での扱い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>マルチクラウド</strong></td>
+<td>複数のクラウド事業者を併用する</td>
+<td>複数のプロバイダーを 1 つの構成で使える</td>
+</tr>
+<tr>
+<td><strong>ハイブリッドクラウド</strong></td>
+<td>オンプレミス（自社の設備）とクラウドを組み合わせる</td>
+<td>オンプレ向けのプロバイダー（仮想化基盤など）と、クラウドのプロバイダーを同じワークフローで使える</td>
+</tr>
+<tr>
+<td><strong>サービス非依存（service-agnostic）</strong></td>
+<td>インフラだけでなく DNS・監視・SaaS・認証基盤など、API を持つものを同じ書き方で扱う</td>
+<td>API を持つサービスなら、プロバイダーがあれば対象にできる</td>
+</tr>
+</tbody>
+</table></div>
+<p>大事な区別がある。</p>
+<ul>
+<li>Terraform が <strong>共通にするのは書き方とワークフロー</strong>（<code>resource</code> ブロック・<code>init</code>/<code>plan</code>/<code>apply</code>・状態）。</li>
+<li><strong>リソースの種類や引数は、プロバイダーごとに違う</strong>。「AWS 用の記述をそのまま別のクラウドに流用できる」わけではない。クラウドごとの差異は書き直しになる。</li>
+<li>Terraform 本体は特定のクラウドを知らない。<strong>プロバイダー（プラグイン）が API とのやりとりを担当する</strong>。</li>
+</ul>
+<p>下の例は、1 つの構成で 2 つのプロバイダー（<code>random</code> と <code>local</code>）を使う（実行）。クラウドでなくても、書き方は同じ。</p>
+<pre><code class="language-hcl">terraform {
+  required_providers {
+    local = {
+      source  = &quot;hashicorp/local&quot;
+      version = &quot;~&gt; 2.5&quot;
+    }
+    random = {
+      source  = &quot;hashicorp/random&quot;
+      version = &quot;~&gt; 3.6&quot;
+    }
+  }
+}
+</code></pre>
+<pre><code class="language-text">$ terraform init
+...
+- Finding hashicorp/local versions matching &quot;~&gt; 2.5&quot;...
+- Finding hashicorp/random versions matching &quot;~&gt; 3.6&quot;...
+- Installing hashicorp/local v2.9.1...
+- Installed hashicorp/local v2.9.1 (signed by HashiCorp)
+- Installing hashicorp/random v3.9.1...
+- Installed hashicorp/random v3.9.1 (signed by HashiCorp)
+</code></pre>
+<h3>依存を整理するグラフ</h3>
+<p>リソースを 6 つ作った構成に対して <code>terraform graph</code> を実行した出力の抜粋（実行）。矢印は「左は右に依存する」。</p>
+<pre><code class="language-text">$ terraform graph
+digraph G {
+  rankdir = &quot;RL&quot;;
+  ...
+  &quot;terraform_data.explicit&quot; -&gt; &quot;terraform_data.base&quot;;
+  &quot;terraform_data.follower&quot; -&gt; &quot;terraform_data.base&quot;;
+  &quot;terraform_data.implicit&quot; -&gt; &quot;terraform_data.base&quot;;
+}
+</code></pre>
+<p><code>terraform graph</code> は DOT 形式で出る（Graphviz で図にできる）。</p>
+<hr />
+<h2>5. Terraform の位置づけ：版とライセンス</h2>
+<ul>
+<li>試験は <strong>Terraform 1.12</strong> を対象にする。構文や挙動の説明も 1.12 を基準にしてよい。ただし現行版（1.17）で追加された機能が実際の運用では出てくる。各章に差を書く。</li>
+<li>Terraform 本体（1.6.0 以降）とそのドキュメントのソースは <strong>Business Source License 1.1</strong>（自由なライセンスではない）。この教材は、ドキュメントを事実の出典としてだけ使い、文は写していない。詳細は <code>sources/SOURCES.md</code>。</li>
+</ul>
+<p>〔補足〕本体のライセンスが BSL になった経緯や、フォークの OpenTofu との差は、この教材では扱わない（試験の範囲外で、確認も取っていない）。</p>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>「どう作るか」と「どうなっていてほしいか」のどちらを書くか</td>
+<td>Terraform は後者。作る順序はツールが決める</td>
+</tr>
+<tr>
+<td>手作業で変えてしまった</td>
+<td>構成が正。<code>plan</code> で差分を見て、構成に合わせるか、構成のほうを直す</td>
+</tr>
+<tr>
+<td>複数のクラウドを使う</td>
+<td>プロバイダーを複数宣言。書き方は共通でも、リソースの定義はクラウドごとに書く</td>
+</tr>
+<tr>
+<td>環境（開発・本番）を増やす</td>
+<td>同じ構成を変数・ワークスペース・モジュールで使い回す（4〜6 章）</td>
+</tr>
+<tr>
+<td>変更が怖い</td>
+<td><code>plan</code> を読む。<code>-/+</code>（作り直し）と <code># forces replacement</code> を見つける</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ul>
+<li><strong>「Terraform はクラウドを問わずコードが共通」と言い切らない</strong>：共通なのはワークフローと書き方。リソースの種類・引数はプロバイダー依存。</li>
+<li><strong>宣言的 = 何もしなくても自動で直る、ではない</strong>：Terraform は <code>plan</code>/<code>apply</code> を実行したときに差を直す。常時監視するツールではない（HCP Terraform のヘルスチェックなどは別の機能。8 章）。</li>
+<li><strong>Terraform は「状態」を持つ</strong>：現実だけを見るのではなく、状態との対応で動く。状態を失うと管理できなくなる（6 章）。</li>
+<li><strong>plan は変更しない</strong>：承認前に何も変わらない（ただし、<code>plan</code> は現実を読むので、プロバイダーが API を呼ぶ）。</li>
+<li><strong>IaC の利点は運用で決まる</strong>：コンソールで直接変更を続けると、再現性も差分の意味も失われる。</li>
+</ul>
+<hr />
+<h2>8. 事実 → 根拠（URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>試験は Terraform Associate (004)、対象版は Terraform 1.12、形式は Online Proctored の択一系、1 時間、英語、有効期間 2 年</td>
+<td>https://developer.hashicorp.com/certifications/terraform-associate</td>
+</tr>
+<tr>
+<td>Exam Content List 004：目標 1〜8 と項目（1a〜8d）。«Tests on Terraform version 1.12»</td>
+<td>https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-review-004</td>
+</tr>
+<tr>
+<td>Terraform は IaC ツール。Write・Plan・Apply の 3 段階。プロバイダーで複数のサービスを扱う。構成は宣言的。依存関係のグラフを作り、独立したものは並列に処理する。状態が実環境との対応表になる</td>
+<td>https://developer.hashicorp.com/terraform/intro</td>
+</tr>
+<tr>
+<td>plan は変更せず差分を示し、保存して apply できる。destroy は現在のディレクトリとワークスペースが管理するものを全部消す</td>
+<td>https://developer.hashicorp.com/terraform/cli/run</td>
+</tr>
+<tr>
+<td>状態が必要な理由（現実との対応・メタデータ・性能・共有）</td>
+<td>https://developer.hashicorp.com/terraform/language/state/purpose</td>
+</tr>
+<tr>
+<td>適用後の <code>plan</code> が «No changes»、変数の変更で <code>-/+</code>・<code>forces replacement</code>、<code>-detailed-exitcode</code></td>
+<td>実行（Terraform 1.12.2、<code>local</code> 2.9.1・<code>random</code> 3.9.1）</td>
+</tr>
+<tr>
+<td><code>terraform graph</code> は DOT 形式で依存を出す</td>
+<td>実行（同上）</td>
+</tr>
+<tr>
+<td>本体（1.6.0 以降）とドキュメントのソースは BSL 1.1</td>
+<td>https://github.com/hashicorp/terraform/blob/main/LICENSE ・ https://github.com/hashicorp/web-unified-docs/blob/main/LICENSE</td>
+</tr>
+<tr>
+<td>実行環境（イメージの digest と版）</td>
+<td><code>logs/work/2026-12-11-add-terraform.md</code></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-fundamentals.html">Terraform の基礎（プロバイダー・バージョン・複数プロバイダー・状態）</a> →</div></div>
+</div></body></html>

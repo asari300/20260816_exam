@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>状態（state）の管理（ローカルバックエンド・ロック・リモートバックエンド・ドリフト） | HashiCorp Certified Terraform Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 状態（state）の管理（ローカルバックエンド・ロック・リモートバックエンド・ドリフト）</nav>
+<h1>状態（state）の管理（ローカルバックエンド・ロック・リモートバックエンド・ドリフト）</h1>
+<p>Exam Content List 004 の目標 6（項目 6a〜6d）に対応する章。対象版は Terraform 1.12。実行は 1.12.2（差があれば 1.17.3 を併記）。HCP Terraform 側の状態は 8 章。</p>
+<h2>この章を終えると</h2>
+<ul>
+<li>ローカルバックエンドの既定の置き場所・ファイル・ロックを説明できる。</li>
+<li>状態のロックが何を防ぎ、どう振る舞い、どう解除するか（<code>-lock-timeout</code>・<code>-lock=false</code>・<code>force-unlock</code>）を言える。</li>
+<li><code>backend</code> ブロックで状態をリモートに置き、設定を変えたときの <code>init</code>（<code>-migrate-state</code> と <code>-reconfigure</code>）を使い分けられる。</li>
+<li>ワークスペース（CLI）と <code>terraform_remote_state</code> の使い方と注意点を言える。</li>
+<li>ドリフトとは何かを説明し、<code>plan</code> と <code>plan -refresh-only</code> / <code>apply -refresh-only</code> で扱える。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験の項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6a ローカルバックエンドを説明する</td>
+<td>1</td>
+</tr>
+<tr>
+<td>6b 状態のロックを説明する</td>
+<td>2</td>
+</tr>
+<tr>
+<td>6c <code>backend</code> ブロックでリモート状態を設定する</td>
+<td>3</td>
+</tr>
+<tr>
+<td>6d リソースのドリフトと状態を管理する</td>
+<td>4・5</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. ローカルバックエンド（6a）</h2>
+<p><strong>バックエンド</strong>は、状態をどこに保存し、操作をどこで実行するかを決める仕組み。何も書かなければ <strong><code>local</code></strong> が使われる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>保存先</td>
+<td>作業ディレクトリ（root モジュール）の <strong><code>terraform.tfstate</code></strong>（JSON）</td>
+</tr>
+<tr>
+<td><code>path</code>（任意）</td>
+<td>状態ファイルの場所を変える</td>
+</tr>
+<tr>
+<td><code>workspace_dir</code>（任意）</td>
+<td>既定でないワークスペースの状態の置き場所</td>
+</tr>
+<tr>
+<td>バックアップ</td>
+<td>書き込みのたびに直前の版が <strong><code>&lt;状態ファイル名&gt;.backup</code></strong> に残る</td>
+</tr>
+<tr>
+<td>ロック</td>
+<td><strong>OS の仕組み</strong>でファイルをロックする（対応している）</td>
+</tr>
+<tr>
+<td>ワークスペース</td>
+<td>対応。既定のワークスペースは <code>path</code>、そのほかは別ディレクトリ</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-hcl">terraform {
+  backend &quot;local&quot; {
+    path = &quot;state/dev.tfstate&quot;
+  }
+}
+</code></pre>
+<p>実行：<code>path = &quot;state/dev.tfstate&quot;</code> で適用した後の作業ディレクトリ。</p>
+<pre><code class="language-text">w/ex9/
+├── main.tf
+├── out/cfg.txt
+└── state/
+    ├── dev.tfstate
+    └── dev.tfstate.backup
+</code></pre>
+<ul>
+<li><strong>ローカルの状態は 1 台のマシンのファイル</strong>。チームで共有できず、紛失すると管理できなくなる。<strong>秘密が平文で入る</strong>（2 章）ので、Git に入れない。</li>
+<li>個人の学習や小さな構成にはそのまま使える。チームや本番ではリモートバックエンドにする（3 節）。</li>
+<li>古い <code>-state</code>・<code>-state-out</code>・<code>-backup</code> のコマンドラインオプションでも場所を上書きできるが、新しい構成では使わない。</li>
+</ul>
+<h3>ワークスペース（CLI）</h3>
+<p>1 つの構成で、<strong>状態を分けて</strong>複数の環境を持つ仕組み。インフラの設定を変えず、状態だけが別になる。</p>
+<pre><code class="language-text">$ terraform workspace show
+default
+$ terraform workspace new stg
+Created and switched to workspace &quot;stg&quot;!
+
+You're now on a new, empty workspace. Workspaces isolate their state,
+so if you run &quot;terraform plan&quot; Terraform will not see any existing state
+for this configuration.
+$ terraform workspace list
+  default
+* stg
+</code></pre>
+<ul>
+<li>ローカルバックエンドでは、既定でないワークスペースの状態が <strong><code>terraform.tfstate.d/&lt;名前&gt;/terraform.tfstate</code></strong> に置かれる（実行）。選択中の名前は <code>.terraform/environment</code> に記録される。</li>
+<li>構成の中では <code>terraform.workspace</code> で名前を参照できる（ファイル名や数を環境ごとに変えるのに使える）。</li>
+<li><strong>空でないワークスペースは削除できない</strong>（実行：<code>Workspace &quot;stg&quot; is currently tracking the following resource instances … Deleting this workspace would cause Terraform to lose track of any associated remote objects</code>）。先に <code>destroy</code> するか、<code>-force</code> で状態を捨てる。<strong>選択中のワークスペースも削除できない</strong>。</li>
+<li><strong>ワークスペースは強い分離ではない</strong>。同じ構成・同じ認証情報・同じバックエンドで動くので、環境を厳密に分けたい（権限やアカウントを分ける）なら、<strong>別のディレクトリ／別の構成</strong>にするほうがよい。〔補足〕この使い分けの公式の見解は、今回は確認していない。カードにしない。</li>
+<li>HCP Terraform の「ワークスペース」は CLI のワークスペースとは別物（8 章）。</li>
+</ul>
+<hr />
+<h2>2. 状態のロック（6b）</h2>
+<p><strong>ロック</strong>は、複数の実行が同時に <strong>状態を書き換えて壊す</strong>ことを防ぐ。状態を書き込む操作（<code>apply</code>・<code>destroy</code>・<code>plan</code>（既定ではロックを取る）・<code>state</code> 系の書き込みなど）の間、バックエンドが状態をロックする。</p>
+<p>実行（ローカルバックエンド）：<code>apply</code> が動いている間に、同じ状態へ別の <code>plan</code> を流した。</p>
+<pre><code class="language-text">$ terraform plan
+╷
+│ Error: Error acquiring the state lock
+│
+│ Error message: resource temporarily unavailable
+│ Lock Info:
+│   ID:        941c14dc-82b3-7aeb-d97e-522191e2bca0
+│   Path:      state/dev.tfstate
+│   Operation: OperationTypeApply
+│   Who:       root@6dc2c9a542c9
+│   Version:   1.12.2
+│   Created:   2026-12-10 22:47:50.197431186 +0000 UTC
+│   Info:
+│
+│ Terraform acquires a state lock to protect the state from being written
+│ by multiple users at the same time. Please resolve the issue above and try
+│ again. For most commands, you can disable locking with the &quot;-lock=false&quot;
+│ flag, but this is not recommended.
+╵
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション／コマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-lock-timeout=3s</code></td>
+<td>ロックが取れるまで <strong>待つ</strong>（実行：<code>Acquiring state lock. This may take a few moments...</code> と出て、時間内に取れなければ同じエラー）</td>
+</tr>
+<tr>
+<td><code>-lock=false</code></td>
+<td>ロックを <strong>使わない</strong>。読み取りだけの <code>plan</code> なら動く（実行）が、<strong>書き込みを伴う操作では非推奨</strong>（壊れる可能性）</td>
+</tr>
+<tr>
+<td><code>terraform force-unlock &lt;ID&gt;</code></td>
+<td>ロックが残ったとき（実行が異常終了した等）に、<strong>ロック ID を指定して解除</strong>する。他の人が使っていないことを確認してから</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ロックは <strong>バックエンドが対応しているときだけ</strong>働く。バックエンドの種類によって、ロックの仕組みと有無が違う。</li>
+<li><strong>ローカルバックエンドは OS のファイルロック</strong>。実行中のプロセスのロックを <code>force-unlock</code> で外すことはできない（実行：<code>Failed to unlock state: LocalState not locked</code>）。</li>
+<li><strong>S3 バックエンド</strong>：<code>use_lockfile = true</code> で、バケット内に <code>&lt;状態のキー&gt;.tflock</code> のロックオブジェクトを作ってロックする（S3 のネイティブなロック）。<strong>DynamoDB によるロック（<code>dynamodb_table</code>）は非推奨</strong>で、将来のマイナー版で削除予定と公式が明記する。移行のため両方を同時に設定できる。〔補足〕<code>use_lockfile</code> が導入された Terraform の版は、読んだ公式ページに記載がなく、確認していない。カードにしない。</li>
+<li><strong>HCP Terraform</strong>：ワークスペースが実行中はロックされ、後続の実行は待つ（8 章）。</li>
+<li>ロックの目的は <strong>同時書き込みの防止</strong>。状態の内容の暗号化や、アクセス制御ではない。</li>
+</ul>
+<hr />
+<h2>3. <code>backend</code> ブロックとリモート状態（6c）</h2>
+<p>リモートバックエンドは、状態を <strong>共有できる場所</strong>（クラウドのストレージ、Terraform の SaaS、データベースなど）に置く。利点：共有・ロック・暗号化・バージョン管理・アクセス制御。</p>
+<pre><code class="language-hcl">terraform {
+  backend &quot;s3&quot; {
+    bucket = &quot;...&quot;
+    key    = &quot;path/to/terraform.tfstate&quot;
+    ...
+  }
+}
+</code></pre>
+<p>（上は書式の例で、実際のクラウドは使っていない。バックエンドの引数はバックエンドの種類ごとに違う。）</p>
+<h3>書き方の規則</h3>
+<ul>
+<li><strong><code>terraform</code> ブロックの中に、バックエンドの種類をラベルにした <code>backend</code> ブロック</strong>を 1 つだけ書く。</li>
+<li><strong><code>backend</code> ブロックには変数・ローカル値・データソースの値を使えない</strong>（<code>init</code> の時点では評価できないため）。実行：</li>
+</ul>
+<pre><code class="language-text">$ terraform init
+Initializing the backend...
+╷
+│ Error: Variables not allowed
+│
+│   on main.tf line 7, in terraform:
+│    7:     path = var.p
+│
+│ Variables may not be used here.
+╵
+</code></pre>
+<ul>
+<li><strong><code>cloud</code> ブロック</strong>（HCP Terraform）を使うときは <code>backend</code> ブロックを書かない（8 章）。</li>
+<li>組み込みのバックエンドの種類（公式の一覧）：<code>local</code>・<code>remote</code>・<code>azurerm</code>・<code>consul</code>・<code>cos</code>・<code>gcs</code>・<code>http</code>・<code>kubernetes</code>・<code>oci</code>・<code>oss</code>・<code>pg</code>・<code>s3</code>。<strong>プラグインで追加することはできない</strong>。</li>
+</ul>
+<h3>部分構成（partial configuration）</h3>
+<p>接続先などの <strong>一部を書かず</strong>、<code>init</code> のときに渡せる。秘密を構成に書かない・環境ごとに差し替える、という用途。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>渡し方</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>キーと値</td>
+<td><code>terraform init -backend-config=&quot;path=part.tfstate&quot;</code></td>
+</tr>
+<tr>
+<td>ファイル</td>
+<td><code>terraform init -backend-config=PATH</code>（慣習の名前は <code>*.バックエンド名.tfbackend</code>）</td>
+</tr>
+<tr>
+<td>対話</td>
+<td>足りない必須の値を尋ねられる（<code>-input=false</code> なら出ない）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-hcl">terraform {
+  backend &quot;local&quot; {}      # 種類だけは必ず書く
+}
+</code></pre>
+<pre><code class="language-text">$ terraform init -backend-config=path=part.tfstate
+</code></pre>
+<ul>
+<li>複数の指定は <strong>後のものが前を上書き</strong>してマージされる。</li>
+<li><strong>マージ結果は <code>.terraform/</code> に平文で保存される</strong>（実行：<code>.terraform/terraform.tfstate</code> に <code>&quot;path&quot;: &quot;part.tfstate&quot;</code> など）。<code>.terraform/</code> はコミットしない。</li>
+<li>認証情報は、コマンドラインに書くとシェルの履歴に残るので、<strong>環境変数</strong>で渡すのが公式の推奨。</li>
+</ul>
+<h3>バックエンドの変更と移行</h3>
+<p><code>backend</code> ブロックを変えると、<code>terraform init</code> をやり直す必要がある。しないと <code>plan</code> などが止まる（実行）：</p>
+<pre><code class="language-text">$ terraform plan
+╷
+│ Error: Backend initialization required: please run &quot;terraform init&quot;
+│
+│ Reason: Backend configuration block has changed
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>意味</th>
+<th>実行で確認</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>terraform init -migrate-state</code></td>
+<td><strong>既存の状態を新しいバックエンドへ移す</strong>（対話で確認。<code>-force-copy</code> で確認を省く）</td>
+<td>古い置き場所の状態が新しい <code>path</code> にコピーされた。古いファイルは残る</td>
+</tr>
+<tr>
+<td><code>terraform init -reconfigure</code></td>
+<td><strong>移行せず</strong>、新しい設定に切り替えるだけ</td>
+<td>新しい置き場所に状態が無く、<code>state list</code> が <code>No state file was found!</code> になる</td>
+</tr>
+</tbody>
+</table></div>
+<p>どちらも指定せずに <code>init</code> すると、移行するか尋ねられる。<strong>移行の前に状態のバックアップを取る</strong>。バックエンドの <code>backend</code> ブロックを消した場合は、ローカル（既定）への移行を尋ねられる。</p>
+<h3>リモートに置くときの注意</h3>
+<ul>
+<li><strong>保存時の暗号化</strong>はバックエンドごとに違う。S3 は <code>encrypt</code> を有効にしたときだけ暗号化される。GCS は顧客が用意する鍵・管理する鍵に対応。HCP Terraform は保存時と通信の暗号化をする。</li>
+<li><strong>バージョニング</strong>：S3 では、バケットのバージョニングを有効にすることが強く推奨される（誤った削除や破損から復旧できる）。</li>
+<li><strong>アクセス制限と監査</strong>：状態を読める人は、秘密も読める。</li>
+<li><strong>状態を Git に入れない</strong>。</li>
+</ul>
+<h3><code>terraform_remote_state</code></h3>
+<p>別の構成の <strong>状態のうち、root モジュールの出力値だけ</strong>を読むデータソース。</p>
+<pre><code class="language-hcl">data &quot;terraform_remote_state&quot; &quot;base&quot; {
+  backend = &quot;local&quot;
+  config = {
+    path = &quot;${path.module}/../state/main.tfstate&quot;
+  }
+}
+
+output &quot;base_pet&quot; {
+  value = data.terraform_remote_state.base.outputs.pet
+}
+</code></pre>
+<p>実行：</p>
+<pre><code class="language-text">$ terraform apply -auto-approve
+...
+base_pet = &quot;meet-grackle&quot;
+$ terraform state show data.terraform_remote_state.base
+# data.terraform_remote_state.base:
+data &quot;terraform_remote_state&quot; &quot;base&quot; {
+    backend = &quot;local&quot;
+    config  = {
+        path = &quot;./../state/main.tfstate&quot;
+    }
+    outputs = {
+        pet = &quot;meet-grackle&quot;
+    }
+}
+</code></pre>
+<ul>
+<li>読めるのは <strong>出力値</strong>（<code>outputs.&lt;名前&gt;</code>）だけ。リソースの属性は、出力に出したものだけ。</li>
+<li><strong>相手の状態全体を読めるアクセス権が要る</strong>。つまり、必要な 1 つの出力のために、状態に含まれるすべての秘密へのアクセスを渡すことになる。公式のチュートリアルも「状態全体へのアクセスが要る」と注意する。可能なら、<strong>プロバイダー固有のデータソースで必要な値だけを読む</strong>、または出力を別の経路（パラメータストアなど）で共有する。</li>
+<li>HCP Terraform では、<code>terraform_remote_state</code> の代わりに <code>tfe_outputs</code> データソース（広いアクセスが要らない）が公式に推奨される（8 章）。</li>
+<li><code>terraform_remote_state</code> はビルトインの <code>terraform</code> プロバイダーのデータソース（ダウンロード不要）。</li>
+</ul>
+<hr />
+<h2>4. ドリフトと <code>refresh-only</code>（6d）</h2>
+<p><strong>ドリフト</strong>は、<strong>Terraform の外で現実が変えられ</strong>、状態や構成とずれること（コンソールでの手作業、他のツール、障害対応など）。</p>
+<p><code>plan</code> は、まず状態の各リソースを **現実と照らして更新（リフレッシュ）**し、ずれがあれば表示する。実行：<code>local_file</code> が書いたファイルの内容を手で書き換えた。</p>
+<pre><code class="language-text">$ terraform plan -refresh-only
+random_pet.p: Refreshing state... [id=meet-grackle]
+random_password.db: Refreshing state... [id=none]
+local_file.cfg: Refreshing state... [id=e1d35a6f7182bfbac1c45f6bfdc12419e06e8d59]
+
+Note: Objects have changed outside of Terraform
+
+Terraform detected the following changes made outside of Terraform since the
+last &quot;terraform apply&quot; which may have affected this plan:
+
+  # local_file.cfg has been deleted
+  - resource &quot;local_file&quot; &quot;cfg&quot; {
+      - content              = &lt;&lt;-EOT
+            v1
+        EOT -&gt; null
+      ...
+    }
+
+This is a refresh-only plan, so Terraform will not take any actions to undo
+these. If you were expecting these changes then you can apply this plan to
+record the updated values in the Terraform state without changing any remote
+objects.
+</code></pre>
+<p>（<code>local</code> プロバイダーは、内容の変わったファイルを「消えた」と見なした。）</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>コマンド</th>
+<th>状態</th>
+<th>現実</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>通常</td>
+<td><code>plan</code> / <code>apply</code></td>
+<td>更新</td>
+<td><strong>構成に合わせて変える</strong></td>
+</tr>
+<tr>
+<td>リフレッシュのみ</td>
+<td><code>plan -refresh-only</code> / <code>apply -refresh-only</code></td>
+<td><strong>現実に合わせて更新</strong>（outputs も）</td>
+<td><strong>変えない</strong></td>
+</tr>
+<tr>
+<td>リフレッシュなし</td>
+<td><code>plan -refresh=false</code></td>
+<td>現実を読まない</td>
+<td>構成との差だけ</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>apply -refresh-only</code> を実行すると、状態がずれを受け入れる（実行）。</p>
+<pre><code class="language-text">$ terraform apply -refresh-only -auto-approve
+...
+Apply complete! Resources: 0 added, 0 changed, 0 destroyed.
+$ terraform state list
+random_password.db
+random_pet.p
+</code></pre>
+<p><code>local_file.cfg</code> が状態から消えた。続けて通常の <code>apply</code> をすると、構成に従って作り直される。</p>
+<h3>ドリフトにどう対処するか</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>対応</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>手作業の変更が <strong>間違い</strong></td>
+<td>通常の <code>plan</code> / <code>apply</code> で構成に戻す</td>
+</tr>
+<tr>
+<td>手作業の変更が <strong>正しい</strong>（現実を残したい）</td>
+<td>構成を現実に合わせて直す。状態だけ更新するなら <code>apply -refresh-only</code></td>
+</tr>
+<tr>
+<td>どちらか分からない</td>
+<td><code>plan</code> と <code>plan -refresh-only</code> で差を見て判断。変更履歴をもとに</td>
+</tr>
+<tr>
+<td>防ぎたい</td>
+<td>手作業の変更を禁じる運用、権限の制限、HCP Terraform のドリフト検出（8 章）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>-refresh-only</code> は、<strong>ずれを取り込むだけ</strong>で、構成と現実の差（構成の変更）を直さない。</li>
+<li><code>-refresh=false</code> は速いが、外部の変更を見逃す。大規模な構成で例外的に使う。</li>
+<li><code>apply -replace=ADDR</code> は、壊れた個別のリソースを作り直すための手段（3 章）。</li>
+</ul>
+<hr />
+<h2>5. 状態の操作と保護（6d）</h2>
+<p>状態を <strong>直接編集しない</strong>。変更は次の手段で行う（詳細は 7 章）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>やりたいこと</th>
+<th>手段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一覧・詳細を見る</td>
+<td><code>terraform state list</code> / <code>terraform state show ADDR</code> / <code>terraform show</code></td>
+</tr>
+<tr>
+<td>状態そのものを取り出す</td>
+<td><code>terraform state pull</code>（JSON を標準出力へ）</td>
+</tr>
+<tr>
+<td>アドレスを変える</td>
+<td><code>moved</code> ブロック（推奨）／<code>terraform state mv</code></td>
+</tr>
+<tr>
+<td>状態から外す（現実は残す）</td>
+<td><code>removed</code> ブロック（<code>destroy = false</code>）／<code>terraform state rm</code></td>
+</tr>
+<tr>
+<td>既存のものを取り込む</td>
+<td><code>import</code> ブロック／<code>terraform import</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>保護の要点：</p>
+<ul>
+<li><strong>状態は秘密として扱う</strong>：リモートに置き、暗号化・アクセス制御・監査・バージョニング。</li>
+<li><strong>ロック</strong>を有効に。</li>
+<li><strong>バックアップ</strong>：<code>.backup</code>（ローカル）、バージョニング（S3 など）。</li>
+<li><strong>状態を Git に入れない</strong>（<code>*.tfstate</code>・<code>*.tfstate.*</code>・<code>.terraform/</code>）。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>個人の学習・小さな検証</td>
+<td>ローカルバックエンド</td>
+</tr>
+<tr>
+<td>チーム・本番</td>
+<td>リモートバックエンド（ロック・暗号化・バージョニング）</td>
+</tr>
+<tr>
+<td>実行が異常終了してロックが残った</td>
+<td>他に実行中の人がいないか確認してから <code>force-unlock &lt;ID&gt;</code></td>
+</tr>
+<tr>
+<td>実行が待たされる</td>
+<td><code>-lock-timeout</code>。<code>-lock=false</code> は書き込みで避ける</td>
+</tr>
+<tr>
+<td>バックエンドの設定を変えた</td>
+<td><code>terraform init -migrate-state</code>（移す）／<code>-reconfigure</code>（移さず切り替える）</td>
+</tr>
+<tr>
+<td>環境を複数持ちたい</td>
+<td>同じ構成なら CLI ワークスペース。権限やアカウントを分けるなら別の構成</td>
+</tr>
+<tr>
+<td>別の構成の値を使いたい</td>
+<td><code>terraform_remote_state</code>（出力値のみ。状態全体のアクセスが要る点に注意）か、必要な値だけを別の経路で</td>
+</tr>
+<tr>
+<td>現実が手で変えられた</td>
+<td><code>plan</code> で差を見る。受け入れるなら <code>apply -refresh-only</code>、戻すなら通常の <code>apply</code></td>
+</tr>
+<tr>
+<td>状態に秘密が入る</td>
+<td>リモート＋暗号化＋アクセス制限。入れない設計は ephemeral／書き込み専用の引数（4 章）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ul>
+<li><strong><code>terraform.tfstate</code> に秘密が平文で入る</strong>。<code>sensitive</code> でも同じ。ローカルの状態は Git に入れない。</li>
+<li><strong><code>backend</code> ブロックに変数は使えない</strong>。環境ごとの違いは <code>-backend-config</code>（部分構成）で。</li>
+<li><strong><code>-migrate-state</code> は移す、<code>-reconfigure</code> は移さない</strong>。取り違えると、新しい置き場所が空になる。</li>
+<li><strong><code>-lock=false</code> は書き込みに使わない</strong>。</li>
+<li><strong>ローカルバックエンドの <code>force-unlock</code> は効かない</strong>（OS のファイルロック）。</li>
+<li><strong>DynamoDB ロックは非推奨</strong>。S3 では <code>use_lockfile</code>。</li>
+<li><strong><code>terraform_remote_state</code> は状態全体のアクセスを要し、読めるのは出力だけ</strong>。</li>
+<li><strong>ワークスペースは環境の強い分離ではない</strong>。HCP Terraform のワークスペースは別物。</li>
+<li><strong>空でない／選択中のワークスペースは削除できない</strong>。</li>
+<li><strong><code>-refresh-only</code> は現実を変えない</strong>。</li>
+<li><strong>ドリフトは <code>plan</code> で見つかるが、勝手に直らない</strong>。</li>
+</ul>
+<hr />
+<h2>8. 事実 → 根拠（URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ローカルバックエンド（<code>path</code>・<code>workspace_dir</code>・OS のロック・ワークスペース・既定は <code>terraform.tfstate</code>・古い <code>-state</code> などは非推奨）</td>
+<td>https://developer.hashicorp.com/terraform/language/backend/local</td>
+</tr>
+<tr>
+<td><code>backend</code> ブロック（1 つだけ・変数を参照できない・部分構成・<code>-backend-config</code>・<code>.terraform</code> に平文で保存・移行・既定は local・<code>cloud</code> ブロックのときは書かない・組み込みの種類）</td>
+<td>https://developer.hashicorp.com/terraform/language/backend</td>
+</tr>
+<tr>
+<td>S3：<code>use_lockfile</code>（<code>.tflock</code>）・DynamoDB は非推奨・<code>encrypt</code>・バージョニングの強い推奨</td>
+<td>https://developer.hashicorp.com/terraform/language/backend/s3</td>
+</tr>
+<tr>
+<td>状態のセキュリティ（平文・ローカルは Git に入れない・保存時の暗号化・アクセス制限と監査・バックエンドごとに違う）</td>
+<td>https://developer.hashicorp.com/terraform/language/state/sensitive-data</td>
+</tr>
+<tr>
+<td>状態が必要な理由（同期にリモートとロック）</td>
+<td>https://developer.hashicorp.com/terraform/language/state/purpose</td>
+</tr>
+<tr>
+<td>plan の 3 モード（通常・destroy・refresh-only）、<code>-refresh=false</code>、<code>-replace</code></td>
+<td>https://developer.hashicorp.com/terraform/cli/commands/plan</td>
+</tr>
+<tr>
+<td><code>terraform_remote_state</code> は状態全体へのアクセスが要る・<code>tfe_outputs</code> の推奨</td>
+<td>https://developer.hashicorp.com/terraform/tutorials/secrets/secrets-vault ・ https://developer.hashicorp.com/terraform/cloud-docs/workspaces/settings/run-triggers</td>
+</tr>
+<tr>
+<td>ローカルの状態ファイル・バックアップ・ワークスペースの置き場所（<code>terraform.tfstate.d</code>）・<code>.terraform/environment</code>・ワークスペースの削除の制約</td>
+<td>実行（Terraform 1.12.2・ローカルバックエンド）</td>
+</tr>
+<tr>
+<td>ロックの衝突（<code>Error acquiring the state lock</code> と Lock Info）・<code>-lock-timeout</code>・<code>-lock=false</code>・<code>force-unlock</code> が <code>LocalState not locked</code></td>
+<td>実行（同上。1 つのコンテナーの中で <code>apply</code> を動かしながら別の <code>plan</code> を実行）</td>
+</tr>
+<tr>
+<td><code>backend</code> に変数を書くエラー・部分構成（<code>.terraform/terraform.tfstate</code> に平文）・バックエンドの変更後のエラー・<code>-migrate-state</code>・<code>-reconfigure</code> の違い</td>
+<td>実行（同上）</td>
+</tr>
+<tr>
+<td><code>terraform_remote_state</code> が出力だけを返す・ドリフト（<code>plan -refresh-only</code>・<code>apply -refresh-only</code>）</td>
+<td>実行（同上）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-modules.html">モジュール（source・変数のスコープ・呼び出し・バージョン）</a></div><div><a href="07-maintain.html">Terraform によるインフラの維持（import・状態の確認と変更・詳細ログ）</a> →</div></div>
+</div></body></html>

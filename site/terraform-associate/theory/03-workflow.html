@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terraform の基本ワークフロー（init・validate・plan・apply・destroy・fmt） | HashiCorp Certified Terraform Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ Terraform の基本ワークフロー（init・validate・plan・apply・destroy・fmt）</nav>
+<h1>Terraform の基本ワークフロー（init・validate・plan・apply・destroy・fmt）</h1>
+<p>Exam Content List 004 の目標 3（項目 3a〜3g）に対応する章。対象版は Terraform 1.12。実行は 1.12.2（差があれば 1.17.3 を併記）。</p>
+<h2>この章を終えると</h2>
+<ul>
+<li>Write → init → plan → apply → destroy の順と、各コマンドが <strong>何を変え、何を変えないか</strong>を言える。</li>
+<li><code>init</code>・<code>validate</code>・<code>plan</code>・<code>apply</code>・<code>destroy</code>・<code>fmt</code> の役割と代表的なオプションを使い分けられる。</li>
+<li>計画（plan）の記号（<code>+</code> <code>-</code> <code>~</code> <code>-/+</code> <code>&lt;=</code>）と、<code>must be replaced</code> / <code>forces replacement</code> を読める。</li>
+<li>保存した計画（<code>-out</code>）の使い方と、古くなった計画（stale）の扱いを説明できる。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験の項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3a ワークフローを説明する</td>
+<td>1</td>
+</tr>
+<tr>
+<td>3b 作業ディレクトリを初期化する</td>
+<td>2</td>
+</tr>
+<tr>
+<td>3c 構成を検証する</td>
+<td>3</td>
+</tr>
+<tr>
+<td>3d 実行計画を作って確認する</td>
+<td>4</td>
+</tr>
+<tr>
+<td>3e 変更を適用する</td>
+<td>5</td>
+</tr>
+<tr>
+<td>3f 管理下のインフラを破棄する</td>
+<td>6</td>
+</tr>
+<tr>
+<td>3g 書式とスタイルを整える</td>
+<td>7</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. ワークフロー全体（3a）</h2>
+<pre><code class="language-text">Write ──→ init ──→ (validate) ──→ plan ──→ apply ──→ ... ──→ destroy
+ 構成を書く  初期化    検証          計画を見る   適用         不要になったら破棄
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>コマンド</th>
+<th>何をするか</th>
+<th>状態・現実を変えるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>書く</td>
+<td>（エディタ）</td>
+<td><code>.tf</code> に望む状態を書く</td>
+<td>いいえ</td>
+</tr>
+<tr>
+<td>初期化</td>
+<td><code>terraform init</code></td>
+<td>プロバイダー・モジュールを入れ、バックエンドを準備する</td>
+<td>状態は変えない（<code>.terraform/</code> とロックファイルを作る）</td>
+</tr>
+<tr>
+<td>整形</td>
+<td><code>terraform fmt</code></td>
+<td>書式をそろえる</td>
+<td>ファイルを書き換える（インフラは変えない）</td>
+</tr>
+<tr>
+<td>検証</td>
+<td><code>terraform validate</code></td>
+<td>構成の文法・内部の整合を調べる</td>
+<td>いいえ</td>
+</tr>
+<tr>
+<td>計画</td>
+<td><code>terraform plan</code></td>
+<td>現実・状態・構成を比べ、変更案を出す</td>
+<td><strong>いいえ</strong>（読み取りだけ）</td>
+</tr>
+<tr>
+<td>適用</td>
+<td><code>terraform apply</code></td>
+<td>計画を実行する</td>
+<td><strong>はい</strong>（現実と状態を変える）</td>
+</tr>
+<tr>
+<td>破棄</td>
+<td><code>terraform destroy</code></td>
+<td>管理下のものをすべて消す</td>
+<td><strong>はい</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>plan</code> → <code>apply</code> を続けて実行すると、<code>apply</code> は内部で計画を作り直して承認を求める。<strong>計画を保存して <code>apply</code> に渡す</strong>こともできる（4 節）。</p>
+<p>どのコマンドも、<strong>いま選んでいるワークスペース</strong>の状態に対して働く（6 章）。</p>
+<hr />
+<h2>2. <code>terraform init</code>（3b）</h2>
+<p>作業ディレクトリを使える状態にする。<strong>他のコマンドの前に 1 回</strong>、構成やバックエンドを変えたらもう一度実行する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>仕事</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>バックエンドの初期化</td>
+<td><code>backend</code> ブロックの設定を読み、状態の置き場所を準備する。無ければローカル（6 章）</td>
+</tr>
+<tr>
+<td>モジュールの取得</td>
+<td><code>module</code> ブロックの <code>source</code> からコードを <code>.terraform/modules/</code> に取得する（5 章）</td>
+</tr>
+<tr>
+<td>プロバイダーの取得</td>
+<td>制約に合う版をダウンロードし、<code>.terraform/providers/</code> に置く。ロックファイルを作る・更新する（2 章）</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>init</code> は <strong>何度実行してもよい</strong>（冪等）。出力例（実行・モジュールを使う構成）：</p>
+<pre><code class="language-text">$ terraform init
+Initializing the backend...
+Initializing modules...
+- web in modules/pet
+- worker in modules/pet
+Initializing provider plugins...
+- Reusing previous version of hashicorp/random from the dependency lock file
+- Using hashicorp/random v3.9.1 from the shared cache directory
+...
+Terraform has been successfully initialized!
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>効果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-upgrade</code></td>
+<td>プロバイダーとモジュールを、制約に合う最新へ選び直す（ロックファイルも更新）</td>
+</tr>
+<tr>
+<td><code>-backend=false</code></td>
+<td>バックエンドの初期化を飛ばす（<code>validate</code> だけしたい CI など）</td>
+</tr>
+<tr>
+<td><code>-input=false</code></td>
+<td>入力を求めない（自動化向け）</td>
+</tr>
+<tr>
+<td><code>-migrate-state</code></td>
+<td>バックエンドを変えたとき、状態を新しい置き場所へ移す（6 章）</td>
+</tr>
+<tr>
+<td><code>-reconfigure</code></td>
+<td>バックエンドの設定を、移行せずに設定し直す（6 章）</td>
+</tr>
+<tr>
+<td><code>-backend-config=...</code></td>
+<td>バックエンドの一部の設定を実行時に渡す（部分構成・6 章）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>init</code> を忘れる</strong>と、他のコマンドは「プロバイダーが入っていない」と止まる（実行）：</p>
+<pre><code class="language-text">$ terraform validate
+╷
+│ Error: Missing required provider
+│
+│ This configuration requires provider
+│ registry.terraform.io/hashicorp/random, but that provider isn't available.
+│ You may be able to install it automatically by running:
+│   terraform init
+╵
+</code></pre>
+<p>新しい <code>module</code> ブロックを足した後も <code>init</code> が要る（<code>Module not installed</code>。実行で確認）。</p>
+<hr />
+<h2>3. <code>terraform validate</code>（3c）</h2>
+<p>構成を <strong>ネットワークにも状態にもつながず</strong>に検査する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>見つけられる</th>
+<th>見つけられない</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文法の誤り・存在しない引数・未宣言のリソースや変数への参照・型の不一致・モジュールの必須入力の不足</td>
+<td>実際の API の都合（名前の重複・権限・値の範囲など）。それは <code>plan</code> / <code>apply</code> で初めて分かる</td>
+</tr>
+</tbody>
+</table></div>
+<p>実行例：<code>random_pet.q</code> を参照しているが、宣言したのは <code>random_pet.p</code>（<code>init</code> 後）。</p>
+<pre><code class="language-text">$ terraform validate
+╷
+│ Error: Reference to undeclared resource
+│
+│   on main.tf line 13, in output &quot;x&quot;:
+│   13:   value = random_pet.q.id
+│
+│ A managed resource &quot;random_pet&quot; &quot;q&quot; has not been declared in the root
+│ module.
+╵
+</code></pre>
+<p>成功時：</p>
+<pre><code class="language-text">$ terraform validate
+Success! The configuration is valid.
+</code></pre>
+<ul>
+<li><strong><code>init</code> の後</strong>に実行する（プロバイダーのスキーマが要るため）。<code>init -backend=false</code> でもよい。</li>
+<li><code>-json</code> で機械可読な出力が出る（<code>&quot;valid&quot;: true</code>・<code>error_count</code>・<code>diagnostics</code>）。終了コードは、問題なしで 0、誤りで 1。</li>
+<li><strong><code>validate</code> が通っても <code>plan</code> で失敗することはある</strong>。たとえば、プロバイダーが <code>sensitive</code> と印を付けた属性（<code>random_password.result</code> など）を使った出力を <code>sensitive = true</code> なしで定義すると、<code>validate</code> は通り、<code>plan</code> が失敗する（実行・4 章。<code>sensitive = true</code> の入力変数を使った出力なら <code>validate</code> でも失敗する）。<code>for_each</code> の集合に「適用後に分かる値」を使った場合も、<code>plan</code> で初めて失敗する（実行・4 章）。</li>
+</ul>
+<hr />
+<h2>4. <code>terraform plan</code>（3d）</h2>
+<p><code>plan</code> は、変更案を作って見せる。<strong>何も変えない</strong>。次の 3 つをする：</p>
+<ol>
+<li>状態に載っている現実のオブジェクトの <strong>現在の姿を読み取る</strong>（リフレッシュ）。</li>
+<li><strong>構成と状態を比べ</strong>、差を見つける。</li>
+<li>現実を構成に合わせるための <strong>操作の一覧</strong>を出す。</li>
+</ol>
+<p>実行例（<code>random_pet</code> と <code>local_file</code> の作成）の抜粋：</p>
+<pre><code class="language-text">$ terraform plan -out=tfplan
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # random_pet.name will be created
+  + resource &quot;random_pet&quot; &quot;name&quot; {
+      + id        = (known after apply)
+      + keepers   = {
+          + &quot;greeting&quot; = &quot;hello&quot;
+        }
+      + length    = 2
+      + separator = &quot;-&quot;
+    }
+
+Plan: 2 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + pet = (known after apply)
+
+Saved the plan to: tfplan
+
+To perform exactly these actions, run the following command to apply:
+    terraform apply &quot;tfplan&quot;
+</code></pre>
+<h3>記号と用語</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号・語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>+</code></td>
+<td>作成</td>
+</tr>
+<tr>
+<td><code>-</code></td>
+<td>削除</td>
+</tr>
+<tr>
+<td><code>~</code></td>
+<td>その場で更新（in-place）</td>
+</tr>
+<tr>
+<td><code>-/+</code></td>
+<td><strong>作り直し</strong>（削除してから作成。<code>create_before_destroy</code> なら作成が先で <code>+/-</code>）</td>
+</tr>
+<tr>
+<td><code>&lt;=</code></td>
+<td>データソースの読み取り（<code>read during apply</code> なら適用時に読む）</td>
+</tr>
+<tr>
+<td><code>(known after apply)</code></td>
+<td>適用するまで値が決まらない</td>
+</tr>
+<tr>
+<td><code># forces replacement</code></td>
+<td>この属性の変更が作り直しを強いる</td>
+</tr>
+<tr>
+<td><code>must be replaced</code> / <code>will be replaced, as requested</code></td>
+<td>作り直し／<code>-replace</code> で要求された作り直し</td>
+</tr>
+<tr>
+<td><code>will be destroyed ... (because ... is not in configuration)</code></td>
+<td>構成から消えたので破棄される</td>
+</tr>
+<tr>
+<td><code>Plan: N to add, N to change, N to destroy.</code></td>
+<td>件数の要約（<code>import</code> があれば <code>N to import</code> も）</td>
+</tr>
+</tbody>
+</table></div>
+<p>「変更なし」のとき：</p>
+<pre><code class="language-text">No changes. Your infrastructure matches the configuration.
+</code></pre>
+<h3>3 つのモード（排他）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>指定</th>
+<th>目的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>通常</td>
+<td>（なし）</td>
+<td>構成に合わせる</td>
+</tr>
+<tr>
+<td>破棄</td>
+<td><code>-destroy</code></td>
+<td>すべて消す計画を出す（<code>terraform destroy</code> と同じ内容）</td>
+</tr>
+<tr>
+<td>リフレッシュのみ</td>
+<td><code>-refresh-only</code></td>
+<td><strong>インフラは変えず</strong>、外部で起きた変更を状態に取り込む（ドリフト対応・6 章）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>主なオプション</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>効果</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-out=FILE</code></td>
+<td>計画をファイルに保存する</td>
+<td><strong>ファイルには機密値が平文で入る</strong>。秘密として扱う</td>
+</tr>
+<tr>
+<td><code>-var 'NAME=VALUE'</code> / <code>-var-file=FILE</code></td>
+<td>変数の値を渡す</td>
+<td><code>-var</code> は <strong>その実行だけ</strong>有効。次の実行に引き継がれない（実行で確認：<code>-var greeting=hi</code> で適用した後、<code>-var</code> なしで <code>plan</code> すると <code>hello</code> に戻す計画が出た）</td>
+</tr>
+<tr>
+<td><code>-refresh=false</code></td>
+<td>リフレッシュを飛ばす</td>
+<td>速いが、外部の変更を見逃す。<code>-refresh-only</code> とは併用不可</td>
+</tr>
+<tr>
+<td><code>-replace=ADDR</code></td>
+<td>指定したリソースを作り直す</td>
+<td>壊れたものを作り直すとき。<code>-destroy</code> とは併用不可</td>
+</tr>
+<tr>
+<td><code>-target=ADDR</code></td>
+<td>指定したリソースと依存先だけを対象にする</td>
+<td><strong>例外用</strong>（下記）</td>
+</tr>
+<tr>
+<td><code>-detailed-exitcode</code></td>
+<td>0＝差分なし、1＝エラー、2＝差分あり</td>
+<td>CI で差分検知に使う（実行で確認）</td>
+</tr>
+<tr>
+<td><code>-lock=false</code> / <code>-lock-timeout=DUR</code></td>
+<td>ロックを使わない／取れるまで待つ</td>
+<td>6 章</td>
+</tr>
+<tr>
+<td><code>-input=false</code></td>
+<td>入力を求めない</td>
+<td>値の足りない変数があるとエラーになる</td>
+</tr>
+<tr>
+<td><code>-parallelism=N</code></td>
+<td>同時に処理する数（既定 10）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>-target</code> を使うと、必ず警告が出る（実行）：</p>
+<pre><code class="language-text">│ Warning: Resource targeting is in effect
+│
+│ You are creating a plan with the -target option, which means that the
+│ result of this plan may not represent all of the changes requested by the
+│ current configuration.
+│
+│ The -target option is not for routine use, and is provided only for
+│ exceptional situations such as recovering from errors or mistakes, or when
+│ Terraform specifically suggests to use it as part of an error message.
+╵
+</code></pre>
+<p>日常の運用で <code>-target</code> に頼ると、構成と現実のずれ（ドリフト）が隠れる。<strong>エラーからの復旧や、Terraform 自身が勧めたときだけ</strong>使う。</p>
+<h3>保存した計画</h3>
+<pre><code class="language-text">$ terraform plan -out=tfplan
+$ terraform show tfplan         # 計画を読み直す（-json も可）
+$ terraform apply tfplan        # 承認の確認なしで、保存した内容どおりに実行する
+</code></pre>
+<p>保存した計画を <code>apply</code> に渡すと、<strong>計画後に状態が変わっていれば失敗する</strong>（実行）：</p>
+<pre><code class="language-text">$ terraform apply p1
+╷
+│ Error: Saved plan is stale
+│
+│ The given plan file can no longer be applied because the state was changed
+│ by another operation after the plan was created.
+╵
+</code></pre>
+<p>「計画の確認を人が行い、その内容だけを自動で適用する」運用（承認ゲート）に向く。<code>-out</code> なしで実行した <code>plan</code> の最後には、「<code>-out</code> を使っていないので、この後の <code>apply</code> で同じ操作になる保証はない」という注意が出る。</p>
+<hr />
+<h2>5. <code>terraform apply</code>（3e）</h2>
+<p>計画を <strong>実行</strong>する。引数なしなら、その場で計画を作って表示し、承認を求める（実行）：</p>
+<pre><code class="language-text">$ terraform apply
+...
+Plan: 1 to add, 2 to change, 1 to destroy.
+
+Do you want to perform these actions?
+  Terraform will perform the actions described above.
+  Only 'yes' will be accepted to approve.
+
+  Enter a value:
+</code></pre>
+<p><strong><code>yes</code> だけ</strong>が承認になる（それ以外は «Apply cancelled.»）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>形</th>
+<th>動き</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>terraform apply</code></td>
+<td>計画を作り、承認を求め、実行</td>
+</tr>
+<tr>
+<td><code>terraform apply -auto-approve</code></td>
+<td>承認の確認なしで実行（自動化向け。直前に計画を見る手順がなければ危険）</td>
+</tr>
+<tr>
+<td><code>terraform apply tfplan</code></td>
+<td>保存した計画を実行（承認を求めない。計画の承認は別の工程で済んでいる前提）</td>
+</tr>
+<tr>
+<td><code>terraform apply -replace=ADDR</code></td>
+<td>そのリソースを作り直す</td>
+</tr>
+<tr>
+<td><code>terraform apply -refresh-only</code></td>
+<td>状態だけを現実に合わせる（インフラは変えない）</td>
+</tr>
+<tr>
+<td><code>terraform apply -target=ADDR</code></td>
+<td>指定したものだけ（例外用）</td>
+</tr>
+</tbody>
+</table></div>
+<p>適用の出力（実行）：</p>
+<pre><code class="language-text">random_pet.name: Creating...
+random_pet.name: Creation complete after 0s [id=inspired-raptor]
+local_file.note: Creating...
+local_file.note: Creation complete after 0s [id=1c25e6c334ac350935edeb4fad2f89f3b4d0c003]
+
+Apply complete! Resources: 2 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+pet = &quot;inspired-raptor&quot;
+</code></pre>
+<ul>
+<li><strong>依存のあるものは順番に、ないものは並列に</strong>処理する。上の例は <code>local_file</code> が <code>random_pet</code> の出力を使うので、<code>random_pet</code> が先。</li>
+<li>失敗したら、<strong>そこまでに成功した分は状態に記録される</strong>。直して <code>apply</code> し直すと、残りだけが処理される（実行：書き込めないパスの <code>local_file</code> を <code>random_pet</code> に依存させると、<code>random_pet</code> は作られて状態に残り、<code>local_file</code> は <code>Create local file error</code> で失敗した）。</li>
+</ul>
+<pre><code class="language-text">random_pet.ok: Creation complete after 0s [id=fresh-haddock]
+local_file.bad: Creating...
+╷
+│ Error: Create local file error
+...
+│ +Original Error: mkdir /proc/nope: no such file or directory
+╵
+$ terraform state list
+random_pet.ok
+</code></pre>
+<ul>
+<li>適用で使った状態は書き込まれる。<code>terraform.tfstate</code>（またはバックエンド）が更新される。</li>
+<li><code>-replace</code> と、昔の <code>terraform taint</code> の違い：<code>-replace</code> は <strong>計画に出る</strong>ので確認でき、状態に印を残さない。<code>taint</code> は非推奨（7 章）。</li>
+</ul>
+<hr />
+<h2>6. <code>terraform destroy</code>（3f）</h2>
+<p><strong>現在のワークスペースの状態が管理するものを、すべて</strong>破棄する。<code>terraform apply -destroy</code> と同じ（<code>plan -destroy</code> で内容を先に見られる）。</p>
+<pre><code class="language-text">$ terraform plan -destroy
+...
+Changes to Outputs:
+  - pet = &quot;adapting-muskox&quot; -&gt; null
+
+$ terraform destroy -auto-approve
+...
+  # random_pet.name will be destroyed
+  - resource &quot;random_pet&quot; &quot;name&quot; {
+      - id        = &quot;adapting-muskox&quot; -&gt; null
+...
+local_file.note: Destroying... [id=815b3ec46a49314989c6b4d3fb5bb247712c85e1]
+local_file.note: Destruction complete after 0s
+random_pet.name: Destroying... [id=adapting-muskox]
+random_pet.name: Destruction complete after 0s
+
+Destroy complete! Resources: 2 destroyed.
+</code></pre>
+<ul>
+<li>依存のあるものは <strong>逆順</strong>（使っている側が先）に消える。</li>
+<li><strong><code>prevent_destroy = true</code></strong> のリソースがあると、破棄の計画が <strong>エラーで止まる</strong>（実行・4 章）。</li>
+<li>一部だけ消したいなら、構成からそのブロックを消して <code>apply</code>（通常の変更）。<code>-target</code> は例外用。</li>
+<li>状態から外すだけで現実のオブジェクトは残したいときは、<code>destroy</code> ではなく <code>removed</code> ブロックまたは <code>terraform state rm</code>（7 章）。</li>
+</ul>
+<hr />
+<h2>7. <code>terraform fmt</code>（3g）</h2>
+<p>構成ファイルを <strong>標準の書式</strong>に整える。<strong>ファイルを書き換える</strong>（インフラは変えない）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>効果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>（なし）</td>
+<td>カレントディレクトリの <code>.tf</code> / <code>.tfvars</code> を書き換え、変えたファイル名を表示</td>
+</tr>
+<tr>
+<td><code>-recursive</code></td>
+<td>サブディレクトリも対象にする</td>
+</tr>
+<tr>
+<td><code>-check</code></td>
+<td>書き換えず、整っていなければ <strong>終了コード 3</strong>（整っていれば 0）。CI 向け</td>
+</tr>
+<tr>
+<td><code>-diff</code></td>
+<td>差分を表示する</td>
+</tr>
+<tr>
+<td><code>-</code></td>
+<td>標準入力を整形して標準出力へ</td>
+</tr>
+</tbody>
+</table></div>
+<p>実行例（崩れた書式に <code>-check -diff</code>）：</p>
+<pre><code class="language-text">$ terraform fmt -check -diff
+main.tf
+--- old/main.tf
++++ new/main.tf
+@@ -1,12 +1,12 @@
+ terraform {
+-required_providers {
++  required_providers {
+     random = { source = &quot;hashicorp/random&quot; }
+   }
+ }
+ 
+-resource &quot;random_pet&quot;   &quot;p&quot; {
+-length=2
+-    separator    =&quot;_&quot;
++resource &quot;random_pet&quot; &quot;p&quot; {
++  length    = 2
++  separator = &quot;_&quot;
+ }
+</code></pre>
+<p>実行して確かめた終了コード：崩れた書式に <code>fmt -check</code> で <strong>3</strong>、整った後は <strong>0</strong>。</p>
+<p><code>fmt</code> が整えるのは、<strong>インデントを 2 スペースにする・連続する引数の <code>=</code> をそろえる</strong>などの書式。<strong>命名規則やファイルの分け方までは強制しない</strong>（スタイルガイドの一部だけを適用する）。</p>
+<h3>スタイル規約（公式のスタイルガイドの要点）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>規約</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>インデント</td>
+<td>入れ子 1 段につき 2 スペース</td>
+</tr>
+<tr>
+<td>引数の並び</td>
+<td>ブロックの先頭に引数、その下に入れ子ブロック。<code>count</code> / <code>for_each</code> などのメタ引数は先頭、<code>lifecycle</code> のようなメタ引数のブロックは最後</td>
+</tr>
+<tr>
+<td>名前</td>
+<td>小文字と下線の短い名詞。<strong>リソース名に種別を入れない</strong>（アドレスに種別が入っているため）</td>
+</tr>
+<tr>
+<td>ファイルの分け方</td>
+<td><code>main.tf</code>（リソース）・<code>providers.tf</code>・<code>terraform.tf</code>（<code>terraform</code> ブロック）・<code>variables.tf</code>・<code>outputs.tf</code>・<code>locals.tf</code>・<code>backend.tf</code> など</td>
+</tr>
+<tr>
+<td>変数・出力</td>
+<td>すべてに <code>type</code> と <code>description</code> を付ける。任意の変数には既定値、機密には <code>sensitive</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>コミットの前に <code>terraform fmt</code>（必要なら Git のプリコミットフック）を実行するのが推奨。</p>
+<hr />
+<h2>8. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新しく clone したら</td>
+<td><code>terraform init</code>。ロックファイルがあれば同じ版が入る</td>
+</tr>
+<tr>
+<td>構成を書き換えた</td>
+<td><code>fmt</code> → <code>validate</code> → <code>plan</code> → 差分を読む → <code>apply</code></td>
+</tr>
+<tr>
+<td>承認を人が行い、実行は自動で</td>
+<td><code>plan -out</code> を保存し、確認後に <code>apply tfplan</code></td>
+</tr>
+<tr>
+<td>計画は古くなっていないか</td>
+<td>保存した計画は、状態が変わると stale で失敗する。作り直す</td>
+</tr>
+<tr>
+<td>特定のリソースだけ壊れた</td>
+<td><code>apply -replace=ADDR</code>（<code>-target</code> ではなく）</td>
+</tr>
+<tr>
+<td>現実が手で変えられた</td>
+<td><code>plan</code> で差を見る。取り込むだけなら <code>-refresh-only</code>（6 章）</td>
+</tr>
+<tr>
+<td>CI で差分検知</td>
+<td><code>plan -detailed-exitcode</code>（2 なら差分）。書式は <code>fmt -check</code>（3 なら未整形）</td>
+</tr>
+<tr>
+<td>全部片付けたい</td>
+<td><code>destroy</code>（先に <code>plan -destroy</code> で確認）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>9. 落としやすい点</h2>
+<ul>
+<li><strong><code>plan</code> は読み取りだけだが、プロバイダーは現実の API を呼ぶ</strong>（リフレッシュのため）。ネットワークとアクセス権が要る。</li>
+<li><strong><code>-var</code> は 1 回だけ</strong>。次の実行に残らない。値を固定するなら <code>terraform.tfvars</code> や <code>*.auto.tfvars</code>（4 章）。</li>
+<li><strong><code>-out</code> の計画ファイルには機密値が平文で入る</strong>。</li>
+<li><strong><code>apply tfplan</code> は承認を求めない</strong>。<code>-auto-approve</code> の指定も要らない。</li>
+<li><strong><code>apply -auto-approve</code> で、見ていない計画を実行しない</strong>。</li>
+<li><strong><code>validate</code> が通っても <code>plan</code> で失敗する</strong>ことがある（<code>validate</code> は API の都合やアプリケーション時にしか分からない値を見ない）。</li>
+<li><strong><code>fmt -check</code> の終了コードは 3</strong>（整っていなければ）。<strong><code>plan -detailed-exitcode</code> の差分ありは 2</strong>。</li>
+<li><strong><code>-target</code> は日常の道具ではない</strong>。ドリフトを隠し、構成全体の整合を崩す。</li>
+<li><strong><code>terraform destroy</code> は「現在のワークスペース」の分だけ</strong>消す。ワークスペースを間違えない。</li>
+</ul>
+<hr />
+<h2>10. 事実 → 根拠（URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>plan・apply・destroy の役割。plan は変更せず、保存できる。apply は確認を求め、保存した計画も実行できる。destroy は現在のワークスペースの分を消す</td>
+<td>https://developer.hashicorp.com/terraform/cli/run</td>
+</tr>
+<tr>
+<td>plan の 3 つのモードと主なオプション（<code>-refresh=false</code>・<code>-replace</code>・<code>-target</code>・<code>-var</code>・<code>-var-file</code>・<code>-out</code>・<code>-detailed-exitcode</code>・<code>-lock</code>・<code>-parallelism</code>）。計画ファイルに機密値が平文で入る。記号 <code>+</code> <code>-</code> <code>~</code> <code>-/+</code></td>
+<td>https://developer.hashicorp.com/terraform/cli/commands/plan</td>
+</tr>
+<tr>
+<td>スタイル規約（2 スペース・<code>=</code> のそろえ・命名・ファイルの分け方）と、<code>fmt</code> は一部だけを適用すること・<code>-recursive</code></td>
+<td>https://developer.hashicorp.com/terraform/language/style</td>
+</tr>
+<tr>
+<td><code>init</code> がロックファイルを作る・更新する、<code>-upgrade</code></td>
+<td>https://developer.hashicorp.com/terraform/language/files/dependency-lock</td>
+</tr>
+<tr>
+<td><code>validate</code> は構成だけを見て、リモートの状態やプロバイダーの API には触れない（<code>terraform validate -help</code> の説明）</td>
+<td>実行（Terraform 1.12.2）</td>
+</tr>
+<tr>
+<td><code>validate</code> のエラー（未宣言の参照・プロバイダー未導入・モジュール未導入）と成功メッセージ、<code>-json</code></td>
+<td>実行（同上）</td>
+</tr>
+<tr>
+<td><code>fmt -check -diff</code> の出力、終了コード（未整形 3・整形済み 0）、<code>validate -json</code> の形</td>
+<td>実行（同上）</td>
+</tr>
+<tr>
+<td><code>plan</code> の出力（<code>+</code>・<code>-/+</code>・<code>forces replacement</code>・<code>must be replaced</code>・<code>known after apply</code>・<code>Plan: N to add</code>）、<code>-out</code> の保存メッセージ、<code>-detailed-exitcode</code>（0・1・2）、<code>-target</code> の警告、stale な計画のエラー、承認プロンプト</td>
+<td>実行（同上）</td>
+</tr>
+<tr>
+<td><code>-var</code> が次の実行に残らず、既定値に戻る計画が出る</td>
+<td>実行（同上。<code>-var greeting=hi</code> で適用 → <code>-var</code> なしの <code>plan</code> で <code>keepers</code> の変更による作り直しが出た）</td>
+</tr>
+<tr>
+<td>途中で失敗した <code>apply</code> は、成功した分を状態に残す。<code>create_before_destroy</code> の作り直しは <code>+/-</code> と表示される。<code>fmt -</code> は標準入力を整形する</td>
+<td>実行（同上）</td>
+</tr>
+<tr>
+<td><code>terraform taint</code> は非推奨で、<code>apply -replace</code> を使う（計画で確認できるため）</td>
+<td>https://developer.hashicorp.com/terraform/cli/commands/taint</td>
+</tr>
+<tr>
+<td><code>prevent_destroy</code> で <code>destroy</code> がエラーになる</td>
+<td>実行（同上）・ https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-fundamentals.html">Terraform の基礎（プロバイダー・バージョン・複数プロバイダー・状態）</a></div><div><a href="04-configuration.html">Terraform の構成（resource・data・変数・型・式と関数・依存関係・条件・機密情報）</a> →</div></div>
+</div></body></html>
