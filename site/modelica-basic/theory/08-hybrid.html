@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>離散・ハイブリッド（when・pre・edge・reinit・noEvent・sample、イベントとゼロ交差） | Modelica によるモデリング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 離散・ハイブリッド（when・pre・edge・reinit・noEvent・sample、イベントとゼロ交差）</nav>
+<h1>離散・ハイブリッド（when・pre・edge・reinit・noEvent・sample、イベントとゼロ交差）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>イベント</strong>がどんなときに起きるか（条件式の値が変わる、時間が来る）と、その間の変数の振る舞いを説明できる。</li>
+<li><code>when</code> 方程式と <code>if</code> 式の違いを使い分けられる。</li>
+<li><code>pre</code>・<code>edge</code>・<code>change</code> で、イベントの直前の値・立ち上がりを扱える。</li>
+<li><code>reinit</code> で状態を不連続に書き換えるモデル（跳ね返るボール）を書き、解析解と照合できる。</li>
+<li><code>sample</code> で周期的なイベントを作れ、<code>noEvent</code> でイベントを抑えられる。</li>
+<li><code>when</code> の単一代入の規則と、典型的な誤りを読める。</li>
+</ul>
+<p>教材全体での比重は <strong>10%</strong>（教材独自の配分）。仕様 3.7 の 8.3.5・8.5・3.7.2・3.7.5 が中心。例は OpenModelica 1.27.2。チャタリング（Zeno）は 11 章。</p>
+<hr />
+<h2>1. イベントとハイブリッドモデル</h2>
+<p>連続時間の微分方程式に、<strong>瞬間的に起こる事象</strong>（イベント）が混ざったモデルを<strong>ハイブリッド</strong>という。仕様はイベントを、条件が成り立つ瞬間・時刻が来る瞬間などの<strong>瞬間的な出来事</strong>と定める（8.5 節）。</p>
+<ul>
+<li><code>when</code> の条件・<code>if</code> の条件・<code>if</code> 式の条件など、<strong>イベントを起こす式</strong>（<code>x &gt; 2</code>、<code>floor(x)</code> など）の値が変わると、積分が止まってイベントが起きる（8.5 節）。</li>
+<li>イベントを起こす式は内部に<strong>値の記憶</strong>を持ち、<strong>連続な積分の間は、直前のイベントでの値のまま</strong>。値はイベントの瞬間にだけ変わる。したがって積分の間、<code>if</code> 式はいつも同じ分岐を評価し、微分方程式は連続になる。</li>
+<li>値が変わる瞬間を探す仕組み（ゼロ交差の検出）が処理系に要る。仕様は「条件が変わる小さな区間を探し、イベントはその区間の右端で起こす」と書く。</li>
+<li>連続時間変数は、イベントで<strong>不連続に変わりうる</strong>（4.5.4 節）。<code>Integer</code>・<code>Boolean</code> などの<strong>離散時間変数</strong>は、イベントのときだけ変わる。</li>
+<li>イベントを起こす主な関数: <code>div</code>・<code>mod</code>・<code>rem</code>・<code>ceil</code>・<code>floor</code>・<code>integer</code>（仕様 3.7.2 節。<code>noEvent</code> で抑えられる）。</li>
+</ul>
+<hr />
+<h2>2. when 方程式</h2>
+<pre><code class="language-modelica">when 条件 then
+  方程式…
+end when;
+</code></pre>
+<ul>
+<li><strong>条件が false から true に変わる瞬間にだけ</strong>、中の方程式が有効になる（仕様 8.3.5 節）。条件は<strong>離散時間の Boolean 式</strong>（またはそのベクトル）。ベクトルなら、どれかの要素が true になる瞬間。</li>
+<li>中の方程式の<strong>順序に意味は無い</strong>（8.3.5 節）。</li>
+<li>代入される変数は、<strong>次のイベントまで値を保つ</strong>。<code>when</code> が有効でない間の値は、<code>pre</code>（直前の値）に等しい。</li>
+<li><strong><code>when</code> は入れ子にできない</strong>。<code>if</code>・<code>for</code> の中に置けるのは、条件が<strong>評価できる式</strong>のときだけ（8.3.5.2 節）。<code>initial equation</code> の中には置けない。</li>
+<li><code>elsewhen</code> を続けると、前の条件が有効なときは後ろは無効（優先順）。</li>
+</ul>
+<h3>2-1. when と if の違い</h3>
+<pre><code class="language-modelica">model WhenVsIf &quot;if 式と when 方程式の違い&quot;
+  parameter Real pi = Modelica.Constants.pi;
+  Real u = sin(2 * pi * time) &quot;信号&quot;;
+  Real a &quot;if 式: 常に u の状態を反映する&quot;;
+  Integer count(start = 0, fixed = true) &quot;when: u が 0.5 を上向きに横切った回数&quot;;
+equation
+  a = if u &gt; 0.5 then 1 else 0;
+  when u &gt; 0.5 then
+    count = pre(count) + 1;
+  end when;
+end WhenVsIf;
+
+model Edge &quot;edge は b が false から true になる瞬間だけ true&quot;
+  Boolean b = time &gt; 1 and time &lt; 2;
+  Integer n(start = 0, fixed = true);
+  Integer m(start = 0, fixed = true);
+equation
+  when edge(b) then
+    n = pre(n) + 1;
+  end when;
+  when change(b) then
+    m = pre(m) + 1;
+  end when;
+end Edge;
+
+model Sample &quot;sample による周期的なイベント&quot;
+  Integer n(start = 0, fixed = true);
+  Real tl(start = 0, fixed = true) &quot;最後のイベントの時刻&quot;;
+equation
+  when sample(0.5, 0.5) then
+    n = pre(n) + 1;
+    tl = time;
+  end when;
+end Sample;
+
+model ElseWhen &quot;when ... elsewhen&quot;
+  Integer state(start = 0, fixed = true);
+equation
+  when time &gt; 1 then
+    state = 1;
+  elsewhen time &gt; 2 then
+    state = 2;
+  end when;
+end ElseWhen;
+
+model AlgWhen &quot;algorithm の中の when 文：離散変数は前の値で初期化される&quot;
+  Integer n(start = 0, fixed = true);
+algorithm
+  when sample(1, 1) then
+    n := n + 1;
+  end when;
+end AlgWhen;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadModel(Modelica);
+loadFile(&quot;c8_when.mo&quot;);
+simulate(WhenVsIf, stopTime = 3, numberOfIntervals = 600, tolerance = 1e-8);
+print(&quot;WhenVsIf: count(3) = &quot; + String(val(count, 3.0)) + &quot;  (上向きの横切りは t = 1/12, 13/12, 25/12 の 3 回)\n&quot;);
+print(&quot;WhenVsIf: a(0.1) = &quot; + String(val(a, 0.1)) + &quot;, a(0.5) = &quot; + String(val(a, 0.5)) + &quot;, a(0.1+1) = &quot; + String(val(a, 1.1)) + &quot;\n&quot;);
+simulate(Edge, stopTime = 3, numberOfIntervals = 300);
+print(&quot;Edge: n(3) = &quot; + String(val(n, 3.0)) + &quot;, m(3) = &quot; + String(val(m, 3.0)) + &quot;\n&quot;);
+simulate(Sample, stopTime = 2.2, numberOfIntervals = 220);
+print(&quot;Sample: n(2.2) = &quot; + String(val(n, 2.2)) + &quot;, tl(2.2) = &quot; + String(val(tl, 2.2)) + &quot;\n&quot;);
+simulate(ElseWhen, stopTime = 3, numberOfIntervals = 300);
+print(&quot;ElseWhen: state(0.5) = &quot; + String(val(state, 0.5)) + &quot;, state(1.5) = &quot; + String(val(state, 1.5)) + &quot;, state(2.5) = &quot; + String(val(state, 2.5)) + &quot;\n&quot;);
+simulate(AlgWhen, stopTime = 3.5, numberOfIntervals = 350);
+print(&quot;AlgWhen: n(3.5) = &quot; + String(val(n, 3.5)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">WhenVsIf: count(3) = 3  (上向きの横切りは t = 1/12, 13/12, 25/12 の 3 回)
+WhenVsIf: a(0.1) = 1, a(0.5) = 0, a(0.1+1) = 1
+Edge: n(3) = 1, m(3) = 2
+Sample: n(2.2) = 4, tl(2.2) = 2
+ElseWhen: state(0.5) = 0, state(1.5) = 1, state(2.5) = 2
+AlgWhen: n(3.5) = 3
+</code></pre>
+<ul>
+<li><code>WhenVsIf</code>: <code>a = if u &gt; 0.5 then 1 else 0</code> は、<strong>いつでも</strong>条件の真偽を反映する（<code>a</code> は <code>u</code> が 0.5 を超えている間 1）。<code>when u &gt; 0.5</code> は、<strong>上向きに横切った瞬間だけ</strong>有効で、<code>count</code> は 1 秒周期の信号で 3 秒間に 3 を数えた。<strong>「条件を満たしている間」なら <code>if</code>、「満たし始めた瞬間」なら <code>when</code></strong>。</li>
+<li><code>ElseWhen</code>: <code>state</code> は 1 秒で 1、2 秒で 2。<code>elsewhen</code> は前の条件が有効な瞬間には働かない。</li>
+<li><code>Sample</code> は下の <code>sample</code>。<code>AlgWhen</code> は 5 節。</li>
+</ul>
+<hr />
+<h2>3. pre・edge・change</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>式</th>
+<th>意味（仕様 3.7.5 節）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pre(y)</code></td>
+<td><code>y</code> の<strong>左極限</strong>。イベントの瞬間の、そのイベントで <code>y</code> が変わる直前の値</td>
+</tr>
+<tr>
+<td><code>edge(b)</code></td>
+<td><code>b and not pre(b)</code>。<code>b</code> が false から true になる瞬間だけ true</td>
+</tr>
+<tr>
+<td><code>change(v)</code></td>
+<td><code>v &lt;&gt; pre(v)</code>。<code>v</code> が変わった瞬間 true</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>pre</code> は離散時間の式にしか使えない</strong>（連続変数には <code>when</code> の中でだけ使える）。関数の中では使えない。</li>
+<li><code>pre(y)</code> の初期値は、初期化で決まる。離散変数に <code>start</code> と <code>fixed = true</code> を付けて与える（上の <code>count</code>・<code>n</code>）。</li>
+<li><strong>「前の値を使って更新する」ときは <code>pre</code> を付ける</strong>。<code>n = n + 1</code> は、同じ瞬間の <code>n</code> を <code>n</code> で決める<strong>自己参照</strong>で、解けない（7 節）。</li>
+</ul>
+<pre><code class="language-modelica">model NoPre &quot;pre を忘れる&quot;
+  Integer n(start = 0, fixed = true);
+equation
+  when sample(0.5, 0.5) then
+    n = n + 1;
+  end when;
+end NoPre;
+
+model TwoWhens &quot;同じ変数を 2 つの when で決める&quot;
+  Boolean close(start = false, fixed = true);
+equation
+  when time &gt; 1 then
+    close = true;
+  end when;
+  when time &gt; 2 then
+    close = false;
+  end when;
+end TwoWhens;
+
+model WhenAndEq &quot;when の変数を when の外の方程式でも決める&quot;
+  Real y;
+equation
+  y = 1;
+  when time &gt; 1 then
+    y = 2;
+  end when;
+end WhenAndEq;
+
+model ReinitNonState &quot;状態でない変数に reinit&quot;
+  Real x;
+equation
+  x = time;
+  when time &gt; 1 then
+    reinit(x, 0);
+  end when;
+end ReinitNonState;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c8_bad.mo&quot;);
+simulate(NoPre, stopTime = 2);
+getErrorString();
+simulate(TwoWhens, stopTime = 3);
+getErrorString();
+simulate(WhenAndEq, stopTime = 3);
+getErrorString();
+simulate(ReinitNonState, stopTime = 3);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: NoPre&quot;
+end SimulationResult;
+&quot;Error: Failed to solve equation
+  n = n + 1;
+[c8_bad.mo:4:3-6:11:writable] Error: Internal error BackendDAECreate.lowerWhenEqn: equation not handled:
+equation
+  when sample(1, 0.5, 0.5) then
+  n = n + 1;
+  end when;
+&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: TwoWhens&quot;
+end SimulationResult;
+&quot;Error: Too many equations, over-determined system. The model has 2 equation(s) and 1 variable(s).
+[c8_bad.mo:13:5-13:17:writable] Warning: Equation 2 (size: 1) when time &gt; 1.0 then
+  close := true;
+end when; is not big enough to solve for enough variables.
+  Remaining unsolved variables are:
+  Already solved: close
+  Equations used to solve those variables:
+    Equation 1 (size: 1): when time &gt; 2.0 then
+  close := false;
+end when;
+&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: WhenAndEq&quot;
+end SimulationResult;
+&quot;Error: Too many equations, over-determined system. The model has 2 equation(s) and 1 variable(s).
+[c8_bad.mo:25:5-25:10:writable] Warning: Equation 2 (size: 1) when time &gt; 1.0 then
+  y := 2.0;
+end when; is not big enough to solve for enough variables.
+  Remaining unsolved variables are:
+  Already solved: y
+  Equations used to solve those variables:
+    Equation 1 (size: 1): y = 1.0
+&quot;
+record SimulationResult
+    resultFile = &quot;ReinitNonState_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+&quot;[c8_bad.mo:30:3-30:9:writable] Warning: Variable x has attribute stateSelect=StateSelect.always, but can't be selected as a state.
+&quot;
+</code></pre>
+<hr />
+<h2>4. reinit — 状態を書き換える</h2>
+<p><code>reinit(x, expr)</code> は、<code>when</code> の中で、状態変数 <code>x</code> を <code>expr</code> に<strong>書き換える</strong>（仕様 3.7.5 節・8.3.6 節）。</p>
+<ul>
+<li><code>x</code> は <code>Real</code>（またはその配列）で、<strong>状態として選ばれる</strong>必要がある（<code>StateSelect.always</code> と同じ扱い）。</li>
+<li>同じ変数に <code>reinit</code> できるのは<strong>1 つの <code>when</code> 方程式だけ</strong>（その <code>when</code>・<code>elsewhen</code> の各節に書くのはよい。同じ節で複数書くなら <code>if</code> の別の分岐にする。8.3.6 節）。OpenModelica 1.27.2 は、別々の <code>when</code> 2 つで同じ変数に <code>reinit</code> したモデルを <code>checkModel</code> で通した（仕様違反を処理系が検査しないことがある）。</li>
+<li><strong><code>equation</code> 節の <code>when</code> の中</strong>だけ（<code>algorithm</code> の <code>when</code> の中では不可。仕様）。OpenModelica 1.27.2 も <code>algorithm</code> 内の <code>reinit</code> はエラーにした。</li>
+<li>連続時間の状態を不連続に飛ばせる唯一の標準的な方法。</li>
+</ul>
+<p>跳ね返るボール（反発係数 <code>e</code>）。地面に当たる（<code>h &lt; 0</code>）瞬間に、速度の符号を反転して <code>e</code> 倍する。<code>pre(v)</code> は衝突直前の速度。</p>
+<pre><code class="language-modelica">model Ball &quot;跳ね返るボール（反発係数 e）&quot;
+  parameter Real g = 9.81;
+  parameter Real e = 0.8 &quot;反発係数&quot;;
+  Real h(start = 10, fixed = true) &quot;高さ [m]&quot;;
+  Real v(start = 0, fixed = true) &quot;速度 [m/s]&quot;;
+equation
+  der(h) = v;
+  der(v) = -g;
+  when h &lt; 0 then
+    reinit(v, -e * pre(v));
+  end when;
+end Ball;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c8_ball.mo&quot;);
+print(checkModel(Ball) + &quot;\n&quot;);
+simulate(Ball, stopTime = 4, numberOfIntervals = 1000, tolerance = 1e-8);
+t1 := sqrt(2 * 10 / 9.81);              // 最初の衝突の時刻
+v1 := -9.81 * t1;                       // 衝突直前の速度
+ta := t1 + 0.8 * (-v1) / 9.81;          // 1 回目の跳ね返りの頂点の時刻
+hmax := (0.8 * v1) ^ 2 / (2 * 9.81);    // その高さ
+t2 := t1 + 2 * 0.8 * (-v1) / 9.81;      // 2 回目の衝突の時刻
+print(&quot;t1 = &quot; + String(t1) + &quot;: h = &quot; + String(val(h, t1)) + &quot;\n&quot;);
+print(&quot;頂点 t = &quot; + String(ta) + &quot;: h simulated &quot; + String(val(h, ta)) + &quot;  analytic &quot; + String(hmax) + &quot;\n&quot;);
+print(&quot;t2 = &quot; + String(t2) + &quot;: h = &quot; + String(val(h, t2)) + &quot;\n&quot;);
+v3 := 0.8 ^ 2 * (-v1);                  // 2 回目の衝突の直後の速度
+print(&quot;t = 4: h simulated &quot; + String(val(h, 4.0)) + &quot;  analytic &quot; + String(v3 * (4 - t2) - 9.81 / 2 * (4 - t2) ^ 2) + &quot;\n&quot;);
+print(&quot;t = 4: v simulated &quot; + String(val(v, 4.0)) + &quot;  analytic &quot; + String(v3 - 9.81 * (4 - t2)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of Ball completed successfully.
+Class Ball has 2 equation(s) and 2 variable(s).
+2 of these are trivial equation(s).
+t1 = 1.42784: h = 1.11693e-16
+頂点 t = 2.57012: h simulated 6.39998  analytic 6.4
+t2 = 3.71239: h = 1.21865e-12
+t = 4: h simulated 2.17255  analytic 2.17255
+t = 4: v simulated 6.14314  analytic 6.14314
+</code></pre>
+<ul>
+<li>最初の衝突は <code>t1 = sqrt(2 h0 / g) = 1.42784</code>（<code>h</code> はほぼ 0）。</li>
+<li>1 回目の跳ね返りの頂点の高さは <code>(e v1)^2 / (2 g) = 6.4</code>（シミュレーション 6.39998）。</li>
+<li>2 回目の衝突は <code>t1 + 2 e |v1| / g = 3.71239</code>、その後の <code>t = 4</code> の <code>h = 2.17255</code>・<code>v = 6.14314</code> も解析解と一致した。</li>
+<li><strong><code>reinit</code> を使わず <code>v = -e * v</code> とは書けない</strong>（方程式として矛盾する）。</li>
+<li><code>reinit(x, expr)</code> は x に <code>stateSelect = StateSelect.always</code> を含意し、x が状態として選ばれることが前提である。状態に選べない（<code>x = time</code> のように時間から直接決まる）変数に使うと、仕様 8.3.6 節は、状態に選べないときはエラーとする。OpenModelica 1.27.2 は<strong>警告</strong>（「状態として選べない」）だけで翻訳を通した（<code>c8_bad</code> の <code>ReinitNonState</code>。OpenModelica の挙動）。</li>
+</ul>
+<hr />
+<h2>5. sample・terminate・algorithm の when</h2>
+<p><strong><code>sample(start, interval)</code></strong> は、時刻 <code>start + i * interval</code>（<code>i = 0, 1, …</code>）に<strong>時刻イベント</strong>を起こし、その瞬間だけ true（仕様 3.7.5 節）。<code>start</code>・<code>interval</code> は<strong>パラメータ式</strong>。<code>interval</code> は正。</p>
+<ul>
+<li><code>Sample</code>: <code>sample(0.5, 0.5)</code> で、0.5・1.0・1.5・2.0 秒にイベント。<code>t = 2.2</code> で <code>n = 4</code>、最後のイベントの時刻 <code>tl = 2</code>。</li>
+<li><code>sample</code> はコンピュータ制御（離散制御）のモデルに使う。</li>
+</ul>
+<p><strong><code>terminate(&quot;メッセージ&quot;)</code></strong> は、<strong>シミュレーションを正常に終える</strong>（<code>when</code> の中で使う）。上の <code>c8_term</code> の実行：</p>
+<pre><code class="language-modelica">model Stop &quot;x が 1 に達したらシミュレーションを終える&quot;
+  Real x(start = 0, fixed = true);
+equation
+  der(x) = 1;
+  when x &gt;= 1 then
+    terminate(&quot;x reached 1&quot;);
+  end when;
+end Stop;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c8_term.mo&quot;);
+simulate(Stop, stopTime = 5, numberOfIntervals = 50);
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;Stop_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+[c8_term.mo:6:5-6:29:writable]
+LOG_STDOUT        | info    | Simulation call terminate() at time 1.000000
+|                 | |       | Message : x reached 1
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+</code></pre>
+<p><code>stopTime = 5</code> を指定しても、<code>x</code> が 1 に達した時刻 1.0 で終了した。<code>terminate</code> の文言は OpenModelica のもの。</p>
+<p><strong><code>algorithm</code> の <code>when</code> 文</strong>は、<strong>離散変数が <code>pre</code> で初期化される</strong>（仕様 11.1.2 節）ので、<code>n := n + 1</code> が累積する。7 章の「<code>algorithm</code> は記憶しない」の例外。<code>AlgWhen</code> は <code>sample(1, 1)</code> で 3.5 秒に 3。</p>
+<hr />
+<h2>6. noEvent と smooth</h2>
+<ul>
+<li><code>noEvent(expr)</code>: <code>expr</code> の中の関係式を<strong>文字どおり評価</strong>し、<strong>イベントもゼロ交差の監視も起こさない</strong>（仕様 3.7.5 節）。条件が変わるたびに積分を止めたくないとき（滑らかな関数の場合分けなど）に使う。</li>
+<li><code>smooth(p, expr)</code>: <code>expr</code> が <code>p</code> 階連続微分可能だと<strong>宣言</strong>する。処理系はイベントを作らなくてよい（作ってもよい）。<strong><code>noEvent</code> よりイベント回避に向く</strong>（仕様の推奨）。</li>
+<li>仕様 8.5 節は、数値積分が連続な方程式を要求するので、条件の変化はイベントで扱う、と説明する。<code>noEvent</code> はその仕組みを使わないので、不連続な式をそのまま積分に渡すことになる（仕様の例は、<code>sqrt(x)</code> を含む場合分けに <code>noEvent</code> と <code>smooth</code> を併用する）。</li>
+</ul>
+<p>条件が状態で決まる <code>if</code> 式に <code>noEvent</code> を付けた実験（イベント数は OpenModelica の実行ファイルが出す統計）。</p>
+<pre><code class="language-modelica">model WithEvent &quot;if 式の条件が状態から決まる（状態イベントが起きる）&quot;
+  Real x(start = 0, fixed = true);
+  Real y;
+equation
+  der(x) = 1;
+  y = if x &gt; 1 then 2 * x else x;
+end WithEvent;
+
+model NoEventVer &quot;noEvent で囲む（イベントを起こさない）&quot;
+  Real x(start = 0, fixed = true);
+  Real y;
+equation
+  der(x) = 1;
+  y = if noEvent(x &gt; 1) then 2 * x else x;
+end NoEventVer;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c8_event.mo&quot;);
+buildModel(WithEvent, stopTime = 2, numberOfIntervals = 4);
+buildModel(NoEventVer, stopTime = 2, numberOfIntervals = 4);
+print(&quot;--- WithEvent\n&quot;);
+system(&quot;./WithEvent -lv=LOG_STATS 2&gt;&amp;1 | grep -E 'state events|time events'&quot;);
+print(&quot;--- NoEventVer\n&quot;);
+system(&quot;./NoEventVer -lv=LOG_STATS 2&gt;&amp;1 | grep -E 'state events|time events'&quot;);
+</code></pre>
+<pre><code class="language-text">--- WithEvent
+|                 | |       | | |     1 state events
+|                 | |       | | |     0 time events
+--- NoEventVer
+|                 | |       | | |     0 state events
+|                 | |       | | |     0 time events
+</code></pre>
+<ul>
+<li><code>WithEvent</code>: <code>x</code> が 1 を超える瞬間に<strong>状態イベント 1 回</strong>。</li>
+<li><code>NoEventVer</code>: <code>noEvent</code> で囲むと<strong>イベント 0 回</strong>。<code>y</code> は <code>x = 1</code> で不連続だが、積分は止まらない。</li>
+</ul>
+<hr />
+<h2>判断の型</h2>
+<ol>
+<li><strong>「間」か「瞬間」か</strong>: 条件が成り立つ間の振る舞いは <code>if</code> 式。成り立ち始めた瞬間の動作は <code>when</code>。</li>
+<li><strong>状態を覚える</strong>: 前の値を使うなら <code>pre</code>。初期値は <code>start</code> + <code>fixed = true</code>。</li>
+<li><strong>連続状態の不連続な書き換え</strong>: <code>when</code> ＋ <code>reinit</code>。ボールの跳ね返り・クラッチの接続・リセット。</li>
+<li><strong>周期の処理</strong>: <code>when sample(start, interval)</code>。</li>
+<li><strong>イベントを減らしたい</strong>: 不連続を滑らかにする（<code>smooth</code>）か、<code>noEvent</code>。ただし精度に注意。</li>
+<li><strong>同じ変数を 2 つの <code>when</code> で決めない</strong>。複数の条件で決めるなら 1 つの <code>when</code> に <code>elsewhen</code>。</li>
+<li><strong>終了条件は <code>terminate</code></strong>。</li>
+</ol>
+<h2>落としやすい点</h2>
+<ol>
+<li><strong><code>pre</code> を忘れる</strong>（<code>n = n + 1</code>。解けない）。</li>
+<li><strong><code>when</code> を「条件の間ずっと」と思う</strong>（成り立った瞬間だけ）。</li>
+<li><strong>同じ変数を 2 つの <code>when</code>、または <code>when</code> と <code>when</code> の外の方程式で決める</strong>（過決定。仕様の単一代入の規則）。</li>
+<li><strong><code>when</code> の入れ子</strong>。</li>
+<li><strong><code>reinit</code> を状態に選べない変数に使う／同じ変数に 2 回使う／<code>algorithm</code> の <code>when</code> で使う</strong>。</li>
+<li><strong><code>when</code> の条件は離散時間の Boolean 式</strong>でなければならない（<code>x &gt; 2</code> のような関係式は、仕様の例のとおり書ける）。</li>
+<li><strong><code>if</code> 式の条件が状態で決まる</strong>と、状態イベントが起きる。積分が止まる回数が多いと遅くなる。</li>
+<li><strong><code>sample</code> の間隔が 0 以下</strong>、または <code>start</code>・<code>interval</code> が変数。</li>
+<li><strong><code>algorithm</code> の連続変数（累積しない）と、<code>when</code> の中の離散変数（累積する）を混同する</strong>（7 章）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（仕様の節・URL・実行）</h2>
+<p>仕様 = Modelica Language Specification 3.7（<a href="https://specification.modelica.org/maint/3.7/">https://specification.modelica.org/maint/3.7/</a>）。OM = OpenModelica 1.27.2。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>イベントを起こす式の値が変わると積分が止まり、値は直前のイベントの値のまま保たれる</td>
+<td>仕様 8.5 節</td>
+</tr>
+<tr>
+<td>離散時間変数の時間微分はイベントの間 0。<code>der</code> は使えない。<code>Integer</code>・<code>Boolean</code>・<code>String</code>・列挙は離散時間</td>
+<td>仕様 4.5.3 節</td>
+</tr>
+<tr>
+<td>連続変数はイベントで不連続に変わりうる</td>
+<td>仕様 4.5.4 節</td>
+</tr>
+<tr>
+<td><code>div</code>・<code>mod</code>・<code>rem</code>・<code>ceil</code>・<code>floor</code>・<code>integer</code> はイベントを起こす。<code>noEvent</code> で抑える</td>
+<td>仕様 3.7.2 節</td>
+</tr>
+<tr>
+<td><code>when</code> の条件が true になる瞬間にだけ中の方程式が有効。条件は離散時間の Boolean</td>
+<td>仕様 8.3.5 節。実行：<code>c8_when</code>（<code>WhenVsIf</code>の <code>count = 3</code>）</td>
+</tr>
+<tr>
+<td><code>when</code> は入れ子にできず、<code>if</code>・<code>for</code> の中は評価できる条件のときだけ。<code>initial equation</code> に置けない</td>
+<td>仕様 8.3.5.2 節</td>
+</tr>
+<tr>
+<td>2 つの <code>when</code> で同じ変数を決めてはいけない（単一代入の規則）</td>
+<td>仕様 8.3.5.4 節。実行：<code>c8_bad</code>（<code>TwoWhens</code>：過決定）</td>
+</tr>
+<tr>
+<td><code>when</code> の変数を外の方程式でも決めると過決定</td>
+<td>実行：<code>c8_bad</code>（<code>WhenAndEq</code>）</td>
+</tr>
+<tr>
+<td><code>pre(y)</code> は左極限。離散時間の式にだけ使える。関数の中では使えない</td>
+<td>仕様 3.7.5 節（演算子 3.24）</td>
+</tr>
+<tr>
+<td><code>edge(b)</code> は <code>b and not pre(b)</code>、<code>change(v)</code> は <code>v &lt;&gt; pre(v)</code></td>
+<td>仕様 3.7.5 節。実行：<code>c8_when</code>（<code>Edge</code>：<code>n = 1</code>・<code>m = 2</code>）</td>
+</tr>
+<tr>
+<td><code>pre</code> を付けない <code>n = n + 1</code> は解けない（OM のエラー）</td>
+<td>実行：<code>c8_bad</code>（<code>NoPre</code>）</td>
+</tr>
+<tr>
+<td><code>reinit</code> は <code>equation</code> 節の <code>when</code> の中で状態を書き換える。同じ変数に使えるのは 1 つの <code>when</code> 方程式だけ（その各節は可）。OM は <code>algorithm</code> 内の <code>reinit</code> をエラーにし、別々の <code>when</code> 2 つの <code>reinit</code> は通した（<strong>OM の挙動</strong>）</td>
+<td>仕様 3.7.5 節（演算子 3.27）・8.3.6 節。実行：<code>pa8</code>（<code>reinit</code> の検算）</td>
+</tr>
+<tr>
+<td>跳ね返るボールの数値が解析解に一致する</td>
+<td>実行：<code>c8_ball</code>（頂点 6.39998、<code>t = 4</code> の <code>h</code>・<code>v</code>）</td>
+</tr>
+<tr>
+<td><code>reinit</code> は x に <code>stateSelect = always</code> を含意し、x は状態として選ばれる必要がある。状態に選べない変数への <code>reinit</code> は、仕様ではエラー、OM は警告で通す（<strong>OM の挙動</strong>）</td>
+<td>仕様 8.3.6 節。実行：<code>c8_bad</code>（<code>ReinitNonState</code>）</td>
+</tr>
+<tr>
+<td><code>sample(start, interval)</code> は <code>start + i * interval</code> に時刻イベントを起こす。<code>start</code>・<code>interval</code> はパラメータ式</td>
+<td>仕様 3.7.5 節（演算子 3.23）。実行：<code>c8_when</code>（<code>Sample</code>：<code>n = 4</code>）</td>
+</tr>
+<tr>
+<td><code>elsewhen</code> は前の条件が有効なときは無効</td>
+<td>仕様 8.3.5 節・8.6 節。実行：<code>c8_when</code>（<code>ElseWhen</code>）</td>
+</tr>
+<tr>
+<td><code>algorithm</code> の <code>when</code> 文では離散変数が <code>pre</code> で初期化される（累積する）</td>
+<td>仕様 11.1.2 節。実行：<code>c8_when</code>（<code>AlgWhen</code>：3）</td>
+</tr>
+<tr>
+<td><code>terminate</code> で正常終了する（OM のメッセージ）</td>
+<td>実行：<code>c8_term</code>（時刻 1.0 で終了）</td>
+</tr>
+<tr>
+<td><code>noEvent</code> はイベントとゼロ交差の監視を起こさない。<code>smooth</code> は滑らかさの宣言</td>
+<td>仕様 3.7.5 節（演算子 3.21・3.22）</td>
+</tr>
+<tr>
+<td><code>noEvent</code> で状態イベントが 1 回から 0 回になる（イベント数の出力は <strong>OM の実行ファイルの機能</strong>）</td>
+<td>実行：<code>c8_event</code>（<code>-lv=LOG_STATS</code>）</td>
+</tr>
+<tr>
+<td><code>when initial()</code>・<code>terminal()</code>・<code>previous</code>・クロック付きの <code>when</code></td>
+<td>〔補足〕実行していない。カードにしない</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="07-func.html">アルゴリズム節と関数（algorithm・文・function・external）</a></div><div><a href="09-package.html">パッケージと標準ライブラリ（package・import・within・Modelica Standard Library）</a> →</div></div>
+</div></body></html>

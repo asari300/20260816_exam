@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>継承・修正・再宣言（extends、修飾、replaceable・redeclare、partial と final） | Modelica によるモデリング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 継承・修正・再宣言（extends、修飾、replaceable・redeclare、partial と final）</nav>
+<h1>継承・修正・再宣言（extends、修飾、replaceable・redeclare、partial と final）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>extends</code> で共通部分を基底クラスにまとめ、派生クラスで方程式や変数を足せる。</li>
+<li><strong>修飾</strong>（modifier）で、部品のパラメータ・属性・入れ子の要素を設定でき、<code>final</code> の意味を説明できる。</li>
+<li><code>replaceable</code>・<code>redeclare</code>・<code>constrainedby</code> で、部品の型を後から差し替えるモデルを書ける。</li>
+<li><code>partial</code> クラスの役割と、再宣言が許される条件を言える。</li>
+<li>同名要素の継承・二重修飾などの典型的なエラーを読める。</li>
+</ul>
+<p>教材全体での比重は <strong>9%</strong>（教材独自の配分）。仕様 3.7 の 7 章が中心（4.2・5.6 も参照）。例は OpenModelica 1.27.2。</p>
+<hr />
+<h2>1. extends と partial</h2>
+<p><code>extends A;</code> は、クラス <code>A</code> の<strong>要素をすべて取り込む</strong>（仕様 7.1 節）。継承した要素のうち <code>final</code> でないものは、修飾（次節）で変えられる。</p>
+<ul>
+<li>基底クラスを <code>partial</code> と宣言すると、<strong>完成していないクラス</strong>になる（方程式が足りない、など）。そのままでは<strong>インスタンス化できず</strong>、部品としても使えない（仕様 4.4 節：シミュレーションモデルで <code>partial</code> なクラスをインスタンス化するのはエラー）。継承して完成させる。</li>
+<li>複数の <code>extends</code> を並べて<strong>多重継承</strong>できる（7.1.1 節）。</li>
+<li><code>protected extends A;</code> と書くと、<code>A</code> の要素が<strong>すべて <code>protected</code></strong> になる。<code>public</code> な <code>extends</code> は、各要素が元の公開範囲のまま（7.1.2 節）。</li>
+<li>継承できる専用クラスの組み合わせには制限がある（7.1.3 節の表）。継承の結果は<strong>派生側の種類</strong>になり（<code>block</code> が <code>record</code> を継承すれば <code>block</code>）、どの専用クラスも <code>class</code> からは継承できる（結果がその種類の制約を満たすなら）。</li>
+</ul>
+<p>質量・位置・速度の運動の共通部分を基底にして、力の違いを派生クラスで与える。</p>
+<pre><code class="language-modelica">partial model BasicMotion &quot;一次元運動の共通部分（力 F は決めない）&quot;
+  parameter Real m = 1 &quot;質量 [kg]&quot;;
+  Real x(start = 0, fixed = true) &quot;位置 [m]&quot;;
+  Real v(start = 0, fixed = true) &quot;速度 [m/s]&quot;;
+  Real F &quot;力 [N]&quot;;
+equation
+  der(x) = v;
+  m * der(v) = F;
+end BasicMotion;
+
+model Gravity &quot;重力だけ&quot;
+  extends BasicMotion;
+equation
+  F = -m * 9.81;
+end Gravity;
+
+model Drag &quot;重力と粘性抵抗&quot;
+  extends BasicMotion(m = 2);
+  parameter Real c = 0.5 &quot;抵抗係数 [N s/m]&quot;;
+equation
+  F = -c * v - m * 9.81;
+end Drag;
+
+model Twin &quot;Drag の部品を 2 つ、別のパラメータで使う&quot;
+  Drag light(m = 1);
+  Drag heavy(m = 4, c = 0.5);
+end Twin;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c5_extends.mo&quot;);
+print(checkModel(BasicMotion) + &quot;\n&quot;);
+print(checkModel(Gravity) + &quot;\n&quot;);
+simulate(Drag, stopTime = 2, numberOfIntervals = 20, tolerance = 1e-8);
+tau := 2 / 0.5;  vt := 2 * 9.81 / 0.5;
+print(&quot;Drag: m = &quot; + String(val(m, 0.0)) + &quot;, v(2) = &quot; + String(val(v, 2.0)) + &quot;  analytic &quot; + String(-vt * (1 - exp(-2 / tau))) + &quot;\n&quot;);
+print(&quot;Drag: x(2) = &quot; + String(val(x, 2.0)) + &quot;  analytic &quot; + String(-vt * (2 - tau * (1 - exp(-2 / tau)))) + &quot;\n&quot;);
+simulate(Twin, stopTime = 2, numberOfIntervals = 20, tolerance = 1e-8);
+print(&quot;Twin: light.m = &quot; + String(val(light.m, 0.0)) + &quot;, heavy.m = &quot; + String(val(heavy.m, 0.0)) + &quot;, heavy.v(2) = &quot; + String(val(heavy.v, 2.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of BasicMotion completed successfully.
+Class BasicMotion has 2 equation(s) and 3 variable(s).
+1 of these are trivial equation(s).
+Check of Gravity completed successfully.
+Class Gravity has 3 equation(s) and 3 variable(s).
+2 of these are trivial equation(s).
+Drag: m = 2, v(2) = -15.4397  analytic -15.4397
+Drag: x(2) = -16.7211  analytic -16.7211
+Twin: light.m = 1, heavy.m = 4, heavy.v(2) = -17.3597
+</code></pre>
+<ul>
+<li><code>BasicMotion</code> は力 <code>F</code> を決めない <code>partial</code>。<code>checkModel</code> は個数だけ出して通した（方程式 2・未知数 3 で、不足が見える）。</li>
+<li><code>Gravity</code> は方程式を 1 本足して完成した（3・3）。</li>
+<li><code>Drag</code> は <code>extends BasicMotion(m = 2)</code> で、<strong>基底の <code>parameter m</code> の値を継承時に変えた</strong>。数値は終端速度の式（解析解）と一致した（<code>v(2) = -15.4397</code>、<code>x(2) = -16.7211</code>）。</li>
+<li><code>Twin</code> は、同じ <code>Drag</code> を別のパラメータで 2 つ使う（次節の修飾）。</li>
+</ul>
+<h3>1-1. partial の扱い</h3>
+<pre><code class="language-modelica">partial model P &quot;partial: 完成していないクラス&quot;
+  Real x(start = 0, fixed = true);
+equation
+  der(x) = 1;
+end P;
+
+model UseP &quot;partial のクラスをそのまま部品にする&quot;
+  P p;
+end UseP;
+
+model Q &quot;partial を継承して完成させる&quot;
+  extends P;
+end Q;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c5_partial.mo&quot;);
+simulate(P);
+getErrorString();
+checkModel(UseP);
+simulate(UseP, stopTime = 1);
+getErrorString();
+simulate(Q, stopTime = 1);
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: P&quot;
+end SimulationResult;
+&quot;[c5_partial.mo:1:1-5:6:writable] Error: Illegal to instantiate partial class P.
+&quot;
+&quot;Check of UseP completed successfully.
+Class UseP has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: UseP&quot;
+end SimulationResult;
+&quot;[c5_partial.mo:1:1-5:6:writable] Notification: From here:
+[c5_partial.mo:8:3-8:6:writable] Error: Component 'p' has partial type 'P'.
+&quot;
+record SimulationResult
+    resultFile = &quot;Q_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+</code></pre>
+<ul>
+<li><code>simulate(P)</code> は「<code>partial</code> のクラスはインスタンスにできない」と拒否した。<code>UseP</code>（<code>P</code> を部品に使う）は、<code>checkModel</code> は通ったが、<code>simulate</code> が「部品 <code>p</code> の型が <code>partial</code>」と拒否した。<strong>OpenModelica は検査より翻訳で検出する</strong>ことがある。</li>
+<li><code>Q</code>（<code>P</code> を継承しただけの完成したクラス）は動く。</li>
+</ul>
+<h3>1-2. 同名の要素の継承</h3>
+<pre><code class="language-modelica">model A
+  Real x = 1;
+end A;
+
+model B
+  Real x = 1;
+end B;
+
+model D
+  Integer x = 1;
+end D;
+
+model SameName &quot;同じ宣言を 2 つの基底から継承&quot;
+  extends A;
+  extends B;
+end SameName;
+
+model DiffName &quot;型の違う同名の要素を 2 つの基底から継承&quot;
+  extends A;
+  extends D;
+end DiffName;
+
+model Local &quot;継承した名前を、自分でも宣言する&quot;
+  extends A;
+  Real x = 2;
+end Local;
+
+model Prot &quot;protected extends&quot;
+  protected extends A;
+end Prot;
+
+model UseProt
+  Prot p;
+  Real y = p.x;
+end UseProt;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c5_multi.mo&quot;);
+checkModel(SameName);
+getErrorString();
+checkModel(DiffName);
+getErrorString();
+checkModel(Local);
+getErrorString();
+checkModel(UseProt);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+&quot;Check of SameName completed successfully.
+Class SameName has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).&quot;
+&quot;&quot;
+&quot;&quot;
+&quot;[c5_multi.mo:2:3-2:13:writable] Notification: From here:
+[c5_multi.mo:10:3-10:16:writable] Error: Duplicate elements (due to inherited elements) not identical:
+  first element is:  Real x = 1
+  second element is: Integer x = 1
+&quot;
+&quot;&quot;
+&quot;[c5_multi.mo:2:3-2:13:writable] Notification: From here:
+[c5_multi.mo:25:3-25:13:writable] Error: Duplicate elements (due to inherited elements) not identical:
+  first element is:  Real x = 1
+  second element is: Real x = 2
+&quot;
+&quot;&quot;
+&quot;[c5_multi.mo:2:3-2:13:writable] Error: Illegal access of protected element x.
+[c5_multi.mo:34:3-34:15:writable] Error: Variable p.x not found in scope UseProt.
+&quot;
+</code></pre>
+<ul>
+<li>同じ宣言（<code>Real x = 1</code>）を 2 つの基底から継承すると、<strong>1 つにまとめられる</strong>。仕様は、同名の子が<strong>同一</strong>なら最初の 1 つだけを残し、同一でなければエラーとする（5.6.1.4 節）。<code>DiffName</code>（<code>Real</code> と <code>Integer</code>）と <code>Local</code>（<code>x = 1</code> と <code>x = 2</code>）は、「同一でない」エラー。</li>
+<li><code>protected extends</code> した <code>Prot</code> の <code>x</code> は、外から <code>p.x</code> で読めない（<code>Illegal access of protected element</code>）。</li>
+</ul>
+<hr />
+<h2>2. 修飾</h2>
+<p>部品の宣言に <code>(...)</code> を付けて、<strong>中の要素の値・属性を設定</strong>する。これが<strong>修飾</strong>で、<code>extends</code> にも付けられる（上の <code>extends BasicMotion(m = 2)</code>）。</p>
+<ul>
+<li><code>Drag light(m = 1)</code>: 部品の <code>parameter</code> の値を設定する。</li>
+<li><code>Real x(start = 1, fixed = true)</code>: 型の<strong>属性</strong>の設定（2 章）。</li>
+<li><code>Base b(x.start = 5)</code>: ドット付きの名前で、部品の中の変数の属性を直接設定できる。</li>
+<li>同じ要素を <strong>2 回修飾するのはエラー</strong>（仕様 7.2.4 節）。名前が違う修飾は 1 つにまとめられる。</li>
+<li><code>final</code> を付けた修飾は、<strong>後から他の修飾や再宣言で変えられない</strong>（7.2.6 節）。要素そのものを <code>final</code> で宣言しても同じ。<code>final</code> な要素の中の要素も <code>final</code>。</li>
+<li>修飾は、<strong>使う側の値が優先</strong>される（外側の修飾が内側の宣言に勝つ。仕様 7.2.2・7.2.3 節の合成規則）。</li>
+</ul>
+<pre><code class="language-modelica">model Base
+  final parameter Real g = 9.81 &quot;変更不可&quot;;
+  parameter Real k = 1;
+  constant Real c = 3;
+  Real x(start = 0) &quot;起点&quot;;
+equation
+  der(x) = k;
+end Base;
+
+model ModFinal &quot;final の要素を修飾で変える&quot;
+  Base b(g = 1);
+end ModFinal;
+
+model ModConst &quot;constant を修飾で変える（final でなければ許される）&quot;
+  Base b(c = 4);
+end ModConst;
+
+model ModTwice &quot;同じ要素を 2 回修飾する&quot;
+  Base b(k = 1, k = 2);
+end ModTwice;
+
+model ModUnknown &quot;存在しない要素を修飾する&quot;
+  Base b(kk = 1);
+end ModUnknown;
+
+model ModDeep &quot;ドット付きの名前で、深い要素の属性を修飾する&quot;
+  Base b(x.start = 5, k = 2);
+end ModDeep;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c5_modify.mo&quot;);
+checkModel(ModFinal);
+getErrorString();
+checkModel(ModConst);
+getErrorString();
+checkModel(ModTwice);
+getErrorString();
+checkModel(ModUnknown);
+getErrorString();
+checkModel(ModDeep);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+&quot;&quot;
+&quot;[c5_modify.mo:11:10-11:15:writable] Notification: From here:
+[c5_modify.mo:2:3-2:47:writable] Error: Trying to override final element g with modifier '= 1'.
+&quot;
+&quot;Check of ModConst completed successfully.
+Class ModConst has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).&quot;
+&quot;&quot;
+&quot;&quot;
+&quot;[c5_modify.mo:19:17-19:22:writable] Notification: From here:
+[c5_modify.mo:19:10-19:15:writable] Error: Duplicate modification of element k on component b.
+&quot;
+&quot;&quot;
+&quot;[c5_modify.mo:23:10-23:16:writable] Error: Modified element kk not found in class Base.
+&quot;
+&quot;Check of ModDeep completed successfully.
+Class ModDeep has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).&quot;
+&quot;&quot;
+</code></pre>
+<ul>
+<li><code>ModFinal</code>: <code>final parameter</code> を修飾しようとして<strong>エラー</strong>。</li>
+<li><code>ModConst</code>: <code>constant</code> は <code>final</code> でなければ<strong>修飾で値を変えられる</strong>（仕様 4.5.1 節）。<code>checkModel</code> は成功した。</li>
+<li><code>ModTwice</code>: 同じ要素の二重修飾でエラー。</li>
+<li><code>ModUnknown</code>: 基底に無い要素 <code>kk</code> の修飾でエラー（綴り間違いの検出に役立つ）。</li>
+<li><code>ModDeep</code>: <code>x.start = 5</code> と <code>k = 2</code> の同時の修飾は、問題なく通った。</li>
+</ul>
+<p>配列の要素への修飾の <code>each</code> は 6 章。</p>
+<hr />
+<h2>3. replaceable・redeclare・constrainedby</h2>
+<p>部品の<strong>型そのもの</strong>を、使う側が後から差し替えたいことがある（ばねを別の力の発生源に、など）。それには 3 つの道具を使う（仕様 7.3 節）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>道具</th>
+<th>働き</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>replaceable</code></td>
+<td>その要素（部品またはクラス）を<strong>差し替えてよい</strong>と宣言する</td>
+</tr>
+<tr>
+<td><code>redeclare</code></td>
+<td>修飾の中で、<code>replaceable</code> な要素を<strong>別の宣言に置き換える</strong></td>
+</tr>
+<tr>
+<td><code>constrainedby T</code></td>
+<td>差し替え後の型が満たすべき<strong>拘束型</strong>（<code>T</code> と互換でなければならない）を指定する。省略すると、<strong>宣言した型自身が拘束型</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>力の発生源を差し替えられる振動子（質量 1）を作る。</p>
+<pre><code class="language-modelica">partial model Force &quot;力の発生源（位置と速度を受けて力を返す）&quot;
+  input Real x;
+  input Real v;
+  Real f;
+end Force;
+
+model Spring
+  extends Force;
+  parameter Real k = 10;
+equation
+  f = -k * x;
+end Spring;
+
+model Damper
+  extends Force;
+  parameter Real c = 2;
+equation
+  f = -c * v;
+end Damper;
+
+model Oscillator &quot;力の発生源を差し替えられる振動子（質量 1）&quot;
+  replaceable Spring force constrainedby Force;
+  Real x(start = 1, fixed = true);
+  Real v(start = 1, fixed = true);
+equation
+  der(x) = v;
+  der(v) = force.f;
+  force.x = x;
+  force.v = v;
+end Oscillator;
+
+model WithSpring = Oscillator;
+model WithDamper = Oscillator(redeclare Damper force);
+model WithStiff  = Oscillator(force(k = 40));
+
+model Plain &quot;replaceable でない部品&quot;
+  Spring force;
+end Plain;
+
+model BadRedeclare1 &quot;replaceable でない部品を再宣言する&quot;
+  Plain p(redeclare Damper force);
+end BadRedeclare1;
+
+model NotSubtype &quot;Force と互換でない型&quot;
+  Real f;
+end NotSubtype;
+
+model BadRedeclare2 &quot;拘束型に合わない型で再宣言する&quot;
+  Oscillator o(redeclare NotSubtype force);
+end BadRedeclare2;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c5_redecl.mo&quot;);
+print(instantiateModel(WithDamper));
+simulate(WithSpring, stopTime = 1, numberOfIntervals = 10, tolerance = 1e-8);
+w := sqrt(10.0);
+print(&quot;WithSpring: x(1) = &quot; + String(val(x, 1.0)) + &quot;  analytic &quot; + String(cos(w) + sin(w) / w) + &quot;\n&quot;);
+simulate(WithDamper, stopTime = 1, numberOfIntervals = 10, tolerance = 1e-8);
+print(&quot;WithDamper: x(1) = &quot; + String(val(x, 1.0)) + &quot;  analytic &quot; + String(1 + (1 - exp(-2.0)) / 2) + &quot;\n&quot;);
+simulate(WithStiff, stopTime = 1, numberOfIntervals = 10, tolerance = 1e-8);
+w := sqrt(40.0);
+print(&quot;WithStiff : x(1) = &quot; + String(val(x, 1.0)) + &quot;  analytic &quot; + String(cos(w) + sin(w) / w) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">class WithDamper
+  Real force.x;
+  Real force.v;
+  Real force.f;
+  parameter Real force.c = 2.0;
+  Real x(start = 1.0, fixed = true);
+  Real v(start = 1.0, fixed = true);
+equation
+  force.f = -force.c * force.v;
+  der(x) = v;
+  der(v) = force.f;
+  force.x = x;
+  force.v = v;
+end WithDamper;
+WithSpring: x(1) = -1.00633  analytic -1.00633
+WithDamper: x(1) = 1.43233  analytic 1.43233
+WithStiff : x(1) = 1.00568  analytic 1.00568
+</code></pre>
+<ul>
+<li><code>WithDamper</code> の <code>instantiateModel</code> の結果で、<code>force</code> が <code>Spring</code> から <code>Damper</code> に変わっている（<code>force.c = 2.0</code>）。</li>
+<li>解析解との比較（x(0) = 1、v(0) = 1）。<code>WithSpring</code>: <code>cos(w) + sin(w)/w</code>（<code>w = sqrt(10)</code>）、<code>WithDamper</code>: <code>v = exp(-2t)</code> から <code>1 + (1 - exp(-2))/2</code>、<code>WithStiff</code>（<code>force(k = 40)</code> の修飾）。いずれも一致した。</li>
+<li><code>redeclare</code> で型を差し替えたとき、元の宣言に付いた修飾がどうなるかは、<strong>拘束型を書いたかどうか</strong>で変わる（仕様 7.3.2 節）。拘束型を<strong>省略</strong>した宣言では、宣言の型が拘束型になり、元の宣言の修飾も拘束型の修飾になって、再宣言に<strong>合成されて引き継がれる</strong>（同じ要素の修飾は再宣言側が優先。仕様の例: <code>replaceable A a(x = 1)</code> を <code>redeclare B a(y = 2)</code> で再宣言すると <code>B a(x = 1, y = 2)</code>）。そのため新しい型に無い要素（<code>Damper</code> に <code>k</code>）への修飾は誤りになり、OpenModelica 1.27.2 も「Modified element k not found in class Damper」とエラーにした。<code>constrainedby Force</code> を<strong>書いた</strong>宣言（<code>replaceable Spring force(k = 7) constrainedby Force</code>）では、宣言に付けた <code>k = 7</code> は引き継がれず、引き継がれるのは拘束型に付けた修飾（<code>constrainedby Force(...)</code>）だけである。OpenModelica 1.27.2 も、この場合は <code>k = 7</code> を出さず（<code>force.c</code> だけが残る）成功した。<code>constrainedby Force(k = 7)</code> と書けば <code>Force</code> に <code>k</code> が無いのでエラーになる。</li>
+<li>再宣言の規則（仕様 7.3.3 節）:
+<ul>
+<li><code>replaceable</code> な要素だけが新しい型に再宣言できる。</li>
+<li>新しい型は、拘束型と<strong>互換</strong>（拘束型の要素をすべて持つ）でなければならない。</li>
+<li><code>constant</code> な要素は再宣言できない。<code>final</code> な要素も。</li>
+<li><code>protected</code> を <code>public</code> に、またはその逆に変えられない。</li>
+<li>再宣言で、<code>public</code>／<code>protected</code>・<code>inner</code>／<code>outer</code>・<code>flow</code>・<code>parameter</code> などの接頭辞は、<strong>新しい宣言に書かなければ元のものが引き継がれる</strong>（7.3 節）。</li>
+</ul>
+</li>
+</ul>
+<p>エラーになる例。</p>
+<pre><code class="language-modelica">loadFile(&quot;c5_redecl.mo&quot;);
+checkModel(BadRedeclare1);
+getErrorString();
+checkModel(BadRedeclare2);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+&quot;&quot;
+&quot;[c5_redecl.mo:41:11-41:33:writable] Error: Redeclaration with a new type requires 'force' to be replaceable.
+&quot;
+&quot;&quot;
+&quot;[c5_redecl.mo:28:3-28:14:writable] Error: Variable force.x not found in scope Oscillator.
+&quot;
+</code></pre>
+<ul>
+<li><code>BadRedeclare1</code>: <code>replaceable</code> でない <code>force</code> を <code>redeclare</code> しようとして、「<code>replaceable</code> が必要」とエラー。</li>
+<li><code>BadRedeclare2</code>: <code>Force</code> と互換でない <code>NotSubtype</code>（<code>x</code>・<code>v</code> が無い）で再宣言すると、<code>Oscillator</code> の中の <code>force.x</code> が見つからず、エラー。互換性の違反は、<strong>使う側の式が壊れる形で</strong>報告された（OpenModelica のメッセージ）。</li>
+</ul>
+<blockquote>
+<p>〔補足〕<code>class extends</code>（7.3.1 節）、<code>inner</code>／<code>outer</code>（5.4 節）、<code>break</code>（7.2.7 節）は、この教材では実行していない。</p>
+</blockquote>
+<hr />
+<h2>判断の型</h2>
+<ol>
+<li><strong>共通部分があるなら基底クラスに</strong>: 変数・方程式を <code>partial</code> な基底にまとめ、違いだけを派生クラスに書く。</li>
+<li><strong>値の違いは修飾、構造の違いは再宣言</strong>: パラメータを変えるだけなら <code>(m = 2)</code>。部品の種類そのものを変えるなら <code>replaceable</code> と <code>redeclare</code>。</li>
+<li><strong>差し替え点は少なく、拘束型を付ける</strong>: <code>replaceable ... constrainedby Base</code> で、差し替え先が満たすべき最小の形を明示する。</li>
+<li><strong>変えてほしくない値は <code>final</code></strong>: <code>final parameter</code> や <code>final</code> な修飾で守る。</li>
+<li><strong>修飾の名前の綴りに注意</strong>: 存在しない名前はエラーになる（<code>kk</code>）。</li>
+</ol>
+<h2>落としやすい点</h2>
+<ol>
+<li><strong><code>partial</code> のクラスをそのまま使う</strong>: 部品にもシミュレーションにも使えない。</li>
+<li><strong><code>final</code> を修飾しようとする</strong>（エラー）。</li>
+<li><strong>同じ要素を二重に修飾する</strong>（エラー。<code>extends</code> の修飾と部品の修飾が重なる場合を含む）。</li>
+<li><strong><code>replaceable</code> でない要素を <code>redeclare</code> する</strong>（エラー）。</li>
+<li><strong>拘束型と互換でない型で再宣言する</strong>: 変数が足りないなど。</li>
+<li><strong>同名要素の継承</strong>: 同一でなければエラー。自分で宣言した名前と継承した名前が衝突しても同様。</li>
+<li><strong><code>constant</code> は <code>final</code> でなければ修飾できる</strong>ことを知らない。</li>
+<li><strong><code>protected extends</code></strong>: 基底の要素が外から見えなくなる。</li>
+<li><strong><code>redeclare</code> の後で、元の修飾が残る</strong>ことを忘れる（元の宣言・拘束型の修飾が合成されて引き継がれる。同じ要素は再宣言側が優先）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（仕様の節・URL・実行）</h2>
+<p>仕様 = Modelica Language Specification 3.7（<a href="https://specification.modelica.org/maint/3.7/">https://specification.modelica.org/maint/3.7/</a>）。OM = OpenModelica 1.27.2。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>派生クラスは基底クラスの要素をすべて継承し、<code>final</code> でないものを修飾できる</td>
+<td>仕様 7.1 節。実行：<code>c5_extends</code>（<code>Drag</code>）</td>
+</tr>
+<tr>
+<td>多重継承ができる</td>
+<td>仕様 7.1.1 節</td>
+</tr>
+<tr>
+<td><code>protected extends</code> は基底の要素をすべて <code>protected</code> にする。<code>public extends</code> は元の公開範囲を保つ</td>
+<td>仕様 7.1.2 節。実行：<code>c5_multi</code>（<code>Prot</code>）</td>
+</tr>
+<tr>
+<td>継承できる専用クラスの組み合わせは制限される</td>
+<td>仕様 7.1.3 節</td>
+</tr>
+<tr>
+<td>同名の要素は、同一なら 1 つにまとめ、同一でなければエラー</td>
+<td>仕様 5.6.1.4 節・4.2 節。実行：<code>c5_multi</code></td>
+</tr>
+<tr>
+<td><code>partial</code> の型をシミュレーションモデルで使うのはエラー</td>
+<td>仕様 4.4 節。実行：<code>c5_partial</code>（OM は <code>checkModel</code> を通し、<code>simulate</code> で拒否）</td>
+</tr>
+<tr>
+<td>同じ要素を 2 回修飾するのはエラー。ドット付き名の修飾は合成される</td>
+<td>仕様 7.2.4 節。実行：<code>c5_modify</code>（<code>ModTwice</code>・<code>ModDeep</code>）</td>
+</tr>
+<tr>
+<td><code>final</code> な要素は修飾も再宣言もできない。<code>final</code> 要素の中の要素も <code>final</code></td>
+<td>仕様 7.2.6 節。実行：<code>c5_modify</code>（<code>ModFinal</code>）</td>
+</tr>
+<tr>
+<td><code>constant</code> は <code>final</code> でなければ修飾で変えられる</td>
+<td>仕様 4.5.1 節。実行：<code>c5_modify</code>（<code>ModConst</code>）</td>
+</tr>
+<tr>
+<td>存在しない要素の修飾はエラー（OM のメッセージ）</td>
+<td>実行：<code>c5_modify</code>（<code>ModUnknown</code>）</td>
+</tr>
+<tr>
+<td><code>redeclare</code> は修飾の中でも要素としても書ける。<code>replaceable</code> は自動的に <code>redeclare</code> として扱われる</td>
+<td>仕様 7.3 節</td>
+</tr>
+<tr>
+<td>再宣言では、書かなかった接頭辞（<code>public</code>／<code>protected</code>・<code>flow</code>・<code>parameter</code> など）が元の宣言から引き継がれる</td>
+<td>仕様 7.3 節</td>
+</tr>
+<tr>
+<td>拘束型を省略すると、宣言した型が拘束型になり、元の宣言の修飾も拘束型の修飾として後続の再宣言に合成されて引き継がれる（再宣言側が優先）。拘束型を書いた宣言では、宣言自身の修飾は引き継がれず、拘束型に付けた修飾だけが引き継がれる。OM も同じ（省略した宣言は <code>Modified element k not found in class Damper</code> のエラー、<code>constrainedby Force</code> を書いた宣言は <code>force.k</code> が出ず成功）（<strong>OM は仕様に沿う</strong>）</td>
+<td>仕様 7.3.2 節。実行：<code>pa5</code>（再宣言の検算）・追加の <code>instantiateModel</code></td>
+</tr>
+<tr>
+<td><code>replaceable</code> な要素だけを、拘束型と互換な新しい型に再宣言できる。<code>constant</code>・<code>final</code> は再宣言できない。<code>protected</code> と <code>public</code> は変えられない</td>
+<td>仕様 7.3.3 節。実行：<code>c5_redecl2</code>（<code>BadRedeclare1</code>）</td>
+</tr>
+<tr>
+<td>力の発生源を差し替えた振動子が解析解と一致する</td>
+<td>実行：<code>c5_redecl</code>（<code>x(1) = -1.00633</code>・<code>1.43233</code>・<code>1.00568</code>）</td>
+</tr>
+<tr>
+<td><code>class extends</code>・<code>inner</code>／<code>outer</code>・<code>break</code></td>
+<td>仕様 7.3.1・5.4・7.2.7 節。〔補足〕実行していない。カードにしない</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-connect.html">コネクタと接続（potential・flow・connect の意味、因果つきコネクタ）</a></div><div><a href="06-array.html">配列（宣言・内包表記・for 方程式・配列関数・配列の部品）</a> →</div></div>
+</div></body></html>

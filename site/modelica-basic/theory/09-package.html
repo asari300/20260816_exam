@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>パッケージと標準ライブラリ（package・import・within・Modelica Standard Library） | Modelica によるモデリング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ パッケージと標準ライブラリ（package・import・within・Modelica Standard Library）</nav>
+<h1>パッケージと標準ライブラリ（package・import・within・Modelica Standard Library）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>package</code> にクラス・関数・定数をまとめ、<code>import</code> の各形（<code>import A.B;</code>・<code>import A.B.c;</code>・<code>import D = A.B;</code>・<code>import A.B.*;</code>・<code>import A.B.{c, d};</code>）を使い分けられる。</li>
+<li><code>encapsulated</code> が名前の見え方をどう変えるか説明できる。</li>
+<li><code>within</code> とディレクトリ・ファイルの対応（<code>package.mo</code>・<code>package.order</code>）を知り、パッケージを自分で保存できる。</li>
+<li>MODELICAPATH とライブラリの版の選び方を知っている（OpenModelica の実際の動作を含む）。</li>
+<li>MSL 4.1.0 の主なパッケージ（<code>Electrical.Analog</code>・<code>Mechanics.Translational</code>・<code>Mechanics.Rotational</code>・<code>Blocks</code>・<code>Thermal.HeatTransfer</code>）の部品で、モデルを組み立てられる。</li>
+</ul>
+<p>教材全体での比重は <strong>9%</strong>（教材独自の配分）。仕様 3.7 の 13 章（と 5 章・20 章）が中心。例は OpenModelica 1.27.2、標準ライブラリは MSL 4.1.0（BSD 3 条項）。</p>
+<hr />
+<h2>1. package と import</h2>
+<p><code>package</code> は<strong>クラスと定数だけ</strong>を持つ専用クラス（2 章）。入れ子にできる。外から <code>MyLib.Util.twice</code> のように<strong>ドットで</strong>参照する（完全修飾名）。
+長い名前を短くするために <code>import</code> を使う（仕様 13.2 節）。<code>import</code> は<strong>クラスの中</strong>（<code>model</code>・<code>package</code> など）に書く。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>形</th>
+<th>使い方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>import MyLib.Util;</code></td>
+<td><code>Util.twice</code></td>
+</tr>
+<tr>
+<td><code>import MyLib.Util.half;</code></td>
+<td><code>half</code></td>
+</tr>
+<tr>
+<td><code>import U = MyLib.Util;</code></td>
+<td><code>U.twice</code>（別名）</td>
+</tr>
+<tr>
+<td><code>import MyLib.Util.*;</code></td>
+<td><code>twice</code>、<code>half</code>（全部）</td>
+</tr>
+<tr>
+<td><code>import MyLib.Util.{twice, half};</code></td>
+<td><code>twice</code>、<code>half</code>（複数）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-modelica">package MyLib &quot;自作のパッケージ&quot;
+  constant Real g = 9.81;
+
+  package Util
+    function twice
+      input Real x;
+      output Real y = 2 * x;
+    end twice;
+
+    function half
+      input Real x;
+      output Real y = x / 2;
+    end half;
+  end Util;
+
+  model Body
+    parameter Real m = 2;
+    Real w = m * g &quot;重さ&quot;;
+  end Body;
+end MyLib;
+
+model ImportForms
+  import MyLib.Util;                   // Util.twice
+  import MyLib.Util.half;              // half
+  import U = MyLib.Util;               // U.twice
+  Real a = Util.twice(3);
+  Real b = half(8);
+  Real c = U.twice(5);
+  Real d = MyLib.Util.twice(1) &quot;完全修飾名でも書ける&quot;;
+end ImportForms;
+
+model ImportAll
+  import MyLib.Util.*;                 // twice, half
+  Real a = twice(3) + half(4);
+end ImportAll;
+
+model ImportMulti
+  import MyLib.Util.{twice, half};
+  Real a = twice(1) + half(2);
+end ImportMulti;
+
+model UseBody
+  MyLib.Body b(m = 3);
+end UseBody;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c9_import.mo&quot;);
+simulate(ImportForms, stopTime = 1, numberOfIntervals = 1);
+print(&quot;ImportForms: a = &quot; + String(val(a, 1.0)) + &quot;, b = &quot; + String(val(b, 1.0)) + &quot;, c = &quot; + String(val(c, 1.0)) + &quot;, d = &quot; + String(val(d, 1.0)) + &quot;\n&quot;);
+simulate(ImportAll, stopTime = 1, numberOfIntervals = 1);
+print(&quot;ImportAll  : a = &quot; + String(val(a, 1.0)) + &quot;\n&quot;);
+simulate(ImportMulti, stopTime = 1, numberOfIntervals = 1);
+print(&quot;ImportMulti: a = &quot; + String(val(a, 1.0)) + &quot;\n&quot;);
+simulate(UseBody, stopTime = 1, numberOfIntervals = 1);
+print(&quot;UseBody    : b.w = &quot; + String(val(b.w, 1.0)) + &quot;  (3 * 9.81 = &quot; + String(3 * 9.81) + &quot;)\n&quot;);
+</code></pre>
+<pre><code class="language-text">ImportForms: a = 6, b = 4, c = 10, d = 2
+ImportAll  : a = 8
+ImportMulti: a = 3
+UseBody    : b.w = 29.43  (3 * 9.81 = 29.43)
+</code></pre>
+<ul>
+<li>どの形でも結果は同じで、完全修飾名（<code>MyLib.Util.twice(1)</code>）も常に使える。</li>
+<li><code>Body</code> は <code>MyLib</code> の<strong>中</strong>で <code>g</code> を <code>g</code> と書いて使えた（<code>UseBody</code> の <code>b.w = 3 * 9.81</code>）。クラスは<strong>自分を囲むクラス</strong>の名前を、通常の字句的な探索（外側へ順に探す）で見つける。ただし、囲むクラスの<strong>変数を参照できるのは <code>constant</code> だけ</strong>（仕様 5.3.1 節）。入れ子のクラスから、外側のモデルの <code>parameter</code> や連続変数を <code>p</code> と書いて使うのは仕様違反だが、OpenModelica 1.27.2 の <code>checkModel</code> は通した（OpenModelica の寛容さ）。</li>
+<li><code>import</code> の規則（仕様 13.2.2 節）: 継承されない・名前を持たない（修飾や再宣言で変えられない）・順序は無関係・<strong>パッケージからだけ</strong>取り込める・同じ名前の修飾 <code>import</code> を 2 つ書けない。</li>
+<li><code>import A.B.*;</code> は、<code>A.B</code> が <code>package</code> でなければならない（13.2.1 節）。<code>package</code> でないクラスから <code>import A.k;</code> と取り込む誤りを、OpenModelica 1.27.2 は <code>checkModel</code> で拒否しなかった（OpenModelica の寛容さ）。</li>
+</ul>
+<h3>1-1. encapsulated</h3>
+<p><code>encapsulated</code> を付けたクラスの中では、<strong>外側のクラスの名前が見えない</strong>。外の名前（最上位の <code>Modelica</code> なども）は <code>import</code> で明示的に取り込む。ただし、<strong>仕様が定める組み込みの型・関数・演算子</strong>（<code>Real</code>・<code>sin</code>・<code>max</code> など）は見え続ける。再利用できるライブラリの部品が、環境に依存しないことを保証する（仕様 5.3.1 節）。</p>
+<pre><code class="language-modelica">package Outer
+  constant Real k = 3;
+
+  package Open &quot;通常のパッケージ（外側の定数 k が見える）&quot;
+    model M
+      Real y = k;
+    end M;
+  end Open;
+
+  encapsulated package Closed &quot;encapsulated（外側の名前は見えない）&quot;
+    model M
+      Real y = k;
+    end M;
+  end Closed;
+
+  encapsulated package ClosedImport &quot;import すれば使える&quot;
+    import Outer.k;
+    model M
+      Real y = k;
+    end M;
+  end ClosedImport;
+end Outer;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c9_encap.mo&quot;);
+checkModel(Outer.Open.M);
+getErrorString();
+checkModel(Outer.Closed.M);
+getErrorString();
+checkModel(Outer.ClosedImport.M);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+&quot;Check of Outer.Open.M completed successfully.
+Class Outer.Open.M has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).&quot;
+&quot;&quot;
+&quot;&quot;
+&quot;[c9_encap.mo:12:7-12:17:writable] Error: Variable k not found in scope M.
+&quot;
+&quot;Check of Outer.ClosedImport.M completed successfully.
+Class Outer.ClosedImport.M has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).&quot;
+&quot;&quot;
+</code></pre>
+<ul>
+<li><code>Outer.Open.M</code> は、外側の <code>Outer.k</code> を <code>k</code> と書いて使えた。</li>
+<li><code>Outer.Closed.M</code> は <code>encapsulated</code> なので、<code>k</code> は<strong>見つからない</strong>エラー。同じく <code>encapsulated</code> の中で <code>Modelica.Constants.pi</code> と書くと、<code>import</code> が無ければ「<code>Modelica.Constants.pi</code> が見つからない」エラーになり、<code>import Modelica.Constants.pi;</code> を足すと通った。一方 <code>sin(1.0)</code>・<code>max(2, 3)</code> のような組み込み関数は <code>import</code> なしで使えた。</li>
+<li><code>import Outer.k;</code> を足した <code>ClosedImport</code> は使える。</li>
+</ul>
+<hr />
+<h2>2. within とファイルの対応</h2>
+<p>パッケージは、<strong>ファイルやディレクトリ</strong>に保存できる（仕様 13.4 節）。</p>
+<ul>
+<li><strong>単一ファイル</strong>: 1 つの <code>.mo</code> に 1 つのクラス。ファイル名はクラス名。</li>
+<li><strong>ディレクトリ</strong>: ディレクトリ名がパッケージ名で、中に <strong><code>package.mo</code></strong>（そのパッケージ自身の定義）を置く。<strong>中のクラスはそれぞれ <code>名前.mo</code> のファイル</strong>（または入れ子のディレクトリ）にする。</li>
+<li><strong><code>package.order</code></strong>: 要素の並び順を書くファイル（1 行 1 要素）。無くても読み込めるが、順序は処理系しだい。</li>
+<li>中のファイルは、先頭に**<code>within 親のパッケージ名;</code>** を書いて、どのクラスの下に置くかを示す。最上位は <code>within ;</code>（名前なし）。</li>
+</ul>
+<pre><code class="language-modelica">within ;
+package Demo &quot;ディレクトリで保存したパッケージ&quot;
+  annotation(version = &quot;0.1&quot;);
+end Demo;
+</code></pre>
+<pre><code class="language-modelica">within Demo;
+model Gain2 &quot;Demo パッケージの中のモデル&quot;
+  parameter Real k = 2;
+  Real y = k * time;
+end Gain2;
+</code></pre>
+<p>ディレクトリ <code>Demo/</code> に <code>package.mo</code>・<code>Gain2.mo</code>・<code>package.order</code> を置いて、<code>package.mo</code> だけを読み込む。</p>
+<pre><code class="language-modelica">loadFile(&quot;Demo/package.mo&quot;);
+getClassNames(Demo);
+checkModel(Demo.Gain2);
+</code></pre>
+<pre><code class="language-text">true
+{Gain2}
+&quot;Check of Demo.Gain2 completed successfully.
+Class Demo.Gain2 has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).&quot;
+</code></pre>
+<ul>
+<li><code>loadFile(&quot;Demo/package.mo&quot;)</code> で、同じディレクトリの <code>Gain2.mo</code> も読み込まれ、<code>Demo.Gain2</code> が使える（<code>getClassNames(Demo)</code> は <code>{Gain2}</code>。この動作は OpenModelica の読み込み機能）。</li>
+<li>MSL も同じ構造で、<code>Modelica/Electrical/Analog/Interfaces/Pin.mo</code> の先頭が <code>within Modelica.Electrical.Analog.Interfaces;</code>、<code>connector Pin</code> と続く（4 章）。</li>
+</ul>
+<hr />
+<h2>3. MODELICAPATH とライブラリの版</h2>
+<p>最上位に見つからない名前（<code>Modelica</code> など）は、<strong>MODELICAPATH</strong>（ライブラリの置き場所の順序つきの一覧）から探される（仕様 13.3 節）。最初の部分（<code>Modelica</code>）がどこかのルートで見つかれば、残りの部分はその中で探し、<strong>失敗しても別のルートは探さない</strong>。
+MODELICAPATH の持ち方は<strong>処理系の仕事</strong>で、仕様は決めない。ライブラリの版の情報で、特定の版を探すこともできる（<code>uses</code> 注釈。10 章）。</p>
+<p>この環境の OpenModelica 1.27.2（<strong>OpenModelica の事実</strong>）:</p>
+<ul>
+<li><code>getModelicaPath()</code> はホームの <code>.openmodelica/libraries/</code> を返す。<code>loadModel(Modelica)</code> は、ここの <code>Modelica 4.1.0+maint.om</code> を読む（<code>getVersion(Modelica)</code> は <code>4.1.0</code>）。</li>
+<li>同じ場所に MSL の <code>3.2.2</code>・<code>3.2.3</code>・<code>4.0.0</code>・<code>4.1.0</code> がある。版は <code>loadModel</code> の第 2 引数で選ぶ。</li>
+</ul>
+<pre><code class="language-modelica">loadModel(Modelica, {&quot;4.0.0&quot;});
+getVersion(Modelica);
+</code></pre>
+<pre><code class="language-text">true
+&quot;4.1.0&quot;
+</code></pre>
+<pre><code class="language-modelica">loadModel(Modelica, {&quot;3.2.3&quot;});
+getVersion(Modelica);
+</code></pre>
+<pre><code class="language-text">true
+&quot;3.2.3&quot;
+</code></pre>
+<ul>
+<li><code>{&quot;4.0.0&quot;}</code> を要求すると、ディスクに 4.0.0 があるのに <strong>4.1.0 が読まれた</strong>（OpenModelica の挙動）。MSL 4.1.0 の <code>package.mo</code> には <code>conversion(noneFromVersion=&quot;4.0.0&quot;, …)</code>（4.0.0 からは変換不要）とあるが、これが理由かどうかは〔補足〕確かめていない。版を厳密に固定したいときは、実行して <code>getVersion</code> で確かめる。</li>
+<li><code>{&quot;3.2.3&quot;}</code> なら 3.2.3 が読まれた。</li>
+</ul>
+<hr />
+<h2>4. MSL の主なパッケージ</h2>
+<p>MSL は <code>Modelica</code> という 1 つのパッケージで、直下のパッケージは次のとおり（<code>getClassNames(Modelica)</code> の結果）。</p>
+<pre><code class="language-modelica">loadModel(Modelica);
+getVersion(Modelica);
+getClassNames(Modelica);
+getClassNames(Modelica.Electrical);
+getClassNames(Modelica.Mechanics);
+getClassNames(Modelica.Thermal);
+</code></pre>
+<pre><code class="language-text">true
+&quot;4.1.0&quot;
+{UsersGuide, Blocks, ComplexBlocks, Clocked, StateGraph, Electrical, Magnetic, Mechanics, Fluid, Media, Thermal, Math, ComplexMath, Utilities, Constants, Icons, Units}
+{Analog, Digital, Batteries, Machines, Polyphase, PowerConverters, QuasiStatic, Spice3}
+{MultiBody, Rotational, Translational}
+{FluidHeatFlow, HeatTransfer}
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>パッケージ</th>
+<th>内容</th>
+<th>主な部品の例（この教材で使ったもの）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Modelica.Electrical.Analog</code></td>
+<td>電気回路</td>
+<td><code>Basic.Resistor</code>・<code>Basic.Capacitor</code>・<code>Basic.Inductor</code>・<code>Basic.Ground</code>、<code>Sources.ConstantVoltage</code></td>
+</tr>
+<tr>
+<td><code>Modelica.Mechanics.Translational</code></td>
+<td>並進運動</td>
+<td><code>Components.Mass</code>・<code>Spring</code>・<code>Damper</code>・<code>Fixed</code></td>
+</tr>
+<tr>
+<td><code>Modelica.Mechanics.Rotational</code></td>
+<td>回転運動</td>
+<td><code>Components.Inertia</code>、<code>Sources.ConstantTorque</code></td>
+</tr>
+<tr>
+<td><code>Modelica.Blocks</code></td>
+<td>ブロック線図（信号）</td>
+<td><code>Sources.Step</code>・<code>Sine</code>・<code>Constant</code>、<code>Continuous.FirstOrder</code>・<code>PI</code>・<code>Integrator</code>、<code>Math.Gain</code>・<code>Add</code></td>
+</tr>
+<tr>
+<td><code>Modelica.Thermal.HeatTransfer</code></td>
+<td>熱伝達</td>
+<td><code>Components.HeatCapacitor</code>・<code>ThermalConductor</code>、<code>Sources.FixedTemperature</code></td>
+</tr>
+<tr>
+<td><code>Modelica.Units.SI</code></td>
+<td>単位つきの型（2 章）</td>
+<td><code>Length</code>・<code>Time</code>・<code>Velocity</code> など</td>
+</tr>
+<tr>
+<td><code>Modelica.Constants</code>・<code>Modelica.Math</code></td>
+<td>定数（<code>pi</code> など）・数学関数</td>
+<td></td>
+</tr>
+<tr>
+<td><code>Modelica.Icons</code></td>
+<td>アイコンの共通定義（10 章）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>各パッケージには <code>Examples</code>（動く例）と <code>UsersGuide</code>（解説）が入っている。使い方を知りたいときは、<strong>まず <code>Examples</code> を読む</strong>。</li>
+<li>部品の<strong>パラメータ名はライブラリごとに違う</strong>（<code>Resistor</code> は <code>R</code>、<code>Capacitor</code> は <code>C</code>、<code>Spring</code> は <code>c</code>、<code>Damper</code> は <code>d</code>、<code>Mass</code> は <code>m</code>、<code>HeatCapacitor</code> は <code>C</code>、<code>ThermalConductor</code> は <code>G</code>）。ソースか <code>Documentation</code> で確かめる。</li>
+</ul>
+<h3>4-1. MSL の部品で組む例（解析解と照合）</h3>
+<p>4 章の RC 回路を MSL の部品で書き換え、さらに並進・回転・熱・ブロック線図の例を動かした。</p>
+<pre><code class="language-modelica">model MslRC &quot;MSL の部品で作った RC 回路&quot;
+  import Modelica.Electrical.Analog.Basic.{Resistor, Capacitor, Ground};
+  import Modelica.Electrical.Analog.Sources.ConstantVoltage;
+  ConstantVoltage source(V = 5);
+  Resistor r(R = 1000);
+  Capacitor c(C = 1e-3, v(start = 0, fixed = true));
+  Ground gnd;
+equation
+  connect(source.p, r.p);
+  connect(r.n, c.p);
+  connect(c.n, source.n);
+  connect(source.n, gnd.p);
+end MslRC;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadModel(Modelica);
+loadFile(&quot;c9_mslrc.mo&quot;);
+print(getErrorString());
+print(checkModel(MslRC) + &quot;\n&quot;);
+simulate(MslRC, stopTime = 3, numberOfIntervals = 30, tolerance = 1e-8);
+print(&quot;t=1  c.v simulated &quot; + String(val(c.v, 1.0)) + &quot;  analytic &quot; + String(5 * (1 - exp(-1.0))) + &quot;\n&quot;);
+print(&quot;t=3  c.v simulated &quot; + String(val(c.v, 3.0)) + &quot;  analytic &quot; + String(5 * (1 - exp(-3.0))) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of MslRC completed successfully.
+Class MslRC has 23 equation(s) and 23 variable(s).
+15 of these are trivial equation(s).
+t=1  c.v simulated 3.1606  analytic 3.1606
+t=3  c.v simulated 4.75106  analytic 4.75106
+</code></pre>
+<pre><code class="language-modelica">model MslMech &quot;MSL の並進部品で作った質量ばね減衰器（3 章と同じ系）&quot;
+  import Modelica.Mechanics.Translational.Components.{Mass, Spring, Damper, Fixed};
+  Fixed wall;
+  Spring spring(c = 4);
+  Damper damper(d = 0.5);
+  Mass mass(m = 1, s(start = 1, fixed = true), v(start = 0, fixed = true));
+equation
+  connect(wall.flange, spring.flange_a);
+  connect(wall.flange, damper.flange_a);
+  connect(spring.flange_b, mass.flange_a);
+  connect(damper.flange_b, mass.flange_a);
+end MslMech;
+
+model MslThermal &quot;熱容量 C が、熱伝導 G を通して一定温度 Tb の環境につながる&quot;
+  import Modelica.Thermal.HeatTransfer.Components.{HeatCapacitor, ThermalConductor};
+  import Modelica.Thermal.HeatTransfer.Sources.FixedTemperature;
+  HeatCapacitor body(C = 100, T(start = 300, fixed = true));
+  ThermalConductor wall(G = 5);
+  FixedTemperature env(T = 350);
+equation
+  connect(body.port, wall.port_a);
+  connect(wall.port_b, env.port);
+end MslThermal;
+
+model MslBlocks &quot;ステップ入力を一次遅れ系に通す&quot;
+  import Modelica.Blocks.Sources.Step;
+  import Modelica.Blocks.Continuous.FirstOrder;
+  Step step(height = 2, startTime = 1);
+  FirstOrder lag(k = 3, T = 0.5, initType = Modelica.Blocks.Types.Init.InitialOutput, y_start = 0);
+equation
+  connect(step.y, lag.u);
+end MslBlocks;
+
+model MslRot &quot;回転: 慣性に一定トルクを加える&quot;
+  import Modelica.Mechanics.Rotational.Components.Inertia;
+  import Modelica.Mechanics.Rotational.Sources.ConstantTorque;
+  Inertia inertia(J = 2, phi(start = 0, fixed = true), w(start = 0, fixed = true));
+  ConstantTorque torque(tau_constant = 4);
+equation
+  connect(torque.flange, inertia.flange_a);
+end MslRot;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadModel(Modelica);
+loadFile(&quot;c9_mech.mo&quot;);
+print(getErrorString());
+print(checkModel(MslMech) + &quot;\n&quot;);
+simulate(MslMech, stopTime = 10, numberOfIntervals = 100, tolerance = 1e-8);
+a := 0.5 / 2;  wd := sqrt(4 - a ^ 2);
+print(&quot;MslMech   t=5 : mass.s simulated &quot; + String(val(mass.s, 5.0)) + &quot;  analytic &quot; + String(exp(-a * 5) * (cos(wd * 5) + a / wd * sin(wd * 5))) + &quot;\n&quot;);
+print(checkModel(MslThermal) + &quot;\n&quot;);
+simulate(MslThermal, stopTime = 40, numberOfIntervals = 40, tolerance = 1e-8);
+print(&quot;MslThermal t=20: T simulated &quot; + String(val(body.T, 20.0)) + &quot;  analytic &quot; + String(350 - 50 * exp(-5 * 20 / 100)) + &quot;\n&quot;);
+print(checkModel(MslBlocks) + &quot;\n&quot;);
+simulate(MslBlocks, stopTime = 3, numberOfIntervals = 300, tolerance = 1e-8);
+print(&quot;MslBlocks t=2 : lag.y simulated &quot; + String(val(lag.y, 2.0)) + &quot;  analytic &quot; + String(3 * 2 * (1 - exp(-(2 - 1) / 0.5))) + &quot;\n&quot;);
+print(checkModel(MslRot) + &quot;\n&quot;);
+simulate(MslRot, stopTime = 2, numberOfIntervals = 20, tolerance = 1e-8);
+print(&quot;MslRot t=2 : inertia.w simulated &quot; + String(val(inertia.w, 2.0)) + &quot;  analytic tau/J t = &quot; + String(4 / 2 * 2.0) + &quot;, phi simulated &quot; + String(val(inertia.phi, 2.0)) + &quot;  analytic &quot; + String(0.5 * 2 * 4.0) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of MslMech completed successfully.
+Class MslMech has 23 equation(s) and 23 variable(s).
+13 of these are trivial equation(s).
+MslMech   t=5 : mass.s simulated -0.269075  analytic -0.269075
+Check of MslThermal completed successfully.
+Class MslThermal has 12 equation(s) and 12 variable(s).
+9 of these are trivial equation(s).
+MslThermal t=20: T simulated 331.606  analytic 331.606
+Check of MslBlocks completed successfully.
+Class MslBlocks has 3 equation(s) and 3 variable(s).
+2 of these are trivial equation(s).
+MslBlocks t=2 : lag.y simulated 5.18799  analytic 5.18799
+Check of MslRot completed successfully.
+Class MslRot has 13 equation(s) and 13 variable(s).
+11 of these are trivial equation(s).
+MslRot t=2 : inertia.w simulated 4  analytic tau/J t = 4, phi simulated 4  analytic 4
+</code></pre>
+<ul>
+<li><code>MslRC</code>: <code>Resistor</code>・<code>Capacitor</code>・<code>Ground</code>・<code>ConstantVoltage</code> で 4 章と同じ回路。<code>v</code> の <code>start</code> は <code>Capacitor</code> の変数を修飾した。解析解と一致。</li>
+<li><code>MslMech</code>: 3 章の質量ばね減衰器と同じ系（<code>m = 1</code>・<code>c = 4</code>・<code>d = 0.5</code>）。<code>t = 5</code> の位置は 3 章と同じ <code>-0.269075</code>。<strong>部品を使っても、フラット化後は同じ方程式</strong>。</li>
+<li><code>MslThermal</code>: 熱容量 <code>C = 100</code>・熱伝導 <code>G = 5</code>・環境 350 K。<code>T(t) = 350 - 50 exp(-G t / C)</code>。解析解と一致。</li>
+<li><code>MslRot</code>: 慣性 <code>J = 2</code> に一定トルク 4。<code>w = (tau / J) t = 4</code>・<code>phi = tau t^2 / (2 J) = 4</code>。一致。</li>
+<li><code>MslBlocks</code>: ステップ（高さ 2、時刻 1）を一次遅れ（<code>k = 3</code>、<code>T = 0.5</code>）に通す。<code>y = 3 · 2 (1 - exp(-(t - 1) / T))</code>。一致。</li>
+<li><strong>接続は 4 章の約束に従う</strong>: 力・トルク・熱流量・電流は、部品へ流れ込む向きが正。<code>connect</code> で、ばねとダンパーを同じ点に集めると、力の和が 0 になる。</li>
+</ul>
+<hr />
+<h2>判断の型</h2>
+<ol>
+<li><strong>まず MSL にあるか探す</strong>: <code>UsersGuide</code> と <code>Examples</code> を読む。自作の前に使える部品が無いか確かめる。</li>
+<li><strong>自作の部品は <code>package</code> にまとめる</strong>: 関連するモデル・関数・定数を 1 つのパッケージに入れ、名前の衝突を避ける。</li>
+<li><strong><code>import</code> は短く、衝突しない形で</strong>: 全部を取り込む <code>*</code> は、同名のクラスがあると曖昧になる。別名（<code>import D = …</code>）が安全。</li>
+<li><strong>再利用するライブラリは <code>encapsulated</code></strong>: 外の名前に依存しない。</li>
+<li><strong>保存はディレクトリ ＋ <code>package.mo</code></strong>: 大きくなったら 1 クラス 1 ファイル。<code>within</code> を付け、<code>package.order</code> で順序を決める。</li>
+<li><strong>ライブラリの版を固定する</strong>: <code>uses</code> 注釈で版を指定する（10 章）。</li>
+</ol>
+<h2>落としやすい点</h2>
+<ol>
+<li><strong><code>import</code> をファイルの先頭（クラスの外）に書く</strong>（構文エラー。2 章）。</li>
+<li><strong><code>import</code> が継承されると思う</strong>（継承されない）。</li>
+<li><strong><code>import A.*;</code> の <code>A</code> が <code>package</code> でない</strong>（エラー）。</li>
+<li><strong><code>encapsulated</code> の中で外側の名前を使う</strong>（見つからない）。</li>
+<li><strong><code>package</code> に変数を置く</strong>（仕様では定数だけ。2 章）。囲むクラスの変数を入れ子のクラスから参照できるのも <code>constant</code> だけ（5.3.1 節）。</li>
+<li><strong><code>within</code> を忘れる／パッケージ名と違う</strong>: ファイルの位置とクラスの階層が合わない。</li>
+<li><strong>ファイル名とクラス名が違う</strong>（単一ファイルの対応）。</li>
+<li><strong>MSL の版を意識しない</strong>: <code>Modelica.SIunits</code> は 4.x で <code>Modelica.Units.SI</code> に変わった（旧い名前は変換の対象）〔補足〕: この変更の仕様上の位置づけは確かめていない。</li>
+<li><strong>パラメータ名を推測する</strong>: ライブラリごとに違う（<code>Spring.c</code>・<code>Damper.d</code>）。</li>
+<li><strong><code>Ground</code>（基準電位）や固定端（<code>Fixed</code>）を忘れる</strong>（4・11 章）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（仕様の節・URL・実行）</h2>
+<p>仕様 = Modelica Language Specification 3.7（<a href="https://specification.modelica.org/maint/3.7/">https://specification.modelica.org/maint/3.7/</a>）。MSL = Modelica Standard Library 4.1.0。OM = OpenModelica 1.27.2。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>package</code> は専用クラスで、クラスと定数だけを持つ。<code>import</code> を使える</td>
+<td>仕様 4.7 節・13.1 節</td>
+</tr>
+<tr>
+<td><code>import</code> の 5 つの形と、完全修飾名で書く規則</td>
+<td>仕様 13.2 節。実行：<code>c9_import</code></td>
+</tr>
+<tr>
+<td><code>import</code> は継承されず、名前を持たない。順序は無関係。パッケージからだけ。同名の修飾 <code>import</code> は 2 つ書けない</td>
+<td>仕様 13.2.2 節</td>
+</tr>
+<tr>
+<td><code>import A.B.*;</code> は <code>A.B</code> がパッケージ</td>
+<td>仕様 13.2.1 節</td>
+</tr>
+<tr>
+<td><code>encapsulated</code> クラスの中では外側の名前が見えない。<code>import</code> で取り込む。組み込みの型・関数・演算子は見え続ける</td>
+<td>仕様 5.3.1 節・13.2 節。実行：<code>c9_encap</code>・<code>pa9</code>（<code>Modelica.Constants.pi</code>・<code>sin</code>・<code>max</code>）</td>
+</tr>
+<tr>
+<td>囲むクラスの名前は字句的に見える（<code>MyLib</code> の中で <code>g</code>）。囲むクラスの変数を参照できるのは <code>constant</code> だけ。OM は <code>parameter</code> の参照も <code>checkModel</code> で通した（<strong>OM の挙動</strong>）</td>
+<td>仕様 5.3.1 節。実行：<code>c9_import</code>（<code>UseBody</code>：29.43）・<code>pa9</code></td>
+</tr>
+<tr>
+<td>ディレクトリには <code>package.mo</code> が要る。中のファイルは <code>within</code> で位置を示す。<code>package.order</code> は順序用</td>
+<td>仕様 13.4.1・13.4.3 節。実行：<code>c9_dir</code></td>
+</tr>
+<tr>
+<td>最上位に見つからない名前は MODELICAPATH から探す。最初の部分が見つかれば他のルートは探さない</td>
+<td>仕様 13.3 節</td>
+</tr>
+<tr>
+<td>版情報で特定の版を探せる</td>
+<td>仕様 13.3 節。実行：<code>c9_ver2</code>（<code>loadModel(Modelica, {&quot;3.2.3&quot;})</code> → 3.2.3）</td>
+</tr>
+<tr>
+<td>OM の MODELICAPATH は <code>~/.openmodelica/libraries/</code>。MSL は 3.2.2・3.2.3・4.0.0・4.1.0 が入っている（<strong>OM の事実</strong>）</td>
+<td>実行：<code>getModelicaPath()</code>。<code>ls</code> の結果</td>
+</tr>
+<tr>
+<td><code>{&quot;4.0.0&quot;}</code> の要求に 4.1.0 が読まれる（<strong>OM の挙動</strong>）。理由は〔補足〕未確認</td>
+<td>実行：<code>c9_ver</code>。4.1.0 の <code>package.mo</code> の <code>conversion(noneFromVersion=&quot;4.0.0&quot;)</code></td>
+</tr>
+<tr>
+<td>MSL 4.1.0 の直下のパッケージ一覧</td>
+<td>実行：<code>c9_msl</code>（<code>getClassNames(Modelica)</code>）</td>
+</tr>
+<tr>
+<td>MSL の部品の名前・パラメータ名（<code>Spring.c</code>・<code>Damper.d</code> など）</td>
+<td>MSL 4.1.0 のソース</td>
+</tr>
+<tr>
+<td>MSL の部品で組んだ RC・ばね・熱・回転・ブロックのモデルが解析解に一致する</td>
+<td>実行：<code>c9_mslrc</code>・<code>c9_mech</code></td>
+</tr>
+<tr>
+<td>MSL のライセンスは 3-Clause BSD。Copyright 1998–2025 Modelica Association and contributors</td>
+<td>MSL 4.1.0 の <code>readme.txt</code>・<code>Resources/Licenses/LICENSE_ModelicaStandardLibrary.txt</code></td>
+</tr>
+<tr>
+<td><code>Modelica.SIunits</code> から <code>Modelica.Units.SI</code> への変更の位置づけ</td>
+<td>〔補足〕確かめていない。カードにしない</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-hybrid.html">離散・ハイブリッド（when・pre・edge・reinit・noEvent・sample、イベントとゼロ交差）</a></div><div><a href="10-annot.html">注釈と実験設定（annotation・experiment・Documentation・単位・版）</a> →</div></div>
+</div></body></html>

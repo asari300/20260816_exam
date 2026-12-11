@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方程式と初期化（equation 節、der、initial equation、start と fixed、方程式と未知数の釣り合い） | Modelica によるモデリング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 方程式と初期化（equation 節、der、initial equation、start と fixed、方程式と未知数の釣り合い）</nav>
+<h1>方程式と初期化（equation 節、der、initial equation、start と fixed、方程式と未知数の釣り合い）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>equation</code> 節に書けるものと、書けないもの（文・代入）を言える。</li>
+<li><code>der(x)</code> を使って、1 階の微分方程式を書き、質量ばね減衰器のような 2 階の系を 1 階 2 本で書ける。</li>
+<li><strong>方程式の数と未知数の数が合っているか</strong>を数えて、足りない・多いを見つけられる。</li>
+<li>初期値を <code>start</code>・<code>fixed</code>・<code>initial equation</code> のどれで与えるか選び、<strong>初期化問題</strong>が過不足なく決まるかを判断できる。</li>
+<li><code>if</code> 方程式と <code>assert</code> を使える。</li>
+</ul>
+<p>教材全体での比重は <strong>11%</strong>（教材独自の配分）。仕様 3.7 の 4.8（釣り合い）・8 章（方程式）・8.6（初期化）が中心。例は OpenModelica 1.27.2。</p>
+<hr />
+<h2>1. equation 節</h2>
+<p><code>equation</code> 節は<strong>方程式の並び</strong>で、順序に意味は無い（1 章）。書けるものは次のとおり（仕様 8.3 節）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>形</th>
+<th>例</th>
+<th>章</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>等式</td>
+<td><code>m * der(v) = F - c * v;</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td>複数出力の関数呼び出し</td>
+<td><code>(a, b) = f(x);</code></td>
+<td>7</td>
+</tr>
+<tr>
+<td><code>for</code> 方程式</td>
+<td><code>for i in 1:n loop ... end for;</code></td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>if</code> 方程式</td>
+<td><code>if cond then ... else ... end if;</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>when</code> 方程式</td>
+<td><code>when cond then ... end when;</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>connect</code></td>
+<td><code>connect(a.p, b.n);</code></td>
+<td>4</td>
+</tr>
+<tr>
+<td><code>assert</code>・<code>terminate</code></td>
+<td><code>assert(x &lt; 1, &quot;...&quot;);</code></td>
+<td>3・8</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>equation</code> 節に文（<code>:=</code> の代入）は書けない</strong>（仕様 8.3 節）。代入は <code>algorithm</code> 節（7 章）。</li>
+<li>宣言に付ける<strong>束縛方程式</strong>（<code>Real x = 3;</code>）も方程式 1 本と数える（仕様 8.1 節）。</li>
+</ul>
+<hr />
+<h2>2. der と状態変数</h2>
+<p><code>der(x)</code> は <code>x</code> の時間微分。<code>der(x)</code> が現れる変数 <code>x</code> を<strong>状態変数</strong>と呼ぶ。質量ばね減衰器 <code>m x'' + c x' + k x = 0</code> は、位置 <code>x</code> と速度 <code>v</code> を状態にして 1 階の方程式 2 本で書く。</p>
+<pre><code class="language-modelica">model MassSpringDamper &quot;m x'' + c x' + k x = 0（外力なし）&quot;
+  parameter Real m = 1 &quot;質量 [kg]&quot;;
+  parameter Real c = 0.5 &quot;減衰係数 [N s/m]&quot;;
+  parameter Real k = 4 &quot;ばね定数 [N/m]&quot;;
+  Real x(start = 1, fixed = true) &quot;位置 [m]&quot;;
+  Real v(start = 0, fixed = true) &quot;速度 [m/s]&quot;;
+equation
+  der(x) = v;
+  m * der(v) = -c * v - k * x;
+end MassSpringDamper;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c3_msd.mo&quot;);
+print(checkModel(MassSpringDamper) + &quot;\n&quot;);
+simulate(MassSpringDamper, stopTime = 10, numberOfIntervals = 100, tolerance = 1e-8);
+a := 0.5 / (2 * 1);                  // c / (2 m)
+wd := sqrt(4 / 1 - a ^ 2);           // 減衰固有角振動数
+for t in {2.0, 5.0, 10.0} loop
+  print(&quot;t=&quot; + String(t) + &quot;  x simulated &quot; + String(val(x, t))
+        + &quot;  analytic &quot; + String(exp(-a * t) * (cos(wd * t) + a / wd * sin(wd * t))) + &quot;\n&quot;);
+end for;
+</code></pre>
+<pre><code class="language-text">Check of MassSpringDamper completed successfully.
+Class MassSpringDamper has 2 equation(s) and 2 variable(s).
+1 of these are trivial equation(s).
+t=2  x simulated -0.466895  analytic -0.466895
+t=5  x simulated -0.269075  analytic -0.269075
+t=10  x simulated 0.0534595  analytic 0.0534595
+</code></pre>
+<p>解析解（劣減衰）は <code>x(t) = exp(-a t) (cos(wd t) + (a / wd) sin(wd t))</code>（<code>a = c / (2 m)</code>、<code>wd = sqrt(k / m - a^2)</code>）。許容誤差 <code>1e-8</code> で、<code>t = 2, 5, 10</code> の 6 桁が一致した。
+<code>checkModel</code> は、<strong>方程式 2 本・変数 2 個</strong>（<code>x</code> と <code>v</code>。<code>der(x)</code>・<code>der(v)</code> は変数の数に別に数えない）と報告した。</p>
+<h3>2-1. 2 階の導関数 <code>der(der(x))</code></h3>
+<p><code>m x'' = ...</code> を <code>der(der(x))</code> と書きたくなるが、OpenModelica 1.27.2 では次のようになった。</p>
+<pre><code class="language-modelica">model SecondOrder &quot;2 階の導関数を直接書く&quot;
+  Real x(start = 1, fixed = true);
+  Real v(start = 0, fixed = true);
+equation
+  der(der(x)) = -4 * x;
+  v = der(x);
+end SecondOrder;
+
+model SecondOrderOk &quot;v = der(x) を使う形&quot;
+  Real x(start = 1, fixed = true);
+  Real v(start = 0, fixed = true);
+equation
+  v = der(x);
+  der(v) = -4 * x;
+end SecondOrderOk;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c3_der2.mo&quot;);
+simulate(SecondOrder, stopTime = 1);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: SecondOrder&quot;
+end SimulationResult;
+&quot;Error: Internal error The model includes derivatives of order &gt; 1 for: x. That is not supported. Adding 'Real dx = der(x);' *might* result in a solvable model
+Error: Internal error BackendDAEUtil.replaceDerCall failed for: der(x, 2)
+Notification: It was not possible to check the given initialization system for consistency symbolically, because the relevant equations are part of an algebraic loop. This is not supported yet.
+（以下略）
+</code></pre>
+<ul>
+<li>OpenModelica は「1 階より高い導関数は未対応。<code>Real dx = der(x);</code> を足せば解けるかもしれない」と報告して、モデルを作れなかった（OpenModelica の挙動）。</li>
+<li><code>der(der(x))</code> が仕様で適法かどうかは〔補足〕確かめていない。</li>
+<li>確実な書き方は、<strong><code>v = der(x)</code> と <code>der(v) = ...</code> に分けること</strong>（<code>SecondOrderOk</code>）。</li>
+</ul>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c3_der2.mo&quot;);
+simulate(SecondOrderOk, stopTime = 1, numberOfIntervals = 10, tolerance = 1e-8);
+print(&quot;x(1) = &quot; + String(val(x, 1.0)) + &quot;  analytic cos(2) = &quot; + String(cos(2.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">x(1) = -0.416147  analytic cos(2) = -0.416147
+</code></pre>
+<p><code>x(1) = -0.416147</code> は <code>cos(2)</code> に一致した（<code>x'' = -4x</code>、<code>x(0) = 1</code>、<code>x'(0) = 0</code>）。</p>
+<hr />
+<h2>3. 方程式と未知数の釣り合い</h2>
+<p>シミュレーションできるモデルは、<strong>方程式の数と未知数の数が等しい</strong>。仕様は <code>model</code>・<code>block</code> に対して次のように数える（4.8 節）。</p>
+<ul>
+<li><strong>未知数</strong>: <code>parameter</code>・<code>constant</code> ではない変数のスカラー要素（配列・<code>record</code> は要素に展開する）。<code>x</code> の宣言 1 個が 1 つの未知数で、<code>der(x)</code> は別に数えない（上の <code>x</code> と <code>v</code> で 2 個）。部品（<code>model</code>・<code>block</code>）は、その公開コネクタの <code>input</code> と <code>flow</code> の数だけ未知数に数える（部品の中の変数は部品の側で数える）。</li>
+<li><strong>方程式</strong>: 局所の方程式（束縛方程式・<code>connect</code> 由来を含む）に、<strong>公開の <code>connector</code> 部品の <code>input</code> と <code>flow</code> の数</strong>などを足す。部品の中の方程式は部品の側で数える。</li>
+<li><strong>局所的に釣り合っている</strong>とは、部品ごとに未知数と方程式の数が同じこと。全部足したものが<strong>大域的に釣り合っている</strong>。仕様は、処理系にこの検査（定数・パラメータの実際の値のもとで）を求める。</li>
+<li>関数呼び出し・<code>algorithm</code>・<code>when</code> は、<strong>代入される変数の数</strong>だけ方程式に数える（1 章）。</li>
+</ul>
+<p>OpenModelica の <code>checkModel</code> は個数を報告するが、<strong>釣り合っていなくても「成功」と言う</strong>。実際に不足・過剰を拒否するのは <code>simulate</code>（翻訳）の段階だった。</p>
+<pre><code class="language-modelica">model Under &quot;方程式が足りない&quot;
+  Real x;
+  Real y;
+equation
+  x = 2 * y;
+end Under;
+
+model Over &quot;方程式が多い&quot;
+  Real x;
+equation
+  x = 1;
+  x = 2;
+end Over;
+
+model Ok
+  Real x;
+  Real y;
+equation
+  x = 2 * y;
+  y = 3;
+end Ok;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c3_balance.mo&quot;);
+checkModel(Under);
+simulate(Under);
+getErrorString();
+checkModel(Over);
+simulate(Over);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+&quot;Check of Under completed successfully.
+Class Under has 1 equation(s) and 2 variable(s).
+0 of these are trivial equation(s).&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: Under&quot;
+end SimulationResult;
+&quot;Error: Too few equations, under-determined system. The model has 1 equation(s) and 2 variable(s).
+[c3_balance.mo:2:3-2:9:writable] Warning: Variable x does not have any remaining equation to be solved in.
+  The original equations were:
+  Equation 1: x = 2.0 * y, which needs to solve for y
+&quot;
+&quot;Check of Over completed successfully.
+Class Over has 2 equation(s) and 1 variable(s).
+2 of these are trivial equation(s).&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: Over&quot;
+end SimulationResult;
+&quot;Error: Too many equations, over-determined system. The model has 2 equation(s) and 1 variable(s).
+[c3_balance.mo:12:3-12:8:writable] Warning: Equation 2 (size: 1) x = 2.0 is not big enough to solve for enough variables.
+  Remaining unsolved variables are:
+  Already solved: x
+  Equations used to solve those variables:
+    Equation 1 (size: 1): x = 1.0
+&quot;
+</code></pre>
+<ul>
+<li><code>Under</code>（方程式 1・未知数 2）は「方程式が足りない（劣決定）」、<code>Over</code>（方程式 2・未知数 1）は「方程式が多すぎる（過決定）」。どちらも <code>checkModel</code> が個数を出したが <code>Error</code> は出ず、<strong><code>simulate</code> がエラーにした</strong>。</li>
+<li>補足の警告は、方程式が残っていない変数（<code>Under</code>）、余る方程式（<code>Over</code>）を示す。<strong>メッセージが示す変数は「疑わしい場所」で、書き忘れた場所とは限らない</strong>（<code>Under</code> は「<code>x</code> に方程式が無い」と言うが、<code>y</code> の式の書き忘れとも読める）。個数の差から、<strong>足すか削るか</strong>を自分で決める。</li>
+</ul>
+<p>釣り合っているのに解けないモデル（特異・高指数）は 11 章で扱う。</p>
+<hr />
+<h2>4. 初期化</h2>
+<p>シミュレーションの前に、<strong>初期化問題</strong>を解いて、すべての変数の初期値を決める（仕様 8.6 節）。このとき、<code>der(x)</code> と <code>pre(z)</code> も未知の代数変数として扱う。
+たとえば <code>der(x) = f(x)</code> が状態 <code>n</code> 個と出力 <code>m</code> 個なら、通常の解析では <code>n + m</code> 個の未知数だが、初期化では導関数が増えて <code>2n + m</code> 個になる（仕様 8.6.1 節）。足りない <code>n</code> 本を、次のどれかで与える。</p>
+<ol>
+<li><strong><code>initial equation</code> 節</strong>（または <code>initial algorithm</code>）の方程式。初期時刻だけで成り立つ関係式で、<code>when</code> は書けない。</li>
+<li><strong><code>start</code> 属性と <code>fixed = true</code></strong>。<code>x = start</code> という方程式が初期化に加わる。</li>
+</ol>
+<p><code>fixed</code> の既定値は、<code>parameter</code>・<code>constant</code> で <code>true</code>、それ以外の変数で <code>false</code>（2 章）。
+<code>fixed = false</code> の <code>start</code> は、<strong>初期推定値</strong>（ソルバが解を探すときの出発点）にすぎず、値を強制しない。</p>
+<pre><code class="language-modelica">model InitStart &quot;start だけ（fixed = false）&quot;
+  Real x(start = 1);
+equation
+  der(x) = -x;
+end InitStart;
+
+model InitFixed &quot;start に fixed = true&quot;
+  Real x(start = 1, fixed = true);
+equation
+  der(x) = -x;
+end InitFixed;
+
+model InitEq &quot;initial equation で決める&quot;
+  Real x;
+equation
+  der(x) = -x;
+initial equation
+  x = 2;
+end InitEq;
+
+model InitSteady &quot;定常状態から始める&quot;
+  parameter Real V = 5;
+  Real x;
+equation
+  der(x) = V - x;
+initial equation
+  der(x) = 0;
+end InitSteady;
+</code></pre>
+<p>まず <code>start</code> だけの場合（<code>InitStart</code>）。</p>
+<pre><code class="language-modelica">loadFile(&quot;c3_init.mo&quot;);
+simulate(InitStart, stopTime = 1, numberOfIntervals = 2);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;InitStart_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+&quot;Warning: The initial conditions are not fully specified. For more information set -d=initialization. In OMEdit Tools-&gt;Options-&gt;Simulation-&gt;Show additional information from the initialization process, in OMNotebook call setCommandLineOptions(\&quot;-d=initialization\&quot;).
+&quot;
+</code></pre>
+<ul>
+<li>OpenModelica は <strong>警告</strong>「初期条件が完全には与えられていない」を出したが、<code>start = 1</code> を初期値にして続行し、成功した。仕様は、足りない初期方程式を処理系が補ってよい（適切な診断を出す条件つき）と定める（8.6 節。8.6.1 節の注記も同じ）。<strong>警告を放置しない</strong>。補い方は処理系しだい。</li>
+</ul>
+<p>4 つの与え方の結果を比べる。</p>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c3_init.mo&quot;);
+simulate(InitStart, stopTime = 1, numberOfIntervals = 2);
+print(&quot;InitStart : x(0) = &quot; + String(val(x, 0.0)) + &quot;\n&quot;);
+simulate(InitFixed, stopTime = 1, numberOfIntervals = 2);
+print(&quot;InitFixed : x(0) = &quot; + String(val(x, 0.0)) + &quot;, x(1) = &quot; + String(val(x, 1.0)) + &quot;  analytic &quot; + String(exp(-1.0)) + &quot;\n&quot;);
+simulate(InitEq, stopTime = 1, numberOfIntervals = 2);
+print(&quot;InitEq    : x(0) = &quot; + String(val(x, 0.0)) + &quot;, x(1) = &quot; + String(val(x, 1.0)) + &quot;  analytic &quot; + String(2 * exp(-1.0)) + &quot;\n&quot;);
+simulate(InitSteady, stopTime = 1, numberOfIntervals = 2);
+print(&quot;InitSteady: x(0) = &quot; + String(val(x, 0.0)) + &quot;, x(1) = &quot; + String(val(x, 1.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">InitStart : x(0) = 1
+InitFixed : x(0) = 1, x(1) = 0.367879  analytic 0.367879
+InitEq    : x(0) = 2, x(1) = 0.735756  analytic 0.735759
+InitSteady: x(0) = 5, x(1) = 5
+</code></pre>
+<ul>
+<li><code>InitFixed</code>: <code>x(1)</code> は解析解 <code>exp(-1)</code> と一致。</li>
+<li><code>InitEq</code>: <code>initial equation x = 2</code> で <code>x(0) = 2</code>。<code>x(1)</code> は解析解 0.735759 に対して 0.735756（許容誤差 <code>1e-6</code> による差）。</li>
+<li><code>InitSteady</code>: <code>der(x) = 0</code> を初期方程式にすると、<strong>定常状態から始まる</strong>（<code>x(0) = V = 5</code>）。<code>start</code> では書けない条件で、物理モデルでよく使う。</li>
+</ul>
+<h3>4-1. 初期条件が多すぎる・矛盾する</h3>
+<pre><code class="language-modelica">model InitOver &quot;初期条件が多すぎる&quot;
+  Real x(start = 1, fixed = true);
+equation
+  der(x) = -x;
+initial equation
+  x = 2;
+end InitOver;
+
+model InitConflict &quot;初期条件の矛盾（der(x) = 0 と x = 1）&quot;
+  Real x(start = 1, fixed = true);
+equation
+  der(x) = 5 - x;
+initial equation
+  der(x) = 0;
+end InitConflict;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c3_overinit.mo&quot;);
+simulate(InitOver);
+getErrorString();
+simulate(InitConflict);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Simulation execution failed for model: InitOver
+LOG_INIT          | error   | The initialization problem is inconsistent due to the following equation: 0 != 1 = 2.0 - x
+LOG_STDOUT        | warning | Error in initialization. Storing results and exiting.
+|                 | |       | Use -lv=LOG_INIT -w for more information.
+&quot;
+end SimulationResult;
+&quot;Warning: It was not possible to determine if the initialization problem is consistent, because of not evaluable parameters/start values during compile time: x = 2.0 ($START.x = 2.0)
+Warning: The initial conditions are over specified. For more information set -d=initialization. In OMEdit Tools-&gt;Options-&gt;Simulation-&gt;Show additional information from the initialization process, in OMNotebook call setCommandLineOptions(\&quot;-d=initialization\&quot;).
+&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Simulation execution failed for model: InitConflict
+LOG_INIT          | error   | The initialization problem is inconsistent due to the following equation: 0 != -4 = $START.x - x
+LOG_STDOUT        | warning | Error in initialization. Storing results and exiting.
+|                 | |       | Use -lv=LOG_INIT -w for more information.
+&quot;
+end SimulationResult;
+&quot;Warning: It was not possible to determine if the initialization problem is consistent, because of not evaluable parameters/start values during compile time: x = $START.x (5.0 = $START.x)
+Warning: The initial conditions are over specified. For more information set -d=initialization. In OMEdit Tools-&gt;Options-&gt;Simulation-&gt;Show additional information from the initialization process, in OMNotebook call setCommandLineOptions(\&quot;-d=initialization\&quot;).
+&quot;
+</code></pre>
+<ul>
+<li><code>InitOver</code>: 同じ <code>x</code> に <code>start = 1</code>（固定）と <code>x = 2</code> の 2 本で<strong>過決定</strong>・矛盾。<code>InitConflict</code>: <code>x = 1</code> に固定しつつ <code>der(x) = 0</code>（つまり <code>x = 5</code>）を要求。</li>
+<li>どちらも、翻訳時の<strong>警告</strong>（初期条件が過剰）と、実行時の<strong>エラー</strong>（<code>LOG_INIT</code>: 初期化問題が矛盾）の両方が出て、実行が止まった。</li>
+</ul>
+<h3>4-2. 初期化で決まるパラメータ</h3>
+<p><code>parameter</code> に <code>fixed = false</code> を付けると、値が<strong>初期化で決まる</strong>パラメータになる。<code>initial equation</code> で与える。</p>
+<pre><code class="language-modelica">model FixedFalse &quot;初期化で決まるパラメータ&quot;
+  Real x(start = 1, fixed = true);
+  parameter Real y0(fixed = false) &quot;初期化の方程式で決まる&quot;;
+equation
+  der(x) = -x;
+initial equation
+  y0 = 3 * x;
+end FixedFalse;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c3_fixedpar.mo&quot;);
+print(checkModel(FixedFalse) + &quot;\n&quot;);
+simulate(FixedFalse, stopTime = 1, numberOfIntervals = 2);
+print(&quot;y0 = &quot; + String(val(y0, 0.0)) + &quot;, x(0) = &quot; + String(val(x, 0.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of FixedFalse completed successfully.
+Class FixedFalse has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).
+y0 = 3, x(0) = 1
+</code></pre>
+<hr />
+<h2>5. if 方程式と assert</h2>
+<p><strong><code>if</code> 方程式</strong>は、分岐ごとに方程式を持つ。条件が<strong>評価できる式</strong>（パラメータなど。2 章）なら、翻訳時に 1 つの分岐が選ばれ、分岐ごとの方程式の数が違ってもよい。条件が時間で変わる場合は、<strong>どの分岐も同じ数の方程式</strong>を持たなければならない（仕様 8.3.4 節）。<code>else</code> を省略した場合は 0 本の分岐とみなす。</p>
+<pre><code class="language-modelica">model IfEq &quot;パラメータの条件の if 方程式&quot;
+  parameter Boolean useFriction = true;
+  parameter Real mu = 0.3;
+  Real v(start = 2, fixed = true);
+equation
+  if useFriction then
+    der(v) = -mu * v;
+  else
+    der(v) = 0;
+  end if;
+end IfEq;
+
+model IfBad &quot;条件が時間で変わるのに、分岐ごとの方程式数が違う&quot;
+  Real v(start = 2, fixed = true);
+  Real w;
+equation
+  if time &gt; 0.5 then
+    der(v) = -v;
+    w = 1;
+  else
+    der(v) = -v;
+  end if;
+end IfBad;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c3_if.mo&quot;);
+simulate(IfEq, stopTime = 1, numberOfIntervals = 10, tolerance = 1e-8);
+val(v, 1.0);
+2 * exp(-0.3);
+simulate(IfBad, stopTime = 1);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;IfEq_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+1.4816364089029264
+1.4816364413634358
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: IfBad&quot;
+end SimulationResult;
+&quot;Error: Too few equations, under-determined system. The model has 1 equation(s) and 2 variable(s).
+[c3_if.mo:14:3-14:34:writable] Warning: Variable v does not have any remaining equation to be solved in.
+  The original equations were:
+  Equation 1: if time &gt; 0.5 then
+  w = 1.0
+  der(v) = -v
+else
+  der(v) = -v
+end if, which needs to solve for w
+&quot;
+</code></pre>
+<ul>
+<li><code>IfEq</code> は <code>useFriction</code> が <code>parameter</code>。<code>v(1) = 2 exp(-0.3)</code> と一致。</li>
+<li><code>IfBad</code> は条件が <code>time &gt; 0.5</code> で、分岐の方程式数が 2 と 1。仕様が禁じる形で、<code>simulate</code> は劣決定と報告した。</li>
+<li>条件が時間で変わる <code>if</code> 方程式は<strong>イベント</strong>を起こす（8 章）。</li>
+</ul>
+<p><strong><code>assert(条件, メッセージ)</code></strong> は、条件が偽になったら実行を止める（既定のレベルは <code>AssertionLevel.error</code>。仕様 8.3.7 節）。方程式の数には数えない（仕様 4.8 節の定義 4.4）。</p>
+<pre><code class="language-modelica">model Guard &quot;x が 0.5 に達したら assert で止める&quot;
+  Real x(start = 0, fixed = true);
+equation
+  der(x) = 1;
+  assert(x &lt; 0.5, &quot;x が 0.5 に達した&quot;);
+end Guard;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c3_assert.mo&quot;);
+simulate(Guard, stopTime = 1, numberOfIntervals = 10);
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Simulation execution failed for model: Guard
+LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_ASSERT        | info    | [c3_assert.mo:5:3-5:44:writable]
+|                 | |       | The following assertion has been violated at time 0.500000
+|                 | |       | ((x &lt; 0.5)) --&gt; \&quot;x が 0.5 に達した\&quot;
+LOG_ASSERT        | error   | No event found, but assert was triggered. Throwing now!
+&quot;
+end SimulationResult;
+</code></pre>
+<p><code>x</code> が 0.5 になった時刻に条件が偽になり、実行は止まった。</p>
+<hr />
+<h2>判断の型</h2>
+<ol>
+<li><strong>まず数える</strong>: 未知数（<code>parameter</code>・<code>constant</code> 以外の変数、<code>record</code> や配列は要素ごと）と、方程式（束縛・<code>connect</code> 由来を含む）を数える。<code>checkModel</code> が出す個数と自分の数を比べる。</li>
+<li><strong>足りない／多いときは「何の方程式が書いていないか」を物理で考える</strong>: 保存則・構成式・境界条件・外力・入力。メッセージの変数は手がかりにとどめる。</li>
+<li><strong>初期値の与え方</strong>: 状態を指定する物理量なら <code>start</code> + <code>fixed = true</code>。定常から始めるなら <code>initial equation der(x) = 0</code>。どの値を決めるか迷うなら、<strong>状態の数だけ</strong>初期条件を数える。</li>
+<li><strong><code>start</code> だけで済ませない</strong>: <code>fixed = false</code> の <code>start</code> は推定値。警告を出す処理系もある。</li>
+<li><strong>2 階の系は、速度を状態にして 1 階 2 本にする</strong>。</li>
+</ol>
+<h2>落としやすい点</h2>
+<ol>
+<li><strong><code>checkModel</code> が通れば釣り合っていると思う</strong>（OpenModelica は個数を出すだけ。拒否するのは <code>simulate</code>）。</li>
+<li><strong><code>equation</code> に <code>:=</code> を書く</strong>（構文エラー）。</li>
+<li><strong><code>start</code> と <code>initial equation</code> の二重指定</strong>: <code>fixed = true</code> の <code>start</code> と、同じ変数への <code>initial equation</code>（過決定）。</li>
+<li><strong>状態の数より少ない初期条件</strong>（劣決定）。<code>start</code> だけで警告が出るのに放置する。</li>
+<li><strong><code>fixed</code> の既定の取り違え</strong>（<code>parameter</code> は <code>true</code>、連続変数は <code>false</code>）。</li>
+<li><strong><code>if</code> 方程式の分岐で方程式数が違う</strong>（時間で変わる条件のとき）。</li>
+<li><strong><code>der(der(x))</code></strong>（OpenModelica 1.27.2 では翻訳できない）。<code>v = der(x)</code> を使う。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（仕様の節・URL・実行）</h2>
+<p>仕様 = Modelica Language Specification 3.7（<a href="https://specification.modelica.org/maint/3.7/">https://specification.modelica.org/maint/3.7/</a>）。OM = OpenModelica 1.27.2。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>equation</code> 節に文（<code>:=</code>）は書けない</td>
+<td>仕様 8.3 節。実行：1 章 <code>c1_assign</code></td>
+</tr>
+<tr>
+<td>方程式の種類（等式・宣言・修飾・束縛・初期）と、束縛方程式は方程式として扱う</td>
+<td>仕様 8.1 節</td>
+</tr>
+<tr>
+<td>局所の未知数と方程式の数の定義、局所／大域の釣り合い</td>
+<td>仕様 4.8 節（定義 4.3〜4.6）</td>
+</tr>
+<tr>
+<td><code>assert</code> などの空の関数呼び出しは方程式の数に 0</td>
+<td>仕様 4.8 節（定義 4.4）</td>
+</tr>
+<tr>
+<td>関数呼び出し・<code>algorithm</code>・<code>when</code> は代入される変数の数だけ方程式に数える</td>
+<td>仕様 1.2 節</td>
+</tr>
+<tr>
+<td><code>checkModel</code> が釣り合いの崩れを拒否しない。<code>simulate</code> が劣決定・過決定のエラーを出す（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c3_balance</code></td>
+</tr>
+<tr>
+<td>初期化では <code>der</code> と <code>pre</code> を未知の代数変数にし、通常の <code>n + m</code> ではなく <code>2n + m</code> を解く</td>
+<td>仕様 8.6 節・8.6.1 節</td>
+</tr>
+<tr>
+<td>初期条件は <code>initial equation</code>／<code>initial algorithm</code>、<code>fixed = true</code> の <code>start</code>、連続変数の <code>pre(vc) = vc</code> で与える</td>
+<td>仕様 8.6 節</td>
+</tr>
+<tr>
+<td><code>fixed</code> の既定は <code>parameter</code>・<code>constant</code> で <code>true</code>、それ以外で <code>false</code>。<code>fixed = false</code> は初期推定値</td>
+<td>仕様 8.6 節・4.9.6 節</td>
+</tr>
+<tr>
+<td>初期方程式が足りないとき、処理系は診断つきで補ってよい（<code>fixed = false</code> の <code>start</code> を <code>fixed</code> として扱う、など）</td>
+<td>仕様 8.6 節（8.6.1 節の注記も）。実行：<code>c3_init</code>（OM は警告つきで <code>start</code> を使った）</td>
+</tr>
+<tr>
+<td><code>initial equation</code> に <code>when</code> は書けない</td>
+<td>仕様 8.6 節</td>
+</tr>
+<tr>
+<td>初期条件の過剰は実行時の初期化エラーになる（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c3_overinit</code></td>
+</tr>
+<tr>
+<td><code>fixed = false</code> のパラメータは <code>initial equation</code> で決まる</td>
+<td>実行：<code>c3_fixedpar</code>（<code>y0 = 3</code>）</td>
+</tr>
+<tr>
+<td><code>initial equation der(x) = 0</code> で定常から始められる</td>
+<td>実行：<code>c3_init2</code>（<code>x(0) = 5</code>）</td>
+</tr>
+<tr>
+<td>質量ばね減衰器の数値は解析解に一致する</td>
+<td>実行：<code>c3_msd</code>（<code>t = 2</code> で -0.466895 など 3 点）</td>
+</tr>
+<tr>
+<td>条件が評価できる式でない <code>if</code> 方程式は、各分岐の方程式数が同じでなければならない。<code>else</code> なしは 0 本</td>
+<td>仕様 8.3.4 節。実行：<code>c3_if</code>（<code>IfBad</code> が劣決定）</td>
+</tr>
+<tr>
+<td><code>v = der(x)</code> と <code>der(v) = ...</code> の形は解析解に一致する</td>
+<td>実行：<code>c3_der2ok</code>（<code>x(1) = -0.416147 = cos 2</code>）</td>
+</tr>
+<tr>
+<td><code>der(der(x))</code> は OM 1.27.2 で翻訳できない（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c3_der2</code>。仕様でこれが適法かは〔補足〕：確かめていない</td>
+</tr>
+<tr>
+<td><code>assert</code> が偽になると実行が止まる（OM の既定）</td>
+<td>実行：<code>c3_assert</code></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-class.html">クラスと宣言（model・block・connector・record・type・package、変数の種類と型）</a></div><div><a href="04-connect.html">コネクタと接続（potential・flow・connect の意味、因果つきコネクタ）</a> →</div></div>
+</div></body></html>

@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>よくある誤りとデバッグ（方程式の数・特異・初期化・高指数・Zeno） | Modelica によるモデリング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ よくある誤りとデバッグ（方程式の数・特異・初期化・高指数・Zeno）</nav>
+<h1>よくある誤りとデバッグ（方程式の数・特異・初期化・高指数・Zeno）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>エラーが<strong>翻訳時</strong>のものか**実行時（初期化・積分）**のものか、メッセージから切り分けられる。</li>
+<li>方程式の数が合っていても失敗する理由（過剰・不足の組、特異、解なし、初期条件の矛盾）を説明できる。</li>
+<li><strong>高指数の DAE</strong>と、その自動処理（指数低減・状態選択）を説明できる。</li>
+<li><strong>Zeno</strong>（有限時間に無限回のイベント）が起きる条件を見抜き、止める書き方を知っている。</li>
+<li>原因を絞る手順（最小化・数え上げ・平坦化・ログ）を使える。</li>
+</ul>
+<p>教材全体での比重は <strong>11%</strong>（教材独自の配分。教材全体の締めとして、1〜10 章の判断を実際のエラーで確かめる）。メッセージは OpenModelica 1.27.2 のもので、<strong>文言は処理系ごとに違う</strong>。仕様が定めるのは「何が誤りか」であり、メッセージの形ではない。</p>
+<hr />
+<h2>1. 誤りの種類とメッセージ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>例</th>
+<th>OpenModelica 1.27.2 のメッセージ（要旨）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>構文・名前</td>
+<td>変数名の打ち間違い</td>
+<td><code>Variable xx not found in scope Typo.</code></td>
+</tr>
+<tr>
+<td>型</td>
+<td><code>Integer n = 1.5</code></td>
+<td><code>Type mismatch in binding n = 1.5, expected subtype of Integer, got type Real.</code></td>
+</tr>
+<tr>
+<td>数・バランス（3 章）</td>
+<td>方程式が多い／少ない</td>
+<td>過決定・劣決定（3 章 <code>c3_balance</code>）</td>
+</tr>
+<tr>
+<td>宣言（2 章）</td>
+<td>値の無いパラメータ</td>
+<td><code>Parameter p has neither value nor start value, and is fixed during initialization</code></td>
+</tr>
+<tr>
+<td>初期化（実行時）</td>
+<td>解が無い・矛盾する</td>
+<td>実行は始まるが初期化で停止</td>
+</tr>
+<tr>
+<td>積分（実行時）</td>
+<td>途中で解けない</td>
+<td>実行中に停止</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-modelica">model Typo &quot;変数名の打ち間違い&quot;
+  Real x(start = 1, fixed = true);
+equation
+  der(x) = -xx;
+end Typo;
+
+model TypeMis &quot;Integer に Real を代入&quot;
+  Integer n = 1.5;
+end TypeMis;
+
+model ParamEq &quot;parameter を方程式で決めようとする&quot;
+  parameter Real p;
+  Real x(start = 0, fixed = true);
+equation
+  p = time;
+  der(x) = p;
+end ParamEq;
+
+model SingularStruct &quot;式の数は合うが、同じ変数の組を 2 回使う&quot;
+  Real a;
+  Real b;
+  Real c;
+equation
+  a + b = 1;
+  a + b = 2;
+  c = a;
+end SingularStruct;
+
+model SingularNum &quot;構造上は解けるが、数値として特異&quot;
+  Real a;
+  Real b;
+equation
+  a + b = 1;
+  2 * a + 2 * b = 2;
+end SingularNum;
+
+model NoRoot &quot;実数解の無い非線形方程式&quot;
+  Real x;
+equation
+  x = x ^ 2 + 1;
+end NoRoot;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c11_err.mo&quot;);
+checkModel(Typo);
+getErrorString();
+checkModel(TypeMis);
+getErrorString();
+simulate(ParamEq, stopTime = 1);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+&quot;&quot;
+&quot;[c11_err.mo:4:3-4:15:writable] Error: Variable xx not found in scope Typo.
+&quot;
+&quot;&quot;
+&quot;[c11_err.mo:8:3-8:18:writable] Error: Type mismatch in binding n = 1.5, expected subtype of Integer, got type Real.
+&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: ParamEq&quot;
+end SimulationResult;
+&quot;[c11_err.mo:12:3-12:19:writable] Error: Parameter p has neither value nor start value, and is fixed during initialization (fixed=true).
+&quot;
+</code></pre>
+<ul>
+<li>翻訳時（<code>checkModel</code>・<code>simulate</code> の翻訳段階）に分かる誤りは、<strong>どの行か</strong>まで示される（<code>c11_err.mo:4:3-4:15</code>）。</li>
+<li><code>ParamEq</code>（<code>parameter</code> の値を方程式 <code>p = time</code> で決めようとした）は、<code>checkModel</code> は通り（数が合うように見える）、<code>simulate</code> の翻訳で止まった。<strong><code>checkModel</code> を通っても、翻訳が通るとは限らない</strong>。</li>
+<li>どのメッセージも OpenModelica 1.27.2 のもので、表現は処理系による。</li>
+</ul>
+<hr />
+<h2>2. 方程式の数が合っていても失敗する</h2>
+<p>3 章の規則は「方程式の数 ＝ 未知数の数」。<strong>これは必要条件で、十分ではない</strong>。</p>
+<pre><code class="language-modelica">loadFile(&quot;c11_err.mo&quot;);
+simulate(SingularStruct, stopTime = 1);
+getErrorString();
+simulate(NoRoot, stopTime = 1);
+getErrorString();
+simulate(SingularNum, stopTime = 1);
+getErrorString();
+val(a, 1.0);
+val(b, 1.0);
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Simulation execution failed for model: SingularStruct
+LOG_ASSERT        | debug   | Solving non-linear system 2 failed at time=0.
+|                 | |       | For more information please use -lv LOG_NLS.
+LOG_ASSERT        | info    | simulation terminated by an assertion at initialization
+&quot;
+end SimulationResult;
+&quot;&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Simulation execution failed for model: NoRoot
+LOG_ASSERT        | warning | The following assertion has been violated during initialization at time 0.000000
+LOG_ASSERT        | debug   | Model error: Argument of sqrt(-3.0) was -3 should be &gt;= 0
+LOG_ASSERT        | info    | simulation terminated by an assertion at initialization
+&quot;
+end SimulationResult;
+&quot;Error: Model error: Argument of sqrt(Expression.toReal(e)) was -3 should be &gt;= 0
+&quot;
+record SimulationResult
+    resultFile = &quot;SingularNum_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+&quot;&quot;
+0.0
+1.0
+</code></pre>
+<ul>
+<li><code>SingularStruct</code>（<code>a + b = 1</code> と <code>a + b = 2</code> と <code>c = a</code>）: 数は合うが、<code>a + b</code> を 2 回使うので、<strong>矛盾している</strong>。OpenModelica 1.27.2 は翻訳を通し、<strong>初期化で非線形系が解けず停止</strong>した（メッセージは <code>Solving non-linear system 2 failed at time=0</code>）。</li>
+<li><code>NoRoot</code>（<code>x = x ^ 2 + 1</code>）: <strong>実数解が無い</strong>。解の公式を使うと <code>sqrt(-3)</code>、というエラー（実数の範囲で解けない）。</li>
+<li><code>SingularNum</code>（<code>a + b = 1</code> と <code>2 a + 2 b = 2</code>）: 2 つの式が同じ内容。<strong>解が一意でない</strong>のに、OpenModelica 1.27.2 は成功し、<code>a = 0</code>・<code>b = 1</code> を返した。<strong>成功は、解が正しい・一意であることの証明ではない</strong>。</li>
+</ul>
+<p>つまり、方程式の数が合うことは、<strong>構造上の条件</strong>にすぎず、<strong>数値的な解けるかどうか</strong>は別（仕様 4.8 節は「バランスしたモデル」の定義であり、解の存在は別問題）。</p>
+<h3>2-1. 基準電位の無い回路</h3>
+<p>電気回路で <code>Ground</code> を付け忘れると、電位は差しか決まらないので、解が一意でなくなる。次の回路は、電圧源と抵抗を閉路でつないだだけで、基準が無い。</p>
+<pre><code class="language-modelica">connector Pin
+  Real v;
+  flow Real i;
+end Pin;
+
+model Res
+  Pin p;
+  Pin n;
+  parameter Real R = 1;
+equation
+  p.i + n.i = 0;
+  p.v - n.v = R * p.i;
+end Res;
+
+model Src
+  Pin p;
+  Pin n;
+  parameter Real V = 5;
+equation
+  p.i + n.i = 0;
+  p.v - n.v = V;
+end Src;
+
+model NoGround &quot;基準電位が無い&quot;
+  Src s;
+  Res r;
+equation
+  connect(s.p, r.p);
+  connect(r.n, s.n);
+end NoGround;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c11_ground.mo&quot;);
+simulate(NoGround, stopTime = 1);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Failed to build model: NoGround&quot;
+end SimulationResult;
+&quot;Error: Internal error Circular Equalities Detected for Variables:
+----------------------------------
+Error: Internal error IndexReduction.pantelidesIndexReduction failed! Found empty set of continuous equations. Use -d=bltdump to get more information.
+Error: Internal error Transformation Module PFPlusExt index Reduction Method Pantelides failed!
+&quot;
+</code></pre>
+<ul>
+<li>方程式と変数の数は合っている（<code>checkModel</code> は個数を出す）のに、OpenModelica 1.27.2 は翻訳で止まった。メッセージは「指数低減に失敗」と<strong>原因とは別の言い方</strong>をする（OpenModelica の文言）。電位を <code>Ground</code>（<code>p.v = 0</code>）で与えると解ける（4 章）。</li>
+<li>メッセージの言葉から原因を決めつけず、「電位の基準が無い」ような物理の抜けを先に疑う。</li>
+</ul>
+<hr />
+<h2>3. 初期化の失敗</h2>
+<p>シミュレーションは、<strong>初期化</strong>（8.6 節）で、開始時刻の <code>x</code>・<code>der(x)</code>・代数変数の値を決めてから始まる。初期条件が<strong>足りない・多すぎる・矛盾する</strong>と失敗する。</p>
+<pre><code class="language-modelica">model NoStart &quot;状態の初期値を与え忘れた&quot;
+  Real x;
+equation
+  der(x) = -x + 1;
+end NoStart;
+
+model NoStartFixed &quot;fixed = true なのに start が無い&quot;
+  Real x(fixed = true);
+equation
+  der(x) = -x + 1;
+end NoStartFixed;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c11_init.mo&quot;);
+simulate(NoStart, stopTime = 1, numberOfIntervals = 2);
+getErrorString();
+val(x, 0.0);
+simulate(NoStartFixed, stopTime = 1, numberOfIntervals = 2);
+getErrorString();
+val(x, 0.0);
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;NoStart_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+&quot;Warning: The initial conditions are not fully specified. For more information set -d=initialization. In OMEdit Tools-&gt;Options-&gt;Simulation-&gt;Show additional information from the initialization process, in OMNotebook call setCommandLineOptions(\&quot;-d=initialization\&quot;).
+&quot;
+0.0
+record SimulationResult
+    resultFile = &quot;NoStartFixed_res.mat&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+&quot;&quot;
+0.0
+</code></pre>
+<ul>
+<li><code>NoStart</code>: 状態 <code>x</code> に初期値を与えなかった。OpenModelica 1.27.2 は<strong>警告</strong>を出し、<code>start</code> の既定値 0 で続けた（<code>x(0) = 0</code>）。<strong>仕様の規則を処理系が補っている</strong>（8.6 節: 処理系が初期方程式を足し引きしてよい。ただし診断を出す）。</li>
+<li>初期値を意図して与えたいなら、<code>start</code> と <code>fixed = true</code>（3 章）か <code>initial equation</code>。</li>
+</ul>
+<p>初期条件が<strong>矛盾</strong>する例は、次の振り子で示す。</p>
+<hr />
+<h2>4. 高指数 DAE と状態選択</h2>
+<p><strong>拘束</strong>（物体が棒につながれている、など）を、座標のまま方程式で書くと、方程式を微分しないと状態が決まらない <strong>高指数 DAE</strong> になる。仕様は、Modelica のモデル（特に標準ライブラリ）の多くが高指数で、<strong>記号的な指数低減</strong>（式を微分して状態を選び直す）をしないとまともに解けない、と説明する（仕様 1.2 節）。</p>
+<p>デカルト座標の振り子（糸の長さ <code>L</code>、拘束 <code>x^2 + y^2 = L^2</code>）:</p>
+<pre><code class="language-modelica">model Pendulum &quot;デカルト座標の振り子（拘束 x^2 + y^2 = L^2 を持つ高指数 DAE）&quot;
+  parameter Real L = 1;
+  parameter Real g = 9.81;
+  parameter Real th0 = 0.1 &quot;初期角度 [rad]&quot;;
+  Real x(start = L * sin(th0), fixed = true);
+  Real y(start = -L * cos(th0), fixed = true);
+  Real vx(start = 0, fixed = true);
+  Real vy(start = 0, fixed = true);
+  Real lam &quot;拘束力に相当する未定乗数&quot;;
+equation
+  der(x) = vx;
+  der(y) = vy;
+  der(vx) = -lam * x;
+  der(vy) = -lam * y - g;
+  x ^ 2 + y ^ 2 = L ^ 2;
+end Pendulum;
+
+model PendulumBadInit &quot;初期位置が拘束を満たさない&quot;
+  extends Pendulum(x(start = 0.5), y(start = -0.5));
+end PendulumBadInit;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c11_idx.mo&quot;);
+print(checkModel(Pendulum) + &quot;\n&quot;);
+simulate(Pendulum, stopTime = 4, numberOfIntervals = 4000, tolerance = 1e-10);
+print(&quot;t = 4: 糸の長さ sqrt(x^2 + y^2) = &quot; + String(sqrt(val(x, 4.0) ^ 2 + val(y, 4.0) ^ 2)) + &quot;\n&quot;);
+w := sqrt(9.81);
+print(&quot;t = 1: x simulated &quot; + String(val(x, 1.0)) + &quot;  small-angle &quot; + String(sin(0.1) * cos(w * 1.0)) + &quot;\n&quot;);
+print(&quot;t = 4: x simulated &quot; + String(val(x, 4.0)) + &quot;  small-angle &quot; + String(sin(0.1) * cos(w * 4.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of Pendulum completed successfully.
+Class Pendulum has 5 equation(s) and 5 variable(s).
+2 of these are trivial equation(s).
+t = 4: 糸の長さ sqrt(x^2 + y^2) = 1
+t = 1: x simulated -0.0998269  small-angle -0.0998289
+t = 4: x simulated 0.099729  small-angle 0.0997613
+</code></pre>
+<ul>
+<li><code>checkModel</code> は「5 式・5 変数」で<strong>バランスして見える</strong>が、これは<strong>指数の高さを示さない</strong>。</li>
+<li>糸の長さは <code>t = 4</code> でも <code>1</code>（拘束が保たれている）。位置 <code>x</code> は小角度近似 <code>L sin(θ0) cos(√(g/L) t)</code> とほぼ一致する（<code>t = 4</code> の差は 3e-5。近似の誤差）。</li>
+<li>OpenModelica は<strong>自動で指数低減</strong>し、<code>vx</code>・<code>vy</code> を「ダミー状態」として選んだ（<code>-d=bltdump</code> のログ。<strong>OpenModelica の内部の動作</strong>）。ユーザーは拘束を書くだけでよい。</li>
+<li><strong>拘束を満たさない初期値</strong>（<code>PendulumBadInit</code>: <code>x = 0.5</code>・<code>y = -0.5</code> で <code>x^2 + y^2 ≠ 1</code>）は、初期化が矛盾して止まる:</li>
+</ul>
+<pre><code class="language-modelica">loadFile(&quot;c11_idx.mo&quot;);
+simulate(PendulumBadInit, stopTime = 1);
+getErrorString();
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Simulation execution failed for model: PendulumBadInit
+LOG_INIT          | error   | The initialization problem is inconsistent due to the following equation: 0 != 0.366025 = $START.y - y
+LOG_STDOUT        | warning | Error in initialization. Storing results and exiting.
+|                 | |       | Use -lv=LOG_INIT -w for more information.
+&quot;
+end SimulationResult;
+&quot;Notification: It was not possible to check the given initialization system for consistency symbolically, because the relevant equations are part of an algebraic loop. This is not supported yet.
+Warning: The initial conditions are over specified. For more information set -d=initialization. In OMEdit Tools-&gt;Options-&gt;Simulation-&gt;Show additional information from the initialization process, in OMNotebook call setCommandLineOptions(\&quot;-d=initialization\&quot;).
+&quot;
+</code></pre>
+<p><code>$START.y - y</code> が 0 にならない、という整合性の違反。初期値は<strong>拘束と整合</strong>させる。</p>
+<hr />
+<h2>5. Zeno（有限時間に無限回のイベント）</h2>
+<p>跳ね返るボール（8 章）は、反発係数 <code>e &lt; 1</code> なら、衝突の間隔が等比数列で縮み、<strong>有限の時刻 <code>t1 (1 + e) / (1 - e)</code> までに無限回</strong>衝突する。これが <strong>Zeno 現象</strong>。</p>
+<pre><code class="language-modelica">model Zeno &quot;跳ね返りを無限に続けるボール（反発係数 0.8）&quot;
+  parameter Real e = 0.8;
+  Real h(start = 10, fixed = true);
+  Real v(start = 0, fixed = true);
+equation
+  der(h) = v;
+  der(v) = -9.81;
+  when h &lt; 0 then
+    reinit(v, -e * pre(v));
+  end when;
+end Zeno;
+
+model ZenoFixed &quot;衝突直前の速さが十分小さければ静止させる（Zeno 現象を止める）&quot;
+  parameter Real e = 0.8;
+  parameter Real vmin = 0.1 &quot;これ未満の衝突速度で静止&quot;;
+  Real h(start = 10, fixed = true);
+  Real v(start = 0, fixed = true);
+  Boolean rest(start = false, fixed = true);
+equation
+  der(h) = if rest then 0 else v;
+  der(v) = if rest then 0 else -9.81;
+  when h &lt; 0 then
+    rest = abs(pre(v)) &lt; vmin;
+    reinit(v, if abs(pre(v)) &lt; vmin then 0 else -e * pre(v));
+  end when;
+end ZenoFixed;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c11_zeno.mo&quot;);
+simulate(Zeno, stopTime = 15, numberOfIntervals = 1500, simflags = &quot;-lv=LOG_STATS&quot;);
+tz := 1.42784 * (1 + 0.8) / (1 - 0.8);
+print(&quot;Zeno: 理論上の収束時刻 t1 (1 + e)/(1 - e) = &quot; + String(tz) + &quot;\n&quot;);
+print(&quot;Zeno: t = 12: h = &quot; + String(val(h, 12.0)) + &quot;, v = &quot; + String(val(v, 12.0)) + &quot;\n&quot;);
+print(&quot;Zeno: t = 14: h = &quot; + String(val(h, 14.0)) + &quot;, v = &quot; + String(val(v, 14.0)) + &quot;\n&quot;);
+print(&quot;Zeno: t = 15: h = &quot; + String(val(h, 15.0)) + &quot;, v = &quot; + String(val(v, 15.0)) + &quot;\n&quot;);
+simulate(ZenoFixed, stopTime = 15, numberOfIntervals = 1500, simflags = &quot;-lv=LOG_STATS&quot;);
+print(&quot;ZenoFixed: t = 14: h = &quot; + String(val(h, 14.0)) + &quot;, v = &quot; + String(val(v, 14.0)) + &quot;\n&quot;);
+print(&quot;ZenoFixed: t = 15: h = &quot; + String(val(h, 15.0)) + &quot;, v = &quot; + String(val(v, 15.0)) + &quot;, rest = &quot; + String(val(rest, 15.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Zeno: 理論上の収束時刻 t1 (1 + e)/(1 - e) = 12.8506
+Zeno: t = 12: h = 0.0420435, v = -0.318801
+Zeno: t = 14: h = -6.48091, v = -11.2763
+Zeno: t = 15: h = -22.6622, v = -21.0863
+ZenoFixed: t = 14: h = -1.00012e-10, v = 0
+ZenoFixed: t = 15: h = -1.00012e-10, v = 0, rest = 1
+</code></pre>
+<ul>
+<li>理論上は <code>12.8506</code> 秒でボールは静止するはずだが、<code>Zeno</code> は 12 秒で <code>h = 0.04</code> と跳ね続け、<strong>14 秒で <code>h = -6.5</code>・15 秒で <code>h = -22.7</code>（床を突き抜けて落下）</strong> になった。原因は、衝突の間隔が極めて短くなって衝突の検出が破綻したためと考えられる〔補足〕（確かめていない）。結果は OpenModelica 1.27.2 のもので、<strong>処理系・設定で変わる</strong>。仕様は Zeno の扱いを定めない。</li>
+<li><code>ZenoFixed</code>: 衝突直前の速さが <code>vmin</code> 未満なら、<code>rest = true</code> にして速度を 0 にし、<strong>運動方程式を止める</strong>。<code>h ≈ 0</code>・<code>v = 0</code> で静止した（<code>rest = 1</code> は true）。</li>
+<li>直し方は一般に、<strong>物理の近似を足す</strong>（十分遅ければ静止とみなす）。イベント検出の許容を変えても、根本の解決にならない。</li>
+</ul>
+<hr />
+<h2>6. 原因を絞る手順</h2>
+<ol>
+<li><strong>最小化する</strong>: モデルを削って、エラーが残る最小の形にする。部品を 1 つずつ外し、子モデルを単体で調べる。</li>
+<li><strong>数える</strong>: <code>checkModel</code> の「方程式 N・変数 N」を見る（3 章）。<strong>単体で、部品ごとに</strong>数える。部分モデルに <code>partial</code> を付け忘れていないか。</li>
+<li><strong>平坦化して読む</strong>: <code>instantiateModel(M)</code> でフラットなモデルを出し、<strong>実際の方程式</strong>を読む（1 章）。接続（<code>connect</code>）が方程式になった形を確かめる。</li>
+<li><strong>メッセージの行番号を使う</strong>: 翻訳エラーは行と範囲を示す。</li>
+<li><strong>初期化を疑う</strong>: 実行時エラーが <code>time = 0</code> なら、初期条件・初期値・非線形系の初期推定（<code>start</code>）を見る。<code>-lv=LOG_INIT</code>・<code>-lv=LOG_NLS</code>（OpenModelica の実行時オプション。<code>simulate(…, simflags = &quot;…&quot;)</code>）が情報を出す。</li>
+<li><strong><code>assert</code></strong> で、変数の範囲や前提を明示する（3 章）。</li>
+<li><strong>解析解・単純な場合と比べる</strong>: 全体が合っているかは、解析解（この教材の各章）や既知の値と比べて確かめる。<strong>成功は正しさの証明ではない</strong>。</li>
+</ol>
+<h2>判断の型</h2>
+<ol>
+<li><strong>まず数える</strong>（3 章）。数が合わなければ原因は明らか。</li>
+<li><strong>数が合うのに失敗</strong>なら、特異・解なし・初期化の矛盾を疑う（このモデルは解けるか）。</li>
+<li><strong>翻訳時と実行時を分ける</strong>: 翻訳時エラーはモデルの形の誤り。実行時エラーは数値の問題（初期値・パラメータ・解の存在）。</li>
+<li><strong>接続は <code>instantiateModel</code> で確認</strong>: 基準（<code>Ground</code>・<code>Fixed</code>）の欠落、<code>flow</code> の向き。</li>
+<li><strong>拘束が入ったら高指数を疑う</strong>: 初期値は拘束と整合させる。</li>
+<li><strong>イベントが増えるなら Zeno を疑う</strong>: 閾値を設けて「静止」を導入する。</li>
+</ol>
+<h2>落としやすい点</h2>
+<ol>
+<li><strong>方程式の数が合っていれば解けると思う</strong>（特異・矛盾・解なし）。</li>
+<li><strong><code>checkModel</code> が通れば <code>simulate</code> も通ると思う</strong>（初期化・翻訳の後半・実行時がある）。</li>
+<li><strong>成功すれば正しいと思う</strong>（<code>SingularNum</code> は解が一意でない）。</li>
+<li><strong>エラーメッセージを読まずに式をいじる</strong>（行番号が出ている）。</li>
+<li><strong>拘束と整合しない初期値</strong>を与える。</li>
+<li><strong><code>start</code> を与えていないのに、初期値を与えたつもりになる</strong>（警告で 0 が使われる）。</li>
+<li><strong>Zeno の結果（床を突き抜ける）を物理だと思う</strong>。</li>
+<li><strong>メッセージの文言を、仕様の規則と取り違える</strong>（文言は処理系のもの）。</li>
+<li><strong><code>fixed = true</code> の変数が多すぎる</strong>（初期条件の過剰。8.6 節）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（仕様の節・URL・実行）</h2>
+<p>仕様 = Modelica Language Specification 3.7（<a href="https://specification.modelica.org/maint/3.7/">https://specification.modelica.org/maint/3.7/</a>）。OM = OpenModelica 1.27.2。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>打ち間違いの名前・型の不一致は翻訳時に行番号つきで報告される（<strong>OM のメッセージ</strong>）</td>
+<td>実行：<code>c11_err</code>（<code>Typo</code>・<code>TypeMis</code>）</td>
+</tr>
+<tr>
+<td><code>parameter</code> を方程式で決めようとすると、<code>checkModel</code> は通るが <code>simulate</code> の翻訳で止まる（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c11_err</code>（<code>ParamEq</code>）。仕様の条文は確かめていない。カードには OM の挙動として書く</td>
+</tr>
+<tr>
+<td>方程式の数と変数の数が同じなだけでは、解の存在・一意性は保証されない。バランスしたモデルの定義</td>
+<td>仕様 4.8 節。仕様 1.2 節（意味上の制約を満たしても、初期化できるとは限らない）。実行：<code>c11_run</code></td>
+</tr>
+<tr>
+<td>矛盾した式の組は、OM では実行時（初期化）に失敗する（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c11_run</code>（<code>SingularStruct</code>）</td>
+</tr>
+<tr>
+<td>実数解の無い方程式は、OM では実行時に失敗する（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c11_run</code>（<code>NoRoot</code>：<code>sqrt(-3)</code>）</td>
+</tr>
+<tr>
+<td>同じ内容の式の組は、OM では成功し、解を 1 つ返す（<strong>OM の挙動</strong>）。成功は正しさの証明ではない</td>
+<td>実行：<code>c11_run</code>（<code>SingularNum</code>：<code>a = 0</code>・<code>b = 1</code>）</td>
+</tr>
+<tr>
+<td>基準電位（<code>Ground</code>）の無い閉回路は、個数が合っていても OM は翻訳で失敗する（<strong>OM の挙動</strong>。メッセージは指数低減の失敗）</td>
+<td>実行：<code>c11_ground</code></td>
+</tr>
+<tr>
+<td>初期化では <code>2n + m</code> 個の未知数を解く。処理系は、診断を出して初期方程式を足し引きしてよい</td>
+<td>仕様 8.6・8.6.1 節</td>
+</tr>
+<tr>
+<td><code>start</code> を与えない状態は、OM は警告を出し、既定値 0 を使う（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c11_init</code>（<code>NoStart</code>：<code>x(0) = 0</code>）</td>
+</tr>
+<tr>
+<td>高指数のモデルは、記号的な指数低減が前提。式を微分して状態を選び直す</td>
+<td>仕様 1.2 節・8.6 節</td>
+</tr>
+<tr>
+<td>拘束を持つ振り子は、OM が指数低減して解く（ログに <code>Index Reduction neccessary!</code>・ダミー状態の選択）。糸の長さが保たれる。小角度近似と一致</td>
+<td>実行：<code>c11_idx</code>（長さ 1、<code>x(4)</code> の差 3e-5）。<code>-d=bltdump</code> のログ（全文は載せない）</td>
+</tr>
+<tr>
+<td>拘束と整合しない初期値は、初期化の矛盾で止まる（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c11_bad</code>（<code>$START.y - y</code>）</td>
+</tr>
+<tr>
+<td><code>e &lt; 1</code> のボールは有限時間 <code>t1 (1 + e)/(1 - e)</code> までに無限回衝突する（Zeno）。理論値 12.8506</td>
+<td>8 章の解析解。実行：<code>c11_zeno</code></td>
+</tr>
+<tr>
+<td>Zeno を放置した OM の結果は、床を突き抜ける。静止の閾値を入れると静止する（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c11_zeno</code>（<code>Zeno</code>：<code>h(14) = -6.48</code>／<code>ZenoFixed</code>：<code>h = 0</code>・<code>v = 0</code>）</td>
+</tr>
+<tr>
+<td><code>-lv=LOG_INIT</code>・<code>LOG_NLS</code>・<code>-d=bltdump</code> などのログ指定</td>
+<td>〔補足〕この教材の実行では <code>-lv=LOG_NLS</code>・<code>LOG_STATS</code>・<code>-d=bltdump</code> だけ使った。他は確かめていない。カードにしない</td>
+</tr>
+<tr>
+<td>構文エラー・<code>instantiateModel</code> の読み方・シミュレーションの収束の調整</td>
+<td>1・3 章。収束のオプション（<code>tolerance</code>・<code>solver</code>）は〔補足〕扱っていない</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="10-annot.html">注釈と実験設定（annotation・experiment・Documentation・単位・版）</a></div><div></div></div>
+</div></body></html>

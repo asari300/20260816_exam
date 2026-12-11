@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方程式ベースのモデリングと Modelica の考え方 | Modelica によるモデリング（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 方程式ベースのモデリングと Modelica の考え方</nav>
+<h1>方程式ベースのモデリングと Modelica の考え方</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>Modelica の <code>=</code> が<strong>代入ではなく方程式</strong>であること、方程式を書く順序に意味が無いことを説明できる。</li>
+<li>微分方程式（ODE）と、代数方程式を含む <strong>DAE</strong>（微分代数方程式）を Modelica で書ける。</li>
+<li>モデルが<strong>フラット化</strong>されて「変数と方程式の集まり」になる、という見方で、他の章のコードを読める。</li>
+<li><code>omc</code> と <code>.mos</code> スクリプトで、モデルの検査（<code>checkModel</code>）・シミュレーション（<code>simulate</code>）・値の読み出し（<code>val</code>）ができる。</li>
+<li>ある挙動が <strong>Modelica 言語の規則</strong>なのか、<strong>OpenModelica の実装</strong>なのかを区別して書ける。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。基準は Modelica 言語仕様 3.7（以下「仕様」）。処理系は <strong>OpenModelica 1.27.2</strong>（<code>omc</code>）、標準ライブラリは Modelica Standard Library 4.1.0。
+読者は、何らかの言語でプログラムが書け、常微分方程式と基本的な物理を知っている人を想定する。</p>
+<hr />
+<h2>1. 因果のない記述</h2>
+<p>普通の言語では、<code>y = f(x)</code> は「右辺を計算して左辺に入れる」命令で、入力と出力が決まっている（<strong>因果がある</strong>）。
+Modelica のモデルは、<strong>成り立つべき関係式を並べたもの</strong>で、どの変数を既知にしてどの変数を求めるかは書かない（<strong>因果が無い</strong>、acausal）。求める順序と解き方は、翻訳する処理系が決める。</p>
+<p>仕様は、Modelica を「因果のない接続と、数式で決まる部品」を扱う言語と位置づけている（1.1 節）。
+また、言語のほぼすべての要素は、最終的に<strong>微分方程式・代数方程式・離散方程式</strong>に写される（序文）。したがって、モデルを書くとは、方程式を書くことだと考えてよい。</p>
+<h3>1-1. 方程式を書く順序には意味が無い</h3>
+<p>次の 2 つのモデルは、方程式の順序だけが違う。<code>a = b + 1</code> は「<code>a</code> に <code>b + 1</code> を代入する」のではなく、<code>a</code> と <code>b + 1</code> が等しい、という関係である。</p>
+<pre><code class="language-modelica">model OrderA
+  Real a;
+  Real b;
+equation
+  a = b + 1;
+  2 * b = 6;
+end OrderA;
+
+model OrderB
+  Real a;
+  Real b;
+equation
+  2 * b = 6;
+  a = b + 1;
+end OrderB;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c1_order.mo&quot;);
+simulate(OrderA, stopTime = 1, numberOfIntervals = 2);
+print(&quot;OrderA: a = &quot; + String(val(a, 1.0)) + &quot;, b = &quot; + String(val(b, 1.0)) + &quot;\n&quot;);
+simulate(OrderB, stopTime = 1, numberOfIntervals = 2);
+print(&quot;OrderB: a = &quot; + String(val(a, 1.0)) + &quot;, b = &quot; + String(val(b, 1.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">OrderA: a = 4, b = 3
+OrderB: a = 4, b = 3
+</code></pre>
+<p>どちらも <code>a = 4, b = 3</code> になった。処理系が方程式を並べ替えて（先に <code>2 * b = 6</code> から <code>b</code> を求め、次に <code>a</code> を求める）解いている。
+手続き型の言語で <code>a = b + 1;</code> を <code>b</code> の確定より前に書くと未初期化の値を読むが、Modelica では起きない。</p>
+<blockquote>
+<p>〔言語の規則〕 <code>equation</code> 節は方程式の集まりで、順序に意味は無い。<code>:=</code>（代入）は <code>algorithm</code> 節だけで使う（7 章）。<code>equation</code> 節に <code>:=</code> を書くと、構文エラーになる。</p>
+</blockquote>
+<pre><code class="language-modelica">model Bad
+  Real x;
+equation
+  x := 2;
+end Bad;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+print(String(loadFile(&quot;c1_assign.mo&quot;)) + &quot;\n&quot;);
+print(getErrorString());
+</code></pre>
+<pre><code class="language-text">false
+[c1_assign.mo:4:5-4:6:writable] Error: Parse error: Equations can not contain assignments (':='), use equality ('=') instead
+</code></pre>
+<p>メッセージは「<code>equation</code> に代入は書けない。<code>=</code> を使え」という意味である（OpenModelica の文言）。</p>
+<h3>1-2. 最初のモデル: RC 回路</h3>
+<p>抵抗 R・コンデンサ C・電圧源 V の直列回路で、コンデンサの電圧 <code>vc</code> は、キルヒホッフの電圧則と素子の式から <code>R*C*der(vc) = V - vc</code> を満たす。<code>der(vc)</code> は <code>vc</code> の時間微分である。</p>
+<pre><code class="language-modelica">model RC &quot;R と C の直列回路を電圧源 V で駆動する&quot;
+  parameter Real R = 1000 &quot;抵抗 [Ω]&quot;;
+  parameter Real C = 1e-3 &quot;容量 [F]&quot;;
+  parameter Real V = 5 &quot;電源電圧 [V]&quot;;
+  Real vc(start = 0, fixed = true) &quot;コンデンサ電圧 [V]&quot;;
+equation
+  R * C * der(vc) = V - vc;
+end RC;
+</code></pre>
+<ul>
+<li><code>parameter</code> は、シミュレーション中に変わらない量（2 章）。</li>
+<li><code>Real vc(start = 0, fixed = true)</code> は、初期値を 0 に<strong>固定</strong>する宣言（<code>fixed = true</code> の意味は 3 章）。</li>
+<li><code>&quot;...&quot;</code> は説明文字列（コメントではなく、言語の一部。ツールがラベルとして使う）。</li>
+<li><code>equation</code> 節の 1 本の方程式が、未知数 <code>vc</code> を決める。</li>
+</ul>
+<p>解析解は <code>vc(t) = V (1 - exp(-t / (R C)))</code> である（<code>R*C = 1</code> 秒）。OpenModelica で検査して、シミュレーションし、解析解と比べた。</p>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c1_rc.mo&quot;);
+print(checkModel(RC) + &quot;\n&quot;);
+simulate(RC, stopTime = 3, numberOfIntervals = 30, tolerance = 1e-8);
+for t in {1.0, 3.0} loop
+  print(&quot;t=&quot; + String(t) + &quot;  simulated &quot; + String(val(vc, t))
+        + &quot;  analytic &quot; + String(5 * (1 - exp(-t))) + &quot;\n&quot;);
+end for;
+</code></pre>
+<pre><code class="language-text">Check of RC completed successfully.
+Class RC has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).
+t=1  simulated 3.1606  analytic 3.1606
+t=3  simulated 4.75106  analytic 4.75106
+</code></pre>
+<ul>
+<li><code>checkModel</code> の 2 行目は、<strong>方程式 1 本・未知数 1 個</strong>（<code>vc</code>）で、釣り合っていることを示す。釣り合いは 3 章で詳しく扱う。</li>
+<li>3 行目の「trivial」は OpenModelica が数えた値で、仕様の用語ではない〔補足〕: 数え方の定義は確かめていない。</li>
+<li>数値は、<code>t = 1</code> で 3.1606、<code>t = 3</code> で 4.75106 と、解析解に 6 桁まで一致した（許容誤差 <code>1e-8</code> を指定した）。</li>
+<li><code>simulate</code> の引数（<code>stopTime</code>・<code>numberOfIntervals</code>・<code>tolerance</code>）は OpenModelica の関数のもの。モデルの側に書く方法は 10 章。</li>
+</ul>
+<h3>1-3. 代数方程式を含むモデル（DAE）</h3>
+<p>ODE は <code>der(x) = f(x)</code> の形で、導関数を左辺に孤立させる。Modelica では、<strong>微分を含まない方程式</strong>（代数方程式）を同じ場所に混ぜて書ける。このような系を DAE という。</p>
+<pre><code class="language-modelica">model DaeEx &quot;代数変数 y を持つ最小の DAE&quot;
+  Real x(start = 1, fixed = true);
+  Real y;
+equation
+  der(x) = -x + y;
+  y = 0.5 * x;
+end DaeEx;
+</code></pre>
+<p><code>y</code> は微分が出てこない<strong>代数変数</strong>。方程式が 2 本、未知数が <code>x</code>（と <code>der(x)</code>）・<code>y</code> の 2 個で釣り合う。手で代入すると <code>der(x) = -x + 0.5 x = -0.5 x</code> で、<code>x(t) = exp(-0.5 t)</code>、<code>y = 0.5 x</code> になる。</p>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c1_dae.mo&quot;);
+print(checkModel(DaeEx) + &quot;\n&quot;);
+simulate(DaeEx, stopTime = 2, numberOfIntervals = 20, tolerance = 1e-8);
+print(&quot;x(2) simulated &quot; + String(val(x, 2.0)) + &quot;  analytic exp(-0.5*2) = &quot; + String(exp(-1.0)) + &quot;\n&quot;);
+print(&quot;y(2) simulated &quot; + String(val(y, 2.0)) + &quot;  analytic 0.5*x    = &quot; + String(0.5 * exp(-1.0)) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of DaeEx completed successfully.
+Class DaeEx has 2 equation(s) and 2 variable(s).
+0 of these are trivial equation(s).
+x(2) simulated 0.367879  analytic exp(-0.5*2) = 0.367879
+y(2) simulated 0.18394  analytic 0.5*x    = 0.18394
+</code></pre>
+<p><code>x(2) = exp(-1) = 0.367879</code> と一致した。<code>y</code> を手で消去する作業を、処理系が肩代わりしている。</p>
+<h3>1-4. 落下</h3>
+<p>物理の定番を 1 つ。位置 <code>h</code> と速度 <code>v</code> の 2 つの状態を持つ（1 階の方程式を 2 本書く）。</p>
+<pre><code class="language-modelica">model Fall &quot;空気抵抗なしの落下&quot;
+  parameter Real g = 9.81;
+  Real h(start = 10, fixed = true) &quot;高さ [m]&quot;;
+  Real v(start = 0, fixed = true) &quot;速度 [m/s]（上向き正）&quot;;
+equation
+  der(h) = v;
+  der(v) = -g;
+end Fall;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c1_fall.mo&quot;);
+print(checkModel(Fall) + &quot;\n&quot;);
+simulate(Fall, stopTime = 1.4, numberOfIntervals = 14, tolerance = 1e-8);
+print(&quot;t=1.0: h = &quot; + String(val(h, 1.0)) + &quot;  analytic &quot; + String(10 - 9.81 * 1.0 ^ 2 / 2) + &quot;\n&quot;);
+print(&quot;t=1.0: v = &quot; + String(val(v, 1.0)) + &quot;  analytic &quot; + String(-9.81 * 1.0) + &quot;\n&quot;);
+print(&quot;t=1.4: h = &quot; + String(val(h, 1.4)) + &quot;  analytic &quot; + String(10 - 9.81 * 1.4 ^ 2 / 2) + &quot;\n&quot;);
+</code></pre>
+<pre><code class="language-text">Check of Fall completed successfully.
+Class Fall has 2 equation(s) and 2 variable(s).
+2 of these are trivial equation(s).
+t=1.0: h = 5.095  analytic 5.095
+t=1.0: v = -9.81  analytic -9.81
+t=1.4: h = 0.3862  analytic 0.3862
+</code></pre>
+<p><code>h(t) = 10 - g t^2 / 2</code>、<code>v(t) = -g t</code> の解析解と一致した（<code>t = 1.4</code> で <code>h</code> はほぼ 0、地面に近づく）。
+このモデルは地面で止まらない。止めるには 8 章の <code>when</code> が要る。</p>
+<hr />
+<h2>2. フラット化: モデルは「変数と方程式の集まり」になる</h2>
+<p>仕様は、モデルの意味を「どんなクラスも<strong>フラットな構造</strong>（変数の宣言と方程式の集まり）に変換する規則」で定めている（1.2 節）。主な作業は次の 3 つ。</p>
+<ol>
+<li>継承した基底クラスの展開（5 章）。</li>
+<li>基底クラス・局所クラス・部品への<strong>パラメータ化</strong>（修飾。5 章）。</li>
+<li><code>connect</code> 方程式から、接続の方程式を作る（4 章）。</li>
+</ol>
+<p><code>instantiateModel</code> は、OpenModelica がフラット化した結果を Modelica のテキストで出す。</p>
+<pre><code class="language-modelica">block Gain &quot;入力に定数をかける&quot;
+  parameter Real k = 2 &quot;ゲイン&quot;;
+  input Real u;
+  output Real y;
+equation
+  y = k * u;
+end Gain;
+
+model Flat
+  Gain g(k = 3);
+  Real x;
+equation
+  g.u = time;
+  x = g.y;
+end Flat;
+</code></pre>
+<pre><code class="language-modelica">echo(false);
+loadFile(&quot;c1_flat.mo&quot;);
+print(instantiateModel(Flat));
+</code></pre>
+<pre><code class="language-text">class Flat
+  parameter Real g.k = 3.0 &quot;ゲイン&quot;;
+  Real g.u;
+  Real g.y;
+  Real x;
+equation
+  g.y = g.k * g.u;
+  g.u = time;
+  x = g.y;
+end Flat;
+</code></pre>
+<p>部品 <code>g</code> の中の変数が <code>g.k</code>・<code>g.u</code>・<code>g.y</code> と<strong>ドット付きの名前</strong>の変数になり、部品の <code>equation</code> が <code>g.y = g.k * g.u</code> として、親の方程式と並ぶ。
+<code>k = 3</code> の修飾が <code>g.k</code> の値になっている。<strong>階層はフラット化すれば消え、方程式の集まりだけが残る</strong>。</p>
+<p>仕様の付録 B は、フラット化された系を、微分方程式・代数方程式・離散方程式の連立としてまとめる（連続の方程式、イベントでだけ解かれる離散変数、条件式など）。
+<strong>仕様はシミュレーションの方法（ソルバ）を定めない。</strong> 定めているのは、シミュレーション結果が「できるだけ満たすべき方程式」である（1.2 節）。</p>
+<hr />
+<h2>3. 仕様と処理系の境目</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事項</th>
+<th>決めるのは</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>=</code> は方程式、<code>:=</code> は代入（<code>algorithm</code> 内）</td>
+<td><strong>仕様</strong></td>
+<td>順序に意味が無い</td>
+</tr>
+<tr>
+<td>方程式と未知数の数が合うこと</td>
+<td><strong>仕様</strong>（釣り合ったモデルの規則。3・11 章）</td>
+<td>合わなければ処理系は拒否してよい</td>
+</tr>
+<tr>
+<td>どの数値解法を使うか</td>
+<td><strong>処理系</strong></td>
+<td>OpenModelica の既定は <code>dassl</code>（この環境で確認）</td>
+</tr>
+<tr>
+<td>許容誤差・出力間隔の既定値</td>
+<td><strong>処理系</strong></td>
+<td>OpenModelica: 開始 0・終了 1・許容誤差 <code>1e-6</code>・500 区間・結果は <code>.mat</code>（この環境で確認）</td>
+</tr>
+<tr>
+<td><code>checkModel</code> の文言・「trivial」の数</td>
+<td><strong>処理系</strong></td>
+<td>OpenModelica 1.27.2 のもの</td>
+</tr>
+<tr>
+<td><code>simulate</code>・<code>val</code>・<code>loadFile</code></td>
+<td><strong>処理系</strong>（スクリプト用の API）</td>
+<td>言語の一部ではない</td>
+</tr>
+<tr>
+<td>どの版の仕様に従うか</td>
+<td><strong>処理系</strong></td>
+<td>OpenModelica 1.27.2 の <code>--std</code> の選択肢は <code>1.x</code>〜<code>3.6</code>・<code>latest</code>・<code>experimental</code> で、<strong>3.7 は無い</strong>（<code>omc --help=omc</code> で確認）。この教材の基準は仕様 3.7 なので、3.7 で新しい点は処理系が未対応のことがある</td>
+</tr>
+</tbody>
+</table></div>
+<p>この環境で <code>simulate</code> を引数なしで呼ぶと、結果のレコードに既定の設定が出る（所要時間の行は省いた）。</p>
+<pre><code class="language-modelica">loadFile(&quot;c1_rc.mo&quot;);
+simulate(RC);
+</code></pre>
+<pre><code class="language-text">true
+record SimulationResult
+    resultFile = &quot;RC_res.mat&quot;,
+    simulationOptions = &quot;startTime = 0.0, stopTime = 1.0, numberOfIntervals = 500, tolerance = 1e-6, method = 'dassl', fileNamePrefix = 'RC', options = '', outputFormat = 'mat', variableFilter = '.*', cflags = '', simflags = ''&quot;,
+    messages = &quot;LOG_SUCCESS       | info    | The initialization finished successfully without homotopy method.
+LOG_SUCCESS       | info    | The simulation finished successfully.
+&quot;
+end SimulationResult;
+</code></pre>
+<p><code>startTime = 0.0</code>・<code>stopTime = 1.0</code>・<code>numberOfIntervals = 500</code>・<code>tolerance = 1e-6</code>・<code>method = 'dassl'</code>・<code>outputFormat = 'mat'</code> が既定。これらは OpenModelica の値で、言語の規則ではない。
+<code>messages</code> は、初期化とシミュレーションが成功したことを示す。</p>
+<ul>
+<li>仕様が定める言語の規則は、どの処理系でも同じはずの部分。メッセージ・既定値・API は処理系ごとに違うので、別の処理系へ移るときは書き換えが要る。</li>
+<li>仕様は、検査を通ることが「初期化できてシミュレーションできる」ことを保証しない、とも書く（1.2 節）。実際に、検査が通ったのに動かないモデルを作れる。</li>
+</ul>
+<pre><code class="language-modelica">model SelfRef
+  Real x;
+equation
+  x = x + 1;
+end SelfRef;
+</code></pre>
+<pre><code class="language-modelica">loadFile(&quot;c1_x.mo&quot;);
+checkModel(SelfRef);
+simulate(SelfRef);
+</code></pre>
+<pre><code class="language-text">true
+&quot;Check of SelfRef completed successfully.
+Class SelfRef has 1 equation(s) and 1 variable(s).
+1 of these are trivial equation(s).&quot;
+record SimulationResult
+    resultFile = &quot;&quot;,
+    messages = &quot;Simulation execution failed for model: SelfRef
+LOG_ASSERT        | debug   | Solving non-linear system 2 failed at time=0.
+|                 | |       | For more information please use -lv LOG_NLS.
+LOG_ASSERT        | info    | simulation terminated by an assertion at initialization
+&quot;
+end SimulationResult;
+</code></pre>
+<p><code>x = x + 1</code> は、どんな <code>x</code> でも成り立たない方程式である。それでも <code>checkModel</code> は「方程式 1・未知数 1」で成功を返した（個数が合うことしか見ていない）。
+<code>simulate</code> では<strong>初期化の段階で非線形方程式が解けず</strong>（<code>Solving non-linear system 2 failed at time=0</code>）、実行が失敗して結果ファイル名は空になった。11 章で、このような失敗の読み方を扱う。</p>
+<hr />
+<h2>4. omc と .mos スクリプトの使い方</h2>
+<p>OpenModelica のコンパイラ <code>omc</code> は、<code>.mos</code> というスクリプトを渡せる。1 行ずつ実行される文の並びで、Modelica の文に似た構文である。</p>
+<pre><code class="language-text">omc c1_rc.mos
+</code></pre>
+<p>この章で使った主な関数は次のとおり（OpenModelica のスクリプト用 API。言語の一部ではない）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>働き</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>loadFile(&quot;x.mo&quot;)</code></td>
+<td>ファイルを読み込む。成功なら <code>true</code>、構文エラーなら <code>false</code></td>
+</tr>
+<tr>
+<td><code>loadModel(Modelica)</code></td>
+<td>標準ライブラリを読み込む。9 章</td>
+</tr>
+<tr>
+<td><code>checkModel(M)</code></td>
+<td>モデルを検査し、結果のメッセージ（方程式と未知数の数）を文字列で返す</td>
+</tr>
+<tr>
+<td><code>instantiateModel(M)</code></td>
+<td>フラット化の結果をテキストで返す</td>
+</tr>
+<tr>
+<td><code>simulate(M, stopTime = ..., ...)</code></td>
+<td>翻訳して実行ファイルを作り、シミュレーションする。結果ファイル <code>M_res.mat</code> を作る</td>
+</tr>
+<tr>
+<td><code>val(x, t)</code></td>
+<td>直近のシミュレーション結果から、変数 <code>x</code> の時刻 <code>t</code> の値を読む</td>
+</tr>
+<tr>
+<td><code>getErrorString()</code></td>
+<td>直近のエラー・警告のメッセージ</td>
+</tr>
+<tr>
+<td><code>print(s)</code></td>
+<td>文字列を出力する</td>
+</tr>
+<tr>
+<td><code>echo(false)</code></td>
+<td>以降、各文の値の自動表示を止める（<code>print</code> の出力だけが残る）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>simulate</code> は、作業ディレクトリに C のソース・実行ファイル・結果（<code>RC_res.mat</code> など）を<strong>たくさん作る</strong>。作業用のディレクトリで実行し、不要になったら消す。</li>
+<li><code>echo(false)</code> を付けないと、<code>simulate</code> の戻り値（結果ファイルの場所・メッセージ・所要時間のレコード）がそのまま出る。
+以降の例で戻り値を表示するときは、長いので<strong>所要時間の行と <code>simulationOptions</code> の行を省き</strong>、結果ファイルは名前だけにした。</li>
+<li><code>echo(false)</code> のもとでは、<code>simulate</code> の<strong>翻訳の段階のエラーが <code>getErrorString()</code> に残らない</strong>ことがあった（この環境）。エラーを読みたい例は <code>echo(false)</code> を使わない。</li>
+<li><code>loadFile</code> は、構文エラーでも例外にならず戻り値が <code>false</code> になるだけで、理由は <code>getErrorString()</code> に溜まる。<code>false</code> のときはそれを表示する習慣をつける（1-1 の例）。</li>
+<li>この教材のスクリプトは、<code>print</code> で結果を数字だけにして比べている。<code>val</code> は <code>mat</code> 形式の結果から読む。</li>
+</ul>
+<hr />
+<h2>判断の型</h2>
+<ol>
+<li><strong>関係式を書き下してから、変数を決める</strong>: 「どの量が何と等しいか」を方程式にする。入力と出力の区別は後回しでよい。</li>
+<li><strong>解析解があるなら、数値と比べる</strong>: RC・ばね・落下のように手で解ける小さなモデルで、書き方が合っているかを確かめてから大きくする。</li>
+<li><strong>未知数と方程式の数を数える</strong>: <code>checkModel</code> の 2 行目で、方程式と未知数が同じ数か見る。違えば 3・11 章へ。</li>
+<li><strong>「言語の規則」か「処理系の挙動」かを分けて覚える</strong>: 既定のソルバや許容誤差を言語の規則と思わない。</li>
+<li><strong>微分は <code>der(x)</code>、時間は <code>time</code></strong>: <code>time</code> は組み込みの変数（<code>input Real time(final unit = &quot;s&quot;)</code> と同等。仕様 3.6.7）で、宣言なしにどのモデルでも使える。</li>
+</ol>
+<h2>落としやすい点</h2>
+<ol>
+<li><strong><code>=</code> を代入だと思う</strong>。<code>equation</code> 内の <code>=</code> は等号。<code>x = x + 1</code> は、どんな <code>x</code> でも成り立たない方程式で、検査は通るがシミュレーションの初期化で失敗する（3 節の <code>c1_x</code>）。</li>
+<li><strong><code>equation</code> 節に <code>:=</code> を書く</strong>。構文エラー（1-1）。</li>
+<li><strong>方程式の順序を気にする／実行順だと思う</strong>。順序は結果に影響しない（1-1）。</li>
+<li><strong><code>checkModel</code> が通ればシミュレーションできると思う</strong>。仕様も保証しない（3 節）。</li>
+<li><strong><code>simulate</code> の既定値が言語の既定値だと思う</strong>。区間数 500 や許容誤差 <code>1e-6</code> は OpenModelica のもの。</li>
+<li><strong><code>loadFile</code> の <code>false</code> を見逃す</strong>。後続の <code>simulate</code> が「クラスが無い」と別の形で失敗する。<code>getErrorString()</code> を見る。</li>
+<li><strong>フラット化後の名前を忘れる</strong>。部品の変数は <code>g.u</code> のように、結果の変数名として <code>.</code> 付きで現れる（<code>val(g.y, t)</code> のように読む）。</li>
+<li><strong>作業ディレクトリを散らかす</strong>。<code>simulate</code> は多数のファイルを作る。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（仕様の節・URL・実行）</h2>
+<p>仕様 = Modelica Language Specification 3.7（<a href="https://specification.modelica.org/maint/3.7/">https://specification.modelica.org/maint/3.7/</a>）。OM = OpenModelica 1.27.2 で実行。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Modelica は因果のない接続と数式を扱う言語で、言語要素は微分・代数・離散の方程式に写される</td>
+<td>仕様 1.1 節（introduction）・序文（preface）</td>
+</tr>
+<tr>
+<td>意味はフラットな構造への変換規則で定められる。継承の展開・修飾・connect からの方程式生成が主な作業</td>
+<td>仕様 1.2 節</td>
+</tr>
+<tr>
+<td>仕様はシミュレーション方法を定めず、結果が満たすべき方程式を定める。検査を通っても初期化・シミュレーションできる保証は無い</td>
+<td>仕様 1.2 節</td>
+</tr>
+<tr>
+<td>関数呼び出し・<code>algorithm</code>・<code>when</code> もフラットな系の中で方程式（の集まり）として数える</td>
+<td>仕様 1.2 節</td>
+</tr>
+<tr>
+<td><code>equation</code> 節に文（<code>:=</code>）は書けない</td>
+<td>仕様 8.3 節。実行：1-1 の <code>c1_assign</code>（OM のメッセージ）</td>
+</tr>
+<tr>
+<td>方程式の並べ替えは処理系の仕事（順序は結果に影響しない）</td>
+<td>実行：1-1 の <code>c1_order</code>（<code>a = 4, b = 3</code> が両方で一致）</td>
+</tr>
+<tr>
+<td><code>time</code> は組み込みの入力変数（単位は秒）</td>
+<td>仕様 3.6.7 節。実行：<code>g.u = time</code>（1-フラット化の例）</td>
+</tr>
+<tr>
+<td>フラット化で部品の変数は <code>g.k</code> のようなドット付きの名前になり、修飾が値になる</td>
+<td>実行：<code>c1_flat</code>（<code>instantiateModel</code>）</td>
+</tr>
+<tr>
+<td>フラット化した系の一般形（微分・代数・離散の連立）</td>
+<td>仕様 付録 B</td>
+</tr>
+<tr>
+<td>RC 回路の数値は解析解に一致する</td>
+<td>実行：<code>c1_rc</code>（<code>t = 1</code> で 3.1606、<code>t = 3</code> で 4.75106）</td>
+</tr>
+<tr>
+<td>DAE（代数変数 <code>y</code>）の数値は解析解に一致する</td>
+<td>実行：<code>c1_dae</code>（<code>x(2) = 0.367879</code>）</td>
+</tr>
+<tr>
+<td>落下の <code>h</code>・<code>v</code> は解析解に一致する</td>
+<td>実行：<code>c1_fall</code>（<code>h(1) = 5.095</code>、<code>v(1) = -9.81</code>）</td>
+</tr>
+<tr>
+<td>既定は <code>dassl</code>・許容誤差 <code>1e-6</code>・500 区間・出力 <code>mat</code>（<strong>OM の事実</strong>）</td>
+<td>実行：<code>c1_defaults</code>（<code>simulate(RC)</code> の結果レコード）</td>
+</tr>
+<tr>
+<td><code>x = x + 1</code> は <code>checkModel</code> を通るが、初期化で失敗する（<strong>OM の挙動</strong>）</td>
+<td>実行：<code>c1_x</code></td>
+</tr>
+<tr>
+<td>OM 1.27.2 の <code>--std</code> の選択肢に 3.7 は無い（<strong>OM の事実</strong>）</td>
+<td>実行：<code>omc --help=omc</code>（<code>Valid options: 1.x, 2.x, 3.1 … 3.6, latest, experimental</code>）</td>
+</tr>
+<tr>
+<td>「trivial」の数え方</td>
+<td>〔補足〕定義は確かめていない。カードにしない</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-class.html">クラスと宣言（model・block・connector・record・type・package、変数の種類と型）</a> →</div></div>
+</div></body></html>
