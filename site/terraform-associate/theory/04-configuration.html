@@ -1,0 +1,994 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terraform の構成（resource・data・変数・型・式と関数・依存関係・条件・機密情報） | HashiCorp Certified Terraform Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ Terraform の構成（resource・data・変数・型・式と関数・依存関係・条件・機密情報）</nav>
+<h1>Terraform の構成（resource・data・変数・型・式と関数・依存関係・条件・機密情報）</h1>
+<p>Exam Content List 004 の目標 4（項目 4a〜4h）に対応する章。対象版は Terraform 1.12。実行は 1.12.2（差があれば 1.17.3 を併記）。</p>
+<h2>この章を終えると</h2>
+<ul>
+<li><code>resource</code> と <code>data</code> の違いを説明し、属性を参照して暗黙の依存を作れる。</li>
+<li>変数・ローカル値・出力を書き、値の与え方の <strong>優先順位</strong>を言える。</li>
+<li>型（<code>string</code>・<code>list</code>・<code>set</code>・<code>map</code>・<code>object</code>・<code>tuple</code>・<code>optional</code>）を選べる。</li>
+<li><code>count</code>・<code>for_each</code>・<code>for</code> 式・<code>dynamic</code>・条件式・関数で構成を動的に書き、<code>terraform console</code> で確かめられる。</li>
+<li>依存を <strong>暗黙</strong>と **<code>depends_on</code>（明示）**で作り分け、<code>lifecycle</code> の各引数の効果を説明できる。</li>
+<li>変数の <code>validation</code>・<code>precondition</code>・<code>postcondition</code>・<code>check</code> の違い（失敗時にエラーか警告か）を言える。</li>
+<li>秘密を状態・出力・ログから守る手段（<code>sensitive</code>・ephemeral・書き込み専用の引数・Vault）の <strong>できることとできないこと</strong>を説明できる。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験の項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4a <code>resource</code> と <code>data</code> を使い分ける</td>
+<td>1</td>
+</tr>
+<tr>
+<td>4b 属性を参照し、リソース間を参照でつなぐ</td>
+<td>2</td>
+</tr>
+<tr>
+<td>4c 変数と出力を使う</td>
+<td>3</td>
+</tr>
+<tr>
+<td>4d 複合型を理解して使う</td>
+<td>4</td>
+</tr>
+<tr>
+<td>4e 式と関数で動的な構成を書く</td>
+<td>5</td>
+</tr>
+<tr>
+<td>4f リソースの依存関係を定義する</td>
+<td>6</td>
+</tr>
+<tr>
+<td>4g カスタム条件で構成を検証する</td>
+<td>7</td>
+</tr>
+<tr>
+<td>4h 機密情報の扱いの作法（Vault による秘密管理を含む）</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. <code>resource</code> と <code>data</code>（4a）</h2>
+<pre><code class="language-hcl">resource &quot;random_pet&quot; &quot;name&quot; {          # 管理する（作る・変える・消す）
+  length = 2
+}
+
+data &quot;local_file&quot; &quot;read&quot; {              # 読むだけ（管理しない）
+  filename = local_file.src.filename
+}
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>resource</code></th>
+<th><code>data</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>役割</td>
+<td>Terraform が <strong>作成・更新・削除</strong>する管理対象</td>
+<td>既存の情報を <strong>読み取る</strong>（管理しない）</td>
+</tr>
+<tr>
+<td>アドレス</td>
+<td><code>random_pet.name</code></td>
+<td><code>data.local_file.read</code></td>
+</tr>
+<tr>
+<td>状態</td>
+<td>記録される。<code>destroy</code> で消える</td>
+<td>記録される（結果のキャッシュ）。<code>destroy</code> で現実は消えない</td>
+</tr>
+<tr>
+<td>用途</td>
+<td>インフラそのもの</td>
+<td>他で作られたものの ID・属性を使いたい</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ブロックの先頭の語が種類（<code>resource</code>・<code>data</code>）、次が <strong>リソース種別</strong>（接頭辞がプロバイダー）、最後が <strong>ローカル名</strong>。<code>種別.名前</code> が構成内でのアドレス。</li>
+<li><strong>引数</strong>（書く値）と <strong>属性</strong>（読み取れる値）がある。引数は属性でもあるが、<code>id</code> や計算される値（<code>known after apply</code>）は属性のみ。</li>
+<li>データソースは <strong>通常 <code>plan</code> の間に読まれる</strong>。ただし引数に「適用後に分かる値」があるか、<code>depends_on</code> がある場合は <strong>適用中に読む</strong>（実行：<code>data.local_file.read will be read during apply</code>、計画の記号は <code>&lt;=</code>）。</li>
+</ul>
+<pre><code class="language-text">  # data.local_file.read will be read during apply
+ &lt;= data &quot;local_file&quot; &quot;read&quot; {
+      + content              = (known after apply)
+      ...
+</code></pre>
+<ul>
+<li>全ブロックで使えるメタ引数：<code>depends_on</code>・<code>count</code>・<code>for_each</code>・<code>provider</code>・<code>lifecycle</code>（<code>data</code> では一部のみ）。</li>
+</ul>
+<hr />
+<h2>2. 属性の参照と暗黙の依存（4b）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>参照の形</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>random_pet.name.id</code></td>
+<td>リソースの属性</td>
+</tr>
+<tr>
+<td><code>data.local_file.read.content</code></td>
+<td>データソースの属性</td>
+</tr>
+<tr>
+<td><code>var.env</code></td>
+<td>入力変数</td>
+</tr>
+<tr>
+<td><code>local.prefix</code></td>
+<td>ローカル値</td>
+</tr>
+<tr>
+<td><code>module.web.name</code></td>
+<td>子モジュールの出力（5 章）</td>
+</tr>
+<tr>
+<td><code>count.index</code> / <code>each.key</code> / <code>each.value</code></td>
+<td><code>count</code> / <code>for_each</code> のその回の値</td>
+</tr>
+<tr>
+<td><code>self</code></td>
+<td><code>provisioner</code>・<code>postcondition</code> などで、そのリソース自身</td>
+</tr>
+<tr>
+<td><code>path.module</code> / <code>path.root</code> / <code>path.cwd</code></td>
+<td>現在のモジュール／ルート／実行ディレクトリのパス</td>
+</tr>
+<tr>
+<td><code>terraform.workspace</code></td>
+<td>現在のワークスペース名（6 章）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>属性を参照すると、依存が自動で張られる</strong>（暗黙の依存）。<code>terraform_data.implicit</code> が <code>terraform_data.base.output</code> を参照すると、<code>base</code> が先に作られる。</p>
+<p><code>count</code> や <code>for_each</code> で増やしたリソースは、<code>リソース[0]</code>・<code>リソース[&quot;キー&quot;]</code> で個別に、<strong><code>[*]</code>（splat）</strong> で全部まとめて参照できる（実行）。</p>
+<pre><code class="language-text">&gt; terraform_data.by_count[*].input
+[
+  &quot;dev-app-alpha&quot;,
+  &quot;dev-app-beta&quot;,
+  &quot;dev-app-gamma&quot;,
+]
+</code></pre>
+<hr />
+<h2>3. 変数・ローカル値・出力（4c）</h2>
+<h3>3.1 入力変数</h3>
+<pre><code class="language-hcl">variable &quot;env&quot; {
+  type        = string
+  description = &quot;デプロイ環境&quot;
+  default     = &quot;dev&quot;
+
+  validation {
+    condition     = contains([&quot;dev&quot;, &quot;stg&quot;, &quot;prod&quot;], var.env)
+    error_message = &quot;env は dev / stg / prod のどれかにする。&quot;
+  }
+}
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>引数</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td>型の制約。値が合わなければエラー（省略は <code>any</code> 相当だが、書くのが推奨）</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>説明</td>
+</tr>
+<tr>
+<td><code>default</code></td>
+<td>既定値。<strong>無い変数は必須</strong>（値が無いと <code>No value for required variable</code>）</td>
+</tr>
+<tr>
+<td><code>sensitive</code></td>
+<td><code>true</code> で CLI の出力から値を伏せる（3.3・8 節）</td>
+</tr>
+<tr>
+<td><code>nullable</code></td>
+<td><code>null</code> を許すか</td>
+</tr>
+<tr>
+<td><code>validation</code></td>
+<td>値の検証（7 節）</td>
+</tr>
+<tr>
+<td><code>ephemeral</code></td>
+<td><code>true</code> で、状態・計画に残さない一時的な値にする（8 節）</td>
+</tr>
+</tbody>
+</table></div>
+<p>必須の変数に値がない（実行）：</p>
+<pre><code class="language-text">$ terraform plan -input=false
+│ Error: No value for required variable
+│
+│   on main.tf line 16:
+│   16: variable &quot;n&quot; {
+│
+│ The root module input variable &quot;n&quot; is not set, and has no default value.
+</code></pre>
+<p><code>-var</code> に複雑な値は <strong>HCL の式として</strong>渡す（<code>-var 'n=[&quot;a&quot;]'</code>）。文字列の <code>n=a</code> を <code>list(string)</code> に渡すと <code>Variables may not be used here.</code> というエラーになる（<code>a</code> が識別子（参照）に見えるため。実行で確認）。</p>
+<p><strong>値の与え方と優先順位</strong>（後のものが前を上書きする）。実行で確かめた（<code>var.x</code> を <code>terraform console</code> で評価）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>順</th>
+<th>与え方</th>
+<th>実行で確認した値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>variable</code> の <code>default</code></td>
+<td><code>default</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>環境変数 <code>TF_VAR_x</code></td>
+<td><code>env</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>terraform.tfvars</code>（<code>terraform.tfvars.json</code>）</td>
+<td><code>terraform.tfvars</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>*.auto.tfvars</code>（<code>*.auto.tfvars.json</code>）。ファイル名の <strong>辞書順</strong>で、後が勝つ</td>
+<td><code>b.auto</code>（<code>a.auto</code> と <code>b.auto</code> なら <code>b.auto</code>）</td>
+</tr>
+<tr>
+<td>5</td>
+<td>コマンドラインの <code>-var</code> と <code>-var-file</code>。<strong>書いた順</strong>に評価され、後が勝つ</td>
+<td><code>-var-file</code> の後に <code>-var x=cli</code> で <code>cli</code>。<code>-var x=cli1 -var-file=...</code> なら <code>-var-file</code> の値が勝つ</td>
+</tr>
+</tbody>
+</table></div>
+<p>実行の結果、<code>TF_VAR_x=env</code> を設定しても <code>b.auto.tfvars</code> があれば <code>b.auto</code> が勝った（順 2 &lt; 順 4）。環境変数だけなら <code>env</code>。</p>
+<h3>3.2 ローカル値</h3>
+<pre><code class="language-hcl">locals {
+  prefix = &quot;${var.env}-app&quot;
+  upper  = { for k, v in var.sizes : upper(k) =&gt; v * 10 }
+}
+</code></pre>
+<p>構成内の計算結果に名前を付ける。<code>local.prefix</code> で参照する。外からは与えられない（入力ではない）。同じ式を何度も書くなら <code>locals</code>。</p>
+<h3>3.3 出力</h3>
+<pre><code class="language-hcl">output &quot;token&quot; {
+  value     = var.token
+  sensitive = true
+}
+</code></pre>
+<ul>
+<li>出力は、<code>apply</code> の最後の表示、<code>terraform output</code>、<code>terraform_remote_state</code>（6 章）、子モジュールから親への値渡し（5 章）に使う。</li>
+<li><strong><code>sensitive = true</code></strong> は、表示で <code>&lt;sensitive&gt;</code>（<code>apply</code> の出力）や <code>(sensitive value)</code>（<code>plan</code> と <code>console</code>）と伏せる。</li>
+<li><strong>秘密を含む値を <code>sensitive</code> なしの出力にするとエラー</strong>になる。しかも <code>length()</code> など別の値に変えても、元が <code>sensitive</code> なら結果も <code>sensitive</code> と扱われる。<strong>プロバイダーが <code>sensitive</code> と印を付けた属性（<code>random_password.result</code> など）から作った値なら、<code>validate</code> は通り、<code>plan</code> で失敗する</strong>。<code>sensitive = true</code> の入力変数から作った値だと、<code>validate</code> の段階でもエラーになる（どちらも 1.12.2 で実行）。</li>
+</ul>
+<pre><code class="language-text">│ Error: Output refers to sensitive values
+│
+│   on main.tf line 77:
+│   77: output &quot;pw_len&quot; {
+│
+│ To reduce the risk of accidentally exporting sensitive data that was
+│ intended to be only internal, Terraform requires that any root module
+│ output containing sensitive data be explicitly marked as sensitive, to
+│ confirm your intent.
+</code></pre>
+<ul>
+<li><strong><code>terraform output</code></strong>（名前なし）は <code>sensitive</code> を <code>&lt;sensitive&gt;</code> と伏せるが、<strong><code>terraform output NAME</code>（名前を 1 つ指定）・<code>-json</code>・<code>-raw</code> は平文で出す</strong>（実行）：</li>
+</ul>
+<pre><code class="language-text">$ terraform output
+token = &lt;sensitive&gt;
+$ terraform output -raw token
+s3cr3t-value
+</code></pre>
+<p>つまり <code>sensitive</code> は <strong>画面とログ（HCP Terraform の表示を含む）に出さないための印</strong>であり、状態ファイルからは守らない（2 章・8 節）。</p>
+<hr />
+<h2>4. 型（4d）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>型</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>プリミティブ</td>
+<td><code>string</code>・<code>number</code>・<code>bool</code></td>
+<td><code>&quot;a&quot;</code>・<code>3</code>・<code>true</code></td>
+</tr>
+<tr>
+<td>コレクション（要素が同じ型）</td>
+<td><code>list(T)</code>・<code>set(T)</code>・<code>map(T)</code></td>
+<td><code>[&quot;a&quot;,&quot;b&quot;]</code>・<code>toset([&quot;a&quot;])</code>・<code>{ a = 1 }</code></td>
+</tr>
+<tr>
+<td>構造（要素ごとに型が違う）</td>
+<td><code>object({...})</code>・<code>tuple([...])</code></td>
+<td><code>{ name = &quot;web&quot;, port = 80 }</code></td>
+</tr>
+<tr>
+<td>型を決めない</td>
+<td><code>any</code></td>
+<td>呼ばれた値の型になる</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>順序</th>
+<th>重複</th>
+<th>参照</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>list</code></td>
+<td>あり</td>
+<td>可</td>
+<td><code>l[0]</code></td>
+</tr>
+<tr>
+<td><code>set</code></td>
+<td>なし</td>
+<td>不可</td>
+<td>添字なし（<code>for_each</code> や <code>toset</code> と相性が良い）</td>
+</tr>
+<tr>
+<td><code>map</code></td>
+<td>なし（キーの辞書順）</td>
+<td>キーは一意</td>
+<td><code>m[&quot;k&quot;]</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>object</code> で <strong><code>optional()</code></strong> を使うと、省略できる属性と既定値を書ける。</p>
+<pre><code class="language-hcl">variable &quot;server&quot; {
+  type = object({
+    name = string
+    port = optional(number, 8080)
+    tags = optional(set(string), [])
+  })
+  default = { name = &quot;web&quot; }
+}
+</code></pre>
+<pre><code class="language-text">&gt; var.server
+{
+  &quot;name&quot; = &quot;web&quot;
+  &quot;port&quot; = 8080
+  &quot;tags&quot; = toset([])
+}
+</code></pre>
+<ul>
+<li><strong>型の変換は自動</strong>で行われることがある（数値 <code>8080</code> を文字列として使うなど）。<code>tostring()</code>・<code>tonumber()</code>・<code>toset()</code>・<code>tolist()</code>・<code>tomap()</code> で明示もできる。</li>
+<li><code>list</code> を <code>for_each</code> に直接渡すとエラー（実行：<code>the &quot;for_each&quot; argument must be a map, or set of strings, and you have provided a value of type tuple</code>）。<code>toset()</code> で集合にする。<code>for_each</code> は <strong><code>set(string)</code> か <code>map</code>（または object）</strong> を取る。</li>
+<li>変更履歴によれば 1.15 で <code>convert</code> 関数が加わった。<code>convert(&quot;5&quot;, number)</code> は 1.17.3 で <code>5</code> を返し、1.12.2 ではエラーになった（実行で確認）。</li>
+</ul>
+<hr />
+<h2>5. 式と関数（4e）</h2>
+<h3>5.1 <code>terraform console</code></h3>
+<p>式を対話的に評価する。<strong>状態があれば、実際の値</strong>を使って評価できる。構成と状態が読める作業ディレクトリで実行する。以降の <code>&gt;</code> の行は、<code>terraform console</code> に入れた式（実行）。</p>
+<pre><code class="language-text">&gt; local.prefix
+&quot;dev-app&quot;
+&gt; format(&quot;%s-%03d&quot;, &quot;web&quot;, 7)
+&quot;web-007&quot;
+&gt; [for k, v in var.sizes : &quot;${k}=${v}&quot;]
+[
+  &quot;large=4&quot;,
+  &quot;small=1&quot;,
+]
+&gt; var.token
+(sensitive value)
+&gt; nonsensitive(var.token)
+&quot;s3cr3t-value&quot;
+</code></pre>
+<p>（<code>nonsensitive()</code> は <code>sensitive</code> の印を外す関数。秘密を出すことになるので、本当に秘密でないと分かっている値にだけ使う。）</p>
+<p>標準入力から式を流し込むと、<strong>最後の式の結果だけ</strong>が出力される（実行で確認：複数行を渡しても最後の行の値だけが出た）。1 式ずつ実行する。</p>
+<h3>5.2 条件式と <code>for</code> 式と splat</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構文</th>
+<th>例</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>条件式</td>
+<td><code>length(var.names) &gt; 2 ? &quot;many&quot; : &quot;few&quot;</code></td>
+<td><code>&quot;many&quot;</code></td>
+</tr>
+<tr>
+<td><code>for</code>（リスト）</td>
+<td><code>[for n in var.names : upper(n) if length(n) == 5]</code></td>
+<td><code>[&quot;ALPHA&quot;, &quot;GAMMA&quot;]</code></td>
+</tr>
+<tr>
+<td><code>for</code>（オブジェクト）</td>
+<td><code>{ for k, v in var.sizes : upper(k) =&gt; v * 10 }</code></td>
+<td><code>{ &quot;LARGE&quot; = 40, &quot;SMALL&quot; = 10 }</code></td>
+</tr>
+<tr>
+<td>splat</td>
+<td><code>terraform_data.by_count[*].input</code></td>
+<td>全インスタンスの <code>input</code> のリスト</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>[ ]</code> で囲むとタプル／リスト、<code>{ }</code> で囲むとオブジェクト／マップが出る。</p>
+<h3>5.3 主な関数（実行）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>関数と結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文字列</td>
+<td><code>upper(&quot;dev&quot;)</code> → <code>&quot;DEV&quot;</code>・<code>replace(&quot;hello world&quot;, &quot;world&quot;, &quot;tf&quot;)</code> → <code>&quot;hello tf&quot;</code>・<code>trimspace(&quot;  x  &quot;)</code> → <code>&quot;x&quot;</code>・<code>split(&quot;-&quot;, &quot;a-b-c&quot;)</code> → <code>[&quot;a&quot;,&quot;b&quot;,&quot;c&quot;]</code>・<code>join(&quot;,&quot;, var.names)</code> → <code>&quot;alpha,beta,gamma&quot;</code>・<code>format(&quot;%s-%03d&quot;, &quot;web&quot;, 7)</code> → <code>&quot;web-007&quot;</code></td>
+</tr>
+<tr>
+<td>コレクション</td>
+<td><code>length</code>・<code>keys(var.sizes)</code> → <code>[&quot;large&quot;,&quot;small&quot;]</code>・<code>values(...)</code> → <code>[4, 1]</code>・<code>merge(var.sizes, {medium = 2})</code>・<code>flatten([[1,2],[3,[4]]])</code> → <code>[1,2,3,4]</code>・<code>zipmap([&quot;a&quot;,&quot;b&quot;],[1,2])</code> → <code>{a=1, b=2}</code>・<code>distinct</code>・<code>contains(var.names, &quot;beta&quot;)</code> → <code>true</code>・<code>slice(var.names, 1, 3)</code> → <code>[&quot;beta&quot;,&quot;gamma&quot;]</code></td>
+</tr>
+<tr>
+<td><code>lookup</code> / <code>element</code></td>
+<td><code>lookup(var.sizes, &quot;medium&quot;, 2)</code> → <code>2</code>（無いキーは既定値）。<code>element(var.names, 4)</code> → <code>&quot;beta&quot;</code>（<strong>添字は一周して戻る</strong>）</td>
+</tr>
+<tr>
+<td>型変換</td>
+<td><code>tostring(8080)</code> → <code>&quot;8080&quot;</code>・<code>tonumber(&quot;12&quot;)</code> → <code>12</code>・<code>toset([&quot;a&quot;,&quot;b&quot;,&quot;a&quot;])</code> → <code>toset([&quot;a&quot;,&quot;b&quot;])</code></td>
+</tr>
+<tr>
+<td>失敗に備える</td>
+<td><code>try(var.sizes[&quot;xl&quot;], 0)</code> → <code>0</code>・<code>can(regex(&quot;^[a-z]+$&quot;, &quot;abc1&quot;))</code> → <code>false</code>・<code>coalesce(&quot;&quot;, &quot;fallback&quot;)</code> → <code>&quot;fallback&quot;</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>jsonencode</code> で値を JSON 文字列に、<code>cidrsubnet</code> でネットワークの分割ができる（例：<code>cidrsubnet(&quot;10.0.0.0/16&quot;, 8, 3)</code> → <code>&quot;10.0.3.0/24&quot;</code>）。<code>try(expr, fallback)</code> は式がエラーなら次を返す。<code>can(expr)</code> はエラーにならないかを <code>true</code>/<code>false</code> で返す。他に <code>file()</code>・<code>templatefile()</code>・<code>timestamp()</code>・<code>lookup</code>・<code>regex</code> などがある。</p>
+<h3>5.4 文字列と補間</h3>
+<pre><code class="language-hcl">locals {
+  prefix = &quot;${var.env}-app&quot;                 # 補間 ${ ... }
+  text   = &lt;&lt;-EOT
+    環境: ${var.env}
+    EOT
+}
+</code></pre>
+<ul>
+<li><code>&quot;...&quot;</code> の中の <code>${ ... }</code> が式の補間。<code>%{ if ... }</code> はテンプレートの制御（実行：<code>&quot;%{ if true }yes%{ else }no%{ endif }&quot;</code> は <code>&quot;yes&quot;</code>）。<strong><code>${</code> を文字のまま出したいときは、ドル記号を 2 つ重ねる</strong>（<code>$</code> を 2 つ続けて <code>{</code> を書く。実行：<code>console</code> で <code>&quot;</code> に続けて 2 つのドル記号と <code>{x}</code> を書くと、結果は <code>&quot;${x}&quot;</code>）。</li>
+<li><strong>式が 1 つだけなら補間は不要</strong>（<code>&quot;${var.env}&quot;</code> ではなく <code>var.env</code>。両者は等しい。実行で確認）。</li>
+</ul>
+<h3>5.5 <code>count</code> と <code>for_each</code></h3>
+<p>同じ定義から複数のインスタンスを作る。<strong>1 つのリソースにどちらか一方だけ</strong>（併用不可）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>count</code></th>
+<th><code>for_each</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>渡すもの</td>
+<td>整数</td>
+<td><code>map</code>／<code>set(string)</code></td>
+</tr>
+<tr>
+<td>識別子</td>
+<td>添字（<code>[0]</code> <code>[1]</code>）</td>
+<td><strong>キー</strong>（<code>[&quot;alpha&quot;]</code>）</td>
+</tr>
+<tr>
+<td>参照</td>
+<td><code>count.index</code></td>
+<td><code>each.key</code>・<code>each.value</code></td>
+</tr>
+<tr>
+<td>途中を消すと</td>
+<td><strong>添字がずれて</strong>以降が変更・破棄される</td>
+<td>そのキーだけが消える</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>count</code> の添字ずれ（実行）：<code>names = [&quot;alpha&quot;,&quot;beta&quot;,&quot;gamma&quot;]</code> から <code>alpha</code> を外した場合。</p>
+<pre><code class="language-text">$ terraform plan -var 'names=[&quot;beta&quot;,&quot;gamma&quot;]'
+  # terraform_data.by_count[0] will be updated in-place
+  # terraform_data.by_count[1] will be updated in-place
+  # terraform_data.by_count[2] will be destroyed
+  # (because index [2] is out of range for count)
+  # terraform_data.by_each[&quot;alpha&quot;] will be destroyed
+  # (because key [&quot;alpha&quot;] is not in for_each map)
+Plan: 0 to add, 2 to change, 2 to destroy.
+</code></pre>
+<p><code>count</code> は <code>0</code> か <code>1</code> で <strong>条件付きの作成</strong>に使い、<strong>個別に追加・削除される集合</strong>は <code>for_each</code>（キーが安定する）。</p>
+<p><code>for_each</code> のキーは <strong>plan の時点で決まっていなければならない</strong>。適用後にしか分からない値を使うとエラー（実行）：</p>
+<pre><code class="language-text">│ Error: Invalid for_each argument
+│
+│   on main.tf line 12, in resource &quot;terraform_data&quot; &quot;bad&quot;:
+│   12:   for_each = toset([random_pet.p.id, &quot;fixed&quot;])
+│     ├────────────────
+│     │ random_pet.p.id is a string, known only after apply
+│
+│ The &quot;for_each&quot; set includes values derived from resource attributes that
+│ cannot be determined until apply, and so Terraform cannot determine the
+│ full set of keys that will identify the instances of this resource.
+</code></pre>
+<p>対策：キーを静的に決め、値にだけ適用後の値を使う（map にする）。エラーメッセージが <code>-target</code> で先に作ってから再度適用する方法も挙げる（例外用）。</p>
+<h3>5.6 <code>dynamic</code> ブロック</h3>
+<p><strong>入れ子ブロック</strong>（引数ではなく <code>{ }</code> のブロック）を、コレクションから繰り返し作る。<code>archive_file</code> の <code>source</code> ブロック（実行）：</p>
+<pre><code class="language-hcl">variable &quot;files&quot; {
+  type = map(string)
+  default = {
+    &quot;a.txt&quot; = &quot;first&quot;
+    &quot;b.txt&quot; = &quot;second&quot;
+  }
+}
+
+data &quot;archive_file&quot; &quot;bundle&quot; {
+  type        = &quot;zip&quot;
+  output_path = &quot;${path.module}/bundle.zip&quot;
+
+  dynamic &quot;source&quot; {
+    for_each = var.files
+    content {
+      filename = source.key
+      content  = source.value
+    }
+  }
+}
+</code></pre>
+<ul>
+<li><code>dynamic &quot;ブロック名&quot;</code> の中で、<code>for_each</code>（繰り返すコレクション）と <code>content</code>（中身）を書く。反復変数は <code>ブロック名.key</code> / <code>ブロック名.value</code>。</li>
+<li><strong>引数には使えない</strong>（<code>dynamic</code> はブロック用）。多用すると読みにくくなるので、固定のブロックで足りるなら <code>dynamic</code> を使わない。</li>
+</ul>
+<hr />
+<h2>6. 依存関係（4f）</h2>
+<h3>6.1 暗黙と明示</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>どう作るか</th>
+<th>いつ使うか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>暗黙</strong></td>
+<td>別のリソースの属性を参照する</td>
+<td>通常はこれだけで足りる。<strong>推奨</strong></td>
+</tr>
+<tr>
+<td><strong>明示</strong></td>
+<td><code>depends_on = [リソース...]</code></td>
+<td>参照しないが <strong>順序が必要</strong>な隠れた依存があるとき</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-hcl">resource &quot;terraform_data&quot; &quot;implicit&quot; {
+  input = terraform_data.base.output          # 参照 → 暗黙の依存
+}
+
+resource &quot;terraform_data&quot; &quot;explicit&quot; {
+  input      = &quot;独立した値&quot;
+  depends_on = [terraform_data.base]          # 参照なし → 明示
+}
+</code></pre>
+<p><code>terraform graph</code> の矢印は、どちらも同じように出る（実行）。</p>
+<ul>
+<li><strong><code>depends_on</code> は最後の手段</strong>。式で参照すると、「参照した値が変わらなければ変更しない」と判断できるが、<code>depends_on</code> では上流に何か変更があるだけで下流も保守的に扱われ、不要な更新が増える。</li>
+<li><strong>理由をコメントに書く</strong>。<code>depends_on</code> に書けるのは、同じモジュール内の <strong>リソースやモジュールへの静的な参照</strong>だけ（任意の式は書けない）。<code>data</code> や <code>module</code>、<code>output</code>、<code>check</code> にも付けられる。</li>
+<li><strong><code>data</code> に <code>depends_on</code> を付けると、読み取りが適用時まで延びる</strong>（plan で「known after apply」になる）。</li>
+<li><strong>モジュール全体に <code>depends_on</code> を付ける</strong>と、中のすべてが対象になり、計画が保守的になって不要な作り直しが出やすい。</li>
+</ul>
+<h3>6.2 <code>lifecycle</code></h3>
+<p>リソースの作成・更新・削除の <strong>ふるまい</strong>を調整する。<strong>値はリテラル</strong>でなければならない（変数や参照は使えない。Terraform が早い段階で処理するため）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>引数</th>
+<th>効果</th>
+<th>実行で確認したこと</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>create_before_destroy</code></td>
+<td>作り直しの順序を逆にする（新しいものを作ってから古いものを消す）。名前の一意制約などで二つ並べられないリソースには向かない。依存先にも伝わる</td>
+<td>計画の記号が <code>+/-</code> になる</td>
+</tr>
+<tr>
+<td><code>prevent_destroy</code></td>
+<td>このリソースを <strong>破棄する計画をエラーにする</strong>。ただし <strong>ブロックを構成から消した場合は止まらない</strong>（lifecycle の設定は状態に残らないため）。<code>terraform destroy</code> も止まる</td>
+<td><code>destroy</code> で <code>Instance cannot be destroyed</code></td>
+</tr>
+<tr>
+<td><code>ignore_changes</code></td>
+<td>列挙した属性の差分を <strong>更新の計画から外す</strong>（作成時には使われる）。外部の仕組みが管理する値向け。<code>all</code> もある</td>
+<td>構成の値を変えても <code>No changes</code></td>
+</tr>
+<tr>
+<td><code>replace_triggered_by</code></td>
+<td>参照したリソースや属性が変わると、<strong>このリソースを作り直す</strong>。参照できるのは管理対象のリソースだけ（変数やローカル値は不可。必要なら <code>terraform_data</code> を介する）</td>
+<td><code>will be replaced due to changes in replace_triggered_by</code></td>
+</tr>
+<tr>
+<td><code>precondition</code> / <code>postcondition</code></td>
+<td>作成前／作成後の条件（7 節）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>prevent_destroy</code> の実行：</p>
+<pre><code class="language-text">│ Error: Instance cannot be destroyed
+│
+│   on main.tf line 30:
+│   30: resource &quot;terraform_data&quot; &quot;guard&quot; {
+│
+│ Resource terraform_data.guard has lifecycle.prevent_destroy set, but the
+│ plan calls for this resource to be destroyed. To avoid this error and
+│ continue with the plan, either disable lifecycle.prevent_destroy or reduce
+│ the scope of the plan using the -target option.
+</code></pre>
+<p><code>ignore_changes</code> と <code>replace_triggered_by</code> の実行（<code>image</code> を <code>app:2</code> に変えても <code>app</code> は <code>No changes</code>、<code>base</code> を変えると <code>follower</code> が <code>replaced due to changes in replace_triggered_by</code>）。</p>
+<ul>
+<li>項目 4f には、003 から追加された「<code>depends_on</code> と <code>create_before_destroy</code>」が含まれる（公式の 003 → 004 の差分）。</li>
+<li>1.14 以降は <code>lifecycle</code> に <code>action_trigger</code> が加わる。〔補足〕変更履歴の要約を読んだだけで、実行していない。カードにしない。</li>
+</ul>
+<hr />
+<h2>7. カスタム条件（4g）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>仕組み</th>
+<th>置き場所</th>
+<th>いつ評価されるか</th>
+<th>失敗したとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>validation</code>（入力変数）</td>
+<td><code>variable</code> の中</td>
+<td>計画の前（変数の値が決まったとき）</td>
+<td><strong>エラー</strong>で止まる</td>
+</tr>
+<tr>
+<td><code>precondition</code></td>
+<td><code>resource</code> / <code>data</code> / <code>output</code> の <code>lifecycle</code>（output は直接）</td>
+<td>そのオブジェクトの <strong>作成前</strong>（計画中）</td>
+<td><strong>エラー</strong></td>
+</tr>
+<tr>
+<td><code>postcondition</code></td>
+<td><code>resource</code> / <code>data</code> の <code>lifecycle</code></td>
+<td><strong>作成・読み取り後</strong>。<code>self</code> が使える</td>
+<td><strong>エラー</strong>。依存先の処理は止まるが、済んだ操作は戻らない</td>
+</tr>
+<tr>
+<td><code>check</code> ブロック</td>
+<td>トップレベル。中に <code>assert</code>（と、必要なら入れ子の <code>data</code>）</td>
+<td>計画・適用の <strong>最後</strong></td>
+<td><strong>警告のみ</strong>。処理は止まらない</td>
+</tr>
+</tbody>
+</table></div>
+<p>いずれも <strong><code>error_message</code> が必須</strong>。</p>
+<pre><code class="language-hcl">resource &quot;terraform_data&quot; &quot;follower&quot; {
+  input = &quot;follower&quot;
+  lifecycle {
+    precondition {
+      condition     = var.image != &quot;&quot;
+      error_message = &quot;image は空にできない。&quot;
+    }
+    postcondition {
+      condition     = self.output == &quot;follower&quot;
+      error_message = &quot;output が input と一致しない。&quot;
+    }
+  }
+}
+
+check &quot;image_tag&quot; {
+  assert {
+    condition     = can(regex(&quot;:[0-9]+$&quot;, var.image))
+    error_message = &quot;image のタグが数字ではない。&quot;
+  }
+}
+</code></pre>
+<p>実行：<code>image=&quot;&quot;</code> では <code>precondition</code> がエラー、<code>image=app:latest</code> では <code>check</code> が <strong>警告</strong>になり、計画は最後まで進む。</p>
+<pre><code class="language-text">│ Warning: Check block assertion failed
+│
+│   on main.tf line 55, in check &quot;image_tag&quot;:
+│   55:     condition     = can(regex(&quot;:[0-9]+$&quot;, var.image))
+│     ├────────────────
+│     │ var.image is &quot;app:latest&quot;
+│
+│ image のタグが数字ではない。
+</code></pre>
+<p>変数の <code>validation</code> の失敗（実行・<code>env = &quot;qa&quot;</code>）：</p>
+<pre><code class="language-text">│ Error: Invalid value for variable
+│
+│   on main.tf line 1:
+│    1: variable &quot;env&quot; {
+│     ├────────────────
+│     │ var.env is &quot;qa&quot;
+│
+│ env は dev / stg / prod のどれかにする。
+</code></pre>
+<ul>
+<li>公式の版の記載：<code>validation</code> は 0.13 以降、<code>precondition</code>/<code>postcondition</code> は 1.2 以降、<code>check</code> は 1.5 以降。</li>
+<li><code>check</code> は <strong>インフラの健全性を継続的に確認する</strong>用途に向く（HCP Terraform のヘルスチェックを有効にした場合は、評価が継続的に行われる）。</li>
+<li>同じオブジェクトを表す <code>resource</code> と <code>data</code> の両方に <code>precondition</code> を付けない（片方の変更が無視されることがある）。</li>
+</ul>
+<hr />
+<h2>8. 機密情報の扱い（4h）</h2>
+<h3>8.1 何がどこに残るか</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>画面（CLI・UI）</th>
+<th>計画ファイル</th>
+<th>状態ファイル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何もしない</td>
+<td>出る</td>
+<td><strong>残る</strong>（平文）</td>
+<td><strong>残る</strong>（平文）</td>
+</tr>
+<tr>
+<td><code>sensitive = true</code>（変数・出力）</td>
+<td><strong>伏せる</strong>（<code>&lt;sensitive&gt;</code>）</td>
+<td><strong>残る</strong></td>
+<td><strong>残る</strong></td>
+</tr>
+<tr>
+<td><code>ephemeral</code>（変数・ephemeral リソース）</td>
+<td>出ない</td>
+<td><strong>残らない</strong></td>
+<td><strong>残らない</strong></td>
+</tr>
+<tr>
+<td>書き込み専用の引数（<code>*_wo</code>）</td>
+<td></td>
+<td><strong>残らない</strong></td>
+<td><strong>残らない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>sensitive</code> は <strong>表示を伏せるだけ</strong>。状態・計画には平文で残る（2 章で実行して確認）。<code>terraform output NAME</code>・<code>-json</code>・<code>-raw</code> も平文で出す。</li>
+<li>状態や計画ファイルは <strong>秘密として扱う</strong>：リモートに置き、保存時の暗号化・アクセス制限・監査を行う（バックエンドごとに違う。6 章）。</li>
+</ul>
+<h3>8.2 状態に入れない：ephemeral と書き込み専用の引数</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>仕組み</th>
+<th>内容</th>
+<th>使える Terraform の版（公式の記載）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ephemeral</code> な入力変数・子モジュールの出力</td>
+<td><code>variable</code>・<code>output</code> に <code>ephemeral = true</code>。ルートモジュールの出力には使えない</td>
+<td>1.10 以降</td>
+</tr>
+<tr>
+<td><code>ephemeral</code> ブロック</td>
+<td>一時的なリソース（短命のパスワードや接続）を、その操作の間だけ開く。<code>ephemeral.&lt;種別&gt;.&lt;名前&gt;</code> で参照</td>
+<td>1.10 以降</td>
+</tr>
+<tr>
+<td>書き込み専用の引数</td>
+<td>リソースの引数のうち、値を使ったら捨てるもの。名前は <code>_wo</code> で終わり、組の <code>_wo_version</code> で変更を知らせる</td>
+<td>1.11 以降</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-hcl">variable &quot;api_key&quot; {
+  type      = string
+  ephemeral = true
+}
+
+ephemeral &quot;random_password&quot; &quot;p&quot; {
+  length = 16
+}
+</code></pre>
+<p><strong>一時的な値を参照できる場所は限られる</strong>：書き込み専用の引数、別の <code>ephemeral</code> ブロック、<code>locals</code>、<code>ephemeral = true</code> の変数と子モジュールの出力、プロバイダーの設定、プロビジョナーと接続。<strong>それ以外（普通の引数）に渡すとエラー</strong>（実行）：</p>
+<pre><code class="language-text">│ Error: Invalid use of ephemeral value
+│
+│   with terraform_data.x,
+│   on main.tf line 18, in resource &quot;terraform_data&quot; &quot;x&quot;:
+│   18:   input = ephemeral.random_password.p.result
+│
+│ Ephemeral values are not valid for &quot;input&quot;, because it is not a write-only
+│ attribute and must be persisted to state.
+</code></pre>
+<p>一時的な値から作った <code>locals</code> を、<code>ephemeral</code> と宣言していない出力に渡すと、これもエラー（実行）：<code>Ephemeral value not allowed … This output value is not declared as returning an ephemeral value</code>。</p>
+<p>書き込み専用の引数は、Terraform が差を取れない（値を持たない）ので、<strong>毎回プロバイダーに渡す</strong>。更新したいときは <code>_wo_version</code> の値を増やす。この教材の実行環境（アカウント不要のプロバイダー）には書き込み専用の引数が無く、実行していない（公式ドキュメントの記載による）。〔補足〕</p>
+<h3>8.3 Vault などの秘密管理</h3>
+<p>HashiCorp Vault は、秘密を安全に保管・発行する別製品。Terraform から使う作法は次のとおり。</p>
+<ul>
+<li>Vault プロバイダーは、Vault のアドレス・トークンを <strong>環境変数</strong>（<code>VAULT_ADDR</code>・<code>VAULT_TOKEN</code>）などで受ける。構成に直書きしない。</li>
+<li>Vault から秘密を <strong><code>data</code> ブロックで読むと、結果は状態・計画に残る</strong>（データソースの戻り値を Terraform は伏せられない、と Vault プロバイダーのドキュメントが明記する）。</li>
+<li><strong>短命の動的な認証情報</strong>（Vault が実行ごとに発行し、TTL で失効させるもの）は、静的なキーを置かずに済む利点がある。TTL より実行が長引くと失敗する。</li>
+<li>ephemeral ブロックは、Vault のようなリース付きの秘密を <strong>開いて・更新して・閉じる</strong>ライフサイクルで扱える（公式の説明の例）。〔補足〕Vault プロバイダーの ephemeral リソースの有無と対応版は、確認できていない。カードにしない。</li>
+</ul>
+<h2>9. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>既存のものの ID を使いたい</td>
+<td><code>data</code> ブロックで読む（管理はしない）</td>
+</tr>
+<tr>
+<td>順序が必要だが参照はしない</td>
+<td><code>depends_on</code>（理由をコメントに書く）</td>
+</tr>
+<tr>
+<td>複数作る</td>
+<td>個別に増減する集合は <code>for_each</code>（キーが安定）。有無の切り替えは <code>count = 0/1</code></td>
+</tr>
+<tr>
+<td><code>for_each</code> の集合が適用後に決まる</td>
+<td>キーを静的に決め、値だけ適用後の値にする</td>
+</tr>
+<tr>
+<td>環境ごとに値を変える</td>
+<td>変数＋<code>*.tfvars</code>（<code>-var-file</code>）。優先順位に注意</td>
+</tr>
+<tr>
+<td>値が条件を満たすか検証したい</td>
+<td>入力は <code>validation</code>、リソースの前提は <code>precondition</code>、作成後は <code>postcondition</code>、全体の健全性は <code>check</code>（警告）</td>
+</tr>
+<tr>
+<td>消されると困る</td>
+<td><code>prevent_destroy</code>（ただしブロックを消すと効かない）。さらに状態・アクセス権で守る</td>
+</tr>
+<tr>
+<td>外部が変える属性を無視したい</td>
+<td><code>ignore_changes</code></td>
+</tr>
+<tr>
+<td>作り直しで一時的に二重化したい</td>
+<td><code>create_before_destroy</code></td>
+</tr>
+<tr>
+<td>秘密を扱う</td>
+<td><code>sensitive</code> ＋ 状態の保護 ＋ 可能なら ephemeral／<code>_wo</code> ＋ Vault など</td>
+</tr>
+</tbody>
+</table></div>
+<h2>10. 落としやすい点</h2>
+<ul>
+<li><strong><code>count</code> の途中を消すと添字がずれて</strong>、以降が更新・作り直しになる。個別に出し入れするものは <code>for_each</code>。</li>
+<li><strong><code>for_each</code> に <code>list</code> は渡せない</strong>（<code>toset()</code> か map）。キーに適用後の値は使えない。</li>
+<li><strong><code>depends_on</code> の乱用</strong>：参照で足りるなら参照にする。モジュール全体の <code>depends_on</code> は計画を悪化させやすい。</li>
+<li><strong>暗黙の依存は参照から自動、明示の依存は <code>depends_on</code></strong>。</li>
+<li><strong><code>prevent_destroy</code> はブロックを消すと効かない</strong>。</li>
+<li><strong><code>sensitive</code> は状態を守らない</strong>。<code>terraform output NAME</code> / <code>-json</code> / <code>-raw</code> も平文。</li>
+<li><strong><code>sensitive</code> な値を使った出力は、<code>sensitive = true</code> が必須</strong>（プロバイダーが <code>sensitive</code> と印を付けた属性が元なら <code>validate</code> では見つからず <code>plan</code> で失敗。<code>sensitive = true</code> の入力変数が元なら <code>validate</code> でも失敗）。</li>
+<li><strong><code>check</code> は警告、<code>validation</code>/<code>precondition</code>/<code>postcondition</code> はエラー</strong>。</li>
+<li><strong><code>lifecycle</code> の値にはリテラルしか書けない</strong>。</li>
+<li><strong><code>-var</code> は 1 回だけ。優先順位は「default &lt; 環境変数 &lt; tfvars &lt; auto.tfvars &lt; -var/-var-file」</strong>。</li>
+<li><strong><code>ephemeral</code> な値を普通の引数に渡せない</strong>。</li>
+<li><strong>秘密は構成ファイルに書かない</strong>（環境変数や秘密管理サービスから渡す）。状態と計画ファイルも秘密として保護する。可能なら ephemeral／書き込み専用の引数で状態に入れない。</li>
+<li><strong><code>$</code> と <code>{</code> を続けた補間</strong>を文字として出すなら、ドル記号を 2 つ重ねる。</li>
+</ul>
+<hr />
+<h2>11. 事実 → 根拠（URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>depends_on</code> は最後の手段・暗黙の依存を推奨・理由をコメント・静的な参照だけ・データソースの読み取りが延びる・モジュール全体の <code>depends_on</code> の副作用</td>
+<td>https://developer.hashicorp.com/terraform/language/meta-arguments/depends_on</td>
+</tr>
+<tr>
+<td><code>lifecycle</code> の各引数（<code>create_before_destroy</code> の伝播・<code>prevent_destroy</code> はブロック削除では止まらない・<code>ignore_changes</code>・<code>replace_triggered_by</code>・precondition/postcondition・値はリテラル）</td>
+<td>https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle</td>
+</tr>
+<tr>
+<td><code>validation</code>（0.13+）・<code>precondition</code>/<code>postcondition</code>（1.2+）・<code>check</code>（1.5+）、失敗時のふるまい（エラー／警告）、<code>error_message</code> 必須</td>
+<td>https://developer.hashicorp.com/terraform/language/expressions/custom-conditions</td>
+</tr>
+<tr>
+<td>機密情報：<code>sensitive</code> は表示だけ。ephemeral は 1.10 以降、書き込み専用の引数は 1.11 以降。<code>terraform output -json</code>/<code>-raw</code> は平文。ephemeral を参照できる場所</td>
+<td>https://developer.hashicorp.com/terraform/language/manage-sensitive-data</td>
+</tr>
+<tr>
+<td><code>ephemeral</code> ブロックの構文・参照できる場所・状態と計画に残らない・open/renew/close</td>
+<td>https://developer.hashicorp.com/terraform/language/block/ephemeral</td>
+</tr>
+<tr>
+<td>書き込み専用の引数（<code>_wo</code>・<code>_wo_version</code>・毎回プロバイダーへ送る・状態に残らない）</td>
+<td>https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only</td>
+</tr>
+<tr>
+<td>Vault プロバイダー：データソースの秘密は状態に残る・トークンは <code>VAULT_TOKEN</code></td>
+<td>https://github.com/hashicorp/terraform-provider-vault/blob/main/website/docs/index.html.markdown</td>
+</tr>
+<tr>
+<td>Vault の動的な認証情報（TTL・実行が長引くと失敗する）</td>
+<td>https://developer.hashicorp.com/terraform/tutorials/secrets/secrets-vault</td>
+</tr>
+<tr>
+<td>状態・計画に秘密が平文で残る</td>
+<td>https://developer.hashicorp.com/terraform/language/state/sensitive-data</td>
+</tr>
+<tr>
+<td>変数の優先順位（default &lt; 環境変数 &lt; tfvars &lt; auto.tfvars &lt; -var/-var-file）、<code>-var</code> の後勝ち、<code>TF_VAR_</code> の環境変数</td>
+<td>実行（Terraform 1.12.2、<code>terraform console</code> で <code>var.x</code> を評価）</td>
+</tr>
+<tr>
+<td>式と関数の結果（5.3 の表）、<code>terraform console</code> が最後の式だけを出す</td>
+<td>実行（同上）</td>
+</tr>
+<tr>
+<td><code>count</code> の添字ずれ、<code>for_each</code> の未確定キーのエラー、<code>sensitive</code> 出力のエラー、<code>prevent_destroy</code>・<code>replace_triggered_by</code>・<code>ignore_changes</code>・<code>precondition</code>・<code>check</code> の挙動、ephemeral のエラー、<code>data</code> が適用中に読まれる、<code>archive_file</code> の <code>dynamic</code></td>
+<td>実行（同上）</td>
+</tr>
+<tr>
+<td><code>convert</code> 関数と <code>variable</code> の <code>deprecated</code> 引数は、1.12.2 ではエラー、1.17.3 では通る</td>
+<td>実行（Terraform 1.12.2／1.17.3）</td>
+</tr>
+<tr>
+<td><code>%{ if }</code> のテンプレート制御、<code>$</code> 2 つ＋<code>{</code> のエスケープ、<code>for_each</code> に <code>list</code> を渡すエラー</td>
+<td>実行（Terraform 1.12.2）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-workflow.html">Terraform の基本ワークフロー（init・validate・plan・apply・destroy・fmt）</a></div><div><a href="05-modules.html">モジュール（source・変数のスコープ・呼び出し・バージョン）</a> →</div></div>
+</div></body></html>

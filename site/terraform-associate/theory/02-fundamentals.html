@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terraform の基礎（プロバイダー・バージョン・複数プロバイダー・状態） | HashiCorp Certified Terraform Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ Terraform の基礎（プロバイダー・バージョン・複数プロバイダー・状態）</nav>
+<h1>Terraform の基礎（プロバイダー・バージョン・複数プロバイダー・状態）</h1>
+<p>Exam Content List 004 の目標 2（項目 2a〜2d）に対応する章。対象版は Terraform 1.12。実行は 1.12.2 と 1.17.3（0 章の環境）。</p>
+<h2>この章を終えると</h2>
+<ul>
+<li><code>required_providers</code> でプロバイダーの取得元と版の範囲を宣言し、<code>terraform init</code> で入れ、<code>.terraform.lock.hcl</code> で固定される仕組みを説明できる。</li>
+<li>バージョン制約の演算子（<code>=</code>・<code>!=</code>・<code>&gt;</code>・<code>&gt;=</code>・<code>&lt;</code>・<code>&lt;=</code>・<code>~&gt;</code>）の意味を即答できる。</li>
+<li><code>provider</code> ブロック・<code>alias</code>・<code>provider</code> 引数で、同じプロバイダーを複数の設定で使い分けられる。</li>
+<li>状態（state）が何を記録し、なぜ必要で、何に注意すべきか（秘密が平文で入る）を説明できる。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験の項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2a プロバイダーを入れ、版を管理する</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>2b Terraform がプロバイダーをどう使うか</td>
+<td>3</td>
+</tr>
+<tr>
+<td>2c 複数のプロバイダーで構成を書く</td>
+<td>4</td>
+</tr>
+<tr>
+<td>2d Terraform が状態をどう使い管理するか</td>
+<td>5</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. プロバイダーの宣言と取得（2a）</h2>
+<p><strong>プロバイダー</strong>は、Terraform 本体とサービス（クラウド・SaaS・ローカルのファイル操作など）をつなぐプラグイン。Terraform 本体にはクラウドの知識がなく、<code>resource</code> ブロックの種類（<code>random_pet</code>・<code>local_file</code> など）はプロバイダーが定義する。</p>
+<pre><code class="language-hcl">terraform {
+  required_version = &quot;&gt;= 1.12.0&quot;
+
+  required_providers {
+    random = {
+      source  = &quot;hashicorp/random&quot;
+      version = &quot;~&gt; 3.6&quot;
+    }
+  }
+}
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>required_providers</code></td>
+<td><code>terraform</code> ブロックの中に書く。左辺は <strong>ローカル名</strong>（この構成の中の呼び名）</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td><code>[ホスト名/]名前空間/型</code>。<code>hashicorp/random</code> の省略形は <code>registry.terraform.io/hashicorp/random</code>（ホスト名を省くと公開レジストリ）</td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>版の制約（次の節）。省略もできるが、公式は指定を強く勧める</td>
+</tr>
+<tr>
+<td><code>required_version</code></td>
+<td><strong>Terraform 本体</strong>の版の制約（プロバイダーとは別）</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>source</code> を書かずローカル名だけを使うと、Terraform は <code>hashicorp</code> 名前空間のプロバイダーだと見なす（旧版との互換のための挙動）。他の事業者のプロバイダーは必ず <code>source</code> を書く。新しい構成では全部に <code>source</code> を書くのが無難。</p>
+<h3>バージョン制約の演算子</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>= 1.2.3</code>（または <code>1.2.3</code>）</td>
+<td>その版だけ</td>
+<td>1.2.3</td>
+</tr>
+<tr>
+<td><code>!= 1.2.3</code></td>
+<td>その版を除く</td>
+<td></td>
+</tr>
+<tr>
+<td><code>&gt; 1.2.3</code> / <code>&gt;= 1.2.3</code></td>
+<td>より新しい／以上</td>
+<td></td>
+</tr>
+<tr>
+<td><code>&lt; 1.2.3</code> / <code>&lt;= 1.2.3</code></td>
+<td>より古い／以下</td>
+<td></td>
+</tr>
+<tr>
+<td><code>~&gt; 1.2</code></td>
+<td><strong>最も右の桁だけ</strong>が上がってよい</td>
+<td>1.2 以上 2.0 未満（1.3・1.10 は可、2.0 は不可）</td>
+</tr>
+<tr>
+<td><code>~&gt; 1.2.3</code></td>
+<td>同上</td>
+<td>1.2.3 以上 1.3.0 未満（1.2.4・1.2.10 は可、1.3.0 は不可）</td>
+</tr>
+<tr>
+<td><code>&gt;= 1.2.0, &lt; 2.0.0</code></td>
+<td>カンマで連結すると <strong>すべて満たす</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>~&gt;</code> は「悲観的制約演算子」。指定の <strong>最後の桁だけ</strong>が動く、と覚える。<code>~&gt; 3.6</code>（2 桁）は <strong>マイナー版</strong>が動き、<code>~&gt; 3.6.0</code>（3 桁）は <strong>パッチ版</strong>だけが動く。プレリリース版（<code>1.2.0-beta</code> など）は <code>&gt;</code> <code>&gt;=</code> <code>&lt;</code> <code>&lt;=</code> <code>~&gt;</code> では選ばれず、<code>=</code> で完全に指定したときだけ選べる。</p>
+<p>制約は 3 か所に書ける：<code>required_version</code>（Terraform 本体）、<code>required_providers</code>（プロバイダー）、<code>module</code> ブロックの <code>version</code>（レジストリのモジュール）。ルートと子の各モジュールが書いた制約は <strong>すべて満たす版</strong>が選ばれ、満たせなければ <code>plan</code> などの前に止まる。</p>
+<p>公式の指針：<strong>どのモジュールも「動作を確かめた最小の版」は書く</strong>。上限は、<code>apply</code> を実行する <strong>ルートモジュール</strong>だけが書き、再利用されるモジュールには書かない（上限があると、使う側が新しい版を選べなくなる）。</p>
+<h3>本体の版が合わないとき（実行）</h3>
+<pre><code class="language-hcl">terraform {
+  required_version = &quot;~&gt; 1.99&quot;
+}
+</code></pre>
+<pre><code class="language-text">$ terraform validate
+╷
+│ Error: Unsupported Terraform Core version
+│
+│   on v.tf line 2, in terraform:
+│    2:   required_version = &quot;~&gt; 1.99&quot;
+│
+│ This configuration does not support Terraform version 1.12.2. To proceed,
+│ either choose another supported Terraform version or update this version
+│ constraint. Version constraints are normally set for good reason, so
+│ updating the constraint may lead to other errors or unexpected behavior.
+╵
+</code></pre>
+<h2>2. <code>terraform init</code> とロックファイル（2a）</h2>
+<p><code>terraform init</code> は作業ディレクトリを初期化し、<strong>プロバイダーをダウンロード</strong>する（バックエンドの準備とモジュールの取得も、同じ <code>init</code> で行う）。初回の実行（実行・1.12.2）：</p>
+<pre><code class="language-text">$ terraform init
+Initializing the backend...
+Initializing provider plugins...
+- Finding hashicorp/local versions matching &quot;~&gt; 2.5&quot;...
+- Finding hashicorp/random versions matching &quot;~&gt; 3.6&quot;...
+- Installing hashicorp/local v2.9.1...
+- Installed hashicorp/local v2.9.1 (signed by HashiCorp)
+- Installing hashicorp/random v3.9.1...
+- Installed hashicorp/random v3.9.1 (signed by HashiCorp)
+Terraform has created a lock file .terraform.lock.hcl to record the provider
+selections it made above. Include this file in your version control repository
+so that Terraform can guarantee to make the same selections by default when
+you run &quot;terraform init&quot; in the future.
+
+Terraform has been successfully initialized!
+</code></pre>
+<p><code>~&gt; 3.6</code> に当てはまる最新の 3.9.1 が選ばれた。プロバイダーは作業ディレクトリの <code>.terraform/providers/</code> に置かれる（<code>.terraform/</code> はコミットしない）。</p>
+<h3><code>.terraform.lock.hcl</code></h3>
+<p><code>init</code> が作る <strong>依存ロックファイル</strong>。<strong>プロバイダーだけ</strong>の依存を固定する（モジュールは対象外。後述）。</p>
+<pre><code class="language-hcl">provider &quot;registry.terraform.io/hashicorp/random&quot; {
+  version     = &quot;3.9.1&quot;
+  constraints = &quot;~&gt; 3.6&quot;
+  hashes = [
+    &quot;h1:g40qr7yDmIpaur4SsK5BcOda3HSo1RJ6zHVMqN4EJ+0=&quot;,
+    &quot;zh:05f4734c1f0be840b711b3eff259ebc5fca436784c728955b1678078466f48d7&quot;,
+    &quot;zh:0b91bf19371d012434eba1deeb6aab77158def9b39601dcbd94450b3974a2a26&quot;,
+    ...
+  ]
+}
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>version</code></td>
+<td>選ばれた<strong>ちょうどの版</strong></td>
+</tr>
+<tr>
+<td><code>constraints</code></td>
+<td>そのとき使われた制約（参考情報。<code>init -upgrade</code> などでロックを書き直すときに更新される。制約だけを変えて <code>init</code> しても、ロックされた版が新しい制約に合う限り書き換わらない。1.12.2 で実行して確認）</td>
+</tr>
+<tr>
+<td><code>hashes</code></td>
+<td>その版のパッケージのチェックサム。<code>zh:</code> は公式レジストリの zip の SHA256（旧形式）、<code>h1:</code> はパッケージの中身のハッシュ（現在の形式）。改ざんや取り違えの検出に使う</td>
+</tr>
+</tbody>
+</table></div>
+<p>動き方：</p>
+<ul>
+<li>ロックファイルに記録がある限り、<code>init</code> は <strong>同じ版を再利用</strong>する（制約の範囲内に新しい版が出ても動かない）。出力は <code>Reusing previous version of hashicorp/random from the dependency lock file</code>（1.17 では <code>Reusing version 3.9.1 of hashicorp/random ...</code> と表記が変わった。内容は同じ）。</li>
+<li>新しい版へ上げたいときは <strong><code>terraform init -upgrade</code></strong>。制約を満たす最新へ選び直し、ロックファイルを更新する（実行）。</li>
+</ul>
+<pre><code class="language-text">$ terraform init -upgrade
+- Finding hashicorp/random versions matching &quot;~&gt; 3.6&quot;...
+- Installing hashicorp/random v3.9.1...
+- Installed hashicorp/random v3.9.1 (signed by HashiCorp)
+Terraform has made some changes to the provider dependency selections recorded
+in the .terraform.lock.hcl file. Review those changes and commit them to your
+version control system if they represent changes you intended to make.
+</code></pre>
+<ul>
+<li><strong>ロックファイルは Git にコミットする</strong>。チームや CI で同じ版が使われ、版の変更もレビューできる。</li>
+<li>ロックされた版が新しい制約に合わないと <code>init</code> は失敗する（実行。<code>= 3.6.3</code> に制約を変えた）。</li>
+</ul>
+<pre><code class="language-text">$ terraform init
+- Reusing previous version of hashicorp/random from the dependency lock file
+╷
+│ Error: Failed to query available provider packages
+│
+│ Could not retrieve the list of available versions for provider
+│ hashicorp/random: locked provider registry.terraform.io/hashicorp/random
+│ 3.9.1 does not match configured version constraint 3.6.3; must use
+│ terraform init -upgrade to allow selection of new versions
+</code></pre>
+<p><code>init -upgrade</code> を実行すると、3.6.3 が選び直される（版を <strong>下げる</strong>ときも <code>-upgrade</code> が要る）。</p>
+<h3>複数の OS で使うとき</h3>
+<p><code>terraform init</code> が書くのは <strong>実行したマシンの OS 向け</strong>のチェックサム。別の OS（開発は macOS、CI は Linux など）で使うと、<code>h1:</code> が足りず、init のたびにロックファイルが変わることがある。<strong><code>terraform providers lock -platform=...</code></strong> で、あらかじめ複数の OS 分のチェックサムを書き込める（実行：<code>-platform=linux_arm64 -platform=darwin_arm64</code> を付けると、<code>h1:</code> が 3 つ（実行環境＋指定 2 つ）になった）。</p>
+<pre><code class="language-text">$ terraform providers lock -platform=linux_arm64 -platform=darwin_arm64
+...
+Success! Terraform has updated the lock file.
+
+Review the changes in .terraform.lock.hcl and then commit to your
+version control system to retain the new checksums.
+</code></pre>
+<h3>本体の版とプロバイダーの版は別</h3>
+<p><code>terraform version</code> は本体と、使っているプロバイダーの版を出す（実行）。</p>
+<pre><code class="language-text">$ terraform version
+Terraform v1.12.2
+on linux_amd64
++ provider registry.terraform.io/hashicorp/archive v2.8.1
++ provider registry.terraform.io/hashicorp/local v2.9.1
++ provider registry.terraform.io/hashicorp/null v3.3.2
++ provider registry.terraform.io/hashicorp/random v3.9.1
++ provider registry.terraform.io/hashicorp/time v0.14.2
+</code></pre>
+<p>試験の対象は 1.12 だが、プロバイダーは別の版管理（独立にリリースされる）。プロバイダーの版は <strong>各プロバイダーのレジストリのページ</strong>で確かめる。</p>
+<p>〔補足〕1.13 の変更履歴に「制約に合う版が 1 つでもあれば <code>init</code> が止まらない」旨の項目がある。変更履歴の要約を読んだだけで、この教材では実行して確かめていない。カードにしない。</p>
+<hr />
+<h2>3. Terraform はプロバイダーをどう使うか（2b）</h2>
+<p>流れ：</p>
+<ol>
+<li><code>init</code> がプロバイダーを入れる。</li>
+<li><code>plan</code>/<code>apply</code> で、Terraform 本体は <strong>プロバイダーを別プロセスとして起動</strong>し、リソースの読み取り・作成・更新・削除を依頼する。</li>
+<li>構成の <code>resource &quot;random_pet&quot; &quot;x&quot;</code> は、<strong>リソース種別の接頭辞（<code>random_</code>）でプロバイダーに対応づけられる</strong>（<code>provider</code> 引数で上書きしない限り）。</li>
+</ol>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構成の要素</th>
+<th>どのプロバイダーが答えるか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>resource &quot;random_pet&quot; ...</code>・<code>data &quot;random_...&quot;</code></td>
+<td>ローカル名 <code>random</code> のプロバイダー</td>
+</tr>
+<tr>
+<td><code>provider &quot;random&quot; { ... }</code></td>
+<td>その設定（認証・リージョンなど。<code>random</code> は設定なし）</td>
+</tr>
+<tr>
+<td><code>terraform_data</code>・<code>data &quot;terraform_remote_state&quot;</code></td>
+<td><strong>ビルトインのプロバイダー</strong> <code>terraform.io/builtin/terraform</code>（ダウンロード不要）</td>
+</tr>
+</tbody>
+</table></div>
+<p>ビルトインは <code>init</code> の出力で分かる（実行）：</p>
+<pre><code class="language-text">- terraform.io/builtin/terraform is built in to Terraform
+</code></pre>
+<p><code>terraform_data</code> は、何もリソースを作らず、値の保管・作り直しの引き金・<code>depends_on</code> の足場に使える Terraform 組み込みのリソース（4 章）。</p>
+<h3><code>provider</code> ブロック</h3>
+<pre><code class="language-hcl">provider &quot;random&quot; {}          # 設定がなければ書かなくてもよい
+</code></pre>
+<ul>
+<li>接続先・リージョン・認証などを設定する（設定が要るプロバイダーの場合）。</li>
+<li><strong>認証情報を構成ファイルに書かない</strong>（バージョン管理に入る）。多くのプロバイダーは環境変数などから読む。方法はプロバイダーごとのドキュメントで確かめる。</li>
+<li>設定が空でよいプロバイダーは、<code>provider</code> ブロックがなくても動く（空の既定設定を使う）。</li>
+</ul>
+<hr />
+<h2>4. 複数のプロバイダー・複数の設定（2c）</h2>
+<h3>4.1 種類の違うプロバイダーを使う</h3>
+<p><code>required_providers</code> に並べるだけ。リソースは接頭辞でそれぞれのプロバイダーが担当する。例：<code>random_pet</code> の結果を <code>local_file</code> に書く。</p>
+<pre><code class="language-hcl">resource &quot;random_pet&quot; &quot;default_cfg&quot; {}
+
+resource &quot;local_file&quot; &quot;f&quot; {
+  filename = &quot;f.txt&quot;
+  content  = random_pet.alias_cfg.id
+}
+</code></pre>
+<h3>4.2 同じプロバイダーを複数の設定で使う（<code>alias</code>）</h3>
+<p>リージョンやアカウントが違う、などの理由で同じプロバイダーを 2 つの設定で使うときは <strong><code>alias</code></strong> を付ける。</p>
+<pre><code class="language-hcl">provider &quot;random&quot; {}                 # 既定の設定（alias なし）
+
+provider &quot;random&quot; {
+  alias = &quot;second&quot;                   # 別名の設定
+}
+
+resource &quot;random_pet&quot; &quot;default_cfg&quot; {}          # 既定の設定を使う
+
+resource &quot;random_pet&quot; &quot;alias_cfg&quot; {
+  provider = random.second                      # &lt;ローカル名&gt;.&lt;alias&gt;
+}
+</code></pre>
+<ul>
+<li><strong><code>alias</code> なしのブロックが既定</strong>。<code>provider</code> 引数を書かないリソースは既定を使う。</li>
+<li>別名の設定を使うには、リソース・データソース・モジュールで <strong><code>provider = &lt;ローカル名&gt;.&lt;alias&gt;</code></strong>（モジュールは <code>providers = { ... }</code>）。</li>
+<li>すべてのブロックに <code>alias</code> を付けると、Terraform は空の既定設定を暗黙に補う。設定が必須のプロバイダーだと、そこでエラーになる。</li>
+<li>状態には、リソースごとに <strong>どの設定を使ったか</strong>が記録される（実行・<code>terraform.tfstate</code> の抜粋）。</li>
+</ul>
+<pre><code class="language-text">&quot;provider&quot;: &quot;provider[\&quot;registry.terraform.io/hashicorp/random\&quot;].second&quot;,
+&quot;provider&quot;: &quot;provider[\&quot;registry.terraform.io/hashicorp/random\&quot;]&quot;,
+</code></pre>
+<p><code>terraform providers</code> は、構成が要求するプロバイダーと、状態が使うプロバイダーを一覧する（実行）。</p>
+<pre><code class="language-text">$ terraform providers
+
+Providers required by configuration:
+.
+├── provider[registry.terraform.io/hashicorp/random] ~&gt; 3.6
+└── provider[registry.terraform.io/hashicorp/local] ~&gt; 2.5
+
+Providers required by state:
+
+    provider[registry.terraform.io/hashicorp/local]
+
+    provider[registry.terraform.io/hashicorp/random]
+</code></pre>
+<h3>4.3 モジュールとプロバイダー</h3>
+<ul>
+<li><strong>プロバイダーの設定はルートモジュールに書く</strong>。子モジュールの中に <code>provider</code> ブロックを書くのは強く非推奨。</li>
+<li>ルートの既定設定は子に自動で渡る。<strong>別名の設定</strong>を渡すには、親が <code>providers = { random.second = random.second }</code> のように対応づけ、子が <code>required_providers</code> の <code>configuration_aliases</code> で受け口を宣言する（5 章）。</li>
+<li>子モジュールも <code>required_providers</code> で版の制約を書く。<code>terraform providers</code> の木に出る（実行）。</li>
+</ul>
+<pre><code class="language-text">Providers required by configuration:
+.
+├── provider[registry.terraform.io/hashicorp/random]
+├── module.web
+│   └── provider[registry.terraform.io/hashicorp/random] &gt;= 3.5.0
+└── module.worker
+    └── provider[registry.terraform.io/hashicorp/random] &gt;= 3.5.0
+</code></pre>
+<hr />
+<h2>5. 状態（state）とは（2d）</h2>
+<p><strong>状態</strong>は、Terraform が管理するリソースの記録。構成のリソースと現実のオブジェクトの <strong>対応表</strong>であり、属性値のキャッシュでもある。</p>
+<h3>状態が必要な理由</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>役割</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>現実との対応</td>
+<td>構成の <code>random_pet.name</code> が、現実のどのオブジェクト（ID）かを覚える。構成の名前だけからは決められない</td>
+</tr>
+<tr>
+<td>メタデータ</td>
+<td>依存関係など。構成から消したリソースを正しい順序で消すために要る。別名のプロバイダー設定を使ったことも記録する</td>
+</tr>
+<tr>
+<td>性能</td>
+<td>属性値をキャッシュする。大規模では <code>-refresh=false</code> などで読み取りを減らせる</td>
+</tr>
+<tr>
+<td>共有</td>
+<td>複数人で使うには共有できる場所（リモートバックエンド）に置く。ロックで同時実行を防ぐ（6 章）</td>
+</tr>
+</tbody>
+</table></div>
+<h3>既定の置き場所と中身</h3>
+<p>バックエンドを指定しないと、<strong>ローカルバックエンド</strong>で、作業ディレクトリに <strong><code>terraform.tfstate</code></strong>（JSON）ができる。<code>apply</code> のたびに更新され、直前の版が <code>terraform.tfstate.backup</code> に残る。先頭付近（実行）：</p>
+<pre><code class="language-json">{
+  &quot;version&quot;: 4,
+  &quot;terraform_version&quot;: &quot;1.12.2&quot;,
+  &quot;serial&quot;: 9,
+  &quot;lineage&quot;: &quot;eb61251e-4f4b-c1f0-6950-e43ddbb13f0d&quot;,
+  &quot;outputs&quot;: { &quot;pet&quot;: { &quot;value&quot;: &quot;meet-grackle&quot;, &quot;type&quot;: &quot;string&quot; } },
+  &quot;resources&quot;: [ ... ]
+}
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>フィールド</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>version</code></td>
+<td>状態ファイルの形式の版（4）</td>
+</tr>
+<tr>
+<td><code>terraform_version</code></td>
+<td>最後に書いた Terraform の版</td>
+</tr>
+<tr>
+<td><code>serial</code></td>
+<td>更新のたびに増える通し番号</td>
+</tr>
+<tr>
+<td><code>lineage</code></td>
+<td>その状態の「出自」を表す UUID（状態ごとに固定。移行しても変わらない。実行で確認：<code>init -migrate-state</code> の前後で同じ値）</td>
+</tr>
+<tr>
+<td><code>outputs</code> / <code>resources</code></td>
+<td>出力値と、リソースごとの属性・プロバイダー・依存</td>
+</tr>
+</tbody>
+</table></div>
+<h3>状態と秘密（重要）</h3>
+<p><strong>状態には、リソースの属性が平文で入る</strong>。<code>sensitive</code> を付けた値も例外ではない。<code>random_password</code> を作ると、<code>terraform state show</code> は <code>(sensitive value)</code> と伏せるが、状態ファイルには生の値がある（実行）。</p>
+<pre><code class="language-text">$ terraform state show random_password.pw
+# random_password.pw:
+resource &quot;random_password&quot; &quot;pw&quot; {
+    bcrypt_hash = (sensitive value)
+    ...
+    result      = (sensitive value)
+}
+</code></pre>
+<pre><code class="language-json">&quot;attributes&quot;: {
+  &quot;length&quot;: 10,
+  &quot;result&quot;: &quot;AJh4AGj7NW&quot;,
+  ...
+},
+&quot;sensitive_attributes&quot;: [ [ { &quot;type&quot;: &quot;get_attr&quot;, &quot;value&quot;: &quot;result&quot; } ] ]
+</code></pre>
+<ul>
+<li><code>sensitive_attributes</code> は「画面で伏せる」ための印で、<strong>暗号化ではない</strong>。</li>
+<li>ローカルの状態は <strong>Git に入れない</strong>（<code>.gitignore</code> に <code>*.tfstate</code>・<code>*.tfstate.*</code>・<code>.terraform/</code> を書く）。</li>
+<li>秘密を含むなら、リモートに置き、<strong>保存時の暗号化・アクセス制限・監査</strong>を行う。バックエンドごとに暗号化の有無が違う（6 章）。</li>
+<li>秘密をそもそも状態に入れない手段：一時的な値（ephemeral）と書き込み専用の引数（4 章）。</li>
+</ul>
+<h3>状態の扱いの原則</h3>
+<ul>
+<li><strong>手で編集しない</strong>。変更は <code>terraform state mv</code>・<code>rm</code>・<code>import</code>・<code>moved</code>/<code>removed</code>/<code>import</code> ブロックなど、専用の手段で（6・7 章）。</li>
+<li><strong>消さない</strong>。状態を失うと、Terraform は既存のオブジェクトを知らず、作り直そうとする。</li>
+<li>状態に書かれた版より古い Terraform は、状態を扱えないことがある。この教材の実験では、1.17.3 が書いた状態を 1.12.2 が読めた（単純な構成のローカル状態。一般に保証されるわけではない）。〔補足〕公式が示す互換性の方針は未確認。カードにしない。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>プロバイダーを新しい版にしたい</td>
+<td>制約を見直し、<code>terraform init -upgrade</code>。ロックファイルの差分をレビューしてコミット</td>
+</tr>
+<tr>
+<td>チーム・CI で版がずれる</td>
+<td>ロックファイルをコミットする。複数 OS なら <code>terraform providers lock -platform=...</code></td>
+</tr>
+<tr>
+<td>版の上限を付けるか</td>
+<td>ルートだけ。再利用するモジュールは最小の版だけ</td>
+</tr>
+<tr>
+<td>同じプロバイダーを 2 つの設定で</td>
+<td><code>provider</code> に <code>alias</code>、使う側が <code>provider = &lt;名&gt;.&lt;alias&gt;</code></td>
+</tr>
+<tr>
+<td>子モジュールに別名の設定を渡す</td>
+<td>親の <code>providers = { ... }</code> と、子の <code>configuration_aliases</code></td>
+</tr>
+<tr>
+<td>状態に何が入っているか気になる</td>
+<td>平文の属性が入る。状態ファイルを秘密として扱う</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ul>
+<li><strong><code>required_version</code> と <code>required_providers</code> の <code>version</code> は別物</strong>（本体か、プロバイダーか）。</li>
+<li><strong>ロックファイルは <code>init</code> が勝手に更新するが、<code>-upgrade</code> なしでは版を上げない</strong>。上げるのも下げるのも <code>-upgrade</code>。</li>
+<li><strong>ロックファイルはプロバイダーだけ</strong>。モジュールはロックされず、制約に合う最新が選ばれる（5 章）。</li>
+<li><strong><code>~&gt; 3.6</code> と <code>~&gt; 3.6.0</code> は違う</strong>（マイナーが動くか、パッチだけか）。</li>
+<li><strong><code>terraform.tfstate</code> に秘密が平文で入る</strong>。<code>sensitive = true</code> は表示を伏せるだけ。</li>
+<li><strong><code>provider</code> ブロックの認証情報の直書き</strong>：バージョン管理に載る。</li>
+<li><strong><code>.terraform/</code> と状態ファイルはコミットしない。<code>.terraform.lock.hcl</code> はコミットする</strong>。</li>
+</ul>
+<hr />
+<h2>8. 事実 → 根拠（URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>required_providers</code> の書式・<code>source</code> の形式と既定のレジストリ・<code>source</code> を省略した場合の <code>hashicorp</code> 名前空間・<code>version</code> の推奨と上限をルートだけに置く指針</td>
+<td>https://developer.hashicorp.com/terraform/language/providers/requirements</td>
+</tr>
+<tr>
+<td><code>provider</code> ブロック・<code>alias</code>・<code>provider</code> 引数・既定設定・子モジュールに <code>provider</code> を書かない推奨・<code>providers</code> 引数・<code>configuration_aliases</code>・認証情報を構成に書かない</td>
+<td>https://developer.hashicorp.com/terraform/language/providers/configuration</td>
+</tr>
+<tr>
+<td>ロックファイルの内容・<code>init</code> の更新・<code>-upgrade</code>・コミットする・<code>h1</code>/<code>zh</code>・<code>providers lock -platform</code>・モジュールはロックしない</td>
+<td>https://developer.hashicorp.com/terraform/language/files/dependency-lock</td>
+</tr>
+<tr>
+<td>バージョン制約の演算子・<code>~&gt;</code> の意味・複数条件・プレリリース・適用箇所（<code>required_version</code>・プロバイダー・モジュール）</td>
+<td>https://developer.hashicorp.com/terraform/language/expressions/version-constraints</td>
+</tr>
+<tr>
+<td>状態が必要な理由（対応・メタデータ・性能・共有）</td>
+<td>https://developer.hashicorp.com/terraform/language/state/purpose</td>
+</tr>
+<tr>
+<td>状態・計画ファイルに秘密が平文で入る／<code>sensitive</code> でも入る／ephemeral は入らない</td>
+<td>https://developer.hashicorp.com/terraform/language/state/sensitive-data ・ https://developer.hashicorp.com/terraform/language/manage-sensitive-data</td>
+</tr>
+<tr>
+<td><code>required_version</code> の失敗メッセージ、<code>init</code> の出力、ロックの不一致エラー、<code>init -upgrade</code>、<code>providers lock</code> の <code>h1</code> 3 つ、<code>terraform version</code>、<code>providers</code> の木、alias の状態、<code>terraform.tfstate</code> の構造</td>
+<td>実行（Terraform 1.12.2。<code>random</code> 3.9.1 / 3.6.3、<code>local</code> 2.9.1 など）</td>
+</tr>
+<tr>
+<td>1.17 の <code>init</code> 出力の言い回しの違い</td>
+<td>実行（Terraform 1.17.3）</td>
+</tr>
+<tr>
+<td>1.12.2 が 1.17.3 の書いた状態を読めた</td>
+<td>実行（ローカルバックエンド・単純な構成）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-iac.html">Infrastructure as Code（IaC）と Terraform</a></div><div><a href="03-workflow.html">Terraform の基本ワークフロー（init・validate・plan・apply・destroy・fmt）</a> →</div></div>
+</div></body></html>

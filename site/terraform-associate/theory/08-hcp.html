@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HCP Terraform（ワークスペースとプロジェクト・実行・協調とガバナンス・連携） | HashiCorp Certified Terraform Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ HCP Terraform（ワークスペースとプロジェクト・実行・協調とガバナンス・連携）</nav>
+<h1>HCP Terraform（ワークスペースとプロジェクト・実行・協調とガバナンス・連携）</h1>
+<p>Exam Content List 004 の目標 8（項目 8a〜8d）に対応する章。</p>
+<h2>この章について（必読）</h2>
+<ul>
+<li><strong>この章は実行して確かめていない</strong>。HCP Terraform は SaaS（アカウントと組織が要る）で、この教材では使っていない。<strong>公式ドキュメントの記載だけ</strong>に基づく概念の説明で、確認した出典を章末の表に URL で示した。コマンドの出力は載せていない。</li>
+<li><strong>価格・プラン（契約の種類）の名前・画面の表示名は書かない</strong>。機能によっては利用できる契約の条件があるが、それは公式ドキュメントで確認すること。この教材のカードは、**概念（何のための機能か・どう組み合わさるか）**だけを問う。</li>
+<li>名称は「HCP Terraform」。自己管理（セルフホスト）の版として Terraform Enterprise が別にある（公式ドキュメントが両方を並べて扱う）。</li>
+</ul>
+<h2>この章を終えると</h2>
+<ul>
+<li>HCP Terraform が何で、どんな問題を解くか（チームでの状態の共有・リモート実行・統制）を説明できる。</li>
+<li><strong>VCS 駆動・CLI 駆動・API 駆動</strong>の 3 つの実行方式と、<code>cloud</code> ブロックの役割を言える。</li>
+<li><strong>組織・プロジェクト・ワークスペース</strong>の関係と、CLI のワークスペースとの違いを説明できる。</li>
+<li>チーム・権限・変数と変数セット・ポリシー（Sentinel／OPA）・run trigger・プライベートレジストリ・ヘルスチェック・動的な認証情報が <strong>何のための機能か</strong>を言える。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験の項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8a HCP Terraform でインフラを作る</td>
+<td>1・2</td>
+</tr>
+<tr>
+<td>8b 協調とガバナンスの機能を説明する</td>
+<td>4</td>
+</tr>
+<tr>
+<td>8c ワークスペースとプロジェクトの整理と使い方</td>
+<td>3</td>
+</tr>
+<tr>
+<td>8d HCP Terraform と他のものとの連携を設定・利用する</td>
+<td>5</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. HCP Terraform とは（8a）</h2>
+<p>Terraform のワークフローを <strong>サービスとして提供</strong>し、チームで共有・自動化・統制するための HashiCorp のプラットフォーム。公式ドキュメントが挙げる価値は次のとおり。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>価値</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>リモート実行</strong></td>
+<td><code>plan</code>／<code>apply</code> を HCP Terraform 上の使い捨ての仮想マシンで実行する。誰が実行しても同じ環境</td>
+</tr>
+<tr>
+<td><strong>状態の共有・保管</strong></td>
+<td>ワークスペースが状態を保持し、<strong>過去の版</strong>も保存される。実行中はワークスペースを <strong>ロック</strong>する</td>
+</tr>
+<tr>
+<td><strong>変数と秘密の管理</strong></td>
+<td>変数をワークスペースに保存。機密の変数は画面や API に出ない</td>
+</tr>
+<tr>
+<td><strong>アクセス制御</strong></td>
+<td>チームと権限で、誰が何をできるかを決める</td>
+</tr>
+<tr>
+<td><strong>ポリシー（policy as code）</strong></td>
+<td>計画がルールに合うかを、適用の前に検査する</td>
+</tr>
+<tr>
+<td><strong>プライベートレジストリ</strong></td>
+<td>組織内でモジュール・プロバイダーを共有する</td>
+</tr>
+<tr>
+<td><strong>VCS・API との連携</strong></td>
+<td>リポジトリの変更で実行を起動、API で自動化</td>
+</tr>
+</tbody>
+</table></div>
+<p>使うには <strong>組織（organization）</strong> を作り、その中に <strong>ワークスペース</strong>を作る（3 節）。</p>
+<h3>実行方式（run workflow）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方式</th>
+<th>起動のしかた</th>
+<th>向く場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>VCS 駆動（UI/VCS-driven）</strong></td>
+<td>リポジトリの変更（Webhook）や画面の操作で実行が始まる</td>
+<td>主な方式。GitOps 的な運用</td>
+</tr>
+<tr>
+<td><strong>CLI 駆動</strong></td>
+<td>手元で <code>terraform plan</code>／<code>apply</code> を実行すると、<strong>実行は HCP Terraform で行われ</strong>、ログが手元に流れる</td>
+<td>手元の CLI で操作しつつ、状態・変数・ポリシーを共有したい</td>
+</tr>
+<tr>
+<td><strong>API 駆動</strong></td>
+<td>API を呼んで実行を起動する</td>
+<td>独自の CI／自動化との統合。最も柔軟だが自作が要る</td>
+</tr>
+</tbody>
+</table></div>
+<h3>実行モード（execution mode）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>モード</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>リモート</strong></td>
+<td>HCP Terraform が、使い捨ての仮想マシンで実行する</td>
+</tr>
+<tr>
+<td><strong>ローカル</strong></td>
+<td>ワークスペースは **状態の置き場（リモートバックエンド）**にすぎず、実行は手元や CI で行う</td>
+</tr>
+<tr>
+<td><strong>エージェント</strong></td>
+<td>組織内（プライベートなネットワーク）に置いたエージェントが HCP Terraform と通信して実行する。隔離された環境やオンプレミス向け</td>
+</tr>
+</tbody>
+</table></div>
+<p>ワークスペースの実行モードの既定は <strong>プロジェクトの設定に従う</strong>（プロジェクトは組織の既定に従う。3 節）。</p>
+<h3>1 回の実行（run）の流れ</h3>
+<pre><code class="language-text">pending → plan → (policy check) → apply → 完了
+</code></pre>
+<ul>
+<li><strong>計画が先、適用が後</strong>。適用は既定で <strong>人の承認</strong>が要る（ワークスペースの設定で自動適用もできる）。</li>
+<li>差分が無い計画は、<code>Planned and finished</code> で終わり、適用しない。</li>
+<li>**投機的な計画（speculative plan）**は計画だけで、適用できない。キューを待たずに動く。プルリクエストの確認などに使う。</li>
+<li>ワークスペースごとに <strong>実行は 1 件ずつキューで処理</strong>される。次の実行は、いまの実行が終わるまで待つ。</li>
+<li>ワークスペースを <strong>手動でロック</strong>すると、実行は作れるが開始されない。</li>
+</ul>
+<h3>CLI 駆動の設定</h3>
+<p>構成に <strong><code>cloud</code> ブロック</strong>を書き（<code>backend</code> ブロックとは別）、<code>terraform login</code> で認証する。</p>
+<pre><code class="language-hcl">terraform {
+  cloud {
+    organization = &quot;example-org&quot;
+
+    workspaces {
+      name = &quot;app-dev&quot;      # 名前で 1 つを指す。tags で複数を指す方法もある
+    }
+  }
+}
+</code></pre>
+<p>（書式の例。実行していない。）</p>
+<ul>
+<li><code>cloud</code> ブロックでは、組織名と、ワークスペースを <strong>名前</strong>で 1 つ指すか <strong>タグ</strong>で複数指す（併用不可）。タグのときは <code>project</code> で絞れる。<code>hostname</code> の既定は <code>app.terraform.io</code>。</li>
+<li><code>terraform login</code> が認証の推奨手段。</li>
+<li><code>terraform plan</code>／<code>apply</code> は手元から実行するが、<strong>処理は HCP Terraform 側</strong>で行われる。構成はワークスペースへ送られる。</li>
+<li><strong>リモートの <code>apply</code> は、VCS を連携していないワークスペースのため</strong>のもの。VCS 連携のワークスペースは、ブランチへのマージで適用する。</li>
+<li><code>cloud</code> ブロックでは <strong>ワークスペース名を接頭辞で省略できない</strong>ので、CLI のワークスペースコマンドでは完全な名前を使う。</li>
+<li>保存した計画（<code>plan -out</code>）は、それを作ったワークスペースでだけ適用できる（Terraform 1.6.0 以降）。</li>
+<li>CLI から実行しても、<strong>ワークスペースの変数・変数セット・<code>*.auto.tfvars</code></strong> が合成される。<strong>プロバイダーの認証情報は、ワークスペース側に設定する</strong>。</li>
+</ul>
+<hr />
+<h2>2. HCP Terraform で作る手順（8a の流れ）</h2>
+<ol>
+<li>組織を作る（またはある組織に参加する）。</li>
+<li><strong>ワークスペースを作る</strong>：VCS のリポジトリにつなぐ（VCS 駆動）、CLI から作る、API から作る。</li>
+<li><strong>変数を設定する</strong>：Terraform の変数（HCL の値も可）と環境変数（認証情報など）。機密は <code>sensitive</code> にする。</li>
+<li>実行する：VCS へのコミット、<code>terraform apply</code>（CLI 駆動）、API。</li>
+<li>計画を確認して <strong>承認</strong>する（またはポリシーが検査する）。</li>
+<li>適用され、<strong>状態がワークスペースに保存</strong>される。履歴は実行の記録と状態の版で追える。</li>
+</ol>
+<hr />
+<h2>3. 組織・プロジェクト・ワークスペース（8c）</h2>
+<pre><code class="language-text">組織（organization）
+├── プロジェクト A ── ワークスペース a1、a2 ...
+├── プロジェクト B ── ワークスペース b1 ...
+└── Default Project ── （プロジェクトを指定しないワークスペース）
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>単位</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>組織</strong></td>
+<td>最上位。チーム・ワークスペース・プロジェクト・レジストリなどの入れ物</td>
+</tr>
+<tr>
+<td><strong>プロジェクト</strong></td>
+<td>ワークスペース（と Stacks）を <strong>まとめる</strong>単位。<strong>独自の権限</strong>を持つ。組織全体の権限より細かく、ワークスペース単位の権限より広い</td>
+</tr>
+<tr>
+<td><strong>ワークスペース</strong></td>
+<td><strong>1 つのインフラのまとまり</strong>を管理する単位。構成・変数・状態（過去の版つき）・実行履歴を持つ</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>すべてのワークスペースは、ちょうど 1 つのプロジェクトに属する</strong>。作るときに指定しなければ <strong>Default Project</strong> に入る（名前は変えられるが、削除できない）。後から移動できる。</li>
+<li>プロジェクトの使いどころ：<strong>事業部・部署・チーム</strong>などの単位でアクセスを分けたいとき。チームに「プロジェクト内の全ワークスペース」への権限を与えられる。</li>
+<li>プロジェクトの設定で、<strong>実行モードの既定</strong>（組織の既定／リモート／ローカル／エージェント）を上書きでき、<strong>その後に作るワークスペースが引き継ぐ</strong>。</li>
+</ul>
+<h3>CLI のワークスペースとの違い</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>CLI のワークスペース（6 章）</th>
+<th>HCP Terraform のワークスペース</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何か</td>
+<td>1 つの構成に対して <strong>状態を分ける</strong>仕組み</td>
+<td>管理する <strong>インフラのまとまり</strong>ごとの入れ物。<strong>必須</strong></td>
+</tr>
+<tr>
+<td>持つもの</td>
+<td>状態（別ファイル）</td>
+<td>構成・変数・状態（過去の版つき）・実行履歴</td>
+</tr>
+<tr>
+<td>分離の強さ</td>
+<td>弱い（同じ構成・認証情報）</td>
+<td>ディレクトリを分けるのに近い。<strong>権限をワークスペース単位で付与</strong>できる</td>
+</tr>
+<tr>
+<td>任意か</td>
+<td>任意</td>
+<td>HCP Terraform では <strong>常に 1 つ以上</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>公式の勧め：<strong>大きな構成は小さな構成に分け、それぞれにワークスペースを作る</strong>（チームごとに管理でき、環境間で再利用しやすい）。</p>
+<h3>整理の例</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>整理のしかた</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>環境（開発・本番）を分ける</td>
+<td>環境ごとに <strong>別のワークスペース</strong>（同じ構成に別の変数）。プロジェクトで束ねてアクセスを分ける</td>
+</tr>
+<tr>
+<td>チームごとに権限を分ける</td>
+<td>チームごとの <strong>プロジェクト</strong>に、チームの権限を付与する</td>
+</tr>
+<tr>
+<td>共通の認証情報や設定を配る</td>
+<td><strong>変数セット</strong>（4 節）をプロジェクトか組織に付ける</td>
+</tr>
+<tr>
+<td>ワークスペース間に依存がある</td>
+<td><strong>run trigger</strong>（上流の適用で下流を実行）、出力の共有は <code>tfe_outputs</code> など（5 節）</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>4. 協調とガバナンス（8b）</h2>
+<h3>チームと権限</h3>
+<ul>
+<li><strong>チーム</strong>にユーザーを入れ、<strong>チームに権限を付与</strong>する。ユーザーはチームの権限を受ける。</li>
+<li>権限は <strong>組織・プロジェクト・ワークスペース</strong>の 3 つの範囲で付けられる。<strong>効力は合算</strong>され、最も広い付与が効く（狭い設定で広い付与を打ち消せない）。</li>
+<li>公式は <strong>最小権限</strong>を勧める。</li>
+<li>外部連携は権限モデルの外にある：連携した VCS のブランチにマージできる人は、間接的に実行を起動できる。</li>
+</ul>
+<h3>変数と変数セット</h3>
+<ul>
+<li><strong>Terraform 変数</strong>（構成の入力）と <strong>環境変数</strong>（実行環境の値。認証情報向き）がある。環境変数は HCL に対応しない。</li>
+<li>変数を <strong><code>sensitive</code> にすると画面と API から値が隠れ、書き込み専用</strong>になる。ただし構成が出力やリソースの引数に渡せば、ログや状態には出うる（4 章）。</li>
+<li><strong>変数セット</strong>：変数のまとまりを複数のワークスペースに適用できる。<strong>組織所有</strong>は全ワークスペース（現在と将来）か、選んだプロジェクト・ワークスペースに、<strong>プロジェクト所有</strong>はそのプロジェクト内に適用できる。</li>
+<li>優先順位（公式の記載の一部）：コマンドラインの値（<code>-var</code>・<code>-var-file</code>・<code>TF_VAR_</code>）が、ワークスペースの変数や変数セットを上書きする。<strong>ワークスペースに同じキーの変数を作ると、変数セットの値を上書き</strong>する（ただし「優先（priority）」の変数セットは、それより狭い範囲の同じキーを上書きする）。ワークスペースの変数は <code>*.auto.tfvars</code> と <code>terraform.tfvars</code> の同じキーも上書きする。</li>
+<li>ローカル実行モードのワークスペースでは、変数セットは無視される。</li>
+</ul>
+<h3>ポリシー（policy as code）</h3>
+<ul>
+<li>計画が <strong>ルール（セキュリティ・コスト・運用）に合うか</strong>を、実行の中で検査する。</li>
+<li>書き方：<strong>Sentinel</strong>（HashiCorp のポリシー言語）、<strong>OPA</strong>（Rego）、Terraform のポリシー（HCL）。<strong>ポリシーセット</strong>は 1 つのフレームワークのポリシーを束ね、組織全体・プロジェクト・ワークスペース・タグで <strong>適用先</strong>を選べる。</li>
+<li>計画の後、適用の前に評価される（実行の流れの <code>policy check</code>）。</li>
+<li><strong>強制レベル（Sentinel）</strong>：</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>レベル</th>
+<th>失敗したとき</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>advisory</strong></td>
+<td>実行を止めない。情報として表示</td>
+</tr>
+<tr>
+<td><strong>soft mandatory</strong></td>
+<td>実行を止める。<strong>権限のある人が上書きして続行</strong>できる</td>
+</tr>
+<tr>
+<td><strong>hard mandatory</strong></td>
+<td>実行を止め、<strong>直すまで適用できない</strong>（ポリシーセット側で上書きを許す設定が優先される場合がある）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>ポリシーは <strong>バージョン管理</strong>に置くのが推奨で、VCS と連携したポリシーセットは、リポジトリへの push で自動更新される。</li>
+<li>変数セットで値を強制しても、構成に値を直接書くことはできてしまう。<strong>厳密に強制したいなら、ポリシーや run task による検査</strong>を使う（公式の注記）。</li>
+<li>〔補足〕<strong>run task</strong>（実行の段階で外部サービスを呼ぶ仕組み）は、変数のページが言及するだけで、詳細は確認していない。カードにしない。</li>
+</ul>
+<h3>ヘルスチェック（health assessment）</h3>
+<ul>
+<li><strong>ドリフト検出</strong>：Terraform の外での変更で、構成と現実がずれていないかを検査する（評価）。<strong>インフラは変更しない</strong>。ずれは画面に出て、構成を適用して直すか、構成を現実に合わせるかを選べる。</li>
+<li><strong>継続的な検証</strong>：<code>precondition</code>・<code>postcondition</code>・<code>check</code> ブロック（4 章）を、デプロイ後も再評価する。</li>
+<li>評価が実行を妨げることはない。評価中に新しい実行を始めると、その評価は取り消される。結果は、ワークスペースの設定に従って通知（notification）される。</li>
+<li>対象となるワークスペースの条件がある：Terraform 1.3.0 以上、リモートかエージェントの実行モード、直近の実行が成功していること、適用が成功した実行が 1 回以上あること。</li>
+</ul>
+<h3>プライベートレジストリ</h3>
+<ul>
+<li>組織内で <strong>プライベートなモジュールとプロバイダー</strong>を共有する。</li>
+<li>公開のものを組織のレジストリへ自動で同期することもできる。<strong>組織のメンバーだけが使える</strong>。</li>
+<li>モジュールの利用は、Sentinel などのポリシーで統制できる（例：非ルートのモジュールは組織のレジストリのものに限る）。</li>
+<li>参照するときの <code>source</code> は <code>&lt;ホスト名&gt;/&lt;組織&gt;/&lt;名前&gt;/&lt;プロバイダー&gt;</code> の形（5 章）。VCS のタグを付けるとモジュールの新しい版が公開される。</li>
+</ul>
+<h3>動的な認証情報</h3>
+<ul>
+<li>実行ごとに <strong>OIDC のトークン</strong>（実行の段階・ワークスペース・組織の情報を含む）を発行し、クラウド側がそれを検証して <strong>一時的な認証情報</strong>を返す。実行のあとに破棄される。長期の秘密をワークスペースに置かずに済み、実行の段階・ワークスペース・組織の情報で権限を絞れる。</li>
+<li>対象：Vault・AWS・Google Cloud・Azure・Kubernetes など（公式の設定ガイドの一覧）。</li>
+<li>秘密の管理の考え方（4 章）と同じ：<strong>静的な長期の鍵を避け、一時的で最小権限の認証情報に</strong>。</li>
+</ul>
+<h3>状態の保護</h3>
+<ul>
+<li>HCP Terraform は状態を <strong>保存時と通信中に暗号化</strong>する（公式の記載）。<strong>ロック</strong>し、<strong>版を保持</strong>する。</li>
+</ul>
+<hr />
+<h2>5. 連携（8d）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>連携</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>VCS</strong></td>
+<td>組織が VCS プロバイダーを認可（OAuth など）。ワークスペースを <strong>リポジトリとブランチ</strong>に結びつける。ブランチへの新しいコミットが <strong>実行を起動</strong>する。<strong>プルリクエスト</strong>に対して <strong>投機的な計画</strong>を実行し、結果をプルリクエストに表示する（マージ前に計画の失敗を見つけられる）。モジュールのリポジトリにタグを付けると新しい版が公開される</td>
+</tr>
+<tr>
+<td><strong>CLI</strong></td>
+<td><code>cloud</code> ブロック＋ <code>terraform login</code>（1 節）。手元の CLI から、実行は HCP Terraform</td>
+</tr>
+<tr>
+<td><strong>API</strong></td>
+<td>HTTP の API。<strong>ユーザートークン</strong>（個人）・<strong>チームトークン</strong>（チームの権限で、ワークスペースの実行や構成の登録など API の操作を行う）・<strong>組織トークン</strong>（ワークスペースやチームの作成・設定。実行の開始や構成の登録はできない）</td>
+</tr>
+<tr>
+<td><strong>run trigger</strong></td>
+<td>上流のワークスペースの実行が <strong>成功して適用された</strong>とき、下流のワークスペースの実行を <strong>自動でキューに入れる</strong>。<strong>実行をキューに入れるだけ</strong>（公式は値の受け渡しには触れず、出力の共有には <code>tfe_outputs</code> を勧める）。下流のワークスペースの管理者が設定し、1 つのワークスペースが持てる上流は 20 まで。トリガーで始まる実行の自動適用は別の設定</td>
+</tr>
+<tr>
+<td><strong>出力の共有</strong></td>
+<td><code>terraform_remote_state</code>（6 章。状態全体へのアクセスが要る）より、HCP Terraform では <strong><code>tfe_outputs</code></strong>（広いアクセスが要らない）が公式に推奨される</td>
+</tr>
+<tr>
+<td><strong>通知（notification）</strong></td>
+<td>ワークスペースの設定で、実行やヘルスチェックの結果を通知する</td>
+</tr>
+<tr>
+<td><strong>VCS を使う場合の注意</strong></td>
+<td>HCP Terraform は <strong>指定した 1 つの VCS ユーザー</strong>で動き、個々のユーザーの権限とは対応しない</td>
+</tr>
+</tbody>
+</table></div>
+<h3>選び方</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Git のレビュー（プルリクエスト）を中心に運用</td>
+<td><strong>VCS 駆動</strong>。プルリクエストで投機的な計画、マージで適用</td>
+</tr>
+<tr>
+<td>手元から対話的に実行しつつ、状態や変数は共有</td>
+<td><strong>CLI 駆動</strong>（<code>cloud</code> ブロック）</td>
+</tr>
+<tr>
+<td>社内の CI／パイプラインに組み込む</td>
+<td><strong>API 駆動</strong>（チームトークンなど）</td>
+</tr>
+<tr>
+<td>ネットワークが閉じた環境で実行したい</td>
+<td><strong>エージェント</strong>の実行モード</td>
+</tr>
+<tr>
+<td>上流の変更で下流を更新したい</td>
+<td><strong>run trigger</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>チームで状態を共有・ロックしたい</td>
+<td>HCP Terraform のワークスペース（またはロックのあるリモートバックエンド）</td>
+</tr>
+<tr>
+<td>環境や部門でアクセスを分けたい</td>
+<td>プロジェクトで束ね、チームの権限をプロジェクトに付与</td>
+</tr>
+<tr>
+<td>複数のワークスペースに同じ認証情報を配る</td>
+<td>変数セット（機密にする）。長期の鍵より動的な認証情報</td>
+</tr>
+<tr>
+<td>計画がルールに合うかを自動で確認したい</td>
+<td>ポリシー（Sentinel／OPA）。強制レベルを選ぶ</td>
+</tr>
+<tr>
+<td>手作業の変更を見つけたい</td>
+<td>ドリフト検出（ヘルスチェック）</td>
+</tr>
+<tr>
+<td>上流の適用で下流を動かしたい</td>
+<td>run trigger</td>
+</tr>
+<tr>
+<td>組織内でモジュールを共有</td>
+<td>プライベートレジストリ（タグで版を公開）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ul>
+<li><strong>HCP Terraform のワークスペースは CLI のワークスペースとは別物</strong>。前者はインフラのまとまりの入れ物（変数・状態・権限を持つ）で必須、後者は状態を分けるだけ。</li>
+<li><strong>すべてのワークスペースはちょうど 1 つのプロジェクトに属する</strong>。既定は Default Project。</li>
+<li><strong>CLI 駆動でも、実行は HCP Terraform で行われる</strong>。プロバイダーの認証情報はワークスペース側に設定する。</li>
+<li><strong>リモートの <code>apply</code> は VCS 連携していないワークスペース向け</strong>。VCS 連携ならマージで適用。</li>
+<li><strong><code>cloud</code> ブロックと <code>backend</code> ブロックは併用しない</strong>（6 章）。</li>
+<li><strong>run trigger は実行をキューに入れるだけ</strong>。出力の共有は <code>tfe_outputs</code> など。</li>
+<li><strong>変数を <code>sensitive</code> にしても、構成が出力やリソースに渡せばログや状態に出うる</strong>。</li>
+<li><strong>ドリフト検出は検出するだけ</strong>で、インフラを変更しない。</li>
+<li><strong>権限は合算され、最も広いものが効く</strong>。</li>
+<li><strong>この章の内容は実行して確かめていない</strong>。実際の設定画面の用語や契約による機能の差は、公式ドキュメントで確認する。</li>
+</ul>
+<hr />
+<h2>8. 事実 → 根拠（URL）</h2>
+<p>実行していない。すべて公式ドキュメントの記載（取得日 2026-12-11。各ページを読み直し、本文の記述で確認できなかった点（定期的な評価・短命・エージェントの受信接続・実行の固定・値の受け渡しなど）は削除または言い換えた）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HCP Terraform の価値（一貫した実行・共有された状態・秘密の扱い・ロールベースのアクセス・プライベートレジストリ）</td>
+<td>https://developer.hashicorp.com/terraform/intro</td>
+</tr>
+<tr>
+<td>ワークスペースの中身（構成・変数・状態と過去の版・実行履歴・設定）、CLI のワークスペースとの違い（HCP のワークスペースは必須）、プロジェクトとの関係、大きな構成を分ける勧め</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/workspaces</td>
+</tr>
+<tr>
+<td>プロジェクトの定義・権限の粒度・「すべてのワークスペースはちょうど 1 つのプロジェクトに属する」・Default Project・実行モードの上書き・事業部／チーム単位の使い方</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/projects</td>
+</tr>
+<tr>
+<td>3 つの実行方式（VCS/CLI/API）・実行モード（リモート・ローカル・エージェント）・実行の流れ・ロックとキュー・投機的な計画</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/workspaces/run/remote-operations</td>
+</tr>
+<tr>
+<td>CLI 駆動（<code>cloud</code> ブロック・<code>terraform login</code>・リモートでの実行・プロバイダーの認証情報はワークスペースに・リモートの apply は VCS 非連携向け・保存した計画・Sentinel／OPA の評価）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/workspaces/run/cli</td>
+</tr>
+<tr>
+<td><code>cloud</code> ブロックの書き方（名前かタグ・<code>project</code>・<code>hostname</code>）・完全なワークスペース名</td>
+<td>https://developer.hashicorp.com/terraform/cli/cloud/settings</td>
+</tr>
+<tr>
+<td>変数の種類・<code>sensitive</code>（書き込み専用）・変数セットの所有と適用範囲・優先順位</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/workspaces/variables/managing-variables</td>
+</tr>
+<tr>
+<td>ポリシー（Sentinel・OPA・ポリシーセット・適用先・VCS 連携）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/policy-enforcement</td>
+</tr>
+<tr>
+<td>Sentinel の強制レベル（advisory・soft mandatory・hard mandatory）・ポリシーセットの適用先</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/policy-enforcement/manage-policy-sets</td>
+</tr>
+<tr>
+<td>run trigger（動作・設定する側・上限 20・値を渡さない・<code>tfe_outputs</code> の推奨）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/workspaces/settings/run-triggers</td>
+</tr>
+<tr>
+<td>プライベートレジストリ（組織のメンバーのみ・公開物の同期・ポリシーでの統制）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/registry</td>
+</tr>
+<tr>
+<td>チーム・権限（3 つの範囲・合算・最小権限・外部連携は権限モデルの外）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/permissions</td>
+</tr>
+<tr>
+<td>ヘルスチェック（ドリフト検出・継続的な検証・インフラは変更しない・条件）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/workspaces/health</td>
+</tr>
+<tr>
+<td>動的な認証情報（実行ごとの OIDC・短命・対象）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/workspaces/dynamic-provider-credentials</td>
+</tr>
+<tr>
+<td>VCS 連携（OAuth・リポジトリとブランチ・コミットで実行・プルリクエストで投機的な計画・モジュールのタグ・指定した VCS ユーザー）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/vcs</td>
+</tr>
+<tr>
+<td>API のトークンの種類と用途（ユーザー・チーム・組織。組織トークンは実行を開始できない）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/api-tokens</td>
+</tr>
+<tr>
+<td>ワークスペースの設定（実行モードの既定はプロジェクトに従う・自動適用・手動ロック・プロジェクトの割り当て）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/workspaces/settings</td>
+</tr>
+<tr>
+<td>プライベートモジュールの公開（タグ・セマンティックバージョン・<code>v</code> の接頭辞は任意）</td>
+<td>https://developer.hashicorp.com/terraform/cloud-docs/registry/publish-modules</td>
+</tr>
+<tr>
+<td><code>cloud</code> ブロックと <code>backend</code> ブロックを両方書くとエラー（<code>Both a backend and cloud configuration are present</code>）</td>
+<td>実行（Terraform 1.12.2。<code>init -backend=false</code>）</td>
+</tr>
+<tr>
+<td>状態の保存時・通信中の暗号化</td>
+<td>https://developer.hashicorp.com/terraform/language/state/sensitive-data</td>
+</tr>
+<tr>
+<td><code>check</code> などの継続的な再評価（ヘルスチェックを有効にした場合）</td>
+<td>https://developer.hashicorp.com/terraform/language/expressions/custom-conditions</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="07-maintain.html">Terraform によるインフラの維持（import・状態の確認と変更・詳細ログ）</a></div><div></div></div>
+</div></body></html>

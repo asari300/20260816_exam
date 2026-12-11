@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>モジュール（source・変数のスコープ・呼び出し・バージョン） | HashiCorp Certified Terraform Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ モジュール（source・変数のスコープ・呼び出し・バージョン）</nav>
+<h1>モジュール（source・変数のスコープ・呼び出し・バージョン）</h1>
+<p>Exam Content List 004 の目標 5（項目 5a〜5d）に対応する章。対象版は Terraform 1.12。実行は 1.12.2（差があれば 1.17.3 を併記）。</p>
+<h2>この章を終えると</h2>
+<ul>
+<li>モジュールが何で、なぜ使うかを説明できる。root モジュールと child モジュールを区別できる。</li>
+<li><code>source</code> の種類（ローカル・レジストリ・Git など）の書き方と、<code>version</code> が使えるものを言える。</li>
+<li>入力変数・出力値で値をやりとりし、<strong>モジュールの内側は外から直接見えない</strong>（スコープ）ことを説明できる。</li>
+<li><code>module</code> ブロックに <code>count</code>・<code>for_each</code>・<code>providers</code>・<code>depends_on</code> を使い、<code>module.NAME.OUTPUT</code> で出力を参照できる。</li>
+<li>モジュールの版を制約で管理し、<code>init</code> / <code>init -upgrade</code> / <code>get</code> の役割を言える。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験の項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5a モジュールの取得元（source）を説明する</td>
+<td>2</td>
+</tr>
+<tr>
+<td>5b モジュール内の変数のスコープを説明する</td>
+<td>3</td>
+</tr>
+<tr>
+<td>5c 構成の中でモジュールを使う</td>
+<td>1・4</td>
+</tr>
+<tr>
+<td>5d モジュールの版を管理する</td>
+<td>5</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. モジュールとは</h2>
+<p><strong>モジュール</strong>は、まとめて管理するリソースの <strong>ひとまとまり</strong>。<code>.tf</code> ファイルを置いたディレクトリ 1 つが 1 つのモジュール。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>用語</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>root モジュール</strong></td>
+<td><code>terraform plan</code> / <code>apply</code> を実行するディレクトリの構成。入口</td>
+</tr>
+<tr>
+<td><strong>child モジュール</strong></td>
+<td>root（または他のモジュール）が <code>module</code> ブロックで呼び出すモジュール。入れ子にもできる</td>
+</tr>
+<tr>
+<td><strong>レジストリ／VCS／ローカルのモジュール</strong></td>
+<td>取得元の違い（2 節）</td>
+</tr>
+</tbody>
+</table></div>
+<p>使う理由：<strong>繰り返しの削減</strong>（同じ構成を環境ごとに複製しない）、<strong>標準化</strong>（組織の決まった作り方を共有）、<strong>抽象化</strong>（細部を隠し、入力と出力だけを見せる）。</p>
+<p>推奨される構成（標準モジュール構成）：</p>
+<pre><code class="language-text">my-module/
+├── main.tf          # 主なリソース
+├── variables.tf     # 入力変数
+├── outputs.tf       # 出力値
+├── README.md        # 説明（レジストリが使う）
+├── modules/         # 入れ子のモジュール
+└── examples/        # 使用例
+</code></pre>
+<ul>
+<li>入力変数と出力には <strong>description</strong> を付ける（ドキュメント生成に使われる）。</li>
+<li>入れ子のモジュールは <code>modules/</code> に置く。呼び出しは <code>./modules/...</code> の <strong>相対パス</strong>（同じパッケージの一部と分かる）。</li>
+<li>入れ子のモジュール同士を呼び合わせず、呼び出す側が組み合わせる設計を勧める。</li>
+<li><code>examples/</code> の中の <code>module</code> ブロックは、外部の人が書く形（レジストリや Git のアドレス）で書く。</li>
+</ul>
+<hr />
+<h2>2. モジュールの取得元 <code>source</code>（5a）</h2>
+<p><code>module</code> ブロックの <strong><code>source</code></strong> が取得元を決める。<code>terraform init</code>（または <code>terraform get</code>）が、そのコードを <code>.terraform/modules/</code> に取得する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>取得元</th>
+<th><code>source</code> の書き方</th>
+<th><code>version</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ローカルのパス</strong></td>
+<td><code>./modules/pet</code>・<code>../shared</code>（<strong><code>./</code> か <code>../</code> で始める</strong>）</td>
+<td>使えない</td>
+</tr>
+<tr>
+<td><strong>Terraform Registry（公開）</strong></td>
+<td><code>&lt;名前空間&gt;/&lt;名前&gt;/&lt;プロバイダー&gt;</code>　例 <code>hashicorp/consul/aws</code></td>
+<td><strong>使える</strong></td>
+</tr>
+<tr>
+<td><strong>プライベートレジストリ</strong></td>
+<td><code>&lt;ホスト名&gt;/&lt;名前空間&gt;/&lt;名前&gt;/&lt;プロバイダー&gt;</code>　例 <code>app.terraform.io/example_corp/vpc/aws</code></td>
+<td><strong>使える</strong></td>
+</tr>
+<tr>
+<td><strong>Git</strong>（GitHub・Bitbucket・汎用）</td>
+<td><code>git::https://example.com/vpc.git</code>・<code>?ref=v1.2.0</code> でブランチ・タグ・コミット</td>
+<td>使えない（<strong><code>?ref=</code> で固定</strong>）</td>
+</tr>
+<tr>
+<td>その他（HTTP の URL、S3、GCS、Mercurial）</td>
+<td>〔補足〕書式の詳細は未確認。カードにしない</td>
+<td>〔補足〕未確認</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>version</code> が使えるのはレジストリのモジュールだけ</strong>。ローカルのパスは呼び出し元と同じ版なので不要で、<strong>付けるとエラー</strong>になる（実行）：</li>
+</ul>
+<pre><code class="language-text">$ terraform validate
+╷
+│ Error: Invalid registry module source address
+│
+│   on bad.tf line 2, in module &quot;v&quot;:
+│    2:   source  = &quot;./modules/pet&quot;
+│
+│ Failed to parse module registry address: can't use local directory
+│ &quot;./modules/pet&quot; as a module registry address.
+│
+│ Terraform assumed that you intended a module registry source address
+│ because you also set the argument &quot;version&quot;, which applies only to registry
+│ modules.
+╵
+</code></pre>
+<ul>
+<li><strong>ローカルのパスは <code>./</code> か <code>../</code> で始める</strong>。<code>source = &quot;modules/pet&quot;</code> と書くと、リモートのパッケージと解釈されて失敗する（実行）：</li>
+</ul>
+<pre><code class="language-text">│ Error: Invalid module source address
+│
+│   on bad.tf line 2, in module &quot;np&quot;:
+│    2:   source = &quot;modules/pet&quot;
+│
+│ Terraform failed to determine your intended installation method for remote
+│ module package &quot;modules/pet&quot;.
+│
+│ If you intended this as a path relative to the current module, use
+│ &quot;./modules/pet&quot; instead.
+</code></pre>
+<ul>
+<li><strong>Git の取得元で版を固定するには <code>?ref=</code></strong>（タグ名など）。付けないと既定ブランチの先頭になる。</li>
+<li><code>//</code> でリポジトリ内の <strong>サブディレクトリ</strong>を指せる（<code>git::https://example.com/repo.git//modules/vpc?ref=v1.0.0</code>）。〔補足〕この書式の詳細は公式の <code>source</code> リファレンスにあるが、今回は実行していない。カードにしない。</li>
+<li>公開レジストリへ公開する条件：公開の GitHub リポジトリ、名前が <code>terraform-&lt;プロバイダー&gt;-&lt;名前&gt;</code>、標準構成、セマンティックバージョンの Git タグ（<code>v</code> の接頭辞は任意）。</li>
+</ul>
+<h3><code>source</code> は固定の値</h3>
+<ul>
+<li>1.12 では <code>source</code> と <code>version</code> に <strong>変数や式を使えない</strong>（リテラルのみ）。</li>
+<li>1.17.3 では、<strong><code>const = true</code> を付けた入力変数</strong>とローカル値を使える（変更履歴では 1.15 の機能として挙がる）。実行（1.17.3 / 1.12.2）：</li>
+</ul>
+<pre><code class="language-hcl">variable &quot;dir&quot; {
+  const   = true
+  type    = string
+  default = &quot;m&quot;
+}
+
+module &quot;m&quot; {
+  source = &quot;./modules/${var.dir}&quot;
+}
+</code></pre>
+<p><code>const</code> を付けないと 1.17.3 でも <code>Unknown module source … Only literal values and const variables can be evaluated during init</code> になり、1.12.2 は <code>const</code> 自体を認識しない（<code>Unsupported argument</code>）。</p>
+<hr />
+<h2>3. モジュールの入力・出力とスコープ（5b）</h2>
+<p>モジュールは <strong>箱</strong>。外から中へは <strong>入力変数</strong>、中から外へは <strong>出力値</strong>だけが通る。</p>
+<pre><code class="language-text"> 呼び出し側                         モジュール（modules/pet）
+ ┌───────────────────┐            ┌──────────────────────────┐
+ │ module &quot;web&quot; {    │   prefix   │ variable &quot;prefix&quot; {...}  │
+ │   prefix = &quot;web&quot;  │ ─────────→ │ resource &quot;random_pet&quot; ...│
+ │ }                 │            │                          │
+ │ module.web.name   │ ←───────── │ output &quot;name&quot; {...}      │
+ └───────────────────┘   name     └──────────────────────────┘
+</code></pre>
+<p>モジュール <code>modules/pet</code>：</p>
+<pre><code class="language-hcl">variable &quot;prefix&quot; {
+  type        = string
+  description = &quot;名前の前に付ける文字列&quot;
+}
+
+variable &quot;words&quot; {
+  type    = number
+  default = 2
+}
+
+resource &quot;random_pet&quot; &quot;this&quot; {
+  length = var.words
+  prefix = var.prefix
+}
+
+output &quot;name&quot; {
+  value       = random_pet.this.id
+  description = &quot;生成した名前&quot;
+}
+</code></pre>
+<p>呼び出し側：</p>
+<pre><code class="language-hcl">module &quot;web&quot; {
+  source = &quot;./modules/pet&quot;
+  prefix = &quot;web&quot;
+}
+
+output &quot;web_name&quot; {
+  value = module.web.name
+}
+</code></pre>
+<p>スコープの規則（実行で確認）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>規則</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>モジュールの <strong>変数は呼び出し側が渡す</strong>。親の変数やローカル値は、渡さなければ見えない</td>
+<td>モジュール内の <code>var.x</code> は、その引数で渡された値だけ</td>
+</tr>
+<tr>
+<td>既定値のない変数を渡し忘れる</td>
+<td><code>Missing required argument … The argument &quot;prefix&quot; is required</code></td>
+</tr>
+<tr>
+<td>宣言していない変数を渡す</td>
+<td><code>Unsupported argument … An argument named &quot;colour&quot; is not expected here</code></td>
+</tr>
+<tr>
+<td>モジュール内のリソースを外から直接参照する（<code>module.web.random_pet.this.id</code>）</td>
+<td><code>Unsupported attribute … module.web is a object … does not have an attribute named &quot;random_pet&quot;</code></td>
+</tr>
+<tr>
+<td>外から見えるのは <strong><code>output</code></strong> だけ。<code>module.&lt;名前&gt;.&lt;出力名&gt;</code> で参照</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-text">│ Error: Unsupported attribute
+│
+│   on bad.tf line 2, in output &quot;inside&quot;:
+│    2:   value = module.web.random_pet.this.id
+│     ├────────────────
+│     │ module.web is a object
+│
+│ This object does not have an attribute named &quot;random_pet&quot;.
+</code></pre>
+<ul>
+<li>出力が <strong><code>sensitive</code></strong> のとき、それを受けた側も機密として扱われる（4 章）。</li>
+<li>モジュールの中の <strong>リソースのアドレス</strong>は <code>module.&lt;名前&gt;.&lt;種別&gt;.&lt;名前&gt;</code>。状態にもそう記録される（4 節）。</li>
+</ul>
+<hr />
+<h2>4. 構成の中でモジュールを使う（5c）</h2>
+<h3>4.1 呼び出しの引数</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>引数</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source</code>（必須）</td>
+<td>取得元（2 節）</td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>レジストリのモジュールの版の制約（5 節）</td>
+</tr>
+<tr>
+<td><code>count</code> / <code>for_each</code></td>
+<td>モジュールを複数回呼ぶ。<strong>併用不可</strong>。リソースの <code>count</code>/<code>for_each</code> と同じ規則</td>
+</tr>
+<tr>
+<td><code>providers</code></td>
+<td>子に渡すプロバイダー設定の対応づけ</td>
+</tr>
+<tr>
+<td><code>depends_on</code></td>
+<td>モジュール全体の依存（使いすぎない。計画が保守的になる）</td>
+</tr>
+<tr>
+<td>その他の引数</td>
+<td>モジュールの <strong>入力変数</strong>の値</td>
+</tr>
+</tbody>
+</table></div>
+<h3>4.2 実行例</h3>
+<pre><code class="language-hcl">module &quot;web&quot; {
+  source = &quot;./modules/pet&quot;
+  prefix = &quot;web&quot;
+}
+
+module &quot;worker&quot; {
+  source   = &quot;./modules/pet&quot;
+  for_each = toset([&quot;a&quot;, &quot;b&quot;])
+  prefix   = &quot;worker-${each.key}&quot;
+  words    = 3
+}
+
+output &quot;worker_names&quot; {
+  value = { for k, m in module.worker : k =&gt; m.name }
+}
+</code></pre>
+<p><code>terraform init</code>（実行）。モジュールの取得が <code>init</code> の出力に出る。</p>
+<pre><code class="language-text">$ terraform init
+Initializing the backend...
+Initializing modules...
+- web in modules/pet
+- worker in modules/pet
+Initializing provider plugins...
+- Reusing previous version of hashicorp/random from the dependency lock file
+...
+</code></pre>
+<p><code>terraform apply</code> の後（実行）：</p>
+<pre><code class="language-text">$ terraform state list
+module.web.random_pet.this
+module.worker[&quot;a&quot;].random_pet.this
+module.worker[&quot;b&quot;].random_pet.this
+
+Outputs:
+
+web_name = &quot;web-exciting-herring&quot;
+worker_names = {
+  &quot;a&quot; = &quot;worker-a-strongly-advanced-boa&quot;
+  &quot;b&quot; = &quot;worker-b-adversely-obliging-parrot&quot;
+}
+</code></pre>
+<p><code>for_each</code> で呼んだ <code>module.worker</code> は、<code>module.worker[&quot;a&quot;]</code> のようにキーで参照し、<code>{ for k, m in module.worker : ... }</code> でまとめて扱える。</p>
+<p><code>.terraform/modules/modules.json</code> に、取得したモジュールの一覧が記録される（実行）。</p>
+<pre><code class="language-json">{&quot;Modules&quot;:[{&quot;Key&quot;:&quot;&quot;,&quot;Source&quot;:&quot;&quot;,&quot;Dir&quot;:&quot;.&quot;},{&quot;Key&quot;:&quot;web&quot;,&quot;Source&quot;:&quot;./modules/pet&quot;,&quot;Dir&quot;:&quot;modules/pet&quot;},{&quot;Key&quot;:&quot;worker&quot;,&quot;Source&quot;:&quot;./modules/pet&quot;,&quot;Dir&quot;:&quot;modules/pet&quot;}]}
+</code></pre>
+<h3>4.3 プロバイダーとモジュール</h3>
+<ul>
+<li>プロバイダーの <strong>設定（<code>provider</code> ブロック）は root に書き</strong>、子モジュールには書かない（強く非推奨）。root の既定の設定は <strong>自動で</strong>子に渡る。</li>
+<li><strong>別名（<code>alias</code>）の設定</strong>を渡すときは、親が <code>providers = { random.second = random.second }</code> の形で対応づけ、子が <code>required_providers</code> の <strong><code>configuration_aliases</code></strong> で受け口を宣言する。</li>
+<li>子モジュールにも <code>required_providers</code> で版の制約を書く（最小の版だけ。上限は root が持つ。2 章）。<code>terraform providers</code> に、各モジュールの要求が木で出る（2 章）。</li>
+</ul>
+<h3>4.4 変更後の <code>init</code></h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>したこと</th>
+<th>必要な操作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>module</code> ブロックを足した／<code>source</code> や <code>version</code> を変えた</td>
+<td><code>terraform init</code>（または <code>terraform get</code>）。しないと <code>Module not installed</code> で止まる</td>
+</tr>
+<tr>
+<td>取得済みの最新版へ上げたい</td>
+<td><code>terraform init -upgrade</code>（モジュールも制約の範囲で最新になる）。<code>terraform get -update</code> でもよい</td>
+</tr>
+</tbody>
+</table></div>
+<p>（実行）<code>module &quot;missing&quot;</code> を足して <code>init</code> なしで <code>validate</code> すると <code>Module not installed … Run &quot;terraform init&quot; to install all modules required by this configuration.</code> と止まる。</p>
+<h3>4.5 モジュール名の変更とリファクタリング</h3>
+<p>モジュール呼び出しの名前を変えると、リソースのアドレスも変わり、<strong>何もしなければ破棄と作成</strong>になる。<strong><code>moved</code> ブロック</strong>で、旧アドレスから新アドレスへの移動を宣言する（7 章）。<code>moved</code> は残しておく（消すと、旧アドレスを使う利用者に破壊的な変更になる）。</p>
+<hr />
+<h2>5. モジュールの版の管理（5d）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>取得元</th>
+<th>版の固定のしかた</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>レジストリ</td>
+<td><strong><code>version</code> に制約</strong>を書く（<code>&quot;~&gt; 3.0&quot;</code>・<code>&quot;&gt;= 3.1, &lt; 4.0&quot;</code>・<code>&quot;3.2.1&quot;</code>）</td>
+</tr>
+<tr>
+<td>Git</td>
+<td><strong><code>?ref=タグ</code></strong> で固定（<code>version</code> は使えない）</td>
+</tr>
+<tr>
+<td>ローカル</td>
+<td>呼び出し元と同じ版（別管理にならない）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-hcl">module &quot;vpc&quot; {
+  source  = &quot;terraform-aws-modules/vpc/aws&quot;
+  version = &quot;~&gt; 5.0&quot;
+}
+</code></pre>
+<p>（上の <code>source</code> は書式の例で、この教材では実行していない。）</p>
+<ul>
+<li>制約の書き方はプロバイダーと同じ（演算子は 2 章。<code>~&gt;</code> は最後の桁だけが動く）。レジストリのモジュールは <strong>セマンティックバージョニング</strong>に従う。</li>
+<li><strong>ロックファイルが固定するのはプロバイダーだけ。モジュールはロックされない</strong>。制約を満たす最新が選ばれる。<strong>再現性が要るなら、完全一致の版（<code>&quot;3.2.1&quot;</code>）か、Git のタグ／コミットで固定</strong>する。</li>
+<li>版を変えたら <code>terraform init</code>（上げるときは <code>-upgrade</code>）。</li>
+<li>公式は、バージョンの制約を付けることを強く勧める（意図しない破壊的変更を避けるため）。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同じ構成を複数の環境で</td>
+<td>モジュールにして、環境ごとの違いは入力変数で渡す</td>
+</tr>
+<tr>
+<td>社内で共有したい</td>
+<td>プライベートレジストリ（8 章）または Git（タグ固定）</td>
+</tr>
+<tr>
+<td>版を勝手に変えたくない</td>
+<td>レジストリなら完全一致の版。Git なら <code>?ref=</code> にタグかコミット</td>
+</tr>
+<tr>
+<td>子の中のリソースの値を使いたい</td>
+<td>子に <code>output</code> を足して <code>module.名前.出力</code> で参照</td>
+</tr>
+<tr>
+<td>子に別名のプロバイダー設定を使わせたい</td>
+<td><code>providers</code>（親）と <code>configuration_aliases</code>（子）</td>
+</tr>
+<tr>
+<td>モジュール名を変えたい</td>
+<td><code>moved</code> ブロック</td>
+</tr>
+<tr>
+<td>モジュールを入れたり <code>source</code> を変えたりした</td>
+<td><code>terraform init</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ul>
+<li><strong><code>version</code> が効くのはレジストリのモジュールだけ</strong>。ローカルパスや Git に付けるとエラー（または無効）。Git は <code>?ref=</code>。</li>
+<li><strong>モジュールは <code>.terraform.lock.hcl</code> でロックされない</strong>。プロバイダーだけがロックされる。</li>
+<li><strong>ローカルパスは <code>./</code> か <code>../</code> で始める</strong>（それ以外はレジストリのアドレスとして解釈される）。</li>
+<li><strong>モジュールの中は外から直接見えない</strong>。見せたいものは <code>output</code> にする。</li>
+<li><strong><code>source</code> は 1.12 ではリテラルのみ</strong>。変数を使うには 1.17 の <code>const</code> 変数（試験の対象版では使えない）。</li>
+<li><strong>子モジュールに <code>provider</code> ブロックを書かない</strong>。設定は root に置く。</li>
+<li><strong><code>count</code> と <code>for_each</code> は併用できない</strong>。モジュールでも同じ。</li>
+<li><strong>モジュール全体への <code>depends_on</code></strong> は、計画を保守的にして不要な作り直しを招きやすい。</li>
+<li><strong>新しい <code>module</code> ブロックを足したら <code>init</code></strong>。</li>
+</ul>
+<hr />
+<h2>8. 事実 → 根拠（URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>モジュールとは・root と child・取得元の種類・レジストリ・プライベートレジストリ</td>
+<td>https://developer.hashicorp.com/terraform/language/modules</td>
+</tr>
+<tr>
+<td><code>module</code> ブロックの引数（<code>source</code>・<code>version</code>（レジストリのみ）・<code>count</code>・<code>for_each</code>・<code>providers</code>・<code>depends_on</code>）、<code>module.NAME.OUTPUT</code>、<code>source</code> はリテラル（現行版は const 変数も可）、<code>source</code>/<code>version</code> を変えたら <code>init</code></td>
+<td>https://developer.hashicorp.com/terraform/language/block/module</td>
+</tr>
+<tr>
+<td><code>source</code> の種類と書式（ローカル・レジストリ・Git の <code>git::</code> と <code>?ref=</code>・<code>version</code> が使えるのはレジストリ・<code>init</code> が <code>.terraform</code> に取得・<code>-upgrade</code>）</td>
+<td>https://developer.hashicorp.com/terraform/language/modules/sources</td>
+</tr>
+<tr>
+<td>レジストリのアドレス（<code>&lt;名前空間&gt;/&lt;名前&gt;/&lt;プロバイダー&gt;</code>、プライベートは先頭にホスト名）と <code>version</code> の指定、セマンティックバージョニング</td>
+<td>https://developer.hashicorp.com/terraform/registry/modules/use</td>
+</tr>
+<tr>
+<td>公開レジストリへの公開条件（公開 GitHub・<code>terraform-&lt;PROVIDER&gt;-&lt;NAME&gt;</code>・標準構成・semver のタグ）</td>
+<td>https://developer.hashicorp.com/terraform/registry/modules/publish</td>
+</tr>
+<tr>
+<td>標準モジュール構成（<code>main.tf</code>・<code>variables.tf</code>・<code>outputs.tf</code>・README・<code>modules/</code>・<code>examples/</code>・相対パスで呼ぶ）</td>
+<td>https://developer.hashicorp.com/terraform/language/modules/develop/structure</td>
+</tr>
+<tr>
+<td>モジュールはロックされない（制約を満たす最新が選ばれる。固定するなら完全一致）</td>
+<td>https://developer.hashicorp.com/terraform/language/files/dependency-lock</td>
+</tr>
+<tr>
+<td><code>moved</code> ブロックによるモジュール名の変更・残す推奨</td>
+<td>https://developer.hashicorp.com/terraform/language/modules/develop/refactoring</td>
+</tr>
+<tr>
+<td>プロバイダーの渡し方（<code>providers</code>・<code>configuration_aliases</code>・子に <code>provider</code> を書かない）</td>
+<td>https://developer.hashicorp.com/terraform/language/providers/configuration</td>
+</tr>
+<tr>
+<td><code>version</code> をローカルパスに付けるエラー、<code>./</code> を付けない <code>source</code> のエラー、必須引数の不足、宣言していない引数、外からの直接参照のエラー、<code>Module not installed</code>、<code>init</code> の出力、<code>state list</code> のアドレス、<code>modules.json</code></td>
+<td>実行（Terraform 1.12.2）</td>
+</tr>
+<tr>
+<td><code>source</code> に const 変数を使えるのは 1.17.3、1.12.2 では不可</td>
+<td>実行（Terraform 1.17.3／1.12.2）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-configuration.html">Terraform の構成（resource・data・変数・型・式と関数・依存関係・条件・機密情報）</a></div><div><a href="06-state.html">状態（state）の管理（ローカルバックエンド・ロック・リモートバックエンド・ドリフト）</a> →</div></div>
+</div></body></html>

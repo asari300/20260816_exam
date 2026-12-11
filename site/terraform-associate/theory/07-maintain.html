@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terraform によるインフラの維持（import・状態の確認と変更・詳細ログ） | HashiCorp Certified Terraform Associate</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ Terraform によるインフラの維持（import・状態の確認と変更・詳細ログ）</nav>
+<h1>Terraform によるインフラの維持（import・状態の確認と変更・詳細ログ）</h1>
+<p>Exam Content List 004 の目標 7（項目 7a〜7c）に対応する章。対象版は Terraform 1.12。実行は 1.12.2（差があれば 1.17.3 を併記）。</p>
+<h2>この章を終えると</h2>
+<ul>
+<li>既存のインフラを Terraform の管理下に取り込む 2 つの方法（<code>import</code> ブロックと <code>terraform import</code> コマンド）の違いと手順を言える。</li>
+<li><code>terraform state list/show/pull/mv/rm</code>・<code>terraform show</code>・<code>terraform output</code> で状態を調べ、<code>moved</code>・<code>removed</code> ブロックでアドレスの変更や管理から外す操作を宣言できる。</li>
+<li><code>-replace</code>・<code>-target</code> の使いどころと注意を言える。</li>
+<li><code>TF_LOG</code> の水準・<code>TF_LOG_PATH</code>・<code>TF_LOG_CORE</code>/<code>TF_LOG_PROVIDER</code> を使ってログを取り、扱いの注意（秘密が混じる）を言える。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>試験の項目（言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>7a 既存のインフラを Terraform のワークスペースに取り込む</td>
+<td>1</td>
+</tr>
+<tr>
+<td>7b CLI で状態を調べる</td>
+<td>2</td>
+</tr>
+<tr>
+<td>7c 詳細ログをいつ・どう使うか</td>
+<td>3</td>
+</tr>
+<tr>
+<td>（関連）状態の変更・作り直し</td>
+<td>2.3〜2.5</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1. 既存インフラの取り込み（7a）</h2>
+<p>すでに存在する（手作業や別のツールで作った）オブジェクトを、<strong>Terraform の状態に結びつけて</strong>管理下に置く操作が <strong>import</strong>。</p>
+<p><strong>import がするのは「状態に記録する」こと</strong>。構成ファイルは <strong>自分で書く</strong>（<code>import</code> ブロックの設定生成を使えば雛形を作れる）。取り込んだあと <code>plan</code> が <strong>No changes</strong> になる（構成が現実と合っている）まで直す。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>import</code> ブロック</th>
+<th><code>terraform import</code> コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>書く場所</td>
+<td>構成ファイルの <code>import { to = ..., id = ... }</code></td>
+<td>コマンドライン</td>
+</tr>
+<tr>
+<td>実行の流れ</td>
+<td><code>plan</code>／<code>apply</code> の中で行う（<strong>計画で内容を確認できる</strong>）</td>
+<td>コマンドを実行すると、<strong>すぐに状態を書き換える</strong></td>
+</tr>
+<tr>
+<td>構成の生成</td>
+<td><strong><code>plan -generate-config-out=FILE</code></strong> で <code>resource</code> ブロックを生成できる</td>
+<td>できない（先に <code>resource</code> ブロックを書く）</td>
+</tr>
+<tr>
+<td>複数</td>
+<td>複数の <code>import</code> ブロックを置ける</td>
+<td><strong>1 回に 1 つ</strong></td>
+</tr>
+<tr>
+<td>位置づけ</td>
+<td>通常のワークフロー（レビュー可能・複数向き）</td>
+<td>1 つだけの取り込み向き</td>
+</tr>
+</tbody>
+</table></div>
+<h3>1.1 <code>import</code> ブロック</h3>
+<pre><code class="language-hcl">resource &quot;random_integer&quot; &quot;n&quot; {
+  min = 1
+  max = 10
+}
+
+import {
+  to = random_integer.n       # 取り込み先のアドレス
+  id = &quot;7,1,10&quot;               # 現実のオブジェクトを指す ID（プロバイダーが決める書式）
+}
+</code></pre>
+<p><code>to</code> に対応する <code>resource</code> ブロックが <strong>無ければエラー</strong>になる（実行）：</p>
+<pre><code class="language-text">│ Error: Configuration for import target does not exist
+│
+│   on main.tf line 35, in import:
+│   35:   to = random_integer.g2
+│
+│ The configuration for the given import target random_integer.g2 does not
+│ exist. If you wish to automatically generate config for this resource, use
+│ the -generate-config-out option within terraform plan. Otherwise, make sure
+│ the target resource exists within your configuration. For example:
+│
+│   terraform plan -generate-config-out=generated.tf
+</code></pre>
+<p><code>id</code> の書式は <strong>リソースごとに違う</strong>（プロバイダーのドキュメントで確かめる）。<code>random_integer</code> は <code>&quot;結果,最小,最大&quot;</code> の形（実行：<code>&quot;7,1,10&quot;</code> で <code>result = 7</code>）。</p>
+<h3>1.2 設定の生成</h3>
+<p><code>resource</code> ブロックを書かずに、<code>import</code> ブロックだけを置いて計画を作ると、<strong>構成の雛形を生成</strong>できる。</p>
+<pre><code class="language-text">$ terraform plan -generate-config-out=generated.tf
+random_integer.n: Preparing import... [id=7,1,10]
+random_integer.g: Preparing import... [id=4,1,10]
+random_integer.n: Refreshing state... [id=7]
+random_integer.g: Refreshing state... [id=4]
+
+Terraform will perform the following actions:
+
+  # random_integer.g will be imported
+  # (config will be generated)
+    resource &quot;random_integer&quot; &quot;g&quot; {
+        id     = &quot;4&quot;
+        max    = 10
+        min    = 1
+        result = 4
+    }
+
+  # random_integer.n will be imported
+    resource &quot;random_integer&quot; &quot;n&quot; {
+        id     = &quot;7&quot;
+        ...
+    }
+
+Plan: 2 to import, 0 to add, 0 to change, 0 to destroy.
+╷
+│ Warning: Config generation is experimental
+│
+│ Generating configuration during import is currently experimental, and the
+│ generated configuration format may change in future versions.
+╵
+Terraform has generated configuration and written it to generated.tf. Please
+review the configuration and edit it as necessary before adding it to version
+control.
+</code></pre>
+<p>生成された <code>generated.tf</code>：</p>
+<pre><code class="language-hcl"># __generated__ by Terraform from &quot;4,1,10&quot;
+resource &quot;random_integer&quot; &quot;g&quot; {
+  keepers = null
+  max     = 10
+  min     = 1
+  seed    = null
+}
+</code></pre>
+<ul>
+<li><strong>生成された設定は下書き</strong>。内容を確認して直し、本体の構成ファイルに移す。</li>
+<li>出力先は <strong>まだ存在しない新しいファイル名</strong>にする（実行：すでにあるファイル名を指定すると、上書きされずに <code>Target generated file already exists</code> で止まる。そのファイルが不正な内容だと、構文エラーが先に出る）。</li>
+<li>実行時に <strong>「設定の生成は実験的」という警告</strong>が出る（1.12.2。1.17.3 での扱いは確認していない）。〔補足〕</li>
+</ul>
+<p>そのまま <code>apply</code> すると取り込まれる（実行）：</p>
+<pre><code class="language-text">$ terraform apply -auto-approve
+...
+random_integer.g: Importing... [id=4,1,10]
+random_integer.g: Import complete [id=4,1,10]
+random_integer.n: Importing... [id=7,1,10]
+random_integer.n: Import complete [id=7,1,10]
+
+Apply complete! Resources: 2 imported, 0 added, 0 changed, 0 destroyed.
+</code></pre>
+<ul>
+<li>取り込み後、<code>import</code> ブロックを <strong>残しても、消してもよい</strong>。残しておくと、状態から外れたときにまた取り込まれる（実行：<code>state rm</code> した後の <code>plan</code> に <code>will be imported</code> が出た）。</li>
+<li>〔補足〕<code>import</code> ブロックの <code>for_each</code> や、モジュール内での利用の対応版は、変更履歴の要約でしか見ておらず、実行していない。カードにしない。</li>
+</ul>
+<h3>1.3 <code>terraform import</code> コマンド</h3>
+<p>先に <strong><code>resource</code> ブロックを自分で書く</strong>。無いと失敗する（実行）：</p>
+<pre><code class="language-text">$ terraform import random_integer.c &quot;3,1,10&quot;
+Error: resource address &quot;random_integer.c&quot; does not exist in the configuration.
+
+Before importing this resource, please create its configuration in the root module. For example:
+
+resource &quot;random_integer&quot; &quot;c&quot; {
+  # (resource arguments)
+}
+</code></pre>
+<p>書いてから実行すると、状態に取り込まれる。</p>
+<pre><code class="language-text">$ terraform import random_integer.c &quot;3,1,10&quot;
+  Prepared random_integer for import
+random_integer.c: Refreshing state... [id=3]
+
+Import successful!
+
+The resources that were imported are shown above. These resources are now in
+your Terraform state and will henceforth be managed by Terraform.
+</code></pre>
+<ul>
+<li><strong>構成は生成されない</strong>。計画のプレビューもない（実行した瞬間に状態へ書く）。</li>
+<li>ローカルで実行されるため、HCP Terraform のワークスペースの変数にはアクセスできない。</li>
+<li>すべてのリソース種別が取り込めるわけではない（プロバイダーが import に対応している必要がある）。</li>
+<li>公式は、コマンドを 1 つだけの取り込み向け、<code>import</code> ブロックを複数・計画で確認したいとき向け、と位置づける。</li>
+</ul>
+<h3>1.4 取り込みの手順（要約）</h3>
+<ol>
+<li>取り込む対象の <strong>ID の書式</strong>をプロバイダーのドキュメントで調べる。</li>
+<li><code>resource</code> ブロックを書く（または <code>-generate-config-out</code> で生成）。</li>
+<li><code>import</code> ブロックを書き、<code>terraform plan</code> で確認 → <code>apply</code>（コマンドなら <code>terraform import ADDR ID</code>）。</li>
+<li><code>terraform plan</code> が <strong>No changes</strong> になるまで、構成を現実に合わせる。</li>
+<li>状態と構成をコミットする（状態はリモートに）。</li>
+</ol>
+<hr />
+<h2>2. CLI で状態を調べ、変える（7b）</h2>
+<h3>2.1 見る</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コマンド</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>terraform state list</code></td>
+<td>管理しているリソースのアドレスの一覧</td>
+</tr>
+<tr>
+<td><code>terraform state show ADDR</code></td>
+<td>1 つのリソースの属性（機密は <code>(sensitive value)</code> と伏せる）</td>
+</tr>
+<tr>
+<td><code>terraform show</code></td>
+<td>状態全体を人が読める形で。<code>terraform show tfplan</code> は保存した計画を読む。<code>-json</code> で機械可読</td>
+</tr>
+<tr>
+<td><code>terraform state pull</code></td>
+<td>状態の JSON を標準出力へ出す</td>
+</tr>
+<tr>
+<td><code>terraform output</code> / <code>output NAME</code> / <code>output -json</code> / <code>output -raw NAME</code></td>
+<td>出力値（名前を指定したときと <code>-json</code>・<code>-raw</code> は機密も平文で出す。4 章）</td>
+</tr>
+<tr>
+<td><code>terraform graph</code></td>
+<td>依存グラフ（DOT 形式）</td>
+</tr>
+</tbody>
+</table></div>
+<p>実行：</p>
+<pre><code class="language-text">$ terraform state list
+random_integer.renamed
+
+$ terraform state show random_integer.renamed
+# random_integer.renamed:
+resource &quot;random_integer&quot; &quot;renamed&quot; {
+    id     = &quot;3&quot;
+    max    = 10
+    min    = 1
+    result = 3
+}
+</code></pre>
+<ul>
+<li><code>terraform state show -json</code> と <code>workspace list -json</code> は、1.17.3 で使え、1.12.2 では使えない（実行：1.12.2 は <code>flag provided but not defined: -json</code>、1.17.3 は JSON を返した）。どの版から使えるかは確認していない。</li>
+<li><code>terraform show -json</code>（1.12.2 でも可）は <code>{&quot;format_version&quot;:&quot;1.0&quot;,&quot;terraform_version&quot;:&quot;1.12.2&quot;,&quot;values&quot;:{...}}</code> の形で出す。</li>
+</ul>
+<h3>2.2 状態を変える前に</h3>
+<ul>
+<li><strong>状態を手で編集しない</strong>。必ず専用の手段で。</li>
+<li>状態を書き換えるコマンドは、<strong>実行のたびに自動でバックアップ</strong>を作る（実行：<code>state mv</code>・<code>state rm</code> の後に <code>terraform.tfstate.&lt;数字&gt;.backup</code> が増えた）。</li>
+<li>それでも、変更の前に <strong>状態のバックアップを取る</strong>。</li>
+</ul>
+<h3>2.3 アドレスを変える：<code>moved</code> ブロックと <code>terraform state mv</code></h3>
+<p>リソースの名前を変えると、何もしなければ <strong>破棄と作成</strong>になる。<strong>状態のアドレスを動かす</strong>必要がある。</p>
+<p><code>terraform state mv</code> を実行しただけで構成を直さないと、構成にあるアドレスと状態のアドレスが食い違い、<strong>旧アドレスの作成と新アドレスの破棄</strong>になる（実行）：</p>
+<pre><code class="language-text">$ terraform state mv random_integer.c random_integer.c2
+Move &quot;random_integer.c&quot; to &quot;random_integer.c2&quot;
+Successfully moved 1 object(s).
+
+$ terraform plan
+  # random_integer.c will be created
+  # random_integer.c2 will be destroyed
+  # (because random_integer.c2 is not in configuration)
+Plan: 1 to add, 0 to change, 1 to destroy.
+</code></pre>
+<p><strong><code>moved</code> ブロック</strong>は、構成の中で「旧アドレス → 新アドレス」を宣言する（実行）。</p>
+<pre><code class="language-hcl">resource &quot;random_integer&quot; &quot;renamed&quot; {
+  min = 1
+  max = 10
+}
+
+moved {
+  from = random_integer.c2
+  to   = random_integer.renamed
+}
+</code></pre>
+<pre><code class="language-text">  # random_integer.c2 has moved to random_integer.renamed
+    resource &quot;random_integer&quot; &quot;renamed&quot; {
+        id     = &quot;3&quot;
+        # (3 unchanged attributes hidden)
+    }
+Plan: 0 to add, 0 to change, 0 to destroy.
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>moved</code> ブロック</th>
+<th><code>terraform state mv</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>記録</td>
+<td>構成に残る（レビューできる）</td>
+<td>その 1 つの状態だけを書き換える</td>
+</tr>
+<tr>
+<td>計画での確認</td>
+<td>できる</td>
+<td>実行の瞬間に書き換わる</td>
+</tr>
+<tr>
+<td>向く場面</td>
+<td>リファクタリングの標準（名前の変更・<code>count</code> から <code>for_each</code> へ・モジュールへの移動）</td>
+<td>1 つの状態だけの緊急の修正</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>moved</code> は <strong>残しておく</strong>（消すと、旧アドレスを使う利用者の計画が破棄になる）。</li>
+<li><code>moved</code> で、データソースとリソースの入れ替えはできない。リソース種別の変更は、プロバイダーが対応している場合だけ。</li>
+</ul>
+<h3>2.4 管理から外す：<code>removed</code> ブロックと <code>terraform state rm</code></h3>
+<p><strong>現実のオブジェクトを残したまま</strong>、Terraform の管理から外す。</p>
+<pre><code class="language-hcl">removed {
+  from = random_integer.g
+
+  lifecycle {
+    destroy = false          # 現実のオブジェクトを破棄しない
+  }
+}
+</code></pre>
+<pre><code class="language-text">  # random_integer.g will no longer be managed by Terraform, but will not be destroyed
+  # (destroy = false is set in the configuration)
+ . resource &quot;random_integer&quot; &quot;g&quot; {
+        id     = &quot;4&quot;
+        # (3 unchanged attributes hidden)
+    }
+
+│ Warning: Some objects will no longer be managed by Terraform
+│
+│ If you apply this plan, Terraform will discard its tracking information for
+│ the following objects, but it will not delete them:
+│  - random_integer.g
+</code></pre>
+<ul>
+<li><code>removed</code> ブロックの <code>from</code> は旧アドレス。<strong>リソースのブロックを消し、代わりに <code>removed</code> を書く</strong>。<code>destroy = false</code> を付けないと、現実のオブジェクトも破棄される（既定）。</li>
+<li><code>terraform state rm ADDR</code> は同じことをコマンドで行う（実行：<code>Removed random_integer.n</code> → <code>Successfully removed 1 resource instance(s).</code>）。<strong>現実のオブジェクトは消えない</strong>。構成にブロックが残っていると、次の計画で作成になる（<code>import</code> ブロックが残っていれば取り込みになる）。</li>
+<li>〔補足〕<code>removed</code> ブロックが使えるようになった版と、リソースの <code>lifecycle</code> の <code>destroy = false</code>（変更履歴の要約では 1.16）は、確認していない。カードにしない。</li>
+</ul>
+<h3>2.5 作り直す：<code>-replace</code> と <code>taint</code></h3>
+<ul>
+<li><strong><code>terraform apply -replace=ADDR</code></strong> で、そのリソースを作り直す。計画に出るので、実行前に影響を確認できる（実行：<code>will be replaced, as requested</code>）。</li>
+<li><code>terraform taint ADDR</code> は、状態に「作り直し」の印を付けるコマンド。<strong>公式が非推奨</strong>とし、<code>-replace</code> を勧める（他の人が、あなたが確認する前に計画を実行しうるため）。<code>terraform untaint</code> で印を外す。</li>
+<li><code>create_before_destroy</code> を付けたリソースの作り直しは、計画の記号が <code>+/-</code>（3 章）。</li>
+</ul>
+<h3>2.6 <code>-target</code>（例外）</h3>
+<p>特定のリソースと依存先だけを対象にする（3 章）。<strong>エラーからの復旧や、Terraform が勧めたとき</strong>に限る。日常的に使うと構成全体の整合が崩れ、ドリフトが隠れる（実行：計画に <code>Resource targeting is in effect</code> の警告が出る）。</p>
+<hr />
+<h2>3. 詳細ログ（7c）</h2>
+<p>挙動の原因が分からない、プロバイダーのエラーが不可解、バグの報告資料が要る、というときに使う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>環境変数</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TF_LOG</code></td>
+<td>ログの水準。<code>TRACE</code>（最も詳細）・<code>DEBUG</code>・<code>INFO</code>・<code>WARN</code>・<code>ERROR</code>。値を設定するとログが有効になる。<code>JSON</code> で JSON 形式（TRACE 以上。安定したインターフェースではない）</td>
+</tr>
+<tr>
+<td><code>TF_LOG_PATH</code></td>
+<td>ログを <strong>ファイルに追記</strong>する。これだけではログは書かれず（空のファイルができるだけ。実行で確認）、<code>TF_LOG</code> も要る</td>
+</tr>
+<tr>
+<td><code>TF_LOG_CORE</code></td>
+<td>Terraform 本体のログだけ（水準は <code>TF_LOG</code> と同じ）</td>
+</tr>
+<tr>
+<td><code>TF_LOG_PROVIDER</code></td>
+<td>プロバイダーのログだけ</td>
+</tr>
+</tbody>
+</table></div>
+<p>標準では <strong>stderr</strong> に出る。</p>
+<p>実行：水準による量の違い（<code>plan</code> 1 回分）。</p>
+<pre><code class="language-text">$ TF_LOG=INFO terraform plan
+2026-12-10T22:50:35.604Z [INFO]  Terraform version: 1.12.2
+2026-12-10T22:50:35.604Z [INFO]  Go runtime version: go1.24.2
+2026-12-10T22:50:35.604Z [INFO]  CLI args: []string{&quot;/bin/terraform&quot;, &quot;plan&quot;}
+...
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>行数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TF_LOG=DEBUG</code>（ファイルへ）</td>
+<td>85 行</td>
+</tr>
+<tr>
+<td><code>TF_LOG=TRACE</code>（ファイルへ）</td>
+<td>1205 行</td>
+</tr>
+<tr>
+<td><code>TF_LOG_PROVIDER=DEBUG</code>（ファイルへ）</td>
+<td>38 行</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>INFO</code> はバージョンや引数など、<code>DEBUG</code> はプラグインの起動など、<code>TRACE</code> は内部のやりとりまでを含む。</li>
+<li><strong>正しくない水準を指定すると、<code>TRACE</code> として動く</strong>（実行：<code>TF_LOG=VERBOSE</code> で <code>[WARN] Invalid log level: &quot;VERBOSE&quot;. Defaulting to level: TRACE. Valid levels are: [TRACE DEBUG INFO WARN ERROR OFF]</code>）。</li>
+<li><strong>ログに秘密が混じることがある</strong>。実行：<code>-var token=LEAKCHECK123</code> で <code>plan</code> を実行して <code>TRACE</code> のログを取ると、<strong>コマンドライン引数の行に値がそのまま</strong>入っていた。ログを共有する前に内容を確認し、秘密は引数ではなく環境変数やファイルで渡す。</li>
+<li>使い終わったら環境変数を外す（<code>unset TF_LOG</code>）。ログファイルは大きくなる。</li>
+</ul>
+<hr />
+<h2>4. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>考え方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>既存のリソースを Terraform で管理したい</td>
+<td><code>import</code> ブロック＋ <code>plan -generate-config-out</code>。1 つだけなら <code>terraform import</code> でもよい</td>
+</tr>
+<tr>
+<td>取り込んだら</td>
+<td><code>plan</code> が <strong>No changes</strong> になるまで構成を直す</td>
+</tr>
+<tr>
+<td>リソース名を変えたい</td>
+<td><code>moved</code> ブロック（<code>state mv</code> だけで済ませない）</td>
+</tr>
+<tr>
+<td>管理から外したい（現実は残す）</td>
+<td><code>removed</code> ブロック（<code>destroy = false</code>）または <code>state rm</code></td>
+</tr>
+<tr>
+<td>1 つだけ壊れた</td>
+<td><code>apply -replace=ADDR</code></td>
+</tr>
+<tr>
+<td>状態の中身を見たい</td>
+<td><code>state list</code>／<code>state show</code>／<code>show</code>。直接ファイルを編集しない</td>
+</tr>
+<tr>
+<td>原因不明のエラー</td>
+<td><code>TF_LOG=DEBUG</code>（または <code>TRACE</code>）を <code>TF_LOG_PATH</code> つきで。本体・プロバイダーを分けるなら <code>TF_LOG_CORE</code>／<code>TF_LOG_PROVIDER</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>5. 落としやすい点</h2>
+<ul>
+<li><strong>import は状態に記録するだけ</strong>。構成は自分で書く（ブロックなら生成の下書きが作れる）。</li>
+<li><strong><code>terraform import</code> は先に <code>resource</code> ブロックが必要で、計画のプレビューがない</strong>。</li>
+<li><strong><code>import</code> の ID の書式はリソースごとに違う</strong>。</li>
+<li><strong>生成された設定は下書き</strong>で、実験的な機能。</li>
+<li><strong><code>state mv</code> だけでは足りない</strong>。構成のアドレスも合わせないと、破棄と作成になる。<code>moved</code> ブロックを使う。</li>
+<li><strong><code>moved</code> ブロックを消さない</strong>。</li>
+<li><strong><code>removed</code> ブロックは <code>destroy = false</code> を付けないと、現実も破棄する</strong>。</li>
+<li><strong><code>state rm</code> は現実を消さない</strong>。構成が残っていれば、次の計画で作成になる。</li>
+<li><strong><code>taint</code> は非推奨</strong>。<code>-replace</code> を使う。</li>
+<li><strong><code>-target</code> は例外用</strong>。</li>
+<li><strong><code>TF_LOG_PATH</code> だけではログは出ない</strong>。<code>TF_LOG</code> が必要。</li>
+<li><strong>ログには秘密が混じりうる</strong>（<code>-var</code> の値が引数として出る）。</li>
+</ul>
+<hr />
+<h2>6. 事実 → 根拠（URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>import の概要。<code>import</code> ブロックは <code>resource</code> ブロックと対応が必要で、<code>-generate-config-out</code> で設定を生成できる</td>
+<td>https://developer.hashicorp.com/terraform/language/import</td>
+</tr>
+<tr>
+<td><code>terraform import</code> は 1 つずつ・先に <code>resource</code> ブロックが必要・設定は生成されない・ローカル実行・すべてのリソースが対応するとは限らない・<code>import</code> ブロックは複数・計画で確認できる</td>
+<td>https://developer.hashicorp.com/terraform/cli/import</td>
+</tr>
+<tr>
+<td><code>moved</code> ブロックによる名前の変更・<code>count</code>/<code>for_each</code> の変更・モジュールの移動、<code>moved</code> は残す推奨（消すと破壊的）</td>
+<td>https://developer.hashicorp.com/terraform/language/modules/develop/refactoring</td>
+</tr>
+<tr>
+<td>状態を手で変えることの危険とバックアップ</td>
+<td>https://developer.hashicorp.com/terraform/cli/state</td>
+</tr>
+<tr>
+<td><code>terraform taint</code> は非推奨。<code>apply -replace</code> を使う理由</td>
+<td>https://developer.hashicorp.com/terraform/cli/commands/taint</td>
+</tr>
+<tr>
+<td><code>TF_LOG</code> の水準・<code>TF_LOG_PATH</code>・<code>TF_LOG_CORE</code>・<code>TF_LOG_PROVIDER</code>・<code>JSON</code></td>
+<td>https://developer.hashicorp.com/terraform/internals/debugging</td>
+</tr>
+<tr>
+<td><code>-replace</code>・<code>-target</code> の説明</td>
+<td>https://developer.hashicorp.com/terraform/cli/commands/plan</td>
+</tr>
+<tr>
+<td><code>import</code> ブロックの実行・設定の生成（出力と警告）・コマンドのエラーと成功・<code>state mv</code> で破棄と作成になる・<code>moved</code>・<code>removed</code>・<code>state rm</code>・自動バックアップ・<code>-target</code> の警告</td>
+<td>実行（Terraform 1.12.2、<code>random</code> 3.9.1）</td>
+</tr>
+<tr>
+<td><code>TF_LOG</code> の各水準の行数・不正な水準は <code>TRACE</code>・<code>TF_LOG_PROVIDER</code>・<code>JSON</code>・ログにコマンドライン引数の秘密が入る</td>
+<td>実行（同上）</td>
+</tr>
+<tr>
+<td><code>state show -json</code>・<code>workspace list -json</code> は 1.17.3 で使え、1.12.2 では使えない</td>
+<td>実行（Terraform 1.17.3／1.12.2）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="06-state.html">状態（state）の管理（ローカルバックエンド・ロック・リモートバックエンド・ドリフト）</a></div><div><a href="08-hcp.html">HCP Terraform（ワークスペースとプロジェクト・実行・協調とガバナンス・連携）</a> →</div></div>
+</div></body></html>
