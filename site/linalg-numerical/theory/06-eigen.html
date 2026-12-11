@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>固有値・対角化・正定値（固有ベクトルの符号・対称行列・べき乗法） | 線形代数と数値計算（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 固有値・対角化・正定値（固有ベクトルの符号・対称行列・べき乗法）</nav>
+<h1>固有値・対角化・正定値（固有ベクトルの符号・対称行列・べき乗法）</h1>
+<p><strong>この章を終えたら</strong>: 固有値・固有ベクトルを定義から計算でき、<strong>対角化して行列の冪を求める</strong>ことと、<strong>実対称行列では固有ベクトルが直交し固有値が実</strong> であることを使える。数値計算では <strong>固有ベクトルの符号が一意でない</strong>（ライブラリごとに違う）こと、<strong>対称行列には <code>eigh</code>、一般には <code>eig</code></strong> を使い分けること、非対称行列の固有値は摂動に敏感なことを説明できる。正定値かどうかを <strong>コレスキー分解の成否</strong> で判定できる。</p>
+<hr />
+<h2>1. 固有値と固有ベクトル</h2>
+<blockquote>
+<p><strong>固有値・固有ベクトルと特性方程式</strong>　<code>F-LA-029</code></p>
+<div class="math-block">\[ A v = \lambda v\ (v \ne 0),\qquad \det(A - \lambda I) = 0 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>n×n の正方行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\lambda\)</td>
+<td>固有値（複素数のこともある）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(v\)</td>
+<td>固有ベクトル（零でない。定数倍しても固有ベクトル）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 固有ベクトルは «向き» だけが決まり、符号と長さは決まらない。重解の固有値では固有ベクトルが足りないことがある。</p>
+<p><strong>ポイント</strong>: n 次の特性多項式は n 個の複素根（重複を含む）を持つ。5 次以上の次数に一般の解の公式は無いので、数値計算は反復法（QR 法）で行う。</p>
+</blockquote>
+<p>\(Av=\lambda v\) は «A を掛けても向きが変わらず、λ 倍になるベクトル» を表す。\((A-\lambda I)v=0\) に零でない解があるには \(A-\lambda I\) が特異（3 章）でなければならず、特性方程式 \(\det(A-\lambda I)=0\) になる。</p>
+<p><strong>例</strong> \(B=\begin{pmatrix}4&1\\2&3\end{pmatrix}\)。\(\det(B-\lambda I)=(4-\lambda)(3-\lambda)-2=\lambda^2-7\lambda+10=(\lambda-5)(\lambda-2)\) から \(\lambda=5,\ 2\)。\(\lambda=2\) では \((B-2I)v=\begin{pmatrix}2&1\\2&1\end{pmatrix}v=0\) から \(v=(1,-2)^T\)。\(\lambda=5\) では \(v=(1,1)^T\)。NumPy の <code>eig</code> は <strong>長さ 1 に正規化した</strong> \((0.7071,\ 0.7071)\) と \((-0.4472,\ 0.8944)\) を返し、後者の比は \(1:-2\)（<code>[-0.4472, 0.8944]</code>÷(−0.4472)）。</p>
+<blockquote>
+<p><strong>固有値の和と積（トレースと行列式）</strong>　<code>F-LA-030</code></p>
+<div class="math-block">\[ \sum_{i=1}^{n}\lambda_{i} = \operatorname{tr}A,\qquad \prod_{i=1}^{n}\lambda_{i} = \det A \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\lambda_{i}\)</td>
+<td>A の固有値（重複を含めて n 個）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\operatorname{tr}A\)</td>
+<td>対角成分の和</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\det A\)</td>
+<td>行列式</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 正方行列。固有値の複素数も含めた和・積。</p>
+<p><strong>ポイント</strong>: 検算に使える。det A = 0 ⇔ 固有値に 0 がある ⇔ 特異。</p>
+</blockquote>
+<p>例で \(5+2=7=\operatorname{tr}B\)、\(5\times2=10=\det B\)。<strong>検算に使う</strong>。</p>
+<h2>2. 対角化と行列の冪</h2>
+<blockquote>
+<p><strong>対角化と行列の冪</strong>　<code>F-LA-031</code></p>
+<div class="math-block">\[ A = P D P^{-1},\qquad A^{k} = P D^{k} P^{-1} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>固有ベクトルを列に並べた正則行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(D\)</td>
+<td>固有値を対角に並べた対角行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>冪の指数（自然数）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: n 個の線形独立な固有ベクトルがあるとき（対角化可能）。重解の固有値でも独立な固有ベクトルが足りないと対角化できない（ジョルダン標準形が要る）。</p>
+<p><strong>ポイント</strong>: P の条件数が大きいと数値的に不安定。対称行列なら P は直交行列（条件数 1）で安全。</p>
+</blockquote>
+<p><strong>理由</strong>: 固有ベクトルを列にした P で \(AP=PD\)（各列が \(Av_i=\lambda_iv_i\)）。P が正則なら \(A=PDP^{-1}\)。\(A^k=PD^kP^{-1}\) は \(PDP^{-1}\) を k 個掛けたとき中間の \(P^{-1}P\) が消えるから。</p>
+<p><strong>例（B の 10 乗）</strong> \(B^{10}=\begin{pmatrix}6510758&3254867\\6509734&3255891\end{pmatrix}\)。<code>matrix_power</code> と \(PD^{10}P^{-1}\)（固有分解）が全成分で一致した（丸め誤差の範囲）。</p>
+<p><strong>例（フィボナッチ数）</strong>。\(F=\begin{pmatrix}1&1\\1&0\end{pmatrix}\) の固有値は \(\varphi=\frac{1+\sqrt5}2=1.618034\) と \(\psi=\frac{1-\sqrt5}2=-0.618034\)（特性方程式 \(\lambda^2-\lambda-1=0\)）。\(F^n\) の (1,2) 成分が第 n 項で、対角化から \(F_n=(\varphi^n-\psi^n)/\sqrt5\)（ビネの公式）。浮動小数点で \(\varphi^n/\sqrt5\) を丸める：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">n</th>
+<th style="text-align:right">厳密な \(F_n\)</th>
+<th style="text-align:right">\(\varphi^n/\sqrt5\)（倍精度）</th>
+<th style="text-align:right">丸めた値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">55</td>
+<td style="text-align:right">55.0036</td>
+<td style="text-align:right">55</td>
+</tr>
+<tr>
+<td style="text-align:right">30</td>
+<td style="text-align:right">832040</td>
+<td style="text-align:right">832040.0000002</td>
+<td style="text-align:right">832040</td>
+</tr>
+<tr>
+<td style="text-align:right">70</td>
+<td style="text-align:right">190392490709135</td>
+<td style="text-align:right">190392490709135.44</td>
+<td style="text-align:right">190392490709135</td>
+</tr>
+<tr>
+<td style="text-align:right">80</td>
+<td style="text-align:right">23416728348467685</td>
+<td style="text-align:right">2.3416728348467744e16</td>
+<td style="text-align:right"><strong>23416728348467744</strong>（誤り）</td>
+</tr>
+</tbody>
+</table></div>
+<p>n=80 の \(F_n\) は \(2^{53}\approx9.007\times10^{15}\) を超え、倍精度の整数の幅（8 章）を越えるので、<strong>公式は正しくても値が違う</strong>。整数が必要なら整数のまま冪を計算する（Python の整数は桁あふれしない）。</p>
+<h3>対角化できない行列</h3>
+<p>\(J=\begin{pmatrix}1&1\\0&1\end{pmatrix}\) の固有値は重解 \(1,1\) だが、\(J-I=\begin{pmatrix}0&1\\0&0\end{pmatrix}\) のランクは 1 なので <strong>独立な固有ベクトルは 1 本だけ</strong>（欠陥行列）。<code>eig</code> は 2 本の固有ベクトルを返すが、<strong>ほぼ平行</strong> で \((1,0)\) と \((-1,\ \approx10^{-16})\)、固有ベクトル行列の条件数は \(9.0\times10^{15}\)（NumPy・Julia）。<strong><code>eig</code> は «対角化できない» ことを警告しない</strong>。固有ベクトル行列の条件数を見ると分かる。</p>
+<h2>3. 実対称行列</h2>
+<blockquote>
+<p><strong>スペクトル定理（実対称行列）</strong>　<code>F-LA-032</code></p>
+<div class="math-block">\[ A = A^{T}\ \Longrightarrow\ A = Q \Lambda Q^{T},\qquad Q^{T}Q = I,\ \Lambda \text{ は実対角行列} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>実対称行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Q\)</td>
+<td>固有ベクトル（正規直交）を並べた直交行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\Lambda\)</td>
+<td>固有値（すべて実数）を対角に並べた行列</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 実対称（複素ならエルミート）行列のとき。固有値が重複しても正規直交な固有ベクトルが選べる。</p>
+<p><strong>ポイント</strong>: 対称行列の固有値問題は非対称より遥かに安定（固有値の摂動は ‖E‖ 以内）。</p>
+</blockquote>
+<p><strong>直交性の証明の筋道</strong>: 相異なる固有値 \(\lambda\ne\mu\) の固有ベクトル \(u,v\) について、\(\lambda\,u\cdot v=(Au)\cdot v=u\cdot(A^Tv)=u\cdot(Av)=\mu\,u\cdot v\)。\(\lambda\ne\mu\) なので \(u\cdot v=0\)。<strong>固有値が実</strong> なのは、複素固有値があるとして \(x^HAx=\lambda\,x^Hx\) の左辺が実数（A の対称性から）であることから出る。</p>
+<p><strong>例</strong> \(S=\begin{pmatrix}4&1&0\\1&3&1\\0&1&2\end{pmatrix}\) の固有値は \(1.2679,\ 3,\ 4.7321\)（\(3\pm\sqrt3\) と 3）。\(Q\) は \(\|Q^TQ-I\|=3.3\times10^{-16}\)、\(\|Q\Lambda Q^T-S\|=8.9\times10^{-16}\)。トレース 9 ＝ 固有値の和、行列式 18 ＝ 固有値の積。</p>
+<p><strong>対称行列に使う関数</strong>: NumPy は <code>eigh</code>（Hermitian の h）、Julia は <code>eigen(Symmetric(A))</code>。対称性を使うので <strong>速く、固有値は実で昇順に並び、固有ベクトルは直交する</strong>（LAPACK の <code>dsyevd</code>）。一般の行列用 <code>eig</code>（<code>dgeev</code>）は複素の結果を返しうる。</p>
+<h2>4. 固有ベクトルの符号は決まらない</h2>
+<p>\(v\) が固有ベクトルなら \(-v\) もそう（\(cv\) も）。<strong>ライブラリが返す符号は実装の規約で、数学の事実ではない</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>行列</th>
+<th>NumPy <code>eig</code></th>
+<th>NumPy <code>eigh</code></th>
+<th>Julia <code>eigen</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\begin{pmatrix}2&1\\1&2\end{pmatrix}\) の λ=1 の固有ベクトル</td>
+<td>\((-0.7071,\ 0.7071)\)</td>
+<td>\((-0.7071,\ 0.7071)\)</td>
+<td>\((-0.7071,\ 0.7071)\)</td>
+</tr>
+<tr>
+<td>同 λ=3</td>
+<td>\((0.7071,\ 0.7071)\)</td>
+<td>\((0.7071,\ 0.7071)\)</td>
+<td>\((0.7071,\ 0.7071)\)</td>
+</tr>
+<tr>
+<td>3×3 の \(S\) の λ=4.73 の第 1 成分</td>
+<td>—</td>
+<td>\(-0.7887\)</td>
+<td>\(+0.7887\)</td>
+</tr>
+</tbody>
+</table></div>
+<p>（<code>eig</code> は固有値を <strong>昇順に並べない</strong>。上の 2×2 では \([3,\ 1]\) の順に返した。<code>eigh</code> と Julia は昇順。）</p>
+<p>\(S\) の最大固有値の固有ベクトルは NumPy では \((-0.789,-0.577,-0.211)\)、Julia では \((0.789,0.577,0.211)\) と <strong>符号が逆</strong>。乱数の対称行列 4×4 で NumPy の <code>eigh</code> の第 1 列の符号は seed によって \((+,-,+,+)\) や \((+,-,-,+)\) になる。</p>
+<p><strong>扱い方</strong>: 符号を比べるなら、<strong>\(|u\cdot v|=1\)（絶対値）かどうか</strong> や、\(Av-\lambda v\) の残差で確認する。結果を保存・比較するときは «第 1 成分が正» のような <strong>規約を自分で決めて揃える</strong>。固有値が <strong>重複</strong> すると、固有空間内で基底が回転でき、固有ベクトルは符号どころか <strong>一意ですらない</strong>。</p>
+<p><strong><code>eigh</code> は片方の三角しか読まない</strong>。NumPy の <code>eigh</code> は既定で <strong>下三角</strong>（<code>UPLO='L'</code>）、Julia の <code>Symmetric(A)</code> は既定で <strong>上三角</strong> を使う。対称でない行列を渡しても検査されない：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>\(N=\begin{pmatrix}2&100\\1&3\end{pmatrix}\)</th>
+<th>固有値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>eig(N)</code>（正しい）</td>
+<td>\(-7.51,\ 12.51\)</td>
+</tr>
+<tr>
+<td>NumPy <code>eigh(N)</code>（既定、下三角を使う）</td>
+<td>\(1.38,\ 3.62\)</td>
+</tr>
+<tr>
+<td>NumPy <code>eigh(N, UPLO='U')</code>・Julia <code>Symmetric(N)</code></td>
+<td>\(-97.5,\ 102.5\)</td>
+</tr>
+</tbody>
+</table></div>
+<p>どれも非対称な N の固有値としては <strong>誤り</strong>。<strong>対称であることを前提にしてよいかは自分で確かめる</strong>（<code>allclose(A, A.T)</code>）。</p>
+<h2>5. 固有値の安定性</h2>
+<p><strong>対称行列は安定</strong>: 摂動 \(E\)（対称）を加えたときの固有値の変化は \(\|E\|_2\) 以内（ワイルの不等式〔補足〕）。10×10 の三重対角対称行列（対角 0、隣が 1）の隅 2 か所に \(10^{-10}\) を足すと、固有値の最大変化は \(3.6\times10^{-11}\)（<code>eigvalsh</code>）。</p>
+<p><strong>非対称行列は敏感になりうる</strong>: 10×10 の «ジョルダン風» の行列（上の対角が 1、その他 0 で、左下の隅だけ \(\varepsilon=10^{-10}\)）の特性方程式は \(\lambda^{10}=\varepsilon\) で、固有値の絶対値は \(\varepsilon^{1/10}=0.1\)。つまり <strong>\(10^{-10}\) の摂動が 0.1 の固有値の変化（\(10^9\) 倍）</strong> を生む。実際に <code>eigvals</code> は絶対値 0.1 を返した（NumPy・Julia）。<strong>非対称行列の固有値は、条件数の悪い（対角化が不安定な）ときに誤差を増幅する</strong>。固有値を使う前に、<strong>固有ベクトル行列の条件数</strong> か残差 \(\|Av-\lambda v\|\) を確かめる。</p>
+<h2>6. 正定値</h2>
+<blockquote>
+<p><strong>正定値行列の同値条件</strong>　<code>F-LA-033</code></p>
+<div class="math-block">\[ x^{T}Ax \gt 0\ (x \ne 0) \iff \lambda_{i}(A) \gt 0\ \text{（すべて）} \iff A = L L^{T}\ (L \text{ は正則な下三角}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>実対称行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>零でない n 次元ベクトル</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\lambda_{i}(A)\)</td>
+<td>A の固有値</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 対称行列に限る。≧ にした «半正定値» は固有値が 0 以上（コレスキーは一般に失敗する）。</p>
+<p><strong>ポイント</strong>: 数値で判定するなら、コレスキーを試して成功すれば正定値。固有値の最小が負・0 かどうかを許容誤差つきで見る方法もある。</p>
+</blockquote>
+<p><strong>意味</strong>: 2 次形式 \(x^TAx\) が常に正 ＝ 谷底が 1 点の «お椀» 型。最適化では <strong>ヘッセ行列が正定値なら極小</strong>、統計では <strong>共分散行列は半正定値</strong>。</p>
+<p><strong>例</strong></p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>行列</th>
+<th>固有値</th>
+<th><code>cholesky</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\begin{pmatrix}2&-1\\-1&2\end{pmatrix}\)</td>
+<td>\(1,\ 3\)</td>
+<td>成功（正定値）</td>
+</tr>
+<tr>
+<td>\(\begin{pmatrix}1&2\\2&1\end{pmatrix}\)</td>
+<td>\(-1,\ 3\)</td>
+<td>失敗（不定）</td>
+</tr>
+<tr>
+<td>\(\begin{pmatrix}1&1\\1&1\end{pmatrix}\)</td>
+<td>\(0,\ 2\)</td>
+<td>失敗（半正定値で特異）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>実務の判定</strong>: 固有値をすべて求めるより、<strong>コレスキー分解を試す</strong> ほうが速い（4 章）。失敗＝正定値でない。ただし丸め誤差があるので、«ほぼ半正定値» の行列（相関行列を推定した結果など）は <strong>失敗・成功が不安定</strong>。そのときは小さな \(\lambda I\) を足して調整する（例: 5×5 のランク 3 のグラム行列 \(Z^TZ\) は <code>cholesky</code> に失敗するが、\(10^{-8}I\) を足すと成功した）。</p>
+<h2>7. 計算法：べき乗法</h2>
+<blockquote>
+<p><strong>べき乗法の収束率と離散系の安定性</strong>　<code>F-LA-035</code></p>
+<div class="math-block">\[ \text{べき乗法の誤差} \sim \left|\dfrac{\lambda_{2}}{\lambda_{1}}\right|^{k},\qquad x_{k+1} = Ax_{k}\ \text{が 0 に収束} \iff \rho(A) \lt 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\lambda_{1}, \lambda_{2}\)</td>
+<td>絶対値が最大・2 番目の固有値</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>反復の回数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(\rho(A)\)</td>
+<td>スペクトル半径（固有値の絶対値の最大）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 最大固有値が重複せず、初期ベクトルがその固有ベクトルの成分を持つとき。固有値が複素の場合は絶対値で測る。</p>
+<p><strong>ポイント</strong>: 非正規な行列では ρ(A) ＜ 1 でも途中で ‖A^k‖ が大きく膨らむことがある（本文の例）。</p>
+</blockquote>
+<p><strong>べき乗法</strong>: 適当な x に A を繰り返し掛けて長さを 1 にそろえると、<strong>絶対値最大の固有値の固有ベクトル</strong> に近づく。理由は、x を固有ベクトルの線形結合で書くと、\(A^kx=\sum c_i\lambda_i^kv_i\) で最大の \(\lambda_1^k\) が支配的になるから。<strong>例</strong> \(M=\begin{pmatrix}2&1\\1&3\end{pmatrix}\)（固有値 \(1.382,\ 3.618\)、比 0.382）、\(x_0=(1,0)\)。反復ごとの <strong>レイリー商</strong>（下の式）の誤差：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">k</th>
+<th style="text-align:right">レイリー商</th>
+<th style="text-align:right">誤差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td style="text-align:right">3.0000000000</td>
+<td style="text-align:right">\(6.2\times10^{-1}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">3.5000000000</td>
+<td style="text-align:right">\(1.2\times10^{-1}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">3.6153846154</td>
+<td style="text-align:right">\(2.7\times10^{-3}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td style="text-align:right">3.6179775281</td>
+<td style="text-align:right">\(5.7\times10^{-5}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td style="text-align:right">3.6180327869</td>
+<td style="text-align:right">\(1.2\times10^{-6}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">3.6180339632</td>
+<td style="text-align:right">\(2.6\times10^{-8}\)</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>レイリー商</strong>　<code>F-LA-034</code></p>
+<div class="math-block">\[ R(x) = \dfrac{x^{T}Ax}{x^{T}x},\qquad \lambda_{\min} \le R(x) \le \lambda_{\max} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R(x)\)</td>
+<td>x のレイリー商</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>実対称行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\lambda_{\min}, \lambda_{\max}\)</td>
+<td>A の最小・最大の固有値</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: A が実対称のとき、x ≠ 0。等号は x が対応する固有ベクトルのとき。</p>
+<p><strong>ポイント</strong>: 固有ベクトルの近似に対する固有値の近似は «誤差の 2 乗» で良くなる（本文のべき乗法の表）。</p>
+</blockquote>
+<p>誤差は 1 回ごとに約 0.146 倍。これは \((\lambda_2/\lambda_1)^2=0.382^2=0.1459\) に一致する。ベクトルの誤差は \(0.382^k\) で減り、<strong>レイリー商の誤差はその 2 乗で減る</strong>。比が 1 に近いと遅い。</p>
+<p><strong>実際のライブラリの固有値計算</strong>は、行列をまず ヘッセンベルク形（対称なら三重対角）に直し、QR 法の反復をする（LAPACK の <code>dgeev</code>・<code>dsyevd</code>）〔補足：アルゴリズムの詳細は本章で扱わない〕。<strong>べき乗法は大規模な疎行列の最大固有値に使う</strong>。</p>
+<p><strong>非正規行列の落とし穴</strong>。離散システム \(x_{k+1}=Ax_k\) は \(\rho(A)\lt1\) なら 0 に収束する。しかし \(T=\begin{pmatrix}0.9&10\\0&0.9\end{pmatrix}\)（固有値は 0.9 の重解、\(\rho=0.9\)）では</p>
+<pre><code class="language-text">‖T^k‖₂:  k=1: 10.1   k=5: 32.8   k=10: 38.7   k=20: 27.0   k=50: 2.9   k=100: 0.03
+最大 38.7（k≈10 付近）
+</code></pre>
+<p><strong>最終的には 0 に収束するが、途中で 38 倍まで膨らむ</strong>。固有値だけでは過渡的な増大が分からない（固有ベクトルが直交しない «非正規» 行列の性質）。制御・時間発展の安定性を固有値だけで判断しない。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>使う関数・考え方</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対称（エルミート）行列の固有値問題</td>
+<td><code>eigh</code>（昇順、直交、速い）</td>
+<td>実固有値・直交ベクトルが保証される</td>
+</tr>
+<tr>
+<td>一般の行列</td>
+<td><code>eig</code>。固有ベクトル行列の条件数と残差を確認</td>
+<td>対角化不能・敏感さに気づける</td>
+</tr>
+<tr>
+<td>最大（または最小）固有値だけ</td>
+<td>べき乗法、逆べき乗法、疎行列用の反復法</td>
+<td>全部は不要で高価</td>
+</tr>
+<tr>
+<td>正定値の判定</td>
+<td>コレスキーを試す</td>
+<td>速い。ほぼ特異なら \(\lambda I\) を足す</td>
+</tr>
+<tr>
+<td>固有ベクトルの比較・保存</td>
+<td>符号の規約を自分で決める。比較は絶対値で</td>
+<td>符号は不定</td>
+</tr>
+<tr>
+<td>行列の冪・指数関数</td>
+<td>対角化可能かを確認。対称なら <code>eigh</code>。不安定なら別の方法</td>
+<td>\(PD^kP^{-1}\) は P の条件数に影響される</td>
+</tr>
+<tr>
+<td>固有値の誤差が気になる</td>
+<td>対称なら安心、非対称なら条件数</td>
+<td>摂動の増幅が違う</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong>固有ベクトルの符号・順序</strong> をライブラリ間で比べて «違う» と判断する。<code>eig</code> は昇順でもない。</li>
+<li><strong>非対称行列を <code>eigh</code> に渡す</strong>（検査されず、片側の三角だけが使われる。NumPy と Julia で既定の三角が逆）。</li>
+<li>固有値が <strong>実数で出るはず</strong> の問題で、<code>eig</code> の結果の <strong>微小な虚部</strong> を無視せず混乱する（丸め誤差。対称なら <code>eigh</code>）。</li>
+<li><strong>対角化できる</strong> ことを確かめずに \(PD^kP^{-1}\) を使う（欠陥行列では P がほぼ特異）。</li>
+<li><strong>固有値の絶対値が 1 未満なら安全</strong> と考える（非正規行列の過渡的な増大）。</li>
+<li>固有値の <strong>絶対値でなく実部で順序づけ</strong> て、複素固有値を取り違える。</li>
+<li>正定値の判定に <strong><code>det &gt; 0</code></strong> を使う（左上の \(k\times k\) の小行列式がすべて正であることが必要で、行列式だけでは不十分。\(-I_2\) は \(\det=1\gt0\) だが正定値ではない。数値では条件数の問題も出る）。</li>
+<li>固有値の積が行列式、和がトレース、を <strong>複素固有値も含めて</strong> 数える。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>特性方程式、\(\sum\lambda=\operatorname{tr}\)、\(\prod\lambda=\det\)、\(A^k=PD^kP^{-1}\)</td>
+<td>本文の導出（標準的な定理）。例は <code>eig</code> の結果で数値確認</td>
+</tr>
+<tr>
+<td>対称行列の固有ベクトルの直交と固有値の実性</td>
+<td>本文の証明の筋道（標準的な定理）</td>
+</tr>
+<tr>
+<td>B・S・フィボナッチの値、\(B^{10}\)</td>
+<td>実行（NumPy <code>eig</code>・<code>eigh</code>・<code>matrix_power</code>。厳密なフィボナッチ数は Python の整数、Julia でも S の固有値一致）</td>
+</tr>
+<tr>
+<td>欠陥行列 J の固有ベクトル行列の条件数 \(9.0\times10^{15}\)</td>
+<td>実行（NumPy <code>eig</code>・Julia <code>eigen</code>）。rank(J−I)=1 は厳密</td>
+</tr>
+<tr>
+<td><code>eig</code>・<code>eigh</code>・Julia <code>eigen</code> の符号と順序（表）</td>
+<td>実行（NumPy 2.5.2、Julia 1.13.2）。<strong>ライブラリの規約</strong></td>
+</tr>
+<tr>
+<td>NumPy <code>eigh</code> の既定は下三角（UPLO='L'）、Julia <code>Symmetric(A)</code> の既定は上三角</td>
+<td>実行（N の結果の食い違いで確認）</td>
+</tr>
+<tr>
+<td>LAPACK のルーチン名（<code>dgeev</code>、<code>dsyevd</code>）</td>
+<td>NumPy 2.5.2 のバイナリ中の文字列。<strong>実装の事実</strong></td>
+</tr>
+<tr>
+<td>ジョルダン風の行列 \(\lambda^{10}=\varepsilon\)、対称行列の摂動 \(3.6\times10^{-11}\)</td>
+<td>導出と実行（NumPy <code>eigvals</code>・<code>eigvalsh</code>。Julia も 0.1）</td>
+</tr>
+<tr>
+<td>べき乗法の表と比 0.146</td>
+<td>実行（自作のべき乗法、レイリー商）。比 \(0.382^2\) との一致</td>
+</tr>
+<tr>
+<td>非正規行列 T の過渡的増大 38.7</td>
+<td>実行（NumPy <code>norm</code>。Julia の <code>opnorm</code> の最大も 38.7）</td>
+</tr>
+<tr>
+<td>正定値の例とコレスキーの成否、\(10^{-8}I\) の効果</td>
+<td>実行（NumPy。<code>default_rng(1)</code> の 3×5 乱数の Gram 行列）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕ワイルの不等式（対称行列の固有値の摂動）の証明は省略した。QR 法のアルゴリズムの詳細も扱っていない。レイリー商の誤差が 2 乗で減ることは本文の表で確かめたが、一般の証明はしていない。</p>
+
+<div class="pager"><div>← <a href="05-qr.html">直交性・QR分解・最小二乗（グラム・シュミット・正規方程式の条件数の悪さ）</a></div><div><a href="07-svd.html">特異値分解・低ランク近似・PCA（SVD は最も頑健な道具）</a> →</div></div>
+</div></body></html>

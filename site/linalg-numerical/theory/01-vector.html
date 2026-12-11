@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ベクトル・内積・ノルム（長さ・角度・直交・射影） | 線形代数と数値計算（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ベクトル・内積・ノルム（長さ・角度・直交・射影）</nav>
+<h1>ベクトル・内積・ノルム（長さ・角度・直交・射影）</h1>
+<p><strong>この章を終えたら</strong>: ベクトルの長さ・距離・角度を «内積» から計算でき、1・2・∞ ノルムを <strong>目的に合わせて選べる</strong>。正射影で «ベクトルを方向成分と残りに分ける» 操作ができ、最小二乗（5 章）に進む準備が整う。NumPy で <code>(n,)</code> と <code>(n,1)</code> の配列を取り違えて意図しない行列を作る失敗と、<code>norm</code> の途中でオーバーフローする失敗を避けられる。</p>
+<p><strong>表記</strong>: ベクトルは断りが無ければ <strong>列ベクトル</strong>。\(x\in\mathbb{R}^n\) は実数 n 個を縦に並べたもの。第 i 成分を \(x_i\) と書く。</p>
+<hr />
+<h2>1. ベクトルと線形結合・線形独立</h2>
+<p>ベクトル \(v_1,\dots,v_k\) と実数 \(c_1,\dots,c_k\) から作る \(c_1v_1+\dots+c_kv_k\) を <strong>線形結合</strong> という。これらの線形結合の全体を <strong>張る空間</strong>（span）という。</p>
+<p><strong>線形独立</strong> とは、\(c_1v_1+\dots+c_kv_k=0\) となるのが \(c_1=\dots=c_k=0\) のときだけ、ということ。言い換えると «どのベクトルも他のベクトルの線形結合で書けない»。独立でないとき <strong>線形従属</strong> といい、冗長なベクトルが含まれている。</p>
+<p>行列で見ると、\(v_1,\dots,v_k\) を列に並べた行列 \(V\) の <strong>ランク</strong>（独立な列の最大数、3 章）が k に等しいことが、線形独立と同じ意味になる。</p>
+<p><strong>例</strong> \((1,2,3)\), \((4,5,6)\), \((7,8,9)\) を列に並べた行列のランクは</p>
+<pre><code class="language-python">A = np.array([[1,2,3],[4,5,6],[7,8,9.]])
+np.linalg.matrix_rank(A)
+</code></pre>
+<pre><code class="language-text">2
+</code></pre>
+<p>3 本は線形従属で、実際に \((1,2,3)-2(4,5,6)+(7,8,9)=(0,0,0)\) が成り立つ（Julia の <code>rank</code> も 2）。<strong>ただし «ランクが 2» は丸め誤差を含む浮動小数点でも安定に 2 と出た例</strong>であり、一般に数値のランクは許容誤差つきの概念になる（3 章・7 章）。</p>
+<h2>2. 内積</h2>
+<blockquote>
+<p><strong>内積（標準内積）</strong>　<code>F-LA-001</code></p>
+<div class="math-block">\[ x \cdot y = x^{T} y = \sum_{i=1}^{n} x_{i} y_{i} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x, y\)</td>
+<td>同じ次元 n の実ベクトル（列ベクトル）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>ベクトルの次元</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(x_{i}, y_{i}\)</td>
+<td>第 i 成分</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 実ベクトルの場合。複素ベクトルでは一方を複素共役にする（x^H y）。</p>
+<p><strong>ポイント</strong>: 対称（x·y = y·x）で、各引数について線形。x·x = ‖x‖² ≥ 0。</p>
+</blockquote>
+<p>内積は «似ている度合い» と «射影の長さ» を測る。性質は 3 つ（<strong>対称・線形・正定値</strong>）で、これを満たす演算をすべて内積と呼ぶ。実際に使うのはほぼ標準内積だけ。</p>
+<p><strong>例</strong> \(x=(1,2,2)\)、\(y=(2,-1,0)\) なら \(x\cdot y=2-2+0=0\)。内積が 0 なので <strong>直交</strong> している。</p>
+<p>内積が 0 であることと「x か y が 0 である」ことは別。<strong>零ベクトルでないのに内積が 0</strong> という状態が直交で、2 次元・3 次元の «直角» を一般化したものである。</p>
+<h3>コーシー・シュワルツの不等式</h3>
+<blockquote>
+<p><strong>コーシー・シュワルツの不等式と三角不等式</strong>　<code>F-LA-003</code></p>
+<div class="math-block">\[ |x \cdot y| \le \|x\|\,\|y\|,\qquad \|x+y\| \le \|x\| + \|y\| \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x, y\)</td>
+<td>同じ次元のベクトル</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 等号は x と y が平行（一方が他方のスカラー倍）のとき（コーシー・シュワルツ）。</p>
+<p><strong>ポイント</strong>: コーシー・シュワルツから三角不等式が出る。これがあるから 2 ノルムは距離として使える。</p>
+</blockquote>
+<p><strong>証明の筋道</strong>（\(y\ne 0\)）。任意の実数 t に対して \(\|x-ty\|^2\ge 0\)。展開すると \(\|x\|^2-2t\,(x\cdot y)+t^2\|y\|^2\ge 0\) で、これは t の 2 次式がいつも 0 以上ということ。したがって判別式が 0 以下：\((x\cdot y)^2-\|x\|^2\|y\|^2\le 0\)。これが不等式そのもの。等号は 2 次式が重根をもつとき、つまり \(x=ty\) となる t があるとき。</p>
+<p><strong>三角不等式</strong>は \(\|x+y\|^2=\|x\|^2+2x\cdot y+\|y\|^2\le(\|x\|+\|y\|)^2\) から出る（中央の項に上の不等式を使う）。</p>
+<h2>3. ノルム（長さ）</h2>
+<blockquote>
+<p><strong>ノルム（1・2・∞）</strong>　<code>F-LA-002</code></p>
+<div class="math-block">\[ \|x\|_{1} = \sum_{i=1}^{n} |x_{i}|,\quad \|x\|_{2} = \sqrt{\sum_{i=1}^{n} x_{i}^{2}},\quad \|x\|_{\infty} = \max_{i} |x_{i}| \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x\)</td>
+<td>n 次元ベクトル</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(|x|_{p}\)</td>
+<td>x の p ノルム</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x_{i}\)</td>
+<td>第 i 成分</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 一般の p ノルムは (Σ|x_i|^p)^{1/p}（p ≥ 1）。0 ＜ p ＜ 1 は三角不等式を満たさずノルムではない。</p>
+<p><strong>ポイント</strong>: 2 ノルムは普通の長さ（距離）。1 ノルムは «絶対値の和»、∞ ノルムは «最大成分».</p>
+</blockquote>
+<p>ノルムとは «長さ» の一般化で、次の 3 条件を満たす関数をいう：<strong>正定値</strong>（\(\|x\|\ge0\)、等号は x=0 のみ）、<strong>斉次</strong>（\(\|cx\|=|c|\|x\|\)）、<strong>三角不等式</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ノルム</th>
+<th>意味</th>
+<th>使う場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2 ノルム</td>
+<td>ふつうの距離</td>
+<td>最小二乗・直交性・SVD。回転しても変わらない</td>
+</tr>
+<tr>
+<td>1 ノルム</td>
+<td>絶対値の和</td>
+<td>外れ値に比較的強い評価、スパースな解を促す正則化（L1）</td>
+</tr>
+<tr>
+<td>∞ ノルム</td>
+<td>最大の成分</td>
+<td>«どの成分も許容範囲内» を保証したいとき（最大誤差）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>例</strong> \(v=(3,-4,12)\) のとき、\(\|v\|_1=19\)、\(\|v\|_2=13\)、\(\|v\|_\infty=12\)。p ノルムは p を大きくすると ∞ ノルムに近づく：</p>
+<pre><code class="language-text">p=1: 19.0     p=2: 13.0     p=4: 12.0485
+p=8: 12.00025 p=16: 12.00000002   p=64: 12.0
+</code></pre>
+<blockquote>
+<p><strong>1・2・∞ ノルムの大小関係</strong>　<code>F-LA-006</code></p>
+<div class="math-block">\[ \|x\|_{\infty} \le \|x\|_{2} \le \|x\|_{1} \le \sqrt{n}\,\|x\|_{2} \le n\,\|x\|_{\infty} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x\)</td>
+<td>n 次元ベクトル</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>次元</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 任意の x。有限次元ではどのノルムも定数倍の範囲で同じ大きさ（ノルムの同値性）。</p>
+<p><strong>ポイント</strong>: 同値でも定数は次元 n とともに大きくなる。«収束するか» は同じでも «誤差の大きさ» は変わる。</p>
+</blockquote>
+<p>上の表の例は \(12\le13\le19\le\sqrt3\cdot13=22.52\le36\) で確かに成り立つ。<strong>同値と言っても定数は次元で増える</strong>：1 万次元では 2 ノルムと 1 ノルムの比が最大 100 倍まで開きうる。どのノルムで «小さい» と言うかで、収束判定の厳しさが変わる。</p>
+<h2>4. 角度・余弦類似度</h2>
+<blockquote>
+<p><strong>2 つのベクトルのなす角（余弦）</strong>　<code>F-LA-004</code></p>
+<div class="math-block">\[ \cos\theta = \dfrac{x \cdot y}{\|x\|\,\|y\|} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\theta\)</td>
+<td>x と y のなす角</td>
+<td>rad</td>
+</tr>
+<tr>
+<td>\(x, y\)</td>
+<td>零でないベクトル</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: x, y ≠ 0。cosθ = 0 のとき直交。</p>
+<p><strong>ポイント</strong>: コーシー・シュワルツにより右辺は −1 以上 1 以下。余弦類似度（cosine similarity）と同じもの。</p>
+</blockquote>
+<p><strong>例</strong> \(a=(3,4)\)、\(b=(1,0)\) なら \(\cos\theta=3/5=0.6\)、\(\theta=53.13^\circ\)。</p>
+<p><strong>余弦類似度は «向きだけ» を見る</strong>。\(p=(1,0)\) と \(q=(10,0)\) は距離が 9 もあるのに余弦は 1（同じ向き）。文書の単語の出現数のように «全体の量» に意味がないときは余弦、量にも意味があるときは距離を使う、と目的で選ぶ。</p>
+<h2>5. 正射影と直交分解</h2>
+<blockquote>
+<p><strong>正射影</strong>　<code>F-LA-005</code></p>
+<div class="math-block">\[ \mathrm{proj}_{u}(x) = \dfrac{u \cdot x}{u \cdot u}\, u \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(u\)</td>
+<td>射影先の方向を決める零でないベクトル</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>射影されるベクトル</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: u ≠ 0。残り x − proj_u(x) は u と直交する。</p>
+<p><strong>ポイント</strong>: 長さ 1 の u なら (u·x)u。最小二乗（5 章）の «直線への射影» の基本形。</p>
+</blockquote>
+<p><strong>導出</strong>: \(x\) のうち \(u\) 方向の成分を \(tu\) と置き、残り \(x-tu\) が \(u\) と直交する条件 \(u\cdot(x-tu)=0\) を解くと \(t=(u\cdot x)/(u\cdot u)\)。</p>
+<p><strong>例</strong> \(a=(3,4)\) を \(u=(2,1)\) の方向に射影する：</p>
+<pre><code class="language-python">u = np.array([2.,1.]); a = np.array([3.,4.])
+p = (a@u)/(u@u)*u        # [4. 2.]
+a - p                    # [-1. 2.]   ← 残り
+(a - p) @ u              # 0.0
+</code></pre>
+<p>\(a=(4,2)+(-1,2)\) と分かれ、2 つの成分は直交する。<strong>この «残りが直交する» が最小二乗の核心</strong>で、5 章では射影先が直線ではなく部分空間になるだけである。</p>
+<p><strong>正規直交</strong> なベクトルの組（互いに直交し、長さが 1）は座標軸のように扱える。\(q_1=(1,1,0)/\sqrt2\)、\(q_2=(1,-1,0)/\sqrt2\) は \(q_1\cdot q_2=0\) で、\(q_1\cdot q_1\) は計算すると 0.9999999999999998（丸め誤差で 1 にならない。8 章）。</p>
+<h2>6. 高次元の幾何</h2>
+<p>次元 d が大きいと、<strong>ランダムなベクトルどうしはほぼ直交する</strong>。標準正規分布から作った 2 本のベクトルの余弦の大きさを各次元 2000 組で調べた（seed 固定）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">d</th>
+<th style="text-align:right">余弦の絶対値の平均</th>
+<th style="text-align:right">標準偏差</th>
+<th style="text-align:right">\(1/\sqrt d\)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0.639</td>
+<td style="text-align:right">0.706</td>
+<td style="text-align:right">0.707</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">0.261</td>
+<td style="text-align:right">0.316</td>
+<td style="text-align:right">0.316</td>
+</tr>
+<tr>
+<td style="text-align:right">100</td>
+<td style="text-align:right">0.083</td>
+<td style="text-align:right">0.103</td>
+<td style="text-align:right">0.100</td>
+</tr>
+<tr>
+<td style="text-align:right">10000</td>
+<td style="text-align:right">0.0078</td>
+<td style="text-align:right">0.0098</td>
+<td style="text-align:right">0.0100</td>
+</tr>
+</tbody>
+</table></div>
+<p>余弦の標準偏差はほぼ \(1/\sqrt d\) で縮む。したがって高次元では «余弦がほぼ 0 ＝ 無関係» が普通で、<strong>0.1 のような小さな余弦でも d=10000 では十分に大きい</strong>。逆に d=2 の 0.6 はふつうに起こる。«類似度がいくつなら似ているか» は次元とセットで決める。</p>
+<h2>7. 計算するとき（ライブラリの話）</h2>
+<p>以下は数学ではなく、NumPy 2.5.2 と Julia 1.13.2 での <strong>実装の振る舞い</strong>。</p>
+<p><strong>(1) 2 ノルムのオーバーフロー</strong>。\((3\times10^{200},\,4\times10^{200})\) の長さは数学的には \(5\times10^{200}\)（倍精度の最大 \(1.8\times10^{308}\) の範囲内）。しかし各成分の 2 乗は \(10^{400}\) で範囲を超える。</p>
+<pre><code class="language-text">NumPy  np.linalg.norm(x)       →  inf
+Python math.hypot(*x)           →  4.9999999999999995e+200
+Julia  norm(x)                  →  4.9999999999999995e200
+Julia  sum(x.^2)                →  Inf
+</code></pre>
+<p>NumPy の <code>norm</code>（2 ノルム）は 2 乗和をそのまま作ったため <code>inf</code> になった（成分が \(3\times10^{-200}\) のような小さいほうでも、2 乗が 0 になって <code>0.0</code> を返す。<code>math.hypot</code> は <code>5e-200</code>、Julia の <code>norm</code> も <code>5.0e-200</code>）。<strong>「最大成分で割ってから 2 乗和をとる」と防げる</strong>。このスケーリングを内部でするかはライブラリの実装次第で、数学の話ではない。値が極端に大きい・小さい可能性があるときは確かめる。</p>
+<p><strong>(2) 配列の形</strong>。NumPy の 1 次元配列 <code>(n,)</code> は «行でも列でもない»。<code>(n,)</code> と <code>(n,1)</code> の積を取り違えると、気づかないまま n×n の行列ができる。</p>
+<pre><code class="language-python">r = np.array([1,2,3]); c = r.reshape(3,1)
+(r*c).shape     # (3, 3)    ← 要素ごとの積がブロードキャストで行列になる
+r @ r           # 14        ← 内積（スカラー）
+c.T @ c         # [[14]]    ← 1×1 の行列
+(c @ c.T).shape # (3, 3)    ← 外積
+c @ c           # ValueError（3×1 と 3×1 は掛けられない）
+</code></pre>
+<p><strong>(3) 和の順序</strong>。内積は掛け算の和で、足す順序で最後の桁が変わる。\(10^6\) 個の正規乱数の和は <code>np.sum</code> で \(-208.99817129456733\)、Python の <code>sum</code> と <code>math.fsum</code>（誤差を補正する和）は \(-208.9981712945674\)（Python 3.12 以降、組み込み <code>sum</code> は float に対して精度の高い算法に切り替わったと文書にある。単純なループの和とは別物）。最後の 2 桁が違う。<strong><code>sum</code> に NumPy の配列をそのまま渡すと補正されない</strong>（要素が <code>np.float64</code> で、Python の <code>float</code> そのものではないため）。同じデータで <code>sum(z)</code> は \(-208.99817129449235\) と 11 桁目から違った（<code>sum(z.tolist())</code> なら上の値。環境は Python 3.12.14）。極端な例：<code>[1e16, 1, 1, ... (10個), -1e16]</code> と 1 の内積は <strong>0.0</strong>（情報落ち。<code>math.fsum</code> は 10.0）。8 章で詳しく扱う。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>選ぶもの</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>距離・誤差を普通に測る</td>
+<td>2 ノルム</td>
+<td>回転不変で、内積・直交と整合する</td>
+</tr>
+<tr>
+<td>「どの成分も許容内」を保証したい</td>
+<td>∞ ノルム</td>
+<td>最悪成分の大きさそのもの</td>
+</tr>
+<tr>
+<td>絶対値の総和・スパース性</td>
+<td>1 ノルム</td>
+<td>微分できない点（0）が «0 に張り付く» 性質を生む</td>
+</tr>
+<tr>
+<td>向きだけ比べたい</td>
+<td>余弦（角度）</td>
+<td>長さに依らない</td>
+</tr>
+<tr>
+<td>2 つのベクトルが «直交か» を数値で判定</td>
+<td>\(\lvert x\cdot y\rvert\) を \(\lVert x\rVert\lVert y\rVert\) で割って 0 近傍か</td>
+<td>絶対値で 0 と比べない（尺度が変わる）</td>
+</tr>
+<tr>
+<td>極端な大きさの値を含む</td>
+<td>スケーリングつき <code>norm</code>（<code>hypot</code> など）を確認</td>
+<td>2 乗でオーバーフローする</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong>内積が 0 でも零ベクトルとは限らない</strong>（直交というだけ）。逆に零ベクトルとの内積は常に 0。</li>
+<li><strong>ノルムは «どれを使うか» が結果に効く</strong>。2 ノルムで小さい残差が ∞ ノルムでも小さいとは限らない（成分数が多いと差が開く）。</li>
+<li><code>==</code> で内積が 0 かを比べない（\(q_1\cdot q_1=0.9999999999999998\) のように丸め誤差が出る）。許容誤差で比べる。</li>
+<li>余弦類似度は <strong>長さを捨てる</strong>。「ほとんど 0 のベクトル」は向きが丸め誤差で決まるので、余弦が不安定になる。</li>
+<li>高次元で余弦が 0.1 だからといって «似ていない» とは限らない（6 節）。</li>
+<li><code>(n,)</code> と <code>(n,1)</code> を混ぜて、<code>*</code> で外積（ブロードキャスト）を作ってしまう。</li>
+<li>2 ノルムの 2 乗和を自前で書いてオーバーフロー・アンダーフローを起こす。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コーシー・シュワルツ、三角不等式、正射影の式</td>
+<td>本文の導出（判別式、直交条件）</td>
+</tr>
+<tr>
+<td>ノルムの大小関係 \(\lVert x\rVert_\infty\le\lVert x\rVert_2\le\lVert x\rVert_1\le\sqrt n\lVert x\rVert_2\)</td>
+<td>本文の例（v=(3,−4,12)）で数値確認。一般には各成分の評価（2 ノルムの 2 乗が最大成分の 2 乗以上、1 ノルムの 2 乗が 2 乗和以上、コーシー・シュワルツ）</td>
+</tr>
+<tr>
+<td>例の値（内積 0、ノルム 19/13/12、余弦 0.6、射影 (4,2)、p ノルムの列）</td>
+<td>実行（NumPy 2.5.2、Julia 1.13.2 で一致）</td>
+</tr>
+<tr>
+<td>3 列行列のランク 2</td>
+<td>実行（NumPy <code>matrix_rank</code>・Julia <code>rank</code> とも 2）。列の関係 (1,2,3)−2(4,5,6)+(7,8,9)=0 は手計算</td>
+</tr>
+<tr>
+<td>高次元の余弦（表）</td>
+<td>実行（<code>default_rng(20261211)</code>、各次元 2000 組、標準正規）。\(1/\sqrt d\) に近いことの理論的説明は〔補足〕</td>
+</tr>
+<tr>
+<td><code>np.linalg.norm</code> が \((3\times10^{200},4\times10^{200})\) で <code>inf</code>、<code>math.hypot</code> と Julia <code>norm</code> は有限</td>
+<td>実行（NumPy 2.5.2・Python 3.12.14・Julia 1.13.2）。<strong>ライブラリの実装の話</strong></td>
+</tr>
+<tr>
+<td><code>(n,)</code> と <code>(n,1)</code> の形・ブロードキャスト</td>
+<td>実行（NumPy 2.5.2）</td>
+</tr>
+<tr>
+<td>和の順序で最後の桁が変わる</td>
+<td>実行（<code>np.sum</code>・<code>sum</code>・<code>math.fsum</code>。<code>default_rng(1)</code> の正規乱数 10^6 個）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕高次元で余弦の標準偏差が \(1/\sqrt d\) になる理由（球面上の一様な点の 1 成分の分散が \(1/d\) であること）は一般的な説明で、本文では導出していない。表の数値は乱数で確かめたもの。</p>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-matrix.html">行列・逆行列・行列式（積・転置・逆行列・行列式と «特異かどうか»）</a> →</div></div>
+</div></body></html>

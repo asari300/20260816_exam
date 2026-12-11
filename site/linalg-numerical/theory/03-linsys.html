@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>連立一次方程式・ランク（基本変形・解の存在と一意性・数値的ランク） | 線形代数と数値計算（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 連立一次方程式・ランク（基本変形・解の存在と一意性・数値的ランク）</nav>
+<h1>連立一次方程式・ランク（基本変形・解の存在と一意性・数値的ランク）</h1>
+<p><strong>この章を終えたら</strong>: 連立一次方程式 \(Ax=b\) を <strong>解がない・一意・無数</strong> の 3 通りに分類し、<strong>ランク</strong> を使ってその判定ができる。無数の解は «特殊解＋零空間» の形で書ける。さらに、<strong>ランクは浮動小数点では «許容誤差つき» の概念</strong> であり、「ほぼ従属」な列は許容誤差の取り方で結果が変わることを説明できる。</p>
+<hr />
+<h2>1. 行列で書く</h2>
+<p>連立一次方程式
+\(2x+y-z=8,\quad -3x-y+2z=-11,\quad -2x+y+2z=-3\)
+は \(Ax=b\) と書ける（A は係数の行列、x は未知数の列、b は右辺）。<strong>拡大係数行列</strong> \([A\ b]\) は b を A の右に付けた行列で、方程式の情報をすべて持つ。</p>
+<p><strong>基本変形</strong>（行に対する 3 つの操作）は解を変えない：<strong>(1) 2 つの行を入れ替える</strong>、<strong>(2) 1 つの行を 0 でない数倍する</strong>、<strong>(3) ある行の定数倍を別の行に足す</strong>。これらで拡大係数行列を <strong>簡約行階段形</strong>（各行の先頭の 1 の列は他が 0、先頭の位置が下の行ほど右）にすると、解が読み取れる。</p>
+<p><strong>例 1</strong>（一意）。上の連立方程式の拡大係数行列を <code>Fraction</code>（厳密な有理数）で簡約すると</p>
+<pre><code class="language-text">[1 0 0 |  2]
+[0 1 0 |  3]
+[0 0 1 | -1]
+</code></pre>
+<p>先頭の 1 が 3 つ（ピボット列 3 つ）で、解は \(x=2,\ y=3,\ z=-1\)。NumPy の <code>solve</code> は <code>[2, 3, -1]</code>（表示を丸めた値）。Julia の <code>\</code> は <code>2.0000000000000004, 2.9999999999999996, -0.9999999999999994</code> と最後の桁にずれが出る（丸め誤差）。</p>
+<h2>2. ランクと次元定理</h2>
+<p><strong>ランク</strong> は «独立な列の最大数»（列空間の次元）で、これは «独立な行の最大数» に等しい（行ランク＝列ランク）。簡約行階段形のピボットの数にも一致する。</p>
+<blockquote>
+<p><strong>階数・次元定理（ランクと零空間の次元）</strong>　<code>F-LA-013</code></p>
+<div class="math-block">\[ \operatorname{rank}A + \dim\ker A = n \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>m×n の行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\operatorname{rank}A\)</td>
+<td>A の独立な列の最大数（列空間の次元。行の最大数にも等しい）</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(\dim\ker A\)</td>
+<td>Ax=0 の解の空間（零空間）の次元</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>A の列数（未知数の個数）</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 任意の m×n 行列。rank A ≦ min(m, n)。</p>
+<p><strong>ポイント</strong>: «自由変数の数 = n − rank A»。rank A = n なら Ax = 0 の解は x = 0 だけ。</p>
+</blockquote>
+<p><strong>理由の筋道</strong>: 簡約行階段形では、ピボット列に対応する未知数は «決まる» が、<strong>ピボットでない列に対応する未知数は自由に選べる</strong>（自由変数）。ピボットの数が rank、自由変数の数が \(n-\mathrm{rank}\) で、後者が零空間の次元。</p>
+<p><strong>行列 A を列の線形結合の表と見る</strong>と、\(Ax=b\) が解を持つとは «b が A の列の張る空間（列空間）に入る» こと。</p>
+<h2>3. 解の存在と一意性</h2>
+<blockquote>
+<p><strong>連立一次方程式の解の存在と一意性</strong>　<code>F-LA-014</code></p>
+<div class="math-block">\[ Ax=b \text{ に解がある} \iff \operatorname{rank}A = \operatorname{rank}[A\ b],\quad \text{解が一意} \iff \operatorname{rank}A = n \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>m×n の係数行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b\)</td>
+<td>m 次元の右辺ベクトル</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\([A\ b]\)</td>
+<td>A に b を列として付け加えた拡大係数行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>未知数の個数（A の列数）</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 解がある場合に、rank A = n なら一意、rank A ＜ n なら無数（自由度 n − rank A）。</p>
+<p><strong>ポイント</strong>: 拡大しても rank が増えるとき（b が A の列空間に無いとき）は解なし。</p>
+</blockquote>
+<p><strong>3 つの場合</strong>（簡約行階段形で見分ける）:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>簡約後の様子</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>拡大列にピボットが立つ（行 \(0\ 0\ \cdots\ 0 \mid 1\)）</td>
+<td><strong>解なし</strong>（\(0=1\) という矛盾）</td>
+</tr>
+<tr>
+<td>拡大列にピボットが立たず、A のピボット数 = n</td>
+<td><strong>解が一意</strong></td>
+</tr>
+<tr>
+<td>拡大列にピボットが立たず、A のピボット数が n 未満</td>
+<td><strong>無数の解</strong>（自由度 n − rank）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>例 2（無数の解）</strong>。\(A=\begin{pmatrix}1&2&1\\2&4&3\\3&6&4\end{pmatrix}\)、\(b=(3,8,11)^T\)。簡約すると</p>
+<pre><code class="language-text">[1 2 0 | 1]
+[0 0 1 | 2]
+[0 0 0 | 0]
+</code></pre>
+<p>ピボット列は 1 列目と 3 列目で rank=2（3 未満）。自由変数は \(y=t\)。解は \(x=1-2t,\ z=2\)：</p>
+<blockquote>
+<p><strong>解の構造（特殊解と零空間）</strong>　<code>F-LA-015</code></p>
+<div class="math-block">\[ \{x : Ax=b\} = \{x_{p} + z : Az = 0\} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x_{p}\)</td>
+<td>Ax=b の 1 つの解（特殊解）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(z\)</td>
+<td>同次方程式 Az=0 の任意の解（零空間の元）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 解が存在するとき。</p>
+<p><strong>ポイント</strong>: 解の «ずれ» は零空間の分だけ。零空間が {0} でなければ解は一意でない。</p>
+</blockquote>
+<div class="math-block">\[\begin{pmatrix}x\\y\\z\end{pmatrix}=\underbrace{\begin{pmatrix}1\\0\\2\end{pmatrix}}_{\text{特殊解}}+t\underbrace{\begin{pmatrix}-2\\1\\0\end{pmatrix}}_{\text{零空間}}\]</div>
+<p>3 行目が 1 行目と 2 行目の和（\(1+2=3\) 行目、右辺も \(3+8=11\)）になっているので «情報のない» 式で、方程式は実質 2 本。</p>
+<p><strong>例 3（解なし）</strong>。同じ A で \(b=(1,2,4)^T\)（右辺は 1 行目＋2 行目＝3 のはずが 4）。簡約すると</p>
+<pre><code class="language-text">[1 2 0 | 0]
+[0 0 1 | 0]
+[0 0 0 | 1]    ← 0 = 1
+</code></pre>
+<p>拡大列にピボットが立つので <strong>解なし</strong>（\(\mathrm{rank}\,A=2\)、\(\mathrm{rank}\,[A\ b]=3\)）。<strong>解なしの場合でも «一番近い x» は定められる</strong>。それが最小二乗（5 章）。</p>
+<p><strong>例 4（零空間の数値計算）</strong>。3×4 行列 \(\begin{pmatrix}1&2&1&0\\2&4&3&1\\3&6&4&1\end{pmatrix}\) は rank 2、零空間は 4−2=2 次元。SVD（7 章）で零空間の基底を求め、掛けると</p>
+<pre><code class="language-text">特異値: 9.882, 0.581, 0.000 (3 つ目は 1e-16 の水準)
+M @ N の最大成分 = 2.1e-15       ← ほぼ 0
+</code></pre>
+<p><strong>零空間の基底の取り方は一意でない</strong>（どの基底でも同じ空間を張る）。ライブラリが返す基底の向きや符号は実装で変わるので、基底そのものを比べず «張る空間が同じか» を調べる。</p>
+<h2>4. 正方行列の同値条件</h2>
+<blockquote>
+<p><strong>正方行列の正則性の同値条件</strong>　<code>F-LA-016</code></p>
+<div class="math-block">\[ A \text{ が正則} \iff \operatorname{rank}A = n \iff \ker A = \{0\} \iff \text{列が線形独立} \iff Ax=b \text{ がどの } b \text{ にも一意の解を持つ} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>n×n の正方行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>行列の大きさ</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(\ker A\)</td>
+<td>A の零空間</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 正方行列（m=n）。厳密な算術での同値。浮動小数点では «どのくらい特異に近いか» を条件数で測る。</p>
+<p><strong>ポイント</strong>: 正則・全単射・det ≠ 0・零固有値を持たない、も同値（6 章）。</p>
+</blockquote>
+<p><strong>正方行列では、どれか 1 つが成り立てば全部が成り立つ</strong>。これは実務では «<code>solve(A, b)</code> がどんな b にも解を返す ⇔ A が正則» として使う。逆に A が特異なら、<strong>解がないか無数にある</strong> のどちらかになる（一意に定まることは無い）。</p>
+<h2>5. 解は入力に敏感でありうる</h2>
+<p><strong>例</strong>（ほぼ平行な 2 直線）。\(x+y=2\) と \(x+1.0001y=2.0001\) の解は \((1,1)\)。右辺の第 2 成分を \(2.0001\) から \(2.0002\) へ <strong>わずか \(10^{-4}\)</strong> 変えると、</p>
+<pre><code class="language-text">右辺 (2, 2.0001) → 解 (1.0, 1.0)
+右辺 (2, 2.0002) → 解 (0.0, 2.0)
+</code></pre>
+<p>解が大きく動いた（条件数 \(\kappa_2\approx4.0\times10^4\)）。<strong>2 本の直線の角度が小さいほど交点が不安定</strong> になる。連立方程式が «一意に解ける» ことと «解を精度よく求められる» ことは別で、後者は条件数（8 章）で決まる。</p>
+<h2>6. 数値的ランク</h2>
+<p><strong>浮動小数点では «ちょうど従属» な列も、丸め誤差で «ほぼ従属» になる</strong>。実用上のランクは <strong>許容誤差 tol 以下の特異値を 0 とみなして数える</strong>（特異値は 7 章）。</p>
+<p><strong>例</strong> \(\begin{pmatrix}1&1\\1&1+\delta\end{pmatrix}\) の <code>matrix_rank</code>（NumPy 2.5.2）:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">δ</th>
+<th style="text-align:right">小さい方の特異値</th>
+<th style="text-align:right"><code>matrix_rank</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">\(10^{-3}\)</td>
+<td style="text-align:right">\(5\times10^{-4}\)</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-14}\)</td>
+<td style="text-align:right">\(\approx5\times10^{-15}\)</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-15}\)</td>
+<td style="text-align:right">\(\approx5\times10^{-16}\)</td>
+<td style="text-align:right"><strong>1</strong></td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-17}\)</td>
+<td style="text-align:right">0（\(1+10^{-17}\) が 1 に丸められ、厳密に特異）</td>
+<td style="text-align:right">1</td>
+</tr>
+</tbody>
+</table></div>
+<p>NumPy の既定の許容誤差は <strong>（最大の特異値）×（行列の <em>大きい</em> 方の次元）×ε_mach</strong>（<code>numpy.linalg.matrix_rank</code> のソースで確認）。ここでは \(2\times2\times2.2\times10^{-16}\approx8.9\times10^{-16}\)。これを境に結果が変わる。Julia の <code>rank</code> の既定は <strong>（最大の特異値）×（<em>小さい</em> 方の次元）×ε</strong>（<code>rank</code> の docstring）で、<strong>正方行列では同じだが、縦長・横長の行列では NumPy のほうが許容誤差が大きい</strong>。この例では Julia も 2 と 1 を返した。<strong>既定の許容誤差はライブラリの規約で、数学の定義ではない</strong>。</p>
+<p><strong>ノイズのあるデータ</strong>（rank 5 の 10×10 行列に正規乱数ノイズを足す）:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">ノイズの大きさ</th>
+<th style="text-align:right">既定の許容誤差（約 \(5\times10^{-14}\)）での rank</th>
+<th style="text-align:right"><code>tol=1e-6</code> での rank</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">\(10^{-14}\)</td>
+<td style="text-align:right">5</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-8}\)</td>
+<td style="text-align:right"><strong>10</strong></td>
+<td style="text-align:right">5</td>
+</tr>
+</tbody>
+</table></div>
+<p>ノイズが許容誤差より大きいと rank は «満ランク» に見えてしまう。<strong>データにノイズがあるなら、許容誤差を自分で決める</strong>（測定の精度から）。</p>
+<p><strong>関連の落とし穴</strong>: <code>solve</code> は <strong>特異な行列にエラーを返す</strong> が、それは LU の途中でピボットが <strong>厳密に 0</strong> になったときだけ。例 <code>[[1,2],[2,4]]</code> と <code>[[1,2,3],[4,5,6],[7,8,9]]</code> では NumPy が <code>LinAlgError: Singular matrix</code>、Julia が <code>SingularException</code> を出した。<strong>ほぼ特異な行列ではエラーにならず、大きな誤差を含む解を返す</strong>（4・8 章）。«エラーが出なかった ＝ 解が正しい» ではない。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>すること</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(Ax=b\) の解が存在するか調べたい</td>
+<td>rank A と rank [A b] を比べる（手計算なら簡約）</td>
+<td>判定条件そのもの</td>
+</tr>
+<tr>
+<td>解の個数</td>
+<td>n と rank A、解があれば自由度 n − rank</td>
+<td>次元定理</td>
+</tr>
+<tr>
+<td>無数の解から 1 つ選ぶ</td>
+<td>最小ノルム解（7 章 擬似逆行列）</td>
+<td>解が一意でない</td>
+</tr>
+<tr>
+<td>解がないとき</td>
+<td>最小二乗（5 章）</td>
+<td>残差が最小の x</td>
+</tr>
+<tr>
+<td>数値データのランク</td>
+<td>特異値を見て、<strong>自分で許容誤差を決める</strong></td>
+<td>既定値は目安</td>
+</tr>
+<tr>
+<td>手計算</td>
+<td>簡約行階段形（厳密な分数）</td>
+<td>丸め誤差が無い</td>
+</tr>
+<tr>
+<td>行列が正方で解が一意か</td>
+<td>条件数（8 章）も見る</td>
+<td>一意でも精度が出るとは限らない</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong>「方程式の数＝未知数の数なら解が一意」ではない</strong>。ランクが足りなければ無数か解なし。</li>
+<li><strong>rank A = n の判定を行列式の値で行う</strong>（2 章の落とし穴）。</li>
+<li>解が <strong>ない</strong> とき <code>solve</code> が教えてくれると思う。数値的には「ほぼ特異」で解を返すことがある。</li>
+<li>ランクの <strong>既定の許容誤差</strong> を信じる。データの精度に合わせて指定する。</li>
+<li>無数の解を <strong>1 つだけ</strong> 見て «解は 1 つ» と書く。零空間を足したものすべてが解。</li>
+<li>零空間の基底を <strong>ライブラリ間で比べて</strong> 食い違う。基底は一意でない。</li>
+<li>方程式を <strong>スケールしない</strong> ままランクや特異性を評価する。行や列の単位が揃っていないと数値的ランクも不安定（スケーリングの話。ここでは扱わない）。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>次元定理 rank + nullity = n、解の存在条件、解の構造</td>
+<td>簡約行階段形からの導出（ピボット列と自由変数の数え上げ、本文）。標準的な定理</td>
+</tr>
+<tr>
+<td>例 1〜3 の簡約結果と解</td>
+<td>実行（自作の <code>Fraction</code> による簡約。NumPy <code>solve</code> と Julia の <code>\</code> が解と一致）</td>
+</tr>
+<tr>
+<td>例 4 の特異値と零空間</td>
+<td>実行（NumPy <code>svd</code>。零空間 2 次元・M@N の最大成分 \(2.1\times10^{-15}\)）</td>
+</tr>
+<tr>
+<td>近い 2 直線の例（条件数 4.0×10⁴、解が (1,1) → (0,2)）</td>
+<td>実行（NumPy <code>solve</code>・<code>cond</code>。Julia の <code>\</code> も (0,2)）</td>
+</tr>
+<tr>
+<td>数値的ランクの表、ノイズの表</td>
+<td>実行（NumPy <code>matrix_rank</code>・<code>default_rng(3)</code>。Julia <code>rank</code> は 2 と 1）</td>
+</tr>
+<tr>
+<td>NumPy <code>matrix_rank</code> の既定の許容誤差 = 最大特異値 × max(M,N) × ε_mach／Julia <code>rank</code> は min(m,n)・ε</td>
+<td>NumPy はソース（<code>numpy/linalg</code>）、Julia は docstring（<code>@doc rank</code>）で確認。計算した \(5.06\times10^{-14}\)（10×10・最大特異値 22.77）とも整合（22.77×10×2.22×10⁻¹⁶）</td>
+</tr>
+<tr>
+<td>厳密に特異な行列で <code>solve</code> がエラー（NumPy <code>LinAlgError</code>・Julia <code>SingularException</code>）</td>
+<td>実行</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕行ランク＝列ランクの証明は本文で省略した（標準的な定理）。</p>
+
+<div class="pager"><div>← <a href="02-matrix.html">行列・逆行列・行列式（積・転置・逆行列・行列式と «特異かどうか»）</a></div><div><a href="04-lu.html">LU分解とピボット選択（ガウスの消去・計算量・部分ピボットの必要性・コレスキー）</a> →</div></div>
+</div></body></html>

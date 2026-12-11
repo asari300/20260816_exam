@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LU分解とピボット選択（ガウスの消去・計算量・部分ピボットの必要性・コレスキー） | 線形代数と数値計算（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ LU分解とピボット選択（ガウスの消去・計算量・部分ピボットの必要性・コレスキー）</nav>
+<h1>LU分解とピボット選択（ガウスの消去・計算量・部分ピボットの必要性・コレスキー）</h1>
+<p><strong>この章を終えたら</strong>: <code>solve(A, b)</code> の中で何が行われているか（<strong>LU 分解＋前進・後退代入</strong>）を説明でき、計算量が \(\tfrac23n^3\) であることと、同じ A を何度も使うなら分解を再利用すべき理由を言える。<strong>ピボット選択をしないと小さな数で割って答えが壊れる</strong> ことを数値で示せ、部分ピボットが «ほとんどの場合» 十分でも «最悪では 2ⁿ⁻¹ 倍に成長する» ことを知っている。</p>
+<hr />
+<h2>1. ガウスの消去と LU 分解</h2>
+<p>連立方程式 \(Ax=b\) を解く標準の手順は、<strong>ガウスの消去法</strong>（基本変形で A を上三角にする）と <strong>後退代入</strong>（下の行から順に x を求める）。消去で使った «何倍を引いたか» を覚えておくと、同じ A に対して別の b を何度も解ける。それが <strong>LU 分解</strong>：</p>
+<blockquote>
+<p><strong>LU 分解（行の入れ替えつき）</strong>　<code>F-LA-017</code></p>
+<div class="math-block">\[ PA = LU \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>n×n の正方行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P\)</td>
+<td>置換行列（部分ピボット選択で決まる行の入れ替え）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>対角が 1 の下三角行列（消去の係数＝乗数を並べたもの）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(U\)</td>
+<td>上三角行列（消去後の行列）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 部分ピボット選択のとき、L の成分の絶対値は 1 以下。P を省いた A = LU は、途中のピボットがすべて 0 でないときだけ成り立つ。</p>
+<p><strong>ポイント</strong>: Ax=b は Ly=Pb（前進代入）→ Ux=y（後退代入）で解く。LAPACK の dgetrf／NumPy の solve（dgesv）が行う。</p>
+</blockquote>
+<p><strong>なぜ A = LU になるか</strong>: 第 k 列の消去は «第 k 行の \(l_{ik}=a_{ik}/a_{kk}\) 倍を第 i 行から引く» 操作で、これは左から下三角行列 \(E_k\)（対角が 1、第 k 列の下に \(-l_{ik}\)）を掛けることに当たる。全部掛けると \(E_{n-1}\cdots E_1A=U\)（上三角）。左辺の \(E\) たちの逆行列の積 \(L=E_1^{-1}\cdots E_{n-1}^{-1}\) は、<strong>乗数 \(l_{ik}\) をそのまま成分に並べた下三角行列</strong> になる（逆行列は符号が反転するだけで、積が干渉しないため）。ゆえに \(A=LU\)。</p>
+<p><strong>例</strong>（手計算、厳密な分数）。\(A=\begin{pmatrix}3&1&2\\6&5&5\\-3&4&3\end{pmatrix}\)。第 1 列の乗数は \(l_{21}=6/3=2\)、\(l_{31}=-3/3=-1\)。消去後 2・3 行目は \((0,3,1)\) と \((0,5,5)\)。第 2 列の乗数 \(l_{32}=5/3\) で \((0,0,10/3)\) となるので</p>
+<div class="math-block">\[L=\begin{pmatrix}1&0&0\\2&1&0\\-1&\tfrac53&1\end{pmatrix},\quad U=\begin{pmatrix}3&1&2\\0&3&1\\0&0&\tfrac{10}3\end{pmatrix}\]</div>
+<p><code>Fraction</code> で検算すると \(LU=A\) が厳密に成り立つ。\(\det A=3\cdot3\cdot\tfrac{10}3=30\)（NumPy の <code>det</code> は <code>30.000000000000004</code>）。</p>
+<h3>代入で解く</h3>
+<blockquote>
+<p><strong>前進代入・後退代入</strong>　<code>F-LA-018</code></p>
+<div class="math-block">\[ y_{i} = b_{i} - \sum_{j=1}^{i-1} L_{ij}\,y_{j},\qquad x_{i} = \dfrac{1}{U_{ii}}\Bigl(y_{i} - \sum_{j=i+1}^{n} U_{ij}\,x_{j}\Bigr) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(L, U\)</td>
+<td>LU 分解の下三角（対角 1）・上三角</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b_{i}\)</td>
+<td>（入れ替え後の）右辺の第 i 成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(y_{i}\)</td>
+<td>Ly=b の解の第 i 成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x_{i}\)</td>
+<td>Ux=y の解の第 i 成分（i = n から下へ向かって求める）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: U の対角 U_ii がすべて 0 でないこと（特異でないこと）。</p>
+<p><strong>ポイント</strong>: 三角行列の連立方程式は代入だけで解け、演算回数は約 n²。</p>
+</blockquote>
+<p>\(b=(3,8,2)^T\) なら \(Ly=b\) から \(y=(3,\ 2,\ \tfrac53)\)、\(Ux=y\) から \(x=(\tfrac12,\tfrac12,\tfrac12)\)（厳密）。NumPy は <code>[0.5 0.5 0.5]</code>、Julia の <code>\</code> は <code>0.5000000000000001, 0.5000000000000001, 0.49999999999999983</code>（丸め誤差で最後の桁がずれる）。</p>
+<p><strong>LU と行列式</strong>（2 章で «<code>det</code> は消去で \(O(n^3)\)» と述べた根拠）：</p>
+<blockquote>
+<p><strong>LU 分解からの行列式</strong>　<code>F-LA-022</code></p>
+<div class="math-block">\[ \det A = (-1)^{s}\prod_{i=1}^{n} U_{ii} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(s\)</td>
+<td>行の入れ替え（置換）の回数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(U_{ii}\)</td>
+<td>U の対角成分（ピボット）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: PA=LU の L は対角が 1 なので積に現れない。</p>
+<p><strong>ポイント</strong>: 値が極端に大きい・小さいときは対数で（Σ log|U_ii|）。slogdet がそうする。</p>
+</blockquote>
+<h2>2. 計算量</h2>
+<blockquote>
+<p><strong>LU 分解・コレスキー分解・代入の計算量</strong>　<code>F-LA-019</code></p>
+<div class="math-block">\[ \text{LU: } \tfrac{2}{3}n^{3},\qquad \text{Cholesky: } \tfrac{1}{3}n^{3},\qquad \text{前進＋後退代入: } 2n^{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(n\)</td>
+<td>行列の大きさ（n×n）</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 浮動小数点演算（加減乗除）の回数の主要項。密な行列。</p>
+<p><strong>ポイント</strong>: n を 2 倍にすると分解は約 8 倍。右辺が増えても分解は 1 回で済み、追加は n² に比例。</p>
+</blockquote>
+<p><strong>数え上げ</strong>: 第 k 段階で更新する部分行列は \((n-k)\times(n-k)\) で、各成分に «かけ算 1 回＋引き算 1 回»。合計 \(\sum_{k}2(n-k)^2\approx\tfrac23n^3\)。前進・後退代入は各 \(n^2\) で合計 \(2n^2\)（主要項）。</p>
+<p><strong>実測（演算回数）</strong>。ピボット選択つきの LU を自分で書いて、かけ算と引き算の回数を数えた：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">n</th>
+<th style="text-align:right">かけ算＋引き算</th>
+<th style="text-align:right">\(\tfrac23n^3\)</th>
+<th style="text-align:right">比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">615</td>
+<td style="text-align:right">667</td>
+<td style="text-align:right">0.923</td>
+</tr>
+<tr>
+<td style="text-align:right">100</td>
+<td style="text-align:right">661,650</td>
+<td style="text-align:right">666,667</td>
+<td style="text-align:right">0.992</td>
+</tr>
+<tr>
+<td style="text-align:right">200</td>
+<td style="text-align:right">5,313,300</td>
+<td style="text-align:right">5,333,333</td>
+<td style="text-align:right">0.996</td>
+</tr>
+</tbody>
+</table></div>
+<p>n が大きいほど \(\tfrac23n^3\) に近づく（誤差は低次の項）。</p>
+<p><strong>実測（時間）</strong>。<code>np.linalg.solve</code>（乱数の密行列、1 回ずつ）: n=500 で 0.007 秒、1000 で 0.043 秒、2000 で 0.138 秒、4000 で 0.745 秒。<strong>n を 2 倍にして 8 倍にならない</strong>（3〜6 倍）のは、BLAS のキャッシュ・スレッドの効果が効くから。<strong>理論の \(O(n^3)\) は演算回数の話で、時間は実装に依存する</strong>。</p>
+<p><strong>使い回し</strong>: A が同じで b だけ変わるなら、分解（\(\tfrac23n^3\)）を 1 度だけ行い、b ごとに \(2n^2\) で済む。NumPy 単体には分解を保持する関数が無い。Julia では <code>F = lu(A)</code> のあとに <code>F \ b</code>。</p>
+<h2>3. ピボット選択が必要な理由</h2>
+<p>消去の途中で <strong>ピボット（割る数 \(a_{kk}\)）が 0 だと止まる</strong>。0 でなくても <strong>非常に小さいと</strong> 乗数が巨大になり、桁落ち（8 章）で答えが壊れる。</p>
+<p><strong>例</strong>: \(\begin{pmatrix}\varepsilon&1\\1&1\end{pmatrix}\begin{pmatrix}x_1\\x_2\end{pmatrix}=\begin{pmatrix}1\\2\end{pmatrix}\)。正しい解は \(x_1=1/(1-\varepsilon)\approx1\)、\(x_2=(1-2\varepsilon)/(1-\varepsilon)\approx1\)（<code>Fraction</code> で厳密に確認）。<strong>ピボットなしの消去</strong>を自分で書いて実行：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">ε</th>
+<th>ピボットなし \((x_1,x_2)\)</th>
+<th>部分ピボット</th>
+<th>NumPy <code>solve</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">\(10^{-4}\)</td>
+<td>(1.0001, 0.9999)</td>
+<td>(1.0001, 0.9999)</td>
+<td>同じ</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-10}\)</td>
+<td>(1.0, 1.0)</td>
+<td>同じ</td>
+<td>同じ</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-16}\)</td>
+<td><strong>(2.22, 1.0)</strong></td>
+<td>(1.0, 1.0)</td>
+<td>(1.0, 1.0)</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-20}\)</td>
+<td><strong>(0.0, 1.0)</strong></td>
+<td>(1.0, 1.0)</td>
+<td>(1.0, 1.0)</td>
+</tr>
+</tbody>
+</table></div>
+<p>行列の条件数は 2.6 でごく良好。それなのに \(\varepsilon=10^{-20}\) では乗数 \(l_{21}=10^{20}\)、\(U_{22}=1-10^{20}\to-10^{20}\)（1 が呑み込まれる）、\(y_2=2-10^{20}\to-10^{20}\) となり、\(x_2=1\) は出るが \(x_1=(1-1)/\varepsilon=0\) と <strong>完全に誤る</strong>。<strong>問題が悪いのではなく、アルゴリズム（ピボットの選び方）が悪い</strong>。</p>
+<p><strong>部分ピボット選択</strong>: 第 k 段階で、第 k 列の対角以下で <strong>絶対値が最大の行を入れ替えて</strong> ピボットにする。すると乗数 \(|l_{ik}|\le1\) が保証され、上の例も正しく解ける。行列の形で \(PA=LU\)（P が入れ替えの記録）。LAPACK の <code>dgesv</code>（NumPy <code>solve</code> が使う）と Julia の <code>lu</code> の既定（<code>RowMaximum</code>）はこれである。</p>
+<p><strong>完全ピボット</strong>（行と列の両方から最大）はさらに安定だが、探索が高価で実用ではほとんど使わない〔補足〕。</p>
+<h2>4. 部分ピボットは «ほぼ» 安定、ただし最悪がある</h2>
+<p>消去の途中で成分が元の何倍まで大きくなるかが <strong>成長因子 ρ</strong>：</p>
+<blockquote>
+<p><strong>成長因子（部分ピボットの最悪値）</strong>　<code>F-LA-020</code></p>
+<div class="math-block">\[ \rho = \dfrac{\max_{i,j,k} |a_{ij}^{(k)}|}{\max_{i,j} |a_{ij}|},\qquad \rho \le 2^{n-1}\ (\text{部分ピボット}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\rho\)</td>
+<td>成長因子（消去の途中で成分が元の何倍まで大きくなるか）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(a_{ij}^{(k)}\)</td>
+<td>消去の第 k 段階の行列の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>行列の大きさ</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 上限 2^{n−1} に達する例（本文の n=60）は特殊な行列。実用の行列で ρ が大きく育つことは稀。</p>
+<p><strong>ポイント</strong>: ρ が大きいと後退誤差が大きくなりうる。ピボット選択なしでは ρ に上限が無い。</p>
+</blockquote>
+<p>部分ピボットでも ρ が \(2^{n-1}\) に達する行列がある。対角が 1、対角より下がすべて −1、最後の列がすべて 1 の行列 \(W_n\)（本文では <strong>ウィルキンソン型</strong> と呼ぶ）。実行すると</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">n</th>
+<th style="text-align:right">成長因子 ρ</th>
+<th style="text-align:right">\(2^{n-1}\)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">512</td>
+<td style="text-align:right">512</td>
+</tr>
+<tr>
+<td style="text-align:right">30</td>
+<td style="text-align:right">536,870,912</td>
+<td style="text-align:right">536,870,912</td>
+</tr>
+<tr>
+<td style="text-align:right">60</td>
+<td style="text-align:right">\(5.76\times10^{17}\)</td>
+<td style="text-align:right">\(5.76\times10^{17}\)</td>
+</tr>
+</tbody>
+</table></div>
+<p>n=60 で実際に解くと（真の解は乱数 <code>default_rng(5)</code>、\(b=Wx_{true}\)）、<strong>相対誤差 0.63・相対残差 0.21</strong>（NumPy <code>solve</code>）。条件数 \(\kappa_1(W)\) はたったの 60 なのに、<strong>LU が不安定</strong> になって答えが壊れた。Julia の <code>lu</code> でも成長因子は同じ \(2^{59}\)。</p>
+<p><strong>ただし実用では稀</strong>: 標準正規乱数の密行列の成長因子は n=100 で 5.84、n=300 で 10.21（各 1 回）で、\(2^{n-1}\) とは桁違いに小さい。部分ピボットが «標準» なのは、<strong>最悪の例は人工的で、実際の問題ではほぼ現れない</strong> という経験的な事実による。最悪を許さないなら QR 分解（5 章）など別の方法を使う。〔補足〕「実用の行列で稀」は計算の経験に基づく一般的な説明で、ここでは乱数行列でのみ確かめた。</p>
+<h2>5. 解の精度は «残差» では測れない</h2>
+<p>LU（部分ピボット）で得た解 \(\hat x\) は、<strong>残差 \(\|b-A\hat x\|\) が機械精度の水準になる</strong>（後退安定、8 章）のが普通。ヒルベルト行列（\(H_{ij}=1/(i+j-1)\)）で、真の解を全部 1 にとって解いた（NumPy。表の相対残差の \(\lVert A\rVert\) は 1 ノルム、ベクトルは 2 ノルム。\(\lVert A\rVert\) に 2 ノルムを使うと値は 1.6〜1.7 倍ほど大きく、n=12 で \(9.8\times10^{-17}\) になるが、どちらも機械精度の水準）:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">n</th>
+<th style="text-align:right">条件数</th>
+<th style="text-align:right">解の相対誤差</th>
+<th style="text-align:right">相対残差 \(\dfrac{\lVert b-Ax\rVert}{\lVert A\rVert\,\lVert x\rVert}\)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">8</td>
+<td style="text-align:right">\(1.5\times10^{10}\)</td>
+<td style="text-align:right">\(6.1\times10^{-8}\)</td>
+<td style="text-align:right">\(3.5\times10^{-17}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td style="text-align:right">\(1.8\times10^{16}\)</td>
+<td style="text-align:right"><strong>0.33</strong></td>
+<td style="text-align:right">\(5.6\times10^{-17}\)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>残差はどちらも機械精度</strong>なのに、n=12 では解が 3 割も違う。<strong>残差が小さい ＝ 解が正しい ではない</strong>。解の誤差は \(\kappa(A)\times\)（残差の水準）程度になる（8 章）。Julia の <code>\</code> は同じ n=12 で相対誤差 0.13 となり、<strong>誤差の大きさそのものが実装・丸めで変わる</strong>（どちらも \(\kappa\cdot u\) の範囲）。</p>
+<h2>6. コレスキー分解（対称正定値の場合）</h2>
+<blockquote>
+<p><strong>コレスキー分解</strong>　<code>F-LA-021</code></p>
+<div class="math-block">\[ A = L L^{T} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>対称正定値行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(L\)</td>
+<td>対角が正の下三角行列</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: A が対称かつ正定値のときだけ存在する。失敗（平方根の中が負）が «正定値でない» の判定に使える。</p>
+<p><strong>ポイント</strong>: ピボット選択が不要で、LU の半分の計算量・半分の記憶領域。</p>
+</blockquote>
+<p><strong>例</strong> \(S=\begin{pmatrix}4&2&2\\2&5&3\\2&3&6\end{pmatrix}\) の \(L=\begin{pmatrix}2&0&0\\1&2&0\\1&1&2\end{pmatrix}\)（\(LL^T=S\) を確認、NumPy・Julia で一致）。<strong>対称でも正定値でない</strong> \(\begin{pmatrix}1&2\\2&1\end{pmatrix}\)（固有値 3 と −1）を渡すと NumPy は <code>LinAlgError: Matrix is not positive definite</code>、Julia は <code>PosDefException</code>。<strong>この失敗を «正定値かどうかの判定» に使える</strong>（6 章。固有値を求めるより安い）。</p>
+<h2>7. 構造を使う：三重対角</h2>
+<p>対角と両隣だけ非零の <strong>三重対角行列</strong>（微分方程式の離散化で頻出）は、消去が各段階で 1 行だけなので <strong>\(O(n)\)</strong> で解ける（トーマス法）。\(n=1000\)、対角 2・隣 −1、右辺が全部 1（\(-x''=1\) の離散化）で、自作のトーマス法と <code>solve</code>（密な LU）の解の差は最大 \(8.7\times10^{-11}\)（解の最大値は 125250、相対 \(7\times10^{-16}\)）。<strong>密な行列として扱うと \(\tfrac23n^3\approx6.7\times10^8\) 回、構造を使うと約 \(10^4\) 回</strong> の差がある。大きな行列は «形を見て» 方法を選ぶ（疎行列は 11 章）。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>使う方法</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一般の正方行列</td>
+<td>LU（部分ピボット）＝ <code>solve</code></td>
+<td>標準。ほぼ安定</td>
+</tr>
+<tr>
+<td>対称正定値</td>
+<td>コレスキー</td>
+<td>半分の計算量・ピボット不要。失敗が正定値の判定にもなる</td>
+</tr>
+<tr>
+<td>同じ A で b が複数</td>
+<td>分解を 1 回して再利用</td>
+<td>\(\tfrac23n^3\) を 1 回、あとは \(2n^2\)</td>
+</tr>
+<tr>
+<td>三重対角・帯行列</td>
+<td>専用の解法</td>
+<td>\(O(n)\)（帯幅の 2 乗に比例）</td>
+</tr>
+<tr>
+<td>解が信頼できるか知りたい</td>
+<td>残差だけでなく条件数</td>
+<td>残差は小さくても誤差が大きいことがある</td>
+</tr>
+<tr>
+<td>最悪の安定性が要る</td>
+<td>QR（5 章）など</td>
+<td>ρ の上限が 2ⁿ⁻¹ の LU より保証が強い</td>
+</tr>
+<tr>
+<td>行列式が要る</td>
+<td><code>slogdet</code>（LU から対数で）</td>
+<td>アンダー・オーバーフロー回避</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong>ピボット選択なしの自作ガウス消去</strong> を実装する。\(\varepsilon=10^{-20}\) の例のように、条件の良い行列でも壊れる。</li>
+<li><strong>ピボットが 0 でなければ大丈夫</strong> と思う。小さいだけで危ない（相対的な大きさで判断）。</li>
+<li><strong>残差が小さいから正しい</strong> と結論する（5 節）。</li>
+<li><strong><code>solve</code> を b ごとに呼ぶ</strong>（A が同じなら分解を使い回す）。</li>
+<li>計算量を <strong>理論の \(O(n^3)\) から時間に換算</strong> して予測する（実測では 2 倍の n で 3〜6 倍）。</li>
+<li>ウィルキンソン型のように <strong>LU が不安定</strong> な行列が «ある» ことを知らず、残差と条件数の両方を見ない。</li>
+<li>対称正定値でないのに <strong>コレスキーを使う</strong>（失敗の例外を握りつぶさない）。</li>
+<li>行列式を <strong>LU の対角の積で直接</strong> 求めて、桁あふれを起こす（<code>slogdet</code> を使う）。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A = LU の導出（乗数が L の成分）</td>
+<td>本文の導出（消去の行列 \(E_k\) の積）</td>
+</tr>
+<tr>
+<td>3×3 例の L・U・解・det</td>
+<td>実行（自作の <code>Fraction</code> による LU。NumPy <code>solve</code>・Julia <code>lu</code> と一致、Julia の置換 p=[2,3,1]）</td>
+</tr>
+<tr>
+<td>LU の演算回数 ≈ 2n³/3</td>
+<td>本文の数え上げと実測（自作 LU の演算数、n=200 で比 0.996）</td>
+</tr>
+<tr>
+<td>時間のスケール（n=500〜4000）</td>
+<td>実行（NumPy <code>solve</code>、1 回ずつ。環境で変わる）</td>
+</tr>
+<tr>
+<td>NumPy の <code>solve</code> は LAPACK の <code>_gesv</code>、Julia の <code>lu</code> の既定は <code>RowMaximum</code>（最大絶対値の行を選ぶ）</td>
+<td>NumPy <code>numpy.linalg.solve</code> の docstring、Julia <code>lu</code> の docstring（<code>@doc lu</code>）。<strong>ライブラリの仕様</strong></td>
+</tr>
+<tr>
+<td>ε=10⁻²⁰ でピボットなしが (0, 1) を返す</td>
+<td>実行（自作の消去。Julia の <code>\</code> は (1,1)）。厳密解は <code>Fraction</code> で (1.0, 1.0)</td>
+</tr>
+<tr>
+<td>部分ピボットの \(\lvert l_{ik}\rvert\le1\)</td>
+<td>ピボットの定義（最大の絶対値で割る）から</td>
+</tr>
+<tr>
+<td>成長因子 \(2^{n-1}\)（ウィルキンソン型）、n=60 の誤差 0.63・残差 0.21</td>
+<td>実行（自作の消去で ρ を計測、NumPy <code>solve</code>。Julia の <code>lu</code> の \(\max\lvert U\rvert=2^{59}\) と一致）。上限 \(2^{n-1}\) の理論は標準的な結果（本文で証明していない）</td>
+</tr>
+<tr>
+<td>乱数行列の成長因子 5.84・10.21</td>
+<td>実行（<code>default_rng(2)</code>、各 1 回）</td>
+</tr>
+<tr>
+<td>ヒルベルト行列の誤差・残差</td>
+<td>実行（NumPy。Julia の n=12 の誤差 0.13 も実行）</td>
+</tr>
+<tr>
+<td>コレスキーの例と非正定値での失敗</td>
+<td>実行（NumPy <code>LinAlgError</code>・Julia <code>PosDefException</code>）</td>
+</tr>
+<tr>
+<td>三重対角の解法とその差</td>
+<td>実行（自作のトーマス法 vs NumPy <code>solve</code>。解析解 \(x_i=i(n+1-i)/2\) の最大値 125250 と一致）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕完全ピボットを «実用ではほとんど使わない» とした点は一般的な説明で、ここでは確認していない。部分ピボットの成長因子の上限 \(2^{n-1}\) の証明は省略した。</p>
+
+<div class="pager"><div>← <a href="03-linsys.html">連立一次方程式・ランク（基本変形・解の存在と一意性・数値的ランク）</a></div><div><a href="05-qr.html">直交性・QR分解・最小二乗（グラム・シュミット・正規方程式の条件数の悪さ）</a> →</div></div>
+</div></body></html>

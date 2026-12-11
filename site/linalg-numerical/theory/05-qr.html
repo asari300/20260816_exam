@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>直交性・QR分解・最小二乗（グラム・シュミット・正規方程式の条件数の悪さ） | 線形代数と数値計算（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 直交性・QR分解・最小二乗（グラム・シュミット・正規方程式の条件数の悪さ）</nav>
+<h1>直交性・QR分解・最小二乗（グラム・シュミット・正規方程式の条件数の悪さ）</h1>
+<p><strong>この章を終えたら</strong>: 方程式より式の数が多い（解が一般に無い）連立方程式 \(Ax\approx b\) を <strong>最小二乗</strong> として解き、その幾何的意味（残差が A の列空間と直交する）を説明できる。<strong>正規方程式 \(A^TAx=A^Tb\) は条件数を 2 乗にするので避け、QR（または SVD）で解く</strong> 理由を数値で示せる。直交化の方法（古典グラム・シュミット／修正グラム・シュミット／Householder）で直交性がどれだけ保たれるかが違うことを知っている。</p>
+<hr />
+<h2>1. 正規直交基底とグラム・シュミット</h2>
+<p>互いに直交し長さが 1 のベクトル \(q_1,\dots,q_n\) を <strong>正規直交</strong> という。これらを列にした行列 \(Q\) は \(Q^TQ=I\) を満たす。正規直交基底では <strong>座標が内積で読める</strong>（\(x=\sum(q_i\cdot x)q_i\)）ので、連立方程式も射影も楽になる。</p>
+<p>線形独立なベクトル \(a_1,\dots,a_n\) から正規直交なベクトルを作る方法が <strong>グラム・シュミットの直交化</strong>。</p>
+<blockquote>
+<p><strong>グラム・シュミットの直交化</strong>　<code>F-LA-023</code></p>
+<div class="math-block">\[ v_{j} = a_{j} - \sum_{i=1}^{j-1} (q_{i} \cdot a_{j})\, q_{i},\qquad q_{j} = \dfrac{v_{j}}{\|v_{j}\|} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a_{j}\)</td>
+<td>線形独立な元のベクトル（A の第 j 列）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(q_{j}\)</td>
+<td>作られる正規直交ベクトル</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(v_{j}\)</td>
+<td>a_j から先に作った q_i への射影を引いた残り</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 列が線形独立のとき。計算では «修正グラム・シュミット»（引いた後のベクトルに内積を取る）のほうが直交性の損失が小さいが、条件数の大きい行列では Householder 法に劣る。</p>
+<p><strong>ポイント</strong>: 前に作った方向を順に取り除き、残りを長さ 1 にする。</p>
+</blockquote>
+<p><strong>例</strong> \(a_1=(1,1,0)\)、\(a_2=(1,0,1)\)、\(a_3=(0,1,1)\)。\(q_1=(1,1,0)/\sqrt2\)。\(a_2\cdot q_1=1/\sqrt2\) を引いて \(v_2=(1,0,1)-\tfrac12(1,1,0)=(\tfrac12,-\tfrac12,1)\)、\(\|v_2\|=\sqrt{3/2}=1.2247\)、\(q_2=(0.4082,-0.4082,0.8165)\)。\(a_3\) から \(q_1,q_2\) 方向を引いた残りは \((-\tfrac23,\tfrac23,\tfrac23)\)、長さ 1.1547 で、\(q_3=(-0.5774,\ 0.5774,\ 0.5774)\)。引いた係数と長さを集めた行列が次の \(R\) である。</p>
+<h2>2. QR 分解</h2>
+<blockquote>
+<p><strong>QR 分解</strong>　<code>F-LA-024</code></p>
+<div class="math-block">\[ A = QR,\qquad Q^{T}Q = I,\quad R \text{ は上三角} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>m×n の行列（m ≧ n、列が線形独立）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Q\)</td>
+<td>m×n の、列が正規直交な行列（簡約 QR）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>n×n の上三角行列</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: R の対角の符号は流儀で決まる（グラム・シュミットは正、NumPy・Julia の Householder 実装は負になることがある）。R の対角を正に統一すると一意。</p>
+<p><strong>ポイント</strong>: R_ij = q_i · a_j（i ≦ j）。完全 QR は Q を m×m の直交行列に拡張したもの。</p>
+</blockquote>
+<p>グラム・シュミットの引き算を行列の式に書くと \(a_j=\sum_{i\le j}R_{ij}q_i\)（\(R_{ij}=q_i\cdot a_j\)、\(R_{jj}=\|v_j\|\)）。これは \(A=QR\) そのもの。<strong>上の例</strong>では \(R=\begin{pmatrix}1.4142&0.7071&0.7071\\0&1.2247&0.4082\\0&0&1.1547\end{pmatrix}\)。</p>
+<p>NumPy の <code>np.linalg.qr</code> は同じ分解を返すが <strong>R の対角が負になる</strong> ことがある（上の A で \(R_{11}=-1.4142\)、\(Q\) の第 1 列も符号が反転）。<strong>\(Q\) と \(R\) の符号は数学の事実ではなく実装の規約</strong>（Householder 反射の符号の選び方）。Julia の <code>qr</code> も同じ符号を返した。符号を揃えたいなら R の対角が正になるよう、対応する Q の列と R の行に −1 を掛ける。</p>
+<p>NumPy の <code>qr</code> の既定は <code>mode='reduced'</code>（Q は \(m\times n\)）。<code>'complete'</code> で \(m\times m\) の直交行列を返す。</p>
+<h3>直交性が保たれるか — 3 つのアルゴリズム</h3>
+<p>「引き算を足し合わせる」グラム・シュミットは <strong>丸め誤差で直交性が失われる</strong>。条件数の大きい行列で比べる（ヒルベルト行列 \(H_{ij}=1/(i+j-1)\) の先頭 n 列、\(\|Q^TQ-I\|_{\max}\) を測定）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>行列（行×列）</th>
+<th style="text-align:right">\(\kappa_2\)</th>
+<th style="text-align:right">古典 GS</th>
+<th style="text-align:right">修正 GS</th>
+<th style="text-align:right">Householder（<code>np.linalg.qr</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>12×8</td>
+<td style="text-align:right">\(1.6\times10^{9}\)</td>
+<td style="text-align:right"><strong>1.0</strong></td>
+<td style="text-align:right">\(7.0\times10^{-9}\)</td>
+<td style="text-align:right">\(4.4\times10^{-16}\)</td>
+</tr>
+<tr>
+<td>12×10</td>
+<td style="text-align:right">\(3.1\times10^{12}\)</td>
+<td style="text-align:right"><strong>1.0</strong></td>
+<td style="text-align:right">\(6.3\times10^{-5}\)</td>
+<td style="text-align:right">\(6.7\times10^{-16}\)</td>
+</tr>
+<tr>
+<td>14×12</td>
+<td style="text-align:right">\(2.8\times10^{15}\)</td>
+<td style="text-align:right"><strong>1.0</strong></td>
+<td style="text-align:right">\(5.9\times10^{-2}\)</td>
+<td style="text-align:right">\(6.7\times10^{-16}\)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>古典 GS</strong>（上の式どおり、元の \(a_j\) との内積を取る）は直交性が <strong>完全に失われる</strong>（誤差 1.0 ＝ 直交していない）。それでも \(\|A-QR\|\) は \(10^{-17}\) 程度で、<strong>積は元に戻る</strong>。直交性は «別に検査しないと分からない» 壊れ方をする。</li>
+<li><strong>修正 GS</strong>（引いた後のベクトルで内積を取る）は誤差が \(\kappa\,u\) 程度（条件数に比例）に増える。</li>
+<li><strong>Householder</strong>（鏡映を順に掛けて三角にする方法）は条件数によらず \(10^{-16}\) 台。LAPACK の <code>dgeqrf</code>（NumPy・Julia の <code>qr</code>）はこれ。</li>
+</ul>
+<p>したがって <strong>ライブラリの <code>qr</code> を使う</strong>。自前でグラム・シュミットを書くのは、条件数が小さいと分かっているときだけ。</p>
+<h2>3. 最小二乗問題</h2>
+<p>観測 \(b\) が \(m\) 個、パラメータ \(x\) が \(n\) 個で \(m\gt n\) のとき、\(Ax=b\) に厳密な解は一般にない（3 章の「解なし」）。そこで <strong>残差の 2 乗和</strong> を最小にする \(x\) を取る：</p>
+<blockquote>
+<p><strong>最小二乗問題と正規方程式</strong>　<code>F-LA-025</code></p>
+<div class="math-block">\[ \min_{x}\|Ax-b\|_{2}^{2}\ \iff\ A^{T}A\,x = A^{T}b \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>m×n の係数行列（m ≧ n）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b\)</td>
+<td>m 次元の観測ベクトル</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>n 次元の未知ベクトル（パラメータ）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: rank A = n のとき解が一意で、A^T A は正定値。</p>
+<p><strong>ポイント</strong>: 解は «残差 b − Ax が A の列空間と直交する» 条件（A^T(b − Ax) = 0）と同じ。数学として正しいが、数値計算では勧められない（次の式）。</p>
+</blockquote>
+<p><strong>導出（幾何）</strong>: \(Ax\) は A の列空間 \(\mathrm{col}(A)\) の元。b に最も近い列空間の点は <strong>b の直交射影</strong>（1 章の射影の一般化）で、そのとき残差 \(r=b-Ax\) は列空間のすべての列と直交する：\(A^Tr=0\)。これを書くと \(A^T(b-Ax)=0\)、つまり \(A^TAx=A^Tb\)（<strong>正規方程式</strong>）。解が一意なのは A の列が線形独立なときで、そのとき \(A^TA\) は正定値で正則。</p>
+<p><strong>例</strong>（直線のあてはめ。\(x=0,1,2,3,4\) に対し \(y=2.0,3.9,6.2,8.1,9.9\)、\(y\approx\beta_0+\beta_1x\)）。厳密な分数計算で \(\beta_0=101/50=2.02\)、\(\beta_1=2\)、残差平方和 \(17/250=0.068\)。NumPy で正規方程式・QR・<code>lstsq</code> のどれで解いても \((2.02,\ 2.00)\)。残差は \(r=(-0.02,-0.12,0.18,0.08,-0.12)\)、\(A^Tr\approx(7.5\times10^{-15},\ 8.4\times10^{-15})\)（理論的には 0。<strong>丸め誤差の水準</strong>）。</p>
+<h2>4. 正規方程式を避ける理由</h2>
+<blockquote>
+<p><strong>正規方程式の条件数</strong>　<code>F-LA-026</code></p>
+<div class="math-block">\[ \kappa_{2}(A^{T}A) = \kappa_{2}(A)^{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\kappa_{2}(A)\)</td>
+<td>A の 2 ノルム条件数（最大特異値÷最小特異値）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(A\)</td>
+<td>列が線形独立な m×n の行列</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: A^T A の固有値は A の特異値の 2 乗なので、比も 2 乗になる。</p>
+<p><strong>ポイント</strong>: κ(A) が 10⁸ なら正規方程式は 10¹⁶ ＝ 倍精度の限界。QR や SVD で解けば κ(A) のまま扱える。</p>
+</blockquote>
+<p><strong>理由</strong>: \(A=U\Sigma V^T\)（SVD、7 章）とすると \(A^TA=V\Sigma^2V^T\)。固有値は特異値の 2 乗なので、最大と最小の比も 2 乗になる。</p>
+<p><strong>実測</strong>（\(x\in[0,1]\) に等間隔の 30 点で次数 d の多項式の係数を、真の係数をすべて 1 にしたデータ \(b=Ac\) から復元。誤差は係数の相対誤差。ノイズ無し）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">次数 d</th>
+<th style="text-align:right">\(\kappa(A)\)</th>
+<th style="text-align:right">\(\kappa(A)^2\)</th>
+<th style="text-align:right">正規方程式の誤差</th>
+<th style="text-align:right">QR の誤差</th>
+<th style="text-align:right"><code>lstsq</code> の誤差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">6</td>
+<td style="text-align:right">\(1.9\times10^{4}\)</td>
+<td style="text-align:right">\(3.6\times10^{8}\)</td>
+<td style="text-align:right">\(5.7\times10^{-9}\)</td>
+<td style="text-align:right">\(1.6\times10^{-13}\)</td>
+<td style="text-align:right">\(6.0\times10^{-13}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">\(2.1\times10^{7}\)</td>
+<td style="text-align:right">\(4.3\times10^{14}\)</td>
+<td style="text-align:right">\(4.3\times10^{-3}\)</td>
+<td style="text-align:right">\(7.3\times10^{-11}\)</td>
+<td style="text-align:right">\(1.7\times10^{-10}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">14</td>
+<td style="text-align:right">\(2.9\times10^{10}\)</td>
+<td style="text-align:right">\(8.5\times10^{20}\)</td>
+<td style="text-align:right"><strong>2.2</strong>（解が使えない）</td>
+<td style="text-align:right">\(5.9\times10^{-7}\)</td>
+<td style="text-align:right">\(3.7\times10^{-7}\)</td>
+</tr>
+</tbody>
+</table></div>
+<p>d=15 では正規方程式の行列に <code>cholesky</code> を試すと正定値でないと判定され（<code>LinAlgError</code>）、<code>solve</code> の解の誤差は 11.5 だった。<strong>QR・<code>lstsq</code> は同じ問題でまだ使える精度が出ている</strong>。「誤差 ≒ 条件数 × 機械イプシロン」の目安（8 章）で、正規方程式は \(\kappa^2\)、QR は \(\kappa\) に比例するから。</p>
+<p><strong>極端な例</strong>: \(A=\begin{pmatrix}1&1\\10^{-8}&0\\0&10^{-8}\end{pmatrix}\) は \(\kappa_2=1.4\times10^8\) で、まだ扱える。ところが \(A^TA\) を倍精度で作ると \((1+10^{-16})\) が <strong>1 に丸められて</strong> \(\begin{pmatrix}1&1\\1&1\end{pmatrix}\)（厳密に特異）になる。<strong>正規方程式を作った時点で情報が失われる</strong>（<code>cond</code> は無限大）。</p>
+<p>Julia の <code>\</code> で同じ d=10 を解くと、<code>V\b</code> の誤差 \(9.7\times10^{-10}\)、正規方程式 <code>(V'V)\(V'b)</code> の誤差 \(6.2\times10^{-3}\)。オーダーは NumPy と同じ（実装により途中の誤差の出方が違う）。</p>
+<p><strong>例外</strong>: 条件数が小さく、行数 m が非常に大きくて \(A^TA\)（n×n）だけを蓄えたい場合に正規方程式が使われることがある〔補足：一般的な説明で本章では確認していない〕。</p>
+<h2>5. QR による解法</h2>
+<blockquote>
+<p><strong>QR 分解による最小二乗解</strong>　<code>F-LA-027</code></p>
+<div class="math-block">\[ R\,x = Q^{T} b,\qquad \|b - Ax\|_{2}^{2} = \|b\|_{2}^{2} - \|Q^{T}b\|_{2}^{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(Q, R\)</td>
+<td>A の簡約 QR 分解の因子（A = QR）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>最小二乗解</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(b\)</td>
+<td>観測ベクトル</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: rank A = n（R の対角がすべて 0 でない）。ランクが落ちるときは SVD（7 章）。</p>
+<p><strong>ポイント</strong>: 右辺 Q^T b を作って R で後退代入するだけ。正規方程式を作らないので条件数が 2 乗にならない。</p>
+</blockquote>
+<p><strong>導出</strong>: \(\|Ax-b\|^2=\|QRx-b\|^2\)。b を \(\mathrm{col}(Q)\) の成分 \(Q^Tb\) と直交する残りに分けると、\(\|Rx-Q^Tb\|^2+\|b\|^2-\|Q^Tb\|^2\)。第 1 項を 0 にするのが \(Rx=Q^Tb\)。第 2・3 項が最小残差。直線のあてはめの例では \(R=\begin{pmatrix}-2.2361&-4.4721\\0&3.1623\end{pmatrix}\)、\(Q^Tb=(-13.4611,\ 6.3246)\)（符号は NumPy の規約）から後退代入で \(x=(2.02,\ 2.00)\)。</p>
+<blockquote>
+<p><strong>列空間への直交射影</strong>　<code>F-LA-028</code></p>
+<div class="math-block">\[ P = Q Q^{T} = A(A^{T}A)^{-1}A^{T},\qquad \hat b = P b,\quad r = b - \hat b \perp \operatorname{col}(A) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>A の列空間への直交射影行列（対称で P²=P）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\hat b\)</td>
+<td>当てはめ値（b の列空間への射影）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(r\)</td>
+<td>残差ベクトル</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\operatorname{col}(A)\)</td>
+<td>A の列空間</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: rank A = n。実際に P を m×m の行列として作らず、Q^T b を計算して Q を掛ける。</p>
+<p><strong>ポイント</strong>: 回帰の «ハット行列» と同じもの。残差平方和は ‖b‖² − ‖Q^T b‖²。</p>
+</blockquote>
+<p><strong>ハット行列</strong>: P は b から当てはめ値 \(\hat b\) を作る行列（統計では回帰のハット行列）。\(P=QQ^T\) は対称で \(P^2=P\)（2 回射影しても同じ）。<strong>P は m×m の大きな行列なので実際には作らず</strong>、\(Q(Q^Tb)\) と順に掛ける。</p>
+<h2>6. ランクが足りないとき</h2>
+<p>列が線形従属（または、ほぼ従属）だと \(R\) の対角に 0（に近い値）が出て、<strong>解が一意でない・不安定</strong> になる。3 つの道具がある。</p>
+<ul>
+<li><strong><code>np.linalg.lstsq</code></strong>: SVD を使い、<strong>小さい特異値を許容誤差 <code>rcond</code> 以下なら 0 とみなして</strong> 最小ノルム解を返す（NumPy 2.5.2 のバイナリが <code>dgelsd</code> を参照。文書には «rcond の既定は 機械精度×max(M, N)»）。</li>
+<li><strong>Julia の <code>\</code></strong>（縦長の行列）: 列ピボットつき QR（<code>qr(A, ColumnNorm())</code>）で解く（<code>generic.jl</code> の実装で確認）。</li>
+<li><strong>正規方程式</strong>: 厳密に特異なら <code>LinAlgError</code>（下の例）。</li>
+</ul>
+<p><strong>例（列が全く同じ）</strong>: \(A=\begin{pmatrix}1&1\\2&2\\3&3\end{pmatrix}\)、\(b=(1,2,3.1)^T\)。<code>lstsq</code> は最小ノルム解 \((0.5107,\ 0.5107)\)（ランク 1 と判定）。Julia の <code>\</code> も \((0.5107,\ 0.5107)\)。正規方程式 <code>solve(A.T@A, A.T@b)</code> は <code>Singular matrix</code>。</p>
+<p><strong>例（ほぼ同じ列）</strong>: 1 行目の 2 列目を \(1+10^{-9}\) にすると、<code>lstsq</code> の既定の許容誤差では <strong>ランク 2 と判定され</strong>、解は \((2.3\times10^{7},\ -2.3\times10^{7})\) という巨大で正反対の値になる（2 列をほぼ打ち消し合わせて当てはめた）。<code>rcond=1e-6</code> を指定するとランク 1 とみなされ \((0.5107,\ 0.5107)\) に戻る。<strong>既定の許容誤差が妥当かは、データの精度で決める</strong>（3 章の数値的ランクと同じ）。</p>
+<p><strong>正則化</strong>: \((A^TA+\lambda I)x=A^Tb\)（リッジ回帰）は λ を足して条件を改善する。次数 10・30 点の例で \(\kappa(A^TA)=4.3\times10^{14}\) が \(\lambda=10^{-8}\) で \(5.6\times10^{9}\)、\(\lambda=10^{-4}\) で \(5.6\times10^5\) に下がる。ただし <strong>解は λ に応じてずれる</strong>（バイアス）。λ の選び方は問題による。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>使う方法</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一般の最小二乗（フルランク）</td>
+<td>QR（<code>lstsq</code> か <code>qr</code>＋<code>solve</code>）</td>
+<td>κ(A) のまま扱える</td>
+</tr>
+<tr>
+<td>ランクが不明・落ちている</td>
+<td>SVD ベースの <code>lstsq</code>（許容誤差を明示）</td>
+<td>最小ノルム解。許容誤差で調整</td>
+</tr>
+<tr>
+<td>列がほぼ従属</td>
+<td>正則化、または列を減らす</td>
+<td>係数が巨大になるのを防ぐ</td>
+</tr>
+<tr>
+<td>正規方程式を使う</td>
+<td>κ(A) が十分小さいと分かっているときだけ</td>
+<td>κ² が 10⁸ を超えると精度が出ない</td>
+</tr>
+<tr>
+<td>残差の検査</td>
+<td>\(A^Tr\) が 0 に近いか（尺度を揃えて）</td>
+<td>最小二乗解の特徴づけ</td>
+</tr>
+<tr>
+<td>直交化が要る</td>
+<td><code>np.linalg.qr</code>（Householder）。自前なら修正 GS</td>
+<td>古典 GS は直交性が壊れる</td>
+</tr>
+<tr>
+<td>列の尺度が違う</td>
+<td>列を正規化してから（or 条件数を見る）</td>
+<td>見かけの条件数が悪化する</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong><code>np.linalg.solve(A.T @ A, A.T @ b)</code></strong> と書く。κ² の罠。<code>lstsq</code> を使う。</li>
+<li><strong>古典グラム・シュミット</strong> を自作して、\(\|A-QR\|\) が小さいので直交だと思う（直交性は別に検査する）。</li>
+<li><strong>QR の符号</strong> を数学的に決まるものと思って、他のライブラリの結果と比べて «違う» と言う。</li>
+<li><strong><code>lstsq</code> の既定の許容誤差</strong> を信じて、巨大な係数が出ても気づかない。</li>
+<li><strong>残差が小さい</strong> ＝ モデルが正しい、と考える（多項式の次数を上げれば残差は常に下がる）。</li>
+<li><strong>多項式の基底に素朴な冪 \(1,t,t^2,\dots\)</strong> を使い、条件数を悪化させる（直交多項式や区間の正規化で緩和できる〔補足〕）。</li>
+<li><strong>\(P=A(A^TA)^{-1}A^T\) を行列として作る</strong>（m が大きいとメモリを食う）。</li>
+<li>最小二乗の <strong>解がなぜ 2 ノルムか</strong> を考えずに使う（外れ値に弱い。1 ノルムなどは別の方法が要る）。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正規方程式 \(A^TAx=A^Tb\) の導出、QR の最小二乗解</td>
+<td>本文の導出（残差の直交性、ピタゴラスの定理）</td>
+</tr>
+<tr>
+<td>\(\kappa_2(A^TA)=\kappa_2(A)^2\)</td>
+<td>本文の導出（特異値の 2 乗）。実測は表の 3 行（d=6 で \(\kappa(A^TA)=3.6\times10^8=\kappa(A)^2\)）</td>
+</tr>
+<tr>
+<td>グラム・シュミットの例・R の値</td>
+<td>手計算と実行（NumPy <code>qr</code>。Julia <code>qr</code> の Q・R の符号も同じ）</td>
+</tr>
+<tr>
+<td>古典 GS・修正 GS・Householder の直交性の表</td>
+<td>実行（自作の古典 GS・修正 GS と <code>np.linalg.qr</code>。ヒルベルト行列の先頭 n 列）</td>
+</tr>
+<tr>
+<td>直線のあてはめ（2.02, 2.00、SSE 17/250）</td>
+<td>実行（<code>Fraction</code> の厳密計算、NumPy の 3 方法、Julia の <code>\</code> も 2.02・2.00）</td>
+</tr>
+<tr>
+<td>多項式の係数復元の誤差（表）</td>
+<td>実行（NumPy。<code>linspace(0,1,30)</code> の Vandermonde、真の係数 1、ノイズ無し）。Julia の <code>V\b</code> は 9.7×10⁻¹⁰、正規方程式 6.2×10⁻³</td>
+</tr>
+<tr>
+<td>正規方程式で \((1+10^{-16})\to1\)</td>
+<td>実行（<code>A.T@A</code> が全成分 1 になった）</td>
+</tr>
+<tr>
+<td><code>lstsq</code> は SVD ベース（<code>dgelsd</code>）、<code>rcond</code> の既定は eps×max(M,N)</td>
+<td>NumPy 2.5.2 の docstring（rcond）とバイナリ中の LAPACK ルーチン名（<code>dgelsd</code>）。<strong>ライブラリの仕様</strong></td>
+</tr>
+<tr>
+<td>Julia の長方形行列の <code>\</code> は列ピボット QR</td>
+<td><code>LinearAlgebra/src/generic.jl</code> の実装（正方なら LU、長方形なら <code>qr(A, ColumnNorm())</code>）</td>
+</tr>
+<tr>
+<td>同一列の最小ノルム解、ほぼ同一列の巨大解（<code>rcond</code> の効果）</td>
+<td>実行（NumPy <code>lstsq</code>。同一列は Julia の <code>\</code> も (0.5107, 0.5107)）</td>
+</tr>
+<tr>
+<td>リッジの条件数の改善（4.3×10¹⁴ → 5.6×10⁹ → 5.6×10⁵）</td>
+<td>実行（NumPy <code>cond</code>、次数 10・30 点）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕「正規方程式が使われる場面」「多項式の基底の工夫」は一般的な説明で、ここでは確認していない。Householder 反射の導出は本文で省略した。</p>
+
+<div class="pager"><div>← <a href="04-lu.html">LU分解とピボット選択（ガウスの消去・計算量・部分ピボットの必要性・コレスキー）</a></div><div><a href="06-eigen.html">固有値・対角化・正定値（固有ベクトルの符号・対称行列・べき乗法）</a> →</div></div>
+</div></body></html>

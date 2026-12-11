@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>特異値分解・低ランク近似・PCA（SVD は最も頑健な道具） | 線形代数と数値計算（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 特異値分解・低ランク近似・PCA（SVD は最も頑健な道具）</nav>
+<h1>特異値分解・低ランク近似・PCA（SVD は最も頑健な道具）</h1>
+<p><strong>この章を終えたら</strong>: <strong>どんな行列にも存在する特異値分解（SVD）</strong> で、ランク・ノルム・条件数・最小ノルム解・最良の低ランク近似を一度に扱える。主成分分析（PCA）が «中心化したデータの SVD» であることを説明でき、<strong>中心化と尺度（単位）の扱い</strong> を間違えずに実行できる。<strong>\(A^TA\) を作って固有値を求めると小さな特異値が壊れる</strong> ことと、<code>svd</code> の戻り値の形の規約（<code>Vh</code> が転置で返る）を押さえている。</p>
+<hr />
+<h2>1. 特異値分解</h2>
+<blockquote>
+<p><strong>特異値分解（SVD）</strong>　<code>F-LA-036</code></p>
+<div class="math-block">\[ A = U \Sigma V^{T},\qquad U^{T}U = I,\ V^{T}V = I,\ \Sigma = \operatorname{diag}(\sigma_{1} \ge \sigma_{2} \ge \dots \ge 0) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>m×n の任意の実行列（正方でなくてよい）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(U\)</td>
+<td>左特異ベクトルを列に並べた直交行列（m×m、または簡約形で m×r）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(V\)</td>
+<td>右特異ベクトルを列に並べた直交行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\sigma_{i}\)</td>
+<td>特異値（0 以上、大きい順）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: すべての行列に存在する。特異値は一意だが、特異ベクトルの符号（と重複する特異値での基底）は一意でない。NumPy は V^T を返す。</p>
+<p><strong>ポイント</strong>: 幾何的には «回転（V^T）→ 軸ごとの伸縮（Σ）→ 回転（U）». 単位球が楕円体に写る。</p>
+</blockquote>
+<p><strong>幾何</strong>: 単位球を A で写すと楕円体になる。<strong>V^T で向きを回し、Σ で各軸方向に σᵢ 倍に伸縮し、U で回す</strong>。最大の伸び σ₁ が行列の 2 ノルム、最小の伸びが逆行列の大きさを決める。</p>
+<p><strong>例</strong> \(A=\begin{pmatrix}3&0\\4&5\end{pmatrix}\) の特異値は \(6.7082=\sqrt{45}\) と \(2.2361=\sqrt5\)。\(A^TA=\begin{pmatrix}25&20\\20&25\end{pmatrix}\) の固有値は 45 と 5（その平方根が特異値）。\(\|U\Sigma V^T-A\|=1.3\times10^{-15}\)。</p>
+<blockquote>
+<p><strong>特異値とノルム・条件数・ランク</strong>　<code>F-LA-037</code></p>
+<div class="math-block">\[ \sigma_{i}(A) = \sqrt{\lambda_{i}(A^{T}A)},\quad \|A\|_{2} = \sigma_{1},\quad \|A\|_{F} = \sqrt{\textstyle\sum_{i}\sigma_{i}^{2}},\quad \kappa_{2}(A) = \dfrac{\sigma_{1}}{\sigma_{r}},\quad \operatorname{rank}A = \#\{\sigma_{i} \gt 0\} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\sigma_{i}(A)\)</td>
+<td>A の第 i 特異値</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\lambda_{i}(A^{T}A)\)</td>
+<td>A^T A の固有値（0 以上）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(|A|_{2}\)</td>
+<td>行列の 2 ノルム（誘導ノルム、最大の増幅率）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(|A|_{F}\)</td>
+<td>フロベニウスノルム（全成分の 2 乗和の平方根）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(r\)</td>
+<td>A のランク（ゼロでない特異値の個数）</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 条件数の式は正則（または列フルランク）な A に対して。数値では «σ が許容誤差以下なら 0» としてランクを数える。</p>
+<p><strong>ポイント</strong>: 特異値は A^T A の固有値の平方根だが、実際に A^T A を作って固有値を求めると精度が失われる（本文）。</p>
+</blockquote>
+<p><strong>確認</strong>（上の A）: \(\|A\|_2=6.7082=\sigma_1\)、\(\|A\|_F=7.0711=\sqrt{45+5}\)、\(\kappa_2=\sigma_1/\sigma_2=3.0\)。<strong>正方行列の条件数は SVD から読むのが標準</strong>。</p>
+<p><strong>なぜ存在するか（筋道）</strong>: \(A^TA\) は対称半正定値なので固有値 \(\sigma_i^2\ge0\) と正規直交の固有ベクトル \(v_i\) を持つ（6 章）。\(u_i=Av_i/\sigma_i\) とおくと \(u_i\) は正規直交になり、\(Av_i=\sigma_iu_i\) をまとめて \(AV=U\Sigma\)、つまり \(A=U\Sigma V^T\)。</p>
+<h3>ライブラリの規約</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>NumPy <code>np.linalg.svd(A)</code></th>
+<th>Julia <code>svd(A)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>戻り値</td>
+<td><code>U, s, Vh</code>（<strong>Vh は \(V^T\)</strong>）</td>
+<td><code>F.U, F.S, F.V</code>（V そのもの。<code>F.Vt</code> が \(V^T\)）</td>
+</tr>
+<tr>
+<td>既定の U の形（4×3 の A）</td>
+<td><strong>4×4（完全）</strong>。簡約は <code>full_matrices=False</code> で 4×3</td>
+<td><strong>4×3（簡約）</strong>。完全は <code>svd(A; full=true)</code></td>
+</tr>
+<tr>
+<td>特異値</td>
+<td>降順の 1 次元配列</td>
+<td>降順のベクトル</td>
+</tr>
+<tr>
+<td>ベクトルの符号</td>
+<td>実装の規約（上の A で NumPy も Julia も \((-0.316,-0.949)\) と同じ符号。一般には一致する保証はない）</td>
+<td>同左</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>既定が逆</strong>（NumPy は完全、Julia は簡約）。縦長の行列で NumPy を既定で呼ぶと、不要な \(m\times m\) の U が作られて <strong>メモリと時間を無駄にする</strong>。また <strong><code>V = Vh</code> と取り違える</strong> のが典型的な誤り。LAPACK の <code>dgesdd</code> が使われる（NumPy 2.5.2 のバイナリ中の名前で確認）。</p>
+<h2>2. 最良の低ランク近似</h2>
+<blockquote>
+<p><strong>最良の低ランク近似（エッカート・ヤング）</strong>　<code>F-LA-038</code></p>
+<div class="math-block">\[ A_{k} = \sum_{i=1}^{k} \sigma_{i} u_{i} v_{i}^{T},\qquad \|A - A_{k}\|_{2} = \sigma_{k+1},\quad \|A - A_{k}\|_{F} = \sqrt{\textstyle\sum_{i \gt k}\sigma_{i}^{2}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A_{k}\)</td>
+<td>ランク k 以下の行列のうち A に最も近いもの</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(u_{i}, v_{i}\)</td>
+<td>第 i 左・右特異ベクトル</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\sigma_{i}\)</td>
+<td>第 i 特異値</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>残すランク（成分の数）</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 2 ノルム・フロベニウスノルムの両方で最良（エッカート・ヤングの定理）。</p>
+<p><strong>ポイント</strong>: m×n の行列を k(m+n+1) 個の数で表す。圧縮・ノイズ除去・潜在因子の抽出に使う。</p>
+</blockquote>
+<p><strong>直感</strong>: SVD は行列を «ランク 1 の行列 \(\sigma_iu_iv_i^T\) の和» に分け、<strong>大きい σ から順に</strong> 足していく。小さい σ の項を捨てると、誤差は捨てた σ の大きさで決まる。</p>
+<p><strong>例</strong>（40×30 の行列。ランク 3 の行列 + 標準偏差 0.05 のノイズ、<code>default_rng(11)</code>）。特異値は</p>
+<pre><code class="language-text">36.52  26.72  20.32 | 0.559  0.535  0.517 ...  最小 0.058
+</code></pre>
+<p><strong>3 つ目と 4 つ目の間に大きな «崖»</strong>（20.3 → 0.56）がある。ここがランク 3 の信号と、ノイズの床との境目。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">k</th>
+<th style="text-align:right">\(\lVert M-M_k\rVert_2\)</th>
+<th style="text-align:right">\(\sigma_{k+1}\)</th>
+<th style="text-align:right">\(\lVert M-M_k\rVert_F\)</th>
+<th style="text-align:right">\(\sqrt{\sum_{i\gt k}\sigma_i^2}\)</th>
+<th style="text-align:right">相対誤差（F）</th>
+<th style="text-align:right">保存量の比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td style="text-align:right">26.7181</td>
+<td style="text-align:right">26.7181</td>
+<td style="text-align:right">33.606</td>
+<td style="text-align:right">33.606</td>
+<td style="text-align:right">0.677</td>
+<td style="text-align:right">0.059</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">20.3178</td>
+<td style="text-align:right">20.3178</td>
+<td style="text-align:right">20.384</td>
+<td style="text-align:right">20.384</td>
+<td style="text-align:right">0.411</td>
+<td style="text-align:right">0.118</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td style="text-align:right">0.5590</td>
+<td style="text-align:right">0.5590</td>
+<td style="text-align:right">1.637</td>
+<td style="text-align:right">1.637</td>
+<td style="text-align:right"><strong>0.033</strong></td>
+<td style="text-align:right">0.177</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">0.5350</td>
+<td style="text-align:right">0.5350</td>
+<td style="text-align:right">1.538</td>
+<td style="text-align:right">1.538</td>
+<td style="text-align:right">0.031</td>
+<td style="text-align:right">0.237</td>
+</tr>
+</tbody>
+</table></div>
+<p>ランク 3 までで相対誤差が 3.3% に落ち、以降はほとんど改善しない（ノイズの成分）。誤差が定理どおり <strong>\(\sigma_{k+1}\)（2 ノルム）と \(\sqrt{\sum_{i\gt k}\sigma_i^2}\)（フロベニウス）に一致</strong> している。保存量は \(k(m+n+1)/(mn)\)（1 行目: \(1\times71/1200\)）。</p>
+<p><strong>どの k を選ぶか</strong>: 特異値の崖（スクリープロット）、累積寄与率、ノイズの大きさの見積もりなど。<strong>数学は «k を決めたあとの最良» しか保証しない</strong>。k の決め方は問題による。</p>
+<h2>3. 擬似逆行列と最小ノルム解</h2>
+<blockquote>
+<p><strong>擬似逆行列と最小ノルム最小二乗解</strong>　<code>F-LA-039</code></p>
+<div class="math-block">\[ A^{+} = V \Sigma^{+} U^{T},\quad x^{+} = A^{+}b,\quad \Sigma^{+} = \operatorname{diag}(1/\sigma_{i}\ (\sigma_{i} \gt 0),\ 0\ (\text{その他})) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A^{+}\)</td>
+<td>A の擬似逆行列（ムーア・ペンローズ）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x^{+}\)</td>
+<td>‖Ax − b‖ を最小にする x のうち、ノルムが最小のもの</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\sigma_{i}\)</td>
+<td>A の特異値</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 小さい σ を 0 とみなす許容誤差が必要（NumPy の pinv の rcond 既定は 1e-15）。A が正則なら A^+ = A^{-1}。</p>
+<p><strong>ポイント</strong>: ランク落ちでも解が 1 つに定まる。劣決定・過決定のどちらにも使える。</p>
+</blockquote>
+<p>ランク落ちの最小二乗（5 章）では、解が無数にある。<strong>その中でノルムが最小の解</strong> を 1 つ選ぶのが \(x^+=A^+b\)。</p>
+<p><strong>例 1（列が同じ）</strong> 5 章の \(A=\begin{pmatrix}1&1\\2&2\\3&3\end{pmatrix}\)、\(b=(1,2,3.1)\)。\(A^+=\begin{pmatrix}0.0357&0.0714&0.1071\\0.0357&0.0714&0.1071\end{pmatrix}\)、\(x^+=(0.5107,\ 0.5107)\)（<code>lstsq</code> と一致）。</p>
+<p><strong>例 2（劣決定）</strong> \(A=\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix}\)（2 式・3 未知数）、\(b=(1,2)\)。厳密な解は無数にあり、<code>pinv(A) @ b</code> は \((-0.0556,\ 0.1111,\ 0.2778)\)（残差 0、ノルム 0.3043）。零空間の方向 \((1,-2,1)/\sqrt6\) を \(t=\pm1\) 足した解のノルムは 1.0453 で、<strong>t=0 が最小</strong>（直交するので \(\|x^++tn\|^2=\|x^+\|^2+t^2\)）。</p>
+<p><strong>許容誤差</strong>: <code>pinv</code> の <code>rcond</code> の既定は <strong>1e-15</strong>（NumPy 2.5.2 の文書。「σ ≦ rcond × σ₁ を 0 にする」）。<code>lstsq</code> の既定（機械精度×max(M,N)、5 章）や <code>matrix_rank</code> とは <strong>別の値</strong>。同じライブラリの中でも関数ごとに既定が違うので、データの精度に合わせて自分で指定する。</p>
+<h2>4. 主成分分析（PCA）</h2>
+<blockquote>
+<p><strong>主成分分析（SVD による）</strong>　<code>F-LA-040</code></p>
+<div class="math-block">\[ X_{c} = U\Sigma V^{T},\qquad \text{第 } i \text{ 主成分の分散} = \dfrac{\sigma_{i}^{2}}{N-1},\quad \text{主成分得点} = X_{c}V = U\Sigma \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(X_{c}\)</td>
+<td>列ごとに平均を引いた（中心化した）N×p のデータ行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(V\)</td>
+<td>主成分の方向（負荷量ベクトル）を並べた行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>データ（行）の数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(\sigma_{i}\)</td>
+<td>X_c の第 i 特異値</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 必ず中心化する。変数の単位が違うなら標準化（相関行列の PCA）も検討する。</p>
+<p><strong>ポイント</strong>: 共分散行列 C = X_c^T X_c/(N−1) の固有値が σ²/(N−1)、固有ベクトルが V。C を作らず X_c を直接 SVD するほうが精度が良い。</p>
+</blockquote>
+<p><strong>手順</strong>: ① 各列から平均を引く（<strong>中心化</strong>）。② SVD。③ \(V\) の列が主成分の方向、\(\sigma_i^2/(N-1)\) が各方向の分散、\(U\Sigma\) が新しい座標（得点）。</p>
+<p><strong>例</strong>（<code>default_rng(2026)</code>、N=500。2 変数。主軸方向の標準偏差が 2 と 0.5、30° 回転、平均 \((5,-3)\)）。理論の分散は 4 と 0.25。標本では</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>共分散行列の固有値（<code>eigh</code>）</td>
+<td>4.058、0.278</td>
+</tr>
+<tr>
+<td>\(\sigma_i^2/(N-1)\)（<code>svd</code>）</td>
+<td>4.058、0.278（一致）</td>
+</tr>
+<tr>
+<td>寄与率</td>
+<td>0.936、0.064</td>
+</tr>
+<tr>
+<td>第 1 主成分の方向</td>
+<td>\(\pm(0.863,\ 0.506)\)（真の方向 \((\cos30^\circ,\sin30^\circ)=(0.866,\ 0.500)\)）</td>
+</tr>
+<tr>
+<td>得点の分散</td>
+<td>4.058、0.278。得点どうしの相関 0.0</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>eigh</code> の固有ベクトルは \((-0.863,-0.506)\)、<code>svd</code> の \(V\) は \((0.863,0.506)\) と <strong>符号が逆</strong>（6 章。<strong>符号は不定</strong>）。主成分の向きを «正» に揃える規約は自分で決める。</p>
+<p><strong>中心化を忘れると</strong>: 平均を引かずに SVD すると、第 1 成分は <strong>平均の方向</strong>（\((5,-3)\) の向き）を拾う。例では第 1 方向 \(\pm(0.888,\ -0.461)\)、値 \(\sigma_1^2/(N-1)=35.8\) と、分散としての意味が失われた。PCA は «平均まわりのばらつき» を調べる方法で、<strong>平均を引くことが前提</strong>。</p>
+<p><strong>尺度（単位）の影響</strong>: 身長 \(h\)（平均 170、標準偏差 10）と体重 \(w\)（約 0.9\((h-170)\) + 65 + ノイズ）の 300 人。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>変数の単位</th>
+<th>第 1 主成分の方向</th>
+<th>寄与率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>cm と kg（生のまま）</td>
+<td>\((0.7225,\ 0.6914)\)</td>
+<td>0.973</td>
+</tr>
+<tr>
+<td><strong>m</strong> と kg（生のまま）</td>
+<td>\((0.0099,\ 1.000)\)</td>
+<td>1.000（体重だけ）</td>
+</tr>
+<tr>
+<td>標準化（どちらの単位でも）</td>
+<td>\((0.7071,\ 0.7071)\)</td>
+<td>0.973</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>単位を変えただけで主成分が変わる</strong>。分散の大きい変数が支配するから。単位がバラバラなら <strong>標準化</strong>（各列を標準偏差で割る。これは相関行列の PCA）する。単位が揃っていて分散の大小に意味があるなら生のまま。<strong>どちらが正しいかは目的で決まる</strong>。</p>
+<h2>5. \(A^TA\) を作らず、データを直接 SVD する</h2>
+<p>共分散行列 \(X^TX/(N-1)\) を作って固有値を求めても、数学的には PCA と同じ。しかし <strong>\(X^TX\) を作ると条件数が 2 乗になる</strong>（5 章）。50×5 の行列で特異値を \(1,\ 10^{-2},\ 10^{-4},\ 10^{-6},\ 10^{-9}\) にしたもの（直交行列で作った）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>5 つの特異値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>真の値</td>
+<td>\(1,\ 1\times10^{-2},\ 1\times10^{-4},\ 1\times10^{-6},\ 1\times10^{-9}\)</td>
+</tr>
+<tr>
+<td><code>svd(X)</code></td>
+<td>\(1.000,\ 1.000\times10^{-2},\ 1.000\times10^{-4},\ 1.000\times10^{-6},\ 1.000\times10^{-9}\)（全部正確）</td>
+</tr>
+<tr>
+<td>\(\sqrt{\lvert\text{eig}(X^TX)\rvert}\)</td>
+<td>\(1.000,\ 1.000\times10^{-2},\ 1.000\times10^{-4},\ 1.000\times10^{-6},\ \mathbf{3.8\times10^{-9}}\)</td>
+</tr>
+</tbody>
+</table></div>
+<p>最小の特異値は \(10^{-9}\)（固有値では \(10^{-18}\)）で、最大の固有値 1 に対し機械イプシロン \(2.2\times10^{-16}\) を下回る。<code>eigvalsh</code> が返した値は \(1.4\times10^{-17}\) で、本来の \(10^{-18}\) の <strong>14 倍</strong>。<strong>小さな特異値が丸め誤差に埋もれて、最後の成分が大きく狂う</strong>。大きい主成分だけが欲しいなら問題にならないが、<strong>ランクの判定や小さい成分が重要なら X を直接 SVD する</strong>。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>使うもの</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ランク・条件数・ノルムを知りたい</td>
+<td><code>svd</code>（特異値）。ランクは許容誤差を自分で決める</td>
+<td>最も頑健</td>
+</tr>
+<tr>
+<td>ランク落ち・劣決定の最小二乗</td>
+<td><code>pinv</code>／<code>lstsq</code>（最小ノルム解。許容誤差を指定）</td>
+<td>解が 1 つに定まる</td>
+</tr>
+<tr>
+<td>圧縮・ノイズ除去</td>
+<td>打ち切り SVD（崖と誤差から k を選ぶ）</td>
+<td>エッカート・ヤングで最良</td>
+</tr>
+<tr>
+<td>PCA</td>
+<td>中心化 → X を直接 SVD</td>
+<td>\(X^TX\) を作らない</td>
+</tr>
+<tr>
+<td>単位が異なる変数の PCA</td>
+<td>標準化してから</td>
+<td>分散の大きい変数が支配するため</td>
+</tr>
+<tr>
+<td>巨大な疎行列の上位 k 個だけ</td>
+<td>部分 SVD（反復法。ここでは扱わない）</td>
+<td>全部は不要で高価</td>
+</tr>
+<tr>
+<td>NumPy の <code>svd</code></td>
+<td><code>full_matrices=False</code> を付ける（縦長）。<code>Vh</code> は \(V^T\)</td>
+<td>メモリと取り違え対策</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong><code>U, s, V = np.linalg.svd(A)</code></strong> と書いて V を転置されたものと気づかない。</li>
+<li><strong>完全 SVD の U</strong> を縦長の行列で作って、メモリを無駄にする。</li>
+<li><strong>中心化を忘れる</strong>（平均の方向が第 1 成分になる）。</li>
+<li><strong>単位が違う変数をそのまま PCA にかける</strong>（単位を変えると結果が変わる）。</li>
+<li><strong>共分散行列を作ってから固有値を求める</strong>（小さな成分が壊れる）。</li>
+<li><strong>特異値と固有値を混同する</strong>（特異値は非負で、非対称行列では固有値と一致しない。対称半正定値なら一致）。</li>
+<li><strong>ランクの許容誤差</strong> を関数の既定のままにする（<code>pinv</code>、<code>lstsq</code>、<code>matrix_rank</code> で既定が違う）。</li>
+<li>主成分の <strong>符号</strong> を意味づけして、解釈が実行ごとに反転する。</li>
+<li><strong>寄与率が大きい ＝ 重要な成分</strong> と思う（分散が大きいだけで、目的の変数と関係するとは限らない）。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SVD の存在（\(A^TA\) の固有分解から）、\(\sigma_i=\sqrt{\lambda_i(A^TA)}\)、\(\lVert A\rVert_2=\sigma_1\)</td>
+<td>本文の導出筋道（標準的な定理）と、例 \(A=((3,0),(4,5))\) の数値確認</td>
+</tr>
+<tr>
+<td>エッカート・ヤングの定理（\(\sigma_{k+1}\) と \(\sqrt{\sum\sigma^2}\) の誤差）</td>
+<td>標準的な定理（本文で証明していない）。数値例で 4 つの k について値が一致することを確認〔補足〕</td>
+</tr>
+<tr>
+<td>低ランク近似の表</td>
+<td>実行（NumPy <code>svd</code>、<code>default_rng(11)</code>、40×30、ランク 3 + ノイズ 0.05）</td>
+</tr>
+<tr>
+<td>擬似逆行列の例、最小ノルムの確認</td>
+<td>実行（NumPy <code>pinv</code>・<code>lstsq</code>）。零空間方向との直交性は計算で確認</td>
+</tr>
+<tr>
+<td><code>pinv</code> の <code>rcond</code> の既定 1e-15</td>
+<td>NumPy 2.5.2 の docstring。<strong>ライブラリの仕様</strong>（<code>lstsq</code> と <code>matrix_rank</code> の既定は別）</td>
+</tr>
+<tr>
+<td>NumPy の <code>svd</code> は <code>Vh</code> を返し U は既定で完全、Julia は V・簡約</td>
+<td>実行（NumPy 2.5.2・Julia 1.13.2）と各 docstring。<strong>ライブラリの規約</strong></td>
+</tr>
+<tr>
+<td>PCA の数値（共分散の固有値＝\(\sigma^2/(N-1)\)、符号の違い、中心化なしの結果）</td>
+<td>実行（NumPy <code>eigh</code>・<code>svd</code>、<code>default_rng(2026)</code>）</td>
+</tr>
+<tr>
+<td>単位の影響の表</td>
+<td>実行（<code>default_rng(5)</code>、300 人の合成データ）</td>
+</tr>
+<tr>
+<td>\(X^TX\) で小さな特異値が壊れる</td>
+<td>実行（<code>default_rng(9)</code>。特異値 \(10^{-9}\) が \(3.8\times10^{-9}\) に）</td>
+</tr>
+<tr>
+<td>LAPACK の <code>dgesdd</code></td>
+<td>NumPy 2.5.2 のバイナリ中の文字列</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕エッカート・ヤングの定理の証明は省略した。「k の決め方（累積寄与率など）」は一般的な説明で、ここでは確認していない。</p>
+
+<div class="pager"><div>← <a href="06-eigen.html">固有値・対角化・正定値（固有ベクトルの符号・対称行列・べき乗法）</a></div><div><a href="08-float.html">浮動小数点と誤差（IEEE 754 binary64・桁落ち・情報落ち・条件数と後退誤差）</a> →</div></div>
+</div></body></html>
