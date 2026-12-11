@@ -824,3 +824,77 @@ formulas:
     conditions: 固有値の絶対値が大きく違う成分が混ざるとき、速い成分は消えているのに刻みを縛られる。
     note: 対処は A 安定な陰的法（後退オイラーなど）を使うこと。各ステップで方程式（線形なら連立一次方程式）を解く。
 
+  # ================================================================== 11 反復法
+  - id: F-LA-067
+    field: 反復法
+    topic: 定常反復法
+    name: ヤコビ法とガウス・ザイデル法
+    latex: 'A = D + L + U:\quad \text{ヤコビ } x^{(k+1)} = D^{-1}\bigl(b - (L+U)x^{(k)}\bigr),\quad \text{ガウス・ザイデル } (D+L)\,x^{(k+1)} = b - U x^{(k)}'
+    vars:
+      - {sym: 'D', desc: A の対角部分（対角行列）, unit: '-'}
+      - {sym: 'L', desc: A の厳密な下三角部分（対角を除く）, unit: '-'}
+      - {sym: 'U', desc: A の厳密な上三角部分（対角を除く）, unit: '-'}
+      - {sym: 'x^{(k)}', desc: 第 k 反復の近似解, unit: '-'}
+    conditions: A の対角成分がすべて 0 でないこと。ヤコビ法は成分ごとに独立に更新でき並列向き。ガウス・ザイデル法は更新済みの成分をすぐ使う。
+    note: 1 反復の費用は A の非零成分の数に比例（疎行列なら n² ではなく非零成分の数 nnz）。
+
+  - id: F-LA-068
+    field: 反復法
+    topic: 収束条件
+    name: 定常反復法の収束条件
+    latex: 'x^{(k+1)} = G x^{(k)} + c:\quad \text{収束} \iff \rho(G) \lt 1,\qquad \|e^{(k)}\| \approx \rho(G)^{k}\|e^{(0)}\|'
+    vars:
+      - {sym: 'G', desc: '反復行列（ヤコビ法は −D の逆行列と L+U の積の符号を変えたもの、ガウス・ザイデル法は −(D+L) の逆行列と U の積）', unit: '-'}
+      - {sym: '\rho(G)', desc: G のスペクトル半径（固有値の絶対値の最大）, unit: '-'}
+      - {sym: 'e^{(k)}', desc: 第 k 反復の誤差, unit: '-'}
+    conditions: 任意の初期値から収束するための必要十分条件。ρ(G) が 1 に近いほど遅い。
+    note: 誤差を 10^{-m} 倍にする回数は約 m / (−log₁₀ρ)。
+
+  - id: F-LA-069
+    field: 反復法
+    topic: 収束の十分条件
+    name: 強い対角優位と正定値による十分条件
+    latex: '|a_{ii}| \gt \sum_{j \ne i}|a_{ij}|\ (\text{すべての } i) \Rightarrow \text{ヤコビ法・ガウス・ザイデル法が収束},\qquad A \text{ が対称正定値} \Rightarrow \text{ガウス・ザイデル法が収束}'
+    vars:
+      - {sym: 'a_{ij}', desc: A の第 i 行第 j 列の成分, unit: '-'}
+    conditions: 十分条件であり必要条件ではない（満たさなくても収束することがある）。行の入れ替えで対角優位にできる場合がある。
+    note: 対称正定値でもヤコビ法は収束するとは限らない。
+
+  - id: F-LA-070
+    field: 反復法
+    topic: 共役勾配法
+    name: 共役勾配法（CG）の反復
+    latex: 'p_{0} = r_{0} = b - A x_{0};\quad \alpha_{k} = \dfrac{r_{k}^{T}r_{k}}{p_{k}^{T}A p_{k}},\ x_{k+1} = x_{k} + \alpha_{k}p_{k},\ r_{k+1} = r_{k} - \alpha_{k}A p_{k},\ \beta_{k} = \dfrac{r_{k+1}^{T}r_{k+1}}{r_{k}^{T}r_{k}},\ p_{k+1} = r_{k+1} + \beta_{k}p_{k}'
+    vars:
+      - {sym: 'r_{k}', desc: 残差 b − A x_k, unit: '-'}
+      - {sym: 'p_{k}', desc: 探索方向（A に関して互いに共役）, unit: '-'}
+      - {sym: '\alpha_{k}', desc: 方向 p_k に沿った最適な歩幅, unit: '-'}
+      - {sym: '\beta_{k}', desc: 新しい方向を作るときの前の方向の混ぜ方, unit: '-'}
+    conditions: A が対称正定値のときだけ使える。1 反復で A との積を 1 回だけ計算し、A を行列として持たなくてよい（行列ベクトル積だけが要る）。
+    note: 厳密な計算なら、異なる固有値の個数以内（最大 n 回）で厳密解に達する。実際は丸め誤差のため、反復回数で収束の質を見る。
+
+  - id: F-LA-071
+    field: 反復法
+    topic: 共役勾配法の収束
+    name: 共役勾配法の収束の評価
+    latex: '\|e_{k}\|_{A} \le 2\left(\dfrac{\sqrt{\kappa}-1}{\sqrt{\kappa}+1}\right)^{k}\|e_{0}\|_{A},\qquad \|e\|_{A} = \sqrt{e^{T}Ae},\ \kappa = \kappa_{2}(A)'
+    vars:
+      - {sym: 'e_{k}', desc: 第 k 反復の誤差 x − x_k, unit: '-'}
+      - {sym: '\|\cdot\|_{A}', desc: A ノルム（エネルギーノルム）, unit: '-'}
+      - {sym: '\kappa', desc: A の 2 ノルム条件数（最大固有値÷最小固有値）, unit: '-'}
+    conditions: 上限（最悪の場合）。固有値が少数の塊に分かれているなど、構造があれば遥かに速い。前処理で κ を下げると反復回数が減る。
+    note: 反復回数は κ ではなく √κ に比例。定常反復法（ヤコビなど）は κ に比例する。
+
+  - id: F-LA-072
+    field: 反復法
+    topic: モデル問題
+    name: 2 次元ポアソン方程式（5 点差分）の固有値と収束率
+    latex: 'N = n^{2}\text{ 点},\quad \rho_{\mathrm{Jacobi}} = \cos\dfrac{\pi}{n+1},\quad \rho_{\mathrm{GS}} = \rho_{\mathrm{Jacobi}}^{2},\quad \kappa = \dfrac{1+\cos\frac{\pi}{n+1}}{1-\cos\frac{\pi}{n+1}} \approx \dfrac{4(n+1)^{2}}{\pi^{2}}'
+    vars:
+      - {sym: 'n', desc: 1 辺の格子点の数（未知数は N = n² 個）, unit: '個'}
+      - {sym: '\rho_{\mathrm{Jacobi}}', desc: ヤコビ法のスペクトル半径, unit: '-'}
+      - {sym: '\rho_{\mathrm{GS}}', desc: ガウス・ザイデル法のスペクトル半径（ヤコビ法の 2 乗）, unit: '-'}
+      - {sym: '\kappa', desc: 係数行列の条件数, unit: '-'}
+    conditions: 格子の 5 点差分（対角 4、隣 −1）でディリクレ境界条件の場合。ガウス・ザイデル法 ρ = ρ_J² は辞書式順序で成り立つ。
+    note: 格子を 2 倍に細かくするとヤコビ法・GS の反復回数が約 4 倍（N に比例）、CG は約 2 倍（√N に比例）。
+
