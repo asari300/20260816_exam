@@ -111,7 +111,7 @@ main.cpp:4:11: warning: field 'b' will be initialized after field 'a' [-Wreorder
 main.cpp:4:19: warning: field 'b' is uninitialized when used here [-Wuninitialized]
 ```
 
-- g++ は順序の食い違いと未初期化の使用を警告した。clang++ は**未初期化の使用の 2 件**だけ警告した（診断の数は処理系で違う）。**警告で通る**ので、`-Werror` にしない限り止まらない。使えば**不定値の読み取りで未定義動作**。
+- g++ は順序の食い違い（`-Wreorder`）と未初期化の使用（`-Wuninitialized`）を、clang++ は順序（`-Wreorder-ctor`）と未初期化の使用を警告した（**警告の名前と数は処理系で違う**）。**警告で通る**ので、`-Werror` にしない限り止まらない。使えば**不定値の読み取りで未定義動作**。
 
 ### 2-1. `explicit` と `= delete`
 
@@ -315,7 +315,7 @@ ERROR: AddressSanitizer: alloc-dealloc-mismatch
 | --- | --- |
 | `struct` と `class` は既定のアクセスだけが違う | `[class.pre]`（N4861／N4950 とも 11.1）・`[class.access]`（N4861 11.9／N4950 11.8）。実行：1 節の `diagsev`（`a.x` は `private` でエラー、`b.y` は通る） |
 | `const` メンバ関数・`mutable`・`static` メンバ | `[class.this]`（N4861 11.4.2.1／N4950 —）・`[class.static]`（N4861 11.4.8／N4950 11.4.9）・`[dcl.stc]`（N4861 9.2.1／N4950 9.2.2）。実行：1 節の例（`2 1 2`） |
-| 初期化の順序はメンバの宣言の順（初期化子リストの順ではない） | `[class.base.init]`（N4861 11.10.2／N4950 11.9.3）。実行：2 節の `diffcc`（g++ は `-Wreorder`、clang++ は未初期化の警告のみ。**処理系で診断が違う**） |
+| 初期化の順序はメンバの宣言の順（初期化子リストの順ではない） | `[class.base.init]`（N4861 11.10.2／N4950 11.9.3）。実行：2 節の `diffcc`（g++ は `-Wreorder`、clang++ は `-Wreorder-ctor`。**診断の名前と数が処理系で違う**） |
 | `explicit` と `= delete` | `[class.conv.ctor]`（N4861 11.4.7.1／N4950 11.4.8.2）・`[dcl.fct.def.delete]`（N4861／N4950 とも 9.5.3）。実行：2-1 の `diagsev` |
 | デストラクタは構築の逆順に呼ばれる | `[class.dtor]`（N4861 11.4.6／N4950 11.4.7）・`[class.base.init]`（N4861 11.10.2／N4950 11.9.3）。実行：3 節の例 |
 | 例外が出ても構築済みのローカルのデストラクタが呼ばれる | `[except.ctor]`（N4861／N4950 とも 14.3）。実行：3-1 の例（`acquire`→`release`→`caught boom`） |
