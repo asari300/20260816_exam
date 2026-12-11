@@ -507,3 +507,136 @@ formulas:
     conditions: 必ず中心化する。変数の単位が違うなら標準化（相関行列の PCA）も検討する。
     note: 共分散行列 C = X_c^T X_c/(N−1) の固有値が σ²/(N−1)、固有ベクトルが V。C を作らず X_c を直接 SVD するほうが精度が良い。
 
+  # ================================================================== 08 浮動小数点と誤差
+  - id: F-LA-041
+    field: 浮動小数点と誤差
+    topic: IEEE 754
+    name: 倍精度（binary64）の数の形式
+    latex: 'x = (-1)^{s}\times(1.f)_{2}\times 2^{e-1023},\qquad s: 1\text{ ビット},\ e: 11\text{ ビット},\ f: 52\text{ ビット}'
+    vars:
+      - {sym: 's', desc: 符号ビット（0 が正、1 が負）, unit: 'ビット'}
+      - {sym: 'e', desc: 指数部（11 ビットの整数。バイアス 1023 を引いて使う）, unit: 'ビット'}
+      - {sym: 'f', desc: 仮数部の小数部分（52 ビット。先頭の 1 は省略される）, unit: 'ビット'}
+    conditions: 正規化数（0＜e＜2047）。e=0 は 0 と非正規化数、e=2047 は無限大と NaN。
+    note: 有効桁は 2 進で 53 桁（10 進で約 15.95 桁）。0.1 は 2 進で循環小数なので正確には表せない。
+
+  - id: F-LA-042
+    field: 浮動小数点と誤差
+    topic: 丸め
+    name: 機械イプシロンと丸めの相対誤差モデル
+    latex: '\varepsilon_{\mathrm{mach}} = 2^{-52},\quad u = \tfrac{1}{2}\varepsilon_{\mathrm{mach}} = 2^{-53},\qquad \mathrm{fl}(a \circ b) = (a \circ b)(1+\delta),\ |\delta| \le u'
+    vars:
+      - {sym: '\varepsilon_{\mathrm{mach}}', desc: 機械イプシロン（1 と、1 の次に大きい表せる数との差）, unit: '-'}
+      - {sym: 'u', desc: 単位丸め（最近接丸めの相対誤差の上限）, unit: '-'}
+      - {sym: '\mathrm{fl}(\cdot)', desc: 浮動小数点の計算結果（丸め後）, unit: '-'}
+      - {sym: '\circ', desc: 四則演算（＋ − × ÷）または平方根, unit: '-'}
+      - {sym: '\delta', desc: その演算で入る相対誤差, unit: '-'}
+    conditions: オーバーフロー・アンダーフローが起きない範囲で、各演算が最近接丸め（偶数丸め）のとき。
+    note: «四則演算は厳密な結果を 1 回だけ丸める» という IEEE 754 の保証が土台。この保証は演算 1 回ごとで、式全体の誤差は別。
+
+  - id: F-LA-043
+    field: 浮動小数点と誤差
+    topic: 誤差の測り方
+    name: 絶対誤差と相対誤差
+    latex: '\text{絶対誤差} = |\hat x - x|,\qquad \text{相対誤差} = \dfrac{|\hat x - x|}{|x|}'
+    vars:
+      - {sym: '\hat x', desc: 近似値（計算結果）, unit: 'x と同じ'}
+      - {sym: 'x', desc: 真の値, unit: 'x の単位'}
+    conditions: x ≠ 0。ベクトルでは差のノルムを使う。
+    note: 数値の比較は相対誤差を基本にし、0 に近い値には絶対許容誤差も併用する（isclose の rtol と atol）。
+
+  - id: F-LA-044
+    field: 浮動小数点と誤差
+    topic: 条件数
+    name: 関数の評価の条件数
+    latex: '\kappa_{f}(x) = \left|\dfrac{x\,f^{\prime}(x)}{f(x)}\right|,\qquad \dfrac{|f(x+\delta x) - f(x)|}{|f(x)|} \approx \kappa_{f}(x)\,\dfrac{|\delta x|}{|x|}'
+    vars:
+      - {sym: '\kappa_{f}(x)', desc: 関数 f の x での条件数（相対誤差の増幅率）, unit: '-'}
+      - {sym: 'f^{\prime}(x)', desc: f の導関数, unit: '-'}
+      - {sym: '\delta x', desc: 入力 x の摂動, unit: 'x の単位'}
+    conditions: 微小な摂動の近似。f(x)=0 の近くでは κ が発散する。
+    note: 例 f(x)=x−1 は x=1 の近くで κ = |x/(x−1)| が大きい。«悪条件» は問題の性質で、アルゴリズムの良し悪しとは別。
+
+  - id: F-LA-045
+    field: 浮動小数点と誤差
+    topic: 条件数
+    name: 行列の条件数
+    latex: '\kappa(A) = \|A\|\,\|A^{-1}\|,\qquad \kappa_{2}(A) = \dfrac{\sigma_{\max}}{\sigma_{\min}} \ge 1'
+    vars:
+      - {sym: '\kappa(A)', desc: 行列 A の条件数, unit: '-'}
+      - {sym: '\|A\|', desc: 誘導ノルム（1・2・∞ のいずれか）, unit: '-'}
+      - {sym: '\sigma_{\max},\ \sigma_{\min}', desc: A の最大・最小の特異値, unit: '-'}
+    conditions: 正則な正方行列。特異なら κ=∞。ノルムの取り方で値は変わるが、桁はほぼ同じ。
+    note: 直交行列は κ₂ = 1。行・列のスケール（単位）を変えると κ は変わる。
+
+  - id: F-LA-046
+    field: 浮動小数点と誤差
+    topic: 摂動の評価
+    name: 連立方程式の右辺の摂動
+    latex: '\dfrac{\|\delta x\|}{\|x\|} \le \kappa(A)\,\dfrac{\|\delta b\|}{\|b\|}\quad (A(x+\delta x) = b + \delta b)'
+    vars:
+      - {sym: '\delta b', desc: 右辺 b の摂動（測定誤差・丸め誤差）, unit: '-'}
+      - {sym: '\delta x', desc: それによる解 x の変化, unit: '-'}
+      - {sym: '\kappa(A)', desc: 行列の条件数, unit: '-'}
+    conditions: 上限であり、必ず達するわけではない。A の摂動を含む場合は κ(A)(‖δA‖/‖A‖ + ‖δb‖/‖b‖) 程度（ε が小さいとき）。
+    note: 証明は δx = A^{-1}δb、‖δx‖ ≦ ‖A^{-1}‖‖δb‖、‖b‖ ≦ ‖A‖‖x‖。
+
+  - id: F-LA-047
+    field: 浮動小数点と誤差
+    topic: 残差と誤差
+    name: 残差と解の誤差の関係
+    latex: '\dfrac{\|x - \hat x\|}{\|x\|} \le \kappa(A)\,\dfrac{\|r\|}{\|b\|},\qquad r = b - A\hat x'
+    vars:
+      - {sym: '\hat x', desc: 計算で得た近似解, unit: '-'}
+      - {sym: 'x', desc: 真の解, unit: '-'}
+      - {sym: 'r', desc: 残差ベクトル b − A x̂（x̂ は近似解）, unit: '-'}
+    conditions: 上限。κ(A) が大きいと、残差が小さくても解の誤差は大きいことがある。
+    note: 証明は x − x̂ = A^{-1}r。残差は計算できるが、真の誤差は直接分からないので、これと κ(A) の見積もりで誤差を抑える。
+
+  - id: F-LA-048
+    field: 浮動小数点と誤差
+    topic: 後退誤差
+    name: 正規化された後退誤差（Rigal–Gaches）
+    latex: '\eta = \dfrac{\|r\|}{\|A\|\,\|\hat x\| + \|b\|},\qquad (A+\delta A)\hat x = b + \delta b,\ \dfrac{\|\delta A\|}{\|A\|} = \dfrac{\|\delta b\|}{\|b\|} = \eta'
+    vars:
+      - {sym: '\eta', desc: 近似解 x̂ を «厳密解とみなせる» ような A・b の最小の相対的な摂動の大きさ, unit: '-'}
+      - {sym: 'r', desc: 残差 b − A x̂, unit: '-'}
+      - {sym: '\hat x', desc: 近似解, unit: '-'}
+    conditions: 2 ノルムで ‖δA‖ ≦ η‖A‖、‖δb‖ ≦ η‖b‖ を満たす摂動の中で η が最小（本文の構成で達成。最小性の証明は省略）。
+    note: 後退安定とは «η が u の数倍程度に収まる» こと。LU（部分ピボット）・QR は通常これを満たす。
+
+  - id: F-LA-049
+    field: 浮動小数点と誤差
+    topic: 誤差の見積もり
+    name: 前進誤差 ≲ 条件数 × 後退誤差（失われる桁の目安）
+    latex: '\text{前進誤差} \lesssim \kappa(A)\times\text{後退誤差},\qquad \text{失われる桁数} \approx \log_{10}\kappa(A)'
+    vars:
+      - {sym: '\kappa(A)', desc: 行列（問題）の条件数, unit: '-'}
+    conditions: 目安。後退安定なアルゴリズムでは後退誤差が u の数倍なので、前進誤差は κ·u 程度。本文のヒルベルト行列では目安より 1 桁ほど良かった。
+    note: 倍精度（約 16 桁）で κ=10^8 なら有効な桁は約 8 桁。κ ≧ 10^16 では桁が残らない。
+
+  - id: F-LA-050
+    field: 浮動小数点と誤差
+    topic: 数値微分
+    name: 差分近似の誤差と最適な刻み
+    latex: 'f^{\prime}(x) \approx \dfrac{f(x+h) - f(x)}{h}\ (\text{誤差} \approx \tfrac{h}{2}|f^{\prime\prime}| + \tfrac{\varepsilon_{\mathrm{mach}}|f|}{h}),\qquad h_{\mathrm{opt}} \sim \sqrt{\varepsilon_{\mathrm{mach}}}'
+    vars:
+      - {sym: 'h', desc: 刻み幅, unit: 'x の単位'}
+      - {sym: 'h_{\mathrm{opt}}', desc: 誤差が最小になる刻み（前進差分は √ε、中心差分は ε の 1/3 乗）, unit: 'x の単位'}
+      - {sym: '\varepsilon_{\mathrm{mach}}', desc: 機械イプシロン, unit: '-'}
+    conditions: f が滑らかで、f の評価誤差が相対 ε 程度のとき。尺度が違うなら h を x や f の大きさに比例させる。
+    note: h を小さくするほど良いわけではない。打切り誤差は減るが、桁落ちで丸め誤差が 1/h に比例して増える。
+
+  - id: F-LA-051
+    field: 浮動小数点と誤差
+    topic: 桁落ちの回避
+    name: 桁落ちを避ける式の変形
+    latex: 'x_{1} = \dfrac{-b - \operatorname{sgn}(b)\sqrt{b^{2}-4ac}}{2a},\quad x_{2} = \dfrac{c}{a\,x_{1}};\qquad \sqrt{x+1} - \sqrt{x} = \dfrac{1}{\sqrt{x+1} + \sqrt{x}};\qquad \log\sum_{i} e^{z_{i}} = m + \log\sum_{i} e^{z_{i}-m}'
+    vars:
+      - {sym: 'a, b, c', desc: 2 次方程式 ax²+bx+c=0 の係数, unit: '-'}
+      - {sym: 'x_{1}, x_{2}', desc: 2 つの解（x₁ は絶対値の大きい方）, unit: '-'}
+      - {sym: 'z_{i}', desc: 実数, unit: '-'}
+      - {sym: 'm', desc: z_i の最大値（log-sum-exp の安定化）, unit: '-'}
+    conditions: b² ≫ |4ac| のとき 2 次方程式の公式の小さい解で桁落ちが起きる。x が大きいとき √(x+1)−√x で桁落ちが起きる。
+    note: 同じ値を表す式でも、桁落ち（近い数の引き算）を含まない形に直す。数学的に等価でも数値的には別のアルゴリズム。
+
