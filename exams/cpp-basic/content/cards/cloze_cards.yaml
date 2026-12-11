@@ -18,7 +18,7 @@ cards:
   topics:
   - using namespace
   - ヘッダ
-  text: ヘッダに `using namespace std;` を書くと、そのヘッダを `#include` した [[翻訳単位]]のすべてで `std` の名前が見えて、自分の名前と衝突しやすくなる。
+  text: ヘッダに `using namespace std;` を書くと、そのヘッダを `#include` した、規格の用語でいう [[翻訳単位|translation unit]]のすべてで `std` の名前が見えて、自分の名前と衝突しやすくなる。
   note: 翻訳単位は、プリプロセスした後の 1 つのソースファイルのこと。
 - id: Z-BLD-003
   field: ビルドと C との違い
@@ -26,7 +26,7 @@ cards:
   topics:
   - 無名名前空間
   - 内部結合
-  text: そのファイルの中だけで使う関数や変数を、C の `static` のように内部結合にする書き方として、C++ では [[無名名前空間|匿名名前空間]]がよく使われる。
+  text: そのファイルの中だけで使う関数や変数を、C の `static` のように内部結合にする書き方として、C++ では [[無名名前空間|匿名名前空間|unnamed namespace|anonymous namespace]]がよく使われる。
 - id: Z-BLD-004
   field: ビルドと C との違い
   importance: A
@@ -66,23 +66,27 @@ cards:
   field: 型と初期化
   importance: A
   topics:
-  - initializer_list
-  - vector
-  text: '`std::vector<int> v{3, 1};` の要素数は [[2]]、`std::vector<int> w(3, 1);` の要素数は [[3]] である。'
+  - signed char
+  - 整数変換
+  - C++20
+  text: 値が収まらない整数を `signed char` へ変換した結果を、規格が（2 のべき乗を法とする値として）決めるようになったのは C++[[20]]からである。それ以前は処理系定義だった。
+  note: '例: `int n = 200;` を `static_cast<signed char>(n)` にすると -56（g++・clang++ とも）。'
 - id: Z-TYP-003
   field: 型と初期化
   importance: A
   topics:
-  - auto
-  - const
-  text: '`const int cx = 2;` のとき、`auto a = cx;` の型は最上位の `const` が落ちて [[int]] になるが、`auto &b = cx;` の型は [[const int &]] になる。'
+  - char8_t
+  - u8
+  - C++20
+  text: '`u8"…"` という UTF-8 の文字列リテラルの要素の型は、C++20 から [[char8_t]]になった（C++17 までは `char`）。'
 - id: Z-TYP-004
   field: 型と初期化
   importance: B
   topics:
-  - decltype(auto)
-  - 括弧
-  text: '`int x = 5;` のとき、`decltype(auto) g = (x);` の `g` の型は、括弧つきの名前が左辺値式になるため [[int &]] である。'
+  - std::to_underlying
+  - enum class
+  - C++23
+  text: C++23 で入った、列挙型の値をその基になる整数型の値へ変換する標準の関数は [[std::to_underlying|to_underlying]]である。
 - id: Z-TYP-005
   field: 型と初期化
   importance: A
@@ -116,7 +120,7 @@ cards:
   importance: A
   topics:
   - 最も困った構文解析
-  text: '`W w(T(n));` が変数ではなく関数の宣言と読まれてしまう問題を、[[最も困った構文解析|most vexing parse]]という。'
+  text: '`W w(T(n));` が変数ではなく関数の宣言と読まれてしまう問題を、[[最も困った構文解析|most vexing parse|最も厄介な構文解析|最も不可解な構文解析]]という。'
 - id: Z-TYP-010
   field: 型と初期化
   importance: B
@@ -128,9 +132,10 @@ cards:
   field: 参照と関数
   importance: A
   topics:
-  - const 参照
-  - 寿命
-  text: '`const T &` は右辺値（一時オブジェクト）にも束縛でき、その一時オブジェクトの寿命を参照の寿命まで [[延命|延長]]する。'
+  - 三方比較演算子
+  - operator<=>
+  - C++20
+  text: C++20 では、`operator<=>` を `= default` にすると、`<`・`>`・`<=`・`>=` が自動で使えるようになる。この `<=>` を [[三方比較演算子|宇宙船演算子]]という。
 - id: Z-REF-002
   field: 参照と関数
   importance: A
@@ -142,9 +147,9 @@ cards:
   field: 参照と関数
   importance: A
   topics:
-  - 評価順序
-  - 未規定
-  text: 関数の引数をどの順に評価するかは、規格上 [[未規定動作|未規定]]である。C++17 では `<<` の左のオペランドが先に評価されると決まったが、関数の引数は対象外。
+  - 出力引数
+  - 参照渡し
+  text: '`void f(T &x)` のように参照で受け取り、呼び出し元の変数を書き換えるのに使う引数を [[出力引数|出力パラメータ]]という。'
 - id: Z-REF-004
   field: 参照と関数
   importance: B
@@ -172,28 +177,30 @@ cards:
   topics:
   - ぶら下がり参照
   - 寿命
-  text: 寿命が尽きたオブジェクトを指したままの参照を、[[ぶら下がり参照|ダングリング参照]]という。使うと未定義動作になる。
+  text: 寿命が尽きたオブジェクトを指したままの参照を、[[ぶら下がり参照|ダングリング参照|dangling reference]]という。使うと未定義動作になる。
 - id: Z-REF-008
   field: 参照と関数
   importance: A
   topics:
-  - オーバーロード解決
-  - 昇格
-  text: オーバーロード解決では、完全一致の次に、`char` から `int` のような [[昇格]]が優先され、`int` から `long` のような単なる変換はその後になる。
+  - sizeof
+  - 配列引数
+  - 警告
+  text: 配列として宣言した仮引数に `sizeof` を使うと、g++ も clang++ も警告を出す。この警告のオプションは [[-Wsizeof-array-argument]]である。
 - id: Z-REF-009
   field: 参照と関数
   importance: A
   topics:
-  - 値渡し
-  - コピーコンストラクタ
-  text: クラスの値を値渡しで関数に渡すと [[コピーコンストラクタ]]が呼ばれる。`const T &` で受ければ呼ばれない。
+  - operator&&
+  - 短絡評価
+  text: '`operator&&` や `operator||` をオーバーロードすると、組み込みの [[短絡評価|ショートサーキット評価]]が働かず、両方のオペランドが評価される。再定義は避ける。'
 - id: Z-REF-010
   field: 参照と関数
   importance: A
   topics:
-  - コピー省略
-  - C++17
-  text: '`Noisy x = Noisy();` のように、prvalue から同じ型のオブジェクトを初期化するときのコピー・ムーブの省略は、C++[[17]]から義務になった。'
+  - ぶら下がり参照
+  - 警告
+  - -Wreturn-local-addr
+  text: ローカル変数への参照を `return` すると、g++ は警告オプション [[-Wreturn-local-addr]] で指摘する。
 - id: Z-CLS-001
   field: クラスと RAII
   importance: A
@@ -206,8 +213,9 @@ cards:
   field: クラスと RAII
   importance: A
   topics:
-  - 初期化順序
-  text: メンバは、初期化子リストに書いた順ではなく、クラスの中で [[宣言した順|宣言順|宣言の順]]に初期化される。
+  - const メンバ関数
+  - const 参照
+  text: '`const T &` で受け取った引数から呼べるメンバ関数は、宣言の末尾に [[const]] を付けたものだけである。'
 - id: Z-CLS-003
   field: クラスと RAII
   importance: A
@@ -237,15 +245,17 @@ cards:
   field: クラスと RAII
   importance: A
   topics:
-  - RAII
-  text: RAII（資源の取得は初期化）では、資源の取得を [[コンストラクタ]]に、解放を [[デストラクタ]]に書く。
+  - const メンバ
+  - 参照メンバ
+  - 初期化子リスト
+  text: '`const` メンバや参照メンバは、コンストラクタの本体の `=` では初期化できない。[[メンバ初期化子リスト|初期化子リスト]]（か既定メンバ初期化子）で初期化する。'
 - id: Z-CLS-008
   field: クラスと RAII
   importance: A
   topics:
   - スタックの巻き戻し
   - 例外
-  text: 例外が投げられたとき、構築済みのローカルオブジェクトのデストラクタを呼びながら呼び出し元をさかのぼる処理を [[スタックの巻き戻し|スタック巻き戻し|stack unwinding]]という。
+  text: 例外が投げられたとき、構築済みのローカルオブジェクトのデストラクタを呼びながら呼び出し元をさかのぼる処理を [[スタックの巻き戻し|スタック巻き戻し|stack unwinding|スタックアンワインド|スタックアンワインディング]]という。
 - id: Z-CLS-009
   field: クラスと RAII
   importance: A
@@ -262,42 +272,47 @@ cards:
   field: クラスと RAII
   importance: B
   topics:
-  - デストラクタ
-  - 破棄の順序
-  text: メンバ `a`・`b`・`c` をこの順に宣言したクラスで、デストラクタの本体が終わったあとメンバが壊される順は、先頭から [[c]]、b、a である。
+  - malloc
+  - コンストラクタ
+  text: '`malloc` で確保した領域は、確保しただけではオブジェクトにならず、クラスの [[コンストラクタ]]が呼ばれない。C++ のクラスには `new` を使う。'
 - id: Z-SPC-001
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
   topics:
   - 0/3/5 の規則
-  text: デストラクタ・コピーコンストラクタ・コピー代入のうち 1 つを自分で書いたら 3 つとも書く、という指針を「[[3]]の規則」という。ムーブを加えた 5 つを揃えるのが「[[5]]の規則」、特殊メンバ関数を 1 つも書かないのが「[[0]]の規則」である。
+  - 特殊メンバ関数
+  text: 「3 の規則」で揃える 3 つは、デストラクタ、コピーコンストラクタと [[コピー代入|コピー代入演算子]]である。「5 の規則」は、これにムーブコンストラクタと [[ムーブ代入|ムーブ代入演算子]]を加えた 5 つを揃える。
 - id: Z-SPC-002
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
   topics:
   - std::move
   - キャスト
-  text: '`std::move(x)` は何も動かさず、引数を [[右辺値参照]]にキャストするだけである。実際にムーブするのは、それを受け取るムーブコンストラクタやムーブ代入である。'
+  text: '`std::move(x)` は何も動かさず、引数の型を `T &&` に直すキャストだけを行う。この `T &&` の型を [[右辺値参照]]という。実際にムーブするのは、それを受け取るムーブコンストラクタやムーブ代入である。'
 - id: Z-SPC-003
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
   topics:
-  - 値カテゴリ
-  - 右辺値参照
-  text: '`void relay(int &&x)` の仮引数 `x` は右辺値参照だが、名前があるので、式として使うと [[左辺値]]として扱われる。'
+  - 暗黙のムーブ
+  - return
+  - C++20
+  text: 右辺値参照型の仮引数を `return s;` と書いて返したとき、暗黙にムーブされると規格が決めたのは C++[[20]]からである。
+  note: clang++ は C++17 の指定でも新しい規則を適用するが、g++ は C++17 ではコピーした。
 - id: Z-SPC-004
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
   topics:
-  - std::move
-  - const
-  text: '`const` なオブジェクトに `std::move` を適用しても、ムーブコンストラクタ `T(T &&)` には束縛できず、[[コピーコンストラクタ]]が選ばれる。'
+  - 値カテゴリ
+  - prvalue
+  - xvalue
+  text: 値カテゴリのうち、一時オブジェクトを作る式を [[prvalue|純粋右辺値]]、`std::move(x)` のように「資源を渡してよい」式を [[xvalue|期限切れ値]]という。
 - id: Z-SPC-005
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
   topics:
-  - ムーブ後の状態
-  text: ムーブ後の標準ライブラリのオブジェクトは「有効だが [[未規定]]の状態」にあり、代入と破棄は安全に行える。
+  - 左辺値
+  - アドレス
+  text: 単項 `&` で [[アドレス]]を取れる式が左辺値である。`f()` の戻り値のような一時オブジェクトには `&` を使えない。
 - id: Z-SPC-006
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
@@ -316,9 +331,10 @@ cards:
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
   topics:
-  - noexcept
-  - vector
-  text: 要素のムーブコンストラクタに [[noexcept]] を付けないと、`std::vector` は再配置のとき、コピーできる型の要素をムーブでなくコピーする。
+  - return
+  - データメンバ
+  - 暗黙のムーブ
+  text: ローカル変数でなく、クラスの [[データメンバ|メンバ]]を `return` で返すときは、暗黙のムーブが働かずコピーされる。ムーブさせたいなら `std::move` を付ける。
 - id: Z-SPC-009
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
@@ -337,9 +353,9 @@ cards:
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
   topics:
-  - 暗黙のムーブ
-  - 生成規則
-  text: 暗黙のムーブコンストラクタは、コピー操作・ムーブ代入・[[デストラクタ]]のどれも宣言されていないときだけ作られる。
+  - 特殊メンバ関数
+  - 既定コンストラクタ
+  text: 特殊メンバ関数は、コピーとムーブが各 2 つ、デストラクタ、そして引数なしで呼べる [[既定コンストラクタ]]の 6 つである。
 - id: Z-SPC-012
   field: 特殊メンバ関数・コピーとムーブ
   importance: B
@@ -370,8 +386,9 @@ cards:
   field: 継承と仮想関数
   importance: A
   topics:
-  - 仮想デストラクタ
-  text: 基底クラスのポインタで派生のオブジェクトを `delete` するなら、基底のデストラクタを [[virtual]] にしておかないと未定義動作になる。
+  - 純粋仮想デストラクタ
+  - 定義
+  text: 純粋仮想デストラクタ `virtual ~B() = 0;` でも、派生クラスのデストラクタが呼ぶので、クラスの外に [[定義|本体]]が必要である。無いとリンクエラーになる。
 - id: Z-INH-005
   field: 継承と仮想関数
   importance: A
@@ -382,15 +399,18 @@ cards:
   field: 継承と仮想関数
   importance: A
   topics:
-  - コンストラクタ中の仮想呼び出し
-  text: コンストラクタの中で仮想関数を呼んでも、構築中のクラスの版が呼ばれ、まだ作られていない [[派生クラス]]の版は呼ばれない。
+  - アクセス指定
+  - 仮想関数
+  - private
+  text: 基底クラスで `public` の仮想関数を、派生クラスで `private` に上書きしても、基底の参照から呼べば [[派生クラス|派生]]の版が呼ばれる。アクセス指定は名前の参照にだけ効く。
 - id: Z-INH-007
   field: 継承と仮想関数
   importance: B
   topics:
-  - 既定引数
-  - 静的な型
-  text: 仮想関数の既定引数は、実際のオブジェクトの型ではなく、呼び出しの式の [[静的な型|静的型]]で決まる。
+  - RTTI
+  - -fno-rtti
+  - typeid
+  text: RTTI を切るオプション `-fno-rtti` を付けると、`dynamic_cast` のほかに、型情報を調べる演算子 [[typeid]] も使えなくなる（g++・clang++ とも）。
 - id: Z-INH-008
   field: 継承と仮想関数
   importance: A
@@ -402,8 +422,10 @@ cards:
   field: 継承と仮想関数
   importance: A
   topics:
-  - dynamic_cast
-  text: 基底クラスのポインタを、実行時の型検査つきで派生クラスのポインタに変換するキャストは [[dynamic_cast]] で、失敗したときのポインタは [[nullptr]] になる。
+  - 純粋仮想関数
+  - コンストラクタ
+  - 未定義動作
+  text: 純粋仮想関数を、そのクラスのコンストラクタから（直接または間接に）呼ぶと、規格上 [[未定義動作]]になる。
 - id: Z-INH-010
   field: 継承と仮想関数
   importance: B
@@ -417,7 +439,7 @@ cards:
   topics:
   - 多態
   - 動的な型
-  text: 基底クラスの参照やポインタから仮想関数を呼んだとき、実際のオブジェクトの型に応じて呼び先が決まる性質を [[多態性|ポリモーフィズム|多態]]という。
+  text: 基底クラスの参照やポインタから仮想関数を呼んだとき、実際のオブジェクトの型に応じて呼び先が決まる性質を [[多態性|ポリモーフィズム|多態|動的多態性|動的多態]]という。
 - id: Z-TPL-001
   field: テンプレート
   importance: A
@@ -435,15 +457,17 @@ cards:
   field: テンプレート
   importance: A
   topics:
-  - 関数テンプレートの特殊化
-  text: 関数テンプレートは [[部分特殊化]]できない。型の一部だけ別の実装にしたいときは、オーバーロードで書く。
+  - 整数昇格
+  - auto
+  - テンプレート
+  text: '`template <typename T> auto add(T a, T b) { return a + b; }` に `T = char` を渡すと、`a + b` は整数昇格するので、戻り値の型は [[int]] と推論される。'
 - id: Z-TPL-004
   field: テンプレート
   importance: A
   topics:
-  - if constexpr
-  - コンパイル時分岐
-  text: テンプレートの中で、偽になる枝を捨てて、インスタンス化しないための条件分岐は `if` に [[constexpr]] を付けて書く。
+  - テンプレート引数の推論
+  - 既定引数
+  text: 関数テンプレートの型引数の推論に使われないものは、`{1, 2}` のような波括弧の並びと、[[既定引数|デフォルト引数]]である。
 - id: Z-TPL-005
   field: テンプレート
   importance: A
@@ -456,22 +480,23 @@ cards:
   importance: B
   topics:
   - CTAD
-  - C++17
-  text: '`std::pair p{1, 2.5};` のように、クラステンプレートの型引数をコンストラクタの引数から推定する C++17 の機能の略称は、英字 4 文字で [[CTAD]] である。'
+  - 集成体
+  - C++20
+  text: クラステンプレートの型引数の推定（CTAD）は C++17 で入った。`template <class T> struct A { T x; };` のような集成体にも使えるようになったのは C++[[20]]からである。
 - id: Z-TPL-007
   field: テンプレート
   importance: A
   topics:
-  - 畳み込み式
-  - 空のパック
-  text: 空のパックを単項の畳み込みで扱えるのは演算子が `&&`・`||`・`,` のときだけで、`&&` では [[true]]、`||` では false になる。
+  - クラステンプレート
+  - 転送参照
+  - 右辺値参照
+  text: クラステンプレート `S<T>` のメンバ関数 `void f(T &&)` は、`T` がクラスの引数で決まっているので転送参照ではなく、ただの [[右辺値参照]]である。
 - id: Z-TPL-008
   field: テンプレート
   importance: A
   topics:
-  - テンプレートの定義
-  - ヘッダ
-  text: テンプレートは、使う側の翻訳単位が定義を見られないとインスタンス化できないので、定義は [[ヘッダ]]に置くのが原則である。
+  - 非型テンプレート引数
+  text: '`template <int N>` のように、型でなく値を渡すテンプレート引数を [[非型テンプレート引数|非型テンプレートパラメータ]]という。`std::array<int, 3>` の `3` がその例である。'
 - id: Z-TPL-009
   field: テンプレート
   importance: B
@@ -483,8 +508,8 @@ cards:
   importance: A
   topics:
   - SFINAE
-  - オーバーロード解決
-  text: テンプレート引数の置き換えに失敗した候補を、エラーにせず候補から外す規則を、英字 6 文字の略称で [[SFINAE]] という。
+  - std::enable_if
+  text: SFINAE（置換の失敗はエラーでなく候補から外す）を使って、条件に合わない型を候補から外す古い書き方に使う標準のテンプレートは [[std::enable_if|enable_if]]である。今は `if constexpr` や concepts で書く。
 - id: Z-TPL-011
   field: テンプレート
   importance: B
@@ -496,16 +521,17 @@ cards:
   field: STL コンテナ
   importance: A
   topics:
-  - イテレータ無効化
-  - vector
-  text: '`std::vector` で `push_back` により容量を超えて再配置が起きると、それまでに取った要素への参照・ポインタ・イテレータは [[すべて|全て]]無効になる。'
+  - イテレータの無効化
+  - deque
+  text: '`std::deque` の両端に要素を追加したとき、無効になるのは [[イテレータ]]だけで、要素への参照・ポインタは有効なままである。'
 - id: Z-CTN-002
   field: STL コンテナ
   importance: A
   topics:
-  - erase
-  - 戻り値
-  text: '`it = v.erase(it);` のように、`erase` は削除した要素の [[次]]の要素を指す新しいイテレータを返す。'
+  - イテレータの無効化
+  - unordered_map
+  - 再ハッシュ
+  text: '`std::unordered_map` で [[再ハッシュ|rehash]]が起きると、イテレータは無効になるが、要素への参照・ポインタは有効なままである。'
 - id: Z-CTN-003
   field: STL コンテナ
   importance: A
@@ -516,37 +542,42 @@ cards:
   field: STL コンテナ
   importance: A
   topics:
-  - erase_if
-  - C++20
-  text: C++20 では、コンテナと述語を渡して条件に合う要素を削除する非メンバ関数 [[std::erase_if]] が使える。
+  - イテレータの無効化
+  - list
+  - map
+  text: '`std::list` と `std::map` は、要素の [[挿入|追加]]では、すでにある要素を指すどのイテレータ・参照・ポインタも無効にならない。削除では、削除した要素を指すものだけが無効になる。'
 - id: Z-CTN-005
   field: STL コンテナ
   importance: A
   topics:
-  - map
-  - operator[]
-  text: '`std::map` の `operator[]` は、キーが無いとき、値を値初期化した要素を [[挿入|追加]]する。読むだけなら `find` か `at` を使う。'
+  - イテレータの無効化
+  - vector
+  - insert
+  text: '`std::vector` の `insert` で再配置が起きないとき、無効になるのは挿入位置より [[以降|以後]]を指すイテレータ・参照・ポインタだけで、それより前は有効なままである。'
 - id: Z-CTN-006
   field: STL コンテナ
   importance: A
   topics:
-  - at
-  - out_of_range
-  text: '`std::vector` の `at()` は範囲外のとき、例外 [[std::out_of_range]] を投げる。`operator[]` は検査しない。'
+  - コンテナアダプタ
+  - stack
+  - queue
+  text: '`std::stack` や `std::queue` は、`deque` などを中身にして操作を絞った [[コンテナアダプタ|アダプタ]]である。'
 - id: Z-CTN-007
   field: STL コンテナ
   importance: A
   topics:
-  - イテレータカテゴリ
-  - std::sort
-  text: '`std::sort` が要求するイテレータの種類は [[ランダムアクセスイテレータ]]である。`std::list` のイテレータの種類は [[双方向イテレータ]]なので渡せない。'
+  - string
+  - 文字列リテラル
+  - operator+
+  text: 文字列リテラルどうしの `+`（`"a" + "b"`）は連結にならず、コンパイルエラーになる。片方を [[std::string|string]]にすれば連結できる。
 - id: Z-CTN-008
   field: STL コンテナ
   importance: B
   topics:
-  - vector_bool
-  - プロキシ
-  text: '`std::vector<bool>` の `operator[]` は `bool &` を返さず、ビットを指す [[プロキシオブジェクト|プロキシ]]を返す。'
+  - 範囲 for
+  - auto
+  - コピー
+  text: '範囲 `for` で `for (auto x : v)` と書くと、`x` は要素の [[コピー]]になり、`x` を変更しても元の要素は変わらない。変更したいなら `auto &` と書く。'
 - id: Z-CTN-009
   field: STL コンテナ
   importance: A
@@ -559,9 +590,10 @@ cards:
   field: STL コンテナ
   importance: B
   topics:
-  - set
-  - 比較関数
-  text: '`std::set` は、2 つの要素が同じかどうかを、`==` ではなく [[比較関数]]で `!(a<b) && !(b<a)` かどうかを見て判定する。'
+  - std::string
+  - starts_with
+  - contains
+  text: '`std::string` の `starts_with` が入ったのは C++[[20]]、`contains` が入ったのは C++[[23]]である。'
 - id: Z-CTN-011
   field: STL コンテナ
   importance: A
@@ -580,22 +612,25 @@ cards:
   field: STL コンテナ
   importance: A
   topics:
-  - string
-  - npos
-  text: '`std::string::find` が見つからなかったときの戻り値は、`-1` ではなく定数 [[std::string::npos]] である。'
+  - unordered_map
+  - 計算量
+  text: '`std::unordered_map` の探索は、平均では定数時間だが、最悪の場合の計算量は [[O(n)|線形時間]]である（n は要素数）。'
 - id: Z-ALG-001
   field: イテレータとアルゴリズム
   importance: A
   topics:
-  - 半開区間
-  text: 標準アルゴリズムに渡す範囲 `[first, last)` では、`last` は最後の要素の [[次]]を指す。
+  - std::sort
+  - stable_sort
+  - 安定
+  text: '`std::sort` は、等しい要素の並びを保つとは限らない。並びを保つ整列を行う標準アルゴリズムは [[std::stable_sort|stable_sort]]である。'
 - id: Z-ALG-002
   field: イテレータとアルゴリズム
   importance: A
   topics:
-  - accumulate
-  - 初期値
-  text: '`std::accumulate` の戻り値の型は、[[初期値]]の型で決まる。`double` の列を `int` の 0 から足すと、途中で整数に切り捨てられる。'
+  - イテレータカテゴリ
+  - 連続イテレータ
+  - C++20
+  text: C++20 で加わった、要素がメモリ上で連続しているイテレータの種類を [[連続イテレータ|contiguous iterator|contiguous_iterator]]という。`std::vector` のイテレータが該当する。
 - id: Z-ALG-003
   field: イテレータとアルゴリズム
   importance: A
@@ -609,7 +644,7 @@ cards:
   topics:
   - 比較関数
   - 狭義弱順序
-  text: '`std::sort` に渡す比較関数は、同じ要素どうしの比較で必ず偽を返す、[[狭義弱順序]]でなければならない。`<=` のような比較を渡すと未定義動作になりうる。'
+  text: '`std::sort` に渡す比較関数は、同じ要素どうしの比較で必ず偽を返す、[[狭義弱順序|狭義の弱順序|strict weak ordering]]でなければならない。`<=` のような比較を渡すと未定義動作になりうる。'
 - id: Z-ALG-005
   field: イテレータとアルゴリズム
   importance: A
@@ -621,9 +656,9 @@ cards:
   field: イテレータとアルゴリズム
   importance: A
   topics:
-  - erase_if
-  - C++20
-  text: C++20 の `std::erase_if` と `std::erase` は、erase-remove イディオムを [[1]] 行で書けるようにした非メンバ関数である。
+  - イテレータカテゴリ
+  - forward_list
+  text: 標準のイテレータの種類のうち、`std::forward_list` のイテレータが属するのは [[前方イテレータ|forward iterator]]である。
 - id: Z-ALG-007
   field: イテレータとアルゴリズム
   importance: A
@@ -638,14 +673,14 @@ cards:
   - ranges
   - views
   - 遅延評価
-  text: '`std::views::filter` や `std::views::transform` は、要素を読むときに初めて評価される [[遅延評価]]である。'
+  text: 要素を読むときに初めて計算する評価の方式を [[遅延評価|lazy evaluation]]という。`std::views::filter` や `std::views::transform` はこの方式で動く。
 - id: Z-ALG-009
   field: イテレータとアルゴリズム
   importance: B
   topics:
   - ranges
   - 射影
-  text: '`std::ranges::sort(v, {}, &P::age)` の第 3 引数 `&P::age` のように、比較の前に各要素へ適用する関数を [[射影|projection]]という。'
+  text: '`std::ranges::sort(v, {}, &P::age)` の第 3 引数 `&P::age` のように、比較の前に各要素へ適用する関数を [[射影|projection|プロジェクション]]という。'
 - id: Z-ALG-010
   field: イテレータとアルゴリズム
   importance: B
@@ -657,23 +692,24 @@ cards:
   field: イテレータとアルゴリズム
   importance: A
   topics:
-  - unique
-  - 隣り合う重複
-  text: '`std::unique` が 1 つにまとめるのは [[隣り合う|連続する]]同じ値だけで、重複をすべて取り除くには先にソートする。'
+  - ranges
+  - views::filter
+  - const
+  text: '`std::views::filter` が作る view は、[[const]] のままでは範囲 `for` で走査できない（g++・clang++ ともエラー）。'
 - id: Z-PTR-001
   field: スマートポインタと所有権
   importance: A
   topics:
   - 所有権
   - 観察者
-  text: オブジェクトを破棄する責任を持つポインタを [[所有者|所有ポインタ]]といい、使うだけで責任を持たないポインタを観察者という。
+  text: オブジェクトを破棄する責任を持つポインタを [[所有者|所有ポインタ|owning pointer|オーナー]]といい、使うだけで責任を持たないポインタを観察者という。
 - id: Z-PTR-002
   field: スマートポインタと所有権
   importance: A
   topics:
   - unique_ptr
-  - コピー
-  text: '`std::unique_ptr` はコピーできず、所有権の移動は [[std::move]] を使って行う。'
+  - デリータ
+  text: '`delete` 以外の方法（たとえば `fclose`）で資源を解放したいとき、`std::unique_ptr` の第 2 テンプレート引数に指定する、解放の方法を [[デリータ|deleter]]という。'
 - id: Z-PTR-003
   field: スマートポインタと所有権
   importance: A
@@ -694,7 +730,7 @@ cards:
   topics:
   - weak_ptr
   - 循環参照
-  text: '`shared_ptr` どうしが互いを持つ循環参照を避けるために、片方を、参照カウントを増やさない [[weak_ptr]] にする。'
+  text: '`shared_ptr` どうしが互いを持つ循環参照を避けるために、片方を、参照カウントを増やさない [[weak_ptr|std::weak_ptr]] にする。'
 - id: Z-PTR-006
   field: スマートポインタと所有権
   importance: A
@@ -706,9 +742,9 @@ cards:
   field: スマートポインタと所有権
   importance: A
   topics:
+  - enable_shared_from_this
   - shared_ptr
-  - 二重解放
-  text: 同じ生ポインタから `shared_ptr` を別々に作ると、参照カウントが共有されず、同じ対象が 2 回 `delete` される。この誤りを [[二重解放|double free]]という。
+  text: '`this` から、自分を管理している `shared_ptr` と制御ブロックを共有する `shared_ptr` を安全に作るには、クラスを [[std::enable_shared_from_this|enable_shared_from_this]] から継承し、`shared_from_this()` を呼ぶ。'
 - id: Z-PTR-008
   field: スマートポインタと所有権
   importance: B
@@ -720,23 +756,24 @@ cards:
   field: スマートポインタと所有権
   importance: A
   topics:
-  - unique_ptr
-  - ムーブ後
-  text: '`unique_ptr` の所有権を `std::move` で別の `unique_ptr` に移すと、移動元は [[nullptr|空]]になる。'
+  - 値渡し
+  - 引数の破棄
+  - 処理系定義
+  text: 値渡しの引数が壊れるのが、関数が戻るときか、呼び出しを含む式の終わりかは、規格上 [[処理系定義|処理系定義動作]]である。
 - id: Z-PTR-010
   field: スマートポインタと所有権
   importance: B
   topics:
-  - make_shared
-  - 確保回数
-  text: '`std::make_shared` は、規格が推奨するとおり、対象と制御ブロックを [[1]] 回の確保でまとめて作る実装が一般的である。'
+  - shared_ptr
+  - データ競合
+  - スレッド
+  text: '`shared_ptr` の参照カウントの増減は排他制御されているが、指す先のオブジェクトへの読み書きによる [[データ競合|データレース]]は防がれない。'
 - id: Z-PTR-011
   field: スマートポインタと所有権
   importance: A
   topics:
   - RAII
-  - スマートポインタ
-  text: リソースの取得を初期化に、解放をデストラクタに結びつける設計の考え方を、英字 4 文字の略称で [[RAII]] という。
+  text: RAII は「Resource Acquisition Is [[Initialization|初期化]]」の略で、資源の取得をコンストラクタに、解放をデストラクタに結びつける設計の考え方である。
 - id: Z-LMB-001
   field: ラムダ・関数オブジェクト・constexpr
   importance: A
@@ -762,8 +799,10 @@ cards:
   field: ラムダ・関数オブジェクト・constexpr
   importance: A
   topics:
-  - 初期化キャプチャ
-  text: '`[q = std::move(p)]` のように、キャプチャする変数を式で初期化できる C++14 の機能を [[初期化キャプチャ|init capture]]という。'
+  - this
+  - '[*this]'
+  - C++17
+  text: ラムダに `[*this]` と書くと、`this` ポインタではなく、オブジェクトの [[コピー]]がキャプチャされる（C++17）。
 - id: Z-LMB-005
   field: ラムダ・関数オブジェクト・constexpr
   importance: A
@@ -774,29 +813,31 @@ cards:
   field: ラムダ・関数オブジェクト・constexpr
   importance: A
   topics:
-  - 関数ポインタ
-  - ラムダ
-  text: キャプチャを持たないラムダだけが、[[関数ポインタ]]に変換できる。
+  - キャプチャ
+  - 自動変数
+  - static
+  text: ラムダがキャプチャできるのは [[自動変数|自動記憶域期間の変数]]だけで、大域変数と `static` な局所変数は `[=]` でもコピーされず、本体から直接使われる。
 - id: Z-LMB-007
   field: ラムダ・関数オブジェクト・constexpr
   importance: A
   topics:
   - std::function
-  - コピー可能
-  text: '`std::function` は自分自身をコピーできる型なので、保持する関数オブジェクトにも [[コピーコンストラクタ]]が必要である。ムーブ専用の型を保持するなら C++23 の `std::move_only_function` を使う。'
+  - bad_function_call
+  text: 空の `std::function` を呼ぶと、例外 [[std::bad_function_call|bad_function_call]] が投げられる。
 - id: Z-LMB-008
   field: ラムダ・関数オブジェクト・constexpr
   importance: A
   topics:
   - constexpr
-  - consteval
-  text: コンパイル時の評価を必須にする関数の指定子は [[consteval]] で、実行時にも呼べる `constexpr` とは区別される。
+  - inline
+  text: '`constexpr` の関数は暗黙に [[inline]]なので、ヘッダに定義を書いて複数の翻訳単位から使ってもよい。'
 - id: Z-LMB-009
   field: ラムダ・関数オブジェクト・constexpr
   importance: B
   topics:
-  - constinit
-  text: 変数がコンパイル時に初期化されることだけを保証し、`const` にはしない C++20 の指定子は [[constinit]] である。
+  - if consteval
+  - C++23
+  text: C++23 の [[if consteval|consteval if]] を使うと、コンパイル時に評価されているか実行時かで処理を分けられる。
 - id: Z-LMB-010
   field: ラムダ・関数オブジェクト・constexpr
   importance: B
@@ -809,35 +850,38 @@ cards:
   field: 例外と未定義動作・安全な書き方
   importance: A
   topics:
-  - catch の順序
-  text: 複数の `catch` を並べるときは、上から順に合致を調べるので、[[派生]]クラスのものを先に書く。
+  - std::expected
+  - C++23
+  text: C++23 の `std::expected<T, E>` で、失敗の理由 `E` を取り出すメンバ関数は [[error]]である。
 - id: Z-ERR-002
   field: 例外と未定義動作・安全な書き方
   importance: A
   topics:
-  - 例外
-  - 参照で捕まえる
-  text: 例外は、スライシングを避けるために、値ではなく [[const 参照|参照]]で捕まえる。
+  - 安全な書き方
+  - std::span
+  - C++20
+  text: C の配列や `char *` に代えて、連続した領域を指して大きさも持つ、C++20 の標準の型は [[std::span|span]]である。
 - id: Z-ERR-003
   field: 例外と未定義動作・安全な書き方
   importance: A
   topics:
-  - 再送出
-  text: '`catch` の中で、処理中の例外を動的な型を保ったまま再送出するには、引数を付けずに [[throw]] だけの文を書く。'
+  - 例外安全
+  - 基本保証
+  text: 例外安全の [[基本保証|基本的保証]]は、操作が例外で失敗しても、資源が漏れず、オブジェクトが有効な状態に留まるという保証である。
 - id: Z-ERR-004
   field: 例外と未定義動作・安全な書き方
   importance: A
   topics:
-  - noexcept
-  - std::terminate
-  text: '`noexcept` 関数から例外が外へ出ようとすると、[[std::terminate]] が呼ばれる。'
+  - 不適格
+  - ill-formed
+  text: 規格の規則に違反するプログラムを [[不適格|ill-formed]]という。診断が必要なものと、診断不要のもの（ODR 違反など）がある。
 - id: Z-ERR-005
   field: 例外と未定義動作・安全な書き方
   importance: A
   topics:
-  - デストラクタ
-  - noexcept
-  text: C++11 以降、デストラクタは既定で [[noexcept]] なので、中から例外を外へ出すと `std::terminate` が呼ばれる。
+  - std::exception
+  - what
+  text: '`std::exception` を継承した標準の例外クラスで、メッセージの文字列を返すメンバ関数は [[what]]である。'
 - id: Z-ERR-006
   field: 例外と未定義動作・安全な書き方
   importance: A
@@ -855,8 +899,9 @@ cards:
   field: 例外と未定義動作・安全な書き方
   importance: A
   topics:
-  - 処理系定義
-  text: 処理系が選択肢から選び、その選択を文書化しなければならない動作を [[処理系定義動作|処理系定義]]という。
+  - function-try-block
+  - 再送出
+  text: コンストラクタの function-try-block のハンドラが終わると、捕まえた例外は自動的に [[再送出|再スロー]]される。
 - id: Z-ERR-009
   field: 例外と未定義動作・安全な書き方
   importance: A
@@ -864,7 +909,7 @@ cards:
   - サニタイザ
   - ASan
   - UBSan
-  text: メモリの誤りを実行時に検出するサニタイザを [[ASan]]、未定義動作の一部を検出するサニタイザを UBSan という。
+  text: メモリの誤りを実行時に検出するサニタイザを [[ASan|AddressSanitizer]]、未定義動作の一部を検出するサニタイザを UBSan という。
 - id: Z-ERR-010
   field: 例外と未定義動作・安全な書き方
   importance: B
