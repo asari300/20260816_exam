@@ -120,7 +120,7 @@ DecayChild: x(2) = 0.367879, result points = 4
 
 ### Evaluate
 
-`Evaluate = true` は、パラメータの値を**翻訳時に定数として評価する**ことの提案、`false` は「評価しない（翻訳後に変更できる）」の提案（仕様 18.6 節）。結果は変わらず、**計算の効率・変更のしやすさ**に関わる。注釈が無いときの扱いは**ツール依存**。`parameter` と `constant` にだけ付けられる。
+`Evaluate = true` は、評価できるパラメータを**翻訳時に値が決まるもの（評価済みのパラメータ）にしなければならない**ことを意味し、`false` は、そのパラメータを**評価できないパラメータ**にする（評価できる式が要る場所、たとえば配列の寸法には使えなくなる）。値を記号処理に使うかどうかは、どちらも「作者の提案」（仕様 18.6 節）。計算の結果は変わらず、**計算の効率・変更のしやすさ**に関わる。注釈が無いときの扱いは**ツール依存**。`parameter` と `constant` にだけ付けられる。OpenModelica 1.27.2 は、`Evaluate = false` のパラメータを配列の寸法に使ったモデルを `checkModel` で通した（仕様違反を検査しない例）。
 
 ### Icon・Diagram
 
@@ -310,7 +310,7 @@ Warning: The units of following sub-expressions need to be equal:
 2. **`experiment` を継承しないと思う**（項目ごとに継承される）。
 3. **`StopTime` を書いたモデルがシミュレーションできない**（部分モデルでない限り不可）。
 4. **注釈の意味を処理系が検査する・守ると思う**（`HideResult`・`Evaluate` は提案）。
-5. **`Evaluate = true` が結果を変えると思う**（変えない。効率と変更可否の問題）。
+5. **`Evaluate = true` が結果を変えると思う**（変えない。効率と変更可否の問題）。`Evaluate = false` のパラメータを、評価できる式が要る場所（配列の寸法など）に使う（仕様違反）。
 6. **`Interval` を積分の刻みだと思う**（結果の出力の間隔。積分の刻みは解法が決める）。
 7. **`Tolerance` が絶対誤差だと思う**（相対許容誤差）。
 8. **他のベンダーの `__` 注釈を、保存時に消してよいと思う**（仕様は、そのまま残すことを要求する）。
@@ -336,7 +336,7 @@ Warning: The units of following sub-expressions need to be equal:
 | 呼び出しの引数が注釈に優先する（**OM の挙動**） | 実行：`c10_exp`（`stopTime = 2`） |
 | `Documentation.info` は `<html>` で始まれば HTML。リンクに `modelica:/` の URI。扱いは未規定 | 仕様 18.5 節。実行：`c10_doc`（`getDocumentationAnnotation`） |
 | `HideResult = true` は結果を表示しない提案。OM は結果ファイルに入れない（**OM の挙動**） | 仕様 18.7 節。実行：`c10_misc`（`z not found`） |
-| `Evaluate` は翻訳時評価の提案。`parameter`・`constant` にだけ。結果は変えない | 仕様 18.6 節。実行：`c10_misc`（`y(2) = 4`） |
+| `Evaluate = true` は評価できるパラメータを評価済みにする（記号処理に使うのは提案）。`false` は評価できないパラメータにする。`parameter`・`constant` にだけ。結果は変えない。OM は `false` のパラメータの寸法使用を通した（**OM の寛容さ**） | 仕様 18.6 節。実行：`c10_misc`（`y(2) = 4`）・`pa9`（`Evaluate = false` と寸法） |
 | `Icon`・`Diagram` は図形の注釈で、計算に影響しない | 仕様 18.9 節。実行：`c10_misc` |
 | `version`・`uses`・`conversion(noneFromVersion/from)` の意味 | 仕様 18.11.2 節。実行：`c10_ver`。MSL 4.1.0 の `package.mo` |
 | `unit` の不整合を OM の `checkModel` が警告する（**OM の機能**。仕様は検査を義務付けない〔補足〕） | 実行：`c10_unit`（`m.s-2` と `m`） |

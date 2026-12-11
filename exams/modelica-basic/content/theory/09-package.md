@@ -100,13 +100,13 @@ UseBody    : b.w = 29.43  (3 * 9.81 = 29.43)
 ```
 
 - どの形でも結果は同じで、完全修飾名（`MyLib.Util.twice(1)`）も常に使える。
-- `Body` は `MyLib` の**中**で `g` を `g` と書いて使えた（`UseBody` の `b.w = 3 * 9.81`）。クラスは**自分を囲むクラス**の名前を、通常の字句的な探索（外側へ順に探す）で見つける。
+- `Body` は `MyLib` の**中**で `g` を `g` と書いて使えた（`UseBody` の `b.w = 3 * 9.81`）。クラスは**自分を囲むクラス**の名前を、通常の字句的な探索（外側へ順に探す）で見つける。ただし、囲むクラスの**変数を参照できるのは `constant` だけ**（仕様 5.3.1 節）。入れ子のクラスから、外側のモデルの `parameter` や連続変数を `p` と書いて使うのは仕様違反だが、OpenModelica 1.27.2 の `checkModel` は通した（OpenModelica の寛容さ）。
 - `import` の規則（仕様 13.2.2 節）: 継承されない・名前を持たない（修飾や再宣言で変えられない）・順序は無関係・**パッケージからだけ**取り込める・同じ名前の修飾 `import` を 2 つ書けない。
-- `import A.B.*;` は、`A.B` が `package` でなければならない（13.2.1 節）。
+- `import A.B.*;` は、`A.B` が `package` でなければならない（13.2.1 節）。`package` でないクラスから `import A.k;` と取り込む誤りを、OpenModelica 1.27.2 は `checkModel` で拒否しなかった（OpenModelica の寛容さ）。
 
 ### 1-1. encapsulated
 
-`encapsulated` を付けたクラスの中では、**外側のクラスの名前が見えない**。外の名前は `import` で明示的に取り込む。再利用できるライブラリの部品が、環境に依存しないことを保証する（仕様 5.3 節）。
+`encapsulated` を付けたクラスの中では、**外側のクラスの名前が見えない**。外の名前（最上位の `Modelica` なども）は `import` で明示的に取り込む。ただし、**仕様が定める組み込みの型・関数・演算子**（`Real`・`sin`・`max` など）は見え続ける。再利用できるライブラリの部品が、環境に依存しないことを保証する（仕様 5.3.1 節）。
 
 ```modelica
 package Outer
@@ -159,7 +159,7 @@ Class Outer.ClosedImport.M has 1 equation(s) and 1 variable(s).
 ```
 
 - `Outer.Open.M` は、外側の `Outer.k` を `k` と書いて使えた。
-- `Outer.Closed.M` は `encapsulated` なので、`k` は**見つからない**エラー。
+- `Outer.Closed.M` は `encapsulated` なので、`k` は**見つからない**エラー。同じく `encapsulated` の中で `Modelica.Constants.pi` と書くと、`import` が無ければ「`Modelica.Constants.pi` が見つからない」エラーになり、`import Modelica.Constants.pi;` を足すと通った。一方 `sin(1.0)`・`max(2, 3)` のような組み込み関数は `import` なしで使えた。
 - `import Outer.k;` を足した `ClosedImport` は使える。
 
 ---
@@ -426,7 +426,7 @@ MslRot t=2 : inertia.w simulated 4  analytic tau/J t = 4, phi simulated 4  analy
 2. **`import` が継承されると思う**（継承されない）。
 3. **`import A.*;` の `A` が `package` でない**（エラー）。
 4. **`encapsulated` の中で外側の名前を使う**（見つからない）。
-5. **`package` に変数を置く**（仕様では定数だけ。2 章）。
+5. **`package` に変数を置く**（仕様では定数だけ。2 章）。囲むクラスの変数を入れ子のクラスから参照できるのも `constant` だけ（5.3.1 節）。
 6. **`within` を忘れる／パッケージ名と違う**: ファイルの位置とクラスの階層が合わない。
 7. **ファイル名とクラス名が違う**（単一ファイルの対応）。
 8. **MSL の版を意識しない**: `Modelica.SIunits` は 4.x で `Modelica.Units.SI` に変わった（旧い名前は変換の対象）〔補足〕: この変更の仕様上の位置づけは確かめていない。
@@ -445,8 +445,8 @@ MslRot t=2 : inertia.w simulated 4  analytic tau/J t = 4, phi simulated 4  analy
 | `import` の 5 つの形と、完全修飾名で書く規則 | 仕様 13.2 節。実行：`c9_import` |
 | `import` は継承されず、名前を持たない。順序は無関係。パッケージからだけ。同名の修飾 `import` は 2 つ書けない | 仕様 13.2.2 節 |
 | `import A.B.*;` は `A.B` がパッケージ | 仕様 13.2.1 節 |
-| `encapsulated` クラスの中では外側の名前が見えない。`import` で取り込む | 仕様 5.3 節・13.2 節。実行：`c9_encap` |
-| 囲むクラスの名前は字句的に見える（`MyLib` の中で `g`） | 仕様 5.3.1 節。実行：`c9_import`（`UseBody`：29.43） |
+| `encapsulated` クラスの中では外側の名前が見えない。`import` で取り込む。組み込みの型・関数・演算子は見え続ける | 仕様 5.3.1 節・13.2 節。実行：`c9_encap`・`pa9`（`Modelica.Constants.pi`・`sin`・`max`） |
+| 囲むクラスの名前は字句的に見える（`MyLib` の中で `g`）。囲むクラスの変数を参照できるのは `constant` だけ。OM は `parameter` の参照も `checkModel` で通した（**OM の挙動**） | 仕様 5.3.1 節。実行：`c9_import`（`UseBody`：29.43）・`pa9` |
 | ディレクトリには `package.mo` が要る。中のファイルは `within` で位置を示す。`package.order` は順序用 | 仕様 13.4.1・13.4.3 節。実行：`c9_dir` |
 | 最上位に見つからない名前は MODELICAPATH から探す。最初の部分が見つかれば他のルートは探さない | 仕様 13.3 節 |
 | 版情報で特定の版を探せる | 仕様 13.3 節。実行：`c9_ver2`（`loadModel(Modelica, {"3.2.3"})` → 3.2.3） |

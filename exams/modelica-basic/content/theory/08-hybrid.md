@@ -254,10 +254,11 @@ end SimulationResult;
 
 ## 4. reinit — 状態を書き換える
 
-`reinit(x, expr)` は、`when` の中で、状態変数 `x` を `expr` に**書き換える**（仕様 3.7.5 節）。
+`reinit(x, expr)` は、`when` の中で、状態変数 `x` を `expr` に**書き換える**（仕様 3.7.5 節・8.3.6 節）。
 
 - `x` は `Real`（またはその配列）で、**状態として選ばれる**必要がある（`StateSelect.always` と同じ扱い）。
-- 同じ変数に 1 回だけ使える。**`equation` 節の `when` の中**だけ（`algorithm` の `when` の中では不可。仕様）。
+- 同じ変数に `reinit` できるのは**1 つの `when` 方程式だけ**（その `when`・`elsewhen` の各節に書くのはよい。同じ節で複数書くなら `if` の別の分岐にする。8.3.6 節）。OpenModelica 1.27.2 は、別々の `when` 2 つで同じ変数に `reinit` したモデルを `checkModel` で通した（仕様違反を処理系が検査しないことがある）。
+- **`equation` 節の `when` の中**だけ（`algorithm` の `when` の中では不可。仕様）。OpenModelica 1.27.2 も `algorithm` 内の `reinit` はエラーにした。
 - 連続時間の状態を不連続に飛ばせる唯一の標準的な方法。
 
 跳ね返るボール（反発係数 `e`）。地面に当たる（`h < 0`）瞬間に、速度の符号を反転して `e` 倍する。`pre(v)` は衝突直前の速度。
@@ -450,7 +451,7 @@ system("./NoEventVer -lv=LOG_STATS 2>&1 | grep -E 'state events|time events'");
 | `pre(y)` は左極限。離散時間の式にだけ使える。関数の中では使えない | 仕様 3.7.5 節（演算子 3.24） |
 | `edge(b)` は `b and not pre(b)`、`change(v)` は `v <> pre(v)` | 仕様 3.7.5 節。実行：`c8_when`（`Edge`：`n = 1`・`m = 2`） |
 | `pre` を付けない `n = n + 1` は解けない（OM のエラー） | 実行：`c8_bad`（`NoPre`） |
-| `reinit` は `when` の中で状態を書き換える。同じ変数に 1 回だけ | 仕様 3.7.5 節（演算子 3.27） |
+| `reinit` は `equation` 節の `when` の中で状態を書き換える。同じ変数に使えるのは 1 つの `when` 方程式だけ（その各節は可）。OM は `algorithm` 内の `reinit` をエラーにし、別々の `when` 2 つの `reinit` は通した（**OM の挙動**） | 仕様 3.7.5 節（演算子 3.27）・8.3.6 節。実行：`pa8`（`reinit` の検算） |
 | 跳ね返るボールの数値が解析解に一致する | 実行：`c8_ball`（頂点 6.39998、`t = 4` の `h`・`v`） |
 | 状態でない変数への `reinit` は仕様ではエラー、OM は警告で通す（**OM の挙動**） | 実行：`c8_bad`（`ReinitNonState`） |
 | `sample(start, interval)` は `start + i * interval` に時刻イベントを起こす。`start`・`interval` はパラメータ式 | 仕様 3.7.5 節（演算子 3.23）。実行：`c8_when`（`Sample`：`n = 4`） |

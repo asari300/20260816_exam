@@ -371,7 +371,7 @@ Candidates are:
 - `Unassigned`: **出力に代入しない**関数は、翻訳は通り、**警告**だけ（`Output parameter y was not assigned a value`）。出力の値は決まらない。
 - 引数の数が違う呼び出しは「一致する関数が無い」と、候補を示してエラー。
 
-関数は、方程式の中で呼び出すと**式**として扱われる。`der` を中で使えない（仕様 3.7.4 節：関数クラスの中で `der` は使えない）。
+関数は、方程式の中で呼び出すと**式**として扱われる。関数の中では `der`・`pre`・`edge`・`change`・`reinit`・`sample`・`initial` などの組み込み演算子を使えない（仕様 12.2 節）。
 
 ### 3-2. external の概要
 
@@ -424,6 +424,6 @@ MSL の多くの関数（`Modelica.Math.sin` など）がこの形で実装さ�
 | `(lo, hi) = f(...)` は方程式の数に出力の数だけ数える | 仕様 4.8 節（定義 4.4）。実行：`c7_func`（`7 equation(s)`） |
 | 出力に代入しない関数は OM で警告 | 実行：`c7_bad`（`Unassigned`） |
 | 引数の数が違う呼び出しは OM が候補を示してエラー | 実行：`c7_bad`（`T4`） |
-| 関数クラスの中で `der` は使えない | 仕様 3.7.4 節（演算子 3.12） |
+| 関数の中では `der`・`pre`・`edge`・`change`・`reinit`・`sample`・`initial` などは使えない（OM は `der is not allowed in a function` と拒否） | 仕様 12.2 節。実行：`pa7`（関数内の `der`） |
 | `external "C"` で C の関数を呼べる | 仕様 12.9 節。実行：`c7_func`（`Sine`：0.841471） |
 | `pure`／`impure`・導関数の指定・インライン化 | 〔補足〕実行していない。カードにしない |

@@ -160,6 +160,65 @@ end SimulationResult;
 
 つまり、方程式の数が合うことは、**構造上の条件**にすぎず、**数値的な解けるかどうか**は別（仕様 4.8 節は「バランスしたモデル」の定義であり、解の存在は別問題）。
 
+### 2-1. 基準電位の無い回路
+
+電気回路で `Ground` を付け忘れると、電位は差しか決まらないので、解が一意でなくなる。次の回路は、電圧源と抵抗を閉路でつないだだけで、基準が無い。
+
+```modelica
+connector Pin
+  Real v;
+  flow Real i;
+end Pin;
+
+model Res
+  Pin p;
+  Pin n;
+  parameter Real R = 1;
+equation
+  p.i + n.i = 0;
+  p.v - n.v = R * p.i;
+end Res;
+
+model Src
+  Pin p;
+  Pin n;
+  parameter Real V = 5;
+equation
+  p.i + n.i = 0;
+  p.v - n.v = V;
+end Src;
+
+model NoGround "基準電位が無い"
+  Src s;
+  Res r;
+equation
+  connect(s.p, r.p);
+  connect(r.n, s.n);
+end NoGround;
+```
+
+```modelica
+loadFile("c11_ground.mo");
+simulate(NoGround, stopTime = 1);
+getErrorString();
+```
+
+```text
+true
+record SimulationResult
+    resultFile = "",
+    messages = "Failed to build model: NoGround"
+end SimulationResult;
+"Error: Internal error Circular Equalities Detected for Variables:
+----------------------------------
+Error: Internal error IndexReduction.pantelidesIndexReduction failed! Found empty set of continuous equations. Use -d=bltdump to get more information.
+Error: Internal error Transformation Module PFPlusExt index Reduction Method Pantelides failed!
+"
+```
+
+- 方程式と変数の数は合っている（`checkModel` は個数を出す）のに、OpenModelica 1.27.2 は翻訳で止まった。メッセージは「指数低減に失敗」と**原因とは別の言い方**をする（OpenModelica の文言）。電位を `Ground`（`p.v = 0`）で与えると解ける（4 章）。
+- メッセージの言葉から原因を決めつけず、「電位の基準が無い」ような物理の抜けを先に疑う。
+
 ---
 
 ## 3. 初期化の失敗
@@ -404,6 +463,7 @@ ZenoFixed: t = 15: h = -1.00012e-10, v = 0, rest = 1
 | 矛盾した式の組は、OM では実行時（初期化）に失敗する（**OM の挙動**） | 実行：`c11_run`（`SingularStruct`） |
 | 実数解の無い方程式は、OM では実行時に失敗する（**OM の挙動**） | 実行：`c11_run`（`NoRoot`：`sqrt(-3)`） |
 | 同じ内容の式の組は、OM では成功し、解を 1 つ返す（**OM の挙動**）。成功は正しさの証明ではない | 実行：`c11_run`（`SingularNum`：`a = 0`・`b = 1`） |
+| 基準電位（`Ground`）の無い閉回路は、個数が合っていても OM は翻訳で失敗する（**OM の挙動**。メッセージは指数低減の失敗） | 実行：`c11_ground` |
 | 初期化では `2n + m` 個の未知数を解く。処理系は、診断を出して初期方程式を足し引きしてよい | 仕様 8.6・8.6.1 節 |
 | `start` を与えない状態は、OM は警告を出し、既定値 0 を使う（**OM の挙動**） | 実行：`c11_init`（`NoStart`：`x(0) = 0`） |
 | 高指数のモデルは、記号的な指数低減が前提。式を微分して状態を選び直す | 仕様 1.2 節・8.6 節 |
