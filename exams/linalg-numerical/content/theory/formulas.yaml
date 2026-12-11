@@ -1,0 +1,164 @@
+# 公式集（単一ソース）。線形代数と数値計算（基礎〜中級）。対応する試験は無い（scope: own）。
+#
+# {{formula:ID}} で理論書へ展開される。latex は区切り記号なしで書き、消費側が $...$ を付ける。
+# < > は生で書かず \lt \gt を使う。
+#
+# 記法の約束（全章共通）
+#   x, y, b, v        ベクトル（列ベクトル）。太字は使わない。 x_i は第 i 成分。
+#   A, B, L, U, Q, R  行列。A は m×n（行数 m・列数 n）。正方行列は n×n。
+#   A^T 転置、A^{-1} 逆行列、I 単位行列、det(A) 行列式、rank(A) ランク。
+#   ‖·‖ は断りが無ければ 2 ノルム。行列に対する ‖A‖ は誘導ノルム。
+#   ε_mach 機械イプシロン（倍精度で 2^{-52}）、u 単位丸め（ε_mach/2）。κ(A) 条件数。
+#   単位の列は、物理量ではないので「-」（無次元）または「個」とした。
+# 数値例は NumPy 2.5.2 と Julia 1.13.2 で計算してある。
+
+meta:
+  title: "公式集"
+  note: "線形代数と数値計算の式は «どの条件で成り立つか» とセットで覚える。数学として成り立つ式（定理）と、ライブラリの既定の振る舞い（許容誤差・符号の規約）は別物なので、後者は式に入れていない。"
+
+constants:
+  - {symbol: "\\varepsilon_{\\mathrm{mach}}", name: 倍精度（binary64）の機械イプシロン, value: "2^{-52} ≈ 2.220×10^{-16}", unit: "-", note: "1 の次に大きい表せる数と 1 の差。numpy.finfo(float).eps の値。単位丸め u はこの半分（2^{-53} ≈ 1.11×10^{-16}）"}
+  - {symbol: "-", name: 倍精度で表せる有限の最大値, value: "≈ 1.798×10^{308}", unit: "-", note: "numpy.finfo(float).max。これを超えると inf（オーバーフロー）"}
+  - {symbol: "-", name: 倍精度の正規化数の最小の正の値, value: "≈ 2.225×10^{-308}", unit: "-", note: "numpy.finfo(float).tiny。これより小さい非正規化数は精度が落ちる"}
+  - {symbol: "-", name: 倍精度の有効桁数, value: "10 進で約 15.95 桁（仮数 53 ビット）", unit: "-", note: "表示は 15〜17 桁。0.1 が 2 進で循環小数になることと別の話"}
+
+formulas:
+
+  # ================================================================== 01 ベクトル・内積・ノルム
+  - id: F-LA-001
+    field: ベクトル・内積・ノルム
+    topic: 内積
+    name: 内積（標準内積）
+    latex: 'x \cdot y = x^{T} y = \sum_{i=1}^{n} x_{i} y_{i}'
+    vars:
+      - {sym: 'x, y', desc: 同じ次元 n の実ベクトル（列ベクトル）, unit: '-'}
+      - {sym: 'n', desc: ベクトルの次元, unit: '個'}
+      - {sym: 'x_{i}, y_{i}', desc: 第 i 成分, unit: '-'}
+    conditions: 実ベクトルの場合。複素ベクトルでは一方を複素共役にする（x^H y）。
+    note: 対称（x·y = y·x）で、各引数について線形。x·x = ‖x‖² ≥ 0。
+
+  - id: F-LA-002
+    field: ベクトル・内積・ノルム
+    topic: ノルム
+    name: ノルム（1・2・∞）
+    latex: '\|x\|_{1} = \sum_{i=1}^{n} |x_{i}|,\quad \|x\|_{2} = \sqrt{\sum_{i=1}^{n} x_{i}^{2}},\quad \|x\|_{\infty} = \max_{i} |x_{i}|'
+    vars:
+      - {sym: 'x', desc: n 次元ベクトル, unit: '-'}
+      - {sym: '\|x\|_{p}', desc: x の p ノルム, unit: '-'}
+      - {sym: 'x_{i}', desc: 第 i 成分, unit: '-'}
+    conditions: 一般の p ノルムは (Σ|x_i|^p)^{1/p}（p ≥ 1）。0 \lt p \lt 1 は三角不等式を満たさずノルムではない。
+    note: 2 ノルムは普通の長さ（距離）。1 ノルムは «絶対値の和»、∞ ノルムは «最大成分».
+
+  - id: F-LA-003
+    field: ベクトル・内積・ノルム
+    topic: 不等式
+    name: コーシー・シュワルツの不等式と三角不等式
+    latex: '|x \cdot y| \le \|x\|\,\|y\|,\qquad \|x+y\| \le \|x\| + \|y\|'
+    vars:
+      - {sym: 'x, y', desc: 同じ次元のベクトル, unit: '-'}
+    conditions: 等号は x と y が平行（一方が他方のスカラー倍）のとき（コーシー・シュワルツ）。
+    note: コーシー・シュワルツから三角不等式が出る。これがあるから 2 ノルムは距離として使える。
+
+  - id: F-LA-004
+    field: ベクトル・内積・ノルム
+    topic: 角度
+    name: 2 つのベクトルのなす角（余弦）
+    latex: '\cos\theta = \dfrac{x \cdot y}{\|x\|\,\|y\|}'
+    vars:
+      - {sym: '\theta', desc: x と y のなす角, unit: 'rad'}
+      - {sym: 'x, y', desc: 零でないベクトル, unit: '-'}
+    conditions: x, y ≠ 0。cosθ = 0 のとき直交。
+    note: コーシー・シュワルツにより右辺は −1 以上 1 以下。余弦類似度（cosine similarity）と同じもの。
+
+  - id: F-LA-005
+    field: ベクトル・内積・ノルム
+    topic: 射影
+    name: 正射影
+    latex: '\mathrm{proj}_{u}(x) = \dfrac{u \cdot x}{u \cdot u}\, u'
+    vars:
+      - {sym: 'u', desc: 射影先の方向を決める零でないベクトル, unit: '-'}
+      - {sym: 'x', desc: 射影されるベクトル, unit: '-'}
+    conditions: u ≠ 0。残り x − proj_u(x) は u と直交する。
+    note: 長さ 1 の u なら (u·x)u。最小二乗（5 章）の «直線への射影» の基本形。
+
+  - id: F-LA-006
+    field: ベクトル・内積・ノルム
+    topic: ノルムの大小
+    name: 1・2・∞ ノルムの大小関係
+    latex: '\|x\|_{\infty} \le \|x\|_{2} \le \|x\|_{1} \le \sqrt{n}\,\|x\|_{2} \le n\,\|x\|_{\infty}'
+    vars:
+      - {sym: 'x', desc: n 次元ベクトル, unit: '-'}
+      - {sym: 'n', desc: 次元, unit: '個'}
+    conditions: 任意の x。有限次元ではどのノルムも定数倍の範囲で同じ大きさ（ノルムの同値性）。
+    note: 同値でも定数は次元 n とともに大きくなる。«収束するか» は同じでも «誤差の大きさ» は変わる。
+
+  # ================================================================== 02 行列・逆行列・行列式
+  - id: F-LA-007
+    field: 行列・逆行列・行列式
+    topic: 行列の積
+    name: 行列の積の成分
+    latex: '(AB)_{ij} = \sum_{k=1}^{p} A_{ik} B_{kj}'
+    vars:
+      - {sym: 'A', desc: m×p の行列, unit: '-'}
+      - {sym: 'B', desc: p×n の行列, unit: '-'}
+      - {sym: 'p', desc: A の列数 ＝ B の行数（内側の次元）, unit: '個'}
+      - {sym: '(AB)_{ij}', desc: 積の第 i 行第 j 列の成分, unit: '-'}
+    conditions: A の列数と B の行数が等しいときだけ定義される。結合法則は成り立ち、交換法則は成り立たない（一般に AB ≠ BA）。
+    note: 積 AB の第 j 列は «A の列の線形結合（係数は B の第 j 列）». 計算量は n×n どうしで約 2n³ 回の浮動小数点演算。
+
+  - id: F-LA-008
+    field: 行列・逆行列・行列式
+    topic: 転置と逆行列
+    name: 積の転置と積の逆行列
+    latex: '(AB)^{T} = B^{T} A^{T},\qquad (AB)^{-1} = B^{-1} A^{-1}'
+    vars:
+      - {sym: 'A, B', desc: 積が定義できる行列（逆行列の式では同じ大きさの正則な正方行列）, unit: '-'}
+    conditions: 順序が逆になる。逆行列の式は A, B がともに正則なとき。
+    note: 靴下と靴の順序（脱ぐときは逆順）と覚える。
+
+  - id: F-LA-009
+    field: 行列・逆行列・行列式
+    topic: 逆行列
+    name: 2×2 行列の逆行列と行列式
+    latex: 'A = \begin{pmatrix} a & b \\ c & d \end{pmatrix},\quad \det A = ad - bc,\quad A^{-1} = \dfrac{1}{ad-bc}\begin{pmatrix} d & -b \\ -c & a \end{pmatrix}'
+    vars:
+      - {sym: 'a, b, c, d', desc: 行列の成分, unit: '-'}
+      - {sym: '\det A', desc: 行列式, unit: '-'}
+    conditions: ad − bc ≠ 0 のときだけ逆行列がある。
+    note: 手計算の検算用。数値計算では逆行列を作らずに連立方程式として解く（3・4 章）。
+
+  - id: F-LA-010
+    field: 行列・逆行列・行列式
+    topic: 行列式
+    name: 行列式の積・転置・定数倍
+    latex: '\det(AB) = \det A\,\det B,\qquad \det(A^{T}) = \det A,\qquad \det(cA) = c^{n}\det A'
+    vars:
+      - {sym: 'A, B', desc: n×n の正方行列, unit: '-'}
+      - {sym: 'c', desc: スカラー, unit: '-'}
+      - {sym: 'n', desc: 行列の大きさ（行数）, unit: '個'}
+    conditions: 正方行列。det(A+B) ≠ det A + det B（和には分配しない）。
+    note: det(cA) の指数は «行数 n». c 倍すると各行が c 倍されるので c が n 回出る。
+
+  - id: F-LA-011
+    field: 行列・逆行列・行列式
+    topic: 行列式
+    name: 行列式と正則性
+    latex: 'A \text{ が正則} \iff \det A \ne 0 \iff \operatorname{rank}A = n'
+    vars:
+      - {sym: 'A', desc: n×n の正方行列, unit: '-'}
+      - {sym: '\operatorname{rank}A', desc: A のランク, unit: '-'}
+      - {sym: 'n', desc: 行列の大きさ, unit: '個'}
+    conditions: 数学の主張（厳密な算術のもとで）。浮動小数点で det の大小から特異かどうかを決めてはいけない。
+    note: 数値的な特異性の目安は条件数（8 章）やランク（SVD）で見る。
+
+  - id: F-LA-012
+    field: 行列・逆行列・行列式
+    topic: 直交行列
+    name: 直交行列
+    latex: 'Q^{T}Q = Q Q^{T} = I \iff Q^{-1} = Q^{T},\qquad \|Qx\|_{2} = \|x\|_{2},\quad \det Q = \pm 1'
+    vars:
+      - {sym: 'Q', desc: n×n の直交行列, unit: '-'}
+      - {sym: 'x', desc: n 次元ベクトル, unit: '-'}
+    conditions: 実正方行列。列が正規直交であることと同値。
+    note: 回転・鏡映が直交行列。長さと角度を変えず、条件数が 1 なので数値計算で最も «壊れにくい» 変換。
+
