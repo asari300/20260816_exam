@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>数値積分と常微分方程式（台形則・シンプソン則・オイラー法・RK4・安定性と硬さ） | 線形代数と数値計算（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 数値積分と常微分方程式（台形則・シンプソン則・オイラー法・RK4・安定性と硬さ）</nav>
+<h1>数値積分と常微分方程式（台形則・シンプソン則・オイラー法・RK4・安定性と硬さ）</h1>
+<p><strong>この章を終えたら</strong>: 数値積分と常微分方程式の解法の <strong>誤差の次数（刻みを半分にして誤差が何分の 1 になるか）</strong> を実測で確かめ、必要な精度に対して <strong>どの方法がどれだけの計算で済むか</strong> を見積もれる。さらに、<strong>精度（次数）とは別に «安定性»</strong> が刻みを決める場合があること（硬い問題）、長時間の積分で <strong>エネルギーなどの保存量がずれる</strong> ことを説明できる。</p>
+<hr />
+<h2>1. 数値積分</h2>
+<p>\(\int_a^bf(x)\,dx\) を、分点 \(x_i=a+ih\)（\(h=(b-a)/n\)）での値から近似する。</p>
+<h3>台形則とシンプソン則</h3>
+<blockquote>
+<p><strong>複合台形則とその誤差</strong>　<code>F-LA-059</code></p>
+<div class="math-block">\[ T(h) = h\left[\tfrac{1}{2}f_{0} + f_{1} + \dots + f_{n-1} + \tfrac{1}{2}f_{n}\right],\qquad I - T(h) = -\dfrac{(b-a)\,h^{2}}{12}f^{\prime\prime}(\xi) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T(h)\)</td>
+<td>a から b までを n 等分した台形則の近似</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>刻み幅 (b−a)/n</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(f_{i}\)</td>
+<td>分点 x_i = a + ih での f の値</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(I\)</td>
+<td>真の積分値</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\xi\)</td>
+<td>区間内のある点</td>
+<td>x の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: f が 2 回連続微分可能なとき。誤差は h² に比例（2 次精度）。端点に特異性があると次数が落ちる。周期関数を 1 周期積分する場合は指数的に収束する。</p>
+<p><strong>ポイント</strong>: n を 2 倍にすると誤差は約 1/4。</p>
+</blockquote>
+<blockquote>
+<p><strong>複合シンプソン則とその誤差</strong>　<code>F-LA-060</code></p>
+<div class="math-block">\[ S(h) = \dfrac{h}{3}\left[f_{0} + 4f_{1} + 2f_{2} + 4f_{3} + \dots + 4f_{n-1} + f_{n}\right],\qquad I - S(h) = -\dfrac{(b-a)\,h^{4}}{180}f^{(4)}(\xi) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S(h)\)</td>
+<td>シンプソン則の近似（n は偶数）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>刻み幅</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(f_{i}\)</td>
+<td>分点での f の値（係数は 1</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(f^{(4)}\)</td>
+<td>f の 4 階導関数</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: n が偶数。f が 4 回連続微分可能なとき 4 次精度。3 次以下の多項式は厳密に積分できる。</p>
+<p><strong>ポイント</strong>: n を 2 倍にすると誤差は約 1/16。台形則との関係 S = (4T(h/2) − T(h))/3（リチャードソン外挿）。</p>
+</blockquote>
+<p><strong>誤差の次数を実測する</strong>: \(\int_0^1e^xdx=e-1=1.71828\ldots\)。n を 2 倍にしたときの誤差の縮み（次数 \(p=\log_2(e_n/e_{2n})\)）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">n</th>
+<th style="text-align:right">台形則の誤差</th>
+<th style="text-align:right">次数</th>
+<th style="text-align:right">中点則の誤差</th>
+<th style="text-align:right">シンプソン則の誤差</th>
+<th style="text-align:right">次数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">\(3.57\times10^{-2}\)</td>
+<td style="text-align:right"></td>
+<td style="text-align:right">\(1.78\times10^{-2}\)</td>
+<td style="text-align:right">\(5.79\times10^{-4}\)</td>
+<td style="text-align:right"></td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">\(8.94\times10^{-3}\)</td>
+<td style="text-align:right">2.00</td>
+<td style="text-align:right">\(4.47\times10^{-3}\)</td>
+<td style="text-align:right">\(3.70\times10^{-5}\)</td>
+<td style="text-align:right">3.97</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td style="text-align:right">\(2.24\times10^{-3}\)</td>
+<td style="text-align:right">2.00</td>
+<td style="text-align:right">\(1.12\times10^{-3}\)</td>
+<td style="text-align:right">\(2.33\times10^{-6}\)</td>
+<td style="text-align:right">3.99</td>
+</tr>
+<tr>
+<td style="text-align:right">16</td>
+<td style="text-align:right">\(5.59\times10^{-4}\)</td>
+<td style="text-align:right">2.00</td>
+<td style="text-align:right">\(2.80\times10^{-4}\)</td>
+<td style="text-align:right">\(1.46\times10^{-7}\)</td>
+<td style="text-align:right">4.00</td>
+</tr>
+<tr>
+<td style="text-align:right">64</td>
+<td style="text-align:right">\(3.50\times10^{-5}\)</td>
+<td style="text-align:right">2.00</td>
+<td style="text-align:right">\(1.75\times10^{-5}\)</td>
+<td style="text-align:right">\(5.69\times10^{-10}\)</td>
+<td style="text-align:right">4.00</td>
+</tr>
+<tr>
+<td style="text-align:right">256</td>
+<td style="text-align:right">\(2.19\times10^{-6}\)</td>
+<td style="text-align:right">2.00</td>
+<td style="text-align:right">\(1.09\times10^{-6}\)</td>
+<td style="text-align:right">\(2.22\times10^{-12}\)</td>
+<td style="text-align:right">4.00</td>
+</tr>
+</tbody>
+</table></div>
+<p>台形則は <strong>2 次</strong>（誤差が 1/4 ずつ）、シンプソン則は <strong>4 次</strong>（1/16 ずつ）。中点則は台形則の約半分の誤差（符号は逆）で次数は同じ 2。<strong>誤差を \(10^{-8}\) 以下にするのに必要な n</strong>（2 の冪で探した最初の値）は、台形則で <strong>4096</strong>、シンプソン則で <strong>32</strong>。</p>
+<p><strong>リチャードソン外挿</strong>（台形則を 2 つ使って誤差の主要項を消す）が <strong>シンプソン則に一致</strong> する：\(S=(4T(h/2)-T(h))/3\)。n=4 と 8 の台形則から求めた値は 1.7182841546998973、n=8 のシンプソン則は 1.7182841546998966（差 \(7\times10^{-16}\)）。</p>
+<blockquote>
+<p><strong>リチャードソン外挿</strong>　<code>F-LA-061</code></p>
+<div class="math-block">\[ I \approx \dfrac{2^{p}A(h/2) - A(h)}{2^{p}-1}\qquad (\text{誤差が } Ch^{p}+\dots \text{ の近似 } A(h) \text{ に対して}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A(h)\)</td>
+<td>刻み h の近似値</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>誤差の主要項の次数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(I\)</td>
+<td>真の値</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 誤差が h の冪の展開で書けるとき。p=2（台形則）で S(h) に一致する。</p>
+<p><strong>ポイント</strong>: 次数の確認にも使える。刻みを半分にして誤差が 2^p 分の 1 になるかを見る。</p>
+</blockquote>
+<p><strong>「刻みを半分にして誤差が \(2^p\) 分の 1 になるか」は、実装の正しさの検査にもなる</strong>（次数が理論と合わなければバグか、解の滑らかさが足りない）。</p>
+<h3>滑らかでない関数・周期関数</h3>
+<p><strong>端点に特異性がある</strong>：\(\int_0^1\sqrt x\,dx=2/3\)（\(x=0\) で微分できない）では、台形則もシンプソン則も次数が <strong>1.5</strong> に落ち（n を 4 倍にして 8 倍の改善）、シンプソン則の 4 次の利点が消える。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">n</th>
+<th style="text-align:right">台形則</th>
+<th style="text-align:right">次数（h に対して）</th>
+<th style="text-align:right">シンプソン則</th>
+<th style="text-align:right">次数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">16</td>
+<td style="text-align:right">\(3.09\times10^{-3}\)</td>
+<td style="text-align:right">1.46</td>
+<td style="text-align:right">\(1.27\times10^{-3}\)</td>
+<td style="text-align:right">1.50</td>
+</tr>
+<tr>
+<td style="text-align:right">256</td>
+<td style="text-align:right">\(5.01\times10^{-5}\)</td>
+<td style="text-align:right">1.49</td>
+<td style="text-align:right">\(1.98\times10^{-5}\)</td>
+<td style="text-align:right">1.50</td>
+</tr>
+<tr>
+<td style="text-align:right">1024</td>
+<td style="text-align:right">\(6.30\times10^{-6}\)</td>
+<td style="text-align:right">1.50</td>
+<td style="text-align:right">\(2.48\times10^{-6}\)</td>
+<td style="text-align:right">1.50</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>周期関数を 1 周期積分する</strong>と台形則は驚くほど速い：\(\int_0^{2\pi}e^{\cos x}dx=7.954926521\ldots\)。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">n</th>
+<th style="text-align:right">台形則の誤差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">\(3.4\times10^{-2}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td style="text-align:right">\(1.3\times10^{-6}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td style="text-align:right">\(6.5\times10^{-12}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">16</td>
+<td style="text-align:right">\(1.8\times10^{-15}\)</td>
+</tr>
+</tbody>
+</table></div>
+<p>n を増やすたびに <strong>指数的</strong> に（次数でなく）誤差が減る（端点の誤差項が周期性で打ち消し合うため〔補足：本文では導出しない〕）。<strong>関数の性質（端点の特異性・周期性）で最適な方法が変わる</strong>。</p>
+<h3>ガウス求積</h3>
+<blockquote>
+<p><strong>ガウス・ルジャンドル求積の精度</strong>　<code>F-LA-062</code></p>
+<div class="math-block">\[ \int_{-1}^{1} f(x)\,dx \approx \sum_{i=1}^{n} w_{i}\,f(x_{i}),\qquad \text{次数 } 2n-1 \text{ 以下の多項式は厳密} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x_{i}\)</td>
+<td>積分点（ルジャンドル多項式 P_n の零点）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(w_{i}\)</td>
+<td>重み</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>積分点の数（f の評価回数）</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: f が滑らかなとき非常に速く収束する。端点に特異性があると利点が小さい。区間 [a,b] へはアフィン変換で移す。</p>
+<p><strong>ポイント</strong>: n 点で次数 2n−1。同じ n の台形則・シンプソン則（等間隔）より遥かに高精度。</p>
+</blockquote>
+<p>\(\int_0^1e^xdx\) を n 点のガウス・ルジャンドル求積（NumPy の <code>leggauss</code> で積分点と重みを取得）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">点数 n</th>
+<th style="text-align:right">誤差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td style="text-align:right">\(7.0\times10^{-2}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">\(3.9\times10^{-4}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td style="text-align:right">\(8.2\times10^{-7}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">\(9.3\times10^{-10}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td style="text-align:right">\(6.5\times10^{-13}\)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>5 点で \(6.5\times10^{-13}\)</strong>。同じ \(e^x\) をシンプソン則（等間隔）で解くと n=32（33 点）で \(9.1\times10^{-9}\)。3 点では次数 5 以下の多項式が厳密（\(x^5\) の誤差 \(5.6\times10^{-17}\)、\(x^6\) は \(-3.6\times10^{-4}\) で厳密でない）。<strong>滑らかな関数ならガウス求積が圧倒的に効率的</strong>。ただし分点を増やして «前の評価を再利用する» 適応的な計算には向かない。</p>
+<h2>2. 常微分方程式の初期値問題</h2>
+<p>\(y'=f(t,y)\)、\(y(t_0)=y_0\) を、時間刻み \(h\) で \(t_n=t_0+nh\) の値 \(y_n\approx y(t_n)\) を順に求める。</p>
+<h3>オイラー法・ホイン法・RK4</h3>
+<blockquote>
+<p><strong>オイラー法と局所・大域誤差</strong>　<code>F-LA-063</code></p>
+<div class="math-block">\[ y_{n+1} = y_{n} + h\,f(t_{n}, y_{n}),\qquad \text{局所誤差} = O(h^{2}),\ \text{大域誤差} = O(h) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(y_{n}\)</td>
+<td>時刻 t_n での近似解</td>
+<td>解の単位</td>
+</tr>
+<tr>
+<td>\(f(t,y)\)</td>
+<td>y′ = f(t</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>時間刻み</td>
+<td>時間</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 誤差が積み重なるので、局所誤差の次数が p+1 なら区間全体の大域誤差の次数は p（刻みを細かくするとステップ数も増えるため）。</p>
+<p><strong>ポイント</strong>: 1 次精度。精度を 1 桁上げるのに h を 1/10 にする（ステップ数 10 倍）。</p>
+</blockquote>
+<p><strong>ホイン法</strong>（改良オイラー法）は 2 段：\(k_1=f(t_n,y_n)\)、\(k_2=f(t_n+h,\ y_n+hk_1)\)、\(y_{n+1}=y_n+\tfrac h2(k_1+k_2)\)。2 次精度（台形則と同じ考え方）。</p>
+<blockquote>
+<p><strong>古典的 4 次ルンゲ・クッタ法（RK4）</strong>　<code>F-LA-064</code></p>
+<div class="math-block">\[ y_{n+1} = y_{n} + \dfrac{h}{6}\left(k_{1} + 2k_{2} + 2k_{3} + k_{4}\right),\quad k_{1} = f(t_{n},y_{n}),\ k_{2} = f(t_{n}+\tfrac{h}{2},y_{n}+\tfrac{h}{2}k_{1}),\ k_{3} = f(t_{n}+\tfrac{h}{2},y_{n}+\tfrac{h}{2}k_{2}),\ k_{4} = f(t_{n}+h,y_{n}+h k_{3}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(k_{1}, k_{2}, k_{3}, k_{4}\)</td>
+<td>1 ステップ内の 4 つの傾き（f の評価 4 回）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>時間刻み</td>
+<td>時間</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 滑らかな解に対して大域誤差 O(h⁴)。f の評価は 1 ステップ 4 回。</p>
+<p><strong>ポイント</strong>: 同じ精度なら、オイラー法より桁違いに少ない f の評価で済む（本文の例）。</p>
+</blockquote>
+<p><strong>局所誤差と大域誤差</strong>: 1 ステップで入る誤差（局所誤差、オイラー法は \(O(h^2)\)）が、\(T/h\) ステップ分積み重なるので、<strong>区間全体の誤差（大域誤差）は 1 次低い \(O(h)\)</strong>。次数 \(p\) の方法は局所誤差が \(O(h^{p+1})\)、大域誤差が \(O(h^p)\)。</p>
+<p><strong>実測</strong>（\(y'=y\)、\(y(0)=1\) を \(t=1\) まで、真の値は \(e\)）:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">n（刻み \(h=1/n\)）</th>
+<th style="text-align:right">オイラー</th>
+<th style="text-align:right">次数</th>
+<th style="text-align:right">ホイン</th>
+<th style="text-align:right">次数</th>
+<th style="text-align:right">RK4</th>
+<th style="text-align:right">次数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">\(1.25\times10^{-1}\)</td>
+<td style="text-align:right"></td>
+<td style="text-align:right">\(4.20\times10^{-3}\)</td>
+<td style="text-align:right"></td>
+<td style="text-align:right">\(2.08\times10^{-6}\)</td>
+<td style="text-align:right"></td>
+</tr>
+<tr>
+<td style="text-align:right">20</td>
+<td style="text-align:right">\(6.50\times10^{-2}\)</td>
+<td style="text-align:right">0.94</td>
+<td style="text-align:right">\(1.09\times10^{-3}\)</td>
+<td style="text-align:right">1.95</td>
+<td style="text-align:right">\(1.36\times10^{-7}\)</td>
+<td style="text-align:right">3.94</td>
+</tr>
+<tr>
+<td style="text-align:right">40</td>
+<td style="text-align:right">\(3.32\times10^{-2}\)</td>
+<td style="text-align:right">0.97</td>
+<td style="text-align:right">\(2.78\times10^{-4}\)</td>
+<td style="text-align:right">1.97</td>
+<td style="text-align:right">\(8.67\times10^{-9}\)</td>
+<td style="text-align:right">3.97</td>
+</tr>
+<tr>
+<td style="text-align:right">80</td>
+<td style="text-align:right">\(1.68\times10^{-2}\)</td>
+<td style="text-align:right">0.98</td>
+<td style="text-align:right">\(7.01\times10^{-5}\)</td>
+<td style="text-align:right">1.99</td>
+<td style="text-align:right">\(5.47\times10^{-10}\)</td>
+<td style="text-align:right">3.98</td>
+</tr>
+<tr>
+<td style="text-align:right">160</td>
+<td style="text-align:right">\(8.45\times10^{-3}\)</td>
+<td style="text-align:right">0.99</td>
+<td style="text-align:right">\(1.76\times10^{-5}\)</td>
+<td style="text-align:right">1.99</td>
+<td style="text-align:right">\(3.44\times10^{-11}\)</td>
+<td style="text-align:right">3.99</td>
+</tr>
+</tbody>
+</table></div>
+<p>次数は理論どおり 1・2・4 に近づく。<strong>誤差 \(10^{-8}\) 以下に必要な f の評価回数</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th style="text-align:right">ステップ数</th>
+<th style="text-align:right">f の評価回数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>オイラー法</td>
+<td style="text-align:right">約 \(1.4\times10^{8}\)（誤差 \(\approx e\,h/2\) から）</td>
+<td style="text-align:right">約 \(1.4\times10^{8}\)</td>
+</tr>
+<tr>
+<td>ホイン法</td>
+<td style="text-align:right">6731</td>
+<td style="text-align:right">13462</td>
+</tr>
+<tr>
+<td>RK4</td>
+<td style="text-align:right"><strong>39</strong></td>
+<td style="text-align:right"><strong>156</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>1 ステップの費用が 4 倍でも、RK4 は評価回数が 100 万分の 1</strong>。滑らかな問題で高精度が要るなら、<strong>高次の方法が圧倒的に有利</strong>。</p>
+<h2>3. 安定性</h2>
+<p><strong>テスト方程式</strong> \(y'=\lambda y\)（\(\lambda\lt0\) なら解は 0 へ減衰）に陽的オイラー法を使うと \(y_{n+1}=(1+h\lambda)y_n\)。\(|1+h\lambda|\gt1\) なら <strong>解が減衰するはずなのに発散する</strong>。</p>
+<blockquote>
+<p><strong>テスト方程式での安定性条件</strong>　<code>F-LA-065</code></p>
+<div class="math-block">\[ y^{\prime} = \lambda y\ (\operatorname{Re}\lambda \lt 0):\quad \text{陽的オイラー } |1 + h\lambda| \le 1,\quad \text{後退オイラー } \left|\dfrac{1}{1 - h\lambda}\right| \le 1,\quad \text{RK4 } -2.785 \lesssim h\lambda \le 0 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\lambda\)</td>
+<td>減衰の速さを表す定数（負の実部）</td>
+<td>1/時間</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>時間刻み</td>
+<td>時間</td>
+</tr>
+<tr>
+<td>\(h\lambda\)</td>
+<td>刻みと λ の積（安定性は hλ だけで決まる）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 実数の λ ＜ 0 の場合。陽的オイラーは h ≦ 2/|λ|、後退オイラーはどの h でも安定（A 安定）。</p>
+<p><strong>ポイント</strong>: 解が滑らかでも、安定性の条件が刻みを決めることがある（硬い問題）。</p>
+</blockquote>
+<p><strong>例</strong> \(y'=-50y\)、\(y(0)=1\)、\(t=1\)（真の値 \(e^{-50}=1.9\times10^{-22}\)）、陽的オイラー：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">刻み \(h\)</th>
+<th style="text-align:right">\(h\lambda\)</th>
+<th style="text-align:right">\(\lvert1+h\lambda\rvert\)</th>
+<th style="text-align:right">\(y(1)\)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0.050</td>
+<td style="text-align:right">−2.50</td>
+<td style="text-align:right">1.50</td>
+<td style="text-align:right">\(3.3\times10^{3}\)（<strong>発散</strong>）</td>
+</tr>
+<tr>
+<td style="text-align:right">0.040</td>
+<td style="text-align:right">−2.00</td>
+<td style="text-align:right">1.00</td>
+<td style="text-align:right">−1.0（振動したまま消えない）</td>
+</tr>
+<tr>
+<td style="text-align:right">0.033</td>
+<td style="text-align:right">−1.67</td>
+<td style="text-align:right">0.67</td>
+<td style="text-align:right">\(5.2\times10^{-6}\)（減衰）</td>
+</tr>
+<tr>
+<td style="text-align:right">0.020</td>
+<td style="text-align:right">−1.00</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0（1 ステップで 0）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>後退（陰的）オイラー法</strong> \(y_{n+1}=y_n+hf(t_{n+1},y_{n+1})\) はテスト方程式で \(y_{n+1}=y_n/(1-h\lambda)\) となり、\(\lambda\lt0\) なら <strong>どんな \(h\) でも減衰する</strong>（A 安定）。\(h=0.2\)（\(h\lambda=-10\)）でも \(y(1)=6.2\times10^{-6}\) と <strong>安定に減衰</strong>（精度は 1 次で粗い。0.05 では \(1.3\times10^{-11}\)）。</p>
+<p><strong>RK4 の安定領域</strong>は実軸上で \(h\lambda\ge-2.785\)（安定多項式 \(R(z)=1+z+\tfrac{z^2}2+\tfrac{z^3}6+\tfrac{z^4}{24}\) で \(|R(-x)|\le1\) となる最大の \(x\) を二分法で求めると \(2.7853\)）。<strong>高次の方法でも安定限界は有限</strong>。</p>
+<h3>硬い問題（stiff）</h3>
+<p>解がなめらかなのに、<strong>非常に速く減衰する成分</strong> があるため安定性の条件が刻みを縛る問題を <strong>硬い</strong> という。</p>
+<blockquote>
+<p><strong>硬い問題（stiff）の見分け方と対処</strong>　<code>F-LA-066</code></p>
+<div class="math-block">\[ \text{硬さの比} = \dfrac{\max_{i}|\operatorname{Re}\lambda_{i}|}{\min_{i}|\operatorname{Re}\lambda_{i}|},\qquad h \le \dfrac{c}{\max_{i}|\lambda_{i}|}\ (\text{陽的法の安定限界}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\lambda_{i}\)</td>
+<td>ヤコビ行列（f を y で偏微分した行列）の固有値</td>
+<td>1/時間</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>手法で決まる安定限界（陽的オイラー 2、RK4 約 2.785）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(h\)</td>
+<td>時間刻み</td>
+<td>時間</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 固有値の絶対値が大きく違う成分が混ざるとき、速い成分は消えているのに刻みを縛られる。</p>
+<p><strong>ポイント</strong>: 対処は A 安定な陰的法（後退オイラーなど）を使うこと。各ステップで方程式（線形なら連立一次方程式）を解く。</p>
+</blockquote>
+<p><strong>例</strong> \(y'=-1000\,(y-\cos t)-\sin t\)、\(y(0)=1\)（厳密解は \(y=\cos t\)、滑らか）。\(t=1\) での誤差（陽的オイラーと RK4）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">ステップ数 n</th>
+<th style="text-align:right">刻み \(h\)</th>
+<th style="text-align:right">陽的オイラーの誤差</th>
+<th style="text-align:right">RK4 の誤差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">100</td>
+<td style="text-align:right">0.0100</td>
+<td style="text-align:right">\(1.3\times10^{90}\)（発散）</td>
+<td style="text-align:right">\(8.8\times10^{240}\)（発散）</td>
+</tr>
+<tr>
+<td style="text-align:right">300</td>
+<td style="text-align:right">0.0033</td>
+<td style="text-align:right">\(4\times10^{104}\)（発散）</td>
+<td style="text-align:right">\(7.8\times10^{96}\)（発散）</td>
+</tr>
+<tr>
+<td style="text-align:right">500</td>
+<td style="text-align:right">0.0020</td>
+<td style="text-align:right">\(4.6\times10^{-7}\)</td>
+<td style="text-align:right">\(2.7\times10^{-7}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">1000</td>
+<td style="text-align:right">0.0010</td>
+<td style="text-align:right">\(2.7\times10^{-7}\)</td>
+<td style="text-align:right">\(9.0\times10^{-9}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">2000</td>
+<td style="text-align:right">0.0005</td>
+<td style="text-align:right">\(1.4\times10^{-7}\)</td>
+<td style="text-align:right">\(4.5\times10^{-10}\)</td>
+</tr>
+</tbody>
+</table></div>
+<p>安定限界は陽的オイラーで \(h\le2/1000=0.002\)、RK4 で \(h\le2.785/1000=0.0028\)。<strong>解は \(\cos t\) で緩やかなのに、\(h=0.003\) では RK4 も発散する</strong>。後退オイラー（この問題は線形なので \(y_{n+1}\) が閉じた式で求まる）では、\(h=0.2\) でも誤差 \(6\times10^{-5}\)、\(h=0.05\) で \(1.4\times10^{-5}\)、\(h=0.01\) で \(2.7\times10^{-6}\) と <strong>刻みを 100 倍大きくしても安定</strong>。<strong>硬い問題では、次数の高い陽的法より、低次でも陰的法が速い</strong> ことがある（1 ステップは方程式を解くぶん高価）。</p>
+<h2>4. 長時間の積分：保存量のずれ</h2>
+<p>調和振動子 \(q''=-q\)（\(q(0)=1,\ p=q'(0)=0\)）のエネルギー \(E=\tfrac12(q^2+p^2)=0.5\) は <strong>保存される</strong>。\(h=0.01\) で積分した \(E\)：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">終了時刻 T</th>
+<th style="text-align:right">陽的オイラー</th>
+<th style="text-align:right">RK4</th>
+<th style="text-align:right">記号つき（シンプレクティック）オイラー</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">0.5526</td>
+<td style="text-align:right">0.499999999993</td>
+<td style="text-align:right">0.497725</td>
+</tr>
+<tr>
+<td style="text-align:right">100</td>
+<td style="text-align:right"><strong>1.359</strong></td>
+<td style="text-align:right">0.499999999931</td>
+<td style="text-align:right">0.502189</td>
+</tr>
+<tr>
+<td style="text-align:right">1000</td>
+<td style="text-align:right"><strong>\(1.1\times10^4\)</strong></td>
+<td style="text-align:right">0.499999999306</td>
+<td style="text-align:right">0.4977</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>陽的オイラー</strong>はエネルギーが毎ステップ \((1+h^2)\) 倍に <strong>増え続ける</strong>（T=10 で理論 \(\tfrac12(1+h^2)^{1000}=0.5526\) と一致）。T=1000 では約 2 万倍。</li>
+<li><strong>RK4</strong> は高次なので誤差が小さいが、エネルギーは <strong>ゆっくり減り続ける</strong>（T=1000 で \(7\times10^{-10}\) 減）。</li>
+<li><strong>記号つきオイラー</strong>（\(p\leftarrow p-hq\)、次に \(q\leftarrow q+hp\) の順）は 1 次精度だが、エネルギーが <strong>一定の幅で振動するだけ</strong> で長時間でもドリフトしない（保存量を保つ構造の方法）〔補足：理論的な理由は本文では扱わない〕。</li>
+</ul>
+<p><strong>精度の次数が高いことと、長時間の振る舞いが良いことは別</strong>。保存量が重要な問題（天体力学・分子動力学）では、構造を保つ方法を使う。<strong>刻み幅の自動調整</strong>（誤差を見積もって \(h\) を変える適応法）も実用上は重要だが、ここでは扱わない〔補足：ライブラリの実装は確認していない〕。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>使う方法</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>滑らかな関数の定積分</td>
+<td>ガウス求積（少数の点）、またはシンプソン則</td>
+<td>高次で効率的</td>
+</tr>
+<tr>
+<td>端点が特異・不連続</td>
+<td>変数変換、区間分割、次数が落ちることを前提に</td>
+<td>高次の利点が消える</td>
+</tr>
+<tr>
+<td>周期関数の 1 周期の積分</td>
+<td>台形則</td>
+<td>指数的に収束</td>
+</tr>
+<tr>
+<td>次数の検査</td>
+<td>刻みを半分にして誤差比 \(2^p\) を確認</td>
+<td>実装・滑らかさの確認</td>
+</tr>
+<tr>
+<td>非硬い ODE で高精度</td>
+<td>RK4（または高次の方法）</td>
+<td>評価回数が桁違いに少ない</td>
+</tr>
+<tr>
+<td>硬い ODE</td>
+<td>陰的法（後退オイラー等）。陽的法は \(h\) が安定限界で決まる</td>
+<td>A 安定</td>
+</tr>
+<tr>
+<td>長時間・保存量が重要</td>
+<td>構造を保つ方法（記号つき法など）</td>
+<td>エネルギーのドリフトを避ける</td>
+</tr>
+<tr>
+<td>刻みの決め方</td>
+<td>精度（次数・誤差）と安定性（\(h\lambda\)）の両方で上限を計算</td>
+<td>どちらかが律速する</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong>刻みを小さくすれば必ず良い</strong> と考える（丸め誤差で増える。数値微分と同じ。8 章）。</li>
+<li><strong>次数と局所誤差・大域誤差を混同する</strong>（オイラー法の局所誤差は \(h^2\) だが、全体では \(h\)）。</li>
+<li><strong>解が滑らかだから大きな刻みで大丈夫</strong> と考える（硬い問題で陽的法は発散する）。</li>
+<li><strong>陽的オイラー法で長時間を積分して、エネルギーが増えるのに気づかない</strong>。</li>
+<li><strong>端点特異性のある関数にシンプソン則を使い、4 次を期待する</strong>。</li>
+<li><strong>台形則の \(\tfrac12\) の端点の重みを忘れる</strong>（端点に重み 1 を掛ける間違い）。</li>
+<li><strong>シンプソン則に奇数個の区間を渡す</strong>（n は偶数が必要）。</li>
+<li><strong>RK4 は安定性も万能</strong> と考える（\(h\lambda\ge-2.785\) の限界がある）。</li>
+<li><strong>次数の確認を一度の実行で済ませる</strong>（誤差が機械精度の床に近い範囲では次数が見えない）。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>台形則・シンプソン則の誤差の公式（\(h^2\)、\(h^4\)）</td>
+<td>標準的な定理（導出は本文で省略）。数値例の次数 2.00・4.00 で整合</td>
+</tr>
+<tr>
+<td>次数の表（台形・中点・シンプソン、\(\sqrt x\)、周期関数）</td>
+<td>実行（NumPy で自作の複合則。基準は厳密値と、周期関数は \(2\pi I_0(1)\) の級数和）</td>
+</tr>
+<tr>
+<td>リチャードソン外挿 ＝ シンプソン則</td>
+<td>代数的な恒等式と実行（差 \(7\times10^{-16}\)）</td>
+</tr>
+<tr>
+<td>ガウス求積の誤差</td>
+<td>実行（<code>numpy.polynomial.legendre.leggauss</code>）</td>
+</tr>
+<tr>
+<td>オイラー法・ホイン法・RK4 の次数（表）</td>
+<td>実行（自作の実装、\(y'=y\)）。1 ステップあたりの f の評価回数 1・2・4 は実装の定義</td>
+</tr>
+<tr>
+<td>必要なステップ数（オイラー 約 \(1.4\times10^8\) は \(e\,h/2\) からの推定で、実測の \(h=10^{-3}\) で誤差 \(\times n=1.358\) と \(e/2=1.359\) が一致）</td>
+<td>実行（ホイン・RK4 は二分探索で最小の n）</td>
+</tr>
+<tr>
+<td>安定性条件 \(\lvert1+h\lambda\rvert\le1\)、後退オイラー、RK4 の限界 2.7853</td>
+<td>導出（本文）と実行（\(y'=-50y\) の表。RK4 の限界は \(R(z)\) から二分法）</td>
+</tr>
+<tr>
+<td>硬い問題の表</td>
+<td>実行（自作の陽的オイラー・RK4・後退オイラー）</td>
+</tr>
+<tr>
+<td>調和振動子のエネルギー</td>
+<td>実行（自作の 3 方法）。陽的オイラーの \((1+h^2)^n\) 倍は導出と一致</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕台形則・シンプソン則の誤差公式の導出、周期関数での台形則の指数収束の理由、記号つきオイラー法のエネルギー誤差が有界である理由は本文で導いていない。適応的な刻み幅制御や既製の ODE ソルバー（SciPy など）の挙動は確認していない（この環境に SciPy が無い）。</p>
+
+<div class="pager"><div>← <a href="09-nonlinear.html">非線形方程式（二分法・ニュートン法・割線法・収束次数）</a></div><div><a href="11-iterative.html">反復法（ヤコビ・ガウス・ザイデル・共役勾配・収束条件と前処理）</a> →</div></div>
+</div></body></html>

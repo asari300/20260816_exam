@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>非線形方程式（二分法・ニュートン法・割線法・収束次数） | 線形代数と数値計算（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 非線形方程式（二分法・ニュートン法・割線法・収束次数）</nav>
+<h1>非線形方程式（二分法・ニュートン法・割線法・収束次数）</h1>
+<p><strong>この章を終えたら</strong>: \(f(x)=0\) を <strong>二分法・ニュートン法・割線法</strong> で解き、<strong>収束次数</strong>（誤差が 1 反復でどう縮むか）を実測で確かめられる。<strong>確実だが遅い方法と、速いが失敗しうる方法</strong> を使い分け、ニュートン法がなぜ・いつ失敗するか（初期値・重根）と、丸め誤差で精度に床があることを説明できる。連立方程式ではヤコビ行列と <strong>連立一次方程式</strong> を解く繰り返しになることを知っている。</p>
+<hr />
+<h2>1. 収束の速さの言葉</h2>
+<p>反復 \(x_0,x_1,\dots\) が根 \(x^*\) に近づくとき、誤差 \(e_k=x_k-x^*\) について</p>
+<blockquote>
+<p><strong>収束次数と漸近誤差定数</strong>　<code>F-LA-052</code></p>
+<div class="math-block">\[ |e_{k+1}| \approx C\,|e_{k}|^{p},\qquad p \approx \dfrac{\ln(|e_{k+1}|/|e_{k}|)}{\ln(|e_{k}|/|e_{k-1}|)} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(e_{k}\)</td>
+<td>第 k 反復の誤差（近似値 − 真の値）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>収束次数（1 は線形、2 は 2 次、1.618 は割線法）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(C\)</td>
+<td>漸近誤差定数（p=1 なら 1 未満であること）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 誤差が機械精度より十分大きい範囲で測る（丸め誤差の床に達した後は無意味）。</p>
+<p><strong>ポイント</strong>: 線形は «1 反復で一定の桁数が増える»、2 次は «有効桁数が反復ごとに約 2 倍».</p>
+</blockquote>
+<ul>
+<li><strong>線形収束</strong>（\(p=1\)、\(C\lt1\)）: 誤差が毎回 \(C\) 倍。<strong>1 回で一定の桁数が増える</strong>。</li>
+<li><strong>2 次収束</strong>（\(p=2\)）: 誤差が 2 乗される。<strong>正しい桁数が反復ごとにほぼ 2 倍</strong>。</li>
+<li><strong>超線形</strong>（\(1\lt p\lt2\)）: 割線法の \(p=1.618\) など。</li>
+</ul>
+<p>実測では <strong>誤差を厳密な値（高精度計算）と比べて</strong> 次数を推定する。反復回数だけでなく <strong>1 反復の費用</strong>（関数評価・導関数・連立方程式を解く回数）も併せて比べる。</p>
+<p><strong>例題</strong> 以降は \(f(x)=x^2-2\)（根 \(\sqrt2=1.41421356237309504880\ldots\)）。誤差の基準は 50 桁の <code>decimal</code> で計算した \(\sqrt2\)。</p>
+<h2>2. 二分法</h2>
+<p>\(f\) が連続で \(f(a)f(b)\lt0\) なら、中間値の定理により \((a,b)\) に根がある。区間を半分にして符号が変わる側を残す。</p>
+<blockquote>
+<p><strong>二分法の誤差と反復回数</strong>　<code>F-LA-053</code></p>
+<div class="math-block">\[ |x_{n} - x^{*}| \le \dfrac{b-a}{2^{n+1}},\qquad n \ge \log_{2}\dfrac{b-a}{\text{tol}} - 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a, b\)</td>
+<td>初期区間の端（f(a)f(b) ＜ 0）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x_{n}\)</td>
+<td>n 回目の区間の中点</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x^{*}\)</td>
+<td>区間内にある根</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\text{tol}\)</td>
+<td>要求する精度</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: f が連続で f(a) と f(b) の符号が異なる（中間値の定理）。上限は保証であり、誤差が毎回減るとは限らない。</p>
+<p><strong>ポイント</strong>: 1 反復で 1 ビット（約 0.3 桁）。確実に収束するが遅い（線形収束、比 1/2）。</p>
+</blockquote>
+<p><strong>例</strong>（\([1,2]\)、中点の誤差）:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">反復</th>
+<th>区間</th>
+<th style="text-align:right">中点</th>
+<th style="text-align:right">誤差</th>
+<th style="text-align:right">保証 \((b-a)/2^{n+1}\)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td>[1, 1.5]</td>
+<td style="text-align:right">1.25</td>
+<td style="text-align:right">0.164</td>
+<td style="text-align:right">0.25</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>[1.25, 1.5]</td>
+<td style="text-align:right">1.375</td>
+<td style="text-align:right">0.0392</td>
+<td style="text-align:right">0.125</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td>[1.375, 1.4375]</td>
+<td style="text-align:right">1.40625</td>
+<td style="text-align:right">0.00796</td>
+<td style="text-align:right">0.03125</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td>[1.40625, 1.421875]</td>
+<td style="text-align:right">1.4140625</td>
+<td style="text-align:right">1.5×10⁻⁴</td>
+<td style="text-align:right">0.0078</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td>—</td>
+<td style="text-align:right">1.4145508</td>
+<td style="text-align:right">3.4×10⁻⁴</td>
+<td style="text-align:right">4.9×10⁻⁴</td>
+</tr>
+<tr>
+<td style="text-align:right">20</td>
+<td>—</td>
+<td style="text-align:right">1.4142137</td>
+<td style="text-align:right">9.5×10⁻⁸</td>
+<td style="text-align:right">4.8×10⁻⁷</td>
+</tr>
+<tr>
+<td style="text-align:right">30</td>
+<td>—</td>
+<td style="text-align:right">1.41421356</td>
+<td style="text-align:right">4.5×10⁻¹⁰</td>
+<td style="text-align:right">4.7×10⁻¹⁰</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>誤差は毎回減るとは限らない</strong>（第 6 反復の 1.5×10⁻⁴ のあと第 10 反復で 3.4×10⁻⁴）。<strong>保証されるのは区間の幅（＝誤差の上限）が毎回半分になること</strong>。</li>
+<li>誤差を \(10^{-10}\) 以下にするには幅 1 から <strong>34 回</strong>（\(2^{-34}=5.8\times10^{-11}\)）。<strong>1 反復で約 0.3 桁</strong>。</li>
+<li><strong>長所</strong>: 連続で符号が変わる区間さえあれば <strong>必ず収束する</strong>。導関数不要。<strong>短所</strong>: 遅い、重根（符号が変わらない根）は見つけられない、多次元に拡張しにくい。</li>
+<li><strong>実装の落とし穴</strong>: 中点は <code>(a+b)/2</code> でなく <strong><code>a + (b-a)/2</code></strong>（<code>a+b</code> のオーバーフローを避ける）。また浮動小数点では区間が <strong>隣り合う 2 つの数</strong> まで縮むと中点が端と同じになる。反復回数の上限を必ず付ける。</li>
+</ul>
+<h2>3. ニュートン法</h2>
+<p>関数を現在の点の <strong>接線で近似</strong> し、接線が x 軸と交わる点を次の近似とする：\(0=f(x_k)+f^\prime(x_k)(x-x_k)\) を解く。</p>
+<blockquote>
+<p><strong>ニュートン法と 2 次収束</strong>　<code>F-LA-054</code></p>
+<div class="math-block">\[ x_{k+1} = x_{k} - \dfrac{f(x_{k})}{f^{\prime}(x_{k})},\qquad e_{k+1} \approx \dfrac{f^{\prime\prime}(x^{*})}{2f^{\prime}(x^{*})}\,e_{k}^{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x_{k}\)</td>
+<td>第 k 反復の近似値</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(f^{\prime}(x)\)</td>
+<td>f の導関数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(e_{k}\)</td>
+<td>第 k 反復の誤差</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x^{*}\)</td>
+<td>単根（f(x*)=0、f′(x*) ≠ 0）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 単根で、初期値が根の近くのとき。f′ が 0 に近い点・重根・初期値が遠い場合は収束しない／遅い。</p>
+<p><strong>ポイント</strong>: 接線と x 軸の交点を次の近似とする。f(x)=x²−2 では誤差比 e_{k+1}/e_k² → 0.3536（本文の実測）。</p>
+</blockquote>
+<p><strong>2 次収束の理由</strong>: \(f(x^*)=0\) をテイラー展開すると \(0=f(x_k)+f'(x_k)(x^*-x_k)+\tfrac12f''(\xi)(x^*-x_k)^2\)。\(f'(x_k)\) で割って \(x_k-f(x_k)/f'(x_k)-x^*=\tfrac{f''(\xi)}{2f'(x_k)}e_k^2\)、つまり \(e_{k+1}=\tfrac{f''(\xi)}{2f'(x_k)}e_k^2\)。</p>
+<p><strong>例</strong> \(f(x)=x^2-2\)、\(x_0=1.5\)、\(x_{k+1}=x_k-(x_k^2-2)/(2x_k)\)（バビロニア法と同じ式）:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">k</th>
+<th style="text-align:right">\(x_k\)</th>
+<th style="text-align:right">誤差</th>
+<th style="text-align:right">\(e_{k+1}/e_k^2\)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td style="text-align:right">1.5</td>
+<td style="text-align:right">\(8.6\times10^{-2}\)</td>
+<td style="text-align:right"></td>
+</tr>
+<tr>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1.4166666666666667</td>
+<td style="text-align:right">\(2.5\times10^{-3}\)</td>
+<td style="text-align:right">0.3529</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1.4142156862745099</td>
+<td style="text-align:right">\(2.1\times10^{-6}\)</td>
+<td style="text-align:right">0.35354</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td style="text-align:right">1.4142135623746899</td>
+<td style="text-align:right">\(1.6\times10^{-12}\)</td>
+<td style="text-align:right"></td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">1.4142135623730951</td>
+<td style="text-align:right">\(9.7\times10^{-17}\)</td>
+<td style="text-align:right"></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>有効桁が 1→2.6→5.7→11.8 と約 2 倍ずつ増える</strong>。誤差比は理論値 \(f''/(2f')=2/(2\cdot2\sqrt2)=0.35355\) に一致。推定した次数は 1.98・2.00。二分法なら第 3 反復の誤差 \(1.6\times10^{-12}\) と同じ精度に 40 回かかる。</p>
+<p><strong>精度の床</strong>: 第 4 反復で誤差 \(9.7\times10^{-17}\) ≒ \(\varepsilon_{\mathrm{mach}}/2\) に達し、以降は <code>1.4142135623730951</code> と <code>…49</code> の間を行き来する（\(f(x)=4.4\times10^{-16}\) のまま減らない）。<strong>これ以上は丸め誤差で減らない</strong>。収束判定を機械精度より厳しくすると <strong>終わらない</strong>。</p>
+<h3>失敗する場合</h3>
+<p><strong>(a) 初期値が遠い</strong>。\(f(x)=\arctan x\)（根は 0）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">\(x_0\)</th>
+<th>反復の様子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1.0</td>
+<td>−0.571, 0.117, −0.0011, \(8\times10^{-10}\), 0（収束）</td>
+</tr>
+<tr>
+<td style="text-align:right">1.3</td>
+<td>−1.16, 0.859, −0.374, 0.034, \(-2.6\times10^{-5}\), \(1.2\times10^{-14}\)（収束）</td>
+</tr>
+<tr>
+<td style="text-align:right">1.5</td>
+<td>−1.69, 2.32, −5.11, 32.3, −1575, \(3.9\times10^{6}\), … <strong>発散</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>境目は約 \(1.3917\)（\(x_0=1.3917452\ldots\) からは \(\pm1.3917452\ldots\) を <strong>往復して収束しない</strong>）。<strong>ニュートン法は «根の近く» でしか収束が保証されない</strong>。</p>
+<p><strong>(b) 重根</strong>。\(f(x)=(x-1)^2\)（重複度 \(m=2\)）、\(x_0=2\)。誤差が <strong>0.5, 0.25, 0.125, …</strong> と毎回半分の <strong>線形収束</strong> に落ちる。重複度が分かるなら \(x_{k+1}=x_k-m\,f/f'\) で 2 次収束に戻り、この例では 1 反復で 1.0 になる（2 次式でこの修正が厳密に当たるのは例が簡単だから）。</p>
+<blockquote>
+<p><strong>重根でのニュートン法と修正</strong>　<code>F-LA-057</code></p>
+<div class="math-block">\[ f(x) = (x-x^{*})^{m}h(x):\quad e_{k+1} \approx \dfrac{m-1}{m}\,e_{k},\qquad x_{k+1} = x_{k} - m\,\dfrac{f(x_{k})}{f^{\prime}(x_{k})} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(m\)</td>
+<td>根の重複度（2 以上）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(e_{k}\)</td>
+<td>第 k 反復の誤差</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 重複度 m が分かっているときだけ修正ができる。</p>
+<p><strong>ポイント</strong>: m=2 では誤差が毎回半分（線形収束）。重根は係数の摂動に ε の 1/m 乗で敏感（本文）。</p>
+</blockquote>
+<p><strong>(c) \(f'(x_k)\approx0\)</strong>（接線が x 軸とほぼ平行）で次の点が遠くへ飛ぶ。</p>
+<p><strong>対策</strong>: <strong>安全策つきのニュートン法</strong>（区間を保ち、更新が区間外に出たら二分法に切り替える）が実用的。これらの組み合わせが一般向けの求根ルーチンの基本になる〔補足：個々のライブラリの実装は確認していない〕。</p>
+<h2>4. 割線法</h2>
+<p>導関数が使えない（または高価な）とき、<strong>導関数を差分 \(\frac{f(x_k)-f(x_{k-1})}{x_k-x_{k-1}}\) で置き換える</strong>。</p>
+<blockquote>
+<p><strong>割線法</strong>　<code>F-LA-055</code></p>
+<div class="math-block">\[ x_{k+1} = x_{k} - f(x_{k})\,\dfrac{x_{k} - x_{k-1}}{f(x_{k}) - f(x_{k-1})},\qquad p = \dfrac{1+\sqrt{5}}{2} \approx 1.618 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x_{k}, x_{k-1}\)</td>
+<td>直前の 2 つの近似値</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>収束次数（黄金比）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 導関数は不要。2 点が必要で、f(x_k) = f(x_{k-1}) になると割れない。</p>
+<p><strong>ポイント</strong>: 反復あたり f の評価は 1 回。ニュートン法（f と f′ の 2 回）と評価回数で比べると互角以上。</p>
+</blockquote>
+<p><strong>例</strong>（\(x_0=1,\ x_1=2\) から）、誤差: \(0.586,\ 0.081,\ 0.0142,\ 4.2\times10^{-4},\ 2.1\times10^{-6},\ 3.2\times10^{-10},\ 3.2\times10^{-16}\)。終盤の推定次数は <strong>1.50・1.67</strong>（理論 1.618）。<strong>ニュートン法の 2 次より遅い</strong>が、1 反復の評価は f の 1 回だけ。<strong>評価の費用で比べると</strong> 割線法（1 回あたり \(p=1.618\)）はニュートン法（\(f\) と \(f'\) の 2 回で \(p=2\)、1 回あたり \(\sqrt2=1.414\)）と同等以上になりうる。導関数が f と同程度に高価なら割線法が有利、安価なら（バビロニア法のように）ニュートン法が有利。</p>
+<h2>5. 不動点反復</h2>
+<p>方程式を \(x=g(x)\) の形に直し、\(x_{k+1}=g(x_k)\) を繰り返す。</p>
+<blockquote>
+<p><strong>不動点反復の収束条件</strong>　<code>F-LA-056</code></p>
+<div class="math-block">\[ x_{k+1} = g(x_{k}),\qquad |g^{\prime}(x^{*})| \lt 1 \Rightarrow \text{局所収束},\quad \dfrac{|e_{k+1}|}{|e_{k}|} \to |g^{\prime}(x^{*})| \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(g\)</td>
+<td>反復関数（x = g(x) の解が求める根）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(g^{\prime}(x^{*})\)</td>
+<td>不動点での g の微分係数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(e_{k}\)</td>
+<td>第 k 反復の誤差</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: g が連続微分可能で、初期値が不動点の近くのとき。|g′| ＞ 1 なら発散、=1 は判定できない。</p>
+<p><strong>ポイント</strong>: 線形収束で比が |g′(x*)|。ニュートン法は g = x − f/f′ とした不動点反復で g′(x*) = 0。</p>
+</blockquote>
+<p><strong>例</strong> \(x=\cos x\)（\(g(x)=\cos x\)、根 \(x^*=0.7390851332\ldots\)）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">反復</th>
+<th style="text-align:right">\(x_k\)</th>
+<th style="text-align:right">誤差</th>
+<th style="text-align:right">誤差比 \(e_{k+1}/e_k\)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0.8575532</td>
+<td style="text-align:right">\(1.2\times10^{-1}\)</td>
+<td style="text-align:right">0.5960</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td style="text-align:right">0.7013688</td>
+<td style="text-align:right">\(3.8\times10^{-2}\)</td>
+<td style="text-align:right">0.6934</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">0.7442374</td>
+<td style="text-align:right">\(5.2\times10^{-3}\)</td>
+<td style="text-align:right">0.6708</td>
+</tr>
+<tr>
+<td style="text-align:right">20</td>
+<td style="text-align:right">0.7391844</td>
+<td style="text-align:right">\(9.9\times10^{-5}\)</td>
+<td style="text-align:right">0.6736</td>
+</tr>
+<tr>
+<td style="text-align:right">25</td>
+<td style="text-align:right">0.7390714</td>
+<td style="text-align:right">\(1.4\times10^{-5}\)</td>
+<td style="text-align:right">0.6736</td>
+</tr>
+</tbody>
+</table></div>
+<p>誤差比は \(|g'(x^*)|=\sin x^*=0.67361\) に収束した（<strong>線形収束で比が \(|g'|\)</strong>）。誤差を 1 桁縮めるのに \(\log_{0.6736}0.1\approx5.8\) 回かかる。ニュートン法は \(g(x)=x-f/f'\) とした不動点反復で、\(g'(x^*)=f f''/f'^2=0\) になるから、線形でなく 2 次に加速される。</p>
+<h2>6. 停止条件と、根の悪条件</h2>
+<p>収束判定の候補は、<strong>(1) \(|f(x_k)|\le\text{tol}\)（残差）</strong>、<strong>(2) \(|x_{k+1}-x_k|\le\text{tol}\,(1+|x_k|)\)（ステップ）</strong>、<strong>(3) 反復回数の上限</strong>。<strong>残差だけでも、ステップだけでも不十分</strong>：\(f\) が非常に平坦な（\(|f'|\) が小さい）とき残差は小さくても根から遠く、逆に \(f\) が急なとき（\(|f'|\) が大きい）ステップが小さくても残差は大きい。<strong>複数の条件を組み合わせ、反復回数の上限を必ず付ける</strong>。許容誤差は <strong>機械精度より小さくしない</strong>（上のとおり \(\sqrt2\) で \(10^{-16}\) 止まり）。</p>
+<p><strong>重根は悪条件</strong>: \((x-1)^6=x^6-6x^5+15x^4-20x^3+15x^2-6x+1\) の係数を倍精度で <code>np.roots</code> に渡すと、根は \(1.003\pm0.0017i\)、\(0.99998\pm0.0034i\)、\(0.9971\pm0.0017i\) と <strong>最大 \(3.4\times10^{-3}\)</strong> もずれる。重複度 \(m\) の根は係数の相対誤差 \(\varepsilon\) に対して <strong>\(\varepsilon^{1/m}\)</strong> で動く：\(\varepsilon_{\mathrm{mach}}^{1/6}=2.5\times10^{-3}\) と同じ桁。<strong>アルゴリズムの問題ではなく根の条件数の問題</strong>（8 章）。重根の近くでは \(f\) の値自体も丸めで意味を失う（展開形の多項式を \(x=0.9975\) で項ごとに評価して足すと \(1.1\times10^{-16}\)（ホーナー法の <code>np.polyval</code> では \(0.0\) と、評価の仕方でも変わる）、\((x-1)^6\) は \(2.4\times10^{-16}\) と倍ほど違い、\(x=1\) に近づくと 0.0 になる）。</p>
+<h2>7. 連立非線形方程式</h2>
+<p>\(F(x)=0\)（\(F:\mathbb R^n\to\mathbb R^n\)）に同じ考え方を使う。<strong>接線の代わりに接平面（ヤコビ行列 \(J\)）で近似</strong> し、各反復で連立一次方程式を解く。</p>
+<blockquote>
+<p><strong>多変数のニュートン法</strong>　<code>F-LA-058</code></p>
+<div class="math-block">\[ J(x_{k})\,\Delta_{k} = -F(x_{k}),\qquad x_{k+1} = x_{k} + \Delta_{k},\qquad J_{ij} = \dfrac{\partial F_{i}}{\partial x_{j}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(F\)</td>
+<td>連立方程式 F(x)=0 の左辺（n 個の関数）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(J\)</td>
+<td>ヤコビ行列（F の偏導関数の n×n 行列）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\Delta_{k}\)</td>
+<td>反復の修正量（連立一次方程式の解）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: J(x*) が正則で、初期値が近いとき 2 次収束。J の逆行列は作らず solve で解く（4 章）。</p>
+<p><strong>ポイント</strong>: 各反復で連立一次方程式を 1 本解く。J を差分で近似すると収束が遅くなりうる。</p>
+</blockquote>
+<p><strong>例</strong> \(x^2+y^2=4\)、\(xy=1\) の解（第 1 象限）\((1.93185165,\ 0.51763809)\)。初期値 \((2,0.3)\):</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">k</th>
+<th>\((x_k,y_k)\)</th>
+<th style="text-align:right">\(\lVert F\rVert\)</th>
+<th style="text-align:right">誤差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td>(2, 0.3)</td>
+<td style="text-align:right">\(4.1\times10^{-1}\)</td>
+<td style="text-align:right">\(2.3\times10^{-1}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">1</td>
+<td>(1.94629, 0.50806)</td>
+<td style="text-align:right">\(4.8\times10^{-2}\)</td>
+<td style="text-align:right">\(1.7\times10^{-2}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>(1.93195, 0.51754)</td>
+<td style="text-align:right">\(3.3\times10^{-4}\)</td>
+<td style="text-align:right">\(1.4\times10^{-4}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td>(1.93185166, 0.51763808)</td>
+<td style="text-align:right">\(2.3\times10^{-8}\)</td>
+<td style="text-align:right">\(1.0\times10^{-8}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td>(1.93185165, 0.51763809)</td>
+<td style="text-align:right">\(1.1\times10^{-16}\)</td>
+<td style="text-align:right">\(1.1\times10^{-16}\)</td>
+</tr>
+</tbody>
+</table></div>
+<p>誤差が \(10^{-1}\to10^{-2}\to10^{-4}\to10^{-8}\to10^{-16}\) と <strong>2 乗ずつ</strong> 縮む（2 次収束）。ヤコビ行列を <strong>差分で近似</strong> すると、1 反復あたり n 回の F の評価が増え、収束は遅くなりうる。<strong>n が大きいと各反復で解く連立一次方程式が支配的</strong>（3・4 章。疎なら 11 章の反復法）。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>使う方法</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>符号が変わる区間が分かっている</td>
+<td>二分法（または二分法を保険にした組み合わせ）</td>
+<td>必ず収束する</td>
+</tr>
+<tr>
+<td>導関数が簡単に書ける・初期値が近い</td>
+<td>ニュートン法</td>
+<td>2 次収束で反復が少ない</td>
+</tr>
+<tr>
+<td>導関数が高価・得られない</td>
+<td>割線法</td>
+<td>評価 1 回で超線形</td>
+</tr>
+<tr>
+<td>初期値に自信がない</td>
+<td>区間を保つ組み合わせ法、またはまず二分法で絞る</td>
+<td>ニュートン法は遠いと発散</td>
+</tr>
+<tr>
+<td>収束が線形に落ちた</td>
+<td>重根を疑う（重複度が分かれば修正）</td>
+<td>\(\varepsilon^{1/m}\) の悪条件にも注意</td>
+</tr>
+<tr>
+<td>連立方程式</td>
+<td>ニュートン法（ヤコビ行列、各反復で <code>solve</code>）</td>
+<td>n 次元でも 2 次収束</td>
+</tr>
+<tr>
+<td>収束判定</td>
+<td>ステップと残差の両方、反復上限、機械精度より緩く</td>
+<td>床がある。平坦・急な関数</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong>ニュートン法を初期値の吟味なしに使う</strong>（arctan で \(x_0=1.5\) は発散）。</li>
+<li><strong>反復回数の上限を付けない</strong>。浮動小数点では収束判定が満たされず無限ループになりうる。</li>
+<li><strong><code>|f(x)|&lt;tol</code> だけで止める</strong>（平坦な関数で根から遠い）。</li>
+<li><strong>許容誤差を \(10^{-20}\) のように機械精度以下にする</strong>。</li>
+<li><strong>二分法の誤差が毎回減ると誤解する</strong>。区間の幅だけが保証される。</li>
+<li><strong>重根を単根として扱う</strong>。収束が遅く、根の位置も悪条件。</li>
+<li><strong>符号が変わらない根（偶数重根）に二分法を使う</strong>（見つからない）。</li>
+<li><strong>連立方程式で <code>inv(J) @ F</code> と書く</strong>（2 章。<code>solve</code> を使う）。</li>
+<li><strong>根が複数あるのに、初期値で別の根に行くことを意識しない</strong>。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>二分法の誤差上限 \((b-a)/2^{n+1}\) と、中点の誤差が単調でないこと</td>
+<td>本文の定義と実測（<code>decimal</code> 50 桁の \(\sqrt2\) との差、自作の二分法）</td>
+</tr>
+<tr>
+<td>ニュートン法の 2 次収束の導出と誤差比 0.3536</td>
+<td>本文のテイラー展開による導出と実測（誤差比 0.3529、0.35354）</td>
+</tr>
+<tr>
+<td>推定次数 1.98・2.00（ニュートン）、1.50・1.67（割線）</td>
+<td>実行（自作の反復と 50 桁の基準値。次数の式は本文）</td>
+</tr>
+<tr>
+<td>arctan で \(x_0=1.5\) が発散、1.3917… で往復</td>
+<td>実行（自作のニュートン法。境界は \(2x=(1+x^2)\arctan x\) の根を二分法で求めた \(1.3917452002707\ldots\)）</td>
+</tr>
+<tr>
+<td>重根（重複度 2）で誤差が毎回半分</td>
+<td>実行（\(f=(x-1)^2\)、\(x_0=2\)）と導出 \(e_{k+1}=\tfrac{m-1}{m}e_k\)</td>
+</tr>
+<tr>
+<td>不動点反復 \(x=\cos x\) の誤差比が \(\sin x^*=0.67361\)</td>
+<td>実行（高精度の \(x^*=0.7390851332151607\ldots\) との差）</td>
+</tr>
+<tr>
+<td>\((x-1)^6\) の根のずれ \(3.4\times10^{-3}\) と \(\varepsilon^{1/6}=2.5\times10^{-3}\)</td>
+<td>実行（NumPy <code>np.roots</code>）。\(\varepsilon^{1/m}\) の理屈は摂動論の一般的な結果〔補足〕</td>
+</tr>
+<tr>
+<td>連立方程式の 2 次収束</td>
+<td>実行（自作のニュートン法、NumPy <code>solve</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕安全策つきのニュートン法・ライブラリの求根ルーチンの具体的な実装（ブレント法など）は、一般的な説明で確認していない（SciPy はこの環境に無い）。重根の悪条件が \(\varepsilon^{1/m}\) に従う一般的な導出は省略した。</p>
+
+<div class="pager"><div>← <a href="08-float.html">浮動小数点と誤差（IEEE 754 binary64・桁落ち・情報落ち・条件数と後退誤差）</a></div><div><a href="10-integ-ode.html">数値積分と常微分方程式（台形則・シンプソン則・オイラー法・RK4・安定性と硬さ）</a> →</div></div>
+</div></body></html>

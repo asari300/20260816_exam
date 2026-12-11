@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>行列・逆行列・行列式（積・転置・逆行列・行列式と «特異かどうか»） | 線形代数と数値計算（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 行列・逆行列・行列式（積・転置・逆行列・行列式と «特異かどうか»）</nav>
+<h1>行列・逆行列・行列式（積・転置・逆行列・行列式と «特異かどうか»）</h1>
+<p><strong>この章を終えたら</strong>: 行列の積・転置・逆行列の規則（順序が逆になること、AB≠BA）を使い分けられ、行列式の意味（体積の倍率）と性質（積・転置・定数倍）を説明できる。実務では <strong>«逆行列を作らずに解く»</strong>・<strong>«行列式の大小で特異性を判断しない»</strong>・<strong>«積は結合順序で計算量が桁違いに変わる»</strong> の 3 点を、数値で示して理由まで言える。</p>
+<hr />
+<h2>1. 行列の積</h2>
+<blockquote>
+<p><strong>行列の積の成分</strong>　<code>F-LA-007</code></p>
+<div class="math-block">\[ (AB)_{ij} = \sum_{k=1}^{p} A_{ik} B_{kj} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>m×p の行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(B\)</td>
+<td>p×n の行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>A の列数 ＝ B の行数（内側の次元）</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\((AB)_{ij}\)</td>
+<td>積の第 i 行第 j 列の成分</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: A の列数と B の行数が等しいときだけ定義される。結合法則は成り立ち、交換法則は成り立たない（一般に AB ≠ BA）。</p>
+<p><strong>ポイント</strong>: 積 AB の第 j 列は «A の列の線形結合（係数は B の第 j 列）». 計算量は n×n どうしで約 2n³ 回の浮動小数点演算。</p>
+</blockquote>
+<p>成分の式より <strong>«列の見方»</strong> を使うほうが理解しやすい。積 \(AB\) の第 j 列は、A の各列を B の第 j 列の成分で重みづけて足したもの：\((AB)_{:,j}=\sum_k B_{kj}\,A_{:,k}\)。特に \(Ax\) は «A の列の線形結合（係数は x）»。連立方程式 \(Ax=b\) が解けるとは、b が A の列の張る空間に入っているということ（3 章）。</p>
+<p><strong>交換法則は成り立たない</strong>。\(A=\begin{pmatrix}1&2\\3&4\end{pmatrix}\)、\(B=\begin{pmatrix}0&1\\1&0\end{pmatrix}\)（列を入れ替える行列）で</p>
+<div class="math-block">\[AB=\begin{pmatrix}2&1\\4&3\end{pmatrix}\ (\text{A の列を入れ替え}),\qquad BA=\begin{pmatrix}3&4\\1&2\end{pmatrix}\ (\text{A の行を入れ替え})\]</div>
+<p>右から掛けると列に、左から掛けると行に作用する。<strong>どちらから掛けるか</strong> が意味を変える。</p>
+<p><strong>積は結合法則を満たす</strong>（\((AB)C=A(BC)\)）が、計算量は大きく違う（7 節）。</p>
+<h2>2. 転置と逆行列</h2>
+<blockquote>
+<p><strong>積の転置と積の逆行列</strong>　<code>F-LA-008</code></p>
+<div class="math-block">\[ (AB)^{T} = B^{T} A^{T},\qquad (AB)^{-1} = B^{-1} A^{-1} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A, B\)</td>
+<td>積が定義できる行列（逆行列の式では同じ大きさの正則な正方行列）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 順序が逆になる。逆行列の式は A, B がともに正則なとき。</p>
+<p><strong>ポイント</strong>: 靴下と靴の順序（脱ぐときは逆順）と覚える。</p>
+</blockquote>
+<p><strong>証明（転置）</strong>: \(((AB)^T)_{ij}=(AB)_{ji}=\sum_kA_{jk}B_{ki}=\sum_k(B^T)_{ik}(A^T)_{kj}=(B^TA^T)_{ij}\)。<strong>逆行列</strong> は \((AB)(B^{-1}A^{-1})=A(BB^{-1})A^{-1}=AA^{-1}=I\) から直ちに出る。</p>
+<p><strong>逆行列があるとは</strong>: 正方行列 A に対し \(AA^{-1}=A^{-1}A=I\) となる \(A^{-1}\) が存在すること（<strong>正則</strong>）。存在しないとき <strong>特異</strong>（singular）。</p>
+<blockquote>
+<p><strong>2×2 行列の逆行列と行列式</strong>　<code>F-LA-009</code></p>
+<div class="math-block">\[ A = \begin{pmatrix} a & b \\ c & d \end{pmatrix},\quad \det A = ad - bc,\quad A^{-1} = \dfrac{1}{ad-bc}\begin{pmatrix} d & -b \\ -c & a \end{pmatrix} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a, b, c, d\)</td>
+<td>行列の成分</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\det A\)</td>
+<td>行列式</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: ad − bc ≠ 0 のときだけ逆行列がある。</p>
+<p><strong>ポイント</strong>: 手計算の検算用。数値計算では逆行列を作らずに連立方程式として解く（3・4 章）。</p>
+</blockquote>
+<p><strong>例</strong> \(M=\begin{pmatrix}4&7\\2&6\end{pmatrix}\) は \(\det M=24-14=10\)、\(M^{-1}=\frac1{10}\begin{pmatrix}6&-7\\-2&4\end{pmatrix}=\begin{pmatrix}0.6&-0.7\\-0.2&0.4\end{pmatrix}\)。NumPy の <code>inv</code> も同じ（有理数の厳密計算 <code>Fraction</code> で 3/5, −7/10, −1/5, 2/5 と一致）。ただし <code>M @ inv(M)</code> の成分は \(-0.0\) のような符号つきの 0 が出ることがある（丸め）。</p>
+<h2>3. 行列式</h2>
+<p>n×n 行列 A の <strong>行列式</strong> \(\det A\) は、A が表す線形変換が <strong>体積（2 次元では面積）を何倍にするか</strong>（向きを含めた符号つき）を表す数。単位立方体を A で写した平行多面体の体積に等しい。<strong>0 になるのは、変換が空間を «つぶして» 体積が 0 になるとき</strong>（= 特異）。</p>
+<blockquote>
+<p><strong>行列式の積・転置・定数倍</strong>　<code>F-LA-010</code></p>
+<div class="math-block">\[ \det(AB) = \det A\,\det B,\qquad \det(A^{T}) = \det A,\qquad \det(cA) = c^{n}\det A \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A, B\)</td>
+<td>n×n の正方行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(c\)</td>
+<td>スカラー</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>行列の大きさ（行数）</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 正方行列。det(A+B) ≠ det A + det B（和には分配しない）。</p>
+<p><strong>ポイント</strong>: det(cA) の指数は «行数 n». c 倍すると各行が c 倍されるので c が n 回出る。</p>
+</blockquote>
+<ul>
+<li><strong>積</strong>: 変換を続けて行うと倍率は掛け算になる。</li>
+<li><strong>定数倍</strong>: 行列を c 倍すると <strong>n 本の行がそれぞれ c 倍</strong> されるので \(c^n\)。\(P\) が 3×3 で \(\det P=8\) なら \(\det(2P)=2^3\cdot8=64\)（実行すると 63.99999999999998 と出る）。</li>
+<li><strong>行の入れ替えで符号が反転</strong>、<strong>三角行列の行列式は対角の積</strong>。ガウスの消去（4 章 LU 分解）で \(O(n^3)\) で求められる。</li>
+<li><strong>余因子展開</strong> で n 項ずつ展開すると \(n!\) 回の積が要り、実用には使えない（\(n=20\) で \(2.4\times10^{18}\)）。<strong>手計算は 2×2・3×3 まで</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>行列式と正則性</strong>　<code>F-LA-011</code></p>
+<div class="math-block">\[ A \text{ が正則} \iff \det A \ne 0 \iff \operatorname{rank}A = n \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(A\)</td>
+<td>n×n の正方行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\operatorname{rank}A\)</td>
+<td>A のランク</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>行列の大きさ</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 数学の主張（厳密な算術のもとで）。浮動小数点で det の大小から特異かどうかを決めてはいけない。</p>
+<p><strong>ポイント</strong>: 数値的な特異性の目安は条件数（8 章）やランク（SVD）で見る。</p>
+</blockquote>
+<p>この «行列式が 0 でない ⟺ 正則» は <strong>数学として厳密な算術</strong> の話。次の節で見るとおり、浮動小数点の <code>det</code> の値から特異性を判断するのは <strong>誤り</strong>。</p>
+<h3>直交行列</h3>
+<blockquote>
+<p><strong>直交行列</strong>　<code>F-LA-012</code></p>
+<div class="math-block">\[ Q^{T}Q = Q Q^{T} = I \iff Q^{-1} = Q^{T},\qquad \|Qx\|_{2} = \|x\|_{2},\quad \det Q = \pm 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(Q\)</td>
+<td>n×n の直交行列</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>n 次元ベクトル</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 実正方行列。列が正規直交であることと同値。</p>
+<p><strong>ポイント</strong>: 回転・鏡映が直交行列。長さと角度を変えず、2 ノルムの条件数が 1 なので数値計算で最も «壊れにくい» 変換。</p>
+</blockquote>
+<p><strong>例</strong> 30° 回転 \(R=\begin{pmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{pmatrix}\) は \(R^TR=I\)、\(\det R=1\)、\(R(1,0)^T=(0.866,0.5)^T\)。<strong>証明</strong> \(\|Qx\|^2=x^TQ^TQx=x^Tx\)。2 ノルムの条件数が 1（8 章）で、掛けても誤差が増幅されない（1 ノルム・∞ ノルムの条件数は 1 ではない。この 30° 回転で \(1.87\)）。5 章の QR 分解・7 章の SVD の部品になる。</p>
+<h2>4. 行列式の大小で特異性を判断してはいけない</h2>
+<p><strong>(a) det が小さくても良条件</strong>。\(0.1I_{100}\)（対角が 0.1 の 100×100）の行列式は \(0.1^{100}=10^{-100}\) だが、この行列は <strong>誤差を増幅しない（条件数 1）</strong> 完全に健全な行列。<strong>行列式は尺度（単位）に依存する</strong>。</p>
+<p><strong>(b) det が 1 でも事実上特異</strong>。n=60 で、対角が 1、対角より上がすべて −1 の上三角行列 \(U\) を考える。</p>
+<pre><code class="language-python">n = 60; U = np.triu(-np.ones((n,n)), 1) + np.eye(n)
+np.linalg.det(U)                  # 1.0
+np.linalg.cond(U, 1)              # 3.458764513820541e+19
+</code></pre>
+<p>行列式は厳密に 1。しかし逆行列の成分が \(2^{j-i-1}\)（i&lt;j）になるので \(\|U^{-1}\|_1=2^{59}\)、\(\|U\|_1=60\) から <strong>条件数 \(\kappa_1(U)=60\cdot2^{59}\approx3.46\times10^{19}\)</strong>（NumPy の値と一致）。倍精度の \(1/\varepsilon_{mach}\approx4.5\times10^{15}\) を大きく超える。実際に影響を見る：\(b=U\mathbf 1\)（解は全部 1）に <strong>\(10^{-10}\) だけ</strong> 誤差を足すと、</p>
+<pre><code class="language-text">b をそのまま解く    : 最大誤差 0.0
+b の最後に 1e-10 を足して解く : 最大誤差 2.88e+07
+</code></pre>
+<p>\(10^{-10}\) の入力の揺れが \(2.9\times10^7\) に増幅された（\(10^{-10}\cdot2^{58}=2.88\times10^7\) と一致）。<strong>det=1 でもこの行列は «ほとんど特異»</strong>。</p>
+<p><strong>(c) 厳密に特異な行列でも、det の出力が 0 になるとは限らない</strong>。\(\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix}\) の行列式は厳密には 0。この環境では NumPy も Julia も <code>0.0</code> を返した（丸めの出方は LAPACK の実装・版で変わりうる。別の環境で \(10^{-16}\) 程度の非零が出ることがあるのは <strong>一般に知られた現象</strong> だが、ここでは確かめていない）。</p>
+<p><strong>(d) 0 近くで無意味なアンダーフロー</strong>。0.1I の 400 次元では \(\det=10^{-400}\) が倍精度の範囲外で <code>0.0</code> になる。対数で扱う <code>slogdet</code> は符号 +1 と \(\log|\det|=-921.03\) を返す（\(400\ln0.1=-921.03\)）。</p>
+<p><strong>代わりに何を見るか</strong>: 特異性・数値ランクは <strong>条件数</strong>（8 章）か <strong>特異値</strong>（7 章）で判断する。<code>det</code> は、ガウス分布の密度の正規化定数のように <strong>値そのものが要る</strong> 場面にだけ使う（対数で <code>slogdet</code>）。</p>
+<h2>5. 逆行列を作らずに解く</h2>
+<p>\(Ax=b\) を \(x=A^{-1}b\) で解く式は、<strong>書き方としては正しい</strong> が、<strong>計算としては避ける</strong>。理由は 2 つ。</p>
+<ol>
+<li><strong>精度</strong>: <code>solve</code>（LU 分解、4 章）は逆行列を作る必要がなく、残差が小さい。<code>inv</code> で作った逆行列を掛けると誤差がたまりやすい。</li>
+<li><strong>計算量</strong>: LU 分解は約 \(\tfrac23n^3\) 回、逆行列は約 \(2n^3\) 回の演算。</li>
+</ol>
+<p><strong>実測</strong>（ヒルベルト行列 \(H_{ij}=1/(i+j-1)\)、10×10、条件数 \(1.6\times10^{13}\)、真の解を全部 1 にとる）:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th style="text-align:right">解の最大誤差</th>
+<th style="text-align:right">残差（最大成分）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>solve(H, b)</code></td>
+<td style="text-align:right">\(1.7\times10^{-4}\)</td>
+<td style="text-align:right">\(4.4\times10^{-16}\)</td>
+</tr>
+<tr>
+<td><code>inv(H) @ b</code></td>
+<td style="text-align:right">\(5.5\times10^{-3}\)</td>
+<td style="text-align:right">\(2.5\times10^{-5}\)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>残差を見ると差は明瞭</strong>: <code>solve</code> の残差はほぼ機械精度（\(10^{-16}\)）、<code>inv</code> は \(10^{-5}\) 台。解の誤差も <code>inv</code> のほうが 30 倍ほど大きい。</p>
+<p>時間（n=1500 の乱数行列、1 回ずつ。環境で変わる）は <code>solve</code> 0.078 秒、<code>inv</code>＋掛け算 0.193 秒で、約 2.5 倍。</p>
+<p><strong>例外</strong>: 同じ A で <strong>右辺をたくさん変えて</strong> 解く場合は、LU 分解を一度だけして使い回す（Julia では <code>lu(A)</code> の結果に <code>\</code> を使う。NumPy 単体には分解を保持する関数が無い。SciPy にはあるはずだが、この環境に無く確かめていない〔補足〕）。やはり逆行列を明示的に作る理由にはならない。</p>
+<h2>6. 特別な形の行列</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>定義</th>
+<th>性質</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対角</td>
+<td>非対角が 0</td>
+<td>積・逆行列・行列式が成分ごと</td>
+</tr>
+<tr>
+<td>三角</td>
+<td>下（上）が 0</td>
+<td>代入だけで解ける（\(O(n^2)\)）。det＝対角の積</td>
+</tr>
+<tr>
+<td>対称</td>
+<td>\(A^T=A\)</td>
+<td>固有値が実・固有ベクトルが直交（6 章）</td>
+</tr>
+<tr>
+<td>直交</td>
+<td>\(Q^TQ=I\)</td>
+<td>長さを変えない（上）</td>
+</tr>
+<tr>
+<td>置換</td>
+<td>各行・各列に 1 が 1 つ、残りは 0</td>
+<td>直交。行（列）の並べ替え。LU のピボット選択（4 章）</td>
+</tr>
+<tr>
+<td>冪等</td>
+<td>\(P^2=P\)</td>
+<td>射影（直交射影は対称かつ冪等）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 積の順序と計算量</h2>
+<p>\(n\times n\) 行列 A, B とベクトル v に対して \(ABv\) を求める。</p>
+<ul>
+<li>\((AB)v\): まず \(AB\) を作る（約 \(2n^3\) 回）、そのあと v を掛ける。</li>
+<li>\(A(Bv)\): ベクトルを 2 回掛ける（約 \(4n^2\) 回）。</li>
+</ul>
+<p><strong>実測</strong>（n=2000、乱数）: \((AB)v\) が 0.174 秒、\(A(Bv)\) が 0.0029 秒で <strong>約 60 倍</strong>。結果の相対差は \(1.4\times10^{-15}\)（丸めの範囲）。<strong>括弧の位置は結果ではなく速さを変える</strong>。ベクトルを最後に掛けるときは、右から順に掛ける。一般に 3 つ以上の行列の積の最適な順序は寸法から決まる（最適な括弧づけの問題。ここでは扱わない）。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>すること</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(Ax=b\) を解く</td>
+<td><code>solve(A, b)</code>（<code>inv</code> は作らない）</td>
+<td>誤差が小さく速い</td>
+</tr>
+<tr>
+<td>同じ A で b を変えて何度も解く</td>
+<td>分解を 1 回だけして使い回す</td>
+<td>分解が \(O(n^3)\)、再利用は \(O(n^2)\)</td>
+</tr>
+<tr>
+<td>特異かどうか知りたい</td>
+<td>条件数かランク（SVD）</td>
+<td><code>det</code> は尺度に依存し、丸めも出る</td>
+</tr>
+<tr>
+<td>行列式の値そのものが要る（正規分布の密度など）</td>
+<td><code>slogdet</code>（対数で）</td>
+<td>アンダー・オーバーフローを避ける</td>
+</tr>
+<tr>
+<td>\(ABv\) のように積が続く</td>
+<td>ベクトルを右から順に掛ける</td>
+<td>行列どうしの積を作らない</td>
+</tr>
+<tr>
+<td>長さ・角度を保つ変換</td>
+<td>直交行列</td>
+<td>誤差が増幅しない</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong>AB と BA は別物</strong>。サイズが合って積が定義できても等しくならない。\((A+B)^2\ne A^2+2AB+B^2\)（展開に \(AB+BA\) が出る）。</li>
+<li><strong>転置・逆行列の積は順序が逆</strong>。\((AB)^T=B^TA^T\)。</li>
+<li><strong>\(\det(cA)=c^n\det A\)</strong>（c ではない）、\(\det(A+B)\ne\det A+\det B\)。</li>
+<li><strong><code>inv(A) @ b</code> と書く</strong>。<code>solve</code> に直す。</li>
+<li><strong><code>det</code> が小さい（大きい）から特異（健全）と判断する</strong>。尺度で変わる。条件数を見る。</li>
+<li><strong><code>det(A) == 0</code> で特異を判定する</strong>。数値では厳密な 0 になるほうが珍しく、0 になっても «たまたま»。</li>
+<li>NumPy で <strong><code>*</code> は成分ごとの積</strong>、<code>@</code> が行列の積。<code>np.dot</code> と <code>@</code> を混ぜない。</li>
+<li>浮動小数点の <code>M @ inv(M)</code> を <strong>単位行列と <code>==</code> で比べる</strong>。<code>allclose</code> で。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\((AB)^T=B^TA^T\)、\((AB)^{-1}=B^{-1}A^{-1}\)</td>
+<td>本文の導出</td>
+</tr>
+<tr>
+<td>AB≠BA の例、2×2 逆行列、\(\det(2P)=8\det P\)、\(\det(AB)=\det A\det B\)、回転の直交性</td>
+<td>実行（NumPy 2.5.2。逆行列は <code>Fraction</code> で厳密値と一致、乱数は <code>default_rng(7)</code> の整数行列）</td>
+</tr>
+<tr>
+<td>U（n=60）の det=1、\(\kappa_1=60\cdot2^{59}\)</td>
+<td>逆行列の成分 \(2^{j-i-1}\) からの導出と実行の値 3.4588×10¹⁹（NumPy <code>cond(U,1)</code>、Julia も同値）。2 ノルムの条件数は約 \(9.5\times10^{18}\)（NumPy・Julia で下 2 桁目が違い、特異値の最小値が丸め誤差の水準にあるので <strong>信頼できる桁は 1 桁ほど</strong>）</td>
+</tr>
+<tr>
+<td>\(10^{-10}\) の摂動が \(2.9\times10^7\) に増幅</td>
+<td>実行（NumPy <code>solve</code>）と \(10^{-10}\cdot2^{58}\) の計算の一致</td>
+</tr>
+<tr>
+<td>厳密に特異な 3×3 の det が <code>0.0</code> で出た</td>
+<td>実行（NumPy・Julia）。<strong>丸めの出方は実装依存</strong>。厳密値 0 は <code>Fraction</code> での消去で確認</td>
+</tr>
+<tr>
+<td><code>inv</code> と <code>solve</code> の誤差・残差（ヒルベルト 10）、時間比 約 2.5</td>
+<td>実行（NumPy。時間は環境で変わる）。ヒルベルト 10 の条件数 1.6×10¹³（Julia と一致）</td>
+</tr>
+<tr>
+<td>LU は約 \(\tfrac23n^3\)、逆行列は約 \(2n^3\)、行列積は約 \(2n^3\)</td>
+<td>標準的な演算回数の見積もり（係数は本文で説明していない）〔補足〕</td>
+</tr>
+<tr>
+<td>\((AB)v\) と \(A(Bv)\) の時間比 約 60</td>
+<td>実行（n=2000、1 回ずつ。環境で変わる）</td>
+</tr>
+<tr>
+<td>余因子展開 n!</td>
+<td>定義（項の数）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕演算回数の係数（\(\tfrac23n^3\) など）は標準的な見積もりで、本文では導出していない（LU の導出は 4 章で、係数の根拠は «内側の三重ループ» の数え上げ）。</p>
+
+<div class="pager"><div>← <a href="01-vector.html">ベクトル・内積・ノルム（長さ・角度・直交・射影）</a></div><div><a href="03-linsys.html">連立一次方程式・ランク（基本変形・解の存在と一意性・数値的ランク）</a> →</div></div>
+</div></body></html>

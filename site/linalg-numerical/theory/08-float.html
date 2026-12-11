@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>浮動小数点と誤差（IEEE 754 binary64・桁落ち・情報落ち・条件数と後退誤差） | 線形代数と数値計算（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 浮動小数点と誤差（IEEE 754 binary64・桁落ち・情報落ち・条件数と後退誤差）</nav>
+<h1>浮動小数点と誤差（IEEE 754 binary64・桁落ち・情報落ち・条件数と後退誤差）</h1>
+<p><strong>この章を終えたら</strong>: 倍精度の数が <strong>どのように表され、何が表せないか</strong> を説明でき、<code>0.1+0.2</code> が <code>0.3</code> と等しくない理由と、<strong>数値の比較・和・差・数値微分で起きる誤差</strong> を予想して避けられる。<strong>桁落ち</strong> と <strong>情報落ち</strong> を区別し、式を変形して桁落ちを避けられる。そして最も重要な点として、<strong>誤差を «問題の悪さ（条件数）» と «アルゴリズムの悪さ（後退誤差）» に分けて考え</strong>、残差だけで解の良さを判断しない。</p>
+<hr />
+<h2>1. 倍精度（IEEE 754 binary64）の数</h2>
+<blockquote>
+<p><strong>倍精度（binary64）の数の形式</strong>　<code>F-LA-041</code></p>
+<div class="math-block">\[ x = (-1)^{s}\times(1.f)_{2}\times 2^{e-1023},\qquad s: 1\text{ ビット},\ e: 11\text{ ビット},\ f: 52\text{ ビット} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(s\)</td>
+<td>符号ビット（0 が正、1 が負）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(e\)</td>
+<td>指数部（11 ビットの整数。バイアス 1023 を引いて使う）</td>
+<td>ビット</td>
+</tr>
+<tr>
+<td>\(f\)</td>
+<td>仮数部の小数部分（52 ビット。先頭の 1 は省略される）</td>
+<td>ビット</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 正規化数（0＜e＜2047）。e=0 は 0 と非正規化数、e=2047 は無限大と NaN。</p>
+<p><strong>ポイント</strong>: 有効桁は 2 進で 53 桁（10 進で約 15.95 桁）。0.1 は 2 進で循環小数なので正確には表せない。</p>
+</blockquote>
+<p>実際のビット列（Python の <code>struct</code> で取り出した、符号｜指数部｜仮数部）:</p>
+<pre><code class="language-text">1.0     0 01111111111 0000000000000000000000000000000000000000000000000000
+0.1     0 01111111011 1001100110011001100110011001100110011001100110011010
+-2.5    1 10000000000 0100000000000000000000000000000000000000000000000000
+0.0     0 00000000000 0000...0000
+-0.0    1 00000000000 0000...0000
+inf     0 11111111111 0000...0000
+5e-324  0 00000000000 0000...0001    ← 最小の正の非正規化数
+</code></pre>
+<p><strong>0.1 が表せない理由</strong>: 2 進で \(0.1=0.0001100110011\ldots_2\)（循環小数）。仮数 52 ビットで切った最も近い数は <code>Decimal(0.1)</code> で見ると</p>
+<div class="math-block">\[0.1000000000000000055511151231257827021181583404541015625\]</div>
+<p><strong><code>0.1</code> と書いても格納されるのはこの値</strong>。同様に \(0.3\) は \(0.299999999999999988897769753748434595763683319091796875\) になる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>量</th>
+<th>値（NumPy <code>finfo</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>機械イプシロン \(\varepsilon_{\mathrm{mach}}\)</td>
+<td>\(2.220446049250313\times10^{-16}\)（\(=2^{-52}\)）</td>
+</tr>
+<tr>
+<td>最大の有限値</td>
+<td>\(1.7976931348623157\times10^{308}\)</td>
+</tr>
+<tr>
+<td>最小の正規化数</td>
+<td>\(2.2250738585072014\times10^{-308}\)</td>
+</tr>
+<tr>
+<td>最小の正の非正規化数</td>
+<td>\(5\times10^{-324}\)（\(=2^{-1074}\)）</td>
+</tr>
+<tr>
+<td>仮数のビット数</td>
+<td>52（実質 53 ビット）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>表せる数は等間隔でない</strong>。大きい数ほど隣の数との間隔が広がる（<code>np.spacing</code>）：1 の近くで \(2.2\times10^{-16}\)、\(10^8\) の近くで \(1.5\times10^{-8}\)、\(10^{16}\) の近くで <strong>2.0</strong>。したがって <strong>\(2^{53}=9007199254740992\) を超えると連続する整数すら表せない</strong>（<code>2.0**53 + 1 == 2.0**53</code> は <code>True</code>。Python の整数 <code>int</code> は無限精度なので <code>2**53 + 1</code> は正しく <code>9007199254740993</code>）。6 章のフィボナッチ数の公式が n=80 で外れた原因もこれ。</p>
+<h2>2. 丸めと誤差の見積もり</h2>
+<blockquote>
+<p><strong>機械イプシロンと丸めの相対誤差モデル</strong>　<code>F-LA-042</code></p>
+<div class="math-block">\[ \varepsilon_{\mathrm{mach}} = 2^{-52},\quad u = \tfrac{1}{2}\varepsilon_{\mathrm{mach}} = 2^{-53},\qquad \mathrm{fl}(a \circ b) = (a \circ b)(1+\delta),\ |\delta| \le u \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\varepsilon_{\mathrm{mach}}\)</td>
+<td>機械イプシロン（1 と、1 の次に大きい表せる数との差）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(u\)</td>
+<td>単位丸め（最近接丸めの相対誤差の上限）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\mathrm{fl}(\cdot)\)</td>
+<td>浮動小数点の計算結果（丸め後）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\circ\)</td>
+<td>四則演算（＋ − × ÷）または平方根</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\delta\)</td>
+<td>その演算で入る相対誤差</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: オーバーフロー・アンダーフローが起きない範囲で、各演算が最近接丸め（偶数丸め）のとき。</p>
+<p><strong>ポイント</strong>: «四則演算は厳密な結果を 1 回だけ丸める» という IEEE 754 の保証が土台。この保証は演算 1 回ごとで、式全体の誤差は別。</p>
+</blockquote>
+<p><strong>機械イプシロンと単位丸め</strong>: \(\varepsilon_{\mathrm{mach}}\) は «1 の次に大きい数との差»、\(u=\varepsilon_{\mathrm{mach}}/2\) は «最近接丸めの相対誤差の上限»。<code>1 + eps/2 == 1</code> は <code>True</code>（半分ちょうどは偶数側＝1 に丸められる）で、<code>1 + 0.75*eps</code> は <code>1.0000000000000002</code>（上に丸められる）。<strong>文献やライブラリで «eps» が \(2^{-52}\) か \(2^{-53}\) かは流儀が分かれる</strong>。NumPy・Julia の <code>eps()</code> は \(2^{-52}\)。</p>
+<p><strong>確認</strong>: 区間 \([-1,1]\) の乱数 2 つの積を厳密な有理数（<code>Fraction</code>）と比べた 10 万回の最大相対誤差は \(1.105\times10^{-16}\) で、\(u=1.11\times10^{-16}\) を超えなかった。</p>
+<p><strong>「演算 1 回ごとの誤差が u 以下」を積み重ねたものが、式全体の誤差</strong>。n 回の足し算の誤差は最悪で n 倍、ふつうは \(\sqrt n\) 倍程度に育つ〔補足：本文では確かめていない〕。</p>
+<blockquote>
+<p><strong>絶対誤差と相対誤差</strong>　<code>F-LA-043</code></p>
+<div class="math-block">\[ \text{絶対誤差} = |\hat x - x|,\qquad \text{相対誤差} = \dfrac{|\hat x - x|}{|x|} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\hat x\)</td>
+<td>近似値（計算結果）</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>真の値</td>
+<td>x の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: x ≠ 0。ベクトルでは差のノルムを使う。</p>
+<p><strong>ポイント</strong>: 数値の比較は相対誤差を基本にし、0 に近い値には絶対許容誤差も併用する（isclose の rtol と atol）。</p>
+</blockquote>
+<h3>等号比較</h3>
+<p><strong>例</strong> <code>0.1 + 0.2</code> は <code>0.30000000000000004</code>。厳密には 0.1 も 0.2 も誤差を含む数で、その和をさらに丸めるので、0.3 に格納される数とは <strong>1 つ隣の数</strong> になる（差は \(5.55\times10^{-17}\)）。<code>0.1+0.2 == 0.3</code> は <code>False</code>。Julia も同じ結果。<strong><code>0.1*3 == 0.3</code> も <code>False</code></strong>。</p>
+<p><strong>比較は相対許容誤差で</strong>：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>関数</th>
+<th>既定の許容誤差</th>
+<th>判定式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>math.isclose(a, b)</code></td>
+<td><code>rel_tol=1e-9</code>、<code>abs_tol=0</code></td>
+<td>\(\lvert a-b\rvert\le\max(\text{rel\_tol}\cdot\max(\lvert a\rvert,\lvert b\rvert),\ \text{abs\_tol})\)</td>
+</tr>
+<tr>
+<td><code>np.isclose(a, b)</code></td>
+<td><code>rtol=1e-5</code>、<code>atol=1e-8</code></td>
+<td>\(\lvert a-b\rvert\le\text{atol}+\text{rtol}\cdot\lvert b\rvert\)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>0 との比較では相対許容誤差が無意味</strong> になる：<code>math.isclose(1e-12, 0.0)</code> は <code>False</code>（<code>abs_tol=0</code> のため）、<code>np.isclose(1e-9, 0)</code> は <code>True</code>（<code>atol=1e-8</code>）。<strong>どのスケールの 0 を «0» とみなすか</strong> は問題ごとに決め、<code>abs_tol</code> を明示する。ライブラリ間で既定が違う（<code>rel_tol</code> は 1e-9 と 1e-5）ので注意。</p>
+<h3>特殊な値</h3>
+<ul>
+<li><strong>inf</strong>: オーバーフロー（<code>np.exp(710)</code>）や 0 による割り算（<code>1/-0.0</code> は <code>-inf</code>）の結果。<code>inf - inf</code> は NaN。</li>
+<li><strong>NaN</strong>（Not a Number）: 不正な演算（<code>inf-inf</code>、<code>np.sqrt(-1.0)</code>）の結果。<strong><code>nan == nan</code> は <code>False</code></strong>（<code>nan != nan</code> が <code>True</code>）。判定は <code>isnan</code> を使う。NaN を含む比較は順序に依存する：Python の <code>max(nan, 1)</code> は <code>nan</code>、<code>max(1, nan)</code> は <code>1</code>。<code>np.max([1, nan])</code> は <code>nan</code>、<code>np.nanmax</code> は <code>1.0</code>。</li>
+<li><strong>符号つきの 0</strong>: <code>0.0 == -0.0</code> は <code>True</code>。しかし <code>1/-0.0</code> は <code>-inf</code>。</li>
+<li><strong>アンダーフロー</strong>: <code>np.exp(-750)</code> は <code>0.0</code>。<strong>非正規化数</strong>（最小の正規化数より小さい数）は有効桁が減る代わりに 0 に向かって徐々に小さくなる。</li>
+</ul>
+<h2>3. 桁落ち</h2>
+<p><strong>桁落ち</strong>（catastrophic cancellation）とは、<strong>ほぼ等しい 2 つの数の引き算</strong> で上位の桁が消え、<strong>それまで目立たなかった丸め誤差が結果の主要な部分になる</strong> 現象。引き算自体は厳密（Sterbenz の補題〔補足〕）で、<strong>失われるのは «入力に含まれていた誤差の相対的な大きさ»</strong>。</p>
+<p><strong>例 1</strong> \((1-\cos x)/x^2\)（x→0 で 1/2）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">x</th>
+<th style="text-align:right">素朴な式</th>
+<th style="text-align:right">変形 \(2\sin^2(x/2)/x^2\)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0.1</td>
+<td style="text-align:right">0.4995834721974178</td>
+<td style="text-align:right">0.4995834721974233</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-4}\)</td>
+<td style="text-align:right">0.4999999969612645</td>
+<td style="text-align:right">0.4999999995833334</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-6}\)</td>
+<td style="text-align:right"><strong>0.5000444502911705</strong></td>
+<td style="text-align:right">0.4999999999999583</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-8}\)</td>
+<td style="text-align:right"><strong>0</strong></td>
+<td style="text-align:right">0.5</td>
+</tr>
+</tbody>
+</table></div>
+<p>素朴な式は x=\(10^{-6}\) で 4 桁目から狂い、\(10^{-8}\) では <strong>答えが 0</strong>（\(\cos x=1\) に丸められる）。半角の公式 \(1-\cos x=2\sin^2(x/2)\) で引き算をなくすと安定。</p>
+<p><strong>例 2</strong> \(\sqrt{x+1}-\sqrt x\)。有理化 \(1/(\sqrt{x+1}+\sqrt x)\) との相対差：x=100 で \(6.5\times10^{-15}\)、\(10^{8}\) で \(1.4\times10^{-8}\)、\(10^{12}\) で \(7.6\times10^{-6}\)、\(10^{15}\) で <strong>0.18</strong>。</p>
+<p><strong>例 3（2 次方程式）</strong> \(x^2+10^8x+1=0\)。解は約 \(-10^8\) と \(-10^{-8}\)（高精度計算で \(-1.00000000000000010000\times10^{-8}\)）。公式 \(x=(-b+\sqrt{b^2-4ac})/(2a)\) で小さい方を求めると \(-7.45\times10^{-9}\)（<strong>相対誤差 25%</strong>）。\(b\) と \(\sqrt{b^2-4ac}\) がほぼ等しく引き算で桁が消える。安定な方法は、<strong>絶対値の大きい解を符号が揃う側の和で求め</strong>（\(x_1=(-b-\mathrm{sgn}(b)\sqrt{b^2-4ac})/(2a)\)）、<strong>もう一方を解と係数の関係 \(x_2=c/(ax_1)\) で求める</strong>と \(-1.0\times10^{-8}\)。</p>
+<blockquote>
+<p><strong>桁落ちを避ける式の変形</strong>　<code>F-LA-051</code></p>
+<div class="math-block">\[ x_{1} = \dfrac{-b - \operatorname{sgn}(b)\sqrt{b^{2}-4ac}}{2a},\quad x_{2} = \dfrac{c}{a\,x_{1}};\qquad \sqrt{x+1} - \sqrt{x} = \dfrac{1}{\sqrt{x+1} + \sqrt{x}};\qquad \log\sum_{i} e^{z_{i}} = m + \log\sum_{i} e^{z_{i}-m} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(a, b, c\)</td>
+<td>2 次方程式 ax²+bx+c=0 の係数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x_{1}, x_{2}\)</td>
+<td>2 つの解（x₁ は絶対値の大きい方）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(z_{i}\)</td>
+<td>実数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(m\)</td>
+<td>z_i の最大値（log-sum-exp の安定化）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: b² ≫ |4ac| のとき 2 次方程式の公式の小さい解で桁落ちが起きる。x が大きいとき √(x+1)−√x で桁落ちが起きる。</p>
+<p><strong>ポイント</strong>: 同じ値を表す式でも、桁落ち（近い数の引き算）を含まない形に直す。数学的に等価でも数値的には別のアルゴリズム。</p>
+</blockquote>
+<p><strong>例 4（分散）</strong> 平均 \(10^8\)、標準偏差 1 の乱数 \(10^6\) 個（<code>default_rng(1)</code>）。真の分散は約 1。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>素朴な \(E[x^2]-E[x]^2\)</td>
+<td><strong>2.0</strong>（誤り）</td>
+</tr>
+<tr>
+<td>2 パス（平均を引いてから 2 乗）</td>
+<td>0.9969（<code>np.var</code> と同じ）</td>
+</tr>
+</tbody>
+</table></div>
+<p>\(x=10^9+(4,7,13,16)\) では素朴な式が <strong>−128</strong>（負の分散）、2 パスは 22.5（正しい値：偏差 −6,−3,3,6 から \((36+9+9+36)/4\)）。<strong>平均が大きく分散が小さいデータで 2 乗和の引き算を使ってはいけない</strong>。<code>np.var</code> は 2 パス。</p>
+<h2>4. 情報落ちと和の順序</h2>
+<p><strong>情報落ち</strong>（absorption）とは、<strong>桁の大きく違う数の足し算</strong> で小さい方が消える現象。<code>1e16 + 1</code> は <code>1e16</code>（間隔が 2 なので 1 は丸められて消える）、<code>1e16 + 2</code> は <code>1.0000000000000002e16</code>。<strong>足す順序で結果が変わる</strong>：<code>(1e16 + 1) + 1</code> は <code>1e16</code>、<code>1e16 + (1+1)</code> は <code>1.0000000000000002e16</code>。浮動小数点の足し算は <strong>結合法則を満たさない</strong>。</p>
+<p><strong>例</strong> \([10^{16}, 1,1,1,1,1,1,1,1,1,1]\) の和（真の値 \(10^{16}+10\)）。<code>np.sum</code> は大きい値が先でも \(1.0000000000000008\times10^{16}\)、逆順だと \(1.000000000000001\times10^{16}\)（<code>math.fsum</code> は後者で厳密）。</p>
+<p><strong>例（0.1 を \(10^6\) 回足す）</strong> 真の値（0.1 の格納値の \(10^6\) 倍）は \(100000.0000000055\ldots\) で、倍精度では <code>100000.0</code> に丸められる。この <code>100000.0</code> との差を示す：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th style="text-align:right">結果</th>
+<th style="text-align:right">100000 との差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>単純なループ（<code>s += x</code>）</td>
+<td style="text-align:right">100000.00000133288</td>
+<td style="text-align:right">\(1.3\times10^{-6}\)</td>
+</tr>
+<tr>
+<td><code>np.sum</code>（ペアワイズ和）</td>
+<td style="text-align:right">100000.00000000003</td>
+<td style="text-align:right">\(2.9\times10^{-11}\)</td>
+</tr>
+<tr>
+<td><code>math.fsum</code>、<code>kahan</code>（補正和）、Python 3.12 以降の組み込み <code>sum</code>（要素が Python の <code>float</code> のとき）</td>
+<td style="text-align:right">100000.0</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>Julia の <code>sum</code></td>
+<td style="text-align:right">99999.99999999985</td>
+<td style="text-align:right">\(-1.5\times10^{-10}\)</td>
+</tr>
+<tr>
+<td>組み込み <code>sum</code> に NumPy の配列を渡す（要素が <code>np.float64</code>。補正されない）</td>
+<td style="text-align:right">100000.00000133288</td>
+<td style="text-align:right">\(1.3\times10^{-6}\)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>単純な和は誤差が項数に比例して育つ</strong>。</li>
+<li><strong>ペアワイズ和</strong>（項を 2 分割して再帰的に足す）は誤差が \(\log n\) 程度で育つ〔補足〕。NumPy の文書は「多くの場合 部分的にペアワイズ和を使う」と書き、軸の指定によっては適用されない場合があるとする。Julia の <code>sum</code> も同種の工夫を持つが、<strong>結果の最後の桁は実装で違う</strong>。</li>
+<li><strong>カハンの補正和</strong>（下の式で、失われた下位の桁 <code>c</code> を次の足し算に持ち越す）は誤差を項数にほぼ依存させない。<code>math.fsum</code> は厳密に丸める。</li>
+</ul>
+<pre><code class="language-python">def kahan(v):
+    s = 0.0; c = 0.0
+    for x in v:
+        y = x - c
+        t = s + y
+        c = (t - s) - y     # t に取り込まれなかった分
+        s = t
+    return s
+</code></pre>
+<p><strong>単精度（float32）では差が大きい</strong>：0.1 を \(10^7\) 個並べた配列で、<code>np.sum</code> は <code>1.0000001e+06</code>（ペアワイズで相対誤差 \(10^{-7}\) 程度）、一方 float32 の <code>cumsum</code> の最後は <strong>1.0879×10⁶</strong>（逐次の足し算で、真の値より 8.8% 大きい）。<strong>累積和を単精度で作るのは危険</strong>。</p>
+<p><strong>対策</strong>: 小さい順に足す、補正和・<code>fsum</code> を使う、累積用の変数は <strong>倍精度以上</strong> にする、大きな配列では <code>np.sum</code>（ペアワイズ）を使う。</p>
+<h2>5. オーバーフローと log-sum-exp</h2>
+<p>\(e^{z}\) は \(z\gt709.78\) で <code>inf</code>（<code>np.exp(710)</code> は <code>inf</code>）。確率の計算でよく使う \(\log\sum e^{z_i}\) や softmax で、\(z=(1000,1001,1002)\) だと</p>
+<pre><code class="language-text">素朴な log(sum(exp(z)))   → inf
+素朴な softmax             → [nan nan nan]
+最大値 m=1002 を引いてから → log-sum-exp = 1002.4076,  softmax = [0.0900, 0.2447, 0.6652]
+</code></pre>
+<p>\(\log\sum e^{z_i}=m+\log\sum e^{z_i-m}\)（上の式 F-LA-051）は数学的に同じで、最大の項が \(e^0=1\) になるので <strong>オーバーフローもアンダーフローも起きない</strong>。<strong>同じ値を出す式でも、数値的には別のアルゴリズム</strong>。</p>
+<p><strong>小さな x の <code>log(1+x)</code>・<code>exp(x)-1</code></strong>：<code>math.log(1+1e-17)</code> は <code>0.0</code>、<code>math.log1p(1e-17)</code> は <code>1e-17</code>。<code>math.exp(1e-17)-1</code> は <code>0.0</code>、<code>math.expm1(1e-17)</code> は <code>1e-17</code>。専用の関数（<code>log1p</code>、<code>expm1</code>）が桁落ちを避ける。</p>
+<h2>6. 条件数：問題の悪さ</h2>
+<p><strong>条件数</strong> は «入力の相対的な揺れが出力の相対的な揺れを何倍にするか»（<strong>問題そのものの性質</strong>）。</p>
+<blockquote>
+<p><strong>関数の評価の条件数</strong>　<code>F-LA-044</code></p>
+<div class="math-block">\[ \kappa_{f}(x) = \left|\dfrac{x\,f^{\prime}(x)}{f(x)}\right|,\qquad \dfrac{|f(x+\delta x) - f(x)|}{|f(x)|} \approx \kappa_{f}(x)\,\dfrac{|\delta x|}{|x|} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\kappa_{f}(x)\)</td>
+<td>関数 f の x での条件数（相対誤差の増幅率）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(f^{\prime}(x)\)</td>
+<td>f の導関数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\delta x\)</td>
+<td>入力 x の摂動</td>
+<td>x の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 微小な摂動の近似。f(x)=0 の近くでは κ が発散する。</p>
+<p><strong>ポイント</strong>: 例 f(x)=x−1 は x=1 の近くで κ = |x/(x−1)| が大きい。«悪条件» は問題の性質で、アルゴリズムの良し悪しとは別。</p>
+</blockquote>
+<p><strong>例</strong> \(f(x)=x-1\) は \(x=1.0001\) で \(\kappa=x/(x-1)=10001\)、\(x=1.0000001\) で約 \(10^7\)。<strong>入力が 1 に近いほど引き算は悪条件</strong>で、これが 3 節の桁落ちの本質（入力の丸め誤差 \(10^{-16}\) が、出力で \(10^{-16}\times10^7=10^{-9}\) になる）。</p>
+<p>連立方程式 \(Ax=b\) の条件数は <strong>行列の条件数</strong> で決まる：</p>
+<blockquote>
+<p><strong>行列の条件数</strong>　<code>F-LA-045</code></p>
+<div class="math-block">\[ \kappa(A) = \|A\|\,\|A^{-1}\|,\qquad \kappa_{2}(A) = \dfrac{\sigma_{\max}}{\sigma_{\min}} \ge 1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\kappa(A)\)</td>
+<td>行列 A の条件数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(|A|\)</td>
+<td>誘導ノルム（1・2・∞ のいずれか）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\sigma_{\max},\ \sigma_{\min}\)</td>
+<td>A の最大・最小の特異値</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 正則な正方行列。特異なら κ=∞。ノルムの取り方で値は変わるが、桁はほぼ同じ。</p>
+<p><strong>ポイント</strong>: 直交行列は κ₂ = 1。行・列のスケール（単位）を変えると κ は変わる。</p>
+</blockquote>
+<blockquote>
+<p><strong>連立方程式の右辺の摂動</strong>　<code>F-LA-046</code></p>
+<div class="math-block">\[ \dfrac{\|\delta x\|}{\|x\|} \le \kappa(A)\,\dfrac{\|\delta b\|}{\|b\|}\quad (A(x+\delta x) = b + \delta b) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\delta b\)</td>
+<td>右辺 b の摂動（測定誤差・丸め誤差）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\delta x\)</td>
+<td>それによる解 x の変化</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\kappa(A)\)</td>
+<td>行列の条件数</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 上限であり、必ず達するわけではない。A の摂動を含む場合は κ(A)(‖δA‖/‖A‖ + ‖δb‖/‖b‖) 程度（ε が小さいとき）。</p>
+<p><strong>ポイント</strong>: 証明は δx = A^{-1}δb、‖δx‖ ≦ ‖A^{-1}‖‖δb‖、‖b‖ ≦ ‖A‖‖x‖。</p>
+</blockquote>
+<p><strong>例（ヒルベルト行列 \(H_8\)、\(\kappa_2=1.5\times10^{10}\)）</strong> 真の解を全部 1 にとって、右辺に相対 \(9.5\times10^{-11}\) の摂動を加えると、解の相対変化は <strong>0.288</strong>。上限 \(\kappa\cdot\|\delta b\|/\|b\|=1.45\) の範囲内。入力が \(10^{-10}\) ずれるだけで解の 3 割が変わる。</p>
+<p><strong>結果の桁数の目安</strong>: \(\log_{10}\kappa(A)\) 桁が失われる（倍精度の約 16 桁から引く）。表の «観測した正しい桁数» は、解の成分ごとの最大誤差から数えた値（2 ノルムの相対誤差で数えると 0.2〜0.4 桁多い）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">n（ヒルベルト）</th>
+<th style="text-align:right">\(\log_{10}\kappa\)</th>
+<th style="text-align:right">観測した正しい桁数</th>
+<th style="text-align:right">目安（16 − log κ）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">4.2</td>
+<td style="text-align:right">13.2</td>
+<td style="text-align:right">11.8</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td style="text-align:right">7.2</td>
+<td style="text-align:right">9.6</td>
+<td style="text-align:right">8.8</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td style="text-align:right">10.2</td>
+<td style="text-align:right">6.9</td>
+<td style="text-align:right">5.8</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">13.2</td>
+<td style="text-align:right">3.8</td>
+<td style="text-align:right">2.8</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td style="text-align:right">16.3</td>
+<td style="text-align:right">0.2</td>
+<td style="text-align:right">−0.3</td>
+</tr>
+</tbody>
+</table></div>
+<p>目安は <strong>やや悲観的</strong>（約 1 桁）。<strong>条件数が \(10^{16}\) に達すると有効な桁は残らない</strong>。</p>
+<h2>7. 残差と誤差、後退誤差：アルゴリズムの良さ</h2>
+<p><strong>真の解が分からないとき、近似解 \(\hat x\) の良さは «残差» \(r=b-A\hat x\) でしか測れない</strong>。</p>
+<blockquote>
+<p><strong>残差と解の誤差の関係</strong>　<code>F-LA-047</code></p>
+<div class="math-block">\[ \dfrac{\|x - \hat x\|}{\|x\|} \le \kappa(A)\,\dfrac{\|r\|}{\|b\|},\qquad r = b - A\hat x \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\hat x\)</td>
+<td>計算で得た近似解</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>真の解</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(r\)</td>
+<td>残差ベクトル b − A x̂（x̂ は近似解）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 上限。κ(A) が大きいと、残差が小さくても解の誤差は大きいことがある。</p>
+<p><strong>ポイント</strong>: 証明は x − x̂ = A^{-1}r。残差は計算できるが、真の誤差は直接分からないので、これと κ(A) の見積もりで誤差を抑える。</p>
+</blockquote>
+<p><strong>証明</strong>: \(A(x-\hat x)=r\) から \(x-\hat x=A^{-1}r\)、\(\|x-\hat x\|\le\|A^{-1}\|\|r\|\)。\(\|b\|\le\|A\|\|x\|\) と合わせる。</p>
+<p><strong>残差が小さくても誤差が大きい</strong>（ヒルベルト行列、真の解は全部 1、NumPy <code>solve</code>）:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">n</th>
+<th style="text-align:right">\(\kappa_2\)</th>
+<th style="text-align:right">解の相対誤差</th>
+<th style="text-align:right">上限 \(\kappa\lVert r\rVert/\lVert b\rVert\)</th>
+<th style="text-align:right">後退誤差 \(\eta\)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">6</td>
+<td style="text-align:right">\(1.5\times10^{7}\)</td>
+<td style="text-align:right">\(1.4\times10^{-10}\)</td>
+<td style="text-align:right">\(2.2\times10^{-9}\)</td>
+<td style="text-align:right">\(7.0\times10^{-17}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">\(1.6\times10^{13}\)</td>
+<td style="text-align:right">\(8.7\times10^{-5}\)</td>
+<td style="text-align:right">\(1.9\times10^{-3}\)</td>
+<td style="text-align:right">\(5.5\times10^{-17}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td style="text-align:right">\(1.8\times10^{16}\)</td>
+<td style="text-align:right">\(0.33\)</td>
+<td style="text-align:right">\(2.2\)</td>
+<td style="text-align:right">\(5.4\times10^{-17}\)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>後退誤差</strong> \(\eta\) は、<strong>得られた \(\hat x\) を «少しだけ摂動した問題の厳密解» とみなしたとき、その摂動の相対的な大きさ</strong>：</p>
+<blockquote>
+<p><strong>正規化された後退誤差（Rigal–Gaches）</strong>　<code>F-LA-048</code></p>
+<div class="math-block">\[ \eta = \dfrac{\|r\|}{\|A\|\,\|\hat x\| + \|b\|},\qquad (A+\delta A)\hat x = b + \delta b,\ \dfrac{\|\delta A\|}{\|A\|} = \dfrac{\|\delta b\|}{\|b\|} = \eta \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\eta\)</td>
+<td>近似解 x̂ を «厳密解とみなせる» ような A・b の最小の相対的な摂動の大きさ</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(r\)</td>
+<td>残差 b − A x̂</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\hat x\)</td>
+<td>近似解</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 2 ノルムで ‖δA‖ ≦ η‖A‖、‖δb‖ ≦ η‖b‖ を満たす摂動の中で η が最小（本文の構成で達成。最小性の証明は省略）。</p>
+<p><strong>ポイント</strong>: 後退安定とは «η が u の数倍程度に収まる» こと。LU（部分ピボット）・QR は通常これを満たす。</p>
+</blockquote>
+<p><strong>構成</strong>（検証した）: \(E=\|A\|_2\)、\(f=\|b\|\)、\(\gamma=E\|\hat x\|/(E\|\hat x\|+f)\) として \(\delta A=\gamma\,r\hat x^T/\|\hat x\|^2\)、\(\delta b=-f\,r/(E\|\hat x\|+f)\) とおくと、\((A+\delta A)\hat x=A\hat x+\gamma r=b-(1-\gamma)r=b+\delta b\) が成り立つ。ヒルベルト 10 で実行すると \(\|\delta A\|/\|A\|=\|\delta b\|/\|b\|=5.52\times10^{-17}\)（\(=\eta\)）、\(|(A+\delta A)\hat x-(b+\delta b)|\le4.4\times10^{-16}\)。</p>
+<p><strong>読み方</strong>: <strong>\(\eta\approx5\times10^{-17}\approx u\)</strong>、つまり <code>solve</code> は «入力を機械精度の摂動だけ動かした問題» を <strong>ほぼ厳密に解いている</strong>（<strong>後退安定</strong>）。それでも解の誤差が大きいのは、<strong>問題が悪条件だから</strong>（\(\kappa\eta\) が誤差の目安：n=10 で \(8.9\times10^{-4}\)、実際は \(8.7\times10^{-5}\)）。<strong>アルゴリズムの責任（後退誤差）と問題の責任（条件数）を分けて考える</strong>。</p>
+<blockquote>
+<p><strong>前進誤差 ≲ 条件数 × 後退誤差（失われる桁の目安）</strong>　<code>F-LA-049</code></p>
+<div class="math-block">\[ \text{前進誤差} \lesssim \kappa(A)\times\text{後退誤差},\qquad \text{失われる桁数} \approx \log_{10}\kappa(A) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\kappa(A)\)</td>
+<td>行列（問題）の条件数</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 目安。後退安定なアルゴリズムでは後退誤差が u の数倍なので、前進誤差は κ·u 程度。本文のヒルベルト行列では目安より 1 桁ほど良かった。</p>
+<p><strong>ポイント</strong>: 倍精度（約 16 桁）で κ=10^8 なら有効な桁は約 8 桁。κ ≧ 10^16 では桁が残らない。</p>
+</blockquote>
+<p>したがって: <strong>(1) 後退誤差が大きい → アルゴリズムを疑う（ピボット選択なしの LU など）。(2) 後退誤差は小さいが解の誤差が大きい → 問題が悪条件。入力の精度や定式化（正規方程式を QR に変える、スケーリング、正則化）を見直す。</strong></p>
+<h2>8. 数値微分の刻み幅</h2>
+<blockquote>
+<p><strong>差分近似の誤差と最適な刻み</strong>　<code>F-LA-050</code></p>
+<div class="math-block">\[ f^{\prime}(x) \approx \dfrac{f(x+h) - f(x)}{h}\ (\text{誤差} \approx \tfrac{h}{2}|f^{\prime\prime}| + \tfrac{\varepsilon_{\mathrm{mach}}|f|}{h}),\qquad h_{\mathrm{opt}} \sim \sqrt{\varepsilon_{\mathrm{mach}}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(h\)</td>
+<td>刻み幅</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(h_{\mathrm{opt}}\)</td>
+<td>誤差が最小になる刻み（前進差分は √ε、中心差分は ε の 1/3 乗）</td>
+<td>x の単位</td>
+</tr>
+<tr>
+<td>\(\varepsilon_{\mathrm{mach}}\)</td>
+<td>機械イプシロン</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: f が滑らかで、f の評価誤差が相対 ε 程度のとき。尺度が違うなら h を x や f の大きさに比例させる。</p>
+<p><strong>ポイント</strong>: h を小さくするほど良いわけではない。打切り誤差は減るが、桁落ちで丸め誤差が 1/h に比例して増える。</p>
+</blockquote>
+<p>\(f(x)=e^x\) の \(x=1\) での微分（真の値 \(e\)）を、刻み \(h\) を変えて求めた誤差：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th style="text-align:right">h</th>
+<th style="text-align:right">前進差分の誤差</th>
+<th style="text-align:right">中心差分 \(\frac{f(x+h)-f(x-h)}{2h}\) の誤差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">\(10^{-1}\)</td>
+<td style="text-align:right">\(1.4\times10^{-1}\)</td>
+<td style="text-align:right">\(4.5\times10^{-3}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-3}\)</td>
+<td style="text-align:right">\(1.4\times10^{-3}\)</td>
+<td style="text-align:right">\(4.5\times10^{-7}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-5}\)</td>
+<td style="text-align:right">\(1.4\times10^{-5}\)</td>
+<td style="text-align:right">\(5.9\times10^{-11}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-7}\)</td>
+<td style="text-align:right">\(1.4\times10^{-7}\)</td>
+<td style="text-align:right">\(5.9\times10^{-11}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-8}\)</td>
+<td style="text-align:right"><strong>\(6.6\times10^{-9}\)</strong>（最小）</td>
+<td style="text-align:right">\(6.6\times10^{-9}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-10}\)</td>
+<td style="text-align:right">\(1.6\times10^{-6}\)</td>
+<td style="text-align:right">\(6.7\times10^{-7}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-12}\)</td>
+<td style="text-align:right">\(4.3\times10^{-4}\)</td>
+<td style="text-align:right">\(2.1\times10^{-4}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-14}\)</td>
+<td style="text-align:right">\(9.3\times10^{-3}\)</td>
+<td style="text-align:right">\(9.3\times10^{-3}\)</td>
+</tr>
+<tr>
+<td style="text-align:right">\(10^{-16}\)</td>
+<td style="text-align:right"><strong>2.7</strong>（導関数が 0 と出る）</td>
+<td style="text-align:right">2.7</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>表の中心差分 \(h=10^{-7}\) の \(5.9\times10^{-11}\) は丸めの出方がたまたま小さかった値</strong>（\(x=1.1\) では \(8.9\times10^{-10}\)、\(x=0.9\) では \(1.1\times10^{-9}\)）。丸め誤差は \(\varepsilon/h\) に比例して増える傾向が正しく、特定の 1 点の大小は当てにならない。</li>
+<li>打切り誤差は前進差分で \(h\)、中心差分で \(h^2\) に比例して <strong>h を小さくすると減る</strong>（h=\(10^{-1}\to10^{-3}\) で 100 倍、中心は \(10^4\) 倍）。</li>
+<li><strong>丸め誤差は \(\varepsilon/h\) に比例して増える</strong>。\(f(x+h)\) と \(f(x)\) が近づいて桁落ちするため。</li>
+<li>前進差分の最良は \(h\approx\sqrt{\varepsilon_{\mathrm{mach}}}=1.5\times10^{-8}\)（誤差 \(6.6\times10^{-9}\)）、中心差分は \(h\approx\varepsilon^{1/3}=6\times10^{-6}\) 付近（誤差 \(5.9\times10^{-11}\)）。<strong>中心差分は精度がずっと良い</strong>。</li>
+<li>\(h=10^{-16}\) では \(x+h=x\) になり、<strong>差分が 0 になって誤差が 2.7（＝導関数そのもの）</strong> になる。</li>
+</ul>
+<p><strong>h を小さくすればするほど良い、は誤り</strong>。可能なら <strong>自動微分</strong> や解析的な導関数を使う（ここでは扱わない）。</p>
+<h2>9. 単精度（float32）との違い</h2>
+<p>float32 は仮数 23 ビット。<code>eps = 1.19e-7</code>、最大値 \(3.4\times10^{38}\)。<code>np.float32(0.1)+np.float32(0.2)==np.float32(0.3)</code> は <strong><code>True</code></strong>（偶然、丸めで同じ値になる。倍精度では <code>False</code>）。<code>np.float32(16777216)+np.float32(1)</code> は <code>16777216</code>（\(2^{24}\) を超えると整数も表せない）。<strong>ある精度で «たまたま等しい» ことを根拠にしない</strong>。機械学習で使う半精度・bfloat16 などはここでは扱わない。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>すること</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2 つの浮動小数点数の比較</td>
+<td><code>isclose</code>（<code>rel_tol</code> と <code>abs_tol</code> を明示）</td>
+<td><code>==</code> は丸めで外れる</td>
+</tr>
+<tr>
+<td>0 との比較</td>
+<td>絶対許容誤差を問題のスケールで決める</td>
+<td>相対許容誤差は 0 で意味を持たない</td>
+</tr>
+<tr>
+<td>近い数の引き算が出る式</td>
+<td>式を変形（有理化・半角・<code>log1p</code>・<code>expm1</code>）</td>
+<td>桁落ちを式から消す</td>
+</tr>
+<tr>
+<td>多数の数を足す</td>
+<td><code>np.sum</code>（ペアワイズ）・<code>math.fsum</code>・倍精度の累積</td>
+<td>情報落ちを抑える</td>
+</tr>
+<tr>
+<td>指数・確率の計算</td>
+<td>最大値を引く（log-sum-exp）、対数で持つ</td>
+<td>オーバーフロー・アンダーフロー回避</td>
+</tr>
+<tr>
+<td>結果の信頼性が知りたい</td>
+<td>条件数（桁の目安）と後退誤差 η</td>
+<td>問題とアルゴリズムを分ける</td>
+</tr>
+<tr>
+<td>残差が小さいのに解が怪しい</td>
+<td>条件数を見る</td>
+<td>悪条件の問題</td>
+</tr>
+<tr>
+<td>数値微分</td>
+<td>中心差分、\(h\sim\varepsilon^{1/3}\times\)（x の大きさ）</td>
+<td>打切り誤差と丸め誤差の釣り合い</td>
+</tr>
+<tr>
+<td>分散の計算</td>
+<td>2 パスまたは逐次更新（Welford 法）</td>
+<td>\(E[x^2]-E[x]^2\) は桁落ち</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong><code>==</code> で浮動小数点数を比べる</strong>（<code>0.1+0.2==0.3</code> は <code>False</code>）。</li>
+<li><strong><code>isclose</code> の既定値を鵜呑みにする</strong>（ライブラリで違う。0 の近くは <code>abs_tol</code> が要る）。</li>
+<li><strong>足し算を結合法則が成り立つものとして扱う</strong>（並列化・順序の変更で結果が変わる）。</li>
+<li><strong>桁落ちを「引き算が悪い」と誤解する</strong>（引き算は厳密。悪いのは入力の誤差の増幅）。</li>
+<li><strong>残差が小さい ＝ 解が正しい</strong> と考える。</li>
+<li><strong>逆に、解が怪しいのを «実装が悪い» と考える</strong>（問題が悪条件なだけのことが多い。条件数を先に見る）。</li>
+<li><strong>数値微分の \(h\) を小さいほど良いと考える</strong>（\(10^{-16}\) で 0 になる）。</li>
+<li><strong>\(E[x^2]-E[x]^2\) で分散を計算する</strong>。負の分散が出ることもある。</li>
+<li><strong>単精度の累積和・内積を放置する</strong>。</li>
+<li><strong><code>nan</code> を含む配列で <code>max</code>・<code>sort</code> の結果を信じる</strong>（順序依存・未定義）。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>binary64 のビット配置、値（1.0、0.1、−2.5、0、−0、inf、5e−324）</td>
+<td>実行（Python <code>struct</code> でバイト列を取り出して表示）。形式の名称・符号 1・指数 11・仮数 52 は <strong>IEEE 754 の規定</strong>（規格本文は未確認。<code>numpy.finfo</code> の <code>nmant=52</code> と実際のビット列で整合）</td>
+</tr>
+<tr>
+<td>\(\varepsilon_{\mathrm{mach}}\)、最大値、最小の正規化数、最小の非正規化数</td>
+<td>実行（<code>numpy.finfo(float)</code>）。Julia の <code>eps()</code> も \(2.22\times10^{-16}\)</td>
+</tr>
+<tr>
+<td><code>0.1+0.2</code> の値、0.1 の厳密な 10 進展開</td>
+<td>実行（<code>decimal.Decimal(0.1)</code> など。Julia も同じ）</td>
+</tr>
+<tr>
+<td>積の相対誤差が \(u\) 以下（10 万回の最大 \(1.105\times10^{-16}\)）</td>
+<td>実行（<code>Fraction</code> で厳密値と比較。確認であって証明ではない）</td>
+</tr>
+<tr>
+<td><code>isclose</code> の既定値と判定式</td>
+<td>実行（<code>math.isclose</code>・<code>np.isclose</code>。<code>np.isclose(1,2,rtol=.5,atol=0)</code> が <code>True</code>、引数を入れ替えると <code>False</code> ＝ b 基準の非対称な式、<code>math.isclose</code> は両方 <code>True</code> ＝ 対称）。既定値は各関数の仕様</td>
+</tr>
+<tr>
+<td>桁落ちの例 1〜4 の数値</td>
+<td>実行（Python の <code>math</code>、高精度の <code>decimal</code>（60 桁）で小さい解を確認）</td>
+</tr>
+<tr>
+<td>和の例（<code>np.sum</code>・<code>fsum</code>・ループ・Kahan・float32 <code>cumsum</code>）</td>
+<td>実行（NumPy 2.5.2・Python 3.12.14・Julia 1.13.2）。Python 3.12 の <code>sum</code> の改良は Python 文書の注記（Changed in version 3.12）。NumPy のペアワイズ和は <code>numpy.sum</code> の docstring</td>
+</tr>
+<tr>
+<td>log-sum-exp・softmax の値、<code>log1p</code>・<code>expm1</code></td>
+<td>実行（NumPy・<code>math</code>）</td>
+</tr>
+<tr>
+<td>条件数 \(\kappa_f\)、行列の条件数と摂動の不等式</td>
+<td>本文の導出（微小摂動の近似、\(\delta x=A^{-1}\delta b\)）。ヒルベルト行列の数値は実行</td>
+</tr>
+<tr>
+<td>後退誤差 \(\eta\) の構成</td>
+<td>本文の構成と実行（ヒルベルト 10 で \((A+\delta A)\hat x=b+\delta b\) を確認）。<strong>η が最小である証明は省略</strong>〔補足〕</td>
+</tr>
+<tr>
+<td>数値微分の表と最適な刻み</td>
+<td>実行（<code>math.exp</code>）。\(\sqrt\varepsilon\)・\(\varepsilon^{1/3}\) の理論値と整合</td>
+</tr>
+<tr>
+<td>float32 の <code>eps</code>、<code>0.1+0.2</code> が等しくなる、\(2^{24}\)</td>
+<td>実行（NumPy <code>finfo(float32)</code>、Julia の <code>Float32</code> も <code>true</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕Sterbenz の補題（近い数の引き算は厳密）、足し算の誤差が \(\sqrt n\) で育つという経験則、ペアワイズ和の誤差が \(\log n\) という評価は一般的な説明で、本文では導出も実験もしていない。</p>
+
+<div class="pager"><div>← <a href="07-svd.html">特異値分解・低ランク近似・PCA（SVD は最も頑健な道具）</a></div><div><a href="09-nonlinear.html">非線形方程式（二分法・ニュートン法・割線法・収束次数）</a> →</div></div>
+</div></body></html>
