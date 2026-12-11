@@ -157,3 +157,10 @@ Terraform Associate (004) の理論書（日本語・8 章）と exam.yaml・出
 - 出題範囲外・些末として置き換えたもの：Vault の環境変数（Z-CFG-028・S-CFG-030 の旧版）・動的な認証情報（Z-CFG-029 旧版）・書き込み専用の対応版（Z-CFG-030 旧版）・S3 の `.tflock` と `encrypt`（Z-STA-008・010 旧版）・ロックファイルのハッシュ接頭辞（Z-FND-005 旧版・S-FND-012 旧版）・`-parallelism`（Z-WFL-018 旧版）・`~` の記号（Z-WFL-011 旧版）・archive プロバイダーの `source`（S-CFG-018 旧版）・`tfe_outputs`（S-HCP-010 旧版）。S3 のカードは S-STA-007（`use_lockfile` と `dynamodb_table`）の 1 枚だけにし、解説に「公式ドキュメントの記載による」と書いた。S-CFG-028（ephemeral のリソースを通常の引数に渡すとエラー）は 8.2 節の実行済みの記述で、〔補足〕ではないので残した。S-HCP-010 は coverage.md の 8d から 8b に移した。
 - 答えが探しやすかった択一（S-FND-008・S-WFL-019・S-STA-003・S-IAC-007・S-HCP-004/005/009・S-IAC-001・S-WFL-005）は、選択肢を同じ形・同じ具体さにそろえた。易しすぎたもの（S-CFG-007・S-WFL-010・S-FND-009/011、穴埋め 11 枚）は、もう一段進んだ問いに替えた。正答の位置は A 29・B 29・C 28・D 29。
 - 検証：`theory`・`cards`・`validate`（ERROR 0 / WARN 0）・`resolve`（択一 86/86 一致・未解答 29、穴埋め 98/98 か所一致・未解答 32 問）。`build` は走らせていない。生成物は戻した。
+
+## 再解答（2 回目）（2026-12-11 続き）
+
+- 書き換え後に別の解き手（パックのみ・実行なし）が解き直した答え（穴埋め 32 問・択一 29 問）を `verify/` にそのまま置いた。裁定も原稿の変更もしていない。
+- 突合：択一 115/115 一致、穴埋め 134/136 か所一致、未解決 2（Z-HCP-006 の空欄 1・2 を `drift detection`・`continuous validation` と英語で答えた。設問は言語を指定していない。原稿の答えは `ドリフト検出`・`継続的な検証|継続的検証`）。未解答 0。
+- 状態は「再解答の突合中」。Z-HCP-006 は、設問に言語の指定を足すか、別名として `drift detection`・`continuous validation` を宣言するかを決めてから閉じる（この回では決めていない）。
+- `main` との差は無く（`git merge main` は Already up to date）、README.md に試験の行を足した（35 試験目）。Anki のモデル ID・guid_namespace は 35 試験で重複なし。

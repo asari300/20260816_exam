@@ -35,6 +35,7 @@ Python は **uv** で管理する。
 | [Claude Certified Architect – Foundations (CCAR-F)](exams/claude-cca-foundations/) | `exams/claude-cca-foundations/` | 完成（過去問なし・`kind: syllabus`・理論書5章・250枚・検証通過）。択一は125/125、穴埋めは150/150か所一致、未解決0。現時点で受験できるのは Claude Partner Network の所属者のみ |
 | [Certified Kubernetes Administrator (CKA)](exams/cka/) | `exams/cka/` | 完成（過去問なし・`kind: syllabus`・理論書9章・253枚・検証通過）。択一は127/127、穴埋めは147/147か所一致、未解決0。実技試験なので、カードは理論書の事実を問う形にしてある |
 | [Certified Kubernetes Application Developer (CKAD)](exams/ckad/) | `exams/ckad/` | 完成（過去問なし・`kind: syllabus`・理論書12章・216枚・検証通過）。択一は109/109、穴埋めは148/148か所一致、未解決0。実技試験なので、カードは理論書の事実を問う形にしてある。クラスターは立てず、コマンドは公式バイナリの `--help`・`--dry-run=client`・オフラインの出力で確かめた |
+| [HashiCorp Certified: Terraform Associate (004)](exams/terraform-associate/) | `exams/terraform-associate/` | 再解答の突合中（過去問なし・サンプル問題も使っていない・`kind: syllabus`・公式の出題範囲 Exam Content List 004〔Terraform 1.12〕・理論書8章・232枚）。択一は115/115、穴埋めは134/136か所一致、未解決2（Z-HCP-006 の英語表記）。CLI と HCL の記述は、アカウント不要のプロバイダーで 1.12.2 を実行して確かめた（1.17.3 と比較）。HCP Terraform の章は公式ドキュメントだけによる |
 | [OSS-DB Silver (PostgreSQL 12〜14)](exams/oss-db-silver/) | `exams/oss-db-silver/` | 完成（過去問なし・`kind: syllabus`・理論書11章・284枚・検証通過）。択一は140/141（裁定1）、穴埋めは189/189か所一致、未解決0 |
 | [Git と GitHub の基礎](exams/git-basic/) | `exams/git-basic/` | 完成（過去問なし・`kind: syllabus`・認定試験の対策教材ではない・理論書11章〔Git 9章・GitHub 2章、約80%：20%〕・212枚・検証通過）。択一は109/111（裁定2）、穴埋めは121/121か所一致、未解決0。Git の例は git 2.53.0 で実行して確かめた。GitHub の記述は docs.github.com によるもので、GitHub 上では実行していない |
 | [LinuC レベル1 Version 11.0（101・102試験）](exams/linuc-1/) | `exams/linuc-1/` | 完成（過去問なし・`kind: syllabus`・公式の出題範囲〔主題1.01〜1.13〕・理論書13章・288枚・検証通過）。択一は149/150（裁定1）、穴埋めは170/170か所一致、未解決0。実機は Debian 13 と AlmaLinux 10.3 の使い捨てコンテナで確かめた。firewalld の実行時の動作・docker・時計の書き換えは、コンテナで実行できず man ページと公式文書による |
@@ -241,7 +242,7 @@ cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable inst
 
 ## 現状と残課題
 
-- 2026-12-11 時点で `exams/` の34試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
+- 2026-12-11 時点で `exams/` の35試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
   2026-11-15 の時点では5試験だった。
 - 2026-11-15 に全体を監査し、指摘を issue #1〜#13 にして直した（作業記録
   `logs/work/2026-11-15-audit-fixes.md`）。主なもの:
