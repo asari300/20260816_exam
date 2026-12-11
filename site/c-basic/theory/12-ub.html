@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>未定義動作と安全な書き方（処理系定義・警告オプション・サニタイザ） | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 未定義動作と安全な書き方（処理系定義・警告オプション・サニタイザ）</nav>
+<h1>未定義動作と安全な書き方（処理系定義・警告オプション・サニタイザ）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>未定義動作・処理系定義動作・未規定動作</strong>を区別し、それぞれの例を挙げられる。</li>
+<li>未定義動作を含むプログラムの**「実行結果」を事実として扱ってはいけない**理由を、実例で説明できる。</li>
+<li>これまでの章に出てきた<strong>代表的な未定義動作</strong>を一覧から思い出せる。</li>
+<li>警告オプション（<code>-Wall -Wextra -pedantic</code> ほか）と<strong>サニタイザ</strong>（<code>-fsanitize=address,undefined</code>）を使って、問題を見つけられる。</li>
+<li><code>assert</code>・<code>static_assert</code>・事前検査で、前提を明示して安全に書ける。</li>
+</ul>
+<p>教材全体での比重は <strong>6%</strong>（教材独自の配分）。例は gcc 15.3.0 と clang 21.1.8、<code>-std=c17 -Wall -Wextra -pedantic</code>（C23 の例は <code>-std=c23</code>）、x86-64 Linux（LP64）。箇条番号は「C17（N2310）／C23（N3220）」の順。</p>
+<hr />
+<h2>1. 三つの「規格が決めない」動作</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区別</th>
+<th>規格の言い方</th>
+<th>処理系</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>処理系定義</strong>（implementation-defined）</td>
+<td>複数の選択肢から処理系が選び、<strong>文書化する義務がある</strong></td>
+<td>同じ処理系では一貫する</td>
+<td><code>int</code> の大きさ、素の <code>char</code> の符号、負の値の右シフト、構造体のパディング、<code>malloc(0)</code> の結果</td>
+</tr>
+<tr>
+<td><strong>未規定</strong>（unspecified）</td>
+<td>複数の選択肢を許すが、<strong>文書化の義務はなく</strong>、実行ごとに変わってもよい</td>
+<td>結果は<strong>いずれかの許された動作</strong></td>
+<td>関数の引数の評価順、同じ内容の文字列リテラルが同じ場所に置かれるか</td>
+</tr>
+<tr>
+<td><strong>未定義</strong>（undefined）</td>
+<td><strong>規格が何も要求しない</strong></td>
+<td><strong>何でも起きうる</strong>（クラッシュ、正しそうな値、最適化による意外な結果）</td>
+<td>符号付きのオーバーフロー、範囲外アクセス、空ポインタの間接参照</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>定義: 処理系定義は C17 3.4.1／C23 3.5.1、未定義は 3.4.3／3.5.3、未規定は 3.4.4／3.5.4、一覧は <strong>Annex J</strong>（J.1 未規定、J.2 未定義、J.3 処理系定義）。</li>
+<li><strong>未定義動作には「その場で止まる」「警告が出る」とは限らない</strong>。規格は、「無視して予測できない結果になる」ことから「文書化された動作をする」ことまで、すべてを許している（C17 3.4.3 の注）。</li>
+<li>規格の <code>shall</code>（「〜しなければならない」）に<strong>制約の外で</strong>違反すると、それも未定義（C17 4 p2）。<strong>制約</strong>（constraint）に違反するプログラムには、処理系が<strong>診断メッセージを出す義務</strong>がある（5.1.1.3）。診断が出ても、実行ファイルを作ってよい（gcc は多くを警告で通す）。</li>
+<li>処理系定義は<strong>その処理系のマニュアルに書いてある</strong>（GCC の「C Implementation-defined behavior」、Clang のドキュメント）。<strong>未規定・未定義は調べても書いていない</strong>ので、頼らない。</li>
+</ul>
+<hr />
+<h2>2. 未定義動作と最適化</h2>
+<p>コンパイラは、「<strong>未定義動作は起きない</strong>」と仮定してコードを変換してよい。そのため、<strong>「実行すればこうなるはず」という予想が、最適化の水準やコンパイラで変わる</strong>。</p>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+
+static int f(int x)
+{
+    return x + 1 &gt; x;
+}
+
+int main(void)
+{
+    volatile int m = INT_MAX;
+    printf(&quot;%d\n&quot;, f(m));
+}
+</code></pre>
+<pre><code class="language-text">[gcc 15.3.0]
+1
+[clang 21.1.8]
+0
+</code></pre>
+<ul>
+<li>数学なら常に真（<code>x + 1 &gt; x</code>）。<code>INT_MAX + 1</code> は<strong>符号付きのオーバーフローで未定義</strong>なので、<strong>規格は何も要求しない</strong>。上は、最適化なし（<code>-O0</code>）の gcc と clang で<strong>違う値が出た</strong>例で、どちらも規格に反しない。</li>
+<li>最適化を上げると、結果はまた変わる。</li>
+</ul>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+
+static int f(int x)
+{
+    return x + 1 &gt; x;
+}
+
+int main(void)
+{
+    volatile int m = INT_MAX;
+    printf(&quot;%d\n&quot;, f(m));
+}
+</code></pre>
+<pre><code class="language-text">1
+</code></pre>
+<ul>
+<li>上の出力は「この処理系・この最適化水準・この実行」で出た値で、<strong>事実として「INT_MAX + 1 は…になる」とは言えない</strong>。</li>
+<li>gcc・clang には、<strong>符号付きのオーバーフローを巻き戻りとして扱うオプション <code>-fwrapv</code></strong>（非標準の拡張。規格適合のコードではない）がある。</li>
+</ul>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+
+static int f(int x)
+{
+    return x + 1 &gt; x;
+}
+
+int main(void)
+{
+    volatile int m = INT_MAX;
+    printf(&quot;%d\n&quot;, f(m));
+}
+</code></pre>
+<pre><code class="language-text">0
+</code></pre>
+<ul>
+<li>同じソースが、<code>-fwrapv</code> を付けると両方で 0 になった。<strong>未定義動作に頼るのでなく、オーバーフローを起こさない・事前に検査する</strong>書き方にする（5 節）。</li>
+<li>未定義動作の影響は<strong>そこだけで済まない</strong>。それ以前の部分の最適化・分岐にも及びうる（コンパイラはその文に「到達しない」と推論できる）。<code>NULL</code> を間接参照したあとの <code>if (p == NULL)</code> が消える、などが典型。</li>
+</ul>
+<hr />
+<h2>3. 代表的な未定義動作</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>分類</th>
+<th>例</th>
+<th>章</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>整数</td>
+<td>符号付きのオーバーフロー、0 での除算、<code>INT_MIN / -1</code>、シフト量が幅以上・負、符号付きの負の左シフト</td>
+<td>3</td>
+</tr>
+<tr>
+<td>式</td>
+<td>同じオブジェクトの順序づけされていない2回の変更、<code>i = i++ + 1</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td>メモリ・ポインタ</td>
+<td>配列の範囲外、空ポインタの間接参照、野良ポインタ、ブロックを出た変数のアドレス、別の配列のポインタの比較・引き算</td>
+<td>6・7</td>
+</tr>
+<tr>
+<td>動的メモリ</td>
+<td>解放後の使用、二重解放、<code>malloc</code> していないものの <code>free</code>、確保した範囲の外</td>
+<td>8</td>
+</tr>
+<tr>
+<td>型</td>
+<td>strict aliasing 違反、<code>va_arg</code> の型の不一致、<code>printf</code> の書式と引数の不一致、型の合わない関数ポインタ経由の呼び出し</td>
+<td>5・7・11</td>
+</tr>
+<tr>
+<td>初期化・寿命</td>
+<td>初期化していない自動変数を読む、文字列リテラルの書き換え、<code>const</code> オブジェクトの書き換え</td>
+<td>6・10</td>
+</tr>
+<tr>
+<td>関数</td>
+<td>値を返さずに終わる関数の戻り値を使う、<code>noreturn</code> 関数が戻る</td>
+<td>5</td>
+</tr>
+<tr>
+<td>ライブラリ</td>
+<td><code>memcpy</code> の領域の重なり、終端の無い文字列に <code>strlen</code>、<code>isalpha</code> に範囲外の値、<code>restrict</code> の約束違反</td>
+<td>6・7</td>
+</tr>
+<tr>
+<td>並行</td>
+<td>データ競合（C11 以降の <code>&lt;threads.h&gt;</code> と <code>_Atomic</code>。本教材の範囲外）</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>この一覧は Annex J.2 の抜粋で、すべてではない</strong>（J.2 には 200 件ほど載る）。</p>
+<hr />
+<h2>4. 見つける道具</h2>
+<h3>4-1. 警告オプション</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>効果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-std=c17 -pedantic</code></td>
+<td>規格にない拡張を警告（<code>-pedantic-errors</code> ならエラー）。<strong><code>-std=</code> を付けない既定（gcc 15 は <code>gnu23</code>、clang 21 は <code>gnu17</code>）は GNU 拡張を許す</strong>。版を決めて試すときは <code>-std=c17</code> のように明示する</td>
+</tr>
+<tr>
+<td><code>-Wall</code></td>
+<td>よくある誤り（書式、未使用、<code>=</code> と <code>==</code>、戻り値、…）。<strong>「全部」ではない</strong></td>
+</tr>
+<tr>
+<td><code>-Wextra</code></td>
+<td>さらに（符号付きと符号なしの比較、引数の未使用、fallthrough、…）</td>
+</tr>
+<tr>
+<td><code>-Wshadow</code></td>
+<td>内側の名前が外側を隠す（<code>-Wall</code> に入らない）</td>
+</tr>
+<tr>
+<td><code>-Wconversion</code></td>
+<td>値が変わりうる暗黙の変換（<code>int</code> から <code>char</code> など）</td>
+</tr>
+<tr>
+<td><code>-Werror</code></td>
+<td>警告をエラーにする（CI で使う。常用すると新しいコンパイラで落ちる）</td>
+</tr>
+<tr>
+<td><code>-fanalyzer</code>（gcc）</td>
+<td>静的解析（リーク・二重解放・空ポインタ）。<strong>C 向けで、実験的</strong></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-c">int f(int n)
+{
+    char c = n;
+    int n2 = n * 2;
+    {
+        int n2 = 3;
+        c += (char)n2;
+    }
+    return c + n2;
+}
+</code></pre>
+<pre><code class="language-text">main.c:3:14: warning: conversion from 'int' to 'char' may change value [-Wconversion]
+main.c:6:13: warning: declaration of 'n2' shadows a previous local [-Wshadow]
+</code></pre>
+<pre><code class="language-c">#include &lt;stdlib.h&gt;
+
+int main(void)
+{
+    char *p = malloc(10);
+    p[0] = 'a';
+    free(p);
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">main.c:6:10: warning: dereference of possibly-NULL 'p' [CWE-690] [-Wanalyzer-possible-null-dereference]
+</code></pre>
+<ul>
+<li><strong>警告をなくすために、意味を変えるキャストで黙らせない</strong>。警告は「型や範囲を確かめよ」という合図で、確かめたうえで直す（<code>(char)n</code> は、範囲を保証したあとでのみ）。</li>
+<li>警告を出すかどうかは<strong>コンパイラ・最適化水準・版で変わる</strong>。<strong>警告が出ない = 正しい、ではない</strong>。</li>
+</ul>
+<h3>4-2. サニタイザ</h3>
+<p>実行時に、コンパイラが埋め込んだ検査で、未定義動作を<strong>報告する</strong>。<code>-g</code> を付けると行番号が出る。<strong>サニタイザが見つけるのは、実際に実行した経路だけ</strong>で、実行しなかった誤りは見つからない。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>見つけるもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-fsanitize=address</code></td>
+<td>ヒープ・スタック・グローバルの範囲外、解放後の使用、二重解放、スコープ外の使用、<strong>リーク</strong>（LeakSanitizer）</td>
+</tr>
+<tr>
+<td><code>-fsanitize=undefined</code></td>
+<td>符号付きのオーバーフロー、シフト、空ポインタ、整列違反、<code>INT_MIN / -1</code>、0 での除算、など</td>
+</tr>
+<tr>
+<td><code>-fsanitize=thread</code></td>
+<td>データ競合（<code>address</code> とは同時に使えない。本教材では実行していない〔補足〕）</td>
+</tr>
+<tr>
+<td><code>-fsanitize=memory</code>（clang）</td>
+<td>初期化していないメモリの読み取り（本教材では実行していない〔補足〕）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(int argc, char *argv[])
+{
+    (void)argv;
+    int big = INT_MAX;
+    int sum = big + argc;
+    int zero = argc - 1;
+    int q = 10 / (zero + 1);
+    printf(&quot;%d\n&quot;, q);
+    int d = 10 / zero;
+    return sum + d;
+}
+</code></pre>
+<pre><code class="language-text">[gcc 15.3.0]
+main.c:8:9: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+main.c:12:16: runtime error: division by zero
+ERROR: AddressSanitizer: FPE
+[clang 21.1.8]
+main.c:8:19: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+main.c:12:16: runtime error: division by zero
+ERROR: AddressSanitizer: FPE
+</code></pre>
+<ul>
+<li><strong>UBSan は、報告したあとも実行を続ける</strong>（既定）。上でも、1つ目のオーバーフローを報告したあと、<code>10 / zero</code> の 0 での除算まで実行された（2つ目の報告）。そのあと実機では SIGFPE で落ち、AddressSanitizer がそれを <code>FPE</code> と報告した。<strong>標準出力はバッファに残ったまま落ちたので、<code>printf</code> の 10 は出ていない</strong>（11 章）。<code>-fno-sanitize-recover=undefined</code> を付けると、最初の報告で止まる。</li>
+<li><strong>報告の列の位置（<code>8:9</code> と <code>8:19</code>）は、gcc と clang で違う</strong>。</li>
+<li><code>-O1</code> 程度で動かすと、速度と検出の釣り合いが良い。<strong>本番のビルドには使わない</strong>（遅く、メモリを食う）。<strong>テストと CI で常用する</strong>。</li>
+<li><strong>サニタイザは「ない」ことを証明しない</strong>。入力を増やし、テストを増やす。</li>
+</ul>
+<hr />
+<h2>5. 安全に書く</h2>
+<h3>5-1. 前提を書く: assert と static_assert</h3>
+<ul>
+<li><strong><code>assert(式)</code></strong>（<code>&lt;assert.h&gt;</code>）は、式が偽なら、メッセージを <code>stderr</code> に出して <code>abort</code> する。<strong>開発中の「あってはならない」条件</strong>の検査用。</li>
+<li><strong><code>NDEBUG</code> が定義されていると <code>assert</code> は何もしなくなる</strong>（式も評価されない）。<strong><code>assert</code> の中に副作用を書かない</strong>。<strong>外部の入力の検査には使わず、通常の <code>if</code> で扱う</strong>。</li>
+<li><strong><code>static_assert(式, &quot;メッセージ&quot;)</code></strong>（C11 は <code>_Static_assert</code>、<code>&lt;assert.h&gt;</code> の <code>static_assert</code>。<strong>C23 ではキーワード</strong>）は、<strong>コンパイル時</strong>の検査。前提（<code>int</code> が 4 バイト、構造体の大きさ）を書く。</li>
+</ul>
+<pre><code class="language-c">#include &lt;assert.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    static_assert(sizeof(int) == 4, &quot;int must be 4 bytes&quot;);
+    int i = 0;
+    assert(i == 0);
+    printf(&quot;%d\n&quot;, i);
+    assert(i == 1);
+    printf(&quot;ここには来ない\n&quot;);
+}
+</code></pre>
+<pre><code class="language-text">[終了コード 134]
+</code></pre>
+<ul>
+<li>失敗した <code>assert</code> は SIGABRT で終わる（終了コード 134 は 128 + 6）。メッセージ（<code>Assertion … failed.</code>）は <strong><code>stderr</code></strong> に出る。</li>
+</ul>
+<pre><code class="language-c">#define NDEBUG
+#include &lt;assert.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int i = 0;
+    assert(i++ == 0);
+    printf(&quot;%d\n&quot;, i);
+}
+</code></pre>
+<pre><code class="language-text">0
+[終了コード 0]
+</code></pre>
+<pre><code class="language-c">#include &lt;assert.h&gt;
+
+int main(void)
+{
+    static_assert(sizeof(int) == 8, &quot;int must be 8 bytes&quot;);
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">main.c:5:5: error: static assertion failed: &quot;int must be 8 bytes&quot;
+</code></pre>
+<h3>5-2. オーバーフローを起こさない</h3>
+<p><strong>起きてから直すのでなく、起こさない</strong>。符号付きの加算は、<strong>計算する前に</strong>範囲を調べる。</p>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+
+static int add_ok(int a, int b, int *out)
+{
+    if ((b &gt; 0 &amp;&amp; a &gt; INT_MAX - b) || (b &lt; 0 &amp;&amp; a &lt; INT_MIN - b))
+        return 0;
+    *out = a + b;
+    return 1;
+}
+
+int main(void)
+{
+    int r = 0;
+    printf(&quot;%d\n&quot;, add_ok(INT_MAX, 1, &amp;r));
+    int ok = add_ok(100, -30, &amp;r);
+    printf(&quot;%d %d\n&quot;, ok, r);
+    printf(&quot;%d\n&quot;, add_ok(INT_MIN, -1, &amp;r));
+}
+</code></pre>
+<pre><code class="language-text">0
+1 70
+0
+</code></pre>
+<ul>
+<li>事後に <code>a + b &lt; a</code> で調べる書き方は、<strong>符号付きでは、すでに未定義動作を踏んだあと</strong>で、最適化で消えることがある。</li>
+<li>C23 は <code>ckd_add</code>・<code>ckd_mul</code> を標準にした（3 章）。符号なしは巻き戻りが定義済みなので、範囲検査が簡単（<code>a + b &lt; a</code> で調べられる）。</li>
+</ul>
+<h3>5-3. 習慣</h3>
+<ol>
+<li><strong>すべて初期化する</strong>。ポインタは <code>NULL</code>、配列は <code>{0}</code>。</li>
+<li><strong>すべての戻り値（<code>malloc</code>・<code>fopen</code>・<code>scanf</code>・<code>fclose</code>）を調べる</strong>。</li>
+<li><strong>配列は、要素数を別に持ち、添字は検査する</strong>。文字列は大きさを確かめる（<code>snprintf</code>）。</li>
+<li><strong><code>const</code> と <code>static</code> を付ける</strong>。スコープを狭く、見える範囲を狭く。</li>
+<li><strong>符号付きと符号なしを混ぜない</strong>。要素数は <code>size_t</code>。</li>
+<li><strong>マクロより <code>static inline</code> と <code>enum</code></strong>。</li>
+<li><strong>警告を有効にして（<code>-Wall -Wextra -pedantic</code>）警告ゼロを保つ</strong>。サニタイザでテストを回す。</li>
+<li><strong><code>free</code> したら <code>NULL</code></strong>。<strong>所有権</strong>を決める（8 章）。</li>
+<li><strong>危ない関数を避ける</strong>: <code>gets</code>（削除済み）、<code>strcpy</code>・<code>strcat</code>・<code>sprintf</code>（大きさ不明）、<code>atoi</code>、書式にユーザー入力を使う <code>printf</code>。</li>
+<li><strong>規格にない拡張や処理系定義に頼るときは、コメントとテストで明記</strong>する（<code>static_assert</code> が使える）。</li>
+</ol>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>「動いた」が、規格上は未定義かもしれない</td>
+<td>サニタイザと警告で調べる。出力が正しく見えても安心しない</td>
+</tr>
+<tr>
+<td>結果が処理系で違う</td>
+<td>処理系定義か未規定。マニュアルを調べ、頼らない形に書き換える</td>
+</tr>
+<tr>
+<td>符号付きの計算が溢れうる</td>
+<td>事前検査、<code>ckd_*</code>（C23）、または符号なし・より大きい型</td>
+</tr>
+<tr>
+<td>前提（型の大きさなど）</td>
+<td><code>static_assert</code></td>
+</tr>
+<tr>
+<td>内部の「あり得ない」条件</td>
+<td><code>assert</code>（副作用なし）</td>
+</tr>
+<tr>
+<td>外部の入力の誤り</td>
+<td><code>if</code> で検査して報告。<code>assert</code> は使わない</td>
+</tr>
+<tr>
+<td>CI</td>
+<td><code>-Wall -Wextra -pedantic</code>（＋<code>-Werror</code>）とサニタイザ付きのテスト</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ol>
+<li><strong>未定義動作は「たまたま動く」ことがある</strong>。動いた = 正しい、ではない。</li>
+<li><strong>処理系定義</strong>は処理系が文書化する（頼ってよい範囲だが、移植しにくい）。<strong>未規定・未定義</strong>は頼れない。</li>
+<li><strong>最適化水準・コンパイラで結果が変わる</strong>のは、未定義・未規定の典型的な兆候。</li>
+<li><strong>符号付きのオーバーフローは未定義</strong>。<code>a + b &lt; a</code> の事後検査は当てにならない。</li>
+<li><strong><code>assert</code> は <code>NDEBUG</code> で消える</strong>。副作用を書かない。</li>
+<li><strong>警告のないコードが正しいとは限らない</strong>。警告は必要条件を一部確かめるだけ。</li>
+<li><strong>サニタイザは実行した経路だけ</strong>。入力を増やす。</li>
+<li><strong><code>-fwrapv</code> や GNU 拡張に頼ると、規格に適合しない</strong>コードになる。</li>
+<li><strong>UBSan は報告後も続行</strong>する。<code>-fno-sanitize-recover</code> で止める。</li>
+<li><strong>キャストで警告を黙らせるのは、確かめたあとだけ</strong>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>未定義動作は「規格が何も要求しない」。結果は無視から文書化された動作、停止まで</td>
+<td>C17 3.4.3・J.2／N3220 3.5.3。N2310・N3220</td>
+</tr>
+<tr>
+<td>処理系定義は文書化の義務あり、未規定は複数の選択肢で義務なし</td>
+<td>C17 3.4.1・3.4.4・J.1・J.3／N3220 3.5.1・3.5.4</td>
+</tr>
+<tr>
+<td><code>shall</code> の違反（制約の外）は未定義。制約の違反には診断が要る</td>
+<td>C17 4 p2・5.1.1.3</td>
+</tr>
+<tr>
+<td><code>INT_MAX + 1</code> を含む式の結果が最適化水準・コンパイラで変わる</td>
+<td>実行：2節の3つの例（<code>-O0</code> で gcc は 1・clang は 0、<code>-O2</code> は両方 1、<code>-fwrapv</code> は両方 0）。<strong>どれも規格が保証する値ではない</strong></td>
+</tr>
+<tr>
+<td><code>-fwrapv</code> は非標準の拡張で、符号付きのオーバーフローを巻き戻りにする</td>
+<td>GCC マニュアル（Code Gen Options）。実行：2節の例</td>
+</tr>
+<tr>
+<td><code>-Wall</code>・<code>-Wextra</code>・<code>-Wshadow</code>・<code>-Wconversion</code>・<code>-fanalyzer</code> の効果</td>
+<td>GCC マニュアル（Warning Options・Static Analyzer Options）。実行：4-1 の <code>diag</code> の例（gcc 15.3.0）</td>
+</tr>
+<tr>
+<td>ASan・UBSan・LeakSanitizer の報告</td>
+<td>GCC／Clang のマニュアル（Instrumentation Options）。実行：4-2 の例、7 章・8 章の例</td>
+</tr>
+<tr>
+<td>UBSan は既定で報告後も続行する</td>
+<td>実行：4-2 の例（オーバーフローの報告のあとで、0 での除算の報告が出た）</td>
+</tr>
+<tr>
+<td><code>assert</code> は <code>NDEBUG</code> で無効になり、式も評価されない</td>
+<td>C17 7.2 p1・p2。実行：5-1 の <code>NDEBUG</code> の例（<code>i</code> が 0 のまま）</td>
+</tr>
+<tr>
+<td><code>static_assert</code> は C11（<code>_Static_assert</code>）、C23 はキーワード</td>
+<td>C17 6.7.10・7.2／N3220 6.7.12。実行：5-1 の例（gcc の <code>static assertion failed</code>）。メッセージを日本語にすると、実行環境（C ロケールのコンテナ）で gcc の診断が8進のエスケープになったので ASCII にした</td>
+</tr>
+<tr>
+<td>符号付きの加算の事前検査</td>
+<td>C17 5.2.4.2.1（<code>INT_MAX</code>・<code>INT_MIN</code>）。実行：5-2 の例</td>
+</tr>
+<tr>
+<td>処理系定義の動作は処理系のマニュアルに書かれる</td>
+<td>GCC マニュアル「C Implementation-defined behavior」<a href="https://gcc.gnu.org/onlinedocs/gcc/C-Implementation.html">https://gcc.gnu.org/onlinedocs/gcc/C-Implementation.html</a>（参照のみ。本文は転載していない）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="11-io.html">標準入出力とファイル（printf・scanf・fgets・fopen・エラー処理）</a></div><div></div></div>
+</div></body></html>

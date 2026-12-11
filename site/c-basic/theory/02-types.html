@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>型と値（整数型・浮動小数点・文字・リテラル・limits） | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 型と値（整数型・浮動小数点・文字・リテラル・limits）</nav>
+<h1>型と値（整数型・浮動小数点・文字・リテラル・limits）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>整数型の <strong>大きさと範囲が処理系で決まる</strong>ことを理解し、<code>&lt;limits.h&gt;</code>・<code>&lt;stdint.h&gt;</code> で必要な幅を選べる。</li>
+<li><strong>符号付きオーバーフロー（未定義）と符号なしの巻き戻り（定義済み）</strong> を区別できる。</li>
+<li>整数リテラル・文字定数・浮動小数点リテラルの <strong>型</strong>を言い当てられる。</li>
+<li><code>char</code> の符号が処理系定義であることを踏まえて、バイトを安全に扱える。</li>
+<li>浮動小数点の誤差・<code>NaN</code>・無限大と、<code>float</code>／整数の変換で何が起きるかを説明できる。</li>
+<li>C99 の <code>_Bool</code>、C23 の <code>bool</code>・<code>constexpr</code>・2進リテラルを区別して使える。</li>
+</ul>
+<p>教材全体での比重は <strong>10%</strong>（教材独自の配分）。前提は <strong>x86-64 Linux（LP64）、2の補数、<code>CHAR_BIT</code> は 8</strong>。2の補数は C23 で初めて義務になった（N3220 6.2.6.2）。C17 までは、符号付き整数の表現に符号と絶対値・1の補数も許していた。</p>
+<hr />
+<h2>1. 整数型と大きさ</h2>
+<p>規格が決めるのは <strong>最小の範囲と、型どうしの大小関係</strong>だけで、実際の大きさは処理系しだい（これが処理系定義）。<code>&lt;limits.h&gt;</code> が範囲を、<code>sizeof</code> が大きさ（バイト数）を教える。</p>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+#include &lt;stddef.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    printf(&quot;CHAR_BIT=%d\n&quot;, CHAR_BIT);
+    printf(&quot;char=%zu short=%zu int=%zu long=%zu long long=%zu\n&quot;,
+           sizeof(char), sizeof(short), sizeof(int), sizeof(long), sizeof(long long));
+    printf(&quot;pointer=%zu size_t=%zu ptrdiff_t=%zu\n&quot;,
+           sizeof(void *), sizeof(size_t), sizeof(ptrdiff_t));
+    printf(&quot;INT_MIN=%d INT_MAX=%d UINT_MAX=%u\n&quot;, INT_MIN, INT_MAX, UINT_MAX);
+    printf(&quot;LONG_MAX=%ld ULONG_MAX=%lu\n&quot;, LONG_MAX, ULONG_MAX);
+    printf(&quot;LLONG_MAX=%lld\n&quot;, LLONG_MAX);
+    printf(&quot;SCHAR_MIN=%d UCHAR_MAX=%d CHAR_MIN=%d CHAR_MAX=%d\n&quot;, SCHAR_MIN, UCHAR_MAX, CHAR_MIN, CHAR_MAX);
+}
+</code></pre>
+<pre><code class="language-text">CHAR_BIT=8
+char=1 short=2 int=4 long=8 long long=8
+pointer=8 size_t=8 ptrdiff_t=8
+INT_MIN=-2147483648 INT_MAX=2147483647 UINT_MAX=4294967295
+LONG_MAX=9223372036854775807 ULONG_MAX=18446744073709551615
+LLONG_MAX=9223372036854775807
+SCHAR_MIN=-128 UCHAR_MAX=255 CHAR_MIN=-128 CHAR_MAX=127
+</code></pre>
+<ul>
+<li><code>sizeof(char)</code> は <strong>規格で必ず 1</strong>（バイトの定義）。1バイトのビット数が <code>CHAR_BIT</code>（8 以上）。</li>
+<li>規格が保証する最小は <strong><code>int</code> 16 ビット以上、<code>long</code> 32 ビット以上、<code>long long</code> 64 ビット以上</strong>（C17 5.2.4.2.1／C23 5.2.5.3.2）。大小関係は <code>short</code> ≤ <code>int</code> ≤ <code>long</code> ≤ <code>long long</code>。</li>
+<li>この環境（LP64）では <code>int</code> 32・<code>long</code> 64・ポインタ 64。<strong>Windows の 64 ビット環境（LLP64）では <code>long</code> が 32 ビット</strong>だと言われる〔補足〕（本教材では確かめていない）。<code>long</code> の大きさを仮定しない。</li>
+<li><strong><code>size_t</code></strong> は <code>sizeof</code> の結果の型で、符号なし整数。配列の添字・要素数・バイト数に使う。表示は <code>%zu</code>。<code>ptrdiff_t</code> はポインタの差の型で符号付き。</li>
+<li>値の範囲を決めたいなら、<code>&lt;stdint.h&gt;</code> の <strong>固定幅整数</strong>（C99）: <code>int8_t</code>・<code>uint8_t</code>・<code>int16_t</code>・<code>int32_t</code>・<code>int64_t</code>・<code>uint32_t</code> ほか。<strong>ちょうどその幅の型を持たない処理系には存在しない</strong>（任意）。<code>int_least32_t</code>・<code>int_fast32_t</code> は必ずある。<code>intptr_t</code>・<code>uintptr_t</code> はポインタを入れられる整数（任意）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;inttypes.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int32_t a = INT32_MAX;
+    uint64_t b = UINT64_MAX;
+    printf(&quot;%&quot; PRId32 &quot; %&quot; PRIu64 &quot;\n&quot;, a, b);
+    printf(&quot;%zu %zu\n&quot;, sizeof(int_least16_t), sizeof(int_fast16_t));
+}
+</code></pre>
+<pre><code class="language-text">2147483647 18446744073709551615
+2 8
+</code></pre>
+<ul>
+<li><code>&lt;inttypes.h&gt;</code> の <strong><code>PRId32</code>・<code>PRIu64</code> などの書式マクロ</strong>で、幅付きの型を <code>printf</code> できる。<code>int64_t</code> が <code>long</code> か <code>long long</code> かは処理系で違うので、<code>%ld</code> と決め打ちしない。</li>
+<li><code>int_fast16_t</code> は速さ優先で、この環境では 8 バイト。幅の目安であって保証ではない。</li>
+</ul>
+<hr />
+<h2>2. 符号付きと符号なし</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>範囲を超える計算</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>符号なし</strong>整数</td>
+<td><strong>定義済み</strong>。2^N を法とする（巻き戻る）。オーバーフローとは呼ばない（C17 6.2.5 p9）</td>
+</tr>
+<tr>
+<td><strong>符号付き</strong>整数</td>
+<td><strong>未定義動作</strong>（C17 6.5 p5）。巻き戻ると思ってはいけない（12 章）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    unsigned u = UINT_MAX;
+    u = u + 1;
+    printf(&quot;%u\n&quot;, u);
+    printf(&quot;%u\n&quot;, (unsigned)-1);
+    unsigned char c = 255;
+    c = c + 1;
+    printf(&quot;%d\n&quot;, c);
+    unsigned big = 3000000000u;
+    printf(&quot;%d\n&quot;, (int)big);
+}
+</code></pre>
+<pre><code class="language-text">0
+4294967295
+0
+-1294967296
+</code></pre>
+<ul>
+<li>符号なしの <code>UINT_MAX + 1</code> は 0。<code>(unsigned)-1</code> は <strong><code>UINT_MAX</code></strong>（負数を符号なしに変換すると 2^N を足した値になる。C17 6.3.1.3）。</li>
+<li><code>unsigned char</code> の <code>255 + 1</code> は、<strong>計算は <code>int</code> で行われて 256</strong>、それを代入するときに 0 になる（整数昇格。3 章）。</li>
+<li>最後の <code>(int)3000000000u</code> は <strong>結果が処理系定義</strong>（規格は「処理系定義の値になるか、処理系定義のシグナルが上がる」と言う。6.3.1.3 p3）。gcc は「2^N を法として範囲に収める」と文書化している（clang も同じ結果になった）。<strong>たまたま負の値になるからといって、符号付きのオーバーフローが定義されたことにはならない</strong>。</li>
+<li>符号なしの範囲外への負数の代入（<code>unsigned x = -1;</code>）は警告も出ずに通る。意図したものか、型の選び間違いか、区別がつかなくなる。</li>
+</ul>
+<p><strong>どちらを使うか</strong>: 個数・大きさ・添字は <code>size_t</code>（符号なし）。足し引きで負になりうる量は符号付き。<strong>符号付きと符号なしを比較・混在させない</strong>（3 章に落とし穴）。</p>
+<hr />
+<h2>3. char と文字</h2>
+<ul>
+<li><code>char</code> は文字を入れる型で、<strong>1バイト</strong>。<strong>素の <code>char</code>（<code>signed</code>・<code>unsigned</code> を付けない）が符号付きか符号なしかは処理系定義</strong>。x86-64 の gcc・clang では符号付き、ARM の Linux では符号なしが多いと言われる〔補足〕。</li>
+<li><code>signed char</code>・<code>unsigned char</code>・<code>char</code> は <strong>3つの別の型</strong>。数値として使うなら <code>signed char</code>／<code>unsigned char</code>、<strong>生のバイト列は <code>unsigned char</code></strong>。</li>
+</ul>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    unsigned char raw = 200;
+    char c = (char)raw;
+    printf(&quot;%d %d\n&quot;, raw, c);
+    printf(&quot;CHAR_MIN=%d\n&quot;, CHAR_MIN);
+    printf(&quot;%zu %zu\n&quot;, sizeof 'a', sizeof(char));
+    printf(&quot;%d %d %d\n&quot;, 'A', '\n', '\0');
+    printf(&quot;%d\n&quot;, '\x41');
+}
+</code></pre>
+<pre><code class="language-text">200 -56
+CHAR_MIN=-128
+4 1
+65 10 0
+65
+</code></pre>
+<ul>
+<li>200 を素の <code>char</code> に入れて <code>int</code> に戻すと -56。<strong>符号付きの <code>char</code> では範囲外の値</strong>で、結果は処理系定義。<code>CHAR_MIN</code> が負（この環境）なら符号付き。</li>
+<li><strong>C では文字定数 <code>'a'</code> の型は <code>int</code></strong>（<code>sizeof 'a'</code> は 4）。C++ では <code>char</code>。<strong>C23 では <code>u8'a'</code> が <code>char8_t</code>（<code>unsigned char</code>）型の文字定数になる</strong>。</li>
+<li>文字定数の値は<strong>実行文字集合</strong>での値。ASCII なら <code>'A'</code> は 65。<code>'\n'</code> は 10、<code>'\0'</code> は 0。<code>'\x41'</code> は 16 進のエスケープ。</li>
+<li>文字列の終端の <code>'\0'</code> と、<code>NULL</code>（ポインタ）と、文字 <code>'0'</code>（ASCII の 48）は<strong>別物</strong>（6 章）。</li>
+<li><code>isalpha</code> など <code>&lt;ctype.h&gt;</code> の関数は引数が <strong><code>unsigned char</code> の範囲か <code>EOF</code></strong> でなければならない。素の <code>char</code>（負の値がありうる）を直接渡すと未定義動作。<code>(unsigned char)c</code> にキャストして渡す。</li>
+</ul>
+<hr />
+<h2>4. リテラルの型</h2>
+<p>リテラルには型がある。<strong>サフィックス（<code>u</code>・<code>l</code>・<code>ll</code>）の有無と値の大きさで決まる</strong>（C17 6.4.4.1／C23 6.4.4.2）。型の名前を表示するために、C11 の <code>_Generic</code> を使う。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+#define TN(x) _Generic((x),                              \
+    int: &quot;int&quot;, unsigned: &quot;unsigned int&quot;,                 \
+    long: &quot;long&quot;, unsigned long: &quot;unsigned long&quot;,         \
+    long long: &quot;long long&quot;, unsigned long long: &quot;unsigned long long&quot;, \
+    float: &quot;float&quot;, double: &quot;double&quot;, long double: &quot;long double&quot;, \
+    char: &quot;char&quot;, default: &quot;other&quot;)
+
+int main(void)
+{
+    puts(TN(2147483647));
+    puts(TN(2147483648));
+    puts(TN(0x7fffffff));
+    puts(TN(0x80000000));
+    puts(TN(4294967295));
+    puts(TN(10u));
+    puts(TN(10UL));
+    puts(TN('a'));
+    puts(TN(1.5));
+    puts(TN(1.5f));
+    puts(TN(1.5L));
+    puts(TN(sizeof 1));
+}
+</code></pre>
+<pre><code class="language-text">int
+long
+int
+unsigned int
+long
+unsigned int
+unsigned long
+int
+double
+float
+long double
+unsigned long
+</code></pre>
+<ul>
+<li><strong>10 進のサフィックスなしは <code>int</code>・<code>long</code>・<code>long long</code> の順に入る最初の型</strong>（符号なしにはならない）。<strong>16 進・8 進のサフィックスなしは、<code>int</code>・<code>unsigned int</code>・<code>long</code>・<code>unsigned long</code>… の順</strong>。同じ値でも <code>2147483648</code>（<code>long</code>）と <code>0x80000000</code>（<code>unsigned int</code>）で型が違うのはこのため。</li>
+<li>整数リテラルに負数は無い。<code>-5</code> は <strong>単項 <code>-</code> ＋リテラル 5</strong>。<code>INT_MIN</code> が <code>(-2147483647 - 1)</code> と書かれるのは、<code>-2147483648</code> が「<code>-</code> ＋ <code>long</code> の 2147483648」になってしまうから。</li>
+<li><code>1.5</code> は <code>double</code>、<code>1.5f</code> は <code>float</code>、<code>1.5L</code> は <code>long double</code>。<strong>サフィックスなしの浮動小数点は <code>double</code></strong>。</li>
+<li>先頭が <strong>0 の整数は8進数</strong>（<code>010</code> は 8）。先頭に 0 を付けて桁をそろえない。</li>
+<li>C23 は <strong>2進リテラル <code>0b1010</code></strong> と、<strong>桁区切りの <code>'</code></strong>（<code>1'000'000</code>）を標準にした（C17 までは拡張）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int a = 0b1010;
+    long b = 1'000'000;
+    printf(&quot;%d %ld\n&quot;, a, b);
+}
+</code></pre>
+<pre><code class="language-text">10 1000000
+</code></pre>
+<ul>
+<li>C17 の <code>-pedantic</code> では、gcc が 2進リテラルに警告を出す（拡張だから）。</li>
+</ul>
+<pre><code class="language-c">int main(void)
+{
+    int a = 0b1010;
+    return a - 10;
+}
+</code></pre>
+<pre><code class="language-text">main.c:3:13: warning: binary constants are a C23 feature or GCC extension [-Wpedantic]
+</code></pre>
+<hr />
+<h2>5. 浮動小数点</h2>
+<ul>
+<li>型は <code>float</code>・<code>double</code>・<code>long double</code>。この環境では 4・8・16 バイト。表現は処理系定義だが、x86-64 の gcc・clang は IEEE 754（<code>float</code> が単精度、<code>double</code> が倍精度）。この前提のとき、実装は <code>__STDC_IEC_559__</code> を定義して Annex F への適合を示してよい（C17。C23 では新しい名前 <code>__STDC_IEC_60559_BFP__</code> に移り、旧名は廃止予定）。<strong>gcc は glibc の定義で <code>__STDC_IEC_559__</code> を定義するが、clang は既定では定義しない</strong>（<code>-dM -E</code> で確認）。</li>
+<li>10 進の小数の多くは<strong>2進で正確に表せない</strong>。<code>0.1</code> は近似値。</li>
+</ul>
+<pre><code class="language-c">#include &lt;float.h&gt;
+#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    double x = 0.1 + 0.2;
+    printf(&quot;%.17g\n&quot;, x);
+    printf(&quot;%d\n&quot;, x == 0.3);
+    printf(&quot;%d\n&quot;, fabs(x - 0.3) &lt; DBL_EPSILON);
+    float f = 16777216.0f;
+    printf(&quot;%d\n&quot;, f + 1.0f == f);
+    printf(&quot;DBL_EPSILON=%g FLT_EPSILON=%g DBL_DIG=%d FLT_DIG=%d\n&quot;, DBL_EPSILON, FLT_EPSILON, DBL_DIG, FLT_DIG);
+    volatile double zero = 0.0;
+    double inf = 1.0 / zero;
+    double nan = zero / zero;
+    printf(&quot;%g %g\n&quot;, inf, -inf);
+    printf(&quot;%d %d\n&quot;, nan == nan, isnan(nan));
+    printf(&quot;%d\n&quot;, (int)-2.7);
+    printf(&quot;%d\n&quot;, (int)2.7);
+}
+</code></pre>
+<pre><code class="language-text">0.30000000000000004
+0
+1
+1
+DBL_EPSILON=2.22045e-16 FLT_EPSILON=1.19209e-07 DBL_DIG=15 FLT_DIG=6
+inf -inf
+0 1
+-2
+2
+</code></pre>
+<ul>
+<li><code>0.1 + 0.2 == 0.3</code> は偽。<strong>浮動小数点を <code>==</code> で比べない</strong>。差が許容範囲（<code>DBL_EPSILON</code> は 1 付近の最小の刻み）より小さいかで調べる。値が大きいときは<strong>相対誤差</strong>で比べる（<code>DBL_EPSILON</code> の絶対比較は 1 付近の値向け）。</li>
+<li><code>float</code> は 24 ビットの仮数なので 16777216（2^24）を超えると整数を全部は表せず、<code>f + 1.0f == f</code> が真になる。<code>DBL_DIG</code> は「10 進で何桁までは往復で保たれるか」で、<code>double</code> が 15。</li>
+<li>0.0 で割ると IEEE 754 の処理系では <strong>±無限大</strong>、<code>0.0/0.0</code> は <strong>NaN</strong>（Not a Number）。<code>NaN</code> は自分自身とも等しくない（<code>nan == nan</code> は偽）。判定は <code>isnan</code>。ただし規格上は <strong><code>/</code> の第2オペランドが 0 のとき、型を問わず未定義</strong>（C17 6.5.5 p5）。Annex F に従う処理系（上の <code>__STDC_IEC_559__</code>）だけが IEEE 754 の結果を保証する。また<strong>整数の 0 除算は常に未定義</strong>（3 章・12 章）。</li>
+<li>浮動小数点から整数への変換は <strong>0 の方向への切り捨て</strong>（<code>(int)-2.7</code> は -2）。結果が整数型で表せない値になると<strong>未定義動作</strong>（C17 6.3.1.4）。</li>
+<li>整数から <code>float</code> への変換は、表せない値は近い値に丸められる。大きな整数を <code>float</code> に入れて使わない。</li>
+</ul>
+<hr />
+<h2>6. _Bool と bool</h2>
+<ul>
+<li>C99 で <strong><code>_Bool</code></strong> が入った。<strong>0 以外の値を入れると 1 になる</strong>（C17 6.3.1.2）。ふつうの整数への変換と違い、巻き戻りで 0 になることは無い。</li>
+<li><code>&lt;stdbool.h&gt;</code> は <code>bool</code>（<code>_Bool</code> の別名）・<code>true</code>（1）・<code>false</code>（0）を定義するマクロ（C99〜C17）。<strong>C23 では <code>bool</code>・<code>true</code>・<code>false</code> がキーワードになり、<code>&lt;stdbool.h&gt;</code> は不要</strong>（N3220 6.4.1）。</li>
+<li>関係演算子・論理演算子の結果は、<code>_Bool</code> ではなく <strong><code>int</code> の 0 か 1</strong>（3 章）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    bool b = 256;
+    unsigned char u = (unsigned char)256;
+    printf(&quot;%d %d\n&quot;, b, u);
+    printf(&quot;%d %d\n&quot;, true, false);
+    printf(&quot;%zu\n&quot;, sizeof(bool));
+}
+</code></pre>
+<pre><code class="language-text">1 0
+1 0
+1
+</code></pre>
+<ul>
+<li>C17 でも同じ例が <code>#include &lt;stdbool.h&gt;</code> を足せば動く。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    volatile double h = 0.5;
+    volatile double zero = 0.0;
+    bool b = h;
+    bool z = zero;
+    printf(&quot;%d %d\n&quot;, b, z);
+}
+</code></pre>
+<pre><code class="language-text">1 0
+</code></pre>
+<hr />
+<h2>7. const と定数</h2>
+<ul>
+<li><strong><code>const</code> を付けた変数は代入できない</strong>（コンパイルエラー）。ただし <strong>C の <code>const</code> 変数は定数式ではない</strong>（C++ と違う）。ブロックスコープの配列の大きさに使うと、可変長配列（VLA、6 章）になる（ファイルスコープでは gcc がエラー、clang は拡張として畳み込む）。</li>
+<li>名前付き定数は、<strong><code>enum</code></strong>（9 章）か <strong><code>#define</code></strong>。C23 の <strong><code>constexpr</code></strong> は、定数式であることが保証された名前付き定数を定義する。</li>
+</ul>
+<pre><code class="language-c">int main(void)
+{
+    const int n = 3;
+    n = 4;
+    return n;
+}
+</code></pre>
+<pre><code class="language-text">main.c:4:7: error: assignment of read-only variable 'n'
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+constexpr int N = 4;
+
+int main(void)
+{
+    int a[N] = {1, 2, 3, 4};
+    typeof(a[0]) first = a[0];
+    auto half = 2.5;
+    printf(&quot;%zu %d %zu\n&quot;, sizeof a / sizeof a[0], first, sizeof half);
+}
+</code></pre>
+<pre><code class="language-text">4 1 8
+</code></pre>
+<ul>
+<li>C23 の <strong><code>typeof</code></strong>（式から型を取り出す。以前は gcc・clang の拡張）も標準になった（N3220 6.7.3.6）。<code>auto</code> による型推論（初期化子から変数の型を決める。<code>auto half = 2.5;</code> は <code>double</code>）も C23 で入った（N3220 6.7.10）。上の例で動かした。</li>
+<li><code>volatile</code> は「この変数の読み書きは最適化で省いてはいけない」という印で、ハードウェアレジスタや <code>setjmp</code>／シグナルハンドラと共有する変数向け。<strong>スレッド間の同期には使えない</strong>（C11 の <code>_Atomic</code> を使う）。</li>
+</ul>
+<hr />
+<h2>8. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>値の範囲が要る</td>
+<td><code>int</code> に頼らず <code>&lt;stdint.h&gt;</code> の固定幅（<code>int32_t</code> など）か <code>&lt;limits.h&gt;</code> の定数</td>
+</tr>
+<tr>
+<td>個数・大きさ・添字</td>
+<td><code>size_t</code>（表示は <code>%zu</code>）</td>
+</tr>
+<tr>
+<td>バイト列</td>
+<td><code>unsigned char</code>（素の <code>char</code> ではない）</td>
+</tr>
+<tr>
+<td>小数を比べる</td>
+<td><code>==</code> を使わず、許容誤差か相対誤差。NaN は <code>isnan</code></td>
+</tr>
+<tr>
+<td>0 以外を真とする型が要る</td>
+<td><code>bool</code>（C23 はキーワード、C17 は <code>&lt;stdbool.h&gt;</code>）</td>
+</tr>
+<tr>
+<td>名前付きの整数定数</td>
+<td><code>enum</code>、C23 なら <code>constexpr</code>。<code>#define</code> は括弧に注意</td>
+</tr>
+</tbody>
+</table></div>
+<h2>9. 落としやすい点</h2>
+<ol>
+<li><strong>符号付きのオーバーフローは未定義</strong>。符号なしは巻き戻る（定義済み）。</li>
+<li><strong><code>long</code> の大きさは処理系しだい</strong>。LP64 では 64 ビット。64 ビットが要るなら <code>int64_t</code>。</li>
+<li><strong>素の <code>char</code> の符号は処理系定義</strong>。<code>char</code> を数値の計算やバイト列に使わない。</li>
+<li><strong><code>2147483648</code> は <code>long</code></strong>、<code>0x80000000</code> は <code>unsigned int</code>。リテラルの型で式の型が変わる。</li>
+<li><strong><code>0.1 + 0.2 != 0.3</code></strong>。浮動小数点の <code>==</code>・<code>!=</code> は危ない。</li>
+<li><strong>先頭が 0 の整数リテラルは8進数</strong>。</li>
+<li><strong><code>'a'</code> は <code>int</code></strong>（C）。<code>sizeof 'a'</code> は 4。</li>
+<li><strong><code>float</code> や <code>double</code> から整数への変換は切り捨て</strong>で、範囲外は未定義。</li>
+<li><strong><code>unsigned x = -1;</code> は通る</strong>。<code>UINT_MAX</code> になる。</li>
+<li><strong><code>sizeof</code> の結果は <code>size_t</code></strong>（符号なし）。<code>%d</code> ではなく <code>%zu</code>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>整数型の最小範囲（<code>int</code> 16 ビット以上など）と <code>&lt;limits.h&gt;</code></td>
+<td>C17 5.2.4.2.1／C23 5.2.5.3.2。実行：1節の例（LP64 での値）</td>
+</tr>
+<tr>
+<td><code>sizeof(char)</code> は 1、<code>CHAR_BIT</code> は 8 以上</td>
+<td>C17 6.5.3.4／5.2.4.2.1。実行：1節の例</td>
+</tr>
+<tr>
+<td>2の補数は C23 で義務、C17 までは3方式</td>
+<td>N3220 6.2.6.2。C17 6.2.6.2</td>
+</tr>
+<tr>
+<td>符号なしは 2^N を法とする。負数→符号なしは 2^N を足した値</td>
+<td>C17 6.2.5 p9・6.3.1.3 p2。実行：2節の例</td>
+</tr>
+<tr>
+<td>範囲外の符号付きへの変換は処理系定義（またはシグナル）</td>
+<td>C17 6.3.1.3 p3。実行：2節の例（gcc・clang は -1294967296）</td>
+</tr>
+<tr>
+<td>符号付きのオーバーフローは未定義</td>
+<td>C17 6.5 p5。J.2（未定義動作の一覧）。12 章の実行（UBSan）</td>
+</tr>
+<tr>
+<td>素の <code>char</code> の符号は処理系定義</td>
+<td>C17 6.2.5 p15・J.3.4。実行：3節の例（<code>CHAR_MIN</code> が負）</td>
+</tr>
+<tr>
+<td><code>'a'</code> の型は <code>int</code>（C）。<code>u8'a'</code> は C23</td>
+<td>C17 6.4.4.4 p10。N3220 6.4.4.5。実行：3節の例</td>
+</tr>
+<tr>
+<td>整数リテラルの型の決め方（10進と16進の違い）</td>
+<td>C17 6.4.4.1 の表／C23 6.4.4.2。実行：4節の <code>_Generic</code></td>
+</tr>
+<tr>
+<td>2進リテラル・桁区切り <code>'</code> は C23</td>
+<td>N3220 6.4.4.2・6.4.4.3。実行：<code>-std=c23</code>（gcc の <code>-pedantic</code> は C17 で警告）</td>
+</tr>
+<tr>
+<td><code>0.1 + 0.2 != 0.3</code>、<code>float</code> の 2^24 超、NaN と無限大</td>
+<td>IEEE 754。C17 Annex F。実行：5節の例</td>
+</tr>
+<tr>
+<td>gcc は <code>__STDC_IEC_559__</code> を定義、clang は既定で定義しない。C23 は <code>__STDC_IEC_60559_BFP__</code>（旧名は obsolescent）</td>
+<td>実行：<code>gcc／clang -dM -E</code>（手元）。N3220 6.10.10.2</td>
+</tr>
+<tr>
+<td>浮動小数点→整数は0方向への切り捨て、範囲外は未定義</td>
+<td>C17 6.3.1.4。実行：5節の例（範囲内）</td>
+</tr>
+<tr>
+<td><code>_Bool</code> は 0 以外で 1。C23 で <code>bool</code> がキーワード</td>
+<td>C17 6.3.1.2。N3220 6.4.1・6.3.1.2。実行：6節の例</td>
+</tr>
+<tr>
+<td><code>const</code> は定数式ではない。C23 <code>constexpr</code></td>
+<td>C17 6.6。N3220 6.7.2（<code>constexpr</code>）。実行：7節の例</td>
+</tr>
+<tr>
+<td><code>typeof</code> と <code>auto</code>（型推論）は C23 で標準</td>
+<td>N3220 6.7.3.6・6.7.10。実行：7節の例</td>
+</tr>
+<tr>
+<td><code>&lt;inttypes.h&gt;</code> の <code>PRId32</code> などの書式マクロ</td>
+<td>C17／C23 7.8。実行：1節の例</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-build.html">プログラムの構造とビルド（翻訳単位・プリプロセッサ・コンパイルとリンク）</a></div><div><a href="03-expr.html">演算子と式（優先順位・評価順序・昇格と変換・ビット演算・シフト）</a> →</div></div>
+</div></body></html>
