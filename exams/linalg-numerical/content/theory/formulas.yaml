@@ -212,3 +212,74 @@ formulas:
     conditions: 正方行列（m=n）。厳密な算術での同値。浮動小数点では «どのくらい特異に近いか» を条件数で測る。
     note: 正則・全単射・det ≠ 0・零固有値を持たない、も同値（6 章）。
 
+  # ================================================================== 04 LU分解とピボット選択
+  - id: F-LA-017
+    field: LU分解とピボット選択
+    topic: LU分解
+    name: LU 分解（行の入れ替えつき）
+    latex: 'PA = LU'
+    vars:
+      - {sym: 'A', desc: n×n の正方行列, unit: '-'}
+      - {sym: 'P', desc: 置換行列（部分ピボット選択で決まる行の入れ替え）, unit: '-'}
+      - {sym: 'L', desc: 対角が 1 の下三角行列（消去の係数＝乗数を並べたもの）, unit: '-'}
+      - {sym: 'U', desc: 上三角行列（消去後の行列）, unit: '-'}
+    conditions: 部分ピボット選択のとき、L の成分の絶対値は 1 以下。P を省いた A = LU は、途中のピボットがすべて 0 でないときだけ成り立つ。
+    note: Ax=b は Ly=Pb（前進代入）→ Ux=y（後退代入）で解く。LAPACK の dgetrf／NumPy の solve（dgesv）が行う。
+
+  - id: F-LA-018
+    field: LU分解とピボット選択
+    topic: 代入
+    name: 前進代入・後退代入
+    latex: 'y_{i} = b_{i} - \sum_{j=1}^{i-1} L_{ij}\,y_{j},\qquad x_{i} = \dfrac{1}{U_{ii}}\Bigl(y_{i} - \sum_{j=i+1}^{n} U_{ij}\,x_{j}\Bigr)'
+    vars:
+      - {sym: 'L, U', desc: LU 分解の下三角（対角 1）・上三角, unit: '-'}
+      - {sym: 'b_{i}', desc: （入れ替え後の）右辺の第 i 成分, unit: '-'}
+      - {sym: 'y_{i}', desc: Ly=b の解の第 i 成分, unit: '-'}
+      - {sym: 'x_{i}', desc: Ux=y の解の第 i 成分（i = n から下へ向かって求める）, unit: '-'}
+    conditions: U の対角 U_ii がすべて 0 でないこと（特異でないこと）。
+    note: 三角行列の連立方程式は代入だけで解け、演算回数は約 n²。
+
+  - id: F-LA-019
+    field: LU分解とピボット選択
+    topic: 計算量
+    name: LU 分解・コレスキー分解・代入の計算量
+    latex: '\text{LU: } \tfrac{2}{3}n^{3},\qquad \text{Cholesky: } \tfrac{1}{3}n^{3},\qquad \text{前進＋後退代入: } 2n^{2}'
+    vars:
+      - {sym: 'n', desc: 行列の大きさ（n×n）, unit: '個'}
+    conditions: 浮動小数点演算（加減乗除）の回数の主要項。密な行列。
+    note: n を 2 倍にすると分解は約 8 倍。右辺が増えても分解は 1 回で済み、追加は n² に比例。
+
+  - id: F-LA-020
+    field: LU分解とピボット選択
+    topic: 安定性
+    name: 成長因子（部分ピボットの最悪値）
+    latex: '\rho = \dfrac{\max_{i,j,k} |a_{ij}^{(k)}|}{\max_{i,j} |a_{ij}|},\qquad \rho \le 2^{n-1}\ (\text{部分ピボット})'
+    vars:
+      - {sym: '\rho', desc: 成長因子（消去の途中で成分が元の何倍まで大きくなるか）, unit: '-'}
+      - {sym: 'a_{ij}^{(k)}', desc: 消去の第 k 段階の行列の成分, unit: '-'}
+      - {sym: 'n', desc: 行列の大きさ, unit: '個'}
+    conditions: 上限 2^{n−1} に達する例（本文の n=60）は特殊な行列。実用の行列で ρ が大きく育つことは稀。
+    note: ρ が大きいと後退誤差が大きくなりうる。ピボット選択なしでは ρ に上限が無い。
+
+  - id: F-LA-021
+    field: LU分解とピボット選択
+    topic: コレスキー分解
+    name: コレスキー分解
+    latex: 'A = L L^{T}'
+    vars:
+      - {sym: 'A', desc: 対称正定値行列, unit: '-'}
+      - {sym: 'L', desc: 対角が正の下三角行列, unit: '-'}
+    conditions: A が対称かつ正定値のときだけ存在する。失敗（平方根の中が負）が «正定値でない» の判定に使える。
+    note: ピボット選択が不要で、LU の半分の計算量・半分の記憶領域。
+
+  - id: F-LA-022
+    field: LU分解とピボット選択
+    topic: 行列式
+    name: LU 分解からの行列式
+    latex: '\det A = (-1)^{s}\prod_{i=1}^{n} U_{ii}'
+    vars:
+      - {sym: 's', desc: 行の入れ替え（置換）の回数, unit: '個'}
+      - {sym: 'U_{ii}', desc: U の対角成分（ピボット）, unit: '-'}
+    conditions: PA=LU の L は対角が 1 なので積に現れない。
+    note: 値が極端に大きい・小さいときは対数で（Σ log|U_ii|）。slogdet がそうする。
+
