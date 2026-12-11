@@ -138,6 +138,7 @@ int main() {
 1 2 4 5 
 ```
 
+- `std::unique` が詰めるのは**隣り合う重複だけ**（`1 2 1 2 2 3` は `1 2 1 2 3` になる。全部の重複を除くなら先に `sort` する。g++・clang++ で確かめた）。
 - `remove` の後、`new_end` から `end()` までの要素は**有効だが未規定の値**（ムーブ済みの状態。使わない）。
 - **C++20 の `std::erase(v, x)`・`std::erase_if(v, pred)`** がコンテナごとに用意されている。**新しく書くなら、これを使う**。
 
@@ -244,6 +245,7 @@ main.cpp:8:12: error: no match for 'operator*' (operand type is 'std::ranges::da
 ```
 
 - `std::find(make().begin(), make().end(), 2)` のように**古い書き方は 2 つの別の一時オブジェクト**（`begin` と `end` が別の範囲）になって危険。**ranges を使うとこの種の誤りがコンパイルで止まる**。
+- **`filter` の view は `const` のままでは走査できない**（`begin()` が `const` メンバ関数でない。`const auto fv = v | std::views::filter(…); for (int x : fv)` は g++・clang++ ともエラー）。関数に渡すなら `auto &&` か値で受ける。
 - **view は元の範囲が生きている間だけ有効**。元のコンテナを変更・破棄したら、view を使わない。
 
 ---

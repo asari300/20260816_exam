@@ -84,7 +84,7 @@ dtor 3
 ```
 
 
-- `take(std::move(a))` で所有権が関数へ移り、**関数が終わるとき `dtor 1`**。戻ってきた `a` は**空**（`nullptr`）。
+- `take(std::move(a))` で所有権が関数へ移り、**値で受けた引数が壊れるときに `dtor 1`**。戻ってきた `a` は**空**（`nullptr`）。値渡しの引数が壊れるのが、関数が戻るときか、呼び出しを含む式の終わりかは**処理系定義**（`[expr.call]`（N4861 7.6.1.2／N4950 7.6.1.3））。この環境の g++・clang++ は式の終わりで、`take(std::move(a)), std::cout << "after ";` と書くと `take after dtor1` の順になった。
 - `std::vector<std::unique_ptr<T>>` は**所有する要素の集まり**として使える（コピーはできず、ムーブで渡す）。
 - ふつうの `unique_ptr<T>` は**生ポインタと同じ大きさ**（`sizeof` は 8。この環境）。
 - **`unique_ptr<T, デリータ>`**で、`delete` 以外の解放（`fclose` など）を指定できる。`release()` は所有権を放棄して生ポインタを返す（解放しない）、`reset(p)` は持ち替える。配列は `std::unique_ptr<T[]>`（`delete[]`）だが、ふつうは `std::vector`。
