@@ -441,3 +441,69 @@ formulas:
     conditions: 最大固有値が重複せず、初期ベクトルがその固有ベクトルの成分を持つとき。固有値が複素の場合は絶対値で測る。
     note: 非正規な行列では ρ(A) ＜ 1 でも途中で ‖A^k‖ が大きく膨らむことがある（本文の例）。
 
+  # ================================================================== 07 特異値分解・低ランク近似・PCA
+  - id: F-LA-036
+    field: 特異値分解・低ランク近似・PCA
+    topic: SVD
+    name: 特異値分解（SVD）
+    latex: 'A = U \Sigma V^{T},\qquad U^{T}U = I,\ V^{T}V = I,\ \Sigma = \operatorname{diag}(\sigma_{1} \ge \sigma_{2} \ge \dots \ge 0)'
+    vars:
+      - {sym: 'A', desc: m×n の任意の実行列（正方でなくてよい）, unit: '-'}
+      - {sym: 'U', desc: 左特異ベクトルを列に並べた直交行列（m×m、または簡約形で m×r）, unit: '-'}
+      - {sym: 'V', desc: 右特異ベクトルを列に並べた直交行列, unit: '-'}
+      - {sym: '\sigma_{i}', desc: 特異値（0 以上、大きい順）, unit: '-'}
+    conditions: すべての行列に存在する。特異値は一意だが、特異ベクトルの符号（と重複する特異値での基底）は一意でない。NumPy は V^T を返す。
+    note: 幾何的には «回転（V^T）→ 軸ごとの伸縮（Σ）→ 回転（U）». 単位球が楕円体に写る。
+
+  - id: F-LA-037
+    field: 特異値分解・低ランク近似・PCA
+    topic: 特異値の性質
+    name: 特異値とノルム・条件数・ランク
+    latex: '\sigma_{i}(A) = \sqrt{\lambda_{i}(A^{T}A)},\quad \|A\|_{2} = \sigma_{1},\quad \|A\|_{F} = \sqrt{\textstyle\sum_{i}\sigma_{i}^{2}},\quad \kappa_{2}(A) = \dfrac{\sigma_{1}}{\sigma_{r}},\quad \operatorname{rank}A = \#\{\sigma_{i} \gt 0\}'
+    vars:
+      - {sym: '\sigma_{i}(A)', desc: A の第 i 特異値, unit: '-'}
+      - {sym: '\lambda_{i}(A^{T}A)', desc: A^T A の固有値（0 以上）, unit: '-'}
+      - {sym: '\|A\|_{2}', desc: 行列の 2 ノルム（誘導ノルム、最大の増幅率）, unit: '-'}
+      - {sym: '\|A\|_{F}', desc: フロベニウスノルム（全成分の 2 乗和の平方根）, unit: '-'}
+      - {sym: 'r', desc: A のランク（ゼロでない特異値の個数）, unit: '個'}
+    conditions: 条件数の式は正則（または列フルランク）な A に対して。数値では «σ が許容誤差以下なら 0» としてランクを数える。
+    note: 特異値は A^T A の固有値の平方根だが、実際に A^T A を作って固有値を求めると精度が失われる（本文）。
+
+  - id: F-LA-038
+    field: 特異値分解・低ランク近似・PCA
+    topic: 低ランク近似
+    name: 最良の低ランク近似（エッカート・ヤング）
+    latex: 'A_{k} = \sum_{i=1}^{k} \sigma_{i} u_{i} v_{i}^{T},\qquad \|A - A_{k}\|_{2} = \sigma_{k+1},\quad \|A - A_{k}\|_{F} = \sqrt{\textstyle\sum_{i \gt k}\sigma_{i}^{2}}'
+    vars:
+      - {sym: 'A_{k}', desc: ランク k 以下の行列のうち A に最も近いもの, unit: '-'}
+      - {sym: 'u_{i}, v_{i}', desc: 第 i 左・右特異ベクトル, unit: '-'}
+      - {sym: '\sigma_{i}', desc: 第 i 特異値, unit: '-'}
+      - {sym: 'k', desc: 残すランク（成分の数）, unit: '個'}
+    conditions: 2 ノルム・フロベニウスノルムの両方で最良（エッカート・ヤングの定理）。
+    note: m×n の行列を k(m+n+1) 個の数で表す。圧縮・ノイズ除去・潜在因子の抽出に使う。
+
+  - id: F-LA-039
+    field: 特異値分解・低ランク近似・PCA
+    topic: 擬似逆行列
+    name: 擬似逆行列と最小ノルム最小二乗解
+    latex: 'A^{+} = V \Sigma^{+} U^{T},\quad x^{+} = A^{+}b,\quad \Sigma^{+} = \operatorname{diag}(1/\sigma_{i}\ (\sigma_{i} \gt 0),\ 0\ (\text{その他}))'
+    vars:
+      - {sym: 'A^{+}', desc: A の擬似逆行列（ムーア・ペンローズ）, unit: '-'}
+      - {sym: 'x^{+}', desc: ‖Ax − b‖ を最小にする x のうち、ノルムが最小のもの, unit: '-'}
+      - {sym: '\sigma_{i}', desc: A の特異値, unit: '-'}
+    conditions: 小さい σ を 0 とみなす許容誤差が必要（NumPy の pinv の rcond 既定は 1e-15）。A が正則なら A^+ = A^{-1}。
+    note: ランク落ちでも解が 1 つに定まる。劣決定・過決定のどちらにも使える。
+
+  - id: F-LA-040
+    field: 特異値分解・低ランク近似・PCA
+    topic: 主成分分析
+    name: 主成分分析（SVD による）
+    latex: 'X_{c} = U\Sigma V^{T},\qquad \text{第 } i \text{ 主成分の分散} = \dfrac{\sigma_{i}^{2}}{N-1},\quad \text{主成分得点} = X_{c}V = U\Sigma'
+    vars:
+      - {sym: 'X_{c}', desc: 列ごとに平均を引いた（中心化した）N×p のデータ行列, unit: '-'}
+      - {sym: 'V', desc: 主成分の方向（負荷量ベクトル）を並べた行列, unit: '-'}
+      - {sym: 'N', desc: データ（行）の数, unit: '個'}
+      - {sym: '\sigma_{i}', desc: X_c の第 i 特異値, unit: '-'}
+    conditions: 必ず中心化する。変数の単位が違うなら標準化（相関行列の PCA）も検討する。
+    note: 共分散行列 C = X_c^T X_c/(N−1) の固有値が σ²/(N−1)、固有ベクトルが V。C を作らず X_c を直接 SVD するほうが精度が良い。
+
