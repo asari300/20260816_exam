@@ -10,6 +10,7 @@ HTML版は `../../../../site/cpp-basic/index.html`、Ankiデッキは `../../../
 - [ビルドと C との違い（名前空間・iostream・-std=・ODR）](01-build.md) — C++ の版と -std=、コンパイラごとの対応状況、名前空間、iostream と printf と std::format、C では通るが C++ では通らないもの、宣言と定義と一つの定義規則（ODR）、extern "C"
 - [型と初期化（一様初期化・auto・縮小変換・const と constexpr）](02-types.md) — 初期化の種類（コピー・直接・リスト・値・既定）、未初期化、縮小変換、最も困った構文解析、auto と decltype、enum class と nullptr、キャスト、const と constexpr
 - [参照と関数（参照・オーバーロード・既定引数・演算子オーバーロード）](03-ref.md) — 左辺値参照と const 参照、引数の渡し方、ぶら下がり参照、オーバーロード解決、既定引数、配列への参照、引数の評価順序、構造化束縛、演算子オーバーロード、nodiscard
+- [クラスと RAII（コンストラクタ・デストラクタ・アクセス・メンバ初期化子）](04-class.md) — struct と class、アクセス指定、メンバ初期化子と初期化の順序、explicit と delete、デストラクタと破棄の順序、RAII、new と delete、static メンバと const メンバ関数
 
 ## 出典
 
