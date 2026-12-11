@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>電気計測 | 第二種電気主任技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 電気計測</nav>
+<h1>電気計測</h1>
+<p>出題数は4回で <strong>4問</strong>（R05-08、R06-06、R07-04、R08-04）と少ないが、<strong>R05 の問8は選択問題</strong>（問7の電子とどちらか一方）、R06〜R08 は必答。
+4問のうち3問が <strong>交流ブリッジ</strong>（浮遊容量の補償つきマクスウェル、誘導分圧器の変成器ブリッジ、直角相ブリッジ）、1問が <strong>熱電形電力計</strong>で、いずれも「平衡条件や原理の式を自分で組み立てる」形。
+三種の計測（指示計器の種類、分流器・倍率器、ブリッジの平衡条件、誤差）は前提として、この章は <strong>二種で必要な使い方</strong>を扱う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>節</th>
+<th>内容</th>
+<th>主な式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>誤差と補正、分流器・倍率器</td>
+<td>F-D2-090, 096</td>
+</tr>
+<tr>
+<td>2</td>
+<td>指示計器の波形依存と電力計（熱電形）</td>
+<td>F-D2-091, 097</td>
+</tr>
+<tr>
+<td>3</td>
+<td>交流ブリッジの平衡条件・マクスウェルブリッジ</td>
+<td>F-D2-092, 093</td>
+</tr>
+<tr>
+<td>4</td>
+<td>浮遊容量と補償</td>
+<td>（式なし。本文）</td>
+</tr>
+<tr>
+<td>5</td>
+<td>誘導分圧器（IVD）と変成器ブリッジ・直角相ブリッジ</td>
+<td>F-D2-094</td>
+</tr>
+<tr>
+<td>6</td>
+<td>ディジタル計測</td>
+<td>F-D2-098</td>
+</tr>
+</tbody>
+</table></div>
+<h2>1. 誤差</h2>
+<p><strong>誤差 = 測定値 − 真の値</strong>、<strong>補正 = 真の値 − 測定値</strong>（符号が逆）、誤差率 = 誤差 ÷ 真の値。</p>
+<p>測定量から計算する量 \(y\)（積・商）の誤差は、<strong>限界誤差</strong>（最悪の場合）なら各量の誤差率の絶対値の和、<strong>確率的</strong>（独立な誤差の標準偏差）なら2乗和の平方根。</p>
+<blockquote>
+<p><strong>誤差の伝播（積・商・和）</strong>　<code>F-D2-090</code></p>
+<div class="math-block">\[ \frac{\Delta y}{y} = \sqrt{\sum_{k}\left(m_{k}\frac{\Delta x_{k}}{x_{k}}\right)^{2}} \qquad \left(y = x_{1}^{m_{1}}x_{2}^{m_{2}}\cdots\right) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(y\)</td>
+<td>測定値から計算する量</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(x_{k}\)</td>
+<td>第 k の測定量</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(m_{k}\)</td>
+<td>x_k のべき（積なら +1、商なら −1、2乗なら 2）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\Delta x_{k}\)</td>
+<td>x_k の誤差（独立な標準偏差）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\Delta y\)</td>
+<td>y の誤差</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 誤差が小さく互いに独立なとき（確率的に足す）。最悪の場合の限界誤差は、単純に和 Σ|m_k|Δx_k/x_k をとる。</p>
+<p><strong>ポイント</strong>: 電力 P=VI の限界誤差は ±(ΔV/V+ΔI/I)。誤差＝測定値−真の値、補正＝真の値−測定値で符号が逆。</p>
+</blockquote>
+<blockquote>
+<p><strong>例1.</strong> 電圧 100 V（誤差率 ±0.5 %）と電流 5 A（±1 %）から電力 \(P=VI\) を求める。限界誤差は ±1.5 %、確率的には \(\sqrt{0.5^2+1^2}=1.12\ \%\)。
+\(P=V^2/R\) のようにべきが 2 のときは、電圧の誤差率を 2 倍して加える（電圧だけの寄与は \(2\times0.5=1\) %）。モンテカルロ法でも一致を確認した。</p>
+</blockquote>
+<h3>分流器・倍率器</h3>
+<blockquote>
+<p><strong>計器の分流器・倍率器と内部抵抗の影響</strong>　<code>F-D2-096</code></p>
+<div class="math-block">\[ R_{s} = \frac{r_{a}}{m-1} \qquad R_{m} = (m-1)\,r_{v} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R_{s}\)</td>
+<td>電流計につなぐ分流器の抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(r_{a}\)</td>
+<td>電流計の内部抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(m\)</td>
+<td>測定範囲の拡大倍率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(R_{m}\)</td>
+<td>電圧計に直列に入れる倍率器の抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(r_{v}\)</td>
+<td>電圧計の内部抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 電流計は被測定回路に直列に入るので内部抵抗 r_a が回路の電流を減らす。電圧計は並列で、内部抵抗 r_v が回路の電圧を下げる。</p>
+<p><strong>ポイント</strong>: 電圧計・電流計で抵抗を測る場合、どちらの接続でも内部抵抗による誤差が出る。</p>
+</blockquote>
+<blockquote>
+<p><strong>例2.</strong> 内部抵抗 0.5 Ω の電流計の測定範囲を 10 倍にするには、分流器 \(R_s=0.5/9=55.6\ \mathrm{m\Omega}\) を並列にする。
+内部抵抗 10 kΩ の電圧計を 5 倍にするには、倍率器 \(R_m=(5-1)\times10=40\ \mathrm{k\Omega}\) を直列にする。
+<strong>電流計は回路に直列に入る</strong>ので内部抵抗が電流を減らし、<strong>電圧計は並列</strong>で内部抵抗が電圧を下げる。</p>
+</blockquote>
+<h2>2. 指示計器と電力計</h2>
+<h3>波形による指示の違い</h3>
+<p>可動コイル形は平均値、整流形は <strong>平均値に比例して振れる</strong>が実効値で目盛ってある、可動鉄片形・熱電形・電流力計形は <strong>実効値</strong>（2乗平均）を指示する。</p>
+<blockquote>
+<p><strong>計器の波形と指示値（整流形・可動コイル形・熱電形）</strong>　<code>F-D2-097</code></p>
+<div class="math-block">\[ V_{avg} = \frac{2V_{m}}{\pi} \qquad V_{rms} = \frac{V_{m}}{\sqrt{2}} \qquad K_{f} = \frac{V_{rms}}{V_{avg}} = \frac{\pi}{2\sqrt{2}} \approx 1.11 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V_{avg}\)</td>
+<td>正弦波の全波整流の平均値</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{m}\)</td>
+<td>正弦波の最大値</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{rms}\)</td>
+<td>実効値</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(K_{f}\)</td>
+<td>波形率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 整流形計器は平均値に比例して振れ、実効値で目盛ってある。正弦波以外では目盛が合わない。熱電形・可動鉄片形は実効値（2乗平均）を指示。</p>
+<p><strong>ポイント</strong>: 正弦波以外の波形率の例: 方形波 1、三角波 2/√3≒1.155。</p>
+</blockquote>
+<blockquote>
+<p><strong>例3.</strong> 振幅 100 V の方形波を、正弦波の実効値で目盛った整流形電圧計で測る。方形波の平均値（全波整流）は 100 V、整流形は \(\pi/(2\sqrt2)=1.11\) 倍して <strong>111 V</strong> を示す。実効値は 100 V なので +11 % の誤差。
+三角波では波形率が \(2/\sqrt3=1.155\) で、整流形は実効値より 3.8 % 低く示す。熱電形なら波形によらず実効値。</p>
+</blockquote>
+<h3>熱電形電力計（R05-RIRON-08）</h3>
+<p><strong>原理。</strong> 理想変圧器で負荷電圧 \(u\) に比例する電流 \(i_1\) を、理想変流器で負荷電流 \(i\) に比例する電流 \(i_2\) をつくる。
+2つの同じ抵抗 \(R\) に \(i_1+i_2\) と \(i_1-i_2\) を流し、それぞれの発熱を <strong>熱電対</strong>（異種金属の接点に温度差を与えると熱起電力が生じる <strong>ゼーベック効果</strong>）で電圧に変える。
+2つの熱電対の起電力の差を直流電圧計で読む。</p>
+<blockquote>
+<p><strong>電力計・熱電形の原理</strong>　<code>F-D2-091</code></p>
+<div class="math-block">\[ P_{1}-P_{2} = \frac{R}{T}\int_{0}^{T}\left\{(i_{1}+i_{2})^{2}-(i_{1}-i_{2})^{2}\right\}\mathrm{d}t = \frac{4R}{T}\int_{0}^{T}i_{1}i_{2}\,\mathrm{d}t \qquad P = \frac{1}{T}\int_{0}^{T}u\,i\,\mathrm{d}t = UI\cos\theta \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{1}\)</td>
+<td>電流 i_1+i_2 が流れる抵抗の平均消費電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{2}\)</td>
+<td>電流 i_1−i_2 が流れる抵抗の平均消費電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>2つの同じ抵抗の値</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(T\)</td>
+<td>交流の周期</td>
+<td>s</td>
+</tr>
+<tr>
+<td>\(i_{1}\)</td>
+<td>負荷の電圧 u に比例させた電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(i_{2}\)</td>
+<td>負荷の電流 i に比例させた電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(u\)</td>
+<td>負荷電圧の瞬時値</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(i\)</td>
+<td>負荷電流の瞬時値</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(P\)</td>
+<td>負荷の有効電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(U\)</td>
+<td>電圧の実効値</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(I\)</td>
+<td>電流の実効値</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(\theta\)</td>
+<td>電圧と電流の位相差</td>
+<td>rad</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: (a+b)²−(a−b)²=4ab を使う。2つの抵抗の発熱を熱電対（ゼーベック効果）で電圧にし、その差を直流電圧計で読むと、差は ∫i_1i_2dt に比例する。i_1∝u、i_2∝i なので負荷の有効電力に比例する。</p>
+<p><strong>ポイント</strong>: 直流電圧計の指示は熱電対の起電力の差で、起電力は発熱（電流の2乗の平均）に比例する（R05-RIRON-08）。</p>
+</blockquote>
+<p><strong>\((a+b)^2-(a-b)^2=4ab\) だけを使う</strong>。積 \(i_1i_2\propto u\,i\) の1周期平均が有効電力 \(UI\cos\theta\) になる。
+他の選択肢（\(i_2^2\) や \(i_1^2\) の平均）は電圧だけ・電流だけの2乗の平均で、電力にならない。ペルチェ効果は電流を流して接点を冷やす・温める効果、ホール効果は磁界中で電流と直角に電圧が出る効果で、どちらも別。</p>
+<blockquote>
+<p><strong>例4.</strong> \(u=141.4\sin\omega t\ \mathrm V\)、\(i=7.07\sin(\omega t-0.6)\ \mathrm A\) なら \(P=\tfrac12\cdot141.4\cdot7.07\cos0.6=412.5\ \mathrm W\)。
+検出の比例定数を \(i_1=0.01u\)、\(i_2=0.2i\)、\(R=10\ \Omega\) とすると、2つの抵抗の電力の差は \(4R\,k_1k_2P=4\times10\times0.01\times0.2\times412.5=33.0\ \mathrm W\)（数値計算で一致）。電圧計の指示はこの差に比例する。</p>
+</blockquote>
+<h2>3. 交流ブリッジの平衡条件</h2>
+<p>検出器の両端が等電位（電流が 0）になる条件は、<strong>対辺のインピーダンスの積が等しい</strong>。</p>
+<blockquote>
+<p><strong>交流ブリッジの平衡条件</strong>　<code>F-D2-092</code></p>
+<div class="math-block">\[ Z_{1}Z_{4} = Z_{2}Z_{3} \qquad \left(|Z_{1}||Z_{4}| = |Z_{2}||Z_{3}|,\ \ \varphi_{1}+\varphi_{4} = \varphi_{2}+\varphi_{3}\right) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(Z_{1}\)</td>
+<td>検出器をはさんで電源の一方側の腕（対辺のペアは Z_1 と Z_4）</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(Z_{2}\)</td>
+<td>同じ側の隣の腕</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(Z_{3}\)</td>
+<td>他方側の腕（Z_2 の対辺）</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(Z_{4}\)</td>
+<td>他方側の隣の腕（Z_1 の対辺）</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(\varphi_{k}\)</td>
+<td>Z_k の位相角</td>
+<td>rad</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 検出器の両端が等電位（電流 0）。複素数なので、実部と虚部（または大きさと位相）の2つの条件が同時に要る。可変要素が2つ必要。</p>
+<p><strong>ポイント</strong>: 対辺のインピーダンスの積が等しい。どの腕が対辺かを図で確認すること。</p>
+</blockquote>
+<p>複素数なので、<strong>実部と虚部の2つの条件</strong>（または大きさと位相の2つ）が同時に成り立つ必要がある。
+このため可変要素は2つ必要で、その組み方（どの素子をどの辺に置くか）がブリッジの種類を決める。<strong>対辺はどれか</strong>を、必ず図で確認する。</p>
+<h3>マクスウェルブリッジ（R06-RIRON-06）</h3>
+<p>被測定インダクタ（\(R_x+\mathrm j\omega L_x\)）に対して、<strong>抵抗 \(R_2\) とコンデンサ \(C_2\) の並列</strong>の辺を置く。平衡は \(Z_xZ_2=R_1R_3\) なので、</p>
+<div class="math-block">\[Z_x=R_1R_3\left(\frac{1}{R_2}+\mathrm j\omega C_2\right)\]</div>
+<blockquote>
+<p><strong>マクスウェルブリッジの平衡条件</strong>　<code>F-D2-093</code></p>
+<div class="math-block">\[ R_{x} = \frac{R_{1}R_{3}}{R_{2}} \qquad L_{x} = C_{2}R_{1}R_{3} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R_{x}\)</td>
+<td>コイルの直列抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(L_{x}\)</td>
+<td>コイルのインダクタンス</td>
+<td>H</td>
+</tr>
+<tr>
+<td>\(R_{1}\)</td>
+<td>Z_x と隣り合う比例腕の抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{2}\)</td>
+<td>標準コンデンサ C_2 と並列に入れる可変抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{3}\)</td>
+<td>R_2 と C_2 の並列腕と隣り合う比例腕の抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(C_{2}\)</td>
+<td>標準コンデンサ</td>
+<td>F</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: Z_x=R_x+jωL_x（被測定インダクタ）の対辺が R_2 と C_2 の並列腕 Z_2。平衡は Z_xZ_2=R_1R_3 なので Z_x=R_1R_3(1/R_2+jωC_2) と書き、実部と虚部を比べる。</p>
+<p><strong>ポイント</strong>: R_x、L_x の式に ω が入らないので周波数が不明でもよい。どの辺が Z_x の対辺かは図で確認する（R06-RIRON-06）。</p>
+</blockquote>
+<p>実部から \(R_x\)、虚部から \(L_x\)。<strong>周波数 \(\omega\) が式に入らない</strong>。
+シェーリングブリッジはコンデンサの静電容量と損失角を測るブリッジ、ケルビンダブルブリッジは低抵抗の測定用で、マクスウェルブリッジとは別。</p>
+<blockquote>
+<p><strong>例5.</strong> \(R_1=100\ \Omega\)、\(R_2=2\ \mathrm{k\Omega}\)、\(R_3=500\ \Omega\)、\(C_2=0.1\ \mu\mathrm F\) で平衡したとき、\(R_x=100\times500/2000=25\ \Omega\)、\(L_x=0.1\times10^{-6}\times100\times500=5\ \mathrm{mH}\)。
+1 kHz の電源で \(Z_x=25+\mathrm j31.4\ \Omega\) を代入して \(Z_xZ_2=R_1R_3\) が成り立つことも確かめた。</p>
+</blockquote>
+<h2>4. 浮遊容量と補償（R06-RIRON-06）</h2>
+<p>実際のブリッジでは、辺や検出器と大地の間に **浮遊容量（接地容量）**があり、そこへ漏れる電流が平衡条件をずらす。対策は、<strong>検出器の端子の電位を増幅器で別の点へ反映して、浮遊容量の両端の電位差を小さくする</strong>（補償）こと、またはワグナー接地。</p>
+<p>R06-RIRON-06 の考え方は次のとおり。</p>
+<ul>
+<li>検出器 D が 0 のとき、点 c は大地と等電位になり、漏れ電流 \(I_c=0\)。点 c の電流則から \(I_x=I_1\)（辺 a-c と c-b を同じ電流が流れる）。</li>
+<li>点 d は接地線から電流 \(I_a+I_b\) が流れ込むので、\(I_2=I_3\) は成り立たない。</li>
+<li>d の電位 \(V_d\) を増幅度 \(A\) の増幅器で b に反映させると、\(V_d-V_b=(1+A)V_d\) が \(Z_2I_2\) に等しく、\(V_d=X_dI_d\)（\(X_d\) は浮遊容量のインピーダンス）。したがって</li>
+</ul>
+<div class="math-block">\[\frac{I_d}{I_2}=\frac{1}{A+1}\cdot\frac{Z_2}{X_d}\]</div>
+<p><strong>\(A\) を大きくするほど浮遊容量への漏れ電流 \(I_d\) が小さくなる</strong>。選択肢で \(A\) が分子に来るものや、\((A+1)\) の「1」を落としたものは誤り。</p>
+<h2>5. 誘導分圧器（IVD）と変成器ブリッジ</h2>
+<p>誘導分圧器は <strong>巻線の途中から電圧を取り出す分圧器</strong>で、分圧比は巻数比で決まる。巻数 \(n\) のうち \(kn\) の部分と \((1-k)n\) の部分に分けると、それぞれの電圧は \(k\dot E\) と \((1-k)\dot E\)。</p>
+<blockquote>
+<p><strong>誘導分圧器（IVD）と変成器ブリッジ</strong>　<code>F-D2-094</code></p>
+<div class="math-block">\[ V_{a} = k\,V \quad V_{b} = (1-k)\,V \qquad Z_{x} = \frac{k}{1-k}Z_{s} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V_{a}\)</td>
+<td>分圧器の一方の出力電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{b}\)</td>
+<td>分圧器の他方の出力電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V\)</td>
+<td>分圧器全体にかかる電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>分圧比（巻数の比。0〜1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(Z_{x}\)</td>
+<td>被測定インピーダンス</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(Z_{s}\)</td>
+<td>標準インピーダンス</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 無負荷の理想的な誘導分圧器（巻線が高い精度で巻数に比例）。検出器電流 0（平衡）のとき、Z_x と Z_s に流れる電流が等しい。k は実数なので、Z_x と Z_s の位相は同じ（同種の素子の比較）。</p>
+<p><strong>ポイント</strong>: R07-RIRON-04 は IVD で Z_x と Z_s を比べる（比 k/(1−k) は実数）。R08-RIRON-04 は位相が 90° 異なる2電源 U、jU を使い、j·j=−1 で虚数単位が消えて実数の平衡条件（周波数の式）になる。</p>
+</blockquote>
+<p><strong>R07-RIRON-04 の導出。</strong> 検流計が 0 のとき、被測定 \(\dot Z_X\)（電圧 \(k\dot E\)）と標準 \(\dot Z_S\)（電圧 \((1-k)\dot E\)）に <strong>同じ電流</strong>が流れる（ブリッジの平衡）。
+\((1-k)\dot E/\dot Z_S=k\dot E/\dot Z_X\) から \(\dot Z_X=\dfrac{k}{1-k}\dot Z_S\)。<strong>比が巻数比（巻線の巻数で決まる量）で決まる</strong>ので、抵抗やコンデンサの素子値のような温度や経年に頼らず、<strong>周囲温度の影響を受けにくく、経年変化が少ない</strong>。これが変成器ブリッジとよばれる理由でもある。</p>
+<blockquote>
+<p><strong>例6.</strong> \(k=0.37\) なら \(\dot Z_X/\dot Z_S=0.37/0.63=0.587\)。\(\dot Z_S=100(1+\mathrm j0.2)\ \Omega\) なら \(\dot Z_X=58.7(1+\mathrm j0.2)\ \Omega\)（位相は同じ）。
+\(k\) が実数なので、<strong>\(\dot Z_X\) と \(\dot Z_S\) は同種（位相が同じ）でなければ平衡しない</strong>。コンデンサをコンデンサで比べる、が基本。</p>
+</blockquote>
+<h3>直角相ブリッジ（R08-RIRON-04）</h3>
+<p><strong>位相が 90° 異なる2電源</strong>（\(\dot U\) と \(\mathrm j\dot U\)）を使い、抵抗 \(R_S\) と静電容量 \(C_X\) を <strong>90° ずれた電流でつり合わせる</strong>ので、平衡条件が実数の関係式（周波数の式）になる。
+D の節点の電位を 0 として電流を足すと、</p>
+<div class="math-block">\[\frac{nU/8}{R_S}+\mathrm j\omega C_X\cdot\mathrm jU=0\ \Longrightarrow\ \frac{n}{8R_S}=\omega C_X\ \Longrightarrow\ f=\frac{n}{16\pi R_SC_X}\]</div>
+<p><strong>\(\mathrm j\cdot\mathrm j=-1\) で虚数単位が消える</strong>のがこのブリッジの要点（実部と虚部を別々に立てるのではなく、位相のずれが虚数を消す）。分圧比 \(n/8\) を落とす、\(2\pi\) で割り忘れる（\(\omega\) と \(f\) の混同）のが引っかけ。</p>
+<blockquote>
+<p><strong>例7.</strong> \(n=5\)、\(R_S=100\ \mathrm{k\Omega}\)、\(C_X=1\ \mathrm{nF}\) で平衡する周波数は \(f=5/(16\pi\times10^5\times10^{-9})=994.7\ \mathrm{Hz}\)。
+電源周波数が 1010 Hz で平衡したとすると \(C_X=n/(16\pi fR_S)=0.985\ \mathrm{nF}\)（\(C_X\propto1/f\) なので、周波数が高い側で平衡したら \(C_X\) は公称値 1 nF より小さい）。</p>
+</blockquote>
+<h2>6. ディジタル計測</h2>
+<blockquote>
+<p><strong>A/D 変換の分解能と量子化誤差</strong>　<code>F-D2-098</code></p>
+<div class="math-block">\[ \Delta V = \frac{V_{FS}}{2^{N}} \qquad e_{q} = \pm\frac{\Delta V}{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\Delta V\)</td>
+<td>最小分解能（1 LSB）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{FS}\)</td>
+<td>入力のフルスケール電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>ビット数</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(e_{q}\)</td>
+<td>量子化誤差の範囲</td>
+<td>V</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 標本化定理: 標本化周波数は信号の最高周波数の2倍より大きく（エイリアシングを避ける）。</p>
+<p><strong>ポイント</strong>: 12 bit で ΔV=V_FS/4096。</p>
+</blockquote>
+<blockquote>
+<p><strong>例8.</strong> フルスケール ±5 V（幅 10 V）の 12 ビット A/D 変換器は、1 LSB \(=10/4096=2.44\ \mathrm{mV}\)、量子化誤差は ±1.22 mV。16 ビットなら 0.153 mV。
+<strong>標本化周波数は信号の最高周波数の2倍より大きく</strong>しないと、折り返し（エイリアシング）で別の周波数に見える（標本化定理）。</p>
+</blockquote>
+<h2>どう問われるか（R05〜R08）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問題</th>
+<th>内容</th>
+<th>使う式</th>
+<th>引っかけ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R05-RIRON-08</td>
+<td>熱電形交流電力計の原理</td>
+<td>F-D2-091</td>
+<td>\((a+b)^2-(a-b)^2=4ab\)。ゼーベック効果。\(R\) は分子にある</td>
+</tr>
+<tr>
+<td>R06-RIRON-06</td>
+<td>浮遊容量のある交流ブリッジ、マクスウェルブリッジ</td>
+<td>F-D2-093</td>
+<td>\(I_c=0\) から \(I_x=I_1\) だが \(I_2\ne I_3\)。\((A+1)\) の「1」</td>
+</tr>
+<tr>
+<td>R07-RIRON-04</td>
+<td>誘導分圧器の変成器ブリッジ</td>
+<td>F-D2-094</td>
+<td>\(\dot Z_X=\tfrac{k}{1-k}\dot Z_S\)。比が巻数比なので温度に強い</td>
+</tr>
+<tr>
+<td>R08-RIRON-04</td>
+<td>直角相ブリッジ、周波数・静電容量</td>
+<td>F-D2-094</td>
+<td>\(\mathrm j^2=-1\) で実数条件。\(f=\omega/2\pi\)。\(C_X\propto1/f\)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>全体の傾向。</strong>(1) ブリッジは <strong>「どの電流・電位が 0 か」から式を立てる</strong>。<strong>検出器の電流が 0 ⇒ 検出器の両端が等電位</strong> が出発点。
+(2) 解答群は、正しい式から係数（\(n/8\)、\(2\pi\)、\(R\) の位置）を1つずつ変えた誤答でできているので、導出を最後まで追うか、次元（単位）を確認すれば絞れる。
+(3) 数値の問題（R08-RIRON-04）は、解答群にある組合せから条件に最も近いものを選ぶ。計算式を先に整理してから数字を入れる。
+(4) 問題数が少ないので、<strong>R05 では電子系（問7）と計測系（問8）のどちらか</strong>、R06 以降では必答として確実に取る。</p>
+<h2>落としやすい論点</h2>
+<ul>
+<li><strong>ブリッジの対辺。</strong> 平衡条件は対辺どうしの積。図の位置を確認する。</li>
+<li><strong>実部と虚部の2つの条件。</strong> 可変要素は2つ。マクスウェルでは \(R_2\)（実部）と \(C_2\) または \(R_1\)（虚部）を調整。</li>
+<li><strong>電流計は直列、電圧計は並列。</strong> 内部抵抗の影響の向きが逆。</li>
+<li><strong>整流形と実効値形。</strong> 波形が正弦波でなければ整流形の目盛は誤差を生む。</li>
+<li><strong>誤差と補正の符号。</strong> 補正 = −誤差。限界誤差は和、確率誤差は2乗和の平方根。</li>
+<li><strong>IVD の比。</strong> \(\dot Z_X/\dot Z_S=k/(1-k)\)（\(k\) は \(\dot Z_X\) 側の電圧の割合）。逆数にしない。</li>
+<li><strong>角周波数と周波数。</strong> \(\omega=2\pi f\)。直角相ブリッジの \(f=n/(16\pi R_SC_X)\) に \(2\pi\) が入る。</li>
+</ul>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 一次試験（理論・電力・機械・法規）で <strong>4問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和5年度（2023年8月）</td>
+<td><a href="../explanations/R05/RIRON-08.html">理論 問8</a></td>
+<td>選択</td>
+<td>10点・空欄5・17〜18ページ</td>
+</tr>
+<tr>
+<td>令和6年度（2024年8月）</td>
+<td><a href="../explanations/R06/RIRON-06.html">理論 問6</a></td>
+<td>必須</td>
+<td>10点・空欄5・13〜14ページ</td>
+</tr>
+<tr>
+<td>令和7年度（2025年8月）</td>
+<td><a href="../explanations/R07/RIRON-04.html">理論 問4</a></td>
+<td>必須</td>
+<td>15点・空欄5・9〜10ページ</td>
+</tr>
+<tr>
+<td>令和8年度（2026年8月）</td>
+<td><a href="../explanations/R08/RIRON-04.html">理論 問4</a></td>
+<td>必須</td>
+<td>15点・空欄5・9〜10ページ</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-denshi.html">電子理論・電子回路</a></div><div><a href="11-hatsuden.html">発電・蓄電</a> →</div></div>
+</div></body></html>

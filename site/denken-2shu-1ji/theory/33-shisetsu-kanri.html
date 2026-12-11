@@ -1,0 +1,984 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>電気施設管理 | 第二種電気主任技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 電気施設管理</nav>
+<h1>電気施設管理</h1>
+<p>R05〜R08 の法規のうち、この分野は <strong>7問</strong>（R05 が1問、R06 が2問、R07 が2問、R08 が2問）。<strong>条文の語ではなく、運用の知識と計算</strong>が問われる。
+計算が出たのは R06-HOUKI-04（日負荷曲線）だけで、他は <strong>文章の穴埋め</strong>（用語、傾向、手順）。ただし二種では、<strong>式の意味を使って空欄の傾向（増える・減る）を判断する</strong>問が出る。</p>
+<blockquote>
+<p><strong>この章の書き方</strong></p>
+<ul>
+<li>式は導出し、数値例は <strong>Python で計算して確かめた</strong>（例1〜例9）。式ごとに <strong>適用条件（conditions）</strong> を書いた。</li>
+<li>条文を使うのは <strong>労働安全衛生規則 第339条</strong>だけ（e-Gov 法令検索で読んだ）。他は問題文と公式の正答に書かれた内容を事実とし、<strong>問題文にない補足は 〔補足〕または未確認</strong>とした。<strong>〔補足〕と未確認はカードにしない</strong>。</li>
+<li>問題文は書き写さず、問題の番号（R06-HOUKI-04 など）で指す。</li>
+</ul>
+</blockquote>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>三種で扱う</th>
+<th>二種で足される</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>高圧受電設備の保守・保護、変圧器の損失、進相コンデンサ、接地、高調波</td>
+<td>同じ範囲は前提。ここでは <strong>力率改善の式</strong>（容量・損失比）と <strong>直列リアクトル</strong>を式で押さえる</td>
+</tr>
+<tr>
+<td>需要率・負荷率・不等率（三種の理論書では〔補足〕の扱い）</td>
+<td><strong>日負荷曲線から</strong> 平均需要電力・総合負荷率・不等率・合成力率・変圧器容量を求める（R06-HOUKI-04）</td>
+</tr>
+<tr>
+<td>水力発電の電力量、設備利用率</td>
+<td>（この分野では出ていない）</td>
+</tr>
+<tr>
+<td>（出ていない）</td>
+<td><strong>周波数調整</strong>（負荷変動の周期と対策、系統周波数特性定数）、<strong>電圧・無効電力調整</strong>、<strong>短絡容量の対策</strong>、<strong>電源接続（ノンファーム・N-1電制）</strong></td>
+</tr>
+<tr>
+<td>停電作業の安全（三種でも出る範囲）</td>
+<td>同じ条文（労働安全衛生規則 第339条）。放電・検電・短絡接地の順</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>節</th>
+<th>内容</th>
+<th>式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>停電作業の安全措置（労働安全衛生規則 第339条）</td>
+<td></td>
+</tr>
+<tr>
+<td>2</td>
+<td>需要率・負荷率・不等率・合成力率・変圧器容量</td>
+<td>F-D2-350〜353</td>
+</tr>
+<tr>
+<td>3</td>
+<td>力率改善</td>
+<td>F-D2-354</td>
+</tr>
+<tr>
+<td>4</td>
+<td>周波数調整と系統周波数特性定数</td>
+<td>F-D2-355</td>
+</tr>
+<tr>
+<td>5</td>
+<td>電圧・無効電力調整、電圧低下と損失、直列リアクトル</td>
+<td>F-D2-356、358</td>
+</tr>
+<tr>
+<td>6</td>
+<td>短絡容量と対策</td>
+<td>F-D2-357</td>
+</tr>
+<tr>
+<td>7</td>
+<td>送電系統への電源接続</td>
+<td>F-D2-359</td>
+</tr>
+<tr>
+<td>8</td>
+<td>太陽電池発電設備の点検</td>
+<td>F-D2-360</td>
+</tr>
+</tbody>
+</table></div>
+<h2>出題一覧（R05〜R08）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>出題</th>
+<th>内容</th>
+<th>答え</th>
+<th>論点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R05-HOUKI-04</td>
+<td>高圧の需要家の停電作業の保安</td>
+<td>(1) 検電器具、(2) 誘導、(3) 短絡、(4) 残留電荷、(5) 放電</td>
+<td>停電の確認は <strong>検電器具</strong>。短絡接地は <strong>短絡接地器具</strong>。ケーブル・コンデンサは <strong>残留電荷</strong> を <strong>放電</strong></td>
+</tr>
+<tr>
+<td>R06-HOUKI-04</td>
+<td>変電所の日負荷曲線と設備容量</td>
+<td>(1) 9.00、(2) 75.0、(3) 1.08、(4) 73.7、(5) 17.0</td>
+<td>平均需要電力＝電力量÷24 h。総合負荷率＝平均÷<strong>合成</strong>最大。不等率＝個別最大の<strong>和</strong>÷合成最大。<strong>合成最大時</strong>の有効・無効を足す</td>
+</tr>
+<tr>
+<td>R06-HOUKI-07</td>
+<td>自家用の太陽電池発電設備の点検</td>
+<td>(1) 電圧、(2) 断路器、(3) パワーコンディショナ、(4) バイパス回路、(5) 過熱</td>
+<td>日射が弱くても <strong>電圧</strong> は定格に近い。<strong>電流が流れた状態で断路器を開かない</strong>（直流のアーク）。バイパス回路の故障で <strong>過熱</strong></td>
+</tr>
+<tr>
+<td>R07-HOUKI-04</td>
+<td>周波数変動と系統周波数特性定数</td>
+<td>(1) 予想日負荷曲線、(2) ガバナフリー、(3) 0.1、(4) 低下、(5) 自己制御性</td>
+<td>計算の意味（(\Delta f=-0.1) Hz）。<strong>K の単位 [%MW/0.1 Hz]</strong></td>
+</tr>
+<tr>
+<td>R07-HOUKI-07</td>
+<td>送電系統への電源接続</td>
+<td>(1) ノンファーム、(2) 空き容量、(3) 制限、(4) N-1電制、(5) 日本版コネクト＆マネージ</td>
+<td>ノンファーム型接続は <strong>空き容量があるときだけ</strong>。N-1電制は 1回線故障時に <strong>出力を制限</strong></td>
+</tr>
+<tr>
+<td>R08-HOUKI-05</td>
+<td>短絡容量の増加と対策</td>
+<td>(1) 増加、(2) 定格遮断電流の大きな、(3) 機械的強度、(4) 高インピーダンス、(5) 系統分割</td>
+<td><strong>許容する方策</strong>（遮断器・母線の強化）と <strong>増やさない方策</strong>（高インピーダンス変圧器・系統分割）の区別</td>
+</tr>
+<tr>
+<td>R08-HOUKI-07</td>
+<td>電圧・無効電力調整</td>
+<td>(1) 送電損失、(2) 電圧不安定現象、(3) 変圧比、(4) 励磁調整、(5) 電力用コンデンサ</td>
+<td>電圧低下 → 電流増 → <strong>損失増</strong>。調整は <strong>タップ制御</strong>と <strong>無効電力制御</strong>。軽負荷期は <strong>電力用コンデンサを開放</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>外れ選択肢の傾向：R05-HOUKI-04 は「電流計」（電流がないことしか示さない）、「放電棒」（残留電荷を逃がす道具）、R06-HOUKI-04 は <strong>逆数</strong>（0.923）・<strong>単位違い</strong>（9 000、17 000）・<strong>最大の取り違え</strong>（81.8、68.9）、R07-HOUKI-04 は <strong>単位</strong>の取り落とし（1.0）、R08-HOUKI-05 は <strong>逆向き</strong>（減少、低インピーダンス）。</p>
+<h2>1. 停電作業の安全措置（労働安全衛生規則 第339条。R05-HOUKI-04）</h2>
+<p>労働安全衛生規則 第339条（停電作業を行なう場合の措置）は、電路を開路して電気工事の作業をするとき、<strong>開路した後</strong>に、次を講ずることを事業者に義務づける（e-Gov で読んだ条文）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項・号</th>
+<th>措置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第1項第一号</td>
+<td>開路に用いた<strong>開閉器</strong>に、作業中、<strong>施錠</strong>し、若しくは通電禁止に関する所要事項を<strong>表示</strong>し、又は<strong>監視人</strong>を置く</td>
+</tr>
+<tr>
+<td>第1項第二号</td>
+<td>開路した電路が <strong>電力ケーブル、電力コンデンサー</strong>等を有し、<strong>残留電荷</strong>による危険を生ずるおそれがあるものは、<strong>安全な方法により当該残留電荷を確実に放電</strong>させる</td>
+</tr>
+<tr>
+<td>第1項第三号</td>
+<td><strong>高圧又は特別高圧</strong>の電路は、<strong>検電器具により停電を確認</strong>し、かつ、<strong>誤通電、他の電路との混触、他の電路からの誘導</strong>による感電の危険を防止するため、<strong>短絡接地器具</strong>を用いて確実に <strong>短絡接地</strong></td>
+</tr>
+<tr>
+<td>第2項</td>
+<td>作業中又は終了後に開路した電路に通電するときは、あらかじめ、作業者について <strong>感電の危険が生ずるおそれのないこと</strong>と <strong>短絡接地器具を取りはずしたこと</strong>を確認</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>(1) 検電器具</strong>：電圧がないことを確かめる。<strong>電流計は電流がないことしか示さない</strong>ので使えない（無負荷でも電圧が残る・かかっている場合がある）。</li>
+<li><strong>(2) 誘導</strong>：他の電路が近くを通ると <strong>電磁誘導や静電誘導</strong>で、停電した電路に電圧が出る。短絡接地はこれも防ぐ。</li>
+<li><strong>(3) 短絡</strong>：<strong>短絡接地器具</strong>。放電棒は残留電荷を逃がす道具で、短絡接地器具ではない。</li>
+<li><strong>(4)(5) 残留電荷 → 放電</strong>：コンデンサ・ケーブル・こう長が長い電路は充電電流が大きく、残留電荷が残る。</li>
+</ul>
+<blockquote>
+<p><strong>引っかけの型</strong>：問題文は <strong>開放 → 検電 → 短絡接地 → 放電</strong> の話の順に書かれている。条文は号に分けて措置を並べているだけで、<strong>一つの順序を定めているわけではない</strong>。要点は <strong>どれも欠かさない</strong>こと（高圧・特別高圧では検電と短絡接地の両方、ケーブル・コンデンサがあれば放電）。</p>
+</blockquote>
+<p>労働安全衛生規則 第339条は、<strong>令和5年4月1日時点の版と本文が同一</strong>（令和8年10月1日施行版を読み、比べた）。</p>
+<h2>2. 日負荷曲線の計算（R06-HOUKI-04）</h2>
+<p>三つの負荷 a、b、c の日負荷曲線（各負荷の曲線は別々で、積み上げグラフではない）から、変電所の設備容量を検討する問題。<strong>必要なのは、次の五つの量と、それぞれの出し方</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>量</th>
+<th>式</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>需要率</td>
+<td><strong>最大需要電力 ÷ 設備容量</strong></td>
+<td>1 以下。負荷設備が同時に全部は動かない度合い</td>
+</tr>
+<tr>
+<td>負荷率</td>
+<td><strong>平均需要電力 ÷ 最大需要電力</strong></td>
+<td>1 以下。1 日の電力量 ÷（最大 × 24 h）でも同じ</td>
+</tr>
+<tr>
+<td>不等率</td>
+<td><strong>個々の負荷の最大需要電力の和 ÷ 合成最大需要電力</strong></td>
+<td><strong>1 以上</strong>。最大が起きる時刻が負荷ごとに違うほど大きい</td>
+</tr>
+<tr>
+<td>総合負荷率</td>
+<td><strong>合成の平均 ÷ 合成の最大</strong></td>
+<td>不等率を使って (f_{div}\times\sum P_{avg,i}/\sum P_{max,i}) とも書ける</td>
+</tr>
+<tr>
+<td>合成力率・変圧器容量</td>
+<td>合成最大の時刻の <strong>有効電力の和</strong>と <strong>無効電力の和</strong>から</td>
+<td>力率を <strong>単純平均しない</strong>。負荷ごとの最大値を足さない</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>需要率</strong>　<code>F-D2-350</code></p>
+<div class="math-block">\[ f_{d}=\frac{P_{max}}{P_{inst}}\ \le1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{d}\)</td>
+<td>需要率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P_{max}\)</td>
+<td>最大需要電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{inst}\)</td>
+<td>負荷設備の容量の合計（設備容量）</td>
+<td>W</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 分子と分母を同じ単位（kW どうし、または kV·A どうし）にそろえる。需要率は 1 以下で、負荷設備が同時には全部動かない度合い。最大需要電力から変圧器容量を決めるときは、合成力率で皮相電力に直す（F-D2-353）。設備容量の力率が違うなら kW と kV·A を混ぜない。</p>
+<p><strong>ポイント</strong>: 例: 設備容量 360 kW、需要率 0.7 なら最大需要電力 252 kW。</p>
+</blockquote>
+<blockquote>
+<p><strong>負荷率</strong>　<code>F-D2-351</code></p>
+<div class="math-block">\[ f_{l}=\frac{P_{avg}}{P_{max}}=\frac{W}{P_{max}\,T}\ \le1 \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(f_{l}\)</td>
+<td>負荷率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P_{avg}\)</td>
+<td>平均需要電力（期間 T の平均）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{max}\)</td>
+<td>期間 T の最大需要電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(W\)</td>
+<td>期間 T の電力量</td>
+<td>J</td>
+</tr>
+<tr>
+<td>\(T\)</td>
+<td>期間（1 日なら 24 h）</td>
+<td>s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 期間 T（日、月、年）を決めて計算する。日負荷率と年負荷率は別。電力量 W を kW·h で、T を h で書けば、P_avg は kW になる（単位は両方そろえる）。負荷率は 1 以下で、1 に近いほど平らな負荷。</p>
+<p><strong>ポイント</strong>: 例: 電力量 216 MW·h、最大 12 MW の 1 日なら平均 9.00 MW、負荷率 0.75。</p>
+</blockquote>
+<blockquote>
+<p><strong>不等率と総合負荷率</strong>　<code>F-D2-352</code></p>
+<div class="math-block">\[ f_{div}=\frac{\sum_{i}P_{max,i}}{P_{max,sum}}\ \ge1 \qquad f_{l,sum}=\frac{P_{avg,sum}}{P_{max,sum}}=f_{div}\,\frac{\sum_{i}P_{avg,i}}{\sum_{i}P_{max,i}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{max,i}\)</td>
+<td>負荷 i 個別の最大需要電力（最大の時刻は負荷ごとに違ってよい）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{max,sum}\)</td>
+<td>合成（総合）した負荷曲線の最大需要電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{avg,i}\)</td>
+<td>負荷 i の平均需要電力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{avg,sum}\)</td>
+<td>合成した負荷の平均需要電力（個別の平均の和に等しい）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(f_{div},f_{l,sum}\)</td>
+<td>不等率、総合負荷率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 不等率は 1 以上（1 なら最大の時刻がそろっている）。合成の最大は、各時刻の負荷を足した曲線の最大で、個別の最大の和ではない。合成の平均は、個別の平均の和に等しい（電力量が足せるため）。右の等式は、この二つから導ける。</p>
+<p><strong>ポイント</strong>: 例（R06-HOUKI-04 の曲線）: 個別の最大 7、4、2 MW（和 13）、合成最大 12 MW で不等率 1.083。平均 9 MW、総合負荷率 9/12 = 0.75 = 1.083×9/13。</p>
+</blockquote>
+<blockquote>
+<p><strong>合成力率と変圧器の必要容量</strong>　<code>F-D2-353</code></p>
+<div class="math-block">\[ P=\sum_{i}P_{i} \qquad Q=\sum_{i}P_{i}\tan\varphi_{i}=\sum_{i}P_{i}\sqrt{\frac{1}{\cos^{2}\varphi_{i}}-1} \qquad S=\sqrt{P^{2}+Q^{2}} \qquad \cos\varphi=\frac{P}{S} \qquad S_{tr}\ge S \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{i},Q_{i}\)</td>
+<td>負荷 i の有効電力、無効電力（遅れを正）</td>
+<td>W、var</td>
+</tr>
+<tr>
+<td>\(P,Q,S\)</td>
+<td>合成した有効電力、無効電力、皮相電力</td>
+<td>W、var、V·A</td>
+</tr>
+<tr>
+<td>\(\cos\varphi_{i},\cos\varphi\)</td>
+<td>各負荷の力率、合成力率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(S_{tr}\)</td>
+<td>変圧器の容量</td>
+<td>V·A</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 足すのは、合成が最大になる時刻の各負荷の値（個別の最大値ではない）。力率は単純に平均せず、有効電力と無効電力を別々に足してから合成する。遅れ力率の負荷の tan φ を正、進み力率なら負にする。変圧器容量は、最大時の皮相電力以上の規格容量のうち最小のもの（規格容量の並びは問題の選択肢による）。</p>
+<p><strong>ポイント</strong>: 例（R06-HOUKI-04）: 合成最大の 14〜18 時は a=6 MW（力率 0.6）、b=4 MW（0.8）、c=2 MW（1.0）。Q=8+3+0=11 Mvar、S=16.28 MV·A、力率 0.737。選択肢で 16.28 以上の最小は 17.0。</p>
+</blockquote>
+<h3>例1. R06-HOUKI-04 を自分の手順で解く</h3>
+<p>三つの負荷の曲線（読み取り）：</p>
+<ul>
+<li>a：0〜6 時 3、6〜8 時 5、8〜10 時 6、10〜12 時 5、12〜14 時 7、14〜20 時 6、20〜22 時 5、22〜24 時 3 [MW]。</li>
+<li>b：0〜8 時 2、8〜12 時 4、12〜14 時 3、14〜20 時 4、20〜24 時 2 [MW]。</li>
+<li>c：0〜10 時 1、10〜12 時 2、12〜14 時 1、14〜18 時 2、18〜24 時 1 [MW]。</li>
+</ul>
+<p>合計（a+b+c）を時間帯ごとに書く：0〜6 時 6、6〜8 時 8、8〜14 時 11、14〜18 時 <strong>12</strong>、18〜20 時 11、20〜22 時 8、22〜24 時 6 [MW]。</p>
+<ol>
+<li><strong>電力量</strong> = 6×6 + 8×2 + 11×6 + 12×4 + 11×2 + 8×2 + 6×2 = <strong>216 MW·h</strong>、<strong>平均需要電力</strong> = 216/24 = <strong>9.00 MW</strong> → (1)。</li>
+<li><strong>合成の最大</strong> = 12 MW（14〜18 時）。<strong>総合負荷率</strong> = 9.00/12 = <strong>75.0 %</strong> → (2)。</li>
+<li><strong>個々の最大</strong>は a が 7、b が 4、c が 2 で、和は 13 MW。<strong>不等率</strong> = 13/12 = <strong>1.083（1.08）</strong> → (3)。</li>
+<li><strong>合成最大の 14〜18 時</strong>の各負荷は a=6、b=4、c=2 MW。無効電力は (Q=P\tan\varphi)（(\tan\varphi=\sqrt{1/\cos^2\varphi-1})）で、a は (6\times\frac{0.8}{0.6}=8)、b は (4\times\frac{0.6}{0.8}=3)、c は 0。<strong>(P=12) MW、(Q=11) Mvar</strong>。皮相電力 (S=\sqrt{12^2+11^2}=16.28) MV·A、<strong>力率 (12/16.28=0.737)</strong> → (4) 73.7 %。</li>
+<li>変圧器は <strong>最大時の皮相電力 16.28 MV·A</strong> を供給できる容量。選択肢で 16.28 以上の最小は <strong>17.0 MV·A</strong> → (5)。</li>
+</ol>
+<p><strong>検算</strong>（別の見方）：各負荷の <strong>個別の負荷率</strong>は a が 69.0 %、b が 72.9 %、c が 62.5 %。総合負荷率が <strong>これより高い 75.0 %</strong> になるのは、最大の時刻がずれて <strong>山と谷が重なる</strong>から（不等率 1.08 が効いている）。<strong>総合負荷率 = 不等率 × Σ平均 ÷ Σ最大 = 1.083 × 9/13 = 0.75</strong> で一致する。</p>
+<blockquote>
+<p><strong>引っかけの型</strong>：(2) で <strong>11 MW を最大とみなして 9/11 = 81.8 %</strong>、(3) で <strong>13/11 = 1.18</strong>、(4) で <strong>12〜14 時（a が最大の 7 MW のとき）の力率 68.9 %</strong>。<strong>合成の最大は 14〜18 時の 12 MW</strong>。(5) は <strong>kV·A と MV·A</strong>（17 000 は単位違い）。力率は <strong>単純に平均</strong>（(60+80+100)/3 = 80 %）しない。</p>
+</blockquote>
+<h3>例2. 需要率から変圧器容量を選ぶ</h3>
+<p>設備容量が 200 kW（力率 0.8）、100 kW（0.9）、60 kW（1.0）の三つの負荷群。合計 360 kW、無効電力 (200\times0.75+100\times0.484+0=198.4) kvar、合成力率 (360/\sqrt{360^2+198.4^2}=0.876)。需要率 0.7 なら最大需要電力は (0.7\times360=252) kW。<strong>各負荷が同じ割合で動く</strong>と仮定すると、必要な皮相電力は 252/0.876 = <strong>287.7 kVA</strong>。変圧器は <strong>300 kVA 以上</strong>（標準容量の並びは未確認なので、「287.7 kVA を超える容量」までを答えとする）。</p>
+<h2>3. 力率改善</h2>
+<blockquote>
+<p><strong>力率改善に必要な進相コンデンサ容量と、皮相電力・損失の変化</strong>　<code>F-D2-354</code></p>
+<div class="math-block">\[ Q_{c}=P\,(\tan\varphi_{1}-\tan\varphi_{2}) \qquad \frac{S_{2}}{S_{1}}=\frac{I_{2}}{I_{1}}=\frac{\cos\varphi_{1}}{\cos\varphi_{2}} \qquad \frac{P_{loss2}}{P_{loss1}}=\Bigl(\frac{\cos\varphi_{1}}{\cos\varphi_{2}}\Bigr)^{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(Q_{c}\)</td>
+<td>必要な進相コンデンサの容量（三相の合計）</td>
+<td>var</td>
+</tr>
+<tr>
+<td>\(P\)</td>
+<td>負荷の有効電力（改善の前後で一定）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(\varphi_{1},\varphi_{2}\)</td>
+<td>改善前、改善後の力率角</td>
+<td>rad</td>
+</tr>
+<tr>
+<td>\(S_{1},S_{2}\)</td>
+<td>改善前、改善後の皮相電力</td>
+<td>V·A</td>
+</tr>
+<tr>
+<td>\(I_{1},I_{2}\)</td>
+<td>改善前、改善後の線路電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(P_{loss1},P_{loss2}\)</td>
+<td>改善前、改善後の線路損失（抵抗 R の I²R）</td>
+<td>W</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 有効電力 P と電圧が一定で、遅れ力率を改善する場合。電流は cos φ に反比例し、線路損失は I² に比例する。力率を 100 % より進めると電流はまた増える（過補償）。軽負荷期は、コンデンサの進み電流で系統の電圧が上がる（コンデンサを開放する）。</p>
+<p><strong>ポイント</strong>: 例: 有効電力 1 200 kW を力率 0.80 から 0.95 に改善すると Q_c = 505.6 kvar、皮相電力 1 500 → 1 263 kV·A、電流は 0.842 倍、損失は 0.709 倍。</p>
+</blockquote>
+<blockquote>
+<p><strong>例3.</strong> 有効電力 1 200 kW の負荷の力率を 0.80 から 0.95 に改善する。</p>
+<ul>
+<li><strong>必要な進相コンデンサ容量</strong> (Q_c=1200\times(\tan\varphi_1-\tan\varphi_2)=1200\times(0.75-0.3287)=) <strong>505.6 kvar</strong>。</li>
+<li>皮相電力は 1 200/0.80 = 1 500 kVA から 1 200/0.95 = <strong>1 263 kVA</strong>（約 16 % の減少）。<strong>受電変圧器の必要容量が減る</strong>。</li>
+<li>電流は (0.80/0.95=0.842) 倍、<strong>線路損失は ((0.80/0.95)^2=0.709) 倍</strong>（約 29 % の減少）。<strong>電圧降下も小さくなる</strong>。
+力率 100 % まで改善しても、電流は (0.8) 倍にしかならない（有効電流は残る）。</li>
+</ul>
+</blockquote>
+<p>R08-HOUKI-07 の (5) と最後の段落は、この式の言い換え。<strong>遅れ力率の負荷に電力用コンデンサを設置して力率を 100 % に近づけると、受電変圧器などの設備容量を削減でき、電圧降下と送電損失も減る</strong>。逆に <strong>軽負荷期</strong>は、需要家の進み電流で系統の電圧が上がるので、一般送配電事業者が <strong>需要家の電力用コンデンサを開放</strong>するよう依頼する（問題文の内容）。<strong>分路リアクトル</strong>は遅れ無効電力を消費する設備で、遅れ力率を改善するものではない。</p>
+<h2>4. 周波数調整（R07-HOUKI-04）</h2>
+<h3>4.1 負荷変動の周期と対策（問題文の内容）</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>周期</th>
+<th>例</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① 日間周期</td>
+<td>始業・終業・昼休み、冷暖房、夕方の照明</td>
+<td><strong>予想日負荷曲線</strong>を作る（前日までに提出された需要計画等から）。発電計画等に基づく各発電所の <strong>運転計画スケジュール</strong></td>
+</tr>
+<tr>
+<td>② 数分〜十数分</td>
+<td>圧延機、電気炉、その他一般負荷の不規則な変動</td>
+<td>周波数計で <strong>周波数偏差 (\Delta f)</strong> を検出し、中央給電指令所の計算機システムが <strong>変動分に応じた発電出力調整指令</strong>を送る（<strong>周波数の安定化制御</strong>）</td>
+</tr>
+<tr>
+<td>③ 数分以下の偶発的な変動</td>
+<td>予期しえない原因</td>
+<td>周波数の変化に応じて <strong>自動的に出力を増減する</strong>（下がれば出力上昇、上がれば出力低下）<strong>ガバナフリー運転</strong>の発電機</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕②の制御は、一般に **負荷周波数制御（LFC）**と呼ばれ、燃料費最小の出力配分をする **経済負荷配分制御（EDC）**とは別のものとされる。問題文は②の名称を示さず、解答群の「経済負荷配分制御」は外れ選択肢なので、<strong>名称そのものはカードにしない</strong>（②の対策の内容を覚える）。</p>
+<h3>4.2 系統周波数特性定数 K</h3>
+<blockquote>
+<p><strong>系統周波数特性定数と周波数変化</strong>　<code>F-D2-355</code></p>
+<div class="math-block">\[ K=-\frac{\Delta P}{\Delta f}\ [\mathrm{MW/Hz}] \qquad K=\frac{K_{\%}}{100}\,\frac{P_{tot}}{0.1\ \mathrm{Hz}} \qquad \Delta f=-\frac{\Delta P}{K} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(K\)</td>
+<td>系統周波数特性定数</td>
+<td>W/Hz</td>
+</tr>
+<tr>
+<td>\(\Delta P\)</td>
+<td>需給不均衡量（負荷の増加側、発電電力の減少側で正）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(\Delta f\)</td>
+<td>周波数の変化量</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(K_{\%}\)</td>
+<td>総需要に対する百分率で表した K の値（単位 [%MW/0.1 Hz] の数値部分）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(P_{tot}\)</td>
+<td>総需要（負荷容量）</td>
+<td>W</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 周波数が下がる向きを Δf が負とする。需給不均衡が正（供給不足）なら Δf は負で、K は正の値。K_% は「総需要の何 % の需給不均衡で 0.1 Hz 変化するか」の数値で、0.1 Hz あたりを落とすと 10 倍ずれる。K は発電機の調速機と負荷の自己制御性の両方を含む総合の値として問題文では扱われる。</p>
+<p><strong>ポイント</strong>: 例（R07-HOUKI-04）: 総需要 10 000 MW、K_% = 1.0 なら K = 1 000 MW/Hz。発電が 100 MW 減ると Δf = −0.1 Hz。総需要 5 000 MW、K_% = 1.5（750 MW/Hz）で 60 MW 減ると −0.08 Hz。</p>
+</blockquote>
+<p><strong>符号</strong>：需給不均衡量 (\Delta P) は <strong>負荷の増加側・発電電力の減少側で正</strong>。需給不均衡が正（供給不足）なら周波数は下がる（(\Delta f\lt0)）ので、(K=-\Delta P/\Delta f) は正の値になる。</p>
+<blockquote>
+<p><strong>例4.</strong> 負荷容量 10 000 MW、(K=1.0\ %\mathrm{MW}/0.1,\mathrm{Hz})（R07-HOUKI-04）。
+(K) は <strong>総需要の 1 % ＝ 100 MW が 0.1 Hz あたり</strong>、つまり 100 MW/0.1 Hz ＝ <strong>1 000 MW/Hz</strong>。発電が 100 MW 減る（(\Delta P=+100) MW）と (\Delta f=-100/1000=) <strong>−0.1 Hz（低下）</strong> → (3) 0.1、(4) 低下。
+別の数値：総需要 5 000 MW、(K=1.5\ %\mathrm{MW}/0.1,\mathrm{Hz})（750 MW/Hz）で 60 MW の発電が失われると、(\Delta f=-60/750=) <strong>−0.08 Hz</strong>。</p>
+</blockquote>
+<h3>4.3 負荷の自己制御性</h3>
+<p>周波数が <strong>上がる</strong>と、電動機の回転速度が上がり、<strong>消費電力が増える</strong>。周波数が下がると逆。結果として、<strong>周波数の変動を抑える方向</strong>に働く。この負荷自身が持つ作用を <strong>負荷の自己制御性</strong>という（(5)）。</p>
+<h2>5. 電圧・無効電力調整（R08-HOUKI-07）</h2>
+<p>問題文の内容を、原因と対策に整理する。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>現象・手段</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>電圧低下と損失</td>
+<td>電圧が低下すると、<strong>同じ電力を送るために電流が増え</strong>、<strong>送電損失</strong>が増加する</td>
+</tr>
+<tr>
+<td>電圧不安定現象</td>
+<td>電力需要の急増等で受電端電圧が異常に低下し、<strong>電圧維持が困難</strong>になる現象。重負荷時は電圧を <strong>高めに運用</strong>して避ける</td>
+</tr>
+<tr>
+<td>変圧器のタップ制御</td>
+<td><strong>負荷時タップ切替装置</strong>で <strong>変圧比</strong>を変え、電圧を調整する</td>
+</tr>
+<tr>
+<td>無効電力制御</td>
+<td><strong>調相設備</strong>の投入・開放、<strong>発電機の励磁調整</strong>等</td>
+</tr>
+<tr>
+<td>需要家の力率改善</td>
+<td>遅れ力率の負荷に <strong>電力用コンデンサ</strong>を設置。電圧降下と送電損失も減る</td>
+</tr>
+<tr>
+<td>軽負荷期</td>
+<td>電圧上昇が問題。需要家の <strong>電力用コンデンサを開放</strong>するよう依頼する</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>電圧低下と送電損失（定電力負荷）</strong>　<code>F-D2-356</code></p>
+<div class="math-block">\[ I=\frac{P}{\sqrt{3}\,V\cos\varphi} \qquad P_{loss}=3I^{2}R=\frac{P^{2}R}{V^{2}\cos^{2}\varphi} \qquad \frac{P_{loss2}}{P_{loss1}}=\Bigl(\frac{V_{1}}{V_{2}}\Bigr)^{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P\)</td>
+<td>送る有効電力（三相）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(V\)</td>
+<td>線間電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(\cos\varphi\)</td>
+<td>力率</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>線路の1線あたりの抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(I\)</td>
+<td>線路電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(P_{loss}\)</td>
+<td>三相の線路損失</td>
+<td>W</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 送る有効電力 P、力率 cos φ、抵抗 R が一定（定電力負荷）のとき。電圧が下がると電流が増え、損失は電圧の2乗に反比例して増える。実際の負荷（電動機、抵抗負荷など）は電圧が下がると消費電力が変わるので、この式は傾向をつかむ目安。重負荷で電圧が異常に低下して維持できなくなる現象が電圧不安定現象。</p>
+<p><strong>ポイント</strong>: 例: 電圧が 5 % 低下すると損失は 1.108 倍、10 % 低下で 1.235 倍。電流は 10 % 低下で 1.111 倍。</p>
+</blockquote>
+<blockquote>
+<p><strong>例5.</strong> 定電力の負荷で、電圧が 5 % 低下すると線路損失は ((1/0.95)^2=1.108) 倍（<strong>+10.8 %</strong>）。<strong>10 % 低下</strong>なら ((1/0.9)^2=) <strong>1.235 倍（+23.5 %）</strong>。電流は 1/0.9 = 1.111 倍。電圧が下がると損失が <strong>2乗で効いて</strong>増える。</p>
+</blockquote>
+<p>〔補足〕フェランチ効果（軽負荷時に受電端電圧が上がる）は、R08-HOUKI-07 の外れ選択肢の語で、<strong>電圧不安定現象とは逆向きの現象</strong>。詳しい内容は 13章（送電）で扱う。</p>
+<h3>5.1 直列リアクトル（高調波対策。出題はない）</h3>
+<p>進相コンデンサに <strong>直列リアクトル</strong>を入れる理由は、<strong>第5高調波に対して回路を誘導性にして、系統とコンデンサの共振を避ける</strong>ため。</p>
+<blockquote>
+<p><strong>直列リアクトルの共振次数と第5高調波の条件</strong>　<code>F-D2-358</code></p>
+<div class="math-block">\[ x=\frac{X_{L}}{X_{C}} \qquad n_{r}=\sqrt{\frac{1}{x}} \qquad \frac{V_{C}}{V}=\frac{1}{1-x} \qquad n_{r}\lt5\ \Longleftrightarrow\ x\gt\frac{1}{25}=4\ \% \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(X_{L},X_{C}\)</td>
+<td>直列リアクトル、コンデンサの基本波リアクタンス</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>リアクトルの割合（コンデンサのリアクタンスに対する比）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(n_{r}\)</td>
+<td>直列共振が起きる高調波の次数（n X_L = X_C/n となる n）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(V_{C},V\)</td>
+<td>コンデンサの端子電圧、回路の電圧</td>
+<td>V</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: コンデンサ1相と直列リアクトルを直列にした回路の n 次のリアクタンスは n X_L − X_C/n。n_r より高い次数では誘導性。第5高調波で回路を誘導性にして共振を避けるには、n_r が 5 より小さい（x が 4 % を超える）必要がある。系統側のインピーダンスとの並列共振の次数は、これよりさらに低い。コンデンサの端子電圧は直列リアクトルで 1/(1−x) 倍に上がる。実際に使われる 6 %、13 % などの値は慣行で、条文ではない（6 % は三種の理論書の問題に出る）。</p>
+<p><strong>ポイント</strong>: 例: x = 4 % で n_r = 5.00、6 % で 4.08、13 % で 2.77。6 % ではコンデンサの端子電圧が 1.064 倍。</p>
+</blockquote>
+<blockquote>
+<p><strong>例6.</strong> (x=X_L/X_C) とすると、直列共振次数は (n_r=\sqrt{1/x})。<strong>(x=4\ %) なら (n_r=5.00)</strong>（第5高調波にちょうど共振）、<strong>(x=6\ %) なら (n_r=4.08)</strong>（第5高調波より低い次数で共振するので、第5次では誘導性）、<strong>(x=13\ %) なら (n_r=2.77)</strong>（第3次より低い）。コンデンサの端子電圧は (V/(1-x)) 倍で、<strong>6 % なら 1.064 倍</strong>。
+<strong>6 %</strong> は、三種の理論書の高調波の項（R07A-HOUKI-12 の問題文）に出てくる値で、上の判定（第5次で誘導性）と整合する。〔補足〕<strong>13 %</strong> など他の値は慣行値と聞くが、出典を開いていないので未確認。</p>
+</blockquote>
+<h2>6. 短絡容量とその対策（R08-HOUKI-05）</h2>
+<p><strong>短絡容量は、一般に系統規模の拡大により増加する</strong>（短絡点から見たインピーダンスが小さくなるため）。対策は二系統に分かれる（問題文の内容）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>目的</th>
+<th>方策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>増加を <strong>許容する</strong></td>
+<td><strong>定格遮断電流の大きな</strong>遮断器への交換、変電所母線の <strong>機械的強度</strong>の強化（短絡電流による電磁力）</td>
+</tr>
+<tr>
+<td>増加を <strong>抑える</strong></td>
+<td><strong>高インピーダンス</strong>変圧器の採用、隣接系統との <strong>系統分割</strong></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>短絡容量の合成と、変圧器の %Z による抑制</strong>　<code>F-D2-357</code></p>
+<div class="math-block">\[ \%Z_{tr}\big|_{base}=\%Z_{tr}\,\frac{P_{base}}{P_{tr}} \qquad \%Z_{tot}=\%Z_{sys}+\%Z_{tr}\big|_{base} \qquad P_{s}=\frac{100}{\%Z_{tot}}\,P_{base} \qquad I_{s}=\frac{P_{s}}{\sqrt{3}\,V_{n}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\%Z_{tr}\)</td>
+<td>変圧器の百分率インピーダンス（自己の定格容量基準）</td>
+<td>%</td>
+</tr>
+<tr>
+<td>\(P_{tr}\)</td>
+<td>変圧器の定格容量</td>
+<td>V·A</td>
+</tr>
+<tr>
+<td>\(P_{base}\)</td>
+<td>基準容量</td>
+<td>V·A</td>
+</tr>
+<tr>
+<td>\(\%Z_{sys}\)</td>
+<td>上位系統の百分率インピーダンス（基準容量基準。短絡容量 P_{s,sys} から 100·P_{base}/P_{s,sys}）</td>
+<td>%</td>
+</tr>
+<tr>
+<td>\(P_{s}\)</td>
+<td>変圧器二次側の短絡容量</td>
+<td>V·A</td>
+</tr>
+<tr>
+<td>\(I_{s}\)</td>
+<td>短絡電流（三相短絡）</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(V_{n}\)</td>
+<td>二次側の定格電圧（線間）</td>
+<td>V</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 上位系統と変圧器を直列とし、リアクタンス分を同位相で足す（抵抗分は無視）。基準容量をそろえてから足す。変圧器の %Z を大きくする（高インピーダンス変圧器）と短絡容量・短絡電流が小さくなる。ほかに二次側に電源（発電機、他系統）が並列にあれば、その分が加わる。遮断器は、この短絡電流を遮断できる定格遮断電流のものが要る。</p>
+<p><strong>ポイント</strong>: 例: 上位系統 2 000 MV·A（基準 100 MV·A で 5 %）、20 MV·A・%Z 7.5 % の変圧器の二次側（6.6 kV）は、合計 42.5 %、短絡容量 235.3 MV·A、短絡電流 20.6 kA。%Z 15 % に替えると合計 80 %、125.0 MV·A（約 47 % 減）、10.9 kA。</p>
+</blockquote>
+<blockquote>
+<p><strong>例7.</strong> 66 kV 母線の短絡容量が 2 000 MV·A（基準 100 MV·A で (%Z_{sys}=5\ %)）、66/6.6 kV・20 MV·A の変圧器（(%Z=7.5\ %)）の二次側（6.6 kV 母線）の短絡容量を求める。</p>
+<ul>
+<li>変圧器の (%Z) を基準 100 MV·A に換算：(7.5\times100/20=37.5\ %)。</li>
+<li>合計：(5+37.5=42.5\ %)、<strong>短絡容量</strong> (=100/0.425=) <strong>235.3 MV·A</strong>、<strong>短絡電流</strong> (=235.3\ \mathrm{MV\cdot A}/(\sqrt3\times6.6\ \mathrm{kV})=) <strong>20.6 kA</strong>。</li>
+<li><strong>高インピーダンス変圧器</strong>（(%Z=15\ %)）に取り替えると、換算で 75 %、合計 80 %、<strong>短絡容量 125.0 MV·A（約 47 % 減）</strong>、短絡電流 10.9 kA。
+<strong>インピーダンスを大きくすると、短絡電流は小さくなる</strong>（外れ選択肢の「低インピーダンス」は逆）。</li>
+</ul>
+</blockquote>
+<p>〔補足〕遮断器の <strong>標準の遮断電流の値</strong>（定格遮断電流の段階）は、問題文にないので未確認。</p>
+<h2>7. 送電系統への電源接続（R07-HOUKI-07）</h2>
+<p>再生可能エネルギーの大量導入で運用容量の上限に達することが増えたが、設備増強には時間がかかる。そこで、<strong>既存の系統を最大限に使う</strong>取り組み（問題文の内容）：</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>取り組み</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ファーム型接続</strong>（従来）</td>
+<td>系統連系の <strong>申込順に必要な系統の容量を確保</strong>する</td>
+</tr>
+<tr>
+<td><strong>ノンファーム型接続</strong></td>
+<td><strong>あらかじめ容量を確保せず</strong>、<strong>空き容量があるとき</strong>それを活用して接続する。混雑時は <strong>出力を制限</strong>することを条件にする</td>
+</tr>
+<tr>
+<td><strong>N-1電制</strong></td>
+<td>2回線送電線は、1回線故障でも健全回線で送電できるよう <strong>運用容量を抑えて</strong>いる（平常時は余裕がある）。<strong>運用容量を 2回線分の設備容量まで拡大</strong>し、1回線故障時は <strong>健全側1回線の設備容量を超える電源の出力を制限</strong>（電制）</td>
+</tr>
+<tr>
+<td><strong>想定潮流の合理化</strong></td>
+<td>（問題文は名前だけ。内容は未確認）</td>
+</tr>
+<tr>
+<td>まとめた呼び名</td>
+<td><strong>日本版コネクト＆マネージ</strong>（ノンファーム型接続、N-1電制、想定潮流の合理化）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>N-1電制の電制量</strong>　<code>F-D2-359</code></p>
+<div class="math-block">\[ P_{gen}\le 2C \qquad \Delta P_{cut}\ge P_{gen}-C \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(C\)</td>
+<td>送電線1回線の設備容量（熱容量）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{gen}\)</td>
+<td>2回線に流している電源の合計出力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(\Delta P_{cut}\)</td>
+<td>1回線故障時に制限する（電制する）出力</td>
+<td>W</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 同じ容量の2回線送電線で、1回線が故障すると流れが残りの1回線に集まる場合。従来は、1回線故障でも健全回線の設備容量を超えないよう、運用容量を C に抑えていた。N-1電制では、平常時の運用容量を 2 回線分（2C）まで広げ、故障時に健全側の C を超える分を電制する。電制の時間・制御できる電源の範囲などの実際の条件は、問題文にないので扱わない。</p>
+<p><strong>ポイント</strong>: 例: C = 100 MW、電源が 180 MW を送っているとき 1 回線故障なら、電制量は 80 MW 以上。</p>
+</blockquote>
+<blockquote>
+<p><strong>例8.</strong> 1回線の設備容量（熱容量）が 100 MW の 2回線送電線。<strong>従来</strong>は、1回線が故障しても残りの 1回線で送れるように、運用容量を <strong>100 MW</strong>に抑える。<strong>N-1電制</strong>を使うと、平常時の運用容量を <strong>200 MW</strong>まで広げられる。電源が 180 MW を送っている状態で 1回線が故障したら、健全側は 100 MW までなので、<strong>電制量は 80 MW 以上</strong>（180 − 100）。</p>
+</blockquote>
+<p>〔補足〕想定潮流の合理化の内容、ノンファーム型接続の適用範囲、電制の方式（事故検出から遮断までの時間など）は、問題文にないので未確認。<strong>カードにするのは、ファーム型・ノンファーム型の違いと、N-1電制の仕組みだけ</strong>。</p>
+<h2>8. 太陽電池発電設備の点検（R06-HOUKI-07）</h2>
+<p>問題文の内容：</p>
+<ul>
+<li>太陽電池セルは、<strong>日射量が多い時間帯でなくても定格に近い電圧</strong>を発生している。絶縁抵抗測定等では適切な保護具を着用する。</li>
+<li><strong>電流が流れた状態で断路器を開放</strong>すると、<strong>アーク放電</strong>を起こす可能性がある。直流のアーク放電は <strong>消弧が難しい</strong>ので、まず <strong>パワーコンディショナの停止操作</strong>などで、システムを遮断する。</li>
+<li><strong>バイパス回路</strong>が故障していると、モジュールの一部が汚れや影で発電できなくなったとき、その部分のセルが <strong>負荷</strong>となり <strong>過熱</strong>して <strong>焼損</strong>に至る可能性がある。竣工検査・定期点検で、<strong>すべてのバイパス回路の機能</strong>を確認することが望ましい。雷の影響が疑われるときは、定期点検を待たずに機能確認する。</li>
+</ul>
+<blockquote>
+<p><strong>太陽電池セルの開放電圧と日射強度（定格に近い電圧）</strong>　<code>F-D2-360</code></p>
+<div class="math-block">\[ V_{oc}\simeq n\frac{kT}{q}\ln\Bigl(\frac{I_{sc}}{I_{0}}\Bigr) \qquad \Delta V_{oc}=n\frac{kT}{q}\ln\frac{G_{1}}{G_{2}}\quad(I_{sc}\propto G) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V_{oc}\)</td>
+<td>開放電圧（セル1枚）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>ダイオード係数（理想で 1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(k,q\)</td>
+<td>ボルツマン定数、電気素量</td>
+<td>J/K、C</td>
+</tr>
+<tr>
+<td>\(T\)</td>
+<td>セルの絶対温度</td>
+<td>K</td>
+</tr>
+<tr>
+<td>\(I_{sc},I_{0}\)</td>
+<td>短絡電流（日射に比例）、逆方向飽和電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(G\)</td>
+<td>日射強度</td>
+<td>W/m²</td>
+</tr>
+<tr>
+<td>\(\Delta V_{oc}\)</td>
+<td>日射を G_1 から G_2 に下げたときの開放電圧の低下</td>
+<td>V</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 理想的な1ダイオードのセル（直列抵抗と並列抵抗は無視）、温度は一定、I_sc が I_0 より十分大きいとき。短絡電流は日射強度にほぼ比例するが、開放電圧は対数でしか下がらない。実際のセルは n が 1〜2 程度で、温度でも変わる。日射が弱くても電圧は定格に近いので、感電の危険は残る。</p>
+<p><strong>ポイント</strong>: 例: 25 ℃ で kT/q = 25.7 mV。日射が 1/10 になると V_oc は 1 セルあたり 59.2 mV（n=1）低下。V_oc = 0.62 V のセルなら約 10 %。</p>
+</blockquote>
+<blockquote>
+<p><strong>例9.</strong> 理想的なセル（(n=1)、25 ℃）で、日射が <strong>1/10</strong> になると、短絡電流は 1/10 になり、<strong>開放電圧は (\frac{kT}{q}\ln10=59.2\ \mathrm{mV})</strong> だけ下がる。開放電圧を 0.62 V のセルとすると <strong>約 10 % の低下</strong>。電流（電力）は 90 % 減るのに、<strong>電圧はほぼ定格に近い</strong>。だから <strong>日射が弱くても感電の危険は残る</strong>。</p>
+</blockquote>
+<p>〔補足〕直流のアークが消えにくい理由（電流が零にならない）や、断路器と <strong>負荷遮断器・過電流遮断器</strong>の違い（負荷電流を遮断できるかどうか）は、一般的な説明で、問題文は <strong>断路器を開放するとアーク放電の可能性がある</strong>とだけ述べる。</p>
+<h2>9. 落としやすい論点</h2>
+<ul>
+<li>停電作業：<strong>検電器具</strong>で停電を確認（電流計ではない）、<strong>短絡接地器具</strong>で短絡接地、コンデンサ・ケーブルは <strong>残留電荷を放電</strong>。<strong>誘導</strong>による感電も短絡接地で防ぐ。</li>
+<li><strong>不等率は 1 以上</strong>（個別最大の<strong>和</strong> ÷ <strong>合成</strong>最大）。<strong>負荷率は 1 以下</strong>。<strong>合成最大の時刻の有効・無効</strong>を足して力率・皮相電力を出す。<strong>力率は平均しない</strong>。</li>
+<li>変圧器容量は <strong>最大時の皮相電力以上</strong>（選択肢の中で最小）。単位は MV·A と kV·A に注意。</li>
+<li>力率改善：(Q_c=P(\tan\varphi_1-\tan\varphi_2))。皮相電力は (\cos\varphi) に反比例、<strong>損失は (\cos\varphi) の2乗に反比例</strong>。</li>
+<li>周波数：① <strong>予想日負荷曲線</strong>、② 偏差を検出して発電出力調整指令、③ <strong>ガバナフリー</strong>。<strong>K の単位は [%MW/0.1 Hz]</strong>（0.1 Hz あたりを落とすと 10 倍ずれる）。<strong>負荷の自己制御性</strong>は周波数の変動を抑える。</li>
+<li>電圧低下 → 電流増加 → <strong>損失増加</strong>（電圧の2乗に反比例）。重負荷時に <strong>電圧不安定現象</strong>、軽負荷時に <strong>電圧上昇</strong>（コンデンサ開放）。タップ制御は <strong>変圧比</strong>、発電機は <strong>励磁調整</strong>。</li>
+<li>短絡容量は <strong>系統規模の拡大で増加</strong>。対策は <strong>許容する</strong>（遮断器、母線の機械的強度）と <strong>抑える</strong>（高インピーダンス変圧器、系統分割）に分ける。</li>
+<li>ノンファーム型接続は <strong>空き容量があるときだけ</strong>。N-1電制は <strong>1回線故障時に出力を制限</strong>。三つ合わせて <strong>日本版コネクト＆マネージ</strong>。</li>
+<li>太陽電池の点検：<strong>日射が弱くても電圧は出る</strong>。<strong>電流が流れた状態で断路器を開かない</strong>（パワーコンディショナを先に停止）。<strong>バイパス回路</strong>が故障していると <strong>過熱</strong>。</li>
+</ul>
+<h2>出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事項</th>
+<th>出典（開いて確認したもの）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>労働安全衛生規則 第339条</td>
+<td>e-Gov 法令検索 API（昭和47年労働省令第32号）。読んだ版は <strong>令和8年10月1日施行</strong>（347M50002000032_20261001_508M60000100116）。<strong>令和5年4月1日時点の版（347M50002000032_20230401_504M60000100091）と本文が同一</strong></td>
+</tr>
+<tr>
+<td>R05〜R08 の電気施設管理 7問の問題文・公式の正答</td>
+<td>試験の問題文（PDF の文字層、R06-HOUKI-04 は図のページ画像）と公式の正答。各年の4月1日現在の事実に基づく（問題文の注記）</td>
+</tr>
+<tr>
+<td>式 F-D2-350〜360 と例1〜例9</td>
+<td>本書で導出し、Python で数値を確かめた（日負荷曲線の再集計、力率改善、周波数特性定数、損失比、短絡容量、直列リアクトルの共振次数、太陽電池の開放電圧）。式の次元も確認した</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕出典を開いていないもの：資源エネルギー庁・電力広域的運営推進機関の <strong>コネクト＆マネージの資料</strong>（想定潮流の合理化の内容）、高調波抑制の <strong>ガイドライン</strong>（直列リアクトルの 13 % などの慣行値、電力用コンデンサの規格）、遮断器・変圧器の <strong>JIS・JEC の標準値</strong>、LFC・EDC の定義。<strong>カードには使わない</strong>。</p>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 一次試験（理論・電力・機械・法規）で <strong>7問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和5年度（2023年8月）</td>
+<td><a href="../explanations/R05/HOUKI-04.html">法規 問4</a></td>
+<td>必須</td>
+<td>15点・空欄5・9ページ</td>
+</tr>
+<tr>
+<td>令和6年度（2024年8月）</td>
+<td><a href="../explanations/R06/HOUKI-04.html">法規 問4</a></td>
+<td>必須</td>
+<td>15点・空欄5・8ページ</td>
+</tr>
+<tr>
+<td>令和6年度（2024年8月）</td>
+<td><a href="../explanations/R06/HOUKI-07.html">法規 問7</a></td>
+<td>必須</td>
+<td>10点・空欄5・11ページ</td>
+</tr>
+<tr>
+<td>令和7年度（2025年8月）</td>
+<td><a href="../explanations/R07/HOUKI-04.html">法規 問4</a></td>
+<td>必須</td>
+<td>15点・空欄5・9〜10ページ</td>
+</tr>
+<tr>
+<td>令和7年度（2025年8月）</td>
+<td><a href="../explanations/R07/HOUKI-07.html">法規 問7</a></td>
+<td>必須</td>
+<td>10点・空欄5・13〜14ページ</td>
+</tr>
+<tr>
+<td>令和8年度（2026年8月）</td>
+<td><a href="../explanations/R08/HOUKI-05.html">法規 問5</a></td>
+<td>必須</td>
+<td>10点・空欄5・11ページ</td>
+</tr>
+<tr>
+<td>令和8年度（2026年8月）</td>
+<td><a href="../explanations/R08/HOUKI-07.html">法規 問7</a></td>
+<td>必須</td>
+<td>10点・空欄5・13ページ</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="32-gijutsu-kijun.html">電気設備技術基準</a></div><div></div></div>
+</div></body></html>
