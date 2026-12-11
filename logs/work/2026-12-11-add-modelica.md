@@ -57,7 +57,7 @@ Modelica Language Specification 3.7（CC BY-SA 4.0）と、OpenModelica 1.27.2 �
 
 ## 残したこと
 
-- カード（`content/cards/mcq_cards.yaml`・`cloze_cards.yaml`）、`verify/` の再解答は未着手。
+- `verify/` の再解答（`resolve`）は未着手。カードは下の「カード」に書いた。
 - 扱っていない: 仕様 14〜17 章（演算子オーバーロード・同期言語要素・状態機械）、図形の注釈の細部、付録 B、`pure`/`impure`・関数の導関数・インライン化、`stream`／`expandable` の実行、MultiBody・Fluid・Media。
 - 実行した OpenModelica は 1.27.2 だけ。他の処理系（Dymola など）の挙動は確かめていない。
 
@@ -89,5 +89,33 @@ Modelica Language Specification 3.7（CC BY-SA 4.0）と、OpenModelica 1.27.2 �
 
 - `uv run examkit theory --exam modelica-basic`: 理論 12 ページ（11 章 + 公式索引）。公式 0 件・定数 0 件。
 - `uv run examkit validate --exam modelica-basic`: ERROR 0 / WARN 0。
-- カードが無いので `resolve` は走らせていない。`build` は依頼により走らせていない。
+- カード作成後: `theory` 12 ページ、`cards` 235 枚（.apkg 336 KB）、`validate` ERROR 0 / WARN 0。生成した TSV でコードの字下げと `<` `>` `"` `{}` の表示を確かめた。
+- `resolve` は走らせていない。`build` は依頼により走らせていない。
 - `git checkout -- site dist reports; git clean -fdq site dist reports` で生成物を除いた。
+
+## 理論書の節番号・記述の見直し（コミット c9911ce・6ea4cd2）
+
+仕様 3.7 の本文と OpenModelica 1.27.2 の実行で照合した。
+- 節番号: 3 章の `initial equation` の追加 8.6.1→8.6、7 章の関数中の `der` 3.7.4→12.2、9 章の `encapsulated` 5.3→5.3.1、8 章に `reinit` の 8.3.6 を追加。
+- 記述の誤りを直した点: 3 章の if 方程式（条件は評価可能な式・未知数の数え方）、4 章（未接続の `flow` が 0 になるのはコネクタの内側だけ・接地の無い回路は
+  OM で Pantelides 法の失敗／循環等式・単純コネクタの例 BadPin と BadPin2）、5 章（`redeclare` は修飾を合成する。OM は存在しない要素への修飾を、
+  `constrainedby` があるときだけ黙って捨てた）、8 章（`reinit` は変数ごとに 1 回。OM は when 2 つなら通し algorithm ならエラー）、9 章（囲むクラスの参照は定数だけ。
+  OM は `parameter` も通した。`encapsulated` では `Modelica.*` に `import` が要り `sin`・`max` は見える。OM は非 package からの `import A.k` も通した）、
+  10 章（`Evaluate` の true／false の意味。OM は `Evaluate = false` のパラメータの寸法にも通した）、11 章に「基準電位の無い回路」を追加。
+
+## カード
+
+- 数: 択一 129 枚（CON 10・CLS 12・EQN 14・CNT 13・INH 10・ARR 14・FNC 10・HYB 13・PKG 11・ANN 9・DBG 13）、
+  穴埋め 106 枚（CON 8・CLS 12・EQN 12・CNT 10・INH 9・ARR 9・FNC 10・HYB 12・PKG 11・ANN 9・DBG 4）。合計 235（目標 239）。
+- 択一の 113 枚（87.6%）が 15 行以内のモデルを載せる。モデルのある問いは、カードの YAML から作ったスクリプトで `omc` に通し、正答と、
+  誤答それぞれの理由（代わりのモデルの結果）を確かめた。テスト 137 件で不一致 0。数値の選択肢の並びだけの検査で、ANN-001・002 は式から並べた値
+  （照合の対象外）なので手で確認した。
+- 正答の位置は A 32・B 33・C 32・D 32。正答が厳密に最長の問いは 29/129（22.5%）。
+- 設計: 択一は穴埋め選択（`[[]]` 1 つ）。数値の選択肢は昇順・同じ桁数。OM に依る問いは設問に「OpenModelica 1.27.2 で」と書いた。
+  仕様の事実と OM の挙動は別のカードにした。
+- 択一と穴埋めで同じ規則を問って片方が片方の答えを漏らす組を避けた。落としたもの: 穴埋めの `when`／`edge`／`elsewhen`／`final`／`each`／`replaceable`／`partial`／
+  `encapsulated`／`uses` の名前当て（択一の問いの語と同じ）、`fixed` や `start` の既定値（S-DBG-004 が問う）、`instantiateModel` の読み方（S-CNT-001・002 が問う）、
+  `inStream`／`actualStream`（取り違えの恐れ）、`.mos` の細部。穴埋めは名前・接頭辞・演算子の再生、択一は挙動・値の予測、と役割を分けた。
+- 弱いと見たもの: S-ANN-002（選択肢 0・1・10・100 が弱い）、名前当ての穴埋め（`simulate`・`val`・`getErrorString`・MSL の部品名）は語彙の問い、
+  S-CNT-010（MSL の流れの向き）は仕様でなくライブラリの約束、PKG の `package.mo`／`within` の穴埋めは `omc` で 1 枚ずつは確かめていない（章の実行 `c9_dir` で確認済み）。
+- `manual/coverage.md` のカード列を埋めた（全 235 枚がどこかの行に入る。10 章の `unit` の検査の行は S-CLS-009 で代える）。
