@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>スマートポインタと所有権（unique_ptr・shared_ptr・weak_ptr・make_*） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ スマートポインタと所有権（unique_ptr・shared_ptr・weak_ptr・make_*）</nav>
+<h1>スマートポインタと所有権（unique_ptr・shared_ptr・weak_ptr・make_*）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>所有権</strong>（誰がオブジェクトを <code>delete</code> する責任を持つか）を設計で決め、<strong>所有者と観察者</strong>を型で書き分けられる。</li>
+<li><code>std::unique_ptr</code>（唯一の所有）と <code>std::shared_ptr</code>（共有）を使い分け、<code>std::make_unique</code>・<code>std::make_shared</code> で作れる。</li>
+<li><strong><code>shared_ptr</code> の循環参照</strong>によるリークを <code>weak_ptr</code> で断ち切れる。</li>
+<li><strong>同じ生ポインタから 2 つの <code>shared_ptr</code> を作る</strong>誤りを避けられる。</li>
+<li>カスタムデリータで、<code>new</code> 以外の資源（<code>FILE *</code> など）も包める。</li>
+</ul>
+<p>教材全体での比重は <strong>9%</strong>（教材独自の配分）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>、メモリに触れる例は <code>-g -fsanitize=address,undefined</code> も付けた。x86-64 Linux（LP64）。4 章の RAII と 5 章のムーブが前提。C の <code>malloc</code>／<code>free</code> の所有権の考え方は <code>c-basic</code> 8 章。</p>
+<hr />
+<h2>1. 所有権</h2>
+<p><strong>所有者</strong>は、オブジェクトの寿命に責任を持ち、<strong>必ず 1 回だけ解放</strong>する側。<strong>観察者</strong>は、使うだけで解放しない側。C では「<code>free</code> する側」を<strong>約束事とコメント</strong>で決めるしかなかったが、C++ は<strong>型で表す</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>立場</th>
+<th>型</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>唯一の所有者</td>
+<td><code>std::unique_ptr&lt;T&gt;</code></td>
+<td>破棄されるとき <code>delete</code>。<strong>コピー不可、ムーブだけ</strong></td>
+</tr>
+<tr>
+<td>共有の所有者</td>
+<td><code>std::shared_ptr&lt;T&gt;</code></td>
+<td><strong>最後の所有者が破棄されるとき</strong>に <code>delete</code>（参照カウント）</td>
+</tr>
+<tr>
+<td>観察者（所有しない）</td>
+<td><code>T *</code>・<code>T &amp;</code>・<code>std::weak_ptr&lt;T&gt;</code></td>
+<td>解放しない。<strong>所有者より長生きしてはいけない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>生の <code>new</code>・<code>delete</code> を書かない</strong>。スマートポインタ（と <code>std::vector</code> など）に任せる。</li>
+<li><strong>観察するだけの関数は、生ポインタ・参照で受ける</strong>（<code>unique_ptr</code> や <code>shared_ptr</code> をそのまま渡さない）。所有権を渡したい関数だけが <code>unique_ptr</code> を値で受ける。</li>
+</ul>
+<hr />
+<h2>2. <code>std::unique_ptr</code></h2>
+<p><strong>唯一の所有者</strong>。スコープを出る・<code>reset</code>・代入のときに、持っているオブジェクトを <code>delete</code> する。<strong>コピーは <code>= delete</code>、ムーブだけ許す</strong>（5 章）。<code>std::make_unique&lt;T&gt;(args…)</code>（C++14）で作る。</p>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+struct Widget {
+    int id;
+    explicit Widget(int i) : id(i) { std::cout &lt;&lt; &quot;ctor &quot; &lt;&lt; id &lt;&lt; '\n'; }
+    ~Widget() { std::cout &lt;&lt; &quot;dtor &quot; &lt;&lt; id &lt;&lt; '\n'; }
+};
+
+std::unique_ptr&lt;Widget&gt; make(int i) { return std::make_unique&lt;Widget&gt;(i); }   // 所有権を呼び出し元へ
+void observe(const Widget &amp;w) { std::cout &lt;&lt; &quot;observe &quot; &lt;&lt; w.id &lt;&lt; '\n'; }    // 観察だけ
+void take(std::unique_ptr&lt;Widget&gt; p) { std::cout &lt;&lt; &quot;take &quot; &lt;&lt; p-&gt;id &lt;&lt; '\n'; }   // 所有権を受け取る
+
+int main() {
+    auto a = make(1);
+    observe(*a);
+    take(std::move(a));                            // 所有権を渡す：関数の終わりで dtor
+    std::cout &lt;&lt; (a == nullptr) &lt;&lt; '\n';           // 渡した後は空
+    std::vector&lt;std::unique_ptr&lt;Widget&gt;&gt; v;
+    v.push_back(make(2));
+    v.emplace_back(std::make_unique&lt;Widget&gt;(3));
+    std::cout &lt;&lt; v.size() &lt;&lt; ' ' &lt;&lt; sizeof(std::unique_ptr&lt;Widget&gt;) &lt;&lt; '\n';
+    std::unique_ptr&lt;std::FILE, int (*)(std::FILE *)&gt; f(std::fopen(&quot;/dev/null&quot;, &quot;w&quot;), &amp;std::fclose);   // デリータ
+    std::cout &lt;&lt; (f != nullptr) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">ctor 1
+observe 1
+take 1
+dtor 1
+1
+ctor 2
+ctor 3
+2 8
+1
+dtor 2
+dtor 3
+</code></pre>
+<ul>
+<li><code>take(std::move(a))</code> で所有権が関数へ移り、<strong>値で受けた引数が壊れるときに <code>dtor 1</code></strong>。戻ってきた <code>a</code> は<strong>空</strong>（<code>nullptr</code>）。値渡しの引数が壊れるのが、関数が戻るときか、呼び出しを含む式の終わりかは<strong>処理系定義</strong>（<code>[expr.call]</code>（N4861 7.6.1.2／N4950 7.6.1.3））。この環境の g++・clang++ は式の終わりで、<code>take(std::move(a)), std::cout &lt;&lt; &quot;after &quot;;</code> と書くと <code>take after dtor1</code> の順になった。</li>
+<li><code>std::vector&lt;std::unique_ptr&lt;T&gt;&gt;</code> は<strong>所有する要素の集まり</strong>として使える（コピーはできず、ムーブで渡す）。</li>
+<li>ふつうの <code>unique_ptr&lt;T&gt;</code> は<strong>生ポインタと同じ大きさ</strong>（<code>sizeof</code> は 8。この環境）。</li>
+<li>**<code>unique_ptr&lt;T, デリータ&gt;</code>**で、<code>delete</code> 以外の解放（<code>fclose</code> など）を指定できる。<code>release()</code> は所有権を放棄して生ポインタを返す（解放しない）、<code>reset(p)</code> は持ち替える。配列は <code>std::unique_ptr&lt;T[]&gt;</code>（<code>delete[]</code>）だが、ふつうは <code>std::vector</code>。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;memory&gt;
+
+int main() {
+    auto a = std::make_unique&lt;int&gt;(1);
+    auto b = a;                  // コピーは削除されている
+    return *b;
+}
+</code></pre>
+<pre><code class="language-text">main.cpp:5:14: error: use of deleted function 'std::unique_ptr&lt;_Tp, _Dp&gt;::unique_ptr(const std::unique_ptr&lt;_Tp, _Dp&gt;&amp;) [with _Tp = int; _Dp = std::default_delete&lt;int&gt;]'
+</code></pre>
+<ul>
+<li>コピーしようとすると<strong>コンパイルエラー</strong>（C の「二重 <code>free</code>」が型で防がれる。<code>[unique.ptr]</code>（N4861 20.11.1／N4950 20.3.1））。</li>
+</ul>
+<hr />
+<h2>3. <code>std::shared_ptr</code> と <code>std::weak_ptr</code></h2>
+<p><strong><code>shared_ptr</code><strong>は</strong>参照カウント</strong>で共有する。コピーするとカウントが増え、破棄されるとカウントが減り、<strong>0 になったとき</strong>にオブジェクトを <code>delete</code> する。<code>std::make_shared&lt;T&gt;(args…)</code>で作る（<strong>オブジェクトと管理用の領域を 1 回の確保で作る</strong>ので速い）。</p>
+<p><strong><code>weak_ptr</code><strong>は</strong>カウントに加わらず</strong>、<code>shared_ptr</code> が管理するオブジェクトを<strong>観察</strong>する。使うときは <code>lock()</code> で <code>shared_ptr</code> を取り、<strong>空かどうか</strong>を確かめる。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;memory&gt;
+
+struct Node { int v = 0; ~Node() { std::cout &lt;&lt; &quot;~Node\n&quot;; } };
+
+int main() {
+    auto p = std::make_shared&lt;Node&gt;();
+    std::cout &lt;&lt; p.use_count() &lt;&lt; ' ';
+    {
+        auto q = p;                                   // コピー：カウントが増える
+        std::cout &lt;&lt; p.use_count() &lt;&lt; ' ';
+    }
+    std::cout &lt;&lt; p.use_count() &lt;&lt; '\n';
+    std::weak_ptr&lt;Node&gt; w = p;                        // カウントに加わらない
+    std::cout &lt;&lt; w.expired() &lt;&lt; ' ' &lt;&lt; w.use_count() &lt;&lt; '\n';
+    p.reset();                                        // 最後の所有者が手放す：~Node
+    std::cout &lt;&lt; w.expired() &lt;&lt; ' ' &lt;&lt; (w.lock() == nullptr) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">1 2 1
+0 1
+~Node
+1 1
+</code></pre>
+<ul>
+<li><strong>カウントの増減（制御ブロック）は排他制御されている</strong>が、<strong>指す先のオブジェクト自体のデータ競合は防がない</strong>。</li>
+<li><strong><code>shared_ptr</code> はコピーのたびにカウントを更新する</strong>ので、<strong>必要がなければ共有しない</strong>（まず <code>unique_ptr</code>）。</li>
+</ul>
+<h3>3-1. 循環参照とリーク</h3>
+<p><code>shared_ptr</code> どうしが<strong>循環</strong>（<code>A</code> が <code>B</code> を、<code>B</code> が <code>A</code> を持つ）すると、<strong>カウントが 0 にならず</strong>、どちらも解放されない（<strong>リーク</strong>）。<strong>一方を <code>weak_ptr</code> にして断ち切る</strong>（子から親は <code>weak_ptr</code> など）。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;memory&gt;
+
+int alive = 0;                                       // 生きているオブジェクトの数
+struct B;
+struct A { std::shared_ptr&lt;B&gt; b; A() { ++alive; } ~A() { --alive; } };
+struct B { std::shared_ptr&lt;A&gt; a; B() { ++alive; } ~B() { --alive; } };    // 循環
+
+void make_cycle() {
+    auto a = std::make_shared&lt;A&gt;();
+    auto b = std::make_shared&lt;B&gt;();
+    a-&gt;b = b;
+    b-&gt;a = a;
+}
+
+int main() {
+    make_cycle();
+    std::cout &lt;&lt; &quot;alive &quot; &lt;&lt; alive &lt;&lt; '\n';          // 関数を出ても 2 つ生き残っている
+}
+</code></pre>
+<pre><code class="language-text">alive 2
+</code></pre>
+<ul>
+<li>関数を出てもデストラクタが走らず、<strong>2 つのオブジェクトが残った</strong>（<code>alive 2</code>）。<strong>リークは未定義動作ではない</strong>（メモリが戻らないだけ）が、長く動くプログラムでは致命的。</li>
+<li>AddressSanitizer に含まれる LeakSanitizer は、この種のリークを終了時に報告する（<code>-fsanitize=address</code> の g++ の実行で <code>detected memory leaks</code> を確認した）。ただし clang++ でコンパイルしたバイナリをコンテナの中で動かしたとき、同じ例が<strong>報告されないことがあった</strong>（ホストで動かすと報告された。〔補足〕原因は調べていない）。<strong>検出されないことは、リークが無い証拠ではない</strong>。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;memory&gt;
+
+struct A;
+struct B { std::weak_ptr&lt;A&gt; a; ~B() { std::cout &lt;&lt; &quot;~B\n&quot;; } };     // 弱い参照
+struct A { std::shared_ptr&lt;B&gt; b; ~A() { std::cout &lt;&lt; &quot;~A\n&quot;; } };
+
+int main() {
+    auto a = std::make_shared&lt;A&gt;();
+    a-&gt;b = std::make_shared&lt;B&gt;();
+    a-&gt;b-&gt;a = a;                                    // B から A へは weak_ptr：カウントに加わらない
+    std::cout &lt;&lt; a.use_count() &lt;&lt; ' ' &lt;&lt; a-&gt;b.use_count() &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">1 1
+~A
+~B
+</code></pre>
+<ul>
+<li>循環が断たれたので、<code>main</code> の終わりで <code>~A</code>、<code>~B</code> の順に解放された（同じ形で <code>alive</code> を数えれば 0 になる）。</li>
+</ul>
+<h3>3-2. 同じ生ポインタから 2 つの <code>shared_ptr</code> を作らない</h3>
+<p><code>std::shared_ptr&lt;T&gt;(raw)</code> を<strong>同じ <code>raw</code> に 2 回</strong>書くと、<strong>別々の参照カウント</strong>ができ、<strong>それぞれがオブジェクトを <code>delete</code> する</strong>（二重解放）。<strong>所有権は 1 か所で作ったスマートポインタから、コピーで増やす</strong>。<code>this</code> から <code>shared_ptr</code> が欲しいときは <code>std::enable_shared_from_this</code> を使う。</p>
+<pre><code class="language-cpp">#include &lt;memory&gt;
+
+int main() {
+    int *raw = new int(5);
+    std::shared_ptr&lt;int&gt; p1(raw);
+    std::shared_ptr&lt;int&gt; p2(raw);       // 別のカウント：二重解放
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: attempting double-free
+</code></pre>
+<ul>
+<li>AddressSanitizer は <code>attempting double-free</code> を報告した。<strong>生ポインタを経由せず、<code>make_shared</code> で作る</strong>。</li>
+</ul>
+<hr />
+<h2>4. 多態とスマートポインタ</h2>
+<p><code>std::unique_ptr&lt;Base&gt;</code> で派生を所有するなら、<code>Base</code> に<strong>仮想デストラクタ</strong>が要る（6 章）。<strong><code>shared_ptr</code> は、作る時点の型のデリータを覚える</strong>ので、<code>make_shared&lt;Derived&gt;()</code> を <code>shared_ptr&lt;Base&gt;</code> に入れれば、<strong>基底のデストラクタが非仮想でも、派生のデストラクタが呼ばれる</strong>。ただしこれに頼らず、<strong>仮想デストラクタを書く</strong>。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;memory&gt;
+
+struct Base { ~Base() { std::cout &lt;&lt; &quot;~Base\n&quot;; } };           // virtual ではない
+struct Derived : Base { ~Derived() { std::cout &lt;&lt; &quot;~Derived\n&quot;; } };
+
+int main() {
+    std::shared_ptr&lt;Base&gt; p = std::make_shared&lt;Derived&gt;();
+}
+</code></pre>
+<pre><code class="language-text">~Derived
+~Base
+</code></pre>
+<hr />
+<h2>5. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>オブジェクトを動的に作る</td>
+<td><strong><code>std::make_unique</code></strong>（まず <code>unique_ptr</code>）。<code>new</code> を書かない</td>
+</tr>
+<tr>
+<td>本当に共有する（寿命が最後の利用者で決まる）</td>
+<td><code>std::make_shared</code></td>
+</tr>
+<tr>
+<td>関数が読むだけ・使うだけ</td>
+<td><strong><code>T &amp;</code> か <code>T *</code></strong>（<code>unique_ptr</code>・<code>shared_ptr</code> を渡さない）</td>
+</tr>
+<tr>
+<td>関数が所有権を受け取る</td>
+<td><code>std::unique_ptr&lt;T&gt;</code> を値で受け、呼び出し側は <code>std::move</code></td>
+</tr>
+<tr>
+<td>所有権を返す</td>
+<td><code>std::unique_ptr&lt;T&gt;</code> を戻り値に（ムーブか省略）</td>
+</tr>
+<tr>
+<td>循環する関係（親子・観察者）</td>
+<td>子から親、観察者から対象は <strong><code>weak_ptr</code></strong></td>
+</tr>
+<tr>
+<td>生ポインタから <code>shared_ptr</code></td>
+<td>作らない。作るのは 1 回だけ。<code>this</code> なら <code>enable_shared_from_this</code></td>
+</tr>
+<tr>
+<td><code>new</code> 以外の資源</td>
+<td>デリータ付きの <code>unique_ptr</code>。または 4 章の RAII クラス</td>
+</tr>
+<tr>
+<td>多態のオブジェクト</td>
+<td>基底に仮想デストラクタ。<code>unique_ptr&lt;Base&gt;</code> で持つ</td>
+</tr>
+<tr>
+<td>配列</td>
+<td><code>std::vector</code>（<code>unique_ptr&lt;T[]&gt;</code> は避ける）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 落としやすい点</h2>
+<ol>
+<li><strong><code>unique_ptr</code> のコピー</strong>（エラー）。所有権を渡すなら <code>std::move</code>。</li>
+<li><strong><code>std::move</code> した後の <code>unique_ptr</code> を使う</strong>（空）。</li>
+<li><strong><code>shared_ptr</code> の循環</strong>（カウントが 0 にならずリーク）。</li>
+<li><strong>同じ生ポインタから 2 つの <code>shared_ptr</code></strong>（二重解放）。</li>
+<li><strong><code>get()</code> で取った生ポインタを <code>delete</code> する・別のスマートポインタに入れる</strong>。</li>
+<li><strong>関数に <code>shared_ptr</code> を値で渡し続ける</strong>（カウントの更新の費用）。観察なら参照。</li>
+<li><strong><code>weak_ptr</code> の <code>lock()</code> の結果を確かめずに使う</strong>。</li>
+<li><strong>非仮想デストラクタの基底に <code>unique_ptr&lt;Base&gt;</code></strong>（未定義）。</li>
+<li><strong><code>shared_ptr</code> は指す先のスレッド安全を保証しない</strong>（カウントだけ）。</li>
+<li><strong>リーク検出ツールの沈黙は安全の証拠ではない</strong>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>unique_ptr</code> は唯一の所有で、コピー不可・ムーブ可</td>
+<td><code>[unique.ptr]</code>（N4861 20.11.1／N4950 20.3.1）・<code>[unique.ptr.single]</code>（N4861 20.11.1.2／N4950 20.3.1.3）。実行：2 節の例と <code>diagsev</code>（コピーは <code>deleted</code> でエラー）</td>
+</tr>
+<tr>
+<td>所有権を渡した <code>unique_ptr</code> は空になる。デリータ付き</td>
+<td><code>[unique.ptr.single.asgn]</code>（N4861 20.11.1.2.3／N4950 20.3.1.3.4）・<code>[unique.ptr.single.modifiers]</code>（N4861 20.11.1.2.5／N4950 20.3.1.3.6）。実行：2 節の例（<code>dtor 1</code> が <code>take</code> の終わり、<code>1</code>）</td>
+</tr>
+<tr>
+<td><code>make_unique</code>・<code>make_shared</code></td>
+<td><code>[unique.ptr.create]</code>（N4861 20.11.1.4／N4950 20.3.1.5）・<code>[util.smartptr.shared.create]</code>（N4861 20.11.3.6／N4950 20.3.2.2.7）。実行：2・3 節の例</td>
+</tr>
+<tr>
+<td><code>shared_ptr</code> の参照カウント、<code>weak_ptr</code>、<code>lock()</code></td>
+<td><code>[util.smartptr.shared]</code>（N4861 20.11.3／N4950 20.3.2.2）・<code>[util.smartptr.weak]</code>（N4861 20.11.4／N4950 20.3.2.3）。実行：3 節の例（<code>1 2 1</code>／<code>0 1</code>／<code>~Node</code>／<code>1 1</code>）</td>
+</tr>
+<tr>
+<td>循環参照はリークする（未定義ではない）。<code>weak_ptr</code> で断てる</td>
+<td><code>[util.smartptr.shared]</code>（N4861 20.11.3／N4950 20.3.2.2）。実行：3-1 の <code>alive 2</code> の例と <code>weak_ptr</code> の例（<code>~A</code>／<code>~B</code>）。LeakSanitizer の報告は g++ で確認（clang++ のバイナリをコンテナで動かすと出ないことがあった）</td>
+</tr>
+<tr>
+<td>同じ生ポインタから 2 つの <code>shared_ptr</code> は二重解放</td>
+<td><code>[util.smartptr.shared.const]</code>（N4861 20.11.3.1／N4950 20.3.2.2.2）。実行：3-2 の ASan（<code>attempting double-free</code>）</td>
+</tr>
+<tr>
+<td><code>shared_ptr</code> は作る時点のデリータを保持する</td>
+<td><code>[util.smartptr.shared.const]</code>（N4861 20.11.3.1／N4950 20.3.2.2.2）。実行：4 節の例（<code>~Derived</code>／<code>~Base</code>）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="09-algo.html">イテレータとアルゴリズム（範囲・erase-remove・ranges の入口）</a></div><div><a href="11-lambda.html">ラムダ・関数オブジェクト・constexpr（キャプチャ・std::function・コンパイル時計算）</a> →</div></div>
+</div></body></html>

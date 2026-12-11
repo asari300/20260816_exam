@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>例外と未定義動作・安全な書き方（例外・noexcept・サニタイザ・警告） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 例外と未定義動作・安全な書き方（例外・noexcept・サニタイザ・警告）</nav>
+<h1>例外と未定義動作・安全な書き方（例外・noexcept・サニタイザ・警告）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>例外</strong>（<code>throw</code>・<code>try</code>・<code>catch</code>）を、<strong>参照で捕まえ</strong>、再送出を <code>throw;</code> で書ける。</li>
+<li><strong><code>noexcept</code> と <code>std::terminate</code></strong>、<strong>デストラクタから例外を出してはいけない</strong>理由を説明できる。</li>
+<li>例外を使わない失敗の表し方（<code>std::optional</code>・<code>std::expected</code>）を選べる。</li>
+<li><strong>未定義・処理系定義・未規定・不適格（診断不要）<strong>を区別し、未定義動作を</strong>サニタイザと警告</strong>で見つけられる。</li>
+<li>C++ の<strong>安全な書き方</strong>（RAII・コンテナ・スマートポインタ・<code>const</code>・<code>enum class</code>・初期化）をまとめて言える。</li>
+</ul>
+<p>教材全体での比重は <strong>7%</strong>（教材独自の配分）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>（C++23 の例だけ <code>-std=c++23</code>）、メモリや未定義動作に触れる例は <code>-g -fsanitize=address,undefined</code> も付けた。x86-64 Linux（LP64）。<strong>未定義動作を含む例の「出力」は事実として載せない</strong>。載せるのは、サニタイザや警告の<strong>報告</strong>と、「規格が値を保証しない」という事実だけ。C の同じ話題は <code>c-basic</code> 12 章。</p>
+<hr />
+<h2>1. 例外</h2>
+<p>エラーを<strong>戻り値で返す</strong>代わりに、<strong><code>throw</code> で投げ、呼び出し側のどこかの <code>catch</code> が受ける</strong>。投げられると、<strong>スタックを巻き戻しながら</strong>（4 章）、各スコープのデストラクタが走り、<strong>型が合う最初の <code>catch</code></strong> に制御が移る（<code>[except.handle]</code>（N4861／N4950 とも 14.4））。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;stdexcept&gt;
+
+struct MyError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+void f(int x) {
+    if (x == 1) throw MyError(&quot;my&quot;);
+    if (x == 2) throw std::out_of_range(&quot;range&quot;);
+    if (x == 3) throw 42;
+}
+
+int main() {
+    for (int i = 1; i &lt;= 3; i++) {
+        try {
+            f(i);
+        } catch (const MyError &amp;e) {                  // 派生を先に
+            std::cout &lt;&lt; &quot;MyError &quot; &lt;&lt; e.what() &lt;&lt; '\n';
+        } catch (const std::exception &amp;e) {           // 標準の例外の基底
+            std::cout &lt;&lt; &quot;exception &quot; &lt;&lt; e.what() &lt;&lt; '\n';
+        } catch (...) {                               // 何でも（型が分からない）
+            std::cout &lt;&lt; &quot;unknown\n&quot;;
+        }
+    }
+}
+</code></pre>
+<pre><code class="language-text">MyError my
+exception range
+unknown
+</code></pre>
+<ul>
+<li><strong>どんな型でも投げられる</strong>が、<code>std::exception</code> を継承した型（<code>std::runtime_error</code>・<code>std::out_of_range</code> など）を投げ、<code>what()</code> でメッセージを読むのが標準的。</li>
+<li><strong><code>catch</code> は上から順に試す</strong>ので、<strong>派生クラスを先に</strong>書く（基底を先にすると派生には届かない）。</li>
+<li><strong>参照で捕まえる</strong>（<code>const T &amp;</code>）。<strong>値で捕まえると、派生がスライスされる</strong>（6 章）。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;stdexcept&gt;
+
+struct Base : std::exception { const char *what() const noexcept override { return &quot;base&quot;; } };
+struct Derived : Base { const char *what() const noexcept override { return &quot;derived&quot;; } };
+
+int main() {
+    try {
+        try { throw Derived(); }
+        catch (Base &amp;) { throw; }                  // 再送出：元の Derived のまま
+    } catch (const Derived &amp;d) { std::cout &lt;&lt; &quot;rethrow keeps &quot; &lt;&lt; d.what() &lt;&lt; '\n'; }
+    try {
+        try { throw Derived(); }
+        catch (Base &amp;b) { throw b; }               // コピーして投げ直す：Base にスライスされる
+    } catch (const Derived &amp;) { std::cout &lt;&lt; &quot;derived\n&quot;; }
+    catch (const Base &amp;b) { std::cout &lt;&lt; &quot;sliced &quot; &lt;&lt; b.what() &lt;&lt; '\n'; }
+    try { throw Derived(); }
+    catch (Base b) { std::cout &lt;&lt; &quot;by value &quot; &lt;&lt; b.what() &lt;&lt; '\n'; }   // 値で捕まえる
+}
+</code></pre>
+<pre><code class="language-text">rethrow keeps derived
+sliced base
+by value base
+</code></pre>
+<ul>
+<li><strong>再送出は <code>throw;</code></strong>（元のオブジェクトのまま）。<code>throw b;</code> は<strong>今の型（<code>Base</code>）でコピーして投げる</strong>。g++ は値で捕まえる <code>catch (Base b)</code> を警告した（<code>-Wcatch-value</code>）。</li>
+</ul>
+<h3>1-1. <code>noexcept</code> と <code>std::terminate</code></h3>
+<p><strong>捕まえられなかった例外</strong>、<strong><code>noexcept</code> の関数から出た例外</strong>、<strong>デストラクタから出た例外</strong>（既定でデストラクタは <code>noexcept</code>）は、<strong><code>std::terminate</code></strong>（既定で <code>abort</code>）になる。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    std::cout &lt;&lt; &quot;before\n&quot; &lt;&lt; std::flush;
+    throw 1;                                          // 捕まえる人がいない
+}
+</code></pre>
+<pre><code class="language-text">before
+[終了コード 134]
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+void f() noexcept { throw 2; }                        // noexcept から出る
+int main() {
+    std::cout &lt;&lt; &quot;start\n&quot; &lt;&lt; std::flush;
+    try { f(); } catch (...) { std::cout &lt;&lt; &quot;caught\n&quot;; }   // 捕まえられない：terminate
+}
+</code></pre>
+<pre><code class="language-text">start
+[終了コード 134]
+</code></pre>
+<pre><code class="language-cpp">struct D { ~D() { throw 1; } };                       // デストラクタは暗黙に noexcept
+
+int main() {
+    try { D d; } catch (...) {}                       // 巻き戻しで ~D が例外を出す：terminate
+}
+</code></pre>
+<pre><code class="language-text">[終了コード 134]
+</code></pre>
+<ul>
+<li><strong>捕まえられない例外では、スタックが巻き戻されるかどうか自体が処理系定義</strong>（<code>[except.handle]</code>（N4861／N4950 とも 14.4））。局所オブジェクトのデストラクタが走らないことがあり、<code>G</code> のデストラクタが <code>~G</code> と出力するクラスを <code>main</code> に置いて <code>throw 1;</code> すると、g++・clang++ とも <code>~G</code> は出ずに <code>terminate</code> になった。<strong>デストラクタでの後始末は、例外が捕まえられる場合にだけ当てにできる</strong>。</li>
+<li>どれも<strong>終了コード 134</strong>（<code>abort</code> による）。2 つ目も <code>caught</code> は出ない。<strong>g++・clang++ とも警告した</strong>（<code>-Wterminate</code>・<code>-Wexceptions</code>）。規格上は <code>std::terminate</code> が呼ばれる（<code>[except.terminate]</code>（N4861 14.6.1／N4950 14.6.2）・<code>[except.spec]</code>（N4861／N4950 とも 14.5））。</li>
+<li><strong>デストラクタから例外を出さない</strong>。解放で失敗しうるなら、<strong>ログに書く・飲み込む</strong>か、別に <code>close()</code> のような関数を用意する。<strong>巻き戻し中に、デストラクタの外へ例外が出る</strong>と、必ず <code>terminate</code>（デストラクタの中で投げて<strong>その中で捕まえる</strong>なら問題ない）。</li>
+<li><strong>ムーブ操作・<code>swap</code>・デストラクタには <code>noexcept</code></strong>（5 章）。</li>
+<li><strong>コンストラクタの function-try-block</strong>（<code>W() try : t() { } catch (int) { … }</code>）は、メンバ初期化子で出た例外を捕まえられるが、<strong>ハンドラの終わりで例外が自動的に再送出される</strong>（<code>W</code> は作られなかった）。g++・clang++ で確かめた。</li>
+</ul>
+<h3>1-2. 例外の安全性</h3>
+<p>例外が出ても壊れないことを、<strong>保証の強さ</strong>で言う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>保証</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>例外を出さない（<code>noexcept</code>）</td>
+<td>失敗しない操作（ポインタの付け替え・<code>swap</code>）</td>
+</tr>
+<tr>
+<td>強い保証</td>
+<td><strong>失敗したら、操作の前の状態に戻る</strong>（コピーしてから入れ替える：5 章の代入）</td>
+</tr>
+<tr>
+<td>基本保証</td>
+<td>失敗しても、<strong>資源は漏れず、オブジェクトは有効な状態</strong>（値は未規定でもよい）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>RAII</strong>（4 章）を守れば、リークは自動で防がれる（基本保証の土台）。生の <code>new</code> と <code>delete</code> の間に例外が出ると、<code>delete</code> は走らない。</li>
+</ul>
+<h3>1-3. 例外を使わない失敗の表し方</h3>
+<p>「失敗が普通に起こる」（見つからない・入力が不正）なら、例外より<strong>戻り値で表す</strong>ほうが素直なことがある。</p>
+<pre><code class="language-cpp">#include &lt;expected&gt;
+#include &lt;iostream&gt;
+#include &lt;optional&gt;
+#include &lt;string&gt;
+
+std::optional&lt;int&gt; find_even(int a, int b) {
+    if (a % 2 == 0) return a;
+    if (b % 2 == 0) return b;
+    return std::nullopt;
+}
+std::expected&lt;int, std::string&gt; parse(const std::string &amp;s) {
+    if (s.empty()) return std::unexpected(&quot;empty&quot;);
+    return std::stoi(s);
+}
+
+int main() {
+    std::cout &lt;&lt; find_even(3, 4).value_or(-1) &lt;&lt; ' ' &lt;&lt; find_even(3, 5).value_or(-1) &lt;&lt; '\n';
+    auto r = parse(&quot;12&quot;);
+    auto e = parse(&quot;&quot;);
+    std::cout &lt;&lt; r.value() &lt;&lt; ' ' &lt;&lt; e.error() &lt;&lt; ' ' &lt;&lt; e.has_value() &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">4 -1
+12 empty 0
+</code></pre>
+<ul>
+<li><strong><code>std::optional&lt;T&gt;</code></strong>（C++17）は「値があるかもしれない」、<strong><code>std::expected&lt;T, E&gt;</code></strong>（C++23）は「値か、失敗の理由 <code>E</code>」。<strong>既存の API が例外か戻り値か</strong>で選ぶ。</li>
+<li>本教材の環境で <code>std::expected</code> が使える版は 1 章の表（GCC 12・libc++ 16 から）。</li>
+</ul>
+<hr />
+<h2>2. 未定義動作とその見つけ方</h2>
+<p>C++ の用語は C と同じ（<code>c-basic</code> 12 章）。<strong>規格は「プログラムが何をしてよいか」を 4 段階で区別する</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>区分</th>
+<th>意味</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>未定義動作（<code>[defns.undefined]</code>（N4861 3.30／N4950 3.65））</td>
+<td>規格が<strong>何も要求しない</strong>。診断も、動作も保証されない</td>
+<td>範囲外の添字・符号付きオーバーフロー・ぶら下がり参照・二重解放・非仮想デストラクタでの <code>delete</code></td>
+</tr>
+<tr>
+<td>処理系定義動作（<code>[defns.impl.defined]</code>（N4861 3.13／N4950 3.26））</td>
+<td>処理系が<strong>決めて、文書化する</strong></td>
+<td><code>sizeof(int)</code>・素の <code>char</code> の符号・<code>INT_MAX</code> の値</td>
+</tr>
+<tr>
+<td>未規定動作（<code>[defns.unspecified]</code>（N4861 3.31／N4950 3.66））</td>
+<td>処理系が決めるが、<strong>文書化は不要</strong>（選択肢は規格が示す）</td>
+<td><strong>関数の引数の評価順序</strong>（3 章：g++ と clang++ で逆）・<code>std::unordered_map</code> の走査順</td>
+</tr>
+<tr>
+<td>不適格（<code>[defns.ill.formed]</code>（N4861 3.12／N4950 3.25））・診断不要</td>
+<td>規格違反。<strong>診断が要るもの</strong>と<strong>診断不要</strong>（ODR 違反など）がある</td>
+<td><code>{}</code> の縮小変換（診断が要る・2 章）、ODR 違反（診断不要・1 章）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>未定義動作は「プログラムのどこか 1 か所」ではなく、実行全体</strong>に効く（最適化は未定義動作が起きないという前提で行われる）。</li>
+<li><strong>コンパイル時評価（<code>constexpr</code>）は未定義動作を拒否する</strong>（11 章）。</li>
+</ul>
+<h3>2-1. サニタイザ</h3>
+<p><strong>コンパイラが実行時の検査を埋め込む</strong>オプション。<code>-g -fsanitize=address,undefined</code> で、メモリの誤りと多くの未定義動作を<strong>実行時に報告</strong>する（開発・テスト用。実行が遅くなる）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>オプション</th>
+<th>見つけるもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-fsanitize=address</code>（ASan）</td>
+<td>ヒープ・スタックの範囲外・解放後の使用・二重解放・<code>new[]</code> と <code>delete</code> の不一致・（LSan）リーク</td>
+</tr>
+<tr>
+<td><code>-fsanitize=undefined</code>（UBSan）</td>
+<td>符号付きオーバーフロー・シフトの誤り・<code>nullptr</code> の逆参照・配列の範囲外・<strong><code>vptr</code>（C++）：型の違うオブジェクトへのメンバ呼び出し</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕<code>-fsanitize=thread</code>（データ競合）・<code>-fsanitize=memory</code>（未初期化の読み取り。clang のみ）はこの環境で動かしていない。</p>
+<pre><code class="language-cpp">#include &lt;climits&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    int x = INT_MAX;
+    int y = x + 1;                 // 符号付きオーバーフロー：未定義
+    std::cout &lt;&lt; (y &lt; 0) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">1
+main.cpp:6: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+</code></pre>
+<ul>
+<li>UBSan が <code>signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'</code> を報告した。<strong>プログラムはその後も続き、出力 <code>1</code> はこの環境のこの実行の結果にすぎない</strong>（規格は何も保証しない）。</li>
+</ul>
+<pre><code class="language-cpp">struct Base { virtual ~Base() = default; };
+struct Derived : Base { int extra = 0; };
+
+int main() {
+    Base b;
+    Derived &amp;d = static_cast&lt;Derived &amp;&gt;(b);      // 実体は Base：下向きの変換の誤り
+    return d.extra;
+}
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:7: runtime error: member access within address 0x… which does not point to an object of type 'Derived'
+ERROR: AddressSanitizer: stack-buffer-overflow
+[clang++ 21.1.8]
+ERROR: AddressSanitizer: stack-buffer-overflow
+</code></pre>
+<ul>
+<li>下向きの変換の誤りを、<strong>g++ の UBSan は <code>vptr</code> 検査で報告</strong>した（<code>does not point to an object of type 'Derived'</code>）。<strong>clang++ は報告せず、AddressSanitizer の <code>stack-buffer-overflow</code> だけ</strong>だった（ASan が先に止めた。どちらも未定義動作を見つけてはいる）。<strong>ツールの検出の有無は処理系・オプション・実行で違う</strong>。</li>
+</ul>
+<h3>2-2. 最適化と未定義動作</h3>
+<p>未定義動作があると、<strong>最適化の水準で結果が変わる</strong>。<strong>符号付きオーバーフローが起きない前提</strong>で <code>x + 1 &gt; x</code> を常に真と畳む例を、<strong>同じコードで</strong> <code>-O0</code>・<code>-O2</code>・<code>-fwrapv</code>（符号付きオーバーフローを 2 の補数の巻き戻りと定める拡張）で動かす。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+bool f(int x) { return x + 1 &gt; x; }
+int main() { std::cout &lt;&lt; f(2147483647) &lt;&lt; '\n'; }
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+1
+[clang++ 21.1.8]
+0
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+bool f(int x) { return x + 1 &gt; x; }
+int main() { std::cout &lt;&lt; f(2147483647) &lt;&lt; '\n'; }
+</code></pre>
+<pre><code class="language-text">1
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+bool f(int x) { return x + 1 &gt; x; }
+int main() { std::cout &lt;&lt; f(2147483647) &lt;&lt; '\n'; }
+</code></pre>
+<pre><code class="language-text">0
+</code></pre>
+<ul>
+<li><strong><code>-O0</code> で g++ と clang++ の答えが違い、<code>-O2</code> で揃い、<code>-fwrapv</code> で 0 になった</strong>。<strong>どれも規格が保証する値ではない</strong>（未定義動作）。「テストで通った」は安全の証拠にならない。</li>
+<li><strong>評価の順序と未定義動作</strong>：<strong>C++17 から</strong>、代入の右辺（値の計算と副作用）が左辺より先に終わると決まった。規格の例（<code>[intro.execution]</code> の例）では、<code>i = i++ + 1;</code> は<strong>定義されている</strong>（<code>i</code> が 1 増える）。<strong><code>i = i++ + i;</code> は未定義</strong>（同じ変数への書き込みと読み出しの順序が決まっていない）。C++14 までは、前者も未定義だった。<strong>同じ変数を 1 つの式の中で変更しながら使わない</strong>。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    int i = 1;
+    i = i++ + 1;                 // C++17 以降は定義されている：i は 2
+    std::cout &lt;&lt; i &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">2
+</code></pre>
+<ul>
+<li>g++ は上の例に <code>-Wsequence-point</code> を出した（<strong>警告が出ても、規格が未定義と言うわけではない</strong>）。clang++ は警告しなかった。</li>
+</ul>
+<pre><code class="language-cpp">int main() {
+    int i = 1;
+    i = i++ + i;                 // 未定義：書き込みと読み出しが順序づけられていない
+    return i;
+}
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:3:7: warning: operation on 'i' may be undefined [-Wsequence-point]
+main.cpp:3:7: warning: operation on 'i' may be undefined [-Wsequence-point]
+[clang++ 21.1.8]
+main.cpp:3:10: warning: unsequenced modification and access to 'i' [-Wunsequenced]
+</code></pre>
+<hr />
+<h2>3. 警告とコンパイラの使い方</h2>
+<ul>
+<li><strong><code>-Wall -Wextra -pedantic</code></strong> は最低限。<strong><code>-Werror</code></strong> で警告を止まる条件にする（CI）。本教材の例は警告 0 を条件にしてある。</li>
+<li><strong><code>-Wshadow</code></strong>（外側の変数を隠す）と <strong><code>-Wconversion</code></strong>（値が変わる暗黙の変換）は<strong>別に有効にする</strong>（<code>-Wall</code> に入らない）。</li>
+</ul>
+<pre><code class="language-cpp">int f(long big) {
+    int x = 1;
+    {
+        int x = 2;
+        (void)x;
+    }
+    int narrow = big;
+    return x + narrow;
+}
+int main() { return f(1L); }
+</code></pre>
+<pre><code class="language-text">main.cpp:4:13: warning: declaration of 'x' shadows a previous local [-Wshadow]
+main.cpp:7:18: warning: conversion from 'long int' to 'int' may change value [-Wconversion]
+</code></pre>
+<ul>
+<li>警告は<strong>最適化の水準・コードの複雑さで出たり出なかったり</strong>する（2 章）。<strong>警告が出ないことは、問題が無いことの証拠ではない</strong>。</li>
+<li>ライブラリの検査も使う：libstdc++ の <code>_GLIBCXX_ASSERTIONS</code>（<code>-O0</code> で自動、8 章）。</li>
+</ul>
+<hr />
+<h2>4. 安全な書き方のまとめ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>危険な書き方</th>
+<th>安全な書き方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>new</code>・<code>delete</code>・<code>malloc</code>・<code>free</code></td>
+<td><code>std::vector</code>・<code>std::make_unique</code>・<code>std::make_shared</code>（10 章）。<strong>所有権を型で表す</strong></td>
+</tr>
+<tr>
+<td>C の配列・<code>char *</code></td>
+<td><code>std::array</code>・<code>std::vector</code>・<code>std::string</code>・<code>std::span</code>（C++20）。添字は <code>at()</code>（8 章）</td>
+</tr>
+<tr>
+<td>生の資源（<code>FILE *</code>・ロック）</td>
+<td><strong>RAII クラス</strong>（4 章）</td>
+</tr>
+<tr>
+<td><code>(T)x</code> のキャスト</td>
+<td><code>static_cast</code> など（2 章）。<code>dynamic_cast</code> を使う前に設計を見直す</td>
+</tr>
+<tr>
+<td>未初期化の変数・縮小変換</td>
+<td><strong><code>{}</code> で初期化</strong>（2 章）。<code>-Wall -Wextra</code></td>
+</tr>
+<tr>
+<td><code>enum</code>・<code>NULL</code>・マクロ</td>
+<td><code>enum class</code>・<code>nullptr</code>・<code>constexpr</code>・<code>inline</code> 変数</td>
+</tr>
+<tr>
+<td>コピーで大きな値を渡す</td>
+<td><code>const T &amp;</code>（3 章）。所有権は <code>std::move</code> で移す（5 章）</td>
+</tr>
+<tr>
+<td>仮想関数の書き間違い</td>
+<td><code>override</code>・<code>final</code>・基底に仮想デストラクタ（6 章）</td>
+</tr>
+<tr>
+<td>戻り値の無視</td>
+<td><code>nodiscard</code>（3 章）</td>
+</tr>
+<tr>
+<td>例外を値で捕まえる・<code>throw e;</code></td>
+<td><code>catch (const T &amp;)</code>・<code>throw;</code></td>
+</tr>
+<tr>
+<td>例外が出ると壊れる</td>
+<td>RAII・<code>noexcept</code> のムーブ・コピーしてから入れ替える</td>
+</tr>
+<tr>
+<td>検査なしのビルドだけで確認</td>
+<td><strong><code>-fsanitize=address,undefined</code> を CI に</strong>。<code>-D_GLIBCXX_ASSERTIONS</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>失敗が稀（プログラミングの誤り・資源不足）</td>
+<td>例外。呼び出し側が復旧できないなら、捕まえずに終了でもよい</td>
+</tr>
+<tr>
+<td>失敗が普通に起こる</td>
+<td><code>std::optional</code>・<code>std::expected</code>（C++23）・エラーコード</td>
+</tr>
+<tr>
+<td><code>catch</code></td>
+<td><strong><code>const T &amp;</code></strong> で。派生を先に</td>
+</tr>
+<tr>
+<td>再送出</td>
+<td><strong><code>throw;</code></strong></td>
+</tr>
+<tr>
+<td>デストラクタ・ムーブ・<code>swap</code></td>
+<td><code>noexcept</code>。例外を出さない</td>
+</tr>
+<tr>
+<td>不明な動作を疑う</td>
+<td><code>-g -fsanitize=address,undefined</code> で実行</td>
+</tr>
+<tr>
+<td>警告の設定</td>
+<td><code>-Wall -Wextra -pedantic</code>、必要なら <code>-Wshadow -Wconversion</code>、<code>-Werror</code></td>
+</tr>
+<tr>
+<td>「動いた」ことの意味</td>
+<td>未定義動作では何も保証しない。<strong>検査つきビルドで通す</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 落としやすい点</h2>
+<ol>
+<li><strong>例外を値で捕まえる</strong>（スライス）。<strong><code>throw b;</code></strong> で型が変わる。</li>
+<li><strong><code>catch (Base &amp;)</code> を <code>catch (Derived &amp;)</code> の前に書く</strong>（派生に届かない）。</li>
+<li><strong>デストラクタ・<code>noexcept</code> 関数から例外</strong>（<code>std::terminate</code>）。</li>
+<li><strong>捕まえられない例外</strong>（<code>main</code> から出ると <code>terminate</code>）。</li>
+<li><strong>生の <code>new</code>/<code>delete</code> の間で例外</strong>（リーク）。</li>
+<li><strong>未定義動作の出力を「仕様」と思う</strong>（<code>-O0</code> と <code>-O2</code>、g++ と clang++ で違った）。</li>
+<li><strong>サニタイザの沈黙を安全と思う</strong>（検出は処理系・実行で違った）。</li>
+<li><strong><code>-Wshadow</code>・<code>-Wconversion</code> は <code>-Wall</code> に入らない</strong>。</li>
+<li><strong><code>std::vector::operator[]</code> の範囲外</strong>は、検査があるビルドでだけ止まる（8 章）。</li>
+<li><strong>未初期化・縮小変換の警告を放置する</strong>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>例外の投げ方・捕まえ方、<code>catch</code> は上から順、<code>throw;</code> は元のオブジェクト</td>
+<td><code>[except.throw]</code>（N4861／N4950 とも 14.2）・<code>[except.handle]</code>（N4861／N4950 とも 14.4）。実行：1 節の 2 つの例（<code>MyError my</code>／<code>exception range</code>／<code>unknown</code>、<code>rethrow keeps derived</code>／<code>sliced base</code>／<code>by value base</code>）</td>
+</tr>
+<tr>
+<td>捕まえられない例外・<code>noexcept</code> から出た例外・デストラクタの例外は <code>std::terminate</code>（終了コード 134）</td>
+<td><code>[except.terminate]</code>（N4861 14.6.1／N4950 14.6.2）・<code>[except.spec]</code>（N4861／N4950 とも 14.5）。実行：1-1 の 3 つの例（g++・clang++ とも警告）</td>
+</tr>
+<tr>
+<td><code>std::optional</code>（C++17）・<code>std::expected</code>（C++23）</td>
+<td><code>[optional.optional]</code>（N4861 20.6.3／N4950 22.5.3）・<code>[expected.expected]</code>（N4861 —／N4950 22.8.6）。実行：1-3 の例（<code>-std=c++23</code>）</td>
+</tr>
+<tr>
+<td>未定義・処理系定義・未規定・不適格の定義</td>
+<td><code>[defns.undefined]</code>（N4861 3.30／N4950 3.65）・<code>[defns.impl.defined]</code>（N4861 3.13／N4950 3.26）・<code>[defns.unspecified]</code>（N4861 3.31／N4950 3.66）・<code>[defns.ill.formed]</code>（N4861 3.12／N4950 3.25）</td>
+</tr>
+<tr>
+<td>符号付きオーバーフローは未定義</td>
+<td><code>[expr.pre]</code>（N4861／N4950 とも 7.1）（式の値が範囲外）。実行：2-1 の UBSan（<code>signed integer overflow</code>）</td>
+</tr>
+<tr>
+<td>下向きの変換の誤りは未定義（検出は g++ の <code>vptr</code> と ASan／clang++ は ASan だけ）</td>
+<td><code>[expr.static.cast]</code>（N4861 7.6.1.8／N4950 7.6.1.9）。実行：2-1 の <code>diffcc</code>（<strong>処理系で違う</strong>）</td>
+</tr>
+<tr>
+<td>未定義動作を含む式の結果は最適化で変わる。<code>-fwrapv</code></td>
+<td>GCC・Clang のマニュアル（<code>-fwrapv</code>）。実行：2-2 の 3 つの例（<code>-O0</code> で g++ と clang++ が違い、<code>-O2</code> で揃い、<code>-fwrapv</code> で <code>0</code>）</td>
+</tr>
+<tr>
+<td><code>i = i++ + 1;</code> は C++17 で定義（右辺が先）。<code>i = i++ + i;</code> は未定義</td>
+<td><code>[intro.execution]</code>（N4861／N4950 とも 6.9.1）・<code>[expr.ass]</code>（N4861／N4950 とも 7.6.19）。実行：2-2 の例（<code>2</code>、g++ だけ警告）と <code>diffcc</code>（g++・clang++ とも警告）</td>
+</tr>
+<tr>
+<td><code>-Wshadow</code>・<code>-Wconversion</code> は <code>-Wall</code> に入らない</td>
+<td>GCC のマニュアル（Warning Options）。実行：3 節の <code>diagsev</code>（g++・clang++ とも警告）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="11-lambda.html">ラムダ・関数オブジェクト・constexpr（キャプチャ・std::function・コンパイル時計算）</a></div><div></div></div>
+</div></body></html>

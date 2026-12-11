@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>クラスと RAII（コンストラクタ・デストラクタ・アクセス・メンバ初期化子） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ クラスと RAII（コンストラクタ・デストラクタ・アクセス・メンバ初期化子）</nav>
+<h1>クラスと RAII（コンストラクタ・デストラクタ・アクセス・メンバ初期化子）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>コンストラクタ</strong>の<strong>メンバ初期化子リスト</strong>を書き、初期化が<strong>宣言の順</strong>に行われることを説明できる。</li>
+<li><strong>デストラクタ</strong>の呼ばれる順序（構築の逆）と、例外が投げられても呼ばれることを説明できる。</li>
+<li><strong>RAII</strong>（資源の取得は初期化、解放はデストラクタ）で資源を管理するクラスを書ける。</li>
+<li><code>explicit</code>・<code>= delete</code>・<code>const</code> メンバ関数・<code>static</code> メンバを使い分けられる。</li>
+<li><code>new[]</code> を <code>delete</code> で解放する誤りの害を説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>9%</strong>（教材独自の配分）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>、x86-64 Linux（LP64）。コピーとムーブ（特殊メンバ関数）は 5 章、継承は 6 章。</p>
+<hr />
+<h2>1. クラスの基本</h2>
+<p>C の構造体に、<strong>メンバ関数</strong>（データと一緒に操作を持つ）と<strong>アクセス指定</strong>を足したものがクラス。<code>struct</code> と <code>class</code> は<strong>ほぼ同じ</strong>で、違うのは<strong>既定のアクセスだけ</strong>（<code>struct</code> は <code>public</code>、<code>class</code> は <code>private</code>）。</p>
+<pre><code class="language-cpp">class A {
+    int x = 1;
+public:
+    int get() const { return x; }
+};
+struct B { int y = 2; };
+int main() {
+    A a;
+    B b;
+    return a.x + b.y;
+}
+</code></pre>
+<pre><code class="language-text">main.cpp:10:14: error: 'int A::x' is private within this context
+</code></pre>
+<ul>
+<li><code>private</code> は<strong>そのクラスのメンバ関数と <code>friend</code> だけ</strong>が触れる。<strong>アクセス制御は名前の参照に対する検査</strong>で、メモリを守るものではない（<code>[class.access]</code>（N4861 11.9／N4950 11.8））。</li>
+<li>メンバ関数の <code>this</code> は、呼び出したオブジェクトへのポインタ。<strong>クラスの中に本体を書いたメンバ関数は暗黙に <code>inline</code></strong>（1 章）。</li>
+<li><strong><code>const</code> メンバ関数</strong>（<code>int get() const</code>）は、<code>this</code> が <code>const T *</code> になり、メンバを変更できない（<code>mutable</code> なメンバを除く）。<strong><code>const</code> なオブジェクトから呼べるのは <code>const</code> メンバ関数だけ</strong>。</li>
+<li><strong><code>static</code> メンバ</strong>は、オブジェクトではなくクラスに 1 つ。C++17 の <code>static inline</code> でクラスの中で定義できる。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+class Counter {
+    static inline int live_ = 0;     // クラスに 1 つ
+    mutable int reads_ = 0;          // const 関数の中でも変更できる（記録用）
+    int v_ = 0;
+public:
+    Counter() { ++live_; }
+    ~Counter() { --live_; }
+    int get() const { ++reads_; return v_; }
+    int reads() const { return reads_; }
+    static int live() { return live_; }
+};
+
+int main() {
+    Counter a;
+    {
+        Counter b;
+        std::cout &lt;&lt; Counter::live() &lt;&lt; ' ';
+    }
+    a.get(); a.get();
+    std::cout &lt;&lt; Counter::live() &lt;&lt; ' ' &lt;&lt; a.reads() &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">2 1 2
+</code></pre>
+<hr />
+<h2>2. コンストラクタとメンバ初期化子</h2>
+<p>コンストラクタは<strong>オブジェクトを作るときに呼ばれ</strong>、戻り値を持たない。メンバは<strong>ボディの <code>{</code> に入る前</strong>に初期化されるので、初期化は<strong>メンバ初期化子リスト</strong>（<code>: a(…), b(…)</code>）に書く。ボディの中の <code>a = …</code> は<strong>初期化済みのものへの代入</strong>。</p>
+<ul>
+<li><strong><code>const</code> メンバ・参照メンバ・既定構築できないメンバ</strong>は、初期化子リスト（か <code>int x = 1;</code> の既定メンバ初期化子）でしか初期化できない。ボディの <code>=</code> は代入なのでエラー。</li>
+<li><strong>初期化の順序は、メンバの宣言の順</strong>。初期化子リストの並びではない（<code>[class.base.init]</code>（N4861 11.10.2／N4950 11.9.3））。順序の食い違いはコンパイラが警告する（<code>-Wreorder</code>）。</li>
+<li><strong>メンバの既定値</strong>（<code>int x = 1;</code>）を書いておくと、初期化子リストで触れなかったコンストラクタすべてに効く。</li>
+<li>コンストラクタから別のコンストラクタを呼べる（<strong>委譲コンストラクタ</strong>: <code>A() : A(0) {}</code>）。</li>
+</ul>
+<pre><code class="language-cpp">struct S {
+    int a;
+    int b;
+    S() : b(1), a(b) {}      // 宣言は a, b の順：a が先に初期化され、そのとき b はまだ不定
+};
+int main() {
+    S s;
+    return s.a;
+}
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:3:9: warning: 'S::b' will be initialized after [-Wreorder]
+main.cpp:2:9: warning:   'int S::a' [-Wreorder]
+main.cpp:4:5: warning:   when initialized here [-Wreorder]
+main.cpp:4:19: warning: member 'S::b' is used uninitialized [-Wuninitialized]
+main.cpp:4:19: warning: '*this.S::b' is used uninitialized [-Wuninitialized]
+[clang++ 21.1.8]
+main.cpp:4:11: warning: field 'b' will be initialized after field 'a' [-Wreorder-ctor]
+main.cpp:4:19: warning: field 'b' is uninitialized when used here [-Wuninitialized]
+</code></pre>
+<ul>
+<li>g++ は順序の食い違い（<code>-Wreorder</code>）と未初期化の使用（<code>-Wuninitialized</code>）を、clang++ は順序（<code>-Wreorder-ctor</code>）と未初期化の使用を警告した（<strong>警告の名前と数は処理系で違う</strong>）。<strong>警告で通る</strong>ので、<code>-Werror</code> にしない限り止まらない。使えば<strong>不定値の読み取りで未定義動作</strong>。</li>
+</ul>
+<h3>2-1. <code>explicit</code> と <code>= delete</code></h3>
+<p>引数 1 つで呼べるコンストラクタ（既定引数で 1 つになるものも）は、<strong>暗黙の型変換</strong>にも使われる（<code>F a = 1;</code>）。引数が 2 つ以上でも、<code>{}</code> の初期化（<code>G g = {1, 2};</code>）では暗黙に使われる。意図しない変換を防ぐには <strong><code>explicit</code></strong>（<code>explicit</code> を付けると <code>{}</code> のコピーリスト初期化もエラーになる）。<strong>使わせたくない関数は <code>= delete</code></strong>（コピーの禁止など。5 章）。</p>
+<pre><code class="language-cpp">struct F {
+    explicit F(int) {}
+    F(const F &amp;) = delete;
+};
+void use(F) {}
+int main() {
+    F a = 1;
+    F b(2);
+    use(b);
+    (void)a;
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">main.cpp:7:11: error: conversion from 'int' to non-scalar type 'F' requested
+main.cpp:9:8: error: use of deleted function 'F::F(const F&amp;)'
+</code></pre>
+<ul>
+<li><code>F a = 1;</code> は <code>explicit</code> のためエラー、<code>use(b)</code> はコピーが <code>delete</code> のためエラー（<code>[class.conv.ctor]</code>（N4861 11.4.7.1／N4950 11.4.8.2）・<code>[dcl.fct.def.delete]</code>（N4861／N4950 とも 9.5.3））。</li>
+</ul>
+<hr />
+<h2>3. デストラクタと破棄の順序</h2>
+<p>デストラクタ（<code>~T()</code>）は<strong>オブジェクトの寿命が終わるときに自動で呼ばれる</strong>。ローカル変数なら<strong>ブロックを出るとき</strong>。<strong>構築の逆の順</strong>で壊される。メンバは<strong>宣言の逆</strong>、そのあとで基底クラス（6 章）。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct Tracer {
+    const char *n;
+    Tracer(const char *n) : n(n) { std::cout &lt;&lt; &quot;ctor &quot; &lt;&lt; n &lt;&lt; '\n'; }
+    ~Tracer() { std::cout &lt;&lt; &quot;dtor &quot; &lt;&lt; n &lt;&lt; '\n'; }
+};
+struct Pair {
+    Tracer a{&quot;a&quot;};
+    Tracer b{&quot;b&quot;};
+    Pair() { std::cout &lt;&lt; &quot;Pair ctor\n&quot;; }
+    ~Pair() { std::cout &lt;&lt; &quot;Pair dtor\n&quot;; }
+};
+
+int main() {
+    Tracer t1(&quot;t1&quot;);
+    {
+        Pair p;
+        Tracer t2(&quot;t2&quot;);
+    }
+    std::cout &lt;&lt; &quot;end\n&quot;;
+}
+</code></pre>
+<pre><code class="language-text">ctor t1
+ctor a
+ctor b
+Pair ctor
+ctor t2
+dtor t2
+Pair dtor
+dtor b
+dtor a
+end
+dtor t1
+</code></pre>
+<ul>
+<li><code>Pair</code> の構築は、<strong>メンバ <code>a</code>、<code>b</code> → <code>Pair</code> のボディ</strong>。破棄は逆で、<strong><code>Pair</code> のデストラクタのボディ → <code>b</code> → <code>a</code></strong>（<code>[class.dtor]</code>（N4861 11.4.6／N4950 11.4.7）・<code>[class.base.init]</code>（N4861 11.10.2／N4950 11.9.3））。</li>
+</ul>
+<h3>3-1. 例外が投げられても呼ばれる（スタックの巻き戻し）</h3>
+<p>例外（12 章）が投げられると、<strong>ブロックを抜けるときと同じく、構築済みのローカルオブジェクトのデストラクタが呼ばれる</strong>（<code>[except.ctor]</code>（N4861／N4950 とも 14.3））。C の <code>goto cleanup</code> に当たる後始末を、言語が保証する。<strong>ただし、どこでも捕まえられない例外では、巻き戻すかどうかが処理系定義</strong>（12 章）。<code>catch</code> のある呼び出しの中で働く保証。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;stdexcept&gt;
+
+struct Guard {
+    Guard() { std::cout &lt;&lt; &quot;acquire\n&quot;; }
+    ~Guard() { std::cout &lt;&lt; &quot;release\n&quot;; }
+};
+
+void f() {
+    Guard g;
+    throw std::runtime_error(&quot;boom&quot;);
+}
+
+int main() {
+    try { f(); } catch (const std::exception &amp;e) { std::cout &lt;&lt; &quot;caught &quot; &lt;&lt; e.what() &lt;&lt; '\n'; }
+}
+</code></pre>
+<pre><code class="language-text">acquire
+release
+caught boom
+</code></pre>
+<hr />
+<h2>4. RAII</h2>
+<p><strong>RAII</strong>（Resource Acquisition Is Initialization：資源の取得は初期化）は、<strong>資源（メモリ・ファイル・ロック・接続）の取得をコンストラクタ、解放をデストラクタに書く</strong>設計。使う側は解放を書かず、<strong>早期 <code>return</code>・例外でも解放が漏れない</strong>。</p>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+#include &lt;iostream&gt;
+
+class File {
+    std::FILE *f_;
+public:
+    explicit File(const char *path) : f_(std::fopen(path, &quot;w&quot;)) { std::cout &lt;&lt; &quot;open &quot; &lt;&lt; (f_ != nullptr) &lt;&lt; '\n'; }
+    ~File() { if (f_) std::fclose(f_); std::cout &lt;&lt; &quot;close\n&quot;; }
+    File(const File &amp;) = delete;              // コピーを禁止（5 章：コピーすると二重に閉じる）
+    File &amp;operator=(const File &amp;) = delete;
+    void put(char c) { std::fputc(c, f_); }
+};
+
+int main() {
+    File f(&quot;/dev/null&quot;);
+    f.put('x');
+    std::cout &lt;&lt; &quot;work\n&quot;;
+}
+</code></pre>
+<pre><code class="language-text">open 1
+work
+close
+</code></pre>
+<ul>
+<li><strong>資源を持つクラスは、コピーされたときの意味を決める</strong>（禁止・共有・複製）。上の <code>File</code> はコピーを禁止した。決め方は 5 章の「0／3／5 の規則」。</li>
+<li>標準ライブラリはこの形でできている：<code>std::vector</code>・<code>std::string</code>（メモリ）、<code>std::unique_ptr</code>・<code>std::shared_ptr</code>（10 章）、<code>std::lock_guard</code>（ロック）、<code>std::fstream</code>（ファイル）。<strong>自分で <code>new</code>・<code>delete</code>・<code>fclose</code> を書く前に、これらで足りないか考える</strong>。</li>
+<li><strong>コンストラクタが例外を投げたとき、そのオブジェクトのデストラクタは呼ばれない</strong>（構築が済んだメンバと基底のデストラクタだけ呼ばれる）。<strong>例外は委譲コンストラクタ</strong>: 委譲先のコンストラクタが完了したあとに、委譲元のボディが例外を投げると、その時点でオブジェクトは構築済みなので<strong>デストラクタが呼ばれる</strong>（<code>D() {}</code>・<code>D(int) : D() { throw 1; }</code> で、g++・clang++ とも <code>D()</code>・<code>body</code>・<code>~D</code> の順に出力した。<code>[except.ctor]</code>）。だから、<strong>資源は 1 つずつラッパ（メンバ）に持たせる</strong>。</li>
+</ul>
+<hr />
+<h2>5. <code>new</code> と <code>delete</code></h2>
+<p><code>new</code> は<strong>メモリを確保してコンストラクタを呼ぶ</strong>。<code>delete</code> は<strong>デストラクタを呼んでメモリを解放する</strong>。C の <code>malloc</code>／<code>free</code> はコンストラクタ・デストラクタを呼ばない（<strong>C++ のオブジェクトに混ぜない</strong>）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>確保</th>
+<th>解放</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>new T(…)</code></td>
+<td><code>delete p</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>new T[n]</code></td>
+<td><code>delete[] p</code></td>
+<td><strong>配列の <code>new</code> は <code>delete[]</code></strong>。<code>delete p</code> は未定義動作</td>
+</tr>
+<tr>
+<td><code>malloc</code></td>
+<td><code>free</code></td>
+<td><code>new</code>／<code>delete</code> と混ぜない</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-cpp">int main() {
+    int *p = new int[3];
+    delete p;              // new[] を delete で解放：未定義動作
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: alloc-dealloc-mismatch
+</code></pre>
+<ul>
+<li>AddressSanitizer は <code>alloc-dealloc-mismatch</code> を報告した（この環境）。g++ も clang++ も警告した（<code>-Wmismatched-new-delete</code>）。</li>
+<li><code>delete nullptr</code> は<strong>何もしない</strong>（安全）。<strong>解放したポインタには <code>nullptr</code> を代入</strong>しておくと二重解放を避けやすい（が、<strong>コピーされた別のポインタには効かない</strong>）。</li>
+<li><strong>生の <code>new</code>／<code>delete</code> を書かない</strong>。<code>std::vector</code>・<code>std::make_unique</code>（10 章）を使う。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>メンバを初期化する</td>
+<td><strong>初期化子リスト</strong>（ボディの代入にしない）。宣言の順に並べる</td>
+</tr>
+<tr>
+<td>引数 1 つのコンストラクタ</td>
+<td>暗黙変換が不要なら <code>explicit</code></td>
+</tr>
+<tr>
+<td>コピーさせたくない</td>
+<td><code>= delete</code>（5 章で詳しく）</td>
+</tr>
+<tr>
+<td>資源（ファイル・ロック・メモリ）を持つ</td>
+<td><strong>RAII クラス</strong>にする。解放をデストラクタに書く</td>
+</tr>
+<tr>
+<td>読むだけのメンバ関数</td>
+<td><code>const</code> を付ける</td>
+</tr>
+<tr>
+<td>クラス全体で共有する値</td>
+<td><code>static</code>（<code>static inline</code>）</td>
+</tr>
+<tr>
+<td>配列を確保した</td>
+<td><code>delete[]</code>。ふつうは <code>std::vector</code></td>
+</tr>
+<tr>
+<td>ライブラリが使える</td>
+<td><strong>自分で <code>new</code>／<code>delete</code> を書かない</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ol>
+<li><strong>初期化は宣言の順</strong>（初期化子リストの順ではない）。<code>-Wreorder</code> の警告を放置しない。</li>
+<li><strong>ボディ内の代入は初期化ではない</strong>。<code>const</code>・参照メンバはリストでしか初期化できない。</li>
+<li><strong><code>new[]</code> を <code>delete</code> で解放</strong>する（未定義動作）。</li>
+<li><strong><code>malloc</code> したオブジェクトに C++ のクラスを置く</strong>（コンストラクタが呼ばれない）。</li>
+<li><strong>デストラクタから例外を出す</strong>と、<code>std::terminate</code> になりうる（12 章）。</li>
+<li><strong>コンストラクタの中で例外が出ると、デストラクタは呼ばれない</strong>（構築済みのメンバだけ壊される。委譲コンストラクタで委譲先が完了した後の例外は別）。</li>
+<li><strong><code>private</code> はメモリの保護ではない</strong>（名前の参照の制限にすぎない）。</li>
+<li><strong><code>const</code> オブジェクトから非 <code>const</code> のメンバ関数は呼べない</strong>。読むだけの関数に <code>const</code> を付け忘れると、<code>const T &amp;</code> の引数で使えなくなる。</li>
+<li><strong>単一引数のコンストラクタの暗黙変換</strong>（<code>explicit</code> 忘れ）。</li>
+<li><strong>資源を持つクラスのコピー</strong>（5 章）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>struct</code> と <code>class</code> は既定のアクセスだけが違う</td>
+<td><code>[class.pre]</code>（N4861／N4950 とも 11.1）・<code>[class.access]</code>（N4861 11.9／N4950 11.8）。実行：1 節の <code>diagsev</code>（<code>a.x</code> は <code>private</code> でエラー、<code>b.y</code> は通る）</td>
+</tr>
+<tr>
+<td><code>const</code> メンバ関数・<code>mutable</code>・<code>static</code> メンバ</td>
+<td><code>[class.this]</code>（N4861 11.4.2.1）／<code>[expr.prim.this]</code>（N4950 7.5.2）・<code>[class.static]</code>（N4861 11.4.8／N4950 11.4.9）・<code>[dcl.stc]</code>（N4861 9.2.1／N4950 9.2.2）。実行：1 節の例（<code>2 1 2</code>）</td>
+</tr>
+<tr>
+<td>初期化の順序はメンバの宣言の順（初期化子リストの順ではない）</td>
+<td><code>[class.base.init]</code>（N4861 11.10.2／N4950 11.9.3）。実行：2 節の <code>diffcc</code>（g++ は <code>-Wreorder</code>、clang++ は <code>-Wreorder-ctor</code>。<strong>診断の名前と数が処理系で違う</strong>）</td>
+</tr>
+<tr>
+<td><code>explicit</code> と <code>= delete</code></td>
+<td><code>[class.conv.ctor]</code>（N4861 11.4.7.1／N4950 11.4.8.2）・<code>[dcl.fct.def.delete]</code>（N4861／N4950 とも 9.5.3）。実行：2-1 の <code>diagsev</code></td>
+</tr>
+<tr>
+<td>デストラクタは構築の逆順に呼ばれる</td>
+<td><code>[class.dtor]</code>（N4861 11.4.6／N4950 11.4.7）・<code>[class.base.init]</code>（N4861 11.10.2／N4950 11.9.3）。実行：3 節の例</td>
+</tr>
+<tr>
+<td>例外が出ても構築済みのローカルのデストラクタが呼ばれる</td>
+<td><code>[except.ctor]</code>（N4861／N4950 とも 14.3）。実行：3-1 の例（<code>acquire</code>→<code>release</code>→<code>caught boom</code>）</td>
+</tr>
+<tr>
+<td>RAII（取得はコンストラクタ、解放はデストラクタ）、コピー禁止</td>
+<td><code>[class.copy.ctor]</code>（N4861 11.4.4.2／N4950 11.4.5.3）。実行：4 節の例（<code>open 1</code>／<code>work</code>／<code>close</code>）</td>
+</tr>
+<tr>
+<td>コンストラクタが例外を出すとデストラクタは呼ばれない</td>
+<td><code>[except.ctor]</code>（N4861／N4950 とも 14.3）（構築済みのサブオブジェクトのデストラクタだけ呼ぶ）</td>
+</tr>
+<tr>
+<td><code>new[]</code> は <code>delete[]</code>。<code>delete</code> は未定義動作</td>
+<td><code>[expr.delete]</code>（N4861 7.6.2.8／N4950 7.6.2.9）。実行：5 節の ASan（<code>alloc-dealloc-mismatch</code>）と <code>-Wmismatched-new-delete</code></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-ref.html">参照と関数（参照・オーバーロード・既定引数・演算子オーバーロード）</a></div><div><a href="05-special.html">特殊メンバ関数・コピーとムーブ（0／3／5 の規則・std::move・コピー省略）</a> →</div></div>
+</div></body></html>

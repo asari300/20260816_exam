@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>継承と仮想関数（virtual デストラクタ・override／final・スライシング） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 継承と仮想関数（virtual デストラクタ・override／final・スライシング）</nav>
+<h1>継承と仮想関数（virtual デストラクタ・override／final・スライシング）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>仮想関数</strong>が基底クラスへの参照・ポインタ越しに<strong>派生側を呼ぶ</strong>仕組みと、<strong>非仮想関数は静的に決まる</strong>ことを説明できる。</li>
+<li>**<code>override</code>・<code>final</code>**で、仮想関数の書き間違いをコンパイル時に検出できる。</li>
+<li><strong>基底クラスのデストラクタに <code>virtual</code> が要る</strong>理由を説明できる。</li>
+<li><strong>スライシング</strong>（派生オブジェクトを基底クラスの値にコピーして派生部分を失う）を見抜ける。</li>
+<li>コンストラクタ・デストラクタの中の仮想呼び出し、<strong>既定引数</strong>、<strong>名前の隠蔽</strong>の落とし穴を知っている。</li>
+<li><code>dynamic_cast</code> の使いどころを説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>、メモリに触れる例は <code>-g -fsanitize=address,undefined</code> も付けた。x86-64 Linux（LP64）。スマートポインタでの多態は 10 章。</p>
+<hr />
+<h2>1. 継承と仮想関数</h2>
+<p><code>class D : public B { … };</code> で <code>D</code> は <code>B</code> を<strong>公開継承</strong>する（<code>D</code> を <code>B</code> として扱える）。<strong>構築は基底が先</strong>（基底 → メンバ → 派生のボディ）、<strong>破棄は逆</strong>（4 章）。</p>
+<ul>
+<li><strong>仮想関数</strong>（<code>virtual</code>）：基底クラスの<strong>参照・ポインタ</strong>から呼んだとき、**実際のオブジェクトの型（動的な型）**の関数が呼ばれる（<code>[class.virtual]</code>（N4861 11.7.2／N4950 11.7.3））。</li>
+<li><strong>非仮想関数</strong>：**式の型（静的な型）**で決まる。派生が同名の関数を定義しても、基底の参照から呼べば基底の版（隠蔽。後述）。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct Base {
+    Base() { std::cout &lt;&lt; &quot;Base ctor\n&quot;; }
+    virtual ~Base() { std::cout &lt;&lt; &quot;Base dtor\n&quot;; }
+    void hello() const { std::cout &lt;&lt; &quot;Base::hello\n&quot;; }
+    virtual void speak() const { std::cout &lt;&lt; &quot;Base::speak\n&quot;; }
+};
+struct Derived : Base {
+    Derived() { std::cout &lt;&lt; &quot;Derived ctor\n&quot;; }
+    ~Derived() override { std::cout &lt;&lt; &quot;Derived dtor\n&quot;; }
+    void hello() const { std::cout &lt;&lt; &quot;Derived::hello\n&quot;; }
+    void speak() const override { std::cout &lt;&lt; &quot;Derived::speak\n&quot;; }
+};
+
+int main() {
+    Derived d;
+    Base &amp;b = d;
+    b.hello();       // 非仮想：静的な型（Base）で決まる
+    b.speak();       // 仮想：動的な型（Derived）で決まる
+    d.hello();
+}
+</code></pre>
+<pre><code class="language-text">Base ctor
+Derived ctor
+Base::hello
+Derived::speak
+Derived::hello
+Derived dtor
+Base dtor
+</code></pre>
+<ul>
+<li><code>override</code> は「基底の仮想関数を上書きするつもり」の宣言で、<strong>シグネチャが合わなければコンパイルエラー</strong>にする。<strong><code>final</code></strong> は、それ以上の上書き（関数）・継承（クラス）を禁じる。</li>
+<li><strong>複数の基底があるときの構築順は、<code>class D : B2, B1</code> と書いた基底の並び順</strong>（コンストラクタの初期化子リストの並びではない。メンバと同じ規則）。<strong>仮想基底は、仮想でない基底より先</strong>に、いちばん外側の派生クラスが構築する（<code>D : B, C</code>・<code>B</code>・<code>C</code> が <code>virtual A</code> を継承していれば、<code>A</code>・<code>B</code>・<code>C</code>・<code>D</code> の順。g++・clang++ で確かめた）。</li>
+<li><strong>アクセス指定は名前の参照にだけ効く</strong>。基底で <code>public</code> の仮想関数を、派生で <code>private</code> に上書きしても、基底の参照から呼べば派生の版が呼ばれる。</li>
+<li>実装は<strong>仮想関数表（vtable）<strong>と、オブジェクトに入る</strong>隠れたポインタ</strong>（vptr）で行うのが一般的だが、<strong>規格が決めるのは振る舞いで、実装方法ではない</strong>。</li>
+</ul>
+<pre><code class="language-cpp">struct B {
+    virtual void f() const {}
+    virtual ~B() = default;
+};
+struct D : B {
+    void f() override {}      // const が無い：別の関数になってしまう
+};
+int main() {}
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:6:10: error: 'void D::f()' marked 'override', but does not override
+main.cpp:2:18: warning: 'virtual void B::f() const' was hidden [-Woverloaded-virtual=]
+[clang++ 21.1.8]
+main.cpp:6:14: error: non-virtual member function marked 'override' hides virtual member function
+</code></pre>
+<ul>
+<li><code>override</code> を付けなければ、これは<strong>別の新しい仮想関数</strong>として通り、上書きされず<strong>基底版が呼ばれ続ける</strong>事故になる（g++ は、上書きされずに隠れた <code>B::f</code> を <code>-Woverloaded-virtual</code> で警告した。clang++ は <code>override</code> のエラーだけ）。<strong>上書きするときは必ず <code>override</code></strong>。</li>
+</ul>
+<h3>1-1. 純粋仮想関数と抽象クラス</h3>
+<p><code>virtual void f() = 0;</code> を持つクラスは<strong>抽象クラス</strong>で、オブジェクトを作れない。派生クラスが全部上書きして初めて作れる。<strong>インタフェース</strong>を表すのに使う。</p>
+<ul>
+<li>純粋仮想関数にも<strong>本体を書ける</strong>（派生から <code>B::f()</code> で呼ぶ用途）。</li>
+<li><strong>仮想デストラクタが純粋でも、本体は必要</strong>（派生のデストラクタが呼ぶ）。</li>
+</ul>
+<hr />
+<h2>2. 仮想デストラクタ</h2>
+<p><strong>基底クラスのポインタで <code>delete</code> するなら、基底のデストラクタは <code>virtual</code></strong> でなければならない。そうでないと<strong>未定義動作</strong>（<code>[expr.delete]</code>（N4861 7.6.2.8／N4950 7.6.2.9））。派生側のデストラクタが呼ばれず、<strong>派生のメンバが解放されない</strong>ことが典型的な症状。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct Base { ~Base() { std::cout &lt;&lt; &quot;Base dtor\n&quot;; } };    // virtual がない
+struct Derived : Base {
+    int *p = new int[100];
+    ~Derived() { delete[] p; std::cout &lt;&lt; &quot;Derived dtor\n&quot;; }
+};
+
+int main() {
+    Base *b = new Derived;
+    delete b;                  // 静的な型 Base と動的な型 Derived が違う：未定義動作
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: new-delete-type-mismatch
+</code></pre>
+<ul>
+<li>AddressSanitizer は <code>new-delete-type-mismatch</code>（確保した型と解放の型の大きさが違う）を報告した。<strong>この例では g++ も clang++ も警告しなかった</strong>（〔補足〕GCC のマニュアルは、この警告を「仮想関数を持つクラス」の <code>delete</code> に対するものと説明している。この例以外では確かめていない）。</li>
+<li><strong>ポリモーフィックに使うクラス（仮想関数を 1 つでも持つ基底）には、<code>virtual ~Base() = default;</code> を書く</strong>。逆に、継承されない値型には書かない（vptr が増える）。</li>
+</ul>
+<hr />
+<h2>3. スライシング</h2>
+<p>派生クラスのオブジェクトを<strong>基底クラスの値</strong>に代入・コピー・値渡しすると、<strong>基底部分だけがコピーされ、派生部分は切り落とされる</strong>。コピー先は純粋な基底オブジェクトなので、<strong>仮想関数も基底版</strong>になる。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct Animal {
+    virtual ~Animal() = default;
+    virtual const char *name() const { return &quot;animal&quot;; }
+};
+struct Dog : Animal {
+    int tricks = 3;
+    const char *name() const override { return &quot;dog&quot;; }
+};
+
+void show_value(Animal a) { std::cout &lt;&lt; a.name() &lt;&lt; '\n'; }          // 値渡し：スライスされる
+void show_ref(const Animal &amp;a) { std::cout &lt;&lt; a.name() &lt;&lt; '\n'; }
+
+int main() {
+    Dog d;
+    Animal a = d;                                                      // スライス
+    std::cout &lt;&lt; a.name() &lt;&lt; ' ' &lt;&lt; sizeof(a) &lt;&lt; ' ' &lt;&lt; sizeof(d) &lt;&lt; '\n';
+    show_value(d);
+    show_ref(d);
+}
+</code></pre>
+<pre><code class="language-text">animal 8 16
+animal
+dog
+</code></pre>
+<ul>
+<li><code>sizeof</code> の 8 と 16 は<strong>この環境（vptr 8 バイト＋ <code>int</code>）の実装</strong>の結果。</li>
+<li><strong>多態に使うオブジェクトは、参照かポインタ（スマートポインタ）で持つ</strong>。<code>std::vector&lt;Animal&gt;</code> に <code>Dog</code> を入れると<strong>全部スライスされる</strong>。<strong>基底クラスのコピーを禁止</strong>（<code>= delete</code>）するか、<code>protected</code> にして防ぐ。</li>
+</ul>
+<hr />
+<h2>4. 落とし穴：コンストラクタ中の仮想呼び出し・既定引数・隠蔽</h2>
+<h3>4-1. コンストラクタ・デストラクタの中の仮想関数</h3>
+<p>基底クラスのコンストラクタの中では、<strong>派生部分はまだ作られていない</strong>ので、<strong>動的な型は基底クラス自身</strong>になり、仮想関数を呼んでも<strong>基底の版</strong>が呼ばれる（デストラクタも同じ。<code>[class.cdtor]</code>（N4861 11.10.4／N4950 11.9.5））。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct B {
+    B() { init(); }
+    virtual ~B() = default;
+    virtual void init() { std::cout &lt;&lt; &quot;B::init\n&quot;; }
+};
+struct D : B {
+    void init() override { std::cout &lt;&lt; &quot;D::init\n&quot;; }
+};
+
+int main() { D d; d.init(); }
+</code></pre>
+<pre><code class="language-text">B::init
+D::init
+</code></pre>
+<ul>
+<li>純粋仮想関数をコンストラクタから呼ぶと、<strong>未定義動作</strong>（実行時エラーになる処理系が多い）。初期化が段階に分かれるなら、<strong>ファクトリ関数や 2 段階の <code>init()</code></strong> を使う。</li>
+</ul>
+<h3>4-2. 仮想関数の既定引数</h3>
+<p><strong>既定引数は静的な型で決まる</strong>（仮想呼び出しの結果とは別に）。基底の参照で呼ぶと、<strong>派生の関数に、基底の既定値が渡される</strong>。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct B {
+    virtual void f(int x = 1) const { std::cout &lt;&lt; &quot;B &quot; &lt;&lt; x &lt;&lt; '\n'; }
+    virtual ~B() = default;
+};
+struct D : B {
+    void f(int x = 2) const override { std::cout &lt;&lt; &quot;D &quot; &lt;&lt; x &lt;&lt; '\n'; }
+};
+
+int main() {
+    D d;
+    B &amp;b = d;
+    b.f();       // 関数は D::f、既定値は B のもの
+    d.f();
+}
+</code></pre>
+<pre><code class="language-text">D 1
+D 2
+</code></pre>
+<ul>
+<li><strong>仮想関数に既定引数を付けない</strong>（オーバーロードで代用する）。</li>
+</ul>
+<h3>4-3. 名前の隠蔽</h3>
+<p>派生クラスで基底と<strong>同じ名前</strong>の関数を定義すると、<strong>シグネチャが違っても基底の同名の関数は隠れる</strong>（オーバーロードされない）。<code>using Base::f;</code> で持ち込む。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct B {
+    void g(int) { std::cout &lt;&lt; &quot;B::g(int)\n&quot;; }
+};
+struct D1 : B {
+    void g(double) { std::cout &lt;&lt; &quot;D1::g(double)\n&quot;; }
+};
+struct D2 : B {
+    using B::g;
+    void g(double) { std::cout &lt;&lt; &quot;D2::g(double)\n&quot;; }
+};
+
+int main() {
+    D1 a; a.g(1);
+    D2 b; b.g(1);
+}
+</code></pre>
+<pre><code class="language-text">D1::g(double)
+B::g(int)
+</code></pre>
+<hr />
+<h2>5. 実行時の型：<code>dynamic_cast</code></h2>
+<p>基底へのポインタ・参照から<strong>派生クラスへ安全に戻す</strong>のが <code>dynamic_cast</code>（基底が多態的（仮想関数を持つ）であること）。<strong>ポインタは失敗すると <code>nullptr</code>、参照は <code>std::bad_cast</code> を投げる</strong>。<code>static_cast</code> による下向きの変換は<strong>検査されず</strong>、型が違えば未定義動作。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;typeinfo&gt;
+
+struct Shape { virtual ~Shape() = default; };
+struct Circle : Shape { double r = 1.5; };
+struct Square : Shape {};
+
+int main() {
+    Circle c;
+    Shape *s = &amp;c;
+    Square sq;
+    Shape &amp;r = sq;
+    Circle *p1 = dynamic_cast&lt;Circle *&gt;(s);
+    Square *p2 = dynamic_cast&lt;Square *&gt;(s);
+    std::cout &lt;&lt; (p1 != nullptr) &lt;&lt; ' ' &lt;&lt; (p2 != nullptr) &lt;&lt; ' ' &lt;&lt; (typeid(*s) == typeid(Circle)) &lt;&lt; '\n';
+    try {
+        (void)dynamic_cast&lt;Circle &amp;&gt;(r);
+    } catch (const std::bad_cast &amp;) {
+        std::cout &lt;&lt; &quot;bad_cast\n&quot;;
+    }
+}
+</code></pre>
+<pre><code class="language-text">1 0 1
+bad_cast
+</code></pre>
+<ul>
+<li><strong><code>dynamic_cast</code> や <code>typeid</code> の多用は設計の見直しの合図</strong>（仮想関数で振る舞いを分けるほうがよい）。RTTI を切る <code>-fno-rtti</code> では使えない。</li>
+</ul>
+<h3>5-1. 多重継承</h3>
+<p>C++ は<strong>複数の基底クラス</strong>を持てる。同じ基底が 2 経路で入る<strong>ひし形</strong>では、<strong>基底が 2 つ</strong>になり、名前が<strong>あいまい</strong>になる。<code>virtual</code> 継承で 1 つにまとめる。</p>
+<pre><code class="language-cpp">struct A { int v = 0; };
+struct B : A {};
+struct C : A {};
+struct D : B, C {};
+int main() {
+    D d;
+    return d.v;
+}
+</code></pre>
+<pre><code class="language-text">main.cpp:7:14: error: request for member 'v' is ambiguous
+</code></pre>
+<ul>
+<li>インタフェース（純粋仮想関数だけの基底）を複数継承する使い方が一般的。<strong>データを持つ基底の多重継承は避ける</strong>。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>基底の仮想関数を上書きする</td>
+<td><strong><code>override</code> を付ける</strong></td>
+</tr>
+<tr>
+<td>それ以上上書き・継承させない</td>
+<td><code>final</code></td>
+</tr>
+<tr>
+<td>基底ポインタで <code>delete</code> する</td>
+<td>基底に <strong><code>virtual ~Base() = default;</code></strong></td>
+</tr>
+<tr>
+<td>多態のオブジェクトを持つ</td>
+<td><strong>参照かポインタ（スマートポインタ）</strong>。値で持たない（スライス）</td>
+</tr>
+<tr>
+<td>基底のコピーを防ぎたい</td>
+<td>コピー操作を <code>= delete</code>（または <code>protected</code>）</td>
+</tr>
+<tr>
+<td>コンストラクタで初期化の分岐が要る</td>
+<td>仮想関数を呼ばず、ファクトリ関数にする</td>
+</tr>
+<tr>
+<td>仮想関数に既定値</td>
+<td>付けない（静的な型で決まる）</td>
+</tr>
+<tr>
+<td>派生で同名の関数を足す</td>
+<td><code>using Base::f;</code> を忘れない</td>
+</tr>
+<tr>
+<td>型で分岐したい</td>
+<td>まず仮想関数。どうしても要るなら <code>dynamic_cast</code>（ポインタは <code>nullptr</code> 検査）</td>
+</tr>
+<tr>
+<td>共有したいだけ</td>
+<td>継承より<strong>メンバとして持つ</strong>（合成）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ol>
+<li><strong>基底のデストラクタが非 <code>virtual</code></strong> で、基底ポインタから <code>delete</code>（未定義動作）。</li>
+<li><strong><code>override</code> を付けず、<code>const</code> や引数の型が違って上書きされていない</strong>。</li>
+<li><strong>スライシング</strong>：値渡し・値のコンテナ・代入。</li>
+<li><strong>コンストラクタ・デストラクタ中の仮想呼び出しは基底の版</strong>。</li>
+<li><strong>仮想関数の既定引数は静的な型で決まる</strong>。</li>
+<li><strong>派生の同名の関数が基底のオーバーロードを隠す</strong>。</li>
+<li><strong><code>static_cast</code> での下向きの変換は検査されない</strong>。</li>
+<li><strong>ひし形継承のあいまい</strong>。</li>
+<li><strong><code>private</code> 継承・<code>protected</code> 継承は「is-a」ではない</strong>（実装の利用。基底への変換が外から見えない）。</li>
+<li><strong>基底に仮想デストラクタを書くと、そのクラスの暗黙のムーブが作られない</strong>（5 章。コピーは作られるが非推奨。ムーブを使うなら <code>= default</code> を書く）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仮想関数は動的な型で呼ばれる。非仮想は静的な型で決まる</td>
+<td><code>[class.virtual]</code>（N4861 11.7.2／N4950 11.7.3）。実行：1 節の例（<code>Base::hello</code>／<code>Derived::speak</code>／<code>Derived::hello</code>）</td>
+</tr>
+<tr>
+<td>構築は基底が先、破棄は逆</td>
+<td><code>[class.base.init]</code>（N4861 11.10.2／N4950 11.9.3）・<code>[class.dtor]</code>（N4861 11.4.6／N4950 11.4.7）。実行：1 節の例</td>
+</tr>
+<tr>
+<td><code>override</code>・<code>final</code></td>
+<td><code>[class.virtual]</code>（N4861 11.7.2／N4950 11.7.3）（<code>override</code>・<code>final</code> の規則も同じ節）。実行：1 節の <code>diffcc</code>（<code>override</code> のエラー、g++ の <code>-Woverloaded-virtual</code>）</td>
+</tr>
+<tr>
+<td>基底に仮想デストラクタが無いと、基底ポインタでの <code>delete</code> は未定義</td>
+<td><code>[expr.delete]</code>（N4861 7.6.2.8／N4950 7.6.2.9）。実行：2 節の ASan（<code>new-delete-type-mismatch</code>）</td>
+</tr>
+<tr>
+<td>スライシング（基底の値へのコピーで派生部分を失う）</td>
+<td><code>[class.copy.ctor]</code>（N4861 11.4.4.2／N4950 11.4.5.3）・<code>[class.virtual]</code>（N4861 11.7.2／N4950 11.7.3）。実行：3 節の例（<code>animal 8 16</code>／<code>animal</code>／<code>dog</code>）</td>
+</tr>
+<tr>
+<td>コンストラクタ中の仮想呼び出しは構築中のクラスの版</td>
+<td><code>[class.cdtor]</code>（N4861 11.10.4／N4950 11.9.5）。実行：4-1 の例（<code>B::init</code>／<code>D::init</code>）</td>
+</tr>
+<tr>
+<td>既定引数は静的な型で決まる</td>
+<td><code>[dcl.fct.default]</code>（N4861 9.3.3.6／N4950 9.3.4.7）。実行：4-2 の例（<code>D 1</code>／<code>D 2</code>）</td>
+</tr>
+<tr>
+<td>派生の同名の関数は基底のそれを隠す（<code>using</code> で持ち込む）</td>
+<td><code>[class.member.lookup]</code>（N4861 11.8／N4950 6.5.2）・<code>[namespace.udecl]</code>（N4861／N4950 とも 9.9）。実行：4-3 の例</td>
+</tr>
+<tr>
+<td><code>dynamic_cast</code>：ポインタは <code>nullptr</code>、参照は <code>bad_cast</code></td>
+<td><code>[expr.dynamic.cast]</code>（N4861 7.6.1.6／N4950 7.6.1.7）。実行：5 節の例</td>
+</tr>
+<tr>
+<td>ひし形継承はあいまい</td>
+<td><code>[class.mi]</code>（N4861 11.7.1／N4950 11.7.2）・<code>[class.member.lookup]</code>（N4861 11.8／N4950 6.5.2）。実行：5-1 の <code>diagsev</code></td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="05-special.html">特殊メンバ関数・コピーとムーブ（0／3／5 の規則・std::move・コピー省略）</a></div><div><a href="07-template.html">テンプレート（関数・クラス・推論・特殊化・concepts の入口）</a> →</div></div>
+</div></body></html>

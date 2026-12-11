@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STL コンテナ（vector・string・array・map・unordered_map・set と無効化規則） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ STL コンテナ（vector・string・array・map・unordered_map・set と無効化規則）</nav>
+<h1>STL コンテナ（vector・string・array・map・unordered_map・set と無効化規則）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><code>std::vector</code>・<code>std::string</code>・<code>std::array</code>・<code>std::map</code>・<code>std::unordered_map</code>・<code>std::set</code> を、<strong>用途と計算量</strong>で選べる。</li>
+<li><strong>イテレータ・参照・ポインタが無効になる条件</strong>（再配置・<code>erase</code>・再ハッシュ）を言える。</li>
+<li><code>[]</code> と <code>at()</code> の違い、<code>map</code> の <code>operator[]</code> が<strong>要素を作る</strong>ことを説明できる。</li>
+<li><code>std::string_view</code> の<strong>ぶら下がり</strong>と、範囲 <code>for</code> の<strong>コピー</strong>を避けられる。</li>
+</ul>
+<p>教材全体での比重は <strong>10%</strong>（教材独自の配分）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>、メモリに触れる例は <code>-g -fsanitize=address,undefined</code> も付けた。x86-64 Linux（LP64）。<strong>容量の増え方・短い文字列の格納方法・検査の有無は処理系（libstdc++）の実装</strong>で、規格が保証しない所には「この環境の結果」と書く。</p>
+<hr />
+<h2>1. <code>std::vector</code></h2>
+<p><strong>連続した動的配列</strong>。要素は連続して並び（<code>data()</code> で先頭のポインタが取れ、C の関数に渡せる）、<strong>末尾への追加が平均して定数時間</strong>。要素数 <code>size()</code> と<strong>確保済みの容量</strong> <code>capacity()</code> は別。容量を超えて追加すると、<strong>新しい領域に確保し直して要素を移す（再配置）</strong>。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v;
+    std::size_t last = 0;
+    for (int i = 0; i &lt; 20; i++) {
+        v.push_back(i);
+        if (v.capacity() != last) { last = v.capacity(); std::cout &lt;&lt; last &lt;&lt; ' '; }
+    }
+    std::cout &lt;&lt; '\n';
+    v.clear();
+    std::cout &lt;&lt; v.size() &lt;&lt; ' ' &lt;&lt; (v.capacity() &gt;= 20) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">1 2 4 8 16 32 
+0 1
+</code></pre>
+<ul>
+<li>容量は 1・2・4・8・16・32 と倍々に増えた（<strong>libstdc++ の実装</strong>。倍率は規格が決めない。<code>[vector.capacity]</code>（N4861 22.3.11.3／N4950 24.3.11.3））。<code>clear()</code> は<strong>要素を消し、libstdc++ では容量を減らさない</strong>（規格は容量が減らないとは明記していない。手放したいなら <code>shrink_to_fit()</code>、ただし<strong>非拘束の要求</strong>）。</li>
+<li><strong>見込みの個数が分かるなら <code>reserve(n)</code></strong> で再配置を避ける。<code>push_back(x)</code> は <code>x</code> をコピー（右辺値ならムーブ）、<code>emplace_back(args…)</code> は<strong>コンストラクタに引数を転送して、その場で作る</strong>（7 章）。</li>
+<li><code>std::vector&lt;bool&gt;</code> は<strong>ビットを詰めた特殊な実装で、<code>operator[]</code> が代理オブジェクトを返す</strong>（2 章）。<code>bool</code> の配列が欲しければ別の型（<code>std::vector&lt;char&gt;</code> など）を使う。</li>
+</ul>
+<h3>1-1. <code>[]</code> と <code>at()</code></h3>
+<ul>
+<li><code>v[i]</code>：<strong>範囲検査をしない</strong>（範囲外は未定義動作）。</li>
+<li><code>v.at(i)</code>：<strong>範囲外なら <code>std::out_of_range</code> を投げる</strong>（12 章）。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;stdexcept&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v{1, 2, 3};
+    try {
+        v.at(5) = 0;
+    } catch (const std::out_of_range &amp;) {
+        std::cout &lt;&lt; &quot;out_of_range\n&quot;;
+    }
+}
+</code></pre>
+<pre><code class="language-text">out_of_range
+</code></pre>
+<p><code>v[5]</code> は<strong>未定義動作</strong>（事前条件の違反）。<strong>この環境の libstdc++ 15 は、最適化なし（<code>-O0</code>）のビルドでは <code>_GLIBCXX_ASSERTIONS</code> を自動で有効にし、範囲外の添字で <code>abort</code> する</strong>。最適化を付けると検査は外れ、<strong>何も報告せず進む</strong>。</p>
+<pre><code class="language-cpp">#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v(3);
+    v[5] = 1;                 // 範囲外：未定義動作
+}
+</code></pre>
+<pre><code class="language-text">[終了コード 134]
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v(3);
+    v[5] = 1;                 // 範囲外：未定義動作（-O2 のこの環境では検査されない）
+    std::cout &lt;&lt; &quot;done\n&quot;;
+}
+</code></pre>
+<pre><code class="language-text">done
+</code></pre>
+<ul>
+<li>1 つ目（<code>-O0</code>）は <code>Assertion '__n &lt; this-&gt;size()' failed.</code> を標準エラー出力に出して異常終了（終了コード 134 = SIGABRT）。2 つ目（<code>-O2</code>）は <code>done</code> を出して<strong>普通に終わる</strong>。<strong>どちらも規格の保証ではない</strong>。<strong>未定義動作は、検査があるビルドで見つかるだけ</strong>で、最適化ビルドで黙って壊れる。サニタイザ（12 章）と <code>-D_GLIBCXX_ASSERTIONS</code> で検査を保つ。</li>
+</ul>
+<hr />
+<h2>2. イテレータ・参照・ポインタの無効化</h2>
+<p>要素を指す<strong>イテレータ・参照・ポインタ</strong>は、コンテナを変更すると<strong>使えなくなる</strong>（無効化）ことがある。無効になったものを使うと<strong>未定義動作</strong>。規則はコンテナごとに違う（<code>[container.requirements.general]</code>（N4861 22.2.1／N4950 24.2.2.1）・<code>[vector.modifiers]</code>（N4861 22.3.11.5／N4950 24.3.11.5））。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コンテナ</th>
+<th>追加で</th>
+<th>削除で</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vector</code></td>
+<td><strong>再配置が起きれば全部</strong>無効。起きなければ追加位置<strong>以降</strong>が無効</td>
+<td>削除位置<strong>以降</strong>が無効</td>
+</tr>
+<tr>
+<td><code>deque</code></td>
+<td>両端への追加で<strong>イテレータは</strong>無効（<strong>参照・ポインタは有効</strong>）。途中への挿入は全部無効</td>
+<td>両端以外の削除は全部無効</td>
+</tr>
+<tr>
+<td><code>list</code>・<code>forward_list</code></td>
+<td><strong>どれも無効にならない</strong></td>
+<td>削除した要素<strong>だけ</strong>無効</td>
+</tr>
+<tr>
+<td><code>map</code>・<code>set</code>（順序つき）</td>
+<td><strong>どれも無効にならない</strong></td>
+<td>削除した要素<strong>だけ</strong>無効</td>
+</tr>
+<tr>
+<td><code>unordered_map</code>・<code>unordered_set</code></td>
+<td><strong>再ハッシュが起きればイテレータが無効</strong>（<strong>参照・ポインタは有効</strong>）</td>
+<td>削除した要素<strong>だけ</strong>無効</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>std::string</code> は、<code>[]</code>・<code>at</code>・<code>front</code>・<code>back</code>・<code>begin</code>・<code>end</code> など<strong>一部を除く非 <code>const</code> のメンバ関数で、イテレータ・参照・ポインタが無効になりうる</strong>（<code>[string.require]</code>（N4861 21.3.2.1／N4950 23.4.3.2））。<strong>変更したら取り直す</strong>。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v(3);
+    int &amp;r = v[0];
+    if (v.size() == v.capacity()) v.push_back(4);   // 容量が足りないので再配置される
+    r = 10;                                         // 古い領域への書き込み：ぶら下がり参照
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: heap-use-after-free
+</code></pre>
+<ul>
+<li>AddressSanitizer は <code>heap-use-after-free</code> を報告した。<strong><code>push_back</code> の後で、前に取った参照・イテレータ・<code>data()</code> のポインタを使わない</strong>。</li>
+<li><strong>ループ中に <code>erase</code> してはいけない書き方</strong>に注意：<code>erase</code> した後のイテレータは無効。<strong><code>erase</code> の戻り値（次の要素のイテレータ）で更新する</strong>。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v{1, 2, 3, 2, 4};
+    for (auto it = v.begin(); it != v.end();) {
+        if (*it == 2) it = v.erase(it);      // erase は次の要素のイテレータを返す
+        else ++it;
+    }
+    for (int x : v) std::cout &lt;&lt; x &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+    for (auto x : v) { x *= 2; std::cout &lt;&lt; x &lt;&lt; ' '; }   // コピーを変更している
+    for (int x : v) std::cout &lt;&lt; x &lt;&lt; ' ';                // v は変わらない
+    for (auto &amp;x : v) x += 1;                              // 参照：v が変わる
+    for (int x : v) std::cout &lt;&lt; x &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">1 3 4 
+2 6 8 1 3 4 2 4 5 
+</code></pre>
+<ul>
+<li><strong>範囲 <code>for</code> の <code>auto x</code> は要素のコピー</strong>（変更しても元に影響しない。大きな型ではコピーの費用がかかる）。変更するなら <code>auto &amp;</code>、読むだけなら <code>const auto &amp;</code>。<strong>範囲 <code>for</code> の中で、そのコンテナに追加・削除しない</strong>（イテレータが無効になる）。</li>
+<li><strong>範囲 <code>for</code> の範囲式に関数の戻り値（一時オブジェクト）のメンバを渡す</strong>（<code>for (const auto &amp;s : make().items())</code>。<code>items()</code> は <code>make()</code> が返す一時オブジェクトの中身への参照を返す）と、C++20 までは<strong>一時オブジェクトが <code>for</code> の本体の前に消えてぶら下がる</strong>（g++・clang++ とも <code>-std=c++20</code> で ASan が <code>stack-use-after-scope</code> を報告）。<strong>C++23 からは、範囲式の中の一時オブジェクトもループの間は延命される</strong>（<code>-std=c++23</code> では g++ 15・clang++ 21 とも正常に動いた。<code>[stmt.ranged]</code>（N4861 8.6.4／N4950 8.6.5））。</li>
+<li>削除の定石（<code>erase</code>-<code>remove</code>・C++20 の <code>std::erase_if</code>）は 9 章。</li>
+</ul>
+<hr />
+<h2>3. <code>std::string</code> と <code>std::string_view</code></h2>
+<p><code>std::string</code> は<strong>文字の動的配列</strong>（C の <code>char *</code> と違い、長さを持ち、必要なら自分でメモリを増やす）。<strong>短い文字列はオブジェクトの内部に置く</strong>実装（SSO）が一般的（規格は定めない）。</p>
+<pre><code class="language-cpp">#include &lt;string&gt;
+int main() { std::string s = &quot;a&quot; + &quot;b&quot;; return s.size(); }
+</code></pre>
+<pre><code class="language-text">main.cpp:2:34: error: invalid operands of types 'const char [2]' and 'const char [2]' to binary 'operator+'
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+int main() {
+    std::string s = &quot;hello world&quot;;
+    std::size_t p = s.find(&quot;xyz&quot;);
+    std::cout &lt;&lt; (p == std::string::npos) &lt;&lt; ' ' &lt;&lt; s.substr(6) &lt;&lt; ' ' &lt;&lt; s.starts_with(&quot;hello&quot;) &lt;&lt; ' ' &lt;&lt; s.find('o') &lt;&lt; '\n';
+    std::cout &lt;&lt; static_cast&lt;long&gt;(p) &lt;&lt; ' ' &lt;&lt; (p &lt; 0) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">1 world 1 4
+-1 0
+</code></pre>
+<ul>
+<li><code>&quot;a&quot; + &quot;b&quot;</code> は<strong>ポインタどうしの足し算</strong>でエラー（どちらかを <code>std::string</code> にする）。</li>
+<li><strong><code>find</code> は見つからないと <code>std::string::npos</code>（符号なしの最大値）を返す</strong>。<code>p &lt; 0</code> は<strong>常に偽</strong>（g++ が警告した）。<code>p == std::string::npos</code> と比べる。<code>starts_with</code> は C++20、<code>contains</code> は C++23。</li>
+<li><code>c_str()</code> は C の関数に渡すための終端つきのポインタ。<strong>文字列を変更・破棄すると無効になる</strong>。</li>
+</ul>
+<p><strong><code>std::string_view</code></strong>（C++17）は、<strong>文字列の「覗き窓」</strong>（先頭のポインタと長さだけ持ち、<strong>所有しない</strong>）。コピーなしで関数に渡せる。<strong>元の文字列が破棄されるとぶら下がる</strong>。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;string_view&gt;
+
+std::string make() { return &quot;a string long enough to avoid the small buffer, yes&quot;; }
+
+int main() {
+    std::string_view sv = make();      // 一時オブジェクトを指す：文の終わりで消える
+    std::cout &lt;&lt; sv.size() &lt;&lt; '\n';
+    std::cout &lt;&lt; sv[0] &lt;&lt; '\n';        // ぶら下がり
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: heap-use-after-free
+</code></pre>
+<ul>
+<li>AddressSanitizer は <code>heap-use-after-free</code> を報告した（長い文字列のため）。関数の引数に使うのは安全（呼び出しの間は元が生きている）が、<strong><code>string_view</code> を保存・返すときは元の寿命に注意</strong>。</li>
+</ul>
+<hr />
+<h2>4. <code>std::array</code> と連想コンテナ</h2>
+<p><strong><code>std::array&lt;T, N&gt;</code></strong> は大きさが<strong>型の一部</strong>の固定長配列。C の配列と違い、<strong>ポインタに減衰せず、<code>==</code> で比べられ、<code>size()</code> が使える</strong>。メモリの大きさは C の配列と同じ。</p>
+<pre><code class="language-cpp">#include &lt;array&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    std::array&lt;int, 3&gt; a{1, 2, 3}, b{1, 2, 3};
+    std::cout &lt;&lt; a.size() &lt;&lt; ' ' &lt;&lt; sizeof(a) &lt;&lt; ' ' &lt;&lt; (a == b) &lt;&lt; ' ' &lt;&lt; a.at(2) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">3 12 1 3
+</code></pre>
+<p>連想コンテナは<strong>キーで探す</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コンテナ</th>
+<th>並び</th>
+<th>探索（計算量）</th>
+<th>キーの条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>std::map</code>／<code>std::set</code></td>
+<td><strong>キーの順</strong>（通常は平衡木）</td>
+<td><code>O(log n)</code></td>
+<td>順序比較（<code>&lt;</code>）</td>
+</tr>
+<tr>
+<td><code>std::unordered_map</code>／<code>std::unordered_set</code></td>
+<td><strong>順序なし</strong>（走査順は規格が決めず、実行環境で変わりうる）</td>
+<td>平均 <code>O(1)</code>・最悪 <code>O(n)</code></td>
+<td>ハッシュと <code>==</code></td>
+</tr>
+<tr>
+<td><code>std::multimap</code>／<code>std::multiset</code></td>
+<td>キーの順（キーの重複可）</td>
+<td><code>O(log n)</code></td>
+<td>同上</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;string&gt;
+#include &lt;unordered_map&gt;
+
+int main() {
+    std::map&lt;std::string, int&gt; counts;
+    for (const char *w : {&quot;b&quot;, &quot;a&quot;, &quot;b&quot;, &quot;c&quot;, &quot;b&quot;}) counts[w]++;
+    for (const auto &amp;[k, v] : counts) std::cout &lt;&lt; k &lt;&lt; '=' &lt;&lt; v &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+    std::cout &lt;&lt; counts.size() &lt;&lt; ' ';
+    int n = counts[&quot;zzz&quot;];                 // 存在しないキーの operator[] は挿入する
+    std::cout &lt;&lt; n &lt;&lt; ' ' &lt;&lt; counts.size() &lt;&lt; ' ' &lt;&lt; counts.contains(&quot;a&quot;) &lt;&lt; ' ' &lt;&lt; counts.contains(&quot;q&quot;) &lt;&lt; '\n';
+    counts.try_emplace(&quot;a&quot;, 100);          // 既にあれば何もしない
+    counts.insert_or_assign(&quot;a&quot;, 7);       // あれば上書き
+    std::cout &lt;&lt; counts.at(&quot;a&quot;) &lt;&lt; '\n';
+
+    std::unordered_map&lt;int, int&gt; um;
+    um[1] = 10;
+    int &amp;ref = um[1];
+    for (int i = 2; i &lt; 1000; i++) um[i] = i;       // 再ハッシュが起きる
+    std::cout &lt;&lt; (&amp;ref == &amp;um[1]) &lt;&lt; ' ' &lt;&lt; um.size() &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">a=1 b=3 c=1 
+3 0 4 1 0
+7
+1 999
+</code></pre>
+<ul>
+<li><strong><code>map::operator[]</code> は、キーが無ければ値を既定構築して挿入する</strong>（読むだけのつもりでも <code>size()</code> が増える）。<strong>存在確認は <code>contains</code>（C++20）・<code>find</code></strong>、読み取りは <code>at</code>（無ければ <code>std::out_of_range</code>）。</li>
+<li><code>operator[]</code> は <code>const</code> な <code>map</code> には使えない（挿入するかもしれないため）。</li>
+<li><code>try_emplace</code>・<code>insert_or_assign</code>（C++17）は、「あれば何もしない」「あれば上書き」を<strong>意図どおりに</strong>書ける。</li>
+<li><code>unordered_map</code> は<strong>再ハッシュ</strong>（要素が増えて）で<strong>イテレータは無効</strong>になるが、<strong>要素への参照・ポインタは有効のまま</strong>（上の <code>&amp;ref == &amp;um[1]</code> が 1）。</li>
+<li><code>std::unordered_map</code> の<strong>走査順に頼らない</strong>（値の列を出力して比べるテストは壊れやすい）。</li>
+</ul>
+<h3>4-1. そのほかのコンテナ</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>コンテナ</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>std::deque</code></td>
+<td>両端の追加・削除が速い。要素は連続しない</td>
+</tr>
+<tr>
+<td><code>std::list</code></td>
+<td>途中の挿入・削除でも他の要素が無効にならない。ただしキャッシュに不利で、ふつうは <code>vector</code> が速い</td>
+</tr>
+<tr>
+<td><code>std::stack</code>・<code>std::queue</code>・<code>std::priority_queue</code></td>
+<td><strong>アダプタ</strong>（中身は <code>deque</code> や <code>vector</code>）。操作を絞った窓口</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>5. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>迷ったとき</td>
+<td><strong><code>std::vector</code></strong>（連続・キャッシュに有利・要素の追加が平均定数）</td>
+</tr>
+<tr>
+<td>個数が前もって分かる</td>
+<td><code>reserve</code></td>
+</tr>
+<tr>
+<td>固定長</td>
+<td><code>std::array</code></td>
+</tr>
+<tr>
+<td>キーで引く（順序が要る）</td>
+<td><code>std::map</code>／<code>std::set</code></td>
+</tr>
+<tr>
+<td>キーで引く（順序が要らない）</td>
+<td><code>std::unordered_map</code>／<code>std::unordered_set</code></td>
+</tr>
+<tr>
+<td>読むだけの文字列引数</td>
+<td><code>std::string_view</code>（保存しない）か <code>const std::string &amp;</code></td>
+</tr>
+<tr>
+<td>範囲外が起きうる添字</td>
+<td><code>at()</code>（例外）。確実に範囲内なら <code>[]</code></td>
+</tr>
+<tr>
+<td>存在確認</td>
+<td><code>contains</code>／<code>find</code>。<strong><code>[]</code> で確認しない</strong></td>
+</tr>
+<tr>
+<td>要素を変更する範囲 <code>for</code></td>
+<td><code>auto &amp;</code>。読むだけなら <code>const auto &amp;</code></td>
+</tr>
+<tr>
+<td>ループで削除する</td>
+<td><code>it = v.erase(it)</code>。または 9 章の <code>erase</code>-<code>remove</code>・<code>std::erase_if</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 落としやすい点</h2>
+<ol>
+<li><strong>再配置で、前に取った参照・イテレータ・<code>data()</code> が無効になる</strong>。</li>
+<li><strong><code>erase</code> の後のイテレータを使う</strong>（戻り値で更新する）。</li>
+<li><strong><code>v[i]</code> は検査しない</strong>。範囲外は未定義動作（最適化なしの libstdc++ では abort するが、保証ではない）。</li>
+<li><strong><code>map::operator[]</code> が要素を作る</strong>（存在確認に使うと増える）。</li>
+<li><strong><code>string::find</code> の戻り値を <code>int</code>・<code>&lt; 0</code> で比べる</strong>（<code>npos</code> は符号なしの最大値）。</li>
+<li><strong><code>&quot;a&quot; + &quot;b&quot;</code> はポインタの足し算</strong>。</li>
+<li><strong><code>std::string_view</code> の元が先に消える</strong>。一時オブジェクトから作らない。</li>
+<li><strong><code>for (auto x : v)</code> はコピー</strong>（変更が元に効かない）。</li>
+<li><strong>ループ中にそのコンテナを変更する</strong>。</li>
+<li><strong><code>unordered_map</code> の走査順を当てにする</strong>。</li>
+<li><strong><code>std::vector&lt;bool&gt;</code> は <code>bool</code> の配列ではない</strong>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vector</code> の容量と再配置、<code>clear</code> は容量を減らさない。増え方は規格が決めない</td>
+<td><code>[vector.capacity]</code>（N4861 22.3.11.3／N4950 24.3.11.3）・<code>[vector.modifiers]</code>（N4861 22.3.11.5／N4950 24.3.11.5）。実行：1 節の例（<code>1 2 4 8 16 32</code>／<code>0 1</code>、<strong>libstdc++ の結果</strong>）</td>
+</tr>
+<tr>
+<td><code>at()</code> は範囲外で <code>out_of_range</code>、<code>[]</code> は検査しない（事前条件違反は未定義）</td>
+<td><code>[sequence.reqmts]</code>（N4861 22.2.3／N4950 24.2.4）・<code>[container.requirements.general]</code>（N4861 22.2.1／N4950 24.2.2.1）。実行：1-1 の例</td>
+</tr>
+<tr>
+<td>libstdc++ 15 は <code>-O0</code> で <code>_GLIBCXX_ASSERTIONS</code> を自動で有効にする。<code>-O2</code> では検査されない</td>
+<td>libstdc++ のヘッダ <code>bits/c++config.h</code>（<code>! defined(__OPTIMIZE__)</code>）。実行：1-1 の 2 つの例（終了コード 134／<code>done</code>）。<strong>規格の保証ではない</strong></td>
+</tr>
+<tr>
+<td>無効化規則（<code>vector</code>・<code>deque</code>・<code>list</code>・<code>map</code>・<code>unordered_map</code>）</td>
+<td><code>[vector.modifiers]</code>（N4861 22.3.11.5／N4950 24.3.11.5）・<code>[deque.modifiers]</code>（N4861 22.3.8.4／N4950 24.3.8.4）・<code>[associative.reqmts]</code>（N4861 22.2.6／N4950 24.2.7）・<code>[unord.req]</code>（N4861 22.2.7／N4950 24.2.8）</td>
+</tr>
+<tr>
+<td>再配置後の古い参照の使用は未定義</td>
+<td>同上。実行：2 節の ASan（<code>heap-use-after-free</code>）</td>
+</tr>
+<tr>
+<td><code>erase</code> は次の要素のイテレータを返す。範囲 <code>for</code> の <code>auto x</code> はコピー</td>
+<td><code>[sequence.reqmts]</code>（N4861 22.2.3／N4950 24.2.4）・<code>[stmt.ranged]</code>（N4861 8.6.4／N4950 8.6.5）。実行：2 節の例（<code>1 3 4</code>／<code>2 6 8 1 3 4 2 4 5</code>）</td>
+</tr>
+<tr>
+<td><code>&quot;a&quot; + &quot;b&quot;</code> はポインタの加算でエラー。<code>find</code> は <code>npos</code>（符号なし）を返す</td>
+<td><code>[string.find]</code>（N4861 21.3.2.7.2／N4950 23.4.3.8.2）・<code>[expr.add]</code>（N4861／N4950 とも 7.6.6）。実行：3 節の <code>diagsev</code> と例（<code>-Wtype-limits</code> の警告、<code>-1 0</code>）</td>
+</tr>
+<tr>
+<td><code>string_view</code> は所有しない。元が消えるとぶら下がる</td>
+<td><code>[string.view]</code>（N4861 21.4／N4950 23.3）。実行：3 節の ASan（<code>heap-use-after-free</code>）</td>
+</tr>
+<tr>
+<td><code>map::operator[]</code> は存在しないキーを挿入する。<code>contains</code>（C++20）・<code>try_emplace</code>・<code>insert_or_assign</code>（C++17）</td>
+<td><code>[map.access]</code>（N4861 22.4.4.3／N4950 24.4.4.3）・<code>[associative.reqmts]</code>（N4861 22.2.6／N4950 24.2.7）。実行：4 節の例（<code>3 0 4 1 0</code>／<code>7</code>）</td>
+</tr>
+<tr>
+<td><code>unordered_map</code> の再ハッシュは参照・ポインタを無効にしない</td>
+<td><code>[unord.req]</code>（N4861 22.2.7／N4950 24.2.8）。実行：4 節の例（<code>1 999</code>）</td>
+</tr>
+<tr>
+<td><code>std::array</code> は大きさが型の一部、<code>==</code> で比べられる</td>
+<td><code>[array]</code>（N4861 22.3.7／N4950 24.3.7）。実行：4 節の例（<code>3 12 1 3</code>）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="07-template.html">テンプレート（関数・クラス・推論・特殊化・concepts の入口）</a></div><div><a href="09-algo.html">イテレータとアルゴリズム（範囲・erase-remove・ranges の入口）</a> →</div></div>
+</div></body></html>
