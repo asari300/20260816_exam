@@ -17,6 +17,7 @@ HTML版は `../../../../site/cpp-basic/index.html`、Ankiデッキは `../../../
 - [STL コンテナ（vector・string・array・map・unordered_map・set と無効化規則）](08-container.md) — vector の容量と添字検査、イテレータ・参照・ポインタの無効化規則、string と string_view、array、map と unordered_map と set、operator[] が挿入する罠、範囲 for のコピー、計算量
 - [イテレータとアルゴリズム（範囲・erase-remove・ranges の入口）](09-algo.md) — イテレータの種類と半開区間、標準アルゴリズム、remove が消さないこと、erase-remove と std::erase、コピー先の大きさ、比較関数の条件、ranges と views と射影、遅延評価とぶら下がりの防止
 - [スマートポインタと所有権（unique_ptr・shared_ptr・weak_ptr・make_*）](10-smartptr.md) — 所有者と観察者、unique_ptr とムーブ、shared_ptr と参照カウント、weak_ptr による循環の解消、make_unique と make_shared、同じ生ポインタから 2 つの shared_ptr を作る誤り、カスタムデリータ、多態とデストラクタ
+- [ラムダ・関数オブジェクト・constexpr（キャプチャ・std::function・コンパイル時計算）](11-lambda.md) — 関数オブジェクトとラムダ式、キャプチャ（値・参照・初期化つき・this）、ぶら下がるキャプチャ、ジェネリックラムダ、std::function、constexpr と consteval、コンパイル時の未定義動作の検出
 
 ## 出典
 
