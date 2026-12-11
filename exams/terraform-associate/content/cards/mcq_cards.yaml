@@ -1,0 +1,2194 @@
+# 穴埋め選択（四肢択一・空欄に入る語句やコマンドを選ぶ）
+#
+# HashiCorp Certified: Terraform Associate (004)。公式サンプル問題・受験で見た問題は使っておらず、探してもいない。問題はすべてオリジナル。
+# 出典は content/theory とその確認済みの記述（公式ドキュメントは事実の出典だけ。文は写していない）。理論書で〔補足〕とされた箇所は使わない。
+# 構成やコマンドを載せたカードは、問題文の構成を Terraform 1.12.2 の公式イメージ（rootless podman・アカウント不要のプロバイダーだけ・ローカルのバックエンドだけ）で実行し、
+# 正答の挙動になり、誤答の挙動にならないことを確かめてある。
+# `question` の中に空の空欄 `[[]]` を1つ置く。コードは行頭の ``` で挟む（字下げが保たれる）。
+# ID は S-<記号>-連番。記号 IAC=IaC FND=基礎 WFL=ワークフロー CFG=構成 MOD=モジュール STA=状態 MNT=維持 HCP=HCP Terraform
+# 解説は選択肢を内容で指す。
+cards:
+- id: S-IAC-001
+  field: Infrastructure as Code（IaC）と Terraform
+  importance: A
+  topics:
+  - 宣言的
+  - 冪等
+  question: |-
+    次の構成を apply 済みである。構成を変えずに terraform apply -auto-approve をもう一度実行すると、[[]]。
+    ```
+    resource "terraform_data" "web" {
+      count = 3
+    }
+    ```
+  choices:
+  - 同じ 3 つがもう一度作られ、合計 6 つになる
+  - 現実が構成と一致しているので何も変更されず、0 added で終わる
+  - 既存の 3 つがいったん破棄され、3 つ作り直される
+  - 状態に同じ名前のリソースがすでにあるため、重複を理由にエラーで止まる
+  answer: 2
+  explanation: Terraform は望む状態を宣言するので、現実がすでに一致していれば何もせず、実行を何度繰り返しても結果は同じになる。6 つになるのは「3 つ作れ」という手続きを流した場合の動き。作り直しが起きるのは、属性の変更が置き換えを強いるときだけで、変更のない再実行では起きない。重複エラーにもならない（同じアドレスのリソースは状態の対応で同じものと分かる）。
+- id: S-IAC-002
+  field: Infrastructure as Code（IaC）と Terraform
+  importance: A
+  topics:
+  - 宣言的
+  - plan
+  question: |-
+    count = 3 で apply 済みの構成を、次のように書き換えて terraform plan を実行した。末尾の要約は [[]] になる。
+    ```
+    resource "terraform_data" "web" {
+      count = 2
+    }
+    ```
+  choices:
+  - 'Plan: 2 to add, 0 to change, 0 to destroy.'
+  - 'Plan: 2 to add, 0 to change, 3 to destroy.'
+  - No changes. Your infrastructure matches the configuration.
+  - 'Plan: 0 to add, 0 to change, 1 to destroy.'
+  answer: 4
+  explanation: '宣言した 2 つに対し現実は 3 つあるので、余った 1 つだけが破棄の対象になる。Plan: 2 to add は count を「2 つ追加せよ」という手続きと読んだ場合の答え。2 to add と 3 to destroy は全部を作り直す計画で、一致している 2 つは触らない。No changes は現実と構成の差を見落とした答えで、差が 1 つあるので計画は変更を出す。'
+- id: S-IAC-003
+  field: Infrastructure as Code（IaC）と Terraform
+  importance: A
+  topics:
+  - ドリフト
+  - 利点
+  question: 本番のセキュリティ設定がコンソールで直接変更され、構成ファイルと現実がずれた。IaC の利点（再現性とレビュー）を保つ対応は、[[]]ことである。
+  choices:
+  - 構成ファイルを正とし、plan で差分を確かめて、現実を構成に戻すか構成のほうを直す
+  - 状態ファイルを現実に合わせて手で書き換え、構成ファイルと plan は使わない
+  - 以後はコンソールでの変更を正として扱い、構成ファイルを更新するのはやめる
+  - terraform destroy ですべて消してから、構成に合わせて手作業で作り直す
+  answer: 1
+  explanation: IaC はコードを正として現実を合わせる運用で利点が出る。ずれは plan で見つけ、戻すか、変更が正しいなら構成を直してコードに取り込む。状態ファイルの手書き換えは対応の記録を壊す。コンソールの変更を正にすると、再現性・レビュー・差分確認のすべてを失う。destroy は影響が過大で、手作業に戻る点でも IaC の利点に反する。
+- id: S-IAC-004
+  field: Infrastructure as Code（IaC）と Terraform
+  importance: A
+  topics:
+  - 利点
+  - バージョン管理
+  question: 構成ファイルを Git で管理し、変更をプルリクエストでレビューしてから適用する運用が可能なのは、インフラの設計が[[]]からである。
+  choices:
+  - コードとして書かれ、変更の履歴と差分をテキストで扱える
+  - 状態ファイルに保存され、Git が自動で更新する
+  - プロバイダーが API 側に保存し、Terraform が毎回それを読む
+  - plan の出力だけで決まり、構成ファイルが不要になる
+  answer: 1
+  explanation: インフラの望む姿がテキストのコードになっているので、Git の履歴・差分・レビューをそのまま使える。状態ファイルは対応表であり、設計書の役割ではなく、通常はバージョン管理に入れない。プロバイダーは API を呼ぶ側で、設計を保存しない。plan は構成と現実から作られる出力で、構成を置き換えない。
+- id: S-IAC-005
+  field: Infrastructure as Code（IaC）と Terraform
+  importance: A
+  topics:
+  - マルチプロバイダー
+  - 依存
+  question: |-
+    次の構成を apply すると、[[]]。
+    ```
+    resource "random_pet" "p" {}
+
+    resource "local_file" "f" {
+      filename = "pet.txt"
+      content  = random_pet.p.id
+    }
+    ```
+  choices:
+  - プロバイダーごとに別々の apply が要り、local 側の apply を先に実行しておく
+  - 異なるプロバイダーのリソース同士は属性を参照し合えず、参照した時点でエラーになる
+  - local_file は別の状態ファイルに記録される
+  - random_pet が先に作られ、その id を使って local_file が作られる
+  answer: 4
+  explanation: 1 つの構成に複数のプロバイダーのリソースを書け、属性の参照から依存が決まるので、random_pet が先に作られる。状態も 1 つの状態に両方のリソースが記録される。プロバイダーをまたぐ参照はふつうに書ける。プロバイダーごとに実行や状態を分ける必要はない。
+- id: S-IAC-006
+  field: Infrastructure as Code（IaC）と Terraform
+  importance: A
+  topics:
+  - サービス非依存
+  - プロバイダー
+  question: Terraform が DNS・監視・SaaS の設定も resource ブロックで扱えるのは、[[]]からである。
+  choices:
+  - Terraform 本体にあらゆるサービスの API が組み込まれている
+  - API を持つサービスごとにプロバイダーが作られ、プロバイダーがリソース種別を定義する
+  - どのサービスにも共通の service_record というリソース種別が用意されている
+  - プロバイダーが不要な代わりに、状態が各サービスの API を直接呼ぶ
+  answer: 2
+  explanation: サービスとのやりとりはプロバイダー（プラグイン）が担い、リソース種別と引数はそのプロバイダーが定義する。だから API があればプロバイダーを足すだけで同じワークフローに乗る。本体はどのサービスも知らない。共通のリソース種別は無く、種別はプロバイダーごとに違う。状態は対応を記録するだけで API を呼ばない。
+- id: S-IAC-007
+  field: Infrastructure as Code（IaC）と Terraform
+  importance: A
+  topics:
+  - マルチクラウド
+  - プロバイダー
+  question: AWS 向けの aws_instance を書いた構成を別のクラウドへ移すとき、Terraform が共通にしてくれるのは[[]]である。
+  choices:
+  - リソース種別と引数の名前。プロバイダー名を差し替えれば、ほかのクラウドでもそのまま動く
+  - 各クラウドのリソースの属性名と、既定値の意味、リソース間の依存の書き方
+  - クラウドごとの料金体系と、リージョンやアベイラビリティゾーンの名前
+  - init・plan・apply という進め方と、resource ブロックなどの書き方
+  answer: 4
+  explanation: 共通なのは HCL の書き方とワークフロー、状態の扱い。リソースの種類・引数・属性名はプロバイダーごとに違うので、別のクラウドでは書き直しになる。差し替えだけで動く、という理解は誤り。料金体系やリージョン名はクラウドの側の事情で、Terraform は統一しない。
+- id: S-IAC-008
+  field: Infrastructure as Code（IaC）と Terraform
+  importance: A
+  topics:
+  - terraform graph
+  - 依存
+  question: |-
+    terraform graph の出力に次の行がある。この行が表すのは、[[]]ことである。
+    ```
+    "local_file.note" -> "random_pet.name";
+    ```
+  choices:
+  - local_file.note が先に作られ、そのあとに random_pet.name が作られる。参照の向きで順序が決まる
+  - note が name に依存し、random_pet.name が先に作られる
+  - 2 つのリソースが依存せず、並列に作られる
+  - random_pet.name を構成から消すと、それを参照する local_file.note も自動で一緒に消える
+  answer: 2
+  explanation: 矢印は「左は右に依存する」を表し、依存される側が先に作られる（実行で確認した出力の向き）。矢印を作成順と取り違えると逆になる。依存が無いなら矢印は出ない。依存先を構成から消すと、参照が壊れて検証でエラーになるだけで、自動で消えるわけではない。
+- id: S-FND-001
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - バージョン制約
+  - ~>
+  question: |-
+    プロバイダー random には 3.5.0・3.6.3・3.9.1・4.0.0 が公開されている。ロックファイルが無い状態で次の構成を terraform init すると、選ばれる版は [[]] である。
+    ```
+    terraform {
+      required_providers {
+        random = {
+          source  = "hashicorp/random"
+          version = "~> 3.6"
+        }
+      }
+    }
+    ```
+  choices:
+  - 3.5.0
+  - 3.6.3
+  - 3.9.1
+  - 4.0.0
+  answer: 3
+  explanation: ~> は指定の最も右の桁だけが上がってよい。~> 3.6 は 3.6 以上 4.0 未満なので、その範囲の最新の 3.9.1 が選ばれる（実行で確認：3.9.1 が入った）。3.6.3 は ~> 3.6.0（パッチだけが動く）の結果。3.5.0 は下限を下回る。4.0.0 は上限の 4.0 未満という範囲の外。
+- id: S-FND-002
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - ロックファイル
+  - init
+  question: |-
+    ロックファイルに random 3.6.3 が記録されている。構成の制約を次のように広げた。プロバイダーの最新は 3.9.1 である。terraform init を実行すると、[[]]。
+    ```
+    version = "~> 3.6"
+    ```
+  choices:
+  - ロックファイルの 3.6.3 が再利用され、3.9.1 には上がらない
+  - 制約を満たす最新の 3.9.1 に選び直され、ロックファイルが書き換わる
+  - 制約がロックファイルと食い違うので、init はエラーで止まる。-upgrade を付けても同じ
+  - ロックファイルは参考にされるだけで、init のたびに公開されている最新の版が入る
+  answer: 1
+  explanation: ロックファイルに記録があるかぎり、init は制約の範囲内に新しい版が出ていても同じ版を再利用する（実行で確認：Reusing previous version）。上げるには -upgrade が要る。ロックされた 3.6.3 は広げた制約にも合うのでエラーにならない。エラーになるのは、ロックされた版が制約に合わなくなったとき。ロックを無視して最新を入れるのは、ロックファイルの目的（同じ版を保つ）の逆。
+- id: S-FND-003
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - ロックファイル
+  - -upgrade
+  question: |-
+    ロックファイルに random 3.9.1 が記録されている。構成の制約を次のように変えて terraform init を実行すると、[[]]。
+    ```
+    version = "= 3.6.3"
+    ```
+  choices:
+  - 3.9.1 のまま、制約の変更は無視されて成功し、ロックファイルも変わらない
+  - 制約に合う 3.6.3 へ自動で下がり、ロックファイルが更新される
+  - 警告を出したうえで、ロックファイルをいったん削除して作り直し、成功する
+  - ロックの 3.9.1 が制約に合わず失敗する。-upgrade が要る
+  answer: 4
+  explanation: ロックされた版が新しい制約に合わないと init は失敗し、-upgrade での選び直しを求める。版を下げるときも -upgrade が要る（実行で確認）。制約を無視して 3.9.1 を使い続けることは無い。自動で下がることも、ロックファイルを勝手に削除して作り直すことも無い。
+- id: S-FND-004
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - required_version
+  question: |-
+    次の構成を Terraform 1.12.2 で terraform validate すると、[[]]。
+    ```
+    terraform {
+      required_version = "~> 1.99"
+    }
+    ```
+  choices:
+  - この構成は 1.12.2 に対応していないというエラーで止まる
+  - 警告だけが出て、そのまま検証が続行される
+  - Terraform が対応する 1.99 系を自動でダウンロードして切り替える
+  - required_version はプロバイダーの版の制約なので、無視される
+  answer: 1
+  explanation: required_version は Terraform 本体の版の制約で、合わない版で実行するとエラーで止まる（実行で確認：Unsupported Terraform Core version）。警告で済むことも、本体が自動で切り替わることも無い。プロバイダーの版は required_providers の version で決めるもので、required_version とは別物。
+- id: S-FND-005
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - alias
+  - プロバイダー設定
+  question: |-
+    次の構成で、random_pet.b が使うプロバイダー設定は [[]] である。
+    ```
+    provider "random" {}
+
+    provider "random" {
+      alias = "second"
+    }
+
+    resource "random_pet" "a" {
+      provider = random.second
+    }
+
+    resource "random_pet" "b" {}
+    ```
+  choices:
+  - 最後に宣言された alias 付きの設定 random.second
+  - plan のたびに、2 つの設定のどちらかが実行時に選ばれる
+  - alias を持たない既定の設定
+  - どの設定か決まらないので、構成の検証でエラーになる
+  answer: 3
+  explanation: alias を付けない設定が既定で、provider 引数を書かないリソースはそれを使う。random.second を使うには provider = random.second と明示する。状態にも、リソースごとにどの設定を使ったかが記録される（実行で確認：a は .second、b は既定）。宣言の順序や実行時の選択で決まることはなく、構成は検証を通る。
+- id: S-FND-006
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - ビルトインプロバイダー
+  - terraform_data
+  question: |-
+    次の構成を terraform init すると、プロバイダーのダウンロードに関して、[[]]。
+    ```
+    resource "terraform_data" "x" {
+      input = "a"
+    }
+    ```
+  choices:
+  - hashicorp/terraform_data が公開レジストリからダウンロードされ、ロックファイルに記録される
+  - terraform_data は本体に組み込まれたプロバイダーが提供し、ダウンロードされない
+  - hashicorp/null がダウンロードされ、terraform_data はその別名として動く。バイナリが必要になる
+  - required_providers に書かないと、プロバイダーを特定できず init がエラーで止まる
+  answer: 2
+  explanation: terraform_data は組み込みのプロバイダー（terraform.io/builtin/terraform）が提供するので、init の出力は "is built in to Terraform" となり、何もダウンロードしない（実行で確認）。null プロバイダーの null_resource とは別のもので、別名ではない。required_providers への記載も要らない。
+- id: S-FND-007
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - 状態
+  - 対応表
+  question: |-
+    random_pet.p を apply 済みで、terraform.tfstate.backup もある。terraform.tfstate を削除してから terraform plan を実行すると、[[]]。
+    ```
+    resource "random_pet" "p" {}
+    ```
+  choices:
+  - 状態に何も無いので 1 to add の計画になり、現実のオブジェクトは管理外のまま残る
+  - terraform.tfstate.backup が自動で読み込まれて代わりに使われ、No changes になる
+  - 現実のオブジェクトを名前から探し出して、状態が自動で復元され、No changes になる
+  - 状態が無いことを検出して、状態を作り直すよう求めるエラーで plan が止まる
+  answer: 1
+  explanation: 状態は構成と現実の対応表なので、失うと Terraform は既存のオブジェクトを知らず、新規作成の計画を出す（実行で確認）。.backup は自動では使われない。手で戻すか、バックエンド側の版管理から復元する。現実からの自動復元はできず、状態が無いこと自体はエラーにならない。
+- id: S-FND-008
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - 状態
+  - 機密
+  question: |-
+    random_password.pw を apply した。terraform state show random_password.pw では result が (sensitive value) と表示される。terraform.tfstate のファイルを開くと、result は [[]]。
+    ```
+    resource "random_password" "pw" {
+      length = 10
+    }
+    ```
+  choices:
+  - 暗号化された値が書かれ、鍵が無ければ読めないので、状態ファイルは公開しても安全
+  - 値は状態に書かれず、plan のたびにプロバイダーから取得し直される
+  - SHA-256 のハッシュ値だけが書かれ、元の値は復元できない形で保存される
+  - 平文でそのまま書かれ、sensitive_attributes は画面で伏せる印にすぎない
+  answer: 4
+  explanation: 状態には属性が平文で入り、sensitive は表示を伏せるだけで暗号化ではない（実行で確認：result に生のパスワードがある）。だから状態ファイルは秘密として扱う。値を保存せず再生成する仕組みは無い（再生成すると別のパスワードになってしまう）。ハッシュだけが書かれることもない（bcrypt_hash は別の属性）。
+- id: S-FND-009
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - -upgrade
+  - ロックファイル
+  question: ロックファイルに random 3.6.3 が記録され、構成の制約は ~> 3.6 である。3.9.1 に上げ直したい。実行するのは [[]] である。
+  choices:
+  - terraform init -reconfigure
+  - terraform init -upgrade
+  - terraform init -migrate-state
+  - terraform get -update
+  answer: 2
+  explanation: ロックされた版を制約の範囲内の最新に選び直すのは init -upgrade だけ。-reconfigure と -migrate-state はバックエンドの設定を扱う引数で、プロバイダーの版は変わらない（実行で確認：どちらも 3.6.3 のまま）。terraform get -update はモジュールを更新するコマンド。
+- id: S-FND-010
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - source
+  - required_providers
+  question: |-
+    次の構成のように required_providers に source が無いとき、Terraform は random を [[]] として扱う。
+    ```
+    terraform {
+      required_providers {
+        random = {
+          version = "~> 3.6"
+        }
+      }
+    }
+    ```
+  choices:
+  - 公開レジストリのあらゆる名前空間から、最初に見つかった random という名前のもの
+  - ローカルの .terraform ディレクトリに前回の init で入っていた random のプラグイン
+  - hashicorp/random（公開レジストリの hashicorp 名前空間）
+  - random という名前のプロバイダーは存在しないものとして扱われ、init で失敗する
+  answer: 3
+  explanation: source を省くと、ローカル名のプロバイダーを hashicorp 名前空間のものとみなす（旧版との互換のための挙動。実行で確認：hashicorp/random が入った）。他の事業者のプロバイダーは source が必須。名前空間をまたいで検索することも、ローカルのプラグインを探すこともしない。
+- id: S-FND-011
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - ロックファイル
+  - Git
+  question: チームで同じプロバイダーの版を使うために、Git にコミットするのは [[]] である。
+  choices:
+  - .terraform ディレクトリ
+  - terraform.tfstate
+  - terraform.tfstate.backup
+  - .terraform.lock.hcl
+  answer: 4
+  explanation: ロックファイルはプロバイダーの版とチェックサムを固定するので、コミットしてチームや CI で共有し、版の変更もレビューできる。.terraform/ にはダウンロードしたプラグインなどが入り、再生成できるのでコミットしない。状態ファイルとそのバックアップは機密が平文で入るので、Git に入れない。
+- id: S-FND-012
+  field: Terraform の基礎（プロバイダーと状態）
+  importance: A
+  topics:
+  - providers lock
+  - ロックファイル
+  question: 開発者は macOS（arm64）、CI は Linux（amd64）で同じ構成を使う。開発者が作ったロックファイルでは CI の init のたびにロックファイルが書き換わる。これを避けるには、[[]]。
+  choices:
+  - terraform providers lock で両方の OS の分を書き込み、ロックファイルをコミットする
+  - ロックファイルはコミットせず、CI がそのつど init で作った版を使わせる
+  - .terraform ディレクトリごとコミットして、CI にもそのまま持ち込む
+  - version の制約を外して、init のたびに最新の版を選ばせる
+  answer: 1
+  explanation: init が書くのは実行したマシンの OS 向けのチェックサムだけなので、別の OS で使うと不足分が足される。providers lock -platform で必要な OS 分を前もって書き込める（実行で確認：h1 が増えた）。ロックファイルを共有しなければ版を揃える目的が果たせない。.terraform/ はコミットしない。制約を外してもロックの問題は解決せず、版の再現性が下がる。
+- id: S-WFL-001
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - init
+  question: |-
+    新しく取得した構成で、terraform init を実行せずに terraform plan を実行すると、[[]]。
+    ```
+    resource "random_pet" "p" {}
+    ```
+  choices:
+  - plan が自動で init を実行し、そのうえで通常どおり計画を出す
+  - プロバイダーなしで差分だけが表示され、apply のときになって初めて失敗する
+  - プロバイダー未選択というエラーで止まり、init を促される
+  - 状態が無いので、すべてのリソースを作成する計画がそのまま出る
+  answer: 3
+  explanation: init はプロバイダーのダウンロードやバックエンドの準備を行うので、plan などは init の後でないと動かない（実行で確認：plan は Inconsistent dependency lock file で止まり、init の実行を案内した）。自動で init されることはない。差分の計算にはプロバイダーのスキーマが要るので、プロバイダー無しでは計画が出ない。状態が無いことは理由にならない。
+- id: S-WFL-002
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - validate
+  - init
+  question: CI に、バックエンドの認証情報を持たせずに、構成の文法と内部の整合だけを検証したい。使うのは [[]] である。
+  choices:
+  - init を省いて terraform validate だけを実行する。構成の検証にプロバイダーは不要
+  - terraform init -backend=false のあとに validate
+  - terraform fmt -check を実行して、構文の誤りがないことも確かめる
+  - terraform plan -refresh=false を実行して、認証なしで構成を確かめる
+  answer: 2
+  explanation: validate はプロバイダーのスキーマが要るので init の後に実行する。バックエンドは検証に不要なので -backend=false で飛ばせる（実行で確認）。init を省くとプロバイダー未導入で失敗する。fmt -check は書式の確認だけで、参照や型の整合は見ない。plan -refresh=false もバックエンドの初期化を前提とし、検証のためのコマンドではない。
+- id: S-WFL-003
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - validate
+  - apply
+  question: |-
+    次の構成は terraform validate で成功する。そのあと terraform apply を実行すると、[[]]。
+    ```
+    resource "local_file" "f" {
+      filename = "/proc/nope/a.txt"
+      content  = "x"
+    }
+    ```
+  choices:
+  - local_file の作成が書き込みエラーで失敗する。書けるかは validate で分からない
+  - validate が成功した構成は、apply でも成功することが保証されている。検証は同じ範囲を見る
+  - apply の最初に構成が再検証され、validate と同じ結果の成功で終わる
+  - plan の段階で、書き込めない場所だと分かってしまい、エラーで止まる
+  answer: 1
+  explanation: validate は文法・参照・型・引数の存在といった内部の整合だけを見て、API や OS の都合（書き込み権限・名前の重複・値の範囲）は見ない。それは plan／apply で初めて分かる（実行で確認：validate も plan も成功し、apply で作成に失敗した）。成功の保証は無い。書き込みはリソースの作成時に行われるので plan でも分からない。
+- id: S-WFL-004
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - validate
+  question: |-
+    次の構成で terraform validate を実行すると、[[]]。
+    ```
+    resource "random_pet" "p" {}
+
+    output "x" {
+      value = random_pet.q.id
+    }
+    ```
+  choices:
+  - Success! が出て、apply のときに初めて、存在しない参照としてエラーになる
+  - 警告だけが出て、output x は null になる
+  - 近い名前の random_pet.p に自動で読み替えられて成功する
+  - 未宣言のリソース random_pet.q への参照として、エラーになる
+  answer: 4
+  explanation: validate は init のあとなら、未宣言のリソースや変数への参照を見つけてエラーにする（実行で確認：Reference to undeclared resource）。apply まで持ち越されることも、警告で済むことも、近い名前に読み替えられることもない。
+- id: S-WFL-005
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - plan
+  - 置き換え
+  question: |-
+    plan の出力に次の行がある。この -/+ が表すのは、[[]]ことである。
+    ```
+      # random_pet.p must be replaced
+    -/+ resource "random_pet" "p" {
+          ~ keepers = { # forces replacement
+    ```
+  choices:
+  - 同じオブジェクトを、その場で更新する
+  - 既存のオブジェクトを破棄してから作り直す
+  - データソースを適用時に読み取る
+  - 状態から外すだけで、現実のオブジェクトは残す
+  answer: 2
+  explanation: -/+ は作り直し（置き換え）で、forces replacement の付いた属性の変更が原因になる（実行で確認）。その場での更新は ~ で表される。データソースの読み取りは <= で表される。状態から外すだけの操作（removed ブロックや state rm）は、この記号では表されない。
+- id: S-WFL-006
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - detailed-exitcode
+  question: count = 1 で apply 済みの構成を count = 2 に変更し、CI で terraform plan -detailed-exitcode を実行した。終了コードは [[]] である。
+  choices:
+  - '0'
+  - '1'
+  - '2'
+  - '3'
+  answer: 3
+  explanation: -detailed-exitcode は差分なしで 0、エラーで 1、差分ありで 2 を返す（実行で確認：count を増やした plan が 2）。0 は差分なしのとき。1 は構成のエラーなどで失敗したとき。3 は terraform fmt -check が整形不足で返すコードで、plan のものではない。
+- id: S-WFL-007
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - plan -out
+  - stale
+  question: terraform plan -out=tfplan で計画を保存したあと、別の人が同じ状態に apply して状態が更新された。そのあと terraform apply tfplan を実行すると、[[]]。
+  choices:
+  - 最新の状態に合わせて計画が自動で作り直され、適用される
+  - 保存した計画の内容がそのまま適用され、相手の変更を上書きする
+  - 計画のあとに状態が変わっているため、古い計画として失敗する
+  - 承認の確認が出て、yes と答えれば続行できる
+  answer: 3
+  explanation: 保存した計画は、作った時点の状態を前提にする。状態が変わると適用は拒否される（実行で確認：Saved plan is stale）。計画を作り直すには plan からやり直す。自動で作り直されることも、そのまま上書き適用されることも無い。保存した計画の apply では確認自体が出ない。
+- id: S-WFL-008
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - apply
+  - plan -out
+  question: terraform plan -out=tfplan のあとで terraform apply tfplan を実行すると、[[]]。
+  choices:
+  - yes の入力を求められ、yes 以外では取りやめになる
+  - -auto-approve を付けないと、エラーになる
+  - 計画が作り直され、差分が表示されてから実行される
+  - 承認の確認なしで、保存した計画のとおりに実行される
+  answer: 4
+  explanation: 計画の承認は、保存前後の別の工程で済んでいる前提なので、保存した計画の apply は確認を出さずに実行する（実行で確認：プロンプト無しで Apply complete）。-auto-approve は計画を保存しない apply のための指定で、保存した計画には不要。計画の作り直しは行われず、保存した内容のとおりに実行される。
+- id: S-WFL-009
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - apply
+  - 失敗
+  question: |-
+    次の構成を apply したところ、local_file.bad の作成が失敗した。そのあとの terraform state list の結果は [[]] である。
+    ```
+    resource "random_pet" "ok" {}
+
+    resource "local_file" "bad" {
+      filename = "/proc/nope/a.txt"
+      content  = random_pet.ok.id
+    }
+    ```
+  choices:
+  - random_pet.ok だけが記録されている
+  - 何も記録されない（失敗した apply はすべて取り消される）
+  - random_pet.ok と local_file.bad の両方が記録される
+  - 状態が壊れており、state list 自体がエラーになる
+  answer: 1
+  explanation: Terraform は失敗しても、それまでに成功した分を状態に記録する（実行で確認）。直して apply し直すと、残りだけが処理される。全体のロールバックはしない。失敗した local_file.bad は作られていないので記録されない。状態が壊れることもない。
+- id: S-WFL-010
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - destroy
+  - ワークスペース
+  question: |-
+    次の構成を default と stg の 2 つのワークスペースで apply 済みである。stg を選択して terraform destroy -auto-approve を実行したあと、default ワークスペースのリソースは [[]]。
+    ```
+    resource "terraform_data" "x" {}
+    ```
+  choices:
+  - 同じ構成なので、同時に破棄される
+  - 状態が共有されているので、半分だけ破棄される
+  - 変わらず残っている
+  - stg の破棄が済むまで、default の状態がロックされたままになる
+  answer: 3
+  explanation: destroy は現在のワークスペースの状態が管理するものだけを破棄する。default の状態は別なので影響を受けない（実行で確認：default に戻ると terraform_data.x が残っていた）。同じ構成でも状態は分かれており、共有されない。stg の destroy が終われば、ロックも解かれる。
+- id: S-WFL-011
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - destroy
+  - prevent_destroy
+  question: |-
+    次の構成で terraform destroy -auto-approve を実行すると、[[]]。
+    ```
+    resource "terraform_data" "a" {
+      lifecycle {
+        prevent_destroy = true
+      }
+    }
+
+    resource "terraform_data" "b" {}
+    ```
+  choices:
+  - b だけが破棄され、a は残る
+  - 計画の段階でエラーになり、a も b も破棄されない
+  - 確認の質問が出て、yes と答えると a も破棄される
+  - a も b も破棄され、prevent_destroy は警告だけになる
+  answer: 2
+  explanation: prevent_destroy が付いたリソースの破棄を含む計画は、エラーになって止まる。その計画は適用されず、b も消えない（実行で確認）。一部だけを破棄する動作や、質問で上書きする仕組みは無い。外すには lifecycle の設定を変えるか、-target で範囲を絞る。
+- id: S-WFL-012
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - fmt
+  question: |-
+    次のように書式が崩れた構成に対し、CI で terraform fmt -check を実行する。終了コードは [[]] である。
+    ```
+    resource "random_pet" "p" {
+    length=2
+    }
+    ```
+  choices:
+  - '0'
+  - '1'
+  - '2'
+  - '3'
+  answer: 4
+  explanation: fmt -check は書き換えず、整形が必要なファイルがあれば終了コード 3、整っていれば 0 を返す（実行で確認）。1 は構文エラーなど実行自体の失敗。2 は plan -detailed-exitcode が差分ありで返すコードで、fmt のものではない。
+- id: S-WFL-013
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - fmt
+  question: ルートに main.tf、modules/pet に main.tf があり、どちらも書式が崩れている。ルートで引数なしの terraform fmt を実行すると、[[]]。
+  choices:
+  - ルートの main.tf だけが整形され、modules/pet は対象外
+  - サブディレクトリの中も含めて、すべての .tf ファイルが整形される
+  - ファイルは書き換えられず、整形が必要なファイルの名前だけが表示される
+  - モジュールの呼び出しがあるので、実際に読み込まれる範囲だけが整形される
+  answer: 1
+  explanation: 引数なしの fmt はカレントディレクトリだけを対象にし、サブディレクトリには入らない（実行で確認：modules 側は変わらなかった）。入るには別のオプションが要る。ファイルを書き換えずに確認するのは -check の役割で、既定は書き換える。モジュールの呼び出しの有無とは無関係。
+- id: S-WFL-014
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - -replace
+  question: random_pet.p だけが壊れたので作り直したい。計画で内容を確認でき、状態に印を残さずに実行できるのは [[]] である。
+  choices:
+  - terraform state rm random_pet.p のあとに terraform apply
+  - terraform refresh
+  - terraform apply -refresh-only
+  - terraform apply -replace=random_pet.p
+  answer: 4
+  explanation: -replace は指定したリソースの作り直しを計画に出し、確認してから実行できる（実行で確認：will be replaced, as requested）。state rm は状態から外すだけで、現実のオブジェクトは壊れたまま残り、apply が新しく作るので古いものが孤立する。refresh と -refresh-only は現実を状態に読み込むだけで、作り直さない。
+- id: S-WFL-015
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - -target
+  question: |-
+    random_pet.a と random_pet.b はどちらも変数 n の変更で更新される。terraform plan -var n=x -target=random_pet.a を実行すると、[[]]。
+    ```
+    variable "n" { default = "o" }
+
+    resource "random_pet" "a" {
+      keepers = { k = var.n }
+    }
+
+    resource "random_pet" "b" {
+      keepers = { k = var.n }
+    }
+    ```
+  choices:
+  - a と b の両方の置き換えが計画される。-target は表示を絞るだけ
+  - a の置き換えだけが計画され、b は計画に出ない。-target の警告も出る
+  - a が置き換えられ、b は状態から外される
+  - -target は apply のオプションなので、plan ではエラーになる
+  answer: 2
+  explanation: -target は指定したリソースとその依存先だけを対象にするので、b の差分は計画に現れない。警告（Resource targeting is in effect）も出る（実行で確認）。日常で使うと、対象外の差分とずれを見逃す。b が状態から外れることはない。-target は plan にも使える。
+- id: S-WFL-016
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - apply
+  - 承認
+  question: 'terraform apply の確認で Enter a value: と表示された。承認になる入力は、[[]]である。'
+  choices:
+  - y・yes・ok のどれを入力しても承認される
+  - Enter だけを押す（空の入力で承認になる）
+  - yes と入力したときだけ。ほかは取り消し
+  - approve と入力すると、承認として扱われる
+  answer: 3
+  explanation: 確認で承認になるのは yes の入力だけで、y や空の入力では Apply cancelled になる（実行で確認：y を入力して取りやめになった）。-auto-approve を使えば確認自体を省略できるが、その場合は直前に計画を見る手順が別に要る。
+- id: S-WFL-017
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - 変数
+  - -var
+  question: |-
+    次の構成を terraform apply -var greeting=hi -auto-approve で適用した。そのあと -var を付けずに terraform plan を実行すると、[[]]。
+    ```
+    variable "greeting" {
+      default = "hello"
+    }
+
+    resource "terraform_data" "x" {
+      input = var.greeting
+    }
+    ```
+  choices:
+  - No changes と表示される。hi が状態とともに保存されている
+  - hi が terraform.tfvars に書き込まれ、そちらが使われる
+  - 値の指定が無いとして、エラーで止まる
+  - 既定値の hello に戻す更新が計画される
+  answer: 4
+  explanation: -var はその 1 回の実行にだけ効き、次の実行には引き継がれない。既定値の hello を使うので、状態の hi との差が出る（実行で確認：1 to change）。値を固定したいなら terraform.tfvars などのファイルに書く。変数には default があるので、未設定のエラーにもならない。
+- id: S-WFL-018
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - init
+  - モジュール
+  question: |-
+    次のように、ローカルのモジュールを呼ぶ module ブロックを足し、init をせずに terraform plan を実行すると、[[]]。
+    ```
+    module "pet" {
+      source = "./modules/pet"
+    }
+    ```
+  choices:
+  - モジュール未取得で止まり、terraform init を促される
+  - ローカルのパスなので、init なしでそのまま読み込まれて計画が出る
+  - 警告が出て、モジュールを除いた残りの構成だけで計画される
+  - plan が自動で init を実行してから続行する
+  answer: 1
+  explanation: module ブロックを足したら、取得元がローカルでも init（または terraform get）が要る。init は module の一覧を .terraform に記録するので、しないと止まる（実行で確認：Module not installed）。警告で済むことも、自動で init されることもない。
+- id: S-WFL-019
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - plan -out
+  - 機密
+  question: sensitive = true の変数 token を resource の引数に使う構成で、terraform plan -out=tfplan を保存した。この tfplan の扱いは、[[]]べきである。
+  choices:
+  - sensitive の値は暗号化されて入るので、ふつうのファイルと同じに共有してよい
+  - 差分だけが入り、変数の値は含まれないので、公開しても安全
+  - 値が平文で含まれるので、状態ファイルと同様に秘密として扱う
+  - ハッシュ値だけが入るので、リポジトリにコミットしてよい
+  answer: 3
+  explanation: 保存した計画には機密値が平文で入る（実行で確認：terraform show -json tfplan に値が出た）。sensitive は表示を伏せるだけで、暗号化ではない。差分だけ・ハッシュだけといった仕組みも無い。計画ファイルは状態と同じく秘密として保護し、コミットしない。
+- id: S-WFL-020
+  field: Terraform の基本ワークフロー
+  importance: A
+  topics:
+  - destroy
+  - plan -destroy
+  question: 全部破棄する前に、何が消えるかだけを確認し、何も変更したくない。使うのは [[]] である。
+  choices:
+  - terraform destroy -auto-approve
+  - terraform plan -destroy
+  - terraform plan -refresh-only
+  - terraform state list
+  answer: 2
+  explanation: plan -destroy は destroy と同じ内容の計画を出すだけで、何も変えない。destroy -auto-approve は確認なしで消してしまう。plan -refresh-only は外部の変更を状態に取り込むモードで、破棄の計画ではない。state list は管理中のアドレスを並べるだけで、何が消えるかの計画は出ない。
+- id: S-CFG-001
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - data
+  - resource
+  question: |-
+    作業ディレクトリに info.txt がある。次の構成を apply したあとで terraform destroy を実行すると、info.txt は [[]]。
+    ```
+    data "local_file" "info" {
+      filename = "info.txt"
+    }
+    ```
+  choices:
+  - そのまま残る。data ブロックは読み取るだけで、作成も削除もしない
+  - Terraform が管理するファイルとして、破棄のときに削除される
+  - 状態に記録されたデータソースが削除され、ファイルも消える
+  - 中身が空に書き換えられ、ファイル自体は残る
+  answer: 1
+  explanation: データソースは既存の情報を読み取るだけで、現実のオブジェクトを作らず、destroy でも消さない（実行で確認：destroy のあとも info.txt があった）。状態にはデータソースの結果が記録されるが、それは読み取りのキャッシュにすぎない。ファイルを管理する（作成と削除を行う）のは resource ブロックのほう。中身を書き換えることもない。
+- id: S-CFG-002
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - data
+  - depends_on
+  question: |-
+    次の構成の terraform plan で、data.local_file.d は [[]]。
+    ```
+    resource "terraform_data" "x" {}
+
+    data "local_file" "d" {
+      filename   = "info.txt"
+      depends_on = [terraform_data.x]
+    }
+    ```
+  choices:
+  - plan の間に読み取られ、content の実際の値がそのまま表示される
+  - データソースは管理対象のリソースではないので、plan の出力には現れない
+  - 読み取り先のファイルがまだ存在しないので、plan がエラーで止まる
+  - 適用の間に読まれると示される。content は known after apply
+  answer: 4
+  explanation: 引数に適用後に分かる値があるか、depends_on がある場合、データソースは plan では読まれず、適用の間に読まれる（実行で確認：will be read during apply、記号は <=）。通常のデータソースは plan の間に読まれる。データソースも plan の出力に出る。ファイルがあるので読み取りは失敗しない。
+- id: S-CFG-003
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - 参照
+  - data
+  question: |-
+    次のデータソースの属性 content を参照する式は、[[]] である。
+    ```
+    data "local_file" "read" {
+      filename = "info.txt"
+    }
+    ```
+  choices:
+  - local_file.read.content
+  - data.local_file.read.content
+  - data.read.content
+  - data.local_file.content
+  answer: 2
+  explanation: データソースのアドレスは data.<種別>.<名前> で、属性は末尾に付ける。先頭の data が無いと、リソース local_file.read を探して、宣言されていないというエラーになる（実行で確認）。種別を落とした書き方や、名前を落とした書き方は、どのデータソースも指さない。
+- id: S-CFG-004
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - 暗黙の依存
+  - destroy
+  question: |-
+    次の構成を apply したあと terraform destroy すると、破棄の順序は [[]] になる。
+    ```
+    resource "terraform_data" "a" {}
+
+    resource "terraform_data" "b" {
+      input = terraform_data.a.output
+    }
+    ```
+  choices:
+  - a が先に破棄され、そのあとに b が破棄される
+  - a と b が同時に並列で破棄され、順序は決まらない
+  - b が先に破棄され、そのあとに a が破棄される
+  - b だけが破棄され、a は参照されているので残る
+  answer: 3
+  explanation: b が a の属性を参照しているので暗黙の依存が張られ、作成は a が先、破棄は逆順の b が先になる（実行で確認）。使う側を残したまま使われる側を先に消すと、参照が壊れる。依存のあるものは並列にならない。参照されていても a は破棄される。
+- id: S-CFG-005
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - 変数
+  - 優先順位
+  question: |-
+    変数 x の default は default で、terraform.tfvars に x = "tfvars"、a.auto.tfvars に x = "auto" と書いてあり、環境変数 TF_VAR_x=env も設定している。-var は使わずに terraform plan を実行すると、x の値は [[]] になる。
+    ```
+    variable "x" {
+      default = "default"
+    }
+
+    output "x" {
+      value = var.x
+    }
+    ```
+  choices:
+  - default
+  - tfvars
+  - auto
+  - env
+  answer: 3
+  explanation: 優先順位は default < 環境変数 < terraform.tfvars < *.auto.tfvars < -var／-var-file の順で、後のものが前を上書きする（実行で確認）。そのため auto.tfvars の auto が勝つ。環境変数 TF_VAR_x より terraform.tfvars のほうが強く、tfvars より auto.tfvars のほうが強い。default はいちばん弱い。
+- id: S-CFG-006
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - 変数
+  - -var-file
+  question: my.tfvars に x = "file" と書いてある。terraform plan -var x=cli -var-file=my.tfvars を実行すると、変数 x の値は [[]] になる。
+  choices:
+  - cli（-var のほうが -var-file より優先度が高い）
+  - default（コマンドラインの指定は plan では使われない）
+  - エラー（-var と -var-file は同時には指定できない）
+  - file（後に書いた指定が前の指定を上書きする）
+  answer: 4
+  explanation: -var と -var-file は書いた順に評価され、後のものが勝つ（実行で確認：-var x=cli のあとに -var-file を書くと file になる）。順序を逆にすれば cli になる。したがって -var が常に優先されるわけではない。コマンドラインの指定は plan でも有効で、2 つを併用してもエラーにならない。
+- id: S-CFG-007
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - output
+  - sensitive
+  question: |-
+    次の構成を apply した。terraform output token を実行すると、[[]]。
+    ```
+    output "token" {
+      value     = "s3cr3t-value"
+      sensitive = true
+    }
+    ```
+  choices:
+  - 値が平文で表示される。名前なしの terraform output では伏せられる
+  - <sensitive> と表示される。値は apply の画面と同じく伏せられる
+  - 暗号化された文字列が表示され、復号には鍵が要る。画面に出るのは暗号文だけ
+  - sensitive な出力は CLI から値を読めないので、エラーになる。値は状態ファイルを開いて読む
+  answer: 1
+  explanation: sensitive は apply や plan の画面で伏せるための印で、terraform output NAME・-json・-raw は値を平文で出す（実行で確認）。名前なしの terraform output では伏せられる。値は暗号化されておらず、状態にも平文で入っている。CLI から読めないという制限は無い。
+- id: S-CFG-008
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - 変数
+  - default
+  question: |-
+    次の構成で、値を渡さずに terraform plan -input=false を実行すると、[[]]。
+    ```
+    variable "n" {
+      type = string
+    }
+
+    output "n" {
+      value = var.n
+    }
+    ```
+  choices:
+  - n は null として扱われ、plan は成功する
+  - n は空文字として扱われ、plan は成功する
+  - 値の無い必須の変数として、エラーで止まる
+  - type が string なので、変数名の n が値として使われる
+  answer: 3
+  explanation: default の無い変数は必須で、値を与える手段（-var・tfvars・環境変数）が無ければエラーになる（実行で確認：No value for required variable）。-input=false なので対話の入力も求められない。null や空文字の補完はされない。変数名が値になることもない。
+- id: S-CFG-009
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - locals
+  - 変数
+  question: |-
+    次の構成に対して、terraform plan -var prefix=prod を実行すると、[[]]。
+    ```
+    locals {
+      prefix = "dev"
+    }
+
+    output "p" {
+      value = local.prefix
+    }
+    ```
+  choices:
+  - local.prefix が prod に上書きされる
+  - prefix という変数は宣言されていないので、エラーになる
+  - -var の値は無視され、dev のまま警告だけが出る
+  - locals と同名の変数が自動で作られ、output は dev のままになる
+  answer: 2
+  explanation: locals は構成の中の計算結果に名前を付けるだけで、入力ではないので -var では与えられない。宣言のない変数に値を渡すとエラーになる（実行で確認）。外から変えたい値は variable として宣言する。上書きされることも、自動で変数が作られることもない。
+- id: S-CFG-010
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - object
+  - optional
+  question: |-
+    次の変数 server を既定のまま使うとき、var.server.port の値は [[]] である。
+    ```
+    variable "server" {
+      type = object({
+        name = string
+        port = optional(number, 8080)
+      })
+      default = { name = "web" }
+    }
+    ```
+  choices:
+  - '8080'
+  - 'null'
+  - '0'
+  - エラー（port の属性が無い）
+  answer: 1
+  explanation: optional(型, 既定値) は属性を省略可能にし、省略されたときに既定値を補う。port を省いた default でも var.server.port は 8080 になる（実行で確認）。既定値を書かなければ null になる。0 を補うことはない。属性は補われるので、参照はエラーにならない。
+- id: S-CFG-011
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - for_each
+  - 型
+  question: |-
+    次の構成を plan すると、[[]]。
+    ```
+    variable "names" {
+      type    = list(string)
+      default = ["a", "b"]
+    }
+
+    resource "terraform_data" "x" {
+      for_each = var.names
+    }
+    ```
+  choices:
+  - 要素が a と b の 2 つのインスタンスが作られ、x[0] と x[1] の番号で参照する
+  - list の要素が each.key と each.value の両方に同じ値で入り、成功する
+  - 重複する要素があれば警告になるが、list のままでも plan は成功する
+  - for_each には map か文字列の set が必要というエラーになる。toset() で解消する
+  answer: 4
+  explanation: for_each は map または set(string)（と object）を受け取り、list はそのまま渡せない（実行で確認：must be a map, or set of strings）。toset(var.names) とすれば、各要素がキーになる。x[0] のような添字は count のもの。each.key と each.value は for_each の map／set から与えられる。警告で済む場合ではない。
+- id: S-CFG-012
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - map
+  - keys
+  question: terraform console で keys({ b = 1, a = 2 }) を評価すると、[[]] が返る。
+  choices:
+  - '["b", "a"]（書いた順）'
+  - '["a", "b"]（キーの辞書順）'
+  - '[1, 2]（値の昇順）'
+  - toset(["b", "a"])（順序なしの集合）
+  answer: 2
+  explanation: map は書いた順を保たず、keys() はキーの辞書順の list を返す（実行で確認）。書いた順にはならない。値を返すのは values() の仕事で、keys() はキーを返す。keys() の戻り値は set ではなく list。
+- id: S-CFG-013
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - 型
+  - 変数
+  question: |-
+    次の変数に対し terraform plan -var port=abc を実行すると、[[]]。
+    ```
+    variable "port" {
+      type = number
+    }
+    ```
+  choices:
+  - 文字列のまま渡され、number の型は無視されて plan は成功する
+  - abc は 0 に変換され、警告も出ずに plan は成功する
+  - number に変換できず、エラーになる
+  - port は null として扱われ、default があればその値になり、警告だけが出る
+  answer: 3
+  explanation: type の制約に合わない値は、変換できなければエラーになる（実行で確認：Invalid value for input variable）。-var port=80 のような数字の文字列は number に自動で変換される。文字列のまま通ることも、0 や null への置き換えも起きない。
+- id: S-CFG-014
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - count
+  - 添字
+  question: |-
+    次の構成を names = ["alpha", "beta", "gamma"] で apply 済みである。names を ["beta", "gamma"] にして plan すると、[[]]。
+    ```
+    variable "names" {
+      type    = list(string)
+      default = ["alpha", "beta", "gamma"]
+    }
+
+    resource "terraform_data" "c" {
+      count = length(var.names)
+      input = var.names[count.index]
+    }
+    ```
+  choices:
+  - alpha に対応する c[0] だけが破棄され、残りは変わらない
+  - 3 つとも破棄されて、2 つが作り直される
+  - 変更は無く、No changes と表示される
+  - c[0] と c[1] が更新され、c[2] が破棄される
+  answer: 4
+  explanation: count のインスタンスは添字で識別されるので、先頭を除くと beta と gamma が c[0] と c[1] に繰り上がり、中身が変わる 2 つが更新され、末尾の c[2] が範囲外で破棄される（実行で確認）。特定の要素だけを消したいなら for_each（キーで識別）を使う。全部の作り直しにはならず、差分もある。
+- id: S-CFG-015
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - for_each
+  - known after apply
+  question: |-
+    次の構成を plan すると、[[]]。
+    ```
+    resource "random_pet" "p" {}
+
+    resource "terraform_data" "x" {
+      for_each = toset([random_pet.p.id, "fixed"])
+    }
+    ```
+  choices:
+  - キーに適用後にしか決まらない値が含まれるので、for_each の引数が不正というエラーになる
+  - random_pet の作成後に for_each が評価され、plan も apply も成功する
+  - fixed のインスタンスだけが作られ、不明なキーは無視される
+  - 警告が出るが、キーは適用のときに自動で補われる
+  answer: 1
+  explanation: for_each のキーは plan の時点で決まっていなければならず、known after apply の値を使うとエラーになる（実行で確認：Invalid for_each argument）。キーを静的に決め、適用後の値は map の値のほうに使う。後で評価されることも、不明なキーが無視されることもない。
+- id: S-CFG-016
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - element
+  - 関数
+  question: terraform console で element(["alpha", "beta", "gamma"], 4) を評価すると、[[]] が返る。
+  choices:
+  - '"gamma"'
+  - null（範囲外）
+  - '"beta"'
+  - エラー（添字が範囲外）
+  answer: 3
+  explanation: element は添字が長さを超えると先頭に戻る（4 を 3 で割った余りは 1 なので、2 番目の要素の beta になる。実行で確認）。list の添字を直接指定する [4] なら範囲外のエラーになるが、element は一周する。null を返すこともない。gamma は添字 2 の要素。
+- id: S-CFG-017
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - count
+  - 条件
+  question: |-
+    次の構成で enabled が false のとき terraform plan を実行すると、[[]]。
+    ```
+    variable "enabled" {
+      default = false
+    }
+
+    resource "terraform_data" "x" {
+      count = var.enabled ? 1 : 0
+    }
+
+    output "id" {
+      value = terraform_data.x[0].id
+    }
+    ```
+  choices:
+  - output id は null になり、plan は成功して値は空のまま出力される
+  - インスタンスが 0 個なので x[0] が不正な添字としてエラーになる
+  - x が 1 つ自動で作られ、x[0] が参照できるようになる
+  - output は評価されずに無視され、No changes と表示される
+  answer: 2
+  explanation: count が 0 のリソースにはインスタンスが無く、x[0] は存在しないので Invalid index のエラーになる（実行で確認）。0 個のときも参照するなら one(terraform_data.x[*].id) や try() を使う。null にはならず、count を自動で増やすこともない。output が無視されることもない。
+- id: S-CFG-018
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - dynamic
+  - for_each
+  question: |-
+    次の構成の data.archive_file.bundle に、source ブロックは [[]] 生成される。
+    ```
+    variable "files" {
+      default = { "a.txt" = "first", "b.txt" = "second" }
+    }
+
+    data "archive_file" "bundle" {
+      type        = "zip"
+      output_path = "bundle.zip"
+      dynamic "source" {
+        for_each = var.files
+        content {
+          filename = source.key
+          content  = source.value
+        }
+      }
+    }
+    ```
+  choices:
+  - 0 個
+  - 1 個
+  - 2 個
+  - 4 個
+  answer: 3
+  explanation: dynamic は for_each の要素 1 つにつき、content の中身で 1 つのブロックを作る。map の要素は 2 つなので source が 2 つできる（実行で確認：できた zip にはファイルが 2 つ入った）。キーと値は source.key と source.value で参照する。1 つにまとめられることも、キーと値で別々に 4 つになることもない。
+- id: S-CFG-019
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - try
+  - 関数
+  question: |-
+    変数 sizes が { small = 1, large = 4 } のとき、terraform console で try(var.sizes["xl"], 0) を評価すると、[[]] が返る。
+    ```
+    variable "sizes" {
+      default = { small = 1, large = 4 }
+    }
+    ```
+  choices:
+  - '0'
+  - 'null'
+  - '4'
+  - エラー（キー xl が存在しない）
+  answer: 1
+  explanation: try は最初の式がエラーになると、次の値を返す。存在しないキーの参照はエラーなので、フォールバックの 0 が返る（実行で確認）。null を返すのは、キーが存在して値が null のときなど。4 は large の値で、xl とは無関係。try で包んでいるのでエラーにはならない。
+- id: S-CFG-020
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - depends_on
+  - 明示的な依存
+  question: リソース b は a の属性を参照しないが、a の作成が終わってからでないと動かない。構成に書くのは [[]] である。
+  choices:
+  - b に lifecycle の create_before_destroy = true を書く
+  - b に lifecycle の replace_triggered_by = [terraform_data.a] を書く
+  - b に count = 1 を書き、a の作成後に評価させる
+  - b に depends_on = [terraform_data.a] を書き、理由をコメントに残す
+  answer: 4
+  explanation: 属性を参照しない隠れた依存は depends_on で明示する。参照で足りるなら暗黙の依存を使い、depends_on は最後の手段（理由はコメントに）。create_before_destroy は作り直しの順序を逆にするだけで、作成の順序の依存を作らない。replace_triggered_by は a の変更で b を作り直す指定で、作成順の指定ではない。count は依存と無関係。
+- id: S-CFG-021
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - create_before_destroy
+  - plan
+  question: |-
+    次のリソースを -replace で作り直す計画では、plan の記号は [[]] になる。
+    ```
+    resource "terraform_data" "x" {
+      lifecycle {
+        create_before_destroy = true
+      }
+    }
+    ```
+  choices:
+  - -/+
+  - +/-
+  - '~'
+  - <=
+  answer: 2
+  explanation: create_before_destroy を付けると、新しいものを先に作ってから古いものを破棄するので、記号は +/- になる（実行で確認）。何も付けない作り直しは、破棄が先の -/+。~ はその場での更新、<= はデータソースの読み取り。
+- id: S-CFG-022
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - prevent_destroy
+  - lifecycle
+  question: |-
+    次のリソースを apply 済みである。この resource ブロックごと構成から削除して terraform apply を実行すると、[[]]。
+    ```
+    resource "terraform_data" "guard" {
+      lifecycle {
+        prevent_destroy = true
+      }
+    }
+    ```
+  choices:
+  - 状態に prevent_destroy が残っているので、破棄はエラーで止まる
+  - lifecycle の設定も一緒に消えているので、破棄が計画されて実行される
+  - 確認の質問が出るが、yes と答えれば破棄が行われる
+  - ブロックが無いので何も計画されず、リソースは状態にだけ残り続ける
+  answer: 2
+  explanation: lifecycle の設定は状態に保存されず、構成だけにある。ブロックを消せば設定も消えるので、破棄は止まらない（実行で確認：will be destroyed、because it is not in configuration）。prevent_destroy が守るのは、構成に残ったブロックの破棄だけ。質問は出ない。状態にだけ残ることもなく、構成に無いものは破棄の対象になる。
+- id: S-CFG-023
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - ignore_changes
+  - lifecycle
+  question: |-
+    次のリソースを image = "app:1" で apply 済みである。変数 image を app:2 に変えて terraform plan すると、[[]]。
+    ```
+    variable "image" {
+      default = "app:1"
+    }
+
+    resource "terraform_data" "x" {
+      input = var.image
+
+      lifecycle {
+        ignore_changes = [input]
+      }
+    }
+    ```
+  choices:
+  - input がその場で更新される計画になる。ignore_changes は更新のときだけ効く
+  - input の変更は置き換えを強いるので、-/+ の計画になる。破棄してから作り直す
+  - No changes と表示される。無視する属性の差分は計画に出ない
+  - ignore_changes は作成時の値にも効くので、plan でエラーになる
+  answer: 3
+  explanation: ignore_changes に挙げた属性の差分は、更新の計画から外れる（実行で確認：No changes）。外部の仕組みが書き換える値に向く。作成のときは、挙げた属性も構成の値が使われる。置き換えの計画にもならず、plan がエラーになることもない。
+- id: S-CFG-024
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - replace_triggered_by
+  - lifecycle
+  question: |-
+    次の構成で base の input を変更して terraform plan すると、follower は [[]]。
+    ```
+    resource "terraform_data" "base" {
+      input = "v1"
+    }
+
+    resource "terraform_data" "follower" {
+      lifecycle {
+        replace_triggered_by = [terraform_data.base]
+      }
+    }
+    ```
+  choices:
+  - その場で更新される。replace_triggered_by は更新を知らせるだけ
+  - 変更の対象にならず、そのまま残る
+  - 破棄だけが計画され、作成は別の apply まで行われない
+  - base の変更が理由で、置き換え（作り直し）が計画される
+  answer: 4
+  explanation: replace_triggered_by に挙げたリソースや属性が変わると、このリソースは置き換えになる（実行で確認：will be replaced due to changes in replace_triggered_by）。更新で済ませる指定ではない。変更の対象にならないなら、この引数の意味が無い。置き換えは破棄と作成の組で、片方だけにはならない。
+- id: S-CFG-025
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - check
+  - custom conditions
+  question: |-
+    次の構成で、変数 image が app:latest のとき terraform plan を実行すると、[[]]。
+    ```
+    variable "image" {
+      default = "app:latest"
+    }
+
+    check "tag" {
+      assert {
+        condition     = can(regex(":[0-9]+$", var.image))
+        error_message = "image のタグが数字ではない。"
+      }
+    }
+    ```
+  choices:
+  - 警告が出るが、plan は最後まで進んで成功する
+  - error_message が表示されて、エラーで止まる
+  - 条件が false なので、apply のときにだけ失敗する
+  - check は plan では評価されず、何も表示されない
+  answer: 1
+  explanation: check ブロックの assert が失敗しても警告になるだけで、処理は止まらない（実行で確認：Check block assertion failed、終了コード 0）。変数の validation や precondition・postcondition は失敗するとエラーになる点が違う。check は plan と apply の最後に評価される。
+- id: S-CFG-026
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - validation
+  - 変数
+  question: |-
+    次の変数に対し terraform plan -var env=qa を実行すると、[[]]。
+    ```
+    variable "env" {
+      default = "dev"
+
+      validation {
+        condition     = contains(["dev", "stg"], var.env)
+        error_message = "env は dev か stg にする。"
+      }
+    }
+    ```
+  choices:
+  - error_message が警告として表示されるが、plan はそのまま続行する
+  - 不正な値は default の dev に置き換えられ、plan は続行する
+  - 値が不正としてエラーになり、error_message が表示されて止まる
+  - validation は apply の中でだけ評価され、plan は成功する
+  answer: 3
+  explanation: variable の validation は、値が決まった時点（計画の前）で評価され、失敗するとエラーで止まる（実行で確認：Invalid value for variable）。警告で済むのは check ブロック。default への置き換えはされない。plan でも評価される。
+- id: S-CFG-027
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - postcondition
+  - self
+  question: |-
+    postcondition の condition で、そのリソース自身の属性を参照するときに使う名前は [[]] である。
+    ```
+    resource "terraform_data" "x" {
+      input = "a"
+
+      lifecycle {
+        postcondition {
+          condition     = self.output == "a"
+          error_message = "output が input と違う。"
+        }
+      }
+    }
+    ```
+  choices:
+  - this
+  - self
+  - terraform_data.x.self
+  - resource
+  answer: 2
+  explanation: postcondition では、そのリソース自身を self で参照する（実行で確認：self.output で plan が通る）。リソースのアドレス（terraform_data.x.output や terraform_data.x.self.output）で自分自身を参照しても、不正な参照のエラーになる（実行で確認）。this は他の言語の慣習で、Terraform の名前ではない（実行で確認：宣言されていない変数のエラー）。resource も参照名ではなく、同じくエラーになる。
+- id: S-CFG-028
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - ephemeral
+  - 機密
+  question: |-
+    次の構成を plan すると、[[]]。
+    ```
+    ephemeral "random_password" "p" {
+      length = 16
+    }
+
+    resource "terraform_data" "x" {
+      input = ephemeral.random_password.p.result
+    }
+    ```
+  choices:
+  - 一時的な値は状態に保存される通常の引数には渡せないというエラーになる
+  - 値は渡されるが、状態には sensitive の印だけが付いて保存される
+  - 警告が出るが、plan も apply も成功する
+  - ephemeral は apply の最後に自動で破棄され、plan は成功する
+  answer: 1
+  explanation: ephemeral の値は状態にも計画にも残らないので、書き込み専用の引数・別の ephemeral ブロック・locals・プロバイダー設定など限られた場所にしか渡せない。通常の引数（input）は状態に保存されるため、エラーになる（実行で確認：Invalid use of ephemeral value）。sensitive の印を付けて保存することも、警告で済ませることもない。
+- id: S-CFG-029
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - Vault
+  - 状態
+  - 機密
+  question: Vault プロバイダーの data ブロックで読んだ秘密を resource の引数に渡して apply した。terraform.tfstate には、その秘密の値が [[]]。
+  choices:
+  - 保存されない。データソースの結果は plan のたびに読み直されるだけ
+  - 暗号化して保存され、Vault のトークンが無ければ読めない
+  - Vault 側のパスだけが保存され、値そのものは含まれない
+  - 平文で保存される。データソースの結果は状態に残る
+  answer: 4
+  explanation: データソースの戻り値は状態に記録され、Terraform はそれを伏せられない（Vault プロバイダーのドキュメントの記載。同じ性質をローカルのファイルを読む data で実行して確認した：中身が状態に平文で入った）。だから状態ファイルは秘密として保護し、できれば ephemeral の仕組みで読む。暗号化や、パスだけの保存はされない。
+- id: S-CFG-030
+  field: Terraform の構成（HCL・変数・式・依存関係）
+  importance: A
+  topics:
+  - Vault
+  - 機密
+  question: Vault プロバイダーが Vault に接続するためのトークンの渡し方として、構成に直書きせず、適切なのは [[]] である。
+  choices:
+  - provider ブロックの token に書き、リポジトリにコミットする
+  - 環境変数 VAULT_TOKEN に設定して渡す
+  - terraform.tfvars に書き、リポジトリにコミットする
+  - sensitive = true の output に書き、他の構成から読む
+  answer: 2
+  explanation: 認証情報は構成に書かず、環境変数などで渡す（Vault プロバイダーのドキュメントの記載）。provider ブロックや tfvars に書いてコミットすると、バージョン管理に秘密が残る。sensitive の出力は表示を伏せるだけで状態に平文で残り、別の構成から読むと状態全体へのアクセスを渡すことになる。
+- id: S-MOD-001
+  field: モジュール
+  importance: A
+  topics:
+  - source
+  - version
+  question: |-
+    次の module ブロックを terraform init すると、[[]]。
+    ```
+    module "v" {
+      source  = "./modules/pet"
+      version = "1.0.0"
+    }
+    ```
+  choices:
+  - ローカルのモジュールにも版があるので、1.0.0 のものが使われる
+  - version は無視され、警告も出ずに成功する
+  - version はレジストリのモジュールにだけ使えるので、ローカルのパスに付けるとエラーになる
+  - modules/pet の中の required_version と照合され、一致すれば成功する
+  answer: 3
+  explanation: version が使えるのはレジストリのモジュールだけで、付けると Terraform はレジストリのアドレスとして解釈しようとし、ローカルのパスは使えないというエラーになる（実行で確認）。ローカルのモジュールは呼び出し元と同じ版で、別の版は無い。無視されることも、required_version と照合されることもない。
+- id: S-MOD-002
+  field: モジュール
+  importance: A
+  topics:
+  - source
+  - ローカルパス
+  question: |-
+    次の module ブロックの source を terraform init すると、[[]]。
+    ```
+    module "pet" {
+      source = "modules/pet"
+    }
+    ```
+  choices:
+  - 相対パスとして解釈され、modules/pet が取得される。./ は省略してもよい
+  - 公開レジストリの modules/pet という名前のモジュールが取得される
+  - 警告が出るが、同名のディレクトリがあればそちらが使われる
+  - リモートのアドレスとして解釈され、./modules/pet と書くよう案内されて失敗する
+  answer: 4
+  explanation: ローカルのパスは ./ か ../ で始める必要がある。そうでない書き方は、レジストリや VCS などのリモートの取得元として扱われる（実行で確認：Invalid module source address と、./modules/pet を使うようにという案内）。同名のディレクトリがあっても、相対パスとは解釈されない。
+- id: S-MOD-003
+  field: モジュール
+  importance: A
+  topics:
+  - source
+  - Git
+  question: Git リポジトリのモジュールを使う。版をタグ v1.2.0 に固定するため、source の URL の末尾に付けるのは [[]] である。
+  choices:
+  - ?ref=v1.2.0
+  - ?version=1.2.0
+  - '#v1.2.0'
+  - '@v1.2.0'
+  answer: 1
+  explanation: 'Git の取得元では、URL の ?ref= にブランチ・タグ・コミットを指定して固定する。付けなければ既定のブランチの先頭になる。module ブロックの version は Git のモジュールには使えず、付けるとレジストリのアドレスとして解釈されてエラーになる（実行で確認）。?version= や #、@ は Git の取得元の書式ではない。'
+- id: S-MOD-004
+  field: モジュール
+  importance: A
+  topics:
+  - 入力変数
+  - スコープ
+  question: |-
+    モジュール modules/pet には、default の無い変数 prefix がある。次の呼び出しで terraform validate すると、[[]]。
+    ```
+    module "web" {
+      source = "./modules/pet"
+    }
+    ```
+  choices:
+  - 必須の引数 prefix が無いというエラーになる
+  - prefix は呼び出し元の変数 prefix から自動で渡される
+  - prefix は空文字として扱われ、成功する
+  - モジュールの中の variable ブロックは無視され、警告だけが出る
+  answer: 1
+  explanation: モジュールの入力変数は、呼び出し側が module ブロックの引数として渡す。default が無ければ必須で、渡し忘れるとエラーになる（実行で確認：Missing required argument）。親の変数が名前の一致で自動的に渡ることはない。空文字や null で補われることもない。
+- id: S-MOD-005
+  field: モジュール
+  importance: A
+  topics:
+  - output
+  - スコープ
+  question: |-
+    モジュール web の中に resource "random_pet" "this" がある。ルートの構成の次の output を terraform validate すると、[[]]。
+    ```
+    output "inside" {
+      value = module.web.random_pet.this.id
+    }
+    ```
+  choices:
+  - モジュールの中のリソースの id が、モジュールの外からそのまま出力される
+  - init で取得したモジュールのコードが展開されるので、参照は成功する
+  - random_pet という属性が無いというエラーになる。見えるのは output だけ
+  - 警告が出るが、参照できない値は null として出力される
+  answer: 3
+  explanation: モジュールは箱で、外から見えるのは output で公開した値だけ。中のリソースは module.<名前>.<出力名> の形でしか参照できず、リソースを直接指すとエラーになる（実行で確認：Unsupported attribute）。見せたい値は子に output を足す。展開されて見えるようになることも、null になることもない。
+- id: S-MOD-006
+  field: モジュール
+  importance: A
+  topics:
+  - スコープ
+  - 入力変数
+  question: |-
+    ルートに variable "region" があり、子モジュールの main.tf に variable の宣言が無いまま var.region が書かれている。terraform validate すると、[[]]。
+    ```
+    # modules/pet/main.tf
+    resource "terraform_data" "x" {
+      input = var.region
+    }
+    ```
+  choices:
+  - 親と同じ名前の変数なので、親の値がそのまま子から見える
+  - 子に宣言された変数が無いというエラーになる。子で宣言し、親が引数で渡す
+  - root の variable は全モジュールで共有されるので、成功する
+  - 子は region を null として読み、警告も出ないまま成功する
+  answer: 2
+  explanation: モジュールの変数は、それぞれのモジュールで宣言して、呼び出し側が引数で渡す。親の変数や locals は、渡さなければ子から見えない（実行で確認：Reference to undeclared input variable）。同名でも自動では共有されない。null として読まれることもない。
+- id: S-MOD-007
+  field: モジュール
+  importance: A
+  topics:
+  - for_each
+  - アドレス
+  question: |-
+    次の呼び出しを apply したあと terraform state list に出るリソースのアドレスは、[[]] である。
+    ```
+    module "worker" {
+      source   = "./modules/pet"
+      for_each = toset(["a", "b"])
+    }
+    ```
+    （modules/pet には resource "terraform_data" "this" がある）
+  choices:
+  - module.worker["a"].terraform_data.this
+  - module.worker.a.terraform_data.this
+  - module.worker[a].terraform_data.this
+  - terraform_data.this["a"]
+  answer: 1
+  explanation: for_each で呼んだモジュールのインスタンスは、キーを角括弧と引用符で付けた module.worker["a"] になり、その中のリソースが続く（実行で確認）。ドットでキーをつなぐ書き方や、引用符の無いキーは文法として違う。モジュールの外にあるリソースのアドレスにはならない。
+- id: S-MOD-008
+  field: モジュール
+  importance: A
+  topics:
+  - モジュール
+  - リファクタリング
+  question: module "web" を apply 済みである。呼び出しの名前だけを module "front" に変えて（moved ブロックは書かず）init を済ませたあと terraform plan すると、[[]]。
+  choices:
+  - 名前の変更だけなので、No changes と表示され、状態も変わらない
+  - 状態のアドレスが自動で書き換えられ、in-place の更新だけが計画される
+  - module.web は構成に無くても残ったまま、module.front が追加で作られる
+  - module.web の破棄と、module.front の作成が計画される
+  answer: 4
+  explanation: リソースのアドレスにはモジュール名が含まれるので、名前を変えると別のリソースとして扱われ、旧アドレスは構成に無いため破棄、新アドレスは作成になる（実行で確認：1 to add、1 to destroy）。moved ブロックで旧アドレスから新アドレスへの移動を宣言すれば、破棄も作成も出ない。旧アドレスが残ることはなく、構成に無いので破棄される。
+- id: S-MOD-009
+  field: モジュール
+  importance: A
+  topics:
+  - output
+  - sensitive
+  question: |-
+    モジュール web の出力 sec は、sensitive な変数の値を返す。ルートの構成が次のとき terraform plan すると、[[]]。
+    ```
+    output "sec" {
+      value = module.web.sec
+    }
+    ```
+  choices:
+  - モジュールを通すと機密の印が外れるので、ルートの出力は平文になる
+  - 出力に sensitive = true が無いというエラーになる
+  - 出力は <sensitive> と表示され、sensitive の指定が無くても plan は成功する
+  - 警告が出るが、機密の値は null に置き換えられて出力される
+  answer: 2
+  explanation: 機密の値を受けた出力は、ルートの出力でも sensitive = true と明示しないと、plan でエラーになる（実行で確認：Output refers to sensitive values）。モジュールを経由しても機密の印は引き継がれる。自動で伏せて通すことはなく、確認のためにエラーにする。null になることもない。
+- id: S-MOD-010
+  field: モジュール
+  importance: A
+  topics:
+  - ロックファイル
+  - モジュール
+  - version
+  question: レジストリのモジュールを version = "~> 5.0" で使い、terraform init した。.terraform.lock.hcl が固定するのは [[]] である。
+  choices:
+  - プロバイダーとモジュールの両方の版
+  - モジュールの版だけで、プロバイダーは固定されない
+  - プロバイダーの版だけで、モジュールの版は固定されない
+  - terraform init -upgrade を実行したときに限り、両方の版
+  answer: 3
+  explanation: 依存ロックファイルが固定するのはプロバイダーだけで、モジュールは対象外。制約を満たす最新が選ばれるので、再現性が要るなら完全一致の版か、Git のタグやコミットで固定する（実行で確認：モジュールを使う構成のロックファイルにはプロバイダーの記述だけがあった）。プロバイダーが固定されないわけでも、-upgrade の有無で対象が変わるわけでもない。
+- id: S-STA-001
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - ローカルバックエンド
+  - path
+  question: |-
+    次の構成で apply を 2 回（2 回目は input を変更）実行したあと、state ディレクトリにあるファイルは [[]] である。
+    ```
+    terraform {
+      backend "local" {
+        path = "state/dev.tfstate"
+      }
+    }
+
+    resource "terraform_data" "x" {
+      input = "a"
+    }
+    ```
+  choices:
+  - state ディレクトリには何も無く、terraform.tfstate と terraform.tfstate.backup が作業ディレクトリに作られる
+  - dev.tfstate だけで、バックアップを残すのはリモートバックエンドの機能
+  - dev.tfstate と、ロックのファイルが apply のあとも残り続ける
+  - dev.tfstate と、直前の版を残した dev.tfstate.backup
+  answer: 4
+  explanation: path で状態ファイルの場所を変えられ、書き込みのたびに直前の版が <状態ファイル名>.backup に残る（実行で確認：dev.tfstate と dev.tfstate.backup）。作業ディレクトリの terraform.tfstate は path を指定しないときの場所。バックアップはローカルバックエンドにもある。ロックは OS の仕組みで取られ、操作が終われば残らない。
+- id: S-STA-002
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - ワークスペース
+  - ローカルバックエンド
+  question: |-
+    ローカルバックエンドで terraform workspace new stg を実行し、apply した。stg の状態ファイルは [[]] に置かれる。
+    ```
+    resource "terraform_data" "x" {}
+    ```
+  choices:
+  - terraform.tfstate.d/stg/terraform.tfstate
+  - terraform.tfstate（default と同じファイルに stg の分が追記される）
+  - stg.tfstate（作業ディレクトリの直下）
+  - .terraform/stg/terraform.tfstate
+  answer: 1
+  explanation: ローカルバックエンドでは、default 以外のワークスペースの状態が terraform.tfstate.d/<名前>/terraform.tfstate に置かれ、選択中の名前は .terraform/environment に記録される（実行で確認）。default と同じファイルには入らない。作業ディレクトリ直下の stg.tfstate という置き場所は無い。.terraform/ は取得したプラグインなどの置き場で、状態は入らない。
+- id: S-STA-003
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - ワークスペース
+  - delete
+  question: default を選択中に、リソースが残っているワークスペース stg を terraform workspace delete stg で削除しようとすると、[[]]。
+  choices:
+  - stg のリソースが破棄されてから、ワークスペースが削除される
+  - 確認なしで状態だけが削除され、現実のオブジェクトは残る
+  - 管理中のリソースが残っているワークスペースは削除できないというエラーで止まる
+  - 削除されるが、状態は terraform.tfstate.backup に残る
+  answer: 3
+  explanation: 追跡中のリソースがあるワークスペースは、削除すると現実のオブジェクトを見失うので削除できない（実行で確認：Workspace is not empty）。先に destroy するか、状態を捨てるなら -force を使う。リソースの破棄は自動では行われない。選択中のワークスペースも削除できない。
+- id: S-STA-004
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - ロック
+  question: ローカルバックエンドで apply が実行中のとき、同じ作業ディレクトリで別の端末から terraform plan を実行すると、[[]]。
+  choices:
+  - plan は読み取りだけなので、ロックは不要で、そのまま成功する
+  - 状態のロックを取れず、ロック情報を示すエラーで失敗する
+  - 実行中の apply が止められ、あとから来た plan が先に実行される
+  - 古い状態が読まれ、警告つきで成功する
+  answer: 2
+  explanation: plan も既定では状態のロックを取るので、書き込み中の apply とぶつかると、ロックの ID・操作・実行者などを示すエラーで失敗する（実行で確認：Error acquiring the state lock）。ロックは同時の実行で状態が壊れるのを防ぐ。後から来た側が待たされるのではなく失敗し、実行中の apply が止められることはない。ロックなしの plan（-lock=false）なら動くが、既定ではない。
+- id: S-STA-005
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - ロック
+  - -lock-timeout
+  question: 別の実行が状態のロックを持っている間、最大 30 秒は待ってからロックを取りに行きたい。plan に付けるのは [[]] である。
+  choices:
+  - -lock-timeout=30s
+  - -lock=false
+  - -refresh=false
+  - -parallelism=30
+  answer: 1
+  explanation: -lock-timeout=DUR はロックが取れるまで待つ時間を指定する（実行で確認：Acquiring state lock. This may take a few moments... と出て、時間内に取れなければ失敗）。-lock=false はロックを使わない指定で、同時書き込みの保護を捨てる。-refresh=false は現実の読み取りを飛ばす。-parallelism は同時に処理するリソース数。
+- id: S-STA-006
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - ロック
+  - force-unlock
+  question: ローカルバックエンドで apply が実行中のとき、別の端末から、表示されたロック ID を指定して terraform force-unlock を実行すると、[[]]。
+  choices:
+  - ロックが解除され、実行中の apply も途中で中止される
+  - ロックが解除されるが、実行中の apply はそのまま続行される
+  - ID が合っていれば、確認の質問のあとにロックが解除される
+  - OS のファイルロックなので外せず、失敗する
+  answer: 4
+  explanation: 'ローカルバックエンドのロックは OS のファイルロックで、実行中のプロセスが持っているものは force-unlock では外せない（実行で確認：Failed to unlock state: LocalState not locked）。force-unlock が意味を持つのは、リモートバックエンドなどでロックが残ってしまったとき。他の人が実行中でないことを確かめてから使う。'
+- id: S-STA-007
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - S3
+  - ロック
+  question: S3 バックエンドで、DynamoDB のテーブルを使わず、S3 のバケット内のロックオブジェクトで状態をロックする設定は [[]] である。
+  choices:
+  - dynamodb_table = "tf-lock"
+  - use_lockfile = true
+  - encrypt = true
+  - force_path_style = true
+  answer: 2
+  explanation: use_lockfile = true は、バケットの中に <状態のキー>.tflock というロックオブジェクトを作ってロックする、S3 のネイティブなロック。DynamoDB のロック（dynamodb_table）は非推奨と公式が明記する。encrypt は保存時の暗号化の指定で、ロックとは別。force_path_style は S3 互換のサービスなどで使うアドレスの形式の指定。（S3 バックエンドの公式ドキュメントの記載による）
+- id: S-STA-008
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - backend
+  - 変数
+  question: |-
+    次の構成で terraform init すると、[[]]。
+    ```
+    variable "p" {
+      default = "x.tfstate"
+    }
+
+    terraform {
+      backend "local" {
+        path = var.p
+      }
+    }
+    ```
+  choices:
+  - default の x.tfstate が使われ、バックエンドの設定として成功する
+  - init に -var p=... を渡せば、その値が使われる
+  - backend ブロックでは変数を使えないというエラー。default があっても同じ
+  - terraform.tfvars に書いておけば、その値が使われる
+  answer: 3
+  explanation: init の時点では変数やローカル値を評価できないので、backend ブロックにはリテラルしか書けない（実行で確認：Variables not allowed）。default があっても、-var を渡しても同じ。環境ごとに変えたい値は、部分構成の -backend-config で init のときに渡す。tfvars の値も、backend の設定には使われない。
+- id: S-STA-009
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - backend
+  - -backend-config
+  question: |-
+    次の構成で terraform init -backend-config=path=part.tfstate を実行し、apply した。状態は [[]] に書かれる。
+    ```
+    terraform {
+      backend "local" {}
+    }
+
+    resource "terraform_data" "x" {}
+    ```
+  choices:
+  - terraform.tfstate（-backend-config の値は無視される）
+  - どこにも書かれない。backend ブロックに引数が無いので init が失敗する
+  - terraform.tfstate.d/part/terraform.tfstate
+  - part.tfstate
+  answer: 4
+  explanation: backend ブロックには種類だけを書き、一部の設定を init のときに -backend-config で渡せる（部分構成）。ここでは path が part.tfstate になり、そこに状態が書かれる（実行で確認）。値は無視されず、引数が空でも init は失敗しない。terraform.tfstate.d はワークスペースの置き場で、path の指定とは無関係。
+- id: S-STA-010
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - -migrate-state
+  - -reconfigure
+  question: ローカルバックエンドの path を one.tfstate から two.tfstate に変えた。one.tfstate の状態を two.tfstate に引き継ぐために実行するのは [[]] である。
+  choices:
+  - terraform init -migrate-state
+  - terraform init -reconfigure
+  - terraform init -upgrade
+  - terraform state mv
+  answer: 1
+  explanation: -migrate-state は既存の状態を新しいバックエンドへ移す。-reconfigure は移さずに新しい設定へ切り替えるだけなので、新しい置き場所には状態が無く、state list は No state file was found! になる（実行で確認）。-upgrade はプロバイダーとモジュールの版を選び直す。state mv は状態の中のアドレスを変えるコマンドで、バックエンドの移行ではない。
+- id: S-STA-011
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - backend
+  - init
+  question: apply 済みの構成で、backend ブロックの path を書き換えた。terraform init をせずに terraform plan を実行すると、[[]]。
+  choices:
+  - 新しい path に空の状態が自動で作られ、すべて作成する計画が出る
+  - 旧い path の状態が自動で移され、No changes になる
+  - 設定が変わったので terraform init が必要というエラーで止まる
+  - 警告が出るが、旧い path の状態のまま plan が続行される
+  answer: 3
+  explanation: backend ブロックを変えたら init をやり直す必要があり、しないと plan などは止まる（実行で確認：Backend initialization required）。状態の移行や新しい状態の作成は init の仕事で、init なしには起きない。警告だけで続行されることもない。
+- id: S-STA-012
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - terraform_remote_state
+  question: |-
+    base の構成には resource "random_pet" "p" と output "pet" がある。別の構成の次のデータソースから参照できるのは [[]] である。
+    ```
+    data "terraform_remote_state" "base" {
+      backend = "local"
+      config = {
+        path = "base/terraform.tfstate"
+      }
+    }
+    ```
+  choices:
+  - base の状態にあるすべての属性。outputs.p.id で random_pet.p の id も読める。状態全体が見える
+  - ルートモジュールの出力値（outputs.pet）だけで、リソースの属性は出力にしたものしか読めない
+  - base の構成の変数の値。outputs.variables から読める
+  - base の出力と、base が使うプロバイダーの設定
+  answer: 2
+  explanation: terraform_remote_state は、相手の状態のうちルートモジュールの出力値だけを outputs として返す（実行で確認：outputs.pet は読め、outputs.p は存在しないというエラー）。リソースの値を読みたければ、相手が output で公開する。変数の値やプロバイダーの設定は返らない。なお、読むには相手の状態全体へのアクセス権が要る点に注意。
+- id: S-STA-013
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - ドリフト
+  - -refresh-only
+  question: |-
+    local_file で作ったファイルの中身を、Terraform の外で手で書き換えた。terraform apply -refresh-only を実行すると、[[]]。
+    ```
+    resource "local_file" "cfg" {
+      filename = "cfg.txt"
+      content  = "v1\n"
+    }
+    ```
+  choices:
+  - 状態だけが現実に合わせて更新され、現実のファイルは書き換えられない
+  - ファイルが構成の内容 v1 に書き戻される
+  - 状態は変わらず、外部の変更の一覧が表示されるだけで終わる
+  - ファイルがいったん削除され、構成に従って新しく作り直される
+  answer: 1
+  explanation: -refresh-only は外部で起きた変更を状態に取り込むだけで、現実のオブジェクトは変えない（実行で確認：local_file は状態から外れ、ファイルは手で書いた内容のまま）。構成に戻すのは通常の apply。差分が表示されるだけなのは plan -refresh-only で、apply は承認すれば状態を更新する。ファイルを削除することもない。
+- id: S-STA-014
+  field: 状態（state）の管理
+  importance: A
+  topics:
+  - -refresh=false
+  - ドリフト
+  question: local_file で作ったファイルを apply 後に Terraform の外で書き換えた。同じ構成で terraform plan -refresh=false を実行すると、[[]]。
+  choices:
+  - 外部の変更を検出して、ファイルを構成の内容に戻す計画が出る
+  - リフレッシュは必須の処理なので、このオプションはエラーになる
+  - 状態が現実に合わせて更新され、そのまま保存される
+  - 現実を読まないので No changes と出て、外部の変更は見逃される
+  answer: 4
+  explanation: -refresh=false は状態の各リソースを現実と照らす処理を飛ばすので、状態と構成だけの比較になり、外部の変更は見えない（実行で確認：No changes。-refresh=false なしの plan は差を検出した）。速いが、ドリフトを見逃す。エラーにはならず、状態も更新されない。
+- id: S-MNT-001
+  field: Terraform によるインフラの維持
+  importance: A
+  topics:
+  - import
+  - resource
+  question: |-
+    次の構成を terraform plan すると、[[]]。
+    ```
+    import {
+      to = random_integer.n
+      id = "7,1,10"
+    }
+    ```
+  choices:
+  - 現実のオブジェクトの属性から resource が自動で補われ、1 to import の計画になる
+  - 取り込み先に対応する resource ブロックが無いというエラーになる
+  - 警告が出るが、計画は成功し、apply のときに resource が生成される
+  - id の書式が違うというエラーになる
+  answer: 2
+  explanation: import ブロックの to には、対応する resource ブロックが構成に必要で、無ければエラーになる（実行で確認：Configuration for import target does not exist）。構成を生成するには plan に -generate-config-out を付ける。自動で補われることはなく、警告で済むことも、id を理由にするエラーでもない。
+- id: S-MNT-002
+  field: Terraform によるインフラの維持
+  importance: A
+  topics:
+  - import
+  - -generate-config-out
+  question: |-
+    resource ブロックを書かず、次の import ブロックだけの構成で terraform plan -generate-config-out=generated.tf を実行すると、[[]]。
+    ```
+    import {
+      to = random_integer.g
+      id = "4,1,10"
+    }
+    ```
+  choices:
+  - 取り込みが完了して状態に記録され、generated.tf は作られず、plan で確定する
+  - resource ブロックが構成に無いので、エラーになって何も書かれない
+  - generated.tf に resource の下書きが書かれ、計画は 1 to import になる
+  - 既存の main.tf の末尾に resource ブロックが追記される。ファイル名は無視される
+  answer: 3
+  explanation: plan -generate-config-out は import ブロックの対象から resource の下書きを生成して指定したファイルに書く。計画は 1 to import で、plan なので状態には何も記録されない（実行で確認：state list は状態ファイルが無いと答えた）。下書きは確認して直したうえで、本体の構成に移す。出力先は新しいファイル名にする。既存のファイルに追記はしない。
+- id: S-MNT-003
+  field: Terraform によるインフラの維持
+  importance: A
+  topics:
+  - import
+  - terraform import
+  question: resource ブロックを書かずに terraform import random_integer.c "3,1,10" を実行すると、[[]]。
+  choices:
+  - resource ブロックが自動で生成され、状態に取り込まれる
+  - 状態にだけ取り込まれ、resource ブロックは次の plan で補われる
+  - 確認の質問が出て、yes と答えると resource ブロックが追記される
+  - 構成に resource ブロックが無いというエラーで失敗する
+  answer: 4
+  explanation: terraform import コマンドは、先に resource ブロックを自分で書いておく必要があり、無いと失敗する（実行で確認：resource address does not exist in the configuration）。構成の生成はできない（生成は import ブロックと -generate-config-out の機能）。状態だけに取り込まれることも、質問が出ることもない。
+- id: S-MNT-004
+  field: Terraform によるインフラの維持
+  importance: A
+  topics:
+  - import
+  - レビュー
+  question: 複数の既存リソースを、実行の前に計画で内容を確認し、レビューを通して取り込みたい。使うのは [[]] である。
+  choices:
+  - import ブロックを構成に書き、plan で確認してから apply する
+  - terraform import を 1 つずつ実行する
+  - terraform state mv で、現実のオブジェクトを状態へ動かす
+  - terraform apply -refresh-only で、現実のオブジェクトを自動検出する
+  answer: 1
+  explanation: 'import ブロックは plan／apply の中で実行され、計画で内容（N to import）を確認できる。複数もまとめて書け、構成に残してレビューできる（実行で確認：plan に will be imported と Plan: 1 to import）。terraform import コマンドは 1 回に 1 つで、実行した瞬間に状態を書き換え、計画のプレビューがない。state mv は状態の中のアドレスを変えるだけで、現実のものは取り込めない。-refresh-only は状態にあるものを更新するだけで、新しいオブジェクトを見つけない。'
+- id: S-MNT-005
+  field: Terraform によるインフラの維持
+  importance: A
+  topics:
+  - state mv
+  - アドレス
+  question: random_integer.c を apply 済みで、構成の名前は c のままである。terraform state mv random_integer.c random_integer.c2 だけを実行してから terraform plan すると、[[]]。
+  choices:
+  - 状態と構成のアドレスが自動でそろえられ、No changes になる。state mv は構成も直す
+  - random_integer.c2 の作成だけが計画され、c は状態に残る
+  - c の作成と、c2 の破棄が計画される
+  - 名前の変更は更新（in-place）として計画され、値は引き継がれる
+  answer: 3
+  explanation: state mv は状態の中のアドレスを書き換えるだけで、構成は変えない。構成にある c は状態に無いので作成、状態にある c2 は構成に無いので破棄になる（実行で確認：1 to add、1 to destroy）。構成の名前も合わせて変えるか、moved ブロックを使う。構成が自動でそろえられることも、名前の変更が更新になることもない。
+- id: S-MNT-006
+  field: Terraform によるインフラの維持
+  importance: A
+  topics:
+  - moved
+  - リファクタリング
+  question: |-
+    random_integer.c2 を apply 済みで、構成の名前を renamed に変えて moved ブロックを書いた。terraform plan すると、[[]]。
+    ```
+    resource "random_integer" "renamed" {
+      min = 1
+      max = 10
+    }
+
+    moved {
+      from = random_integer.c2
+      to   = random_integer.renamed
+    }
+    ```
+  choices:
+  - c2 の破棄と renamed の作成が計画される。moved は apply のあとに有効
+  - c2 が renamed に移ったと表示され、作成も破棄もない
+  - No changes とだけ表示され、移動したことは計画に出ず、apply で初めて分かる
+  - 状態の更新が必要なので plan がエラーになる。先に state mv を実行する
+  answer: 2
+  explanation: moved ブロックは、旧アドレスから新アドレスへの移動を構成に宣言し、plan に "has moved to" として出る。作成も破棄も出ない（実行で確認）。状態の書き換えは apply のときに行われ、手動の state mv は不要。移動は計画に表示される。moved は、旧アドレスを使う利用者のために残しておく。
+- id: S-MNT-007
+  field: Terraform によるインフラの維持
+  importance: A
+  topics:
+  - removed
+  - lifecycle
+  question: |-
+    random_integer.b を apply 済みで、resource ブロックを消して次の removed ブロックを書いた。terraform plan すると、[[]]。
+    ```
+    removed {
+      from = random_integer.b
+    }
+    ```
+  choices:
+  - 現実のオブジェクトを含めて、random_integer.b の破棄が計画される
+  - 管理から外れるだけで、現実のオブジェクトは残る計画になる
+  - from が未確定なので、エラーになる
+  - No changes と表示される。removed は状態を書き換えず、宣言だけを残す
+  answer: 1
+  explanation: removed ブロックは、lifecycle の destroy = false を付けない限り、現実のオブジェクトも破棄する（既定）。計画には will be destroyed と出る（実行で確認）。管理から外して現実を残すには、lifecycle { destroy = false } を付ける。エラーにはならず、計画に差分も出る。
+- id: S-MNT-008
+  field: Terraform によるインフラの維持
+  importance: A
+  topics:
+  - state pull
+  - 機密
+  question: |-
+    random_password.pw を apply 済みである。terraform state pull を実行すると、[[]]。
+    ```
+    resource "random_password" "pw" {
+      length = 10
+    }
+    ```
+  choices:
+  - sensitive な属性は (sensitive value) と伏せられた JSON が出る
+  - 状態は暗号化されたまま出力され、復号の鍵が要る
+  - リモートの状態が手元のファイルに置き換わり、何も出力されない
+  - 状態の JSON が標準出力に出て、random_password の result も平文で含まれる
+  answer: 4
+  explanation: state pull は状態の JSON をそのまま標準出力に出す。状態には機密も平文で入っているので、出力も平文になる（実行で確認：result に値が出た）。伏せるのは state show や plan の画面の話。暗号化はされない。手元のファイルを書き換えるコマンドではなく、取り出して出力するだけ。
+- id: S-MNT-009
+  field: Terraform によるインフラの維持
+  importance: A
+  topics:
+  - TF_LOG
+  - TF_LOG_PATH
+  question: 環境変数 TF_LOG は設定せず、TF_LOG_PATH=/work/tf.log だけを設定して terraform plan を実行すると、[[]]。
+  choices:
+  - INFO 水準のログが tf.log に書かれる
+  - ログは書かれず、空のログファイルができるだけである
+  - TRACE 水準のログが tf.log に書かれる
+  - エラーになる。TF_LOG_PATH は TF_LOG と同時に設定しないと使えない
+  answer: 2
+  explanation: TF_LOG_PATH はログの出力先をファイルにするだけで、ログを有効にするのは TF_LOG（またはコア・プロバイダー別の変数）である（実行で確認：0 バイトのファイルができた）。水準が決まらなければ、どの水準でも書かれない。単独の設定でも、エラーにはならない。
+- id: S-MNT-010
+  field: Terraform によるインフラの維持
+  importance: A
+  topics:
+  - TF_LOG
+  - 機密
+  question: |-
+    次の構成で、terraform plan -var token=LEAKCHECK123 を TF_LOG=TRACE のもとで実行し、ログを取った。ログの内容について正しいのは [[]]。
+    ```
+    variable "token" {
+      sensitive = true
+    }
+
+    resource "terraform_data" "x" {
+      input = var.token
+    }
+    ```
+  choices:
+  - sensitive の変数の値は、ログでも伏せられる
+  - ログには変数の名前だけが出て、値そのものは含まれない
+  - コマンドライン引数の行に、-var の値がそのまま含まれる
+  - 値はハッシュ化されたうえで、ログに出る
+  answer: 3
+  explanation: TRACE のログには実行時の引数が含まれ、-var で渡した値がそのまま残る（実行で確認：CLI args の行に LEAKCHECK123）。sensitive が伏せるのは画面の表示で、ログは別。ログを共有する前に内容を確認し、秘密は引数ではなく環境変数やファイルで渡す。ハッシュ化もされない。
+- id: S-HCP-001
+  field: HCP Terraform
+  importance: A
+  topics:
+  - cloud ブロック
+  - CLI 駆動
+  question: |-
+    次の構成で terraform login を済ませ、ワークスペース app-dev（実行モードはリモート）に対して terraform apply を手元で実行すると、[[]]。
+    ```
+    terraform {
+      cloud {
+        organization = "example-org"
+
+        workspaces {
+          name = "app-dev"
+        }
+      }
+    }
+    ```
+  choices:
+  - 手元の端末で実行され、状態だけが HCP Terraform に保存される。ログは手元で完結する
+  - 手元からは起動できず、ブラウザの画面で実行を起動する必要がある
+  - プロバイダーの認証情報には、手元の環境変数がそのまま引き継がれて使われる
+  - 実行は HCP Terraform 上で行われ、ログが手元に流れてくる
+  answer: 4
+  explanation: cloud ブロックを使った CLI 駆動の実行では、リモート実行モードのワークスペースなら plan／apply の処理は HCP Terraform 側で行われ、ログが手元のコマンドラインに流れる。状態だけを預けて手元で実行するのは、ローカル実行モードのワークスペース。CLI からそのまま起動できる。リモートで動くので、プロバイダーの認証情報は手元ではなくワークスペース側に設定する必要がある。（公式ドキュメントの記載による）
+- id: S-HCP-002
+  field: HCP Terraform
+  importance: A
+  topics:
+  - cloud ブロック
+  - backend
+  question: |-
+    次の terraform ブロックを terraform init すると、[[]]。
+    ```
+    terraform {
+      cloud {
+        organization = "example-org"
+        workspaces {
+          name = "app-dev"
+        }
+      }
+
+      backend "local" {}
+    }
+    ```
+  choices:
+  - backend と cloud の設定が両方あるというエラーで失敗する
+  - cloud が優先され、backend は無視されて成功する
+  - 状態は local、実行は HCP Terraform で行われる
+  - 警告が出るが、両方に状態が書かれる
+  answer: 1
+  explanation: HCP Terraform を使うときは cloud ブロックを書き、backend ブロックは書かない。両方あると init はエラーになる（実行で確認：Both a backend and cloud configuration are present）。どちらかが優先されて無視されることも、状態の二重書き込みになることもない。
+- id: S-HCP-003
+  field: HCP Terraform
+  importance: A
+  topics:
+  - VCS 駆動
+  - CLI 駆動
+  question: VCS のリポジトリと連携したワークスペースに対して、CLI 駆動で手元から terraform apply を実行しようとすると、[[]]。
+  choices:
+  - VCS の状態に関係なく、手元から apply が実行される
+  - 実行は作られるが、リポジトリのコミットと照合されてから適用される
+  - リモートの apply はできない。変更は連携したブランチへのマージで適用する
+  - apply だけがローカル実行に切り替わり、状態は HCP Terraform に保存される
+  answer: 3
+  explanation: VCS と連携したワークスペースでは、リポジトリが唯一の正になるので、リモートの apply は実行できない。連携ブランチへのマージで実行が始まり、適用される（公式ドキュメントの記載による）。リモートの apply は VCS を連携していないワークスペースのためのもの。コミットとの照合や、ローカル実行への自動切り替えは無い。
+- id: S-HCP-004
+  field: HCP Terraform
+  importance: A
+  topics:
+  - プロジェクト
+  - ワークスペース
+  question: HCP Terraform でワークスペースを作るときにプロジェクトを指定しなかった。そのワークスペースは [[]]。
+  choices:
+  - どのプロジェクトにも属さず、組織の直下に単独で置かれる
+  - 既定のプロジェクトに属する。必ずどれかのプロジェクトに属する
+  - 作成者の名前のプロジェクトが自動で作られ、そこに属する
+  - 最初に付けたタグと同じ名前のプロジェクトに属する
+  answer: 2
+  explanation: すべてのワークスペースはいずれか 1 つのプロジェクトに属し、指定しなければ既定のプロジェクトに入る（名前は変えられるが削除はできない。あとで別のプロジェクトへ移動できる）。組織の直下に置かれる単位は無い。作成者やタグの名前でプロジェクトが自動で作られることもない。（公式ドキュメントの記載による）
+- id: S-HCP-005
+  field: HCP Terraform
+  importance: A
+  topics:
+  - ワークスペース
+  - CLI ワークスペース
+  question: HCP Terraform のワークスペースの説明として正しいのは [[]]。
+  choices:
+  - インフラのまとまりごとに、構成・変数・版つきの状態・実行履歴を持つ入れ物。少なくとも 1 つ要る
+  - 1 つの構成の状態をいくつかに分けるだけの仕組みで、使うかどうかは完全に任意である
+  - 作業ディレクトリの中にだけ作られ、HCP Terraform のサーバーには何も保存されない
+  - プロジェクトを複数まとめる上位の単位で、権限はワークスペース単位では付けられない
+  answer: 1
+  explanation: HCP Terraform のワークスペースは、インフラのまとまりごとに構成・変数・状態（過去の版つき）・実行履歴を持ち、チームの権限もこの単位で付けられる。リソースを管理するには、少なくとも 1 つのワークスペースが必要。状態を分けるだけの任意の仕組みは CLI のワークスペース。プロジェクトはワークスペースをまとめる上位の単位で、逆ではない。（公式ドキュメントの記載による）
+- id: S-HCP-006
+  field: HCP Terraform
+  importance: A
+  topics:
+  - 権限
+  - チーム
+  question: あるユーザーは、組織レベルで広い権限を持つチームと、特定のプロジェクトに限った狭い権限を持つチームの両方に属する。そのプロジェクトでの実際の権限は、[[]]。
+  choices:
+  - 範囲が狭い、プロジェクトの権限が優先される
+  - 2 つのチームに共通する権限の部分だけになる
+  - あとからチームに入ったほうの権限だけが効き、前のほうは外れる
+  - 権限は合算され、最も広いものが効く。狭い設定では打ち消せない
+  answer: 4
+  explanation: HCP Terraform の権限は、組織・プロジェクト・ワークスペースのどの範囲でもチーム経由で付与され、合算されて最も広いものが効く。狭い設定で広い付与を打ち消すことはできない。そのため最小権限の付与が勧められる。共通部分になることも、加入の順序で決まることもない。（公式ドキュメントの記載による）
+- id: S-HCP-007
+  field: HCP Terraform
+  importance: A
+  topics:
+  - Sentinel
+  - ポリシー
+  question: Sentinel の強制レベルが soft mandatory のポリシーが失敗すると、[[]]。
+  choices:
+  - 実行は止まらず、失敗が情報として表示されるだけで続行される
+  - 実行は止まるが、権限のある人が上書きすれば続行できる
+  - 実行が止まり、ポリシーか構成を直さない限り適用できない
+  - 計画は成功し、apply のときにだけポリシーが再評価される
+  answer: 2
+  explanation: soft mandatory は失敗すると実行を止めるが、権限のある人が上書きして続行できる。実行を止めずに表示だけするのは advisory、止めて直すまで適用できないのは hard mandatory（設定で上書きが許されている場合を除く）。ポリシーは計画のあと、適用の前に評価される。（公式ドキュメントの記載による）
+- id: S-HCP-008
+  field: HCP Terraform
+  importance: A
+  topics:
+  - 変数セット
+  - 優先順位
+  question: 優先（priority）の指定がない変数セットと、ワークスペース自身の変数に、同じキーの変数がある。コマンドラインの -var は使わないとき、実行で使われるのは [[]] である。
+  choices:
+  - 変数セットの値。組織が配った値が、ワークスペースの値より強い
+  - ワークスペースの値と変数セットの値をつないだ文字列
+  - ワークスペースの変数の値。変数セットの値は上書きされる
+  - どちらが有効か決まらないため、実行がエラーで止まる
+  answer: 3
+  explanation: 変数セットの値を上書きしたいときは、同じ種類・同じキーのワークスペースの変数を作る。優先（priority）の変数セットだけは、より狭い範囲の同じキーの値を上書きする。-var などの実行ごとの値は、これらよりさらに強い。連結されることも、衝突でエラーになることもない。（公式ドキュメントの記載による）
+- id: S-HCP-009
+  field: HCP Terraform
+  importance: A
+  topics:
+  - run trigger
+  question: ワークスペース A の apply が成功したとき、ワークスペース B の実行を自動で始めたい。run trigger の動作として正しいのは [[]]。
+  choices:
+  - A の出力値が B の入力変数に自動で設定され、そのうえで B の実行が始まる
+  - A の plan が成功した時点で、B の apply が自動で始まる
+  - B の実行は A の apply と同時に並列で始まる。順序の保証は無い
+  - B の実行がキューに入る。出力値は渡されない
+  answer: 4
+  explanation: run trigger は、上流のワークスペースの実行が成功して適用されたときに、下流のワークスペースの実行をキューに入れる。設定するのは下流（B）の側の管理者。値の受け渡しは行わないので、出力を使いたければ tfe_outputs などを使う。plan の成功では始まらず、A の apply が済んでから始まる。（公式ドキュメントの記載による）
+- id: S-HCP-010
+  field: HCP Terraform
+  importance: A
+  topics:
+  - tfe_outputs
+  - terraform_remote_state
+  question: HCP Terraform で、別のワークスペースの出力値を、状態全体への広いアクセスを要求せずに読みたい。公式が推奨するのは [[]] である。
+  choices:
+  - tfe_outputs データソース
+  - terraform_remote_state データソース
+  - ワークスペースの状態ファイルを共有のストレージにコピーして読む
+  - 出力値を変数のデフォルト値に手で書き写す
+  answer: 1
+  explanation: tfe_outputs は、ワークスペースの出力だけを読め、状態全体への広いアクセスを要求しない。terraform_remote_state は相手の状態全体を読むアクセス権が要る。状態ファイルのコピーは、状態に含まれる秘密の拡散と、版のずれを招く。手で書き写した値は、元の出力が変わっても追随しない。（公式ドキュメントの記載による）
+- id: S-HCP-011
+  field: HCP Terraform
+  importance: A
+  topics:
+  - VCS
+  - プルリクエスト
+  question: VCS と連携したワークスペースで、リポジトリにプルリクエストを開いたとき HCP Terraform が行うのは [[]]。
+  choices:
+  - マージ前でも apply まで実行され、結果がプルリクエストにコメントされる
+  - 何も実行せず、マージされたときに初めて計画が作られる
+  - apply できない計画だけの実行で、結果へのリンクが表示される
+  - ローカルの CLI から plan が実行されるまで待ち、それまで何もしない
+  answer: 3
+  explanation: 連携したワークスペースは、プルリクエストの内容で計画だけの実行を行い（apply はできない）、結果へのリンクをプルリクエストに示す。マージ前に計画の失敗を見つけられる。apply はマージ後に連携ブランチの実行で行われる。マージまで何もしないわけでも、CLI の実行を待つわけでもない。（公式ドキュメントの記載による）
