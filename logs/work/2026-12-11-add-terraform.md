@@ -116,10 +116,23 @@ Terraform Associate (004) の理論書（日本語・8 章）と exam.yaml・出
 
 ## 残したこと・未解決
 
-- カード（約 230 枚）は未作成。`verify/` は空。`content/cards/` は空。
+- `verify/` は空（再解答は別の担当）。
 - README.md（リポジトリ直下）に試験の行を足していない（`main` への取り込み時にまとめて）。
 - 4 章が 34 KB と大きい。必要なら 4a〜4c／4d〜4h に分けられるが、field（章）は目標単位としたので分けなかった。
 - WebFetch は要約モデルを通る。URL とともに載せた事実は、要約が原文を言い換えている可能性がある。各章の事実のうち、実行で確かめられるものは確かめた。公式ドキュメントのみに頼る事実（HCP Terraform の章・Sentinel の強制レベル・S3 の `use_lockfile` と DynamoDB の非推奨・`ephemeral`/`_wo` の対応版）は、再確認する価値がある。
 - 03 章のコマンド `terraform plan -parallelism` の既定 10 などは公式の plan のページの記載で、実行していない。
 - 受験者向けの試験規約（Zendesk）は 403 で読めていない。試験の問題数と合格点は公式ページに記載が無く未確認。
 - 使った公式ページのうち、アクセスを拒否されたもの：`https://hashicorp-certifications.zendesk.com/hc/en-us/articles/26234761626125`（HTTP 403）。404 だったもの：`…/cloud-docs/workspaces/run/run-tasks`・`…/cloud-docs/run-tasks`。
+
+## カードの作成と理論書の読み直し（2026-12-11 続き）
+
+- 理論書 8 章を、規則と例外の記述ごとに 1.12.2 で実行して読み直し、誤りを直した（コミット fece969）。第 8 章は公式ドキュメントの現行ページと突き合わせ、確認できなかった記述は削るか〔補足〕にした。
+- カード 232 枚（択一 115・穴埋め 117）を `content/cards/mcq_cards.yaml` `cloze_cards.yaml` に作った。
+  - 択一の 69 枚（60%）は構成か手順を示す状況の問題。正答と全誤答を 1.12.2 で実行して確かめた（Terraform を動かせない第 8 章のカードと、コマンド名・設定名を選ぶカードを除く）。第 8 章は公式ドキュメントの記載による（解説に明記）。
+  - 正答の位置は A 29・B 28・C 29・D 29。正答だけが最長の択一は 21 枚（18%）、最短は 23 枚。
+  - 37 項目すべてに 1 枚以上（`manual/coverage.md` のカード列）。最も少ないのは 3a・5d（各 1〜2 枚）。
+- 決めたこと：誤答は、実際に起きうる思い違い（`-lock=false` と `-lock-timeout`、`-reconfigure` と `-migrate-state`、`terraform_remote_state` と `tfe_outputs` など）にした。選択肢の長さは、正答だけが長くならないよう誤答の側を補った。
+- 〔補足〕の事項（1.13 の init の挙動・`action_trigger`・書き込み専用の引数の実行結果・`import` の `for_each`・lifecycle の `destroy = false` の対応版・run task・画面の表示名）はカードにしていない。
+- 実行で見つけた追加の注意：`removed` の `lifecycle { destroy = false }` は 1.12.2 で使え、計画は「追跡を外すだけで削除しない」と出る（カードは挙動だけを問い、版は書かない）。
+- 検証：`examkit theory`・`cards`・`validate` を `--exam terraform-associate` で実行し、ERROR 0 / WARN 0。TSV はコードのインデントを保ち、`< > & " { }` は正しく出る。生成物（site/dist/reports）は戻して、コミットしていない。
+- 積み残し：`init -reconfigure` で 2 つ目のワークスペースがあると状態の移行を問われた現象は原因不明のままで、理論書にもカードにも入れていない。再解答（`verify/`）は未実施。
