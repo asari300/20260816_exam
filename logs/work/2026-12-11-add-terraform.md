@@ -136,3 +136,24 @@ Terraform Associate (004) の理論書（日本語・8 章）と exam.yaml・出
 - 実行で見つけた追加の注意：`removed` の `lifecycle { destroy = false }` は 1.12.2 で使え、計画は「追跡を外すだけで削除しない」と出る（カードは挙動だけを問い、版は書かない）。
 - 検証：`examkit theory`・`cards`・`validate` を `--exam terraform-associate` で実行し、ERROR 0 / WARN 0。TSV はコードのインデントを保ち、`< > & " { }` は正しく出る。生成物（site/dist/reports）は戻して、コミットしていない。
 - 積み残し：`init -reconfigure` で 2 つ目のワークスペースがあると状態の移行を問われた現象は原因不明のままで、理論書にもカードにも入れていない。再解答（`verify/`）は未実施。
+
+## 再解答（1 回目）と、カードの見直し（2026-12-11 続き）
+
+- 独立した解き手（パックのみ・実行なし）の答えを `verify/cloze_answers.yaml` `verify/mcq_answers.yaml` にそのまま置いた（コミット 02aea7f）。突合の結果：択一は 114/115、穴埋めは 123/134 か所。不一致は S-WFL-017 と、Z-FND-005・Z-CFG-022・Z-STA-005/006/011・Z-HCP-001/005/006/009 の 11 か所。
+- 不一致はすべて **書き直し（a）か別名の宣言（b）** で閉じた。裁定（c）は 0 件。書き直した/変えたカードの記録済みの答えは `verify/` から消した（再解答を回し直す）。
+  - 別名（本当に同じものの別の呼び名）：`リモート|remote`・`ローカル|local`（実行モードの名前）、`hard mandatory|hard-mandatory`（Sentinel の強制レベルの表記）、`継続的な検証|継続的検証`、`投機的な計画|speculative plan|投機的プラン`、`.terraform/|.terraform`。
+  - 書き直し：S-WFL-017（変数の既定値と plan の更新を選択肢で具体にした）、Z-CFG-022（実行すると replace_triggered_by はデータソースの参照も通ったので、`var.` と `local.` で始まる参照がエラーになる、と問う形にした）、Z-STA-005/006（言い回しが揺れる語を、コマンドとオプションの名前に替えた）。
+- チェックリストに沿って 62 枚を直した。**1.12.2 で実行して確かめた**（作業ディレクトリは `scratchpad/terraform/w/p*〜x*`）。実行で決まったこと：
+  - `force-unlock`（ローカルバックエンド）：`-force` なしは `Local state cannot be unlocked by another process`、`-force` ありは `Failed to unlock state: LocalState not locked`。どちらも失敗し、apply は最後まで成功した。S-STA-006 はこの出力に合わせた。
+  - `TF_LOG_PATH` だけ：0 バイトのファイルができる（`TF_LOG=INFO` を足すと書かれる）。
+  - `removed` ブロック（lifecycle なし）：`will be destroyed (because terraform_data.b is not in configuration)`。
+  - data の `depends_on`：依存先が未適用なら `will be read during apply`、適用済みで変更なしなら plan の間に読まれる。S-CFG-002 は「まだ apply していない」と前提を書いた。
+  - sensitive の出力：`terraform output` は `<sensitive>`、`terraform output token` は平文。モジュール経由でも、ルートの出力に `sensitive = true` が要る。
+  - ephemeral：変数も通常の引数に渡すと `Invalid use of ephemeral value`。ルートの出力に `ephemeral = true` は `Ephemeral outputs are not allowed in context of a root module`。
+  - データソースの結果は状態に平文で入る（`local_file` の data で確認。`sensitive()` で包んでも同じ）。
+  - `replace_triggered_by` は `var.`・`local.` を `Only resources, count.index, and each.key may be used` で拒否。データソースの参照は通った。
+  - `workspace delete default` は `cannot delete default state`（`-force` でも）。destroy は他のワークスペースにも、自分のワークスペース自体にも触れない。
+  - `import` の取り込み先に `terraform_data` が使え、任意の文字列を id にできる（random の id の書式に頼らずに済む）。
+- 出題範囲外・些末として置き換えたもの：Vault の環境変数（Z-CFG-028・S-CFG-030 の旧版）・動的な認証情報（Z-CFG-029 旧版）・書き込み専用の対応版（Z-CFG-030 旧版）・S3 の `.tflock` と `encrypt`（Z-STA-008・010 旧版）・ロックファイルのハッシュ接頭辞（Z-FND-005 旧版・S-FND-012 旧版）・`-parallelism`（Z-WFL-018 旧版）・`~` の記号（Z-WFL-011 旧版）・archive プロバイダーの `source`（S-CFG-018 旧版）・`tfe_outputs`（S-HCP-010 旧版）。S3 のカードは S-STA-007（`use_lockfile` と `dynamodb_table`）の 1 枚だけにし、解説に「公式ドキュメントの記載による」と書いた。S-CFG-028（ephemeral のリソースを通常の引数に渡すとエラー）は 8.2 節の実行済みの記述で、〔補足〕ではないので残した。S-HCP-010 は coverage.md の 8d から 8b に移した。
+- 答えが探しやすかった択一（S-FND-008・S-WFL-019・S-STA-003・S-IAC-007・S-HCP-004/005/009・S-IAC-001・S-WFL-005）は、選択肢を同じ形・同じ具体さにそろえた。易しすぎたもの（S-CFG-007・S-WFL-010・S-FND-009/011、穴埋め 11 枚）は、もう一段進んだ問いに替えた。正答の位置は A 29・B 29・C 28・D 29。
+- 検証：`theory`・`cards`・`validate`（ERROR 0 / WARN 0）・`resolve`（択一 86/86 一致・未解答 29、穴埋め 98/98 か所一致・未解答 32 問）。`build` は走らせていない。生成物は戻した。

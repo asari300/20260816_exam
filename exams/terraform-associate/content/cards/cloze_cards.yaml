@@ -16,8 +16,9 @@ cards:
   importance: A
   topics:
   - HCL
-  text: Terraform の構成ファイルを書く言語は、英字 3 文字の略称で [[HCL]] という。
-  note: HashiCorp Configuration Language。
+  - JSON
+  text: Terraform の構成を HCL ではなく JSON で書くときは、ファイル名の拡張子を [[.tf.json]] にする。
+  note: JSON 構文の構成も、HCL と同じ意味で読み込まれる（実行で確認：main.tf.json が validate を通った）。
 - id: Z-IAC-003
   field: Infrastructure as Code（IaC）と Terraform
   importance: A
@@ -29,7 +30,8 @@ cards:
   importance: A
   topics:
   - プロバイダー
-  text: 各サービスの API を呼び、リソース種別を定義する Terraform のプラグインを[[プロバイダー|provider]]という。
+  - required_providers
+  text: プロバイダーの設定（リージョンなど）は provider ブロックに書き、使うプロバイダーの取得元と版の制約は terraform ブロックの [[required_providers]] に書く。
 - id: Z-IAC-005
   field: Infrastructure as Code（IaC）と Terraform
   importance: A
@@ -78,8 +80,9 @@ cards:
   importance: A
   topics:
   - ロックファイル
-  - hashes
-  text: ロックファイルの hashes のうち、パッケージの中身のハッシュ（現在の形式）の接頭辞は [[h1]]、公式レジストリの zip の SHA256（旧形式）の接頭辞は [[zh]] である。
+  - providers lock
+  text: terraform providers lock で、別の OS 向けのチェックサムもロックファイルに書き込ませるには、[[-platform]]=linux_arm64 のように対象を指定する。
+  note: 複数の OS で同じロックファイルを使うチームのための指定（実行で確認：指定した OS の分の h1 が増えた）。
 - id: Z-FND-006
   field: Terraform の基礎（プロバイダーと状態）
   importance: A
@@ -142,7 +145,8 @@ cards:
   importance: A
   topics:
   - init
-  text: 自動化で対話の入力を求めないようにする、init や plan のオプションは [[-input=false]] である。
+  - -input=false
+  text: init や plan で、変数などの入力を促さず、値が足りなければエラーで止めるには、[[-input=false]] を付ける。
 - id: Z-WFL-003
   field: Terraform の基本ワークフロー
   importance: A
@@ -161,19 +165,22 @@ cards:
   importance: A
   topics:
   - plan
-  text: plan の結果を終了コード（0・1・2）で返し、CI で差分を検知できるようにするオプションは [[-detailed-exitcode]] である。
+  - detailed-exitcode
+  text: terraform plan に [[-detailed-exitcode]] を付けると、差分が無ければ終了コード 0、エラーなら 1、差分があれば終了コード [[2]] を返す。
 - id: Z-WFL-006
   field: Terraform の基本ワークフロー
   importance: A
   topics:
   - fmt
-  text: terraform fmt でサブディレクトリも整形の対象にするオプションは [[-recursive]] である。
+  - -check
+  text: terraform fmt [[-check]] は、ファイルを書き換えず、整形が必要なものがあれば終了コード [[3]] を返す。
 - id: Z-WFL-007
   field: Terraform の基本ワークフロー
   importance: A
   topics:
   - fmt
-  text: terraform fmt で整形による差分を表示するオプションは [[-diff]] である。
+  - -diff
+  text: fmt -check が失敗した理由をログで見られるように、整形で変わる内容を差分として表示させるには、[[-diff]] を併せて付ける。
 - id: Z-WFL-008
   field: Terraform の基本ワークフロー
   importance: A
@@ -197,7 +204,8 @@ cards:
   importance: A
   topics:
   - plan
-  text: plan の出力で、属性のその場での更新（in-place）を表す記号は [[~]] である。
+  - -no-color
+  text: plan や apply の出力から色の制御文字をなくし、CI のログを読みやすくするオプションは [[-no-color]] である。
 - id: Z-WFL-012
   field: Terraform の基本ワークフロー
   importance: A
@@ -223,13 +231,16 @@ cards:
   importance: A
   topics:
   - validate
-  text: 構成の文法と内部の整合を、init のあとにネットワークへ出ずに検査するコマンドは terraform [[validate]] である。
+  - -json
+  text: terraform validate -json の出力で、構成が妥当かどうかを true か false で示す項目の名前は [[valid]] である。
+  note: '実行で確認：{"format_version": "1.0", "valid": true, "error_count": 0, ...}'
 - id: Z-WFL-016
   field: Terraform の基本ワークフロー
   importance: A
   topics:
   - fmt
-  text: 構成ファイルを標準の書式に整えるコマンドは terraform [[fmt]] である。
+  - tfvars
+  text: terraform fmt が引数なしで整形するのは、カレントディレクトリにある拡張子が .tf のファイルと、拡張子が [[.tfvars]] のファイルである。
 - id: Z-WFL-017
   field: Terraform の基本ワークフロー
   importance: A
@@ -242,7 +253,8 @@ cards:
   importance: A
   topics:
   - plan
-  text: 同時に処理するリソースの数を指定する -parallelism の既定値は [[10]] である。
+  - -refresh-only
+  text: 現実のリソースを変更せず、外部の変更を状態に取り込むだけの plan と apply のオプションは [[-refresh-only]] である。
 - id: Z-WFL-019
   field: Terraform の基本ワークフロー
   importance: A
@@ -399,7 +411,9 @@ cards:
   importance: A
   topics:
   - replace_triggered_by
-  text: replace_triggered_by で参照できるのは管理対象のリソースで、[[変数]]やローカル値は参照できない。
+  - lifecycle
+  text: replace_triggered_by に書けるのはリソースの参照で、var. で始まる [[入力変数|変数]]や、local. で始まる [[ローカル値|ローカル変数]]を書くとエラーになる。
+  note: 実行で確認：Only resources, count.index, and each.key may be used in replace_triggered_by.
 - id: Z-CFG-023
   field: Terraform の構成（HCL・変数・式・依存関係）
   importance: A
@@ -435,20 +449,26 @@ cards:
   field: Terraform の構成（HCL・変数・式・依存関係）
   importance: A
   topics:
-  - Vault
-  text: Vault プロバイダーに Vault のアドレスを環境変数で渡すときの名前は [[VAULT_ADDR]] である。
+  - ephemeral
+  - 機密
+  text: 入力変数の値を状態にも計画にも残さないようにするには、variable ブロックに [[ephemeral]] = true と書く。
+  note: ephemeral な変数を、状態に保存される通常の引数に渡すとエラーになる（実行で確認）。
 - id: Z-CFG-029
   field: Terraform の構成（HCL・変数・式・依存関係）
   importance: A
   topics:
-  - Vault
-  text: 実行ごとに Vault が発行し、TTL で失効する認証情報は、静的なキーを置かずに済む[[動的]]な認証情報である。
+  - output
+  - sensitive
+  text: ルートモジュールの output が sensitive な値を参照するとき、plan のエラーを避けるには、output ブロックに [[sensitive]] = true を付ける。
+  note: 付けないと Output refers to sensitive values のエラーになる（実行で確認）。付けた出力は画面で <sensitive> と表示される。
 - id: Z-CFG-030
   field: Terraform の構成（HCL・変数・式・依存関係）
   importance: A
   topics:
-  - 書き込み専用
-  text: 書き込み専用の引数が使えるのは、Terraform [[1.11]] 以降である。
+  - ephemeral
+  - output
+  text: ephemeral = true を付けた output は [[子モジュール|child module]]の出力にだけ使え、ルートモジュールの output には使えない。
+  note: ルートモジュールで使うと Ephemeral outputs are not allowed in context of a root module のエラーになる（実行で確認）。
 - id: Z-MOD-001
   field: モジュール
   importance: A
@@ -474,7 +494,7 @@ cards:
   topics:
   - レジストリ
   - 公開
-  text: 公開レジストリにモジュールを公開するには、リポジトリ名を terraform-<プロバイダー>-<名前> の形にし、版はセマンティックバージョンの Git [[タグ]]で付ける。
+  text: 公開レジストリのモジュールの版は、リポジトリの Git の[[タグ|tag]]で付け、タグの名前は x.y.z の形のセマンティックバージョンにする。
 - id: Z-MOD-005
   field: モジュール
   importance: A
@@ -512,7 +532,8 @@ cards:
   topics:
   - モジュール
   - get
-  text: module ブロックを足したあと、init の代わりにモジュールの取得だけを行えるコマンドは terraform [[get]] である。
+  text: module ブロックを足したあと、プロバイダーの取得はせず、モジュールのコードの取得だけを行うコマンドは terraform [[get]] である。
+  note: 実行で確認：get は .terraform/modules にモジュールだけを置き、プロバイダーは取得しない（plan は init を求めて止まる）。
 - id: Z-MOD-011
   field: モジュール
   importance: A
@@ -537,7 +558,9 @@ cards:
   importance: A
   topics:
   - ワークスペース
-  text: 新しいワークスペースを作って切り替えるコマンドは terraform workspace [[new]] である。
+  - default
+  text: ワークスペースのうち、削除できないものの名前は [[default]] である。
+  note: 実行で確認：terraform workspace delete default は cannot delete default state で失敗し、-force を付けても同じ。
 - id: Z-STA-004
   field: 状態（state）の管理
   importance: A
@@ -549,28 +572,30 @@ cards:
   importance: A
   topics:
   - ローカルバックエンド
-  - ロック
-  text: ローカルバックエンドは、状態ファイルを [[OS]] の仕組みでロックする。
+  - path
+  text: ローカルバックエンドで、状態ファイルの場所を既定の terraform.tfstate から変える引数は [[path]] である。
 - id: Z-STA-006
   field: 状態（state）の管理
   importance: A
   topics:
   - ロック
-  text: 状態のロックは、複数の実行が状態を[[同時書き込み]]して壊すことを防ぐ仕組みで、暗号化やアクセス制御ではない。
+  - -lock=false
+  text: 状態のロックを取らずに plan や apply を実行する [[-lock=false]] は、同時の実行で状態が壊れるおそれがあるので避ける。
 - id: Z-STA-007
   field: 状態（state）の管理
   importance: A
   topics:
-  - S3
   - ロック
-  text: S3 バックエンドの DynamoDB によるロック（dynamodb_table）は[[非推奨]]とされ、将来のマイナー版で削除される予定である。
+  - force-unlock
+  text: ロックが残ったままになったとき、エラーに表示されたロック ID を指定して外すコマンドは terraform [[force-unlock]] である。
 - id: Z-STA-008
   field: 状態（state）の管理
   importance: A
   topics:
-  - S3
   - ロック
-  text: S3 バックエンドの use_lockfile は、バケット内に <状態のキー>.[[tflock]] のロックオブジェクトを作ってロックする。
+  - -lock-timeout
+  text: 別の実行がロックを持っているとき、-lock-timeout を指定しなければ待たずに失敗する。-lock-timeout の既定の待ち時間は [[0]] 秒である。
+  note: 実行で確認：何も指定しない plan は即座に Error acquiring the state lock で失敗し、-lock-timeout=3s では 3 秒待ってから失敗した。
 - id: Z-STA-009
   field: 状態（state）の管理
   importance: A
@@ -581,16 +606,17 @@ cards:
   field: 状態（state）の管理
   importance: A
   topics:
-  - S3
-  - 暗号化
-  text: S3 バックエンドで状態を保存時に暗号化するには、[[encrypt]] を有効にする。
+  - backend
+  - -reconfigure
+  text: 状態を新しい設定へ移さず、保存済みのバックエンドの設定を無視して初期化し直す init のオプションは [[-reconfigure]] である。
+  note: 実行で確認：path を変えて -reconfigure すると、旧い状態は移されず、plan はすべてを新規に作る計画になった。
 - id: Z-STA-011
   field: 状態（state）の管理
   importance: A
   topics:
   - 状態
   - Git
-  text: ローカルの状態を Git に入れないよう、.gitignore には *.tfstate、*.tfstate.*、[[.terraform/]] を書く。
+  text: ローカルの状態を Git に入れないよう、.gitignore には *.tfstate、*.tfstate.*、[[.terraform/|.terraform]] を書く。
 - id: Z-STA-012
   field: 状態（state）の管理
   importance: A
@@ -621,19 +647,24 @@ cards:
   importance: A
   topics:
   - state
-  text: 管理しているリソースのアドレスを一覧するコマンドは terraform state [[list]] である。
+  - data
+  text: terraform state list の一覧で、データソースのアドレスの先頭に付く語は [[data]] である。
+  note: 実行で確認：data.local_file.s のように出る。
 - id: Z-MNT-003
   field: Terraform によるインフラの維持
   importance: A
   topics:
   - state
-  text: 1 つのリソースの属性を表示するコマンドは terraform state [[show]] ADDR である。
+  - moved
+  text: terraform state mv が状態だけを書き換えるのに対し、同じ付け替えを構成に書き残して plan で確かめられるブロックは [[moved]] ブロックである。
 - id: Z-MNT-004
   field: Terraform によるインフラの維持
   importance: A
   topics:
   - state
-  text: terraform state [[rm]] ADDR は、状態からリソースを外すが、現実のオブジェクトは消さない。
+  - state rm
+  text: terraform state rm で状態から外したリソースの resource ブロックを構成に残して plan すると、要約は 1 to [[add]] になる。
+  note: '実行で確認：Plan: 1 to add, 0 to change, 0 to destroy. 現実のオブジェクトは消えない。'
 - id: Z-MNT-005
   field: Terraform によるインフラの維持
   importance: A
@@ -651,7 +682,8 @@ cards:
   importance: A
   topics:
   - taint
-  text: terraform taint で付けた作り直しの印を外すコマンドは terraform [[untaint]] ADDR である。
+  - -replace
+  text: terraform taint は非推奨で、リソースを作り直させるには、代わりに plan や apply に [[-replace]]=ADDR を付ける。
 - id: Z-MNT-008
   field: Terraform によるインフラの維持
   importance: A
@@ -675,7 +707,7 @@ cards:
   importance: A
   topics:
   - 実行モード
-  text: 実行モードのうち、HCP Terraform の使い捨ての仮想マシンで実行するのは[[リモート]]、実行は手元や CI で行い、ワークスペースは状態の置き場にだけ使うのは[[ローカル]]である。
+  text: 実行モードのうち、HCP Terraform の使い捨ての仮想マシンで実行するのは[[リモート|remote]]、実行は手元や CI で行い、ワークスペースは状態の置き場にだけ使うのは[[ローカル|local]]である。
 - id: Z-HCP-002
   field: HCP Terraform
   importance: A
@@ -700,13 +732,13 @@ cards:
   importance: A
   topics:
   - Sentinel
-  text: Sentinel の強制レベルのうち、失敗しても実行を止めないのは [[advisory]]、止めて直すまで適用できないのは [[hard mandatory]] である。
+  text: Sentinel の強制レベルのうち、失敗しても実行を止めないのは [[advisory]]、止めて直すまで適用できないのは [[hard mandatory|hard-mandatory]] である。
 - id: Z-HCP-006
   field: HCP Terraform
   importance: A
   topics:
   - ヘルスチェック
-  text: ヘルスチェックのうち、構成と現実のずれを検出するものを[[ドリフト検出]]、precondition や check を再評価するものを[[継続的な検証]]という。
+  text: ヘルスチェックのうち、構成と現実のずれを検出するものを[[ドリフト検出]]、precondition や check を再評価するものを[[継続的な検証|継続的検証]]という。
 - id: Z-HCP-007
   field: HCP Terraform
   importance: A
@@ -724,7 +756,7 @@ cards:
   importance: A
   topics:
   - VCS
-  text: プルリクエストに対して実行される、apply のできない計画だけの実行を[[投機的な計画|speculative plan]]という。
+  text: プルリクエストに対して実行される、apply のできない計画だけの実行を[[投機的な計画|speculative plan|投機的プラン]]という。
 - id: Z-HCP-010
   field: HCP Terraform
   importance: A

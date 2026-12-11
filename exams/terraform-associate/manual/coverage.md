@@ -42,9 +42,9 @@
 | 7 インフラの維持 | 7b | CLI で状態を調べる | 07 章 2 | | S-MNT-005 S-MNT-006 S-MNT-007 S-MNT-008 Z-MNT-002 Z-MNT-003 Z-MNT-004 Z-MNT-005 Z-MNT-006 Z-MNT-007 |
 | 7 インフラの維持 | 7c | 詳細ログをいつ・どう使うか | 07 章 3 | | S-MNT-009 S-MNT-010 Z-MNT-008 Z-MNT-009 Z-MNT-010 |
 | 8 HCP Terraform | 8a | HCP Terraform でインフラを作る | 08 章 1・2 | | S-HCP-001 S-HCP-002 S-HCP-003 Z-HCP-001 Z-HCP-002 Z-HCP-003 |
-| 8 HCP Terraform | 8b | 協調とガバナンスの機能を説明する | 08 章 4 | | S-HCP-006 S-HCP-007 S-HCP-008 Z-HCP-004 Z-HCP-005 Z-HCP-006 Z-HCP-007 |
+| 8 HCP Terraform | 8b | 協調とガバナンスの機能を説明する | 08 章 4 | | S-HCP-006 S-HCP-007 S-HCP-008 S-HCP-010 Z-HCP-004 Z-HCP-005 Z-HCP-006 Z-HCP-007 |
 | 8 HCP Terraform | 8c | ワークスペースとプロジェクトの整理と使い方 | 08 章 3 | ○ | S-HCP-004 S-HCP-005 Z-HCP-008 |
-| 8 HCP Terraform | 8d | HCP Terraform の連携を設定・利用する | 08 章 1・5 | | S-HCP-009 S-HCP-010 S-HCP-011 Z-HCP-009 Z-HCP-010 Z-HCP-011 |
+| 8 HCP Terraform | 8d | HCP Terraform の連携を設定・利用する | 08 章 1・5 | | S-HCP-009 S-HCP-011 Z-HCP-009 Z-HCP-010 Z-HCP-011 |
 
 ## カードにしてはいけないもの
 
