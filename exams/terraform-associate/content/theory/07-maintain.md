@@ -124,7 +124,7 @@ resource "random_integer" "g" {
 ```
 
 - **生成された設定は下書き**。内容を確認して直し、本体の構成ファイルに移す。
-- 出力先は **まだ存在しない新しいファイル名**にする（実行：既存の（不正な内容の）ファイルを指定すると、そのファイルの構文エラーで止まった）。
+- 出力先は **まだ存在しない新しいファイル名**にする（実行：すでにあるファイル名を指定すると、上書きされずに `Target generated file already exists` で止まる。そのファイルが不正な内容だと、構文エラーが先に出る）。
 - 実行時に **「設定の生成は実験的」という警告**が出る（1.12.2。1.17.3 での扱いは確認していない）。〔補足〕
 
 そのまま `apply` すると取り込まれる（実行）：
@@ -196,7 +196,7 @@ your Terraform state and will henceforth be managed by Terraform.
 | `terraform state show ADDR` | 1 つのリソースの属性（機密は `(sensitive value)` と伏せる） |
 | `terraform show` | 状態全体を人が読める形で。`terraform show tfplan` は保存した計画を読む。`-json` で機械可読 |
 | `terraform state pull` | 状態の JSON を標準出力へ出す |
-| `terraform output` / `output -json` / `output -raw NAME` | 出力値（`-json` と `-raw` は機密も平文で出す。4 章） |
+| `terraform output` / `output NAME` / `output -json` / `output -raw NAME` | 出力値（名前を指定したときと `-json`・`-raw` は機密も平文で出す。4 章） |
 | `terraform graph` | 依存グラフ（DOT 形式） |
 
 実行：
@@ -215,7 +215,7 @@ resource "random_integer" "renamed" {
 }
 ```
 
-- 1.16 以降は `terraform state show -json` と `workspace list -json` が使える（実行：1.12.2 は `flag provided but not defined: -json`、1.17.3 は JSON を返した）。
+- `terraform state show -json` と `workspace list -json` は、1.17.3 で使え、1.12.2 では使えない（実行：1.12.2 は `flag provided but not defined: -json`、1.17.3 は JSON を返した）。どの版から使えるかは確認していない。
 - `terraform show -json`（1.12.2 でも可）は `{"format_version":"1.0","terraform_version":"1.12.2","values":{...}}` の形で出す。
 
 ### 2.2 状態を変える前に
@@ -326,7 +326,7 @@ removed {
 | 環境変数 | 内容 |
 | --- | --- |
 | `TF_LOG` | ログの水準。`TRACE`（最も詳細）・`DEBUG`・`INFO`・`WARN`・`ERROR`。値を設定するとログが有効になる。`JSON` で JSON 形式（TRACE 以上。安定したインターフェースではない） |
-| `TF_LOG_PATH` | ログを **ファイルに追記**する。これだけでは有効にならず、`TF_LOG` も要る |
+| `TF_LOG_PATH` | ログを **ファイルに追記**する。これだけではログは書かれず（空のファイルができるだけ。実行で確認）、`TF_LOG` も要る |
 | `TF_LOG_CORE` | Terraform 本体のログだけ（水準は `TF_LOG` と同じ） |
 | `TF_LOG_PROVIDER` | プロバイダーのログだけ |
 

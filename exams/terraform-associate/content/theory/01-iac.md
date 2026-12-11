@@ -62,13 +62,21 @@ Terraform は宣言的。「サーバーを 3 台」と書けば、いま 0 台�
 次の実行で確かめる。小さな構成（`random_pet` と `local_file`）を作る。
 
 ```hcl
+variable "greeting" {
+  type    = string
+  default = "hello"
+}
+
 resource "random_pet" "name" {
   length = 2
+  keepers = {
+    greeting = var.greeting
+  }
 }
 
 resource "local_file" "note" {
   filename = "${path.module}/out/note.txt"
-  content  = "hello, ${random_pet.name.id}\n"
+  content  = "${var.greeting}, ${random_pet.name.id}\n"
 }
 ```
 

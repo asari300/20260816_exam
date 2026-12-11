@@ -135,7 +135,7 @@ Success! The configuration is valid.
 
 - **`init` の後**に実行する（プロバイダーのスキーマが要るため）。`init -backend=false` でもよい。
 - `-json` で機械可読な出力が出る（`"valid": true`・`error_count`・`diagnostics`）。終了コードは、問題なしで 0、誤りで 1。
-- **`validate` が通っても `plan` で失敗することはある**。たとえば、`sensitive` な値を使った出力を `sensitive = true` なしで定義すると、`validate` は通り、`plan` が失敗する（実行・4 章）。`for_each` の集合に「適用後に分かる値」を使った場合も、`plan` で初めて失敗する（実行・4 章）。
+- **`validate` が通っても `plan` で失敗することはある**。たとえば、プロバイダーが `sensitive` と印を付けた属性（`random_password.result` など）を使った出力を `sensitive = true` なしで定義すると、`validate` は通り、`plan` が失敗する（実行・4 章。`sensitive = true` の入力変数を使った出力なら `validate` でも失敗する）。`for_each` の集合に「適用後に分かる値」を使った場合も、`plan` で初めて失敗する（実行・4 章）。
 
 ---
 

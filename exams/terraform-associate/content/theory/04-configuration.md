@@ -170,7 +170,7 @@ output "token" {
 
 - 出力は、`apply` の最後の表示、`terraform output`、`terraform_remote_state`（6 章）、子モジュールから親への値渡し（5 章）に使う。
 - **`sensitive = true`** は、表示で `<sensitive>`（`apply` の出力）や `(sensitive value)`（`plan` と `console`）と伏せる。
-- **秘密を含む値を `sensitive` なしの出力にするとエラー**になる。しかも `length()` など別の値に変えても、元が `sensitive` なら結果も `sensitive` と扱われる。**`validate` は通り、`plan` で失敗する**（実行）。
+- **秘密を含む値を `sensitive` なしの出力にするとエラー**になる。しかも `length()` など別の値に変えても、元が `sensitive` なら結果も `sensitive` と扱われる。**プロバイダーが `sensitive` と印を付けた属性（`random_password.result` など）から作った値なら、`validate` は通り、`plan` で失敗する**。`sensitive = true` の入力変数から作った値だと、`validate` の段階でもエラーになる（どちらも 1.12.2 で実行）。
 
 ```text
 │ Error: Output refers to sensitive values
@@ -184,7 +184,7 @@ output "token" {
 │ confirm your intent.
 ```
 
-- **`terraform output`** は `sensitive` を `<sensitive>` と伏せるが、**`terraform output -json` と `-raw` は平文で出す**（実行）：
+- **`terraform output`**（名前なし）は `sensitive` を `<sensitive>` と伏せるが、**`terraform output NAME`（名前を 1 つ指定）・`-json`・`-raw` は平文で出す**（実行）：
 
 ```text
 $ terraform output
@@ -515,7 +515,7 @@ check "image_tag" {
 | `ephemeral`（変数・ephemeral リソース） | 出ない | **残らない** | **残らない** |
 | 書き込み専用の引数（`*_wo`） | | **残らない** | **残らない** |
 
-- `sensitive` は **表示を伏せるだけ**。状態・計画には平文で残る（2 章で実行して確認）。`terraform output -json` や `-raw` も平文で出す。
+- `sensitive` は **表示を伏せるだけ**。状態・計画には平文で残る（2 章で実行して確認）。`terraform output NAME`・`-json`・`-raw` も平文で出す。
 - 状態や計画ファイルは **秘密として扱う**：リモートに置き、保存時の暗号化・アクセス制限・監査を行う（バックエンドごとに違う。6 章）。
 
 ### 8.2 状態に入れない：ephemeral と書き込み専用の引数
@@ -585,8 +585,8 @@ HashiCorp Vault は、秘密を安全に保管・発行する別製品。Terrafo
 - **`depends_on` の乱用**：参照で足りるなら参照にする。モジュール全体の `depends_on` は計画を悪化させやすい。
 - **暗黙の依存は参照から自動、明示の依存は `depends_on`**。
 - **`prevent_destroy` はブロックを消すと効かない**。
-- **`sensitive` は状態を守らない**。`terraform output -json` / `-raw` も平文。
-- **`sensitive` な値を使った出力は、`sensitive = true` が必須**（`validate` では見つからず、`plan` で失敗）。
+- **`sensitive` は状態を守らない**。`terraform output NAME` / `-json` / `-raw` も平文。
+- **`sensitive` な値を使った出力は、`sensitive = true` が必須**（プロバイダーが `sensitive` と印を付けた属性が元なら `validate` では見つからず `plan` で失敗。`sensitive = true` の入力変数が元なら `validate` でも失敗）。
 - **`check` は警告、`validation`/`precondition`/`postcondition` はエラー**。
 - **`lifecycle` の値にはリテラルしか書けない**。
 - **`-var` は 1 回だけ。優先順位は「default < 環境変数 < tfvars < auto.tfvars < -var/-var-file」**。
