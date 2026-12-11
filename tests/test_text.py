@@ -68,6 +68,15 @@ def test_mcq_ruling():
     assert ruled(j, "Q-3", [4]) is None
 
 
+def test_blank_ruling():
+    from examkit.steps.resolve import blank_ruling
+    j = {"Q-1": {"1": {"answer": "ワ", "reason": "理由"}, "2": {"answer": "ワ", "reason": ""}}}
+    assert blank_ruling(j, "Q-1", "1", "ワ") == ("理由", True)
+    assert blank_ruling(j, "Q-1", "1", "ト") == ("理由", False)      # 公式正答が変われば失効
+    assert blank_ruling(j, "Q-1", "2", "ワ") == ("", True)          # 理由が空（呼び出し側でエラー）
+    assert blank_ruling(j, "Q-1", "3", "ワ") is None and blank_ruling(j, "Q-2", "1", "ワ") is None
+
+
 def test_choice_marks():
     # 選択肢の記号はデッキ設定で決める。既定は番号、letter なら A. B. …
     class Deck:

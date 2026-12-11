@@ -231,6 +231,9 @@ adjudicated:
 
 択一の不一致も同じ形で閉じる。`verify/mcq_answers.yaml` の `adjudicated:` に
 `Q-XXX: {answer: <原稿の正答>, reason: <理由>}` と書く（原稿の答えを変えると失効する）。
+過去問の空欄（`format.unit: blank`）の不一致も同じ考え方で、`verify/blank_answers.yaml` の
+`adjudicated: {QID: {"<空欄番号>": {answer: <公式正答>, reason: <理由>}}}` に書く
+（公式正答が変わると失効し、理由が空ならエラー。閉じた空欄は一致に数えず、理由つきで `resolve_report.md` に出る）。
 
 ---
 

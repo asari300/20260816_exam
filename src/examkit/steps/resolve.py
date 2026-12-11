@@ -22,6 +22,11 @@
             そこで再解答を verify/blank_answers.yaml に残し、
             公式正答と機械的に突合して «書いた解説が正典と矛盾していないか» を担保する。
             一致率は問題数ではなく **配点** で見る（空欄ごとに配点が違うため）。
+            食い違いは、verify/blank_answers.yaml の `adjudicated:`
+            （{問題ID: {"空欄番号": {answer: 公式正答, reason: 理由}}}）で一件ずつ閉じられる。
+            answer が今の公式正答と違えば失効して不一致のまま残り、理由が空ならエラー。
+            閉じた空欄は一致に数えず «裁定済み» として理由ごとレポートに載せ、
+            未解決が無ければ exit 0 になる（解き手の答えそのものは書き換えない）。
 """
 
 from __future__ import annotations
@@ -336,16 +341,30 @@ def judge(blanks: list[dict], mine: dict) -> dict[str, bool]:
     return ok
 
 
+def blank_ruling(judged: dict, qid: str, no: str, official: str) -> tuple[str, bool] | None:
+    """空欄の裁定。無ければ None、あれば (理由, answer が今の公式正答と同じか)。
+    同じでなければ失効。理由が空のときの扱い（エラー）は呼び出し側。"""
+    j = ((judged or {}).get(qid) or {}).get(no)
+    if not isinstance(j, dict):
+        return None
+    return str(j.get("reason") or "").strip(), str(j.get("answer", "")).strip() == official
+
+
 def report_blanks(exam) -> tuple[list[str] | None, int]:
     qs = {q["id"]: q for q in canon_questions(exam)}
     src = exam.verify_dir / "blank_answers.yaml"
     if not src.exists():
         print(f"  {exam.rel(src)} が無い。--pack で作ったパックを解いて置くこと。")
         return None, 1
-    got = (yaml.safe_load(src.read_text(encoding="utf-8")) or {}).get("answers") or {}
+    data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
+    got = data.get("answers") or {}
+    judged = {str(q): {str(n): j for n, j in (v or {}).items()}
+              for q, v in (data.get("adjudicated") or {}).items()}
 
     unknown = [qid for qid in got if qid not in qs]
     rows: list[tuple] = []
+    closed: list[tuple] = []
+    no_reason: list[str] = []
     agree_pts = total_pts = 0
     agree_n = total_n = 0
     done_q: list[str] = []
@@ -366,7 +385,15 @@ def report_blanks(exam) -> tuple[list[str] | None, int]:
                 agree_n += 1
                 agree_pts += b["points"] or 0
             else:
-                rows.append((qid, b["no"], b["points"], b["answer"], str(answer).strip()))
+                mine_ans = str(answer).strip()
+                r = blank_ruling(judged, qid, b["no"], b["answer"])
+                if r and r[1] and r[0]:
+                    closed.append((qid, b["no"], b["points"], b["answer"], mine_ans, r[0]))
+                    continue
+                if r and r[1]:
+                    no_reason.append(f"{qid} 空欄{b['no']}")
+                rows.append((qid, b["no"], b["points"], b["answer"],
+                             mine_ans + (" ⚠裁定が古い" if r and not r[1] else "")))
 
     rate_n = agree_n / total_n * 100 if total_n else 0.0
     rate_p = agree_pts / total_pts * 100 if total_pts else 0.0
@@ -375,6 +402,11 @@ def report_blanks(exam) -> tuple[list[str] | None, int]:
              f"- 正典 {len(qs)} 問 / 再解答した問題 {len(done_q)} 問",
              f"- 空欄 **一致 {agree_n}/{total_n}（{rate_n:.1f}%）**",
              f"- 配点 **一致 {agree_pts}/{total_pts} 点（{rate_p:.1f}%）**", ""]
+    if closed:
+        lines += [f"- 裁定済み **{len(closed)} か所（{sum(c[2] or 0 for c in closed)} 点）**"
+                  "（一致には数えない）", ""]
+    if no_reason:
+        lines += [f"- ⚠ 裁定に理由が無い（エラー）: {', '.join(no_reason)}", ""]
     if unknown:
         lines += [f"- ⚠ 正典に無い問題IDの再解答 {len(unknown)} 件: "
                   f"{', '.join(unknown[:10])}", ""]
@@ -389,18 +421,29 @@ def report_blanks(exam) -> tuple[list[str] | None, int]:
                   "| 問題 | 空欄 | 配点 | 公式正答 | 再解答 |",
                   "| --- | ---: | ---: | --- | --- |"]
         lines += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
-    elif total_n:
+    elif total_n and not closed:
         lines.append("不一致なし。再解答した空欄はすべて公式の標準解答と一致した。")
+    elif total_n:
+        lines.append("未解決の不一致なし（食い違いはすべて裁定で閉じた）。")
     else:
         lines.append("再解答がまだ1件も無い。")
 
+    if closed:
+        lines += ["", "## 裁定済み（再解答の側が誤っていた空欄）", "",
+                  "| 問題 | 空欄 | 配点 | 公式正答 | 再解答 | 裁定の理由 |",
+                  "| --- | ---: | ---: | --- | --- | --- |"]
+        lines += [f"| {a} | {b} | {c} | {d} | {e} | {w} |" for a, b, c, d, e, w in closed]
+
     print(f"  再解答 {len(done_q)}/{len(qs)} 問　空欄 {agree_n}/{total_n}"
-          f"（{rate_n:.1f}%）　配点 {agree_pts}/{total_pts}点（{rate_p:.1f}%）")
+          f"（{rate_n:.1f}%）　配点 {agree_pts}/{total_pts}点（{rate_p:.1f}%）"
+          + (f"　裁定済み {len(closed)}" if closed else ""))
+    for x in no_reason:
+        print(f"    ! 裁定に理由が無い: {x}")
     for a, b, c, d, e in rows[:15]:
         print(f"    ! {a} 空欄{b}({c}点) 公式={d} 再解答={e}")
     if unknown:
         print(f"    ! 正典に無い問題ID: {unknown[:5]}")
-    return lines, 1 if rows or unknown else 0
+    return lines, 1 if rows or unknown or no_reason else 0
 
 
 # --------------------------------------------------------------------------- 実行
