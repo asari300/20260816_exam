@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>テンプレート（関数・クラス・推論・特殊化・concepts の入口） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ テンプレート（関数・クラス・推論・特殊化・concepts の入口）</nav>
+<h1>テンプレート（関数・クラス・推論・特殊化・concepts の入口）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>関数テンプレート・クラステンプレート</strong>を書き、<strong>テンプレート引数の推論</strong>（値・参照・転送参照）の結果を言える。</li>
+<li><strong>特殊化</strong>（完全・部分）と、<code>if constexpr</code> による分岐を使い分けられる。</li>
+<li><strong>転送参照と <code>std::forward</code></strong> で、引数の左辺値・右辺値の区別を保って渡せる。</li>
+<li>**concepts（C++20）**で、テンプレート引数の条件を書き、エラーを読みやすくできる。</li>
+<li>テンプレート特有の落とし穴（<strong>整数昇格・<code>typename</code>・推論の衝突</strong>）を避けられる。</li>
+</ul>
+<p>教材全体での比重は <strong>9%</strong>（教材独自の配分）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>。x86-64 Linux（LP64）。C のマクロや <code>void *</code> の代わりに、<strong>型を保ったまま総称的に書く</strong>道具がテンプレート。</p>
+<hr />
+<h2>1. 関数テンプレート</h2>
+<p><code>template &lt;typename T&gt;</code> を前に置くと、<code>T</code> を<strong>型の引数</strong>にした関数の<strong>型板</strong>になる。呼び出しの引数から <code>T</code> が<strong>推論</strong>され、<strong>使われた型ごとに関数が生成</strong>される（インスタンス化）。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+template &lt;typename T&gt;
+T maxv(T a, T b) { return a &lt; b ? b : a; }
+
+template &lt;typename T, typename U&gt;
+auto sum(T a, U b) { return a + b; }
+
+int main() {
+    std::cout &lt;&lt; maxv(1, 2) &lt;&lt; ' ' &lt;&lt; maxv(1.5, 0.5) &lt;&lt; ' ' &lt;&lt; maxv&lt;double&gt;(1, 2.5) &lt;&lt; ' '
+              &lt;&lt; maxv(std::string(&quot;a&quot;), std::string(&quot;b&quot;)) &lt;&lt; '\n';
+    std::cout &lt;&lt; sum(1, 2.5) &lt;&lt; ' ' &lt;&lt; sum(std::string(&quot;x&quot;), &quot;y&quot;) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">2 1.5 2.5 b
+3.5 xy
+</code></pre>
+<ul>
+<li><code>maxv&lt;double&gt;(1, 2.5)</code> のように <code>T</code> を<strong>明示</strong>できる（引数は <code>double</code> に変換される）。</li>
+<li><strong>推論が衝突する</strong>（<code>maxv(1, 2.5)</code> は <code>T</code> が <code>int</code> と <code>double</code>）とエラーになる。型を揃えるか、明示するか、引数ごとに別の型パラメータ（<code>sum</code>）にする。</li>
+</ul>
+<pre><code class="language-cpp">template &lt;typename T&gt; T maxv(T a, T b) { return a &lt; b ? b : a; }
+int main() { return maxv(1, 2.5); }
+</code></pre>
+<pre><code class="language-text">main.cpp:2:25: error: no matching function for call to 'maxv(int, double)'
+</code></pre>
+<ul>
+<li>テンプレートは<strong>使われて初めてインスタンス化</strong>され、<code>T</code> が <code>&lt;</code> を持たなければ<strong>使った所でエラー</strong>になる（定義だけでは検査されない部分がある）。エラー文は長くなる（概念を使うと短くなる。4 節）。</li>
+<li><strong>テンプレートの定義は、ふつう使う側から見えるヘッダに書く</strong>（インスタンス化にはその場で定義が要る）。複数の翻訳単位に同じ定義があっても ODR 違反ではない（1 章）。</li>
+</ul>
+<h3>1-1. 推論の規則</h3>
+<p>関数の引数の型からのテンプレート引数の推論は、<strong><code>auto</code> の推論（2 章）と同じ規則</strong>。引数を <code>T</code>・<code>T &amp;</code>・<code>T &amp;&amp;</code> のどれで受けるかで結果が変わる。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+
+template &lt;typename T&gt; constexpr const char *kind() {
+    if constexpr (std::is_same_v&lt;T, int&gt;) return &quot;int&quot;;
+    else if constexpr (std::is_same_v&lt;T, const int&gt;) return &quot;const int&quot;;
+    else if constexpr (std::is_same_v&lt;T, int &amp;&gt;) return &quot;int&amp;&quot;;
+    else if constexpr (std::is_same_v&lt;T, int *&gt;) return &quot;int*&quot;;
+    else return &quot;other&quot;;
+}
+template &lt;typename T&gt; const char *deduce_val(T) { return kind&lt;T&gt;(); }
+template &lt;typename T&gt; const char *deduce_ref(T &amp;) { return kind&lt;T&gt;(); }
+template &lt;typename T&gt; const char *deduce_fwd(T &amp;&amp;) { return kind&lt;T&gt;(); }
+
+int main() {
+    int x = 1;
+    const int cx = 2;
+    int a[3] = {};
+    std::cout &lt;&lt; deduce_val(x) &lt;&lt; ' ' &lt;&lt; deduce_val(cx) &lt;&lt; ' ' &lt;&lt; deduce_val(a) &lt;&lt; '\n';
+    std::cout &lt;&lt; deduce_ref(x) &lt;&lt; ' ' &lt;&lt; deduce_ref(cx) &lt;&lt; '\n';
+    std::cout &lt;&lt; deduce_fwd(x) &lt;&lt; ' ' &lt;&lt; deduce_fwd(1) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">int int int*
+int const int
+int&amp; int
+</code></pre>
+<ul>
+<li><code>T</code>（値渡し）は<strong>参照と <code>const</code> を落とし</strong>、配列はポインタになる（<code>int</code>・<code>int</code>・<code>int*</code>）。</li>
+<li><code>T &amp;</code> は <code>const</code> を<strong>残す</strong>（<code>cx</code> から <code>T</code> は <code>const int</code>）。</li>
+<li><strong><code>T &amp;&amp;</code> はテンプレート引数のときだけ「転送参照」</strong>。左辺値を渡すと <code>T</code> が <code>int &amp;</code> に、右辺値を渡すと <code>int</code> になる（<strong>参照の折りたたみ</strong>。<code>[temp.deduct.call]</code>（N4861 13.10.2.1／N4950 13.10.3.2））。<strong><code>std::vector&lt;T&gt; &amp;&amp;</code> のような形は転送参照ではない</strong>。クラステンプレートのメンバ関数の <code>void f(T &amp;&amp;)</code> も、<code>T</code> がクラスの引数として決まっているので<strong>ただの右辺値参照</strong>（<code>S&lt;int&gt;</code> の <code>f(x)</code> に左辺値は渡せない）。<code>const T &amp;&amp;</code> も転送参照ではない。</li>
+<li>推論に<strong>使われないもの</strong>: <code>{1, 2}</code> のような波括弧の並び（<code>f(T)</code> に <code>f({1, 2})</code> はエラー。<code>auto a = {1, 2};</code> だけが特別に <code>initializer_list</code> になる）と、<strong>既定引数</strong>（<code>template &lt;typename T&gt; void k(T a = 5);</code> に <code>k()</code> とだけ書くと <code>T</code> が決まらずエラー。<code>k&lt;int&gt;()</code> なら通る）。</li>
+</ul>
+<h3>1-2. 転送参照と <code>std::forward</code></h3>
+<p>転送参照で受けた引数を<strong>別の関数に渡す</strong>とき、<strong>名前を付けた引数は左辺値</strong>になってしまう（5 章）。<strong><code>std::forward&lt;T&gt;(x)</code></strong> は、<strong>元が右辺値だったときだけ右辺値にキャスト</strong>し、左辺値・右辺値の区別を保つ（完全転送）。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+struct Noisy {
+    Noisy() = default;
+    Noisy(const Noisy &amp;) { std::cout &lt;&lt; &quot;copy\n&quot;; }
+    Noisy(Noisy &amp;&amp;) noexcept { std::cout &lt;&lt; &quot;move\n&quot;; }
+};
+void sink(Noisy) {}
+
+template &lt;typename T&gt; void wrap_bad(T &amp;&amp;x) { sink(x); }                     // 常にコピー
+template &lt;typename T&gt; void wrap_good(T &amp;&amp;x) { sink(std::forward&lt;T&gt;(x)); }   // 区別を保つ
+
+int main() {
+    Noisy n;
+    wrap_bad(Noisy());       // コピー
+    wrap_good(Noisy());      // ムーブ
+    wrap_good(n);            // 左辺値：コピー
+}
+</code></pre>
+<pre><code class="language-text">copy
+move
+copy
+</code></pre>
+<ul>
+<li><code>std::make_unique</code>・<code>std::vector::emplace_back</code> などは、この形で引数を<strong>コンストラクタまで転送</strong>している（8・10 章）。</li>
+</ul>
+<hr />
+<h2>2. クラステンプレートと特殊化</h2>
+<p>クラスもテンプレートにできる。<strong>C++17 から、コンストラクタの引数からテンプレート引数を推論</strong>できる（CTAD。<strong>コンストラクタの無い集成体の <code>Box b{3};</code> が推論できるのは C++20 から</strong>で、<code>-std=c++17</code> では g++・clang++ ともエラー。<code>[over.match.class.deduct]</code>（N4861 12.4.1.8／N4950 12.2.2.9））。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+template &lt;typename T&gt; struct Box {
+    T v;
+    T get() const { return v; }
+};
+
+template &lt;typename T&gt; struct Printer {                    // 一次テンプレート
+    static void print(const T &amp;v) { std::cout &lt;&lt; &quot;value &quot; &lt;&lt; v &lt;&lt; '\n'; }
+};
+template &lt;typename T&gt; struct Printer&lt;T *&gt; {               // 部分特殊化：ポインタ
+    static void print(T *p) { std::cout &lt;&lt; &quot;pointer to &quot; &lt;&lt; *p &lt;&lt; '\n'; }
+};
+template &lt;&gt; struct Printer&lt;bool&gt; {                        // 完全特殊化
+    static void print(bool b) { std::cout &lt;&lt; (b ? &quot;yes&quot; : &quot;no&quot;) &lt;&lt; '\n'; }
+};
+
+int main() {
+    Box b{3};                       // Box&lt;int&gt;
+    std::pair p{1, 2.5};            // std::pair&lt;int, double&gt;
+    std::vector v{1, 2, 3};         // std::vector&lt;int&gt;
+    std::cout &lt;&lt; b.get() &lt;&lt; ' ' &lt;&lt; p.second &lt;&lt; ' ' &lt;&lt; v.size() &lt;&lt; '\n';
+    int n = 7;
+    Printer&lt;int&gt;::print(n);
+    Printer&lt;int *&gt;::print(&amp;n);
+    Printer&lt;bool&gt;::print(true);
+}
+</code></pre>
+<pre><code class="language-text">3 2.5 3
+value 7
+pointer to 7
+yes
+</code></pre>
+<ul>
+<li><strong>完全特殊化</strong>（<code>template &lt;&gt;</code>）は特定の引数だけを別実装にする。<strong>部分特殊化</strong>（<code>Printer&lt;T *&gt;</code>）は引数の「形」で選ぶ。<strong>部分特殊化はクラステンプレートと変数テンプレートだけ</strong>で、関数テンプレートにはできない（<code>[temp.class.spec]</code>（N4861 13.7.5。N4950 では名前が <code>[temp.spec.partial]</code>・13.7.6）・<code>[temp.expl.spec]</code>（N4861 13.9.3／N4950 13.9.4））。</li>
+<li>関数で「型ごとの別実装」が欲しいときは、<strong>特殊化よりオーバーロード</strong>（2 章）か <code>if constexpr</code>（3 節）を使う（関数の特殊化はオーバーロード解決の対象にならず、意図しない関数が選ばれることがある）。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+template &lt;typename T&gt; void f(T) { std::cout &lt;&lt; &quot;1: primary\n&quot;; }
+template &lt;&gt; void f(int *) { std::cout &lt;&lt; &quot;specialization of 1\n&quot;; }   // 1 の T = int * の特殊化
+template &lt;typename T&gt; void f(T *) { std::cout &lt;&lt; &quot;2: overload for T *\n&quot;; }
+
+int main() {
+    int n = 0;
+    f(&amp;n);
+}
+</code></pre>
+<pre><code class="language-text">2: overload for T *
+</code></pre>
+<ul>
+<li>上の例では、<code>f(&amp;n)</code> は<strong>特殊化ではなく、後から宣言したオーバーロード 2 を選ぶ</strong>（オーバーロード解決は一次テンプレートだけで行い、その後で選ばれたものの特殊化を探すため）。宣言の順序で結果が変わる罠なので、<strong>関数の特殊化を避けてオーバーロードにする</strong>。</li>
+<li><strong>非型テンプレート引数</strong>（<code>template &lt;int N&gt;</code>）で値を渡せる（<code>std::array&lt;int, 3&gt;</code> の <code>3</code>）。</li>
+</ul>
+<h3>2-1. 可変引数テンプレートと畳み込み式</h3>
+<p><code>typename... Ts</code> で<strong>任意個の型</strong>を受ける（可変引数テンプレート）。<code>(xs + ...)</code> の<strong>畳み込み式</strong>（C++17）で、引数列に演算子を適用する。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+template &lt;typename... Ts&gt; auto sum(Ts... xs) { return (xs + ...); }
+template &lt;typename... Ts&gt; void print_all(const Ts &amp;...xs) { ((std::cout &lt;&lt; xs &lt;&lt; ' '), ...); std::cout &lt;&lt; '\n'; }
+
+template &lt;int N&gt; struct Fact { static constexpr int value = N * Fact&lt;N - 1&gt;::value; };
+template &lt;&gt; struct Fact&lt;0&gt; { static constexpr int value = 1; };
+
+int main() {
+    std::cout &lt;&lt; sum(1, 2, 3) &lt;&lt; ' ' &lt;&lt; sum(1.5, 2) &lt;&lt; '\n';
+    print_all(1, &quot;two&quot;, 3.0);
+    std::cout &lt;&lt; Fact&lt;5&gt;::value &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">6 3.5
+1 two 3 
+120
+</code></pre>
+<ul>
+<li>畳み込み式で、<strong>引数が 0 個</strong>のとき使える演算子は <code>&amp;&amp;</code>（<code>true</code>）・<code>||</code>（<code>false</code>）・<code>,</code>（<code>void()</code>）だけ。<code>(xs + ...)</code> に引数 0 個で呼ぶとエラー（g++・clang++ とも）。</li>
+<li><code>Fact&lt;5&gt;</code> は<strong>コンパイル時の再帰</strong>。今は <code>constexpr</code> 関数（11 章）で書くほうが読みやすい。</li>
+</ul>
+<hr />
+<h2>3. <code>if constexpr</code> と SFINAE</h2>
+<p>型によって処理を分けたいとき、C++17 の <strong><code>if constexpr</code></strong> は、<strong>条件が偽の枝をインスタンス化しない</strong>（その型では<strong>コンパイルできなくてよい</strong>）。前節の <code>kind()</code> がその例。</p>
+<ul>
+<li><strong>テンプレートの外</strong>の <code>if constexpr</code> は、偽の枝も<strong>ふつうに検査される</strong>（未宣言の名前があればエラー）。テンプレートの中でも、<strong><code>T</code> に依存しない名前</strong>（未宣言の関数など）は定義の時点で検査される。捨てられるのは、<code>T</code> に依存する部分（<code>T::nope()</code> など）のインスタンス化だけ（g++・clang++ で確かめた）。</li>
+<li>通常の <code>if</code> では、<strong>両方の枝が型検査される</strong>（<code>T</code> が <code>int</code> のとき <code>T::size()</code> を書いた枝でエラーになる）。</li>
+<li>古い書き方は <strong>SFINAE</strong>（置換の失敗はエラーでなく候補から外す）で、<code>std::enable_if</code> を使った。<strong>今は <code>if constexpr</code> と concepts（次節）で書く</strong>。</li>
+</ul>
+<hr />
+<h2>4. concepts（C++20）</h2>
+<p><strong>concept</strong> は、テンプレート引数が満たすべき条件に名前を付けたもの。<code>requires</code> 節・制約つきの型パラメータ・<code>auto</code> に付けて使う。条件を満たさないと、<strong>「何が足りないか」を直接指す</strong>診断になる。</p>
+<pre><code class="language-cpp">#include &lt;concepts&gt;
+#include &lt;iostream&gt;
+
+template &lt;std::integral T&gt; T twice(T v) { return v * 2; }                         // 標準の concept
+
+template &lt;typename T&gt; concept Printable = requires(T t) { std::cout &lt;&lt; t; };      // 自作の concept
+void show(Printable auto x) { std::cout &lt;&lt; x &lt;&lt; '\n'; }                           // 略記の関数テンプレート
+
+template &lt;typename T&gt; requires std::floating_point&lt;T&gt; T half(T v) { return v / 2; }
+
+int main() {
+    std::cout &lt;&lt; twice(21) &lt;&lt; ' ' &lt;&lt; half(3.0) &lt;&lt; '\n';
+    show(5);
+    show(&quot;s&quot;);
+}
+</code></pre>
+<pre><code class="language-text">42 1.5
+5
+s
+</code></pre>
+<pre><code class="language-cpp">#include &lt;concepts&gt;
+template &lt;std::integral T&gt; T twice(T v) { return v * 2; }
+int main() { return twice(1.5); }
+</code></pre>
+<pre><code class="language-text">main.cpp:3:26: error: no matching function for call to 'twice(double)'
+</code></pre>
+<ul>
+<li>制約を満たさない呼び出し（<code>twice(1.5)</code>）は、<strong>テンプレートの中ではなく呼び出しの所で</strong>エラーになる（<code>[temp.constr]</code>（N4861／N4950 とも 13.5）・<code>[temp.concept]</code>（N4861 13.7.8／N4950 13.7.9））。制約を使うと、<code>std::sort</code> に <code>&lt;</code> の無い型を渡したときのような<strong>長いエラーが短く</strong>なる。</li>
+<li><code>&lt;concepts&gt;</code> の <code>std::integral</code>・<code>std::floating_point</code>・<code>std::same_as</code>・<code>std::convertible_to</code>、<code>&lt;iterator&gt;</code> の <code>std::forward_iterator</code>、<code>&lt;ranges&gt;</code> の <code>std::ranges::range</code> などが標準。<strong>自作するより標準を探す</strong>。</li>
+</ul>
+<hr />
+<h2>5. 落とし穴</h2>
+<h3>5-1. 整数昇格はテンプレートでも起きる</h3>
+<p><code>T</code> が <code>char</code> や <code>short</code> でも、<code>a + b</code> は<strong>整数昇格</strong>（<code>c-basic</code> 3 章）で <code>int</code> になる。<code>auto</code> の戻り値は <code>int</code> に推論される。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+
+template &lt;typename T&gt; auto add(T a, T b) { return a + b; }
+
+int main() {
+    static_assert(std::is_same_v&lt;decltype(add&lt;char&gt;('a', 'b')), int&gt;);
+    static_assert(std::is_same_v&lt;decltype(add&lt;short&gt;(1, 2)), int&gt;);
+    static_assert(std::is_same_v&lt;decltype(add&lt;unsigned char&gt;(1, 2)), int&gt;);
+    static_assert(std::is_same_v&lt;decltype(add&lt;long&gt;(1, 2)), long&gt;);
+    std::cout &lt;&lt; add&lt;char&gt;(100, 100) &lt;&lt; '\n';           // char に収まらないが、int なので 200
+}
+</code></pre>
+<pre><code class="language-text">200
+</code></pre>
+<ul>
+<li>戻り値を <code>T</code> に<strong>固定</strong>したいなら <code>-&gt; T</code> と書く（このときは <code>char</code> に収まらない値が<strong>変換</strong>される）。</li>
+</ul>
+<h3>5-2. 依存名には <code>typename</code> が要る</h3>
+<p><code>T::value_type</code> のように、<strong><code>T</code> に依存する名前が型を指す</strong>ときは <code>typename</code> を前に付ける（付けないと、値として読まれる。<code>[temp.res]</code>（N4861／N4950 とも 13.8））。</p>
+<pre><code class="language-cpp">template &lt;typename T&gt; void f() { T::value_type x; (void)x; }
+int main() {}
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:1:34: error: need 'typename' before 'T::value_type' because 'T' is a dependent scope [-Wtemplate-body]
+main.cpp:1:57: error: 'x' was not declared in this scope [-Wtemplate-body]
+[clang++ 21.1.8]
+main.cpp:1:34: error: missing 'typename' prior to dependent type name 'T::value_type'
+</code></pre>
+<ul>
+<li>C++20 で <code>typename</code> が不要な文脈が増えた（戻り値型・メンバ宣言など）が、<strong>上のような変数宣言では要る</strong>。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>型だけ違う同じ処理</td>
+<td>関数テンプレート（<code>void *</code>・マクロにしない）</td>
+</tr>
+<tr>
+<td>引数の型が衝突する</td>
+<td>型パラメータを分ける。または明示する</td>
+</tr>
+<tr>
+<td>引数を別の関数へそのまま渡す</td>
+<td><strong>転送参照 <code>T &amp;&amp;</code> と <code>std::forward&lt;T&gt;</code></strong></td>
+</tr>
+<tr>
+<td>型ごとに別の実装（関数）</td>
+<td>オーバーロードか <code>if constexpr</code>。<strong>関数の特殊化は避ける</strong></td>
+</tr>
+<tr>
+<td>型ごとに別の実装（クラス）</td>
+<td>部分特殊化・完全特殊化</td>
+</tr>
+<tr>
+<td>型に条件を付ける</td>
+<td><strong>concepts</strong>（<code>requires</code>・標準の concept）</td>
+</tr>
+<tr>
+<td>任意個の引数</td>
+<td>可変引数テンプレートと畳み込み式</td>
+</tr>
+<tr>
+<td><code>T::型名</code> を書く</td>
+<td><code>typename</code> を付ける</td>
+</tr>
+<tr>
+<td>戻り値が <code>char</code>・<code>short</code> の演算</td>
+<td>昇格に注意。<code>-&gt; T</code> で固定</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ol>
+<li><strong>推論の衝突</strong>（<code>maxv(1, 2.5)</code>）。</li>
+<li><strong>値渡しの <code>T</code> は <code>const</code>・参照を落とす</strong>。配列はポインタになる。</li>
+<li><strong><code>T &amp;&amp;</code> が転送参照なのは、テンプレート引数のときだけ</strong>（<code>std::vector&lt;T&gt; &amp;&amp;</code> は右辺値参照）。</li>
+<li><strong>転送参照の引数を <code>std::forward</code> せずに渡す</strong>とコピーになる。</li>
+<li><strong>関数テンプレートの特殊化</strong>がオーバーロード解決で選ばれず、意図しない関数が呼ばれる。</li>
+<li><strong>整数昇格</strong>（<code>add&lt;char&gt;</code> は <code>int</code>）。</li>
+<li><strong><code>typename</code> の付け忘れ</strong>。</li>
+<li><strong>定義を <code>.cpp</code> に書き、使う側で見えない</strong>（リンクエラー）。ヘッダに書く。</li>
+<li><strong>エラーが長い</strong>ので、制約（concepts）で早めに止める。</li>
+<li><strong><code>std::enable_if</code> を新しく書かない</strong>。<code>if constexpr</code> と concepts。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>関数テンプレートの引数推論、衝突はエラー</td>
+<td><code>[temp.deduct]</code>（N4861 13.10.2／N4950 13.10.3）・<code>[temp.deduct.call]</code>（N4861 13.10.2.1／N4950 13.10.3.2）。実行：1 節の例と <code>diagsev</code></td>
+</tr>
+<tr>
+<td>値渡しは参照・<code>const</code> を落とし、<code>T &amp;</code> は <code>const</code> を残す。<code>T &amp;&amp;</code> は転送参照</td>
+<td><code>[temp.deduct.call]</code>（N4861 13.10.2.1／N4950 13.10.3.2）・<code>[temp.deduct.partial]</code>（N4861 13.10.2.4／N4950 13.10.3.5）。実行：1-1 の例（<code>int int int*</code>／<code>int const int</code>／<code>int&amp; int</code>）</td>
+</tr>
+<tr>
+<td>参照の折りたたみ・<code>std::forward</code> による完全転送</td>
+<td><code>[dcl.ref]</code>（N4861 9.3.3.2／N4950 9.3.4.3）・<code>[forward]</code>（N4861 20.2.4／N4950 22.2.4）。実行：1-2 の例（<code>copy</code>／<code>move</code>／<code>copy</code>）</td>
+</tr>
+<tr>
+<td>クラステンプレートの実引数推論（CTAD、C++17）</td>
+<td><code>[over.match.class.deduct]</code>（N4861 12.4.1.8／N4950 12.2.2.9）。実行：2 節の例</td>
+</tr>
+<tr>
+<td>部分特殊化・完全特殊化（関数に部分特殊化は無い）</td>
+<td><code>[temp.class.spec]</code>（N4861 13.7.5。N4950 では名前が <code>[temp.spec.partial]</code>・13.7.6）・<code>[temp.expl.spec]</code>（N4861 13.9.3／N4950 13.9.4）。実行：2 節の 2 つの例（後者は、特殊化でなく後から宣言したオーバーロードが選ばれた）</td>
+</tr>
+<tr>
+<td>畳み込み式（C++17）</td>
+<td><code>[expr.prim.fold]</code>（N4861／N4950 とも 7.5.6）。実行：2-1 の例</td>
+</tr>
+<tr>
+<td><code>if constexpr</code> は偽の枝をインスタンス化しない</td>
+<td><code>[stmt.if]</code>（N4861 8.5.1／N4950 8.5.2）。実行：1-1 の <code>kind()</code></td>
+</tr>
+<tr>
+<td>concepts と <code>requires</code>、制約を満たさない呼び出しはその場でエラー</td>
+<td><code>[temp.constr]</code>（N4861／N4950 とも 13.5）・<code>[temp.concept]</code>（N4861 13.7.8／N4950 13.7.9）・<code>[expr.prim.req]</code>（N4861／N4950 とも 7.5.7）。実行：4 節の例と <code>diagsev</code></td>
+</tr>
+<tr>
+<td>昇格はテンプレートの中でも起きる</td>
+<td><code>[expr.arith.conv]</code>（N4861／N4950 とも 7.4）・<code>[conv.prom]</code>（N4861 7.3.6／N4950 7.3.7）。実行：5-1 の <code>static_assert</code> 群（<code>200</code>）</td>
+</tr>
+<tr>
+<td>依存名が型を指すときは <code>typename</code> が要る</td>
+<td><code>[temp.res]</code>（N4861／N4950 とも 13.8）。実行：5-2 の <code>diffcc</code>（g++・clang++ ともエラー。<strong>エラーの数と文面は違う</strong>）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="06-inherit.html">継承と仮想関数（virtual デストラクタ・override／final・スライシング）</a></div><div><a href="08-container.html">STL コンテナ（vector・string・array・map・unordered_map・set と無効化規則）</a> →</div></div>
+</div></body></html>

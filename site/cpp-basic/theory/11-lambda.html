@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ラムダ・関数オブジェクト・constexpr（キャプチャ・std::function・コンパイル時計算） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ラムダ・関数オブジェクト・constexpr（キャプチャ・std::function・コンパイル時計算）</nav>
+<h1>ラムダ・関数オブジェクト・constexpr（キャプチャ・std::function・コンパイル時計算）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>関数オブジェクト</strong>（<code>operator()</code> を持つクラス）と<strong>ラムダ式</strong>の関係を説明できる。</li>
+<li><strong>キャプチャ</strong>（<code>[x]</code>・<code>[&amp;x]</code>・<code>[=]</code>・<code>[&amp;]</code>・<code>[x = std::move(y)]</code>）の違いを使い分け、<strong>ぶら下がるキャプチャ</strong>を避けられる。</li>
+<li><code>std::function</code> が何を支払って何を得るか（型消去）を説明できる。</li>
+<li><strong><code>constexpr</code> 関数</strong>と <strong><code>consteval</code></strong> を使い、コンパイル時に計算できる条件を言える。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>、メモリに触れる例は <code>-g -fsanitize=address,undefined</code> も付けた。x86-64 Linux（LP64）。C の関数ポインタとコールバック（<code>qsort</code>）は <code>c-basic</code> 7 章。</p>
+<hr />
+<h2>1. 関数オブジェクトとラムダ</h2>
+<p><strong>関数オブジェクト</strong>は、<strong><code>operator()</code> を定義したクラスのオブジェクト</strong>。関数のように呼べて、<strong>状態（メンバ）を持てる</strong>。ふつうの関数ポインタと違い、コンパイラが<strong>呼び出しを展開しやすい</strong>（型がテンプレート引数として見える）。<strong>ラムダ式</strong>は、その場で書ける関数オブジェクトの略記で、コンパイラが<strong>名前のない専用のクラス</strong>（クロージャ型）を作る。</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;functional&gt;
+#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+struct AddN {                                  // 手書きの関数オブジェクト
+    int n;
+    int operator()(int x) const { return x + n; }
+};
+int twice(int x) { return 2 * x; }
+
+int main() {
+    AddN add5{5};
+    auto lam = [k = 5](int x) { return x + k; };           // 同じことをラムダで
+    std::function&lt;int(int)&gt; f = add5;                       // 呼べるものなら何でも入る
+    std::cout &lt;&lt; add5(1) &lt;&lt; ' ' &lt;&lt; lam(1) &lt;&lt; ' ' &lt;&lt; f(1) &lt;&lt; '\n';
+    f = twice;
+    std::cout &lt;&lt; f(4) &lt;&lt; ' ';
+    f = [](int x) { return x * x; };
+    std::cout &lt;&lt; f(4) &lt;&lt; '\n';
+    std::vector&lt;int&gt; v{3, 1, 2};
+    std::sort(v.begin(), v.end(), std::greater&lt;&gt;());        // 標準の関数オブジェクト
+    for (int x : v) std::cout &lt;&lt; x &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+    int (*fp)(int) = +[](int x) { return x + 1; };          // キャプチャが無ければ関数ポインタに変換できる
+    std::cout &lt;&lt; fp(1) &lt;&lt; ' ' &lt;&lt; sizeof([] {}) &lt;&lt; ' ' &lt;&lt; sizeof([k = 5] { return k; }) &lt;&lt; ' ' &lt;&lt; sizeof(f) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">6 6 6
+8 16
+3 2 1 
+2 1 4 32
+</code></pre>
+<ul>
+<li>ラムダの形は <code>[キャプチャ](引数) -&gt; 戻り値の型 { 本体 }</code>。<strong>戻り値の型は省略できる</strong>（<code>return</code> から推論）。引数なしなら <code>()</code> も省ける（<code>[] {}</code>）。</li>
+<li><strong>ラムダの <code>operator()</code> は既定で <code>const</code></strong>。キャプチャした値を書き換えたいなら <code>mutable</code>。</li>
+<li><strong>キャプチャの無いラムダだけ、関数ポインタに変換できる</strong>（<code>+[](…){…}</code>）。C の <code>qsort</code> など、関数ポインタを要求する API に渡せる。</li>
+<li>最後の行の大きさは、この環境の結果：キャプチャ無しは 1、<code>int</code> を 1 つ持つと 4、<code>std::function</code> は 32。<strong>ラムダは <code>std::function</code> より軽い</strong>（<code>sizeof</code> は規格が決めない）。</li>
+</ul>
+<hr />
+<h2>2. キャプチャ</h2>
+<p>ラムダの本体から、<strong>外側の変数を使うには、<code>[ ]</code> で取り込む（キャプチャ）</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[x]</code></td>
+<td><code>x</code> を<strong>コピー</strong>して持つ（<strong>作った時点の値</strong>）</td>
+</tr>
+<tr>
+<td><code>[&amp;x]</code></td>
+<td><code>x</code> への<strong>参照</strong>を持つ（元の変数を使う）</td>
+</tr>
+<tr>
+<td><code>[=]</code>・<code>[&amp;]</code></td>
+<td>使っている変数を<strong>全部コピー</strong>・<strong>全部参照</strong></td>
+</tr>
+<tr>
+<td><code>[x = 式]</code></td>
+<td><strong>初期化つきキャプチャ</strong>（C++14）。<code>std::move</code> した値を持たせられる</td>
+</tr>
+<tr>
+<td><code>[this]</code>・<code>[*this]</code></td>
+<td>オブジェクトへのポインタ・<strong>オブジェクトのコピー</strong>（C++17）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;utility&gt;
+
+int main() {
+    int x = 1;
+    auto by_val = [x]() { return x; };
+    auto by_ref = [&amp;x]() { return x; };
+    auto counter = [n = 0]() mutable { return ++n; };
+    x = 99;
+    std::cout &lt;&lt; by_val() &lt;&lt; ' ' &lt;&lt; by_ref() &lt;&lt; ' ' &lt;&lt; counter() &lt;&lt; counter() &lt;&lt; '\n';
+    auto p = std::make_unique&lt;int&gt;(7);
+    auto owner = [q = std::move(p)]() { return *q; };         // コピーできない値は move で持たせる
+    std::cout &lt;&lt; owner() &lt;&lt; ' ' &lt;&lt; (p == nullptr) &lt;&lt; '\n';
+    auto gen = [](auto a, auto b) { return a + b; };          // ジェネリックラムダ（C++14）
+    auto tmpl = []&lt;typename T&gt;(T a) { return a * 2; };        // テンプレート引数つき（C++20）
+    std::cout &lt;&lt; gen(1, 2.5) &lt;&lt; ' ' &lt;&lt; tmpl(21) &lt;&lt; ' ' &lt;&lt; [](int a) { return a + 1; }(1) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">1 99 12
+7 1
+3.5 42 2
+</code></pre>
+<ul>
+<li><code>by_val()</code> は 1（作った時点の値）、<code>by_ref()</code> は 99。<code>counter()</code> を 2 回呼ぶと <code>1</code>・<code>2</code>（<code>mutable</code> でコピーを更新）。</li>
+<li><strong>キャプチャできるのは自動変数だけ</strong>。大域変数と <code>static</code> な局所変数は、<code>[=]</code> でも<strong>コピーされず</strong>、本体から直接使われる（<code>int g</code>・<code>static int s</code>・自動変数 <code>loc</code> を <code>[=]</code> で使って、あとで 3 つとも書き換えると、呼んだときに <code>g</code>・<code>s</code> は新しい値、<code>loc</code> は作った時点の値になった。g++・clang++ で確かめた）。</li>
+<li><code>auto</code> の引数（ジェネリックラムダ）は、<strong>呼び出しごとに型が決まる</strong>（7 章のテンプレートと同じ規則）。</li>
+</ul>
+<h3>2-1. ぶら下がるキャプチャ</h3>
+<p><strong>参照キャプチャ</strong>（<code>[&amp;]</code>・<code>[&amp;x]</code>）や <code>[this]</code> を持つクロージャが、<strong>元の変数・オブジェクトより長生き</strong>すると、<strong>ぶら下がり参照</strong>になる（未定義動作）。<strong>関数から返す・<code>std::function</code> に保存する・スレッドや非同期に渡す</strong>ときが典型。</p>
+<pre><code class="language-cpp">#include &lt;functional&gt;
+
+std::function&lt;int()&gt; make() {
+    int local = 42;
+    return [&amp;local]() { return local; };      // 関数を出ると local は消える
+}
+
+int main() {
+    auto f = make();
+    return f();
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: stack-use-after-return
+</code></pre>
+<ul>
+<li>AddressSanitizer は <code>stack-use-after-return</code> を報告した（この環境）。<strong>クロージャを関数の外に出すなら、値キャプチャ（コピー・ムーブ）にする</strong>。</li>
+<li><strong><code>[=]</code> は <code>this</code> を暗黙にキャプチャする</strong>（メンバを「コピー」するのでなく、<strong><code>this</code> ポインタのコピー</strong>）。C++20 から<strong>非推奨</strong>で、コンパイラが警告する。<strong><code>[*this]</code></strong>（オブジェクトのコピー）か <code>[this]</code> と書く。</li>
+</ul>
+<pre><code class="language-cpp">struct S {
+    int v = 1;
+    auto get() { return [=]() { return v; }; }     // this を暗黙にキャプチャ
+};
+int main() { S s; return s.get()(); }
+</code></pre>
+<pre><code class="language-text">main.cpp:3:25: warning: implicit capture of 'this' via '[=]' is deprecated in C++20 [-Wdeprecated]
+</code></pre>
+<hr />
+<h2>3. <code>std::function</code></h2>
+<p><code>std::function&lt;R(Args…)&gt;</code> は、<strong>呼び出し方が合えば何でも保持できる</strong>（関数ポインタ・関数オブジェクト・ラムダ・メンバ関数）<strong>型消去</strong>の入れ物。<strong>コールバックを保存する・コンテナに入れる</strong>ときに使う。</p>
+<pre><code class="language-cpp">#include &lt;functional&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    std::function&lt;void()&gt; f;                 // 空
+    std::cout &lt;&lt; static_cast&lt;bool&gt;(f) &lt;&lt; ' ';
+    try {
+        f();
+    } catch (const std::bad_function_call &amp;) {
+        std::cout &lt;&lt; &quot;bad_function_call\n&quot;;
+    }
+}
+</code></pre>
+<pre><code class="language-text">0 bad_function_call
+</code></pre>
+<ul>
+<li><strong>代償</strong>：大きさ（この環境で 32 バイト）、<strong>呼び出しが間接的</strong>（インライン展開されにくい）、保持するものが大きいと<strong>ヒープを使う</strong>ことがある。</li>
+<li><strong><code>std::function</code> に入れられるのは、コピーできるものだけ</strong>。<code>unique_ptr</code> を <code>[q = std::move(p)]</code> で持つラムダは<strong>ムーブしかできない</strong>ので、<code>std::function</code> に入れるとエラー（g++・clang++ とも <code>static assertion failed</code>）。C++23 の <strong><code>std::move_only_function</code></strong>（libstdc++ 12 以降）ならムーブ専用の関数オブジェクトを保持できる（g++ 15・clang++ 21 で確かめた）。</li>
+<li><strong>空の <code>std::function</code> を呼ぶと <code>std::bad_function_call</code> を投げる</strong>。<code>if (f)</code> で確かめる。</li>
+<li><strong>関数の引数で呼べるものを受けるだけなら、テンプレート引数にする</strong>（<code>template &lt;typename F&gt; void run(F f)</code>。<code>std::function</code> は不要）。保存するときだけ <code>std::function</code>。</li>
+</ul>
+<hr />
+<h2>4. <code>constexpr</code></h2>
+<p><strong><code>constexpr</code> 関数</strong>は、<strong>引数が定数式なら、コンパイル時に評価できる</strong>関数。<strong>実行時の引数でも呼べる</strong>（そのときはふつうの関数）。結果を <code>constexpr</code> 変数・<code>static_assert</code>・配列の大きさ・テンプレート引数に使うと、<strong>コンパイル時に評価される</strong>。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+constexpr int fact(int n) {
+    int r = 1;
+    for (int i = 2; i &lt;= n; i++) r *= i;           // C++14 から、ループと局所変数が使える
+    return r;
+}
+consteval int sq(int n) { return n * n; }          // C++20：必ずコンパイル時
+
+int main() {
+    constexpr int a = fact(5);                     // コンパイル時
+    static_assert(fact(5) == 120);
+    int n = 4;
+    int b = fact(n);                               // 実行時にも呼べる
+    constexpr int c = sq(6);
+    std::cout &lt;&lt; a &lt;&lt; ' ' &lt;&lt; b &lt;&lt; ' ' &lt;&lt; c &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">120 24 36
+</code></pre>
+<ul>
+<li><code>constexpr</code> の<strong>変数は暗黙に <code>const</code></strong>、<strong>関数は暗黙に <code>inline</code></strong>（1 章）。名前空間範囲の <code>constexpr</code> 変数は <code>const</code> と同じく内部結合で、ヘッダで 1 つにしたいなら <code>inline constexpr</code>。<strong><code>consteval</code> の関数は、定数でない引数で呼ぶとエラー</strong>（<code>sq(n)</code> は不可）。</li>
+<li>使える機能は版で広がっている（C++14 でループ・局所変数、C++17 でラムダ、C++20 で <code>std::vector</code>・<code>std::string</code> を<strong>コンパイル時に作って捨てる</strong>ことと仮想関数、C++23 で更に拡張）。<strong>どこまでを <code>constexpr</code> にできるかは、コンパイラが検査する</strong>。</li>
+</ul>
+<h3>4-1. コンパイル時評価は未定義動作を拒否する</h3>
+<p>定数式の評価で<strong>未定義動作</strong>（符号付き整数のオーバーフロー・範囲外アクセス・<code>nullptr</code> の逆参照など）が起きると、<strong>コンパイルエラー</strong>になる。<strong>未定義動作を、実行前に見つける手段</strong>になる。</p>
+<pre><code class="language-cpp">#include &lt;climits&gt;
+
+constexpr int big() { return INT_MAX + 1; }
+constexpr int k = big();                            // オーバーフロー：定数式ではない
+consteval int sq(int n) { return n * n; }
+int main() {
+    int n = 3;
+    return sq(n) + k;                               // n は定数式ではない
+}
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:3:38: warning: integer overflow in expression of type 'int' results in '-2147483648' [-Woverflow]
+main.cpp:3:38: error: overflow in constant expression [-fpermissive]
+main.cpp:8:14: error: call to consteval function 'sq(n)' is not a constant expression
+main.cpp:8:15: error: the value of 'n' is not usable in a constant expression
+[clang++ 21.1.8]
+main.cpp:3:38: warning: overflow in expression; result is -2'147'483'648 with type 'int' [-Winteger-overflow]
+main.cpp:3:15: error: constexpr function never produces a constant expression [-Winvalid-constexpr]
+main.cpp:4:15: error: constexpr variable 'k' must be initialized by a constant expression
+main.cpp:8:12: error: call to consteval function 'sq' is not a constant expression
+</code></pre>
+<ul>
+<li><code>constexpr</code> は「<strong>コンパイル時に計算できる</strong>」ことの保証で、「<strong>必ずコンパイル時に計算する</strong>」ことではない。<code>constexpr int x = f();</code> や <code>static_assert</code> のように<strong>定数が要る文脈</strong>で初めて保証される。<strong>必ず</strong>にしたいなら <code>consteval</code>（または <code>constexpr</code> 変数に代入）。</li>
+<li>C++23 の <strong><code>if consteval</code></strong> で、コンパイル時と実行時で処理を分けられる（1 章の例）。</li>
+</ul>
+<hr />
+<h2>5. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>小さな無名の関数（アルゴリズムの引数）</td>
+<td>ラムダ</td>
+</tr>
+<tr>
+<td>状態や複数の関数を持つ</td>
+<td>関数オブジェクト（クラス）にする</td>
+</tr>
+<tr>
+<td>作った時点の値を使う</td>
+<td><strong>値キャプチャ</strong>（<code>[x]</code>）</td>
+</tr>
+<tr>
+<td>クロージャを関数の外へ出す・保存する</td>
+<td><strong>値キャプチャ</strong>。参照キャプチャを避ける</td>
+</tr>
+<tr>
+<td>コピーできない値を持たせる</td>
+<td>初期化つきキャプチャ <code>[p = std::move(p)]</code></td>
+</tr>
+<tr>
+<td>メンバ関数の中のラムダ</td>
+<td><code>[this]</code> か <code>[*this]</code>。<code>[=]</code> に頼らない</td>
+</tr>
+<tr>
+<td>コールバックを保存する</td>
+<td><code>std::function</code></td>
+</tr>
+<tr>
+<td>コールバックを呼ぶだけの関数</td>
+<td>テンプレート引数 <code>F</code>（<code>std::function</code> は不要）</td>
+</tr>
+<tr>
+<td>定数にしたい値・小さな計算</td>
+<td><code>constexpr</code> 変数・関数</td>
+</tr>
+<tr>
+<td>実行時に呼んではいけない</td>
+<td><code>consteval</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 落としやすい点</h2>
+<ol>
+<li><strong>参照キャプチャのクロージャが、変数より長生きする</strong>（<code>stack-use-after-return</code>）。</li>
+<li><strong><code>[=]</code> は <code>this</code> ポインタをコピー</strong>する（メンバのコピーではない。C++20 で非推奨）。</li>
+<li><strong><code>[x]</code> は作った時点の値</strong>。後で元を変えても反映されない。</li>
+<li><strong>ラムダの <code>operator()</code> は <code>const</code></strong>。値キャプチャの変更は <code>mutable</code>。</li>
+<li><strong><code>std::function</code> は空かもしれない</strong>（呼ぶと <code>bad_function_call</code>）。</li>
+<li><strong><code>std::function</code> を引数に使うと、間接呼び出しと割り当ての費用</strong>がかかる。</li>
+<li><strong><code>constexpr</code> は「必ずコンパイル時」ではない</strong>。必ずなら <code>consteval</code>。</li>
+<li><strong><code>constexpr</code> 関数の中の未定義動作は、コンパイル時評価で初めて見つかる</strong>。</li>
+<li><strong>キャプチャのあるラムダは、関数ポインタに変換できない</strong>。</li>
+<li><strong>ジェネリックラムダの <code>auto</code> の昇格</strong>（7 章と同じ）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ラムダ式はクロージャ型の関数オブジェクトを作る。<code>operator()</code> は既定で <code>const</code>、<code>mutable</code> で外せる</td>
+<td><code>[expr.prim.lambda]</code>（N4861／N4950 とも 7.5.5）・<code>[expr.prim.lambda.closure]</code>（N4861 7.5.5.1／N4950 7.5.5.2）。実行：1 節・2 節の例（<code>counter()</code> が <code>1</code>・<code>2</code>）</td>
+</tr>
+<tr>
+<td>キャプチャの種類（値・参照・初期化つき・<code>this</code>・<code>*this</code>）</td>
+<td><code>[expr.prim.lambda.capture]</code>（N4861 7.5.5.2／N4950 7.5.5.3）。実行：2 節の例（<code>1 99 12</code>／<code>7 1</code>）</td>
+</tr>
+<tr>
+<td>キャプチャの無いラムダは関数ポインタに変換できる</td>
+<td><code>[expr.prim.lambda.closure]</code>（N4861 7.5.5.1／N4950 7.5.5.2）。実行：1 節の例（<code>2</code>）。<code>sizeof</code> は <strong>この環境の結果</strong>（規格が決めない）</td>
+</tr>
+<tr>
+<td>ジェネリックラムダ（C++14）とテンプレート引数つきラムダ（C++20）</td>
+<td><code>[expr.prim.lambda]</code>（N4861／N4950 とも 7.5.5）。実行：2 節の例（<code>3.5 42 2</code>）</td>
+</tr>
+<tr>
+<td>参照キャプチャが元より長生きするとぶら下がる（未定義）</td>
+<td><code>[expr.prim.lambda.capture]</code>（N4861 7.5.5.2／N4950 7.5.5.3）・<code>[basic.life]</code>（N4861／N4950 とも 6.7.3）。実行：2-1 の ASan（<code>stack-use-after-return</code>）</td>
+</tr>
+<tr>
+<td><code>[=]</code> による <code>this</code> の暗黙キャプチャは C++20 で非推奨</td>
+<td><code>[depr.capture.this]</code>（N4861 D.2／N4950 D.3）。実行：2-1 の <code>diagsev</code>（g++・clang++ とも警告）</td>
+</tr>
+<tr>
+<td><code>std::function</code> は型消去の入れ物、空を呼ぶと <code>bad_function_call</code></td>
+<td><code>[func.wrap.func]</code>（N4861 20.14.16.2／N4950 22.10.17.3）。実行：1 節の例（保持と置き換え）、3 節の例（<code>0 bad_function_call</code>）</td>
+</tr>
+<tr>
+<td><code>constexpr</code> 関数・変数、<code>consteval</code>、定数式での未定義動作の拒否</td>
+<td><code>[dcl.constexpr]</code>（N4861 9.2.5／N4950 9.2.6）・<code>[expr.const]</code>（N4861／N4950 とも 7.7）。実行：4 節の例（<code>120 24 36</code>）、4-1 の <code>diffcc</code>（オーバーフローと <code>consteval</code> への実行時の引数がエラー）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="10-smartptr.html">スマートポインタと所有権（unique_ptr・shared_ptr・weak_ptr・make_*）</a></div><div><a href="12-error.html">例外と未定義動作・安全な書き方（例外・noexcept・サニタイザ・警告）</a> →</div></div>
+</div></body></html>

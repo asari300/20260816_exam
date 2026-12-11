@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>参照と関数（参照・オーバーロード・既定引数・演算子オーバーロード） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 参照と関数（参照・オーバーロード・既定引数・演算子オーバーロード）</nav>
+<h1>参照と関数（参照・オーバーロード・既定引数・演算子オーバーロード）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>参照</strong>（<code>T &amp;</code>・<code>const T &amp;</code>）の性質と、ポインタとの違いを説明できる。</li>
+<li>引数を<strong>値・参照・const 参照</strong>のどれで渡すか判断できる。</li>
+<li><strong>ぶら下がり参照</strong>（寿命が尽きたものを指す参照）を作る書き方を見抜ける。</li>
+<li><strong>オーバーロード解決</strong>と<strong>既定引数</strong>の規則を説明できる。</li>
+<li><strong>関数の引数の評価順序は未規定</strong>であること（g++ と clang++ で違った）を知っている。</li>
+<li><code>operator+</code>・<code>operator&lt;&lt;</code> を書ける。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>、x86-64 Linux（LP64）。メモリの誤りを見せる例は <code>-g -fsanitize=address,undefined</code> も付けた。右辺値参照（<code>T &amp;&amp;</code>）とムーブは 5 章。</p>
+<hr />
+<h2>1. 参照</h2>
+<p><strong>参照は、既存のオブジェクトの別名</strong>。宣言は <code>T &amp;r = obj;</code>。ポインタと違って、次の性質がある。</p>
+<ul>
+<li><strong>宣言と同時に初期化する</strong>（空の参照は無い）。</li>
+<li><strong>付け替えられない</strong>。<code>r = z;</code> は <code>r</code> が指す先（元の変数）への<strong>代入</strong>であって、別のものを指すようにはならない。</li>
+<li>使うときに <code>*</code> や <code>&amp;</code> は要らない（<code>r</code> と書けば、指す先の値）。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+void swap_int(int &amp;a, int &amp;b) { int t = a; a = b; b = t; }
+std::string make() { return &quot;temp&quot;; }
+
+int main() {
+    int x = 1, y = 2;
+    swap_int(x, y);              // 呼び出し側は &amp; を付けない
+    std::cout &lt;&lt; x &lt;&lt; ' ' &lt;&lt; y &lt;&lt; '\n';
+    int &amp;r = x;
+    int z = 99;
+    r = z;                       // 付け替えではなく、x への代入
+    std::cout &lt;&lt; x &lt;&lt; ' ' &lt;&lt; (&amp;r == &amp;x) &lt;&lt; '\n';
+    const std::string &amp;s = make();   // 一時オブジェクトを const 参照が延命する
+    std::cout &lt;&lt; s &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">2 1
+99 1
+temp
+</code></pre>
+<ul>
+<li><strong><code>const T &amp;</code> は右辺値（一時オブジェクト）にも束縛でき、その寿命を参照の寿命まで延ばす</strong>（<code>[class.temporary]</code>（N4861／N4950 とも 6.7.7））。<code>T &amp;</code>（非 const）は右辺値に束縛できない。</li>
+<li><strong>ポインタとの使い分け</strong>: 「無い」を表したい・付け替えたい・コンテナに入れたいならポインタ（または 10 章のスマートポインタ）。「必ずある」引数・戻り値には参照。</li>
+</ul>
+<h3>1-1. 引数の渡し方</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>渡し方</th>
+<th>書き方</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>値</td>
+<td><code>f(T x)</code></td>
+<td>小さい型（<code>int</code>・<code>double</code>）。呼び出し先で変更してよい（コピーに対して）</td>
+</tr>
+<tr>
+<td>const 参照</td>
+<td><code>f(const T &amp;x)</code></td>
+<td><strong>読むだけの大きな型</strong>（<code>std::string</code>・<code>std::vector</code>）。コピーを避ける</td>
+</tr>
+<tr>
+<td>参照</td>
+<td><code>f(T &amp;x)</code></td>
+<td>呼び出し元を変更する（出力引数）</td>
+</tr>
+<tr>
+<td>ポインタ</td>
+<td><code>f(T *p)</code></td>
+<td>「無い」を許す。呼び出し側に <code>&amp;</code> が見える</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct Noisy {
+    Noisy() { std::cout &lt;&lt; &quot;ctor\n&quot;; }
+    Noisy(const Noisy &amp;) { std::cout &lt;&lt; &quot;copy\n&quot;; }
+};
+void by_value(Noisy) {}
+void by_ref(const Noisy &amp;) {}
+Noisy make() { return Noisy(); }
+
+int main() {
+    Noisy n;
+    by_value(n);
+    by_ref(n);
+    Noisy m = make();
+    (void)m;
+}
+</code></pre>
+<pre><code class="language-text">ctor
+copy
+ctor
+</code></pre>
+<ul>
+<li>値渡しは<strong>コピーコンストラクタを呼ぶ</strong>（<code>copy</code>）。const 参照は呼ばない。</li>
+<li><code>make()</code> が一時オブジェクトを返して <code>m</code> を初期化する所は、<strong>C++17 から省略が義務</strong>（コピーもムーブも起きない）。出力は <code>ctor</code> が 1 回（<code>m</code> の分）だけ（<code>[dcl.init.general]</code>（N4861 —／N4950 9.4.1）・<code>[class.copy.elision]</code>（N4861 11.10.5／N4950 11.9.6））。</li>
+</ul>
+<h3>1-2. ぶら下がり参照</h3>
+<p><strong>ローカル変数への参照を返す</strong>と、関数を出た時点で寿命が尽きる。<strong>一時オブジェクトを受け取って、そのまま参照で返す</strong>関数も、受け取った側の参照がぶら下がる。</p>
+<pre><code class="language-cpp">int &amp;f() {
+    int x = 1;
+    return x;
+}
+int main() { return f(); }
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:3:12: warning: reference to local variable 'x' returned [-Wreturn-local-addr]
+[clang++ 21.1.8]
+main.cpp:3:12: warning: reference to stack memory associated with local variable 'x' returned [-Wreturn-stack-address]
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+const std::string &amp;id(const std::string &amp;s) { return s; }
+
+int main() {
+    const std::string &amp;r = id(std::string(&quot;hello world, this is long&quot;));
+    std::cout &lt;&lt; r &lt;&lt; '\n';           // 一時オブジェクトは行末で消えている
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: heap-use-after-free
+</code></pre>
+<ul>
+<li>1 つ目は g++ も clang++ も警告した（<code>-Wreturn-local-addr</code>／<code>-Wreturn-stack-address</code>）。<strong>警告で通る</strong>ので見落としやすい。使えば未定義動作。</li>
+<li>2 つ目は延命されない。<strong>延命されるのは、一時オブジェクト（またはそのメンバ・配列の要素。<code>const std::string &amp;r = mk().m;</code> や、参照メンバを持つ集成体の <code>R r{std::string(&quot;…&quot;)};</code>）に直接束縛したときだけ</strong>で、関数を一度経由して返ってきた参照は延命されない。<code>R r(std::string(&quot;…&quot;));</code> のような丸括弧の初期化（C++20 の集成体の丸括弧初期化）や、コンストラクタに渡した一時オブジェクトを参照メンバに保存した場合も延命されない（ASan が g++・clang++ とも use-after-free 系を報告した）。g++ は <code>-Wdangling-reference</code> で警告し、AddressSanitizer は <code>heap-use-after-free</code> を報告した（長い文字列はヒープに置かれるため。短い文字列だとスタックに置かれ、g++ で試すと <code>stack-use-after-scope</code> の報告だった）。</li>
+</ul>
+<hr />
+<h2>2. オーバーロード</h2>
+<p>C++ では<strong>同じ名前の関数を、引数の型で区別して複数定義できる</strong>（C にはできない）。呼び出しでは、<strong>引数の型に最もよく合う</strong>ものが選ばれる（<code>[over.match]</code>（N4861 12.4／N4950 12.2））。<strong>戻り値の型は区別に使えない</strong>。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+void f(int) { std::cout &lt;&lt; &quot;int\n&quot;; }
+void f(long) { std::cout &lt;&lt; &quot;long\n&quot;; }
+void f(double) { std::cout &lt;&lt; &quot;double\n&quot;; }
+void f(const char *) { std::cout &lt;&lt; &quot;cstr\n&quot;; }
+void f(bool) { std::cout &lt;&lt; &quot;bool\n&quot;; }
+
+int main() {
+    f(1); f(1L); f(1.0f); f('a'); f(short{1}); f(&quot;s&quot;);
+    f(nullptr == nullptr);
+}
+</code></pre>
+<pre><code class="language-text">int
+long
+double
+int
+int
+cstr
+bool
+</code></pre>
+<ul>
+<li>完全一致が最優先。次に<strong>昇格</strong>（<code>char</code>・<code>short</code> → <code>int</code>、<code>float</code> → <code>double</code>）、その次に<strong>変換</strong>（<code>int</code> → <code>long</code>・<code>double</code>、整数 → <code>bool</code>）。<code>f(1.0f)</code> は昇格で <code>f(double)</code>、<code>f('a')</code> は <code>f(int)</code>。</li>
+<li>昇格より変換が劣ることが、<code>f(bool)</code> に勝手に落ちない理由。</li>
+</ul>
+<pre><code class="language-cpp">void f(int) {}
+void f(long) {}
+void f(double) {}
+int main() { f(1u); }
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:4:15: error: call of overloaded 'f(unsigned int)' is ambiguous
+[clang++ 21.1.8]
+main.cpp:4:14: error: call to 'f' is ambiguous
+</code></pre>
+<ul>
+<li><code>unsigned int</code> は <code>int</code>・<code>long</code>・<code>double</code> のどれへも「変換」で優劣がつかず、<strong>あいまい</strong>でエラー（g++・clang++ とも）。<code>static_cast</code> などで型を合わせる。</li>
+<li>オーバーロードは<strong>名前空間・スコープごと</strong>に探される（<code>using</code> や ADL が絡むと意外な関数が選ばれる。1 章）。メンバ関数の <code>const</code> の有無もオーバーロードになる（4 章）。</li>
+</ul>
+<h3>2-1. 既定引数</h3>
+<p>引数に<strong>既定値</strong>を付けられる。<strong>後ろの引数から</strong>連続して付ける。<strong>呼び出しのたびに式が評価される</strong>。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int area(int w, int h = 2, int d = 1) { return w * h * d; }
+
+int counter = 0;
+int next() { return ++counter; }
+int g(int a = next()) { return a; }
+
+int main() {
+    std::cout &lt;&lt; area(3) &lt;&lt; ' ' &lt;&lt; area(3, 4) &lt;&lt; ' ' &lt;&lt; area(3, 4, 5) &lt;&lt; '\n';
+    std::cout &lt;&lt; g() &lt;&lt; g() &lt;&lt; g(7) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">6 12 60
+127
+</code></pre>
+<ul>
+<li>既定値は<strong>宣言に 1 回だけ</strong>書く（ヘッダに書き、定義側には書かない。再度書くとエラー。<code>[dcl.fct.default]</code>（N4861 9.3.3.6／N4950 9.3.4.7））。</li>
+<li>オーバーロードと併用すると、<code>f(int)</code> と <code>f(int, int = 0)</code> のように<strong>あいまいになる</strong>組み合わせが作れる。<strong>どちらかにする</strong>。</li>
+<li>仮想関数の既定引数は、<strong>静的な型</strong>で決まる（6 章）。</li>
+</ul>
+<hr />
+<h2>3. 配列と引数</h2>
+<p>C と同じく、配列を引数にすると<strong>先頭へのポインタ</strong>になり、大きさが消える（<code>sizeof</code> がポインタの大きさ）。C++ は<strong>配列への参照</strong>を引数にできて、テンプレートと組み合わせると大きさが推論される。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+template &lt;std::size_t N&gt;
+std::size_t len(const int (&amp;)[N]) { return N; }
+
+std::size_t ptr_size(const int a[3]) { return sizeof a; }   // 仮引数の配列はポインタ
+
+int main() {
+    int a[5] = {};
+    std::cout &lt;&lt; sizeof a &lt;&lt; ' ' &lt;&lt; len(a) &lt;&lt; ' ' &lt;&lt; ptr_size(a) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">20 5 8
+</code></pre>
+<ul>
+<li><code>ptr_size</code> の <code>sizeof a</code> は 8（ポインタ）。どちらのコンパイラも警告する（<code>-Wsizeof-array-argument</code>）。</li>
+<li>実際には<strong>配列を直接渡すより <code>std::span</code>（C++20）・<code>std::vector</code>・<code>std::array</code></strong> を使う（8 章）。</li>
+</ul>
+<hr />
+<h2>4. 引数の評価順序</h2>
+<p><strong>関数の引数の評価順序は未規定</strong>（どちらを先に評価してもよく、実装が決める。<code>[intro.execution]</code>（N4861／N4950 とも 6.9.1）・<code>[expr.call]</code>（N4861 7.6.1.2／N4950 7.6.1.3））。C++17 で、<code>&lt;&lt;</code>・<code>&gt;&gt;</code>・<code>.</code>・<code>-&gt;</code>・<code>[]</code> などは<strong>左のオペランドが先</strong>、代入（<code>=</code>・<code>+=</code> など）は<strong>右辺が先</strong>と決まった。<strong>関数の引数は決まっていない</strong>。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int f(const char *s) { std::cout &lt;&lt; s &lt;&lt; ' '; return 0; }
+int add(int, int) { return 0; }
+
+int main() {
+    add(f(&quot;a&quot;), f(&quot;b&quot;));
+    std::cout &lt;&lt; '\n';
+    std::cout &lt;&lt; f(&quot;c&quot;) &lt;&lt; f(&quot;d&quot;) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+b a 
+c 0d 0
+[clang++ 21.1.8]
+a b 
+c 0d 0
+</code></pre>
+<ul>
+<li>1 行目：g++ は <code>b a</code>、clang++ は <code>a b</code>（<strong>どちらも規格に適合</strong>する。結果を前提にしない）。</li>
+<li>2 行目：<code>&lt;&lt;</code> の連鎖は C++17 から左から右に決まっている。出力の <code>c 0d 0</code> は、<code>f(&quot;c&quot;)</code> の出力、その戻り値の出力、<code>f(&quot;d&quot;)</code> の出力…の順（どちらのコンパイラも同じ）。</li>
+<li><strong>副作用のある式を、1 つの引数列に並べない</strong>。</li>
+</ul>
+<hr />
+<h2>5. 複数の値を返す</h2>
+<p>C のように出力引数（ポインタ）を使わず、<strong>構造体・<code>std::pair</code>・<code>std::tuple</code> を返し、構造化束縛（C++17）で受ける</strong>。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+struct DivMod { int q; int r; };
+DivMod divmod(int a, int b) { return {a / b, a % b}; }
+
+int main() {
+    auto [q, r] = divmod(7, 2);
+    auto [k, v] = std::pair{1, 'x'};
+    std::cout &lt;&lt; q &lt;&lt; ' ' &lt;&lt; r &lt;&lt; ' ' &lt;&lt; k &lt;&lt; v &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">3 1 1x
+</code></pre>
+<hr />
+<h2>6. 演算子オーバーロード</h2>
+<p><code>operator+</code>・<code>operator==</code>・<code>operator&lt;&lt;</code> などは<strong>普通の関数に演算子の名前を付けたもの</strong>。自分のクラスに意味のある演算子を定義できる。<strong>新しい演算子は作れず</strong>、組み込みの型だけの演算子の再定義もできない。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct Point {
+    int x, y;
+    bool operator==(const Point &amp;) const = default;     // C++20：メンバごとの比較
+};
+Point operator+(const Point &amp;a, const Point &amp;b) { return {a.x + b.x, a.y + b.y}; }
+std::ostream &amp;operator&lt;&lt;(std::ostream &amp;os, const Point &amp;p) { return os &lt;&lt; '(' &lt;&lt; p.x &lt;&lt; ',' &lt;&lt; p.y &lt;&lt; ')'; }
+
+int main() {
+    Point a{1, 2}, b{3, 4};
+    std::cout &lt;&lt; a + b &lt;&lt; ' ' &lt;&lt; (a == b) &lt;&lt; ' ' &lt;&lt; (a == Point{1, 2}) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">(4,6) 0 1
+</code></pre>
+<ul>
+<li><code>operator&lt;&lt;</code> は<strong>左の引数がストリーム</strong>で、<code>std::ostream</code> に自分でメンバを足せないので、非メンバで書く。<code>os</code> を返すから <code>&lt;&lt;</code> が連鎖できる。</li>
+<li>演算子は<strong>組み込みの意味に近づける</strong>（<code>+</code> で減算しない）。<code>&amp;&amp;</code>・<code>||</code>・<code>,</code> の再定義は、組み込みの短絡評価・順序を失うので避ける。</li>
+<li>C++20 では <code>==</code> と <code>&lt;=&gt;</code> を <code>= default</code> にでき、<code>!=</code>・<code>&lt;</code> などが自動で使える（1 章の例）。</li>
+</ul>
+<hr />
+<h2>7. <code>nodiscard</code> と戻り値</h2>
+<p>戻り値を<strong>無視してはいけない</strong>関数に、属性 <code>nodiscard</code>（C++17）を付けると、無視した呼び出しが<strong>警告</strong>になる。エラーの戻り値を無視する事故を防ぐ。属性は角括弧を 2 つ重ねて書く（本文ではコードの中だけに書く）。</p>
+<pre><code class="language-cpp">#include &lt;vector&gt;
+[[nodiscard]] int parse(const char *) { return 1; }
+int main() {
+    std::vector&lt;int&gt; v;
+    parse(&quot;1&quot;);
+    v.empty();
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">main.cpp:5:10: warning: ignoring return value of 'int parse(const char*)', declared with attribute 'nodiscard' [-Wunused-result]
+main.cpp:6:12: warning: ignoring return value of 'constexpr bool std::vector&lt;_Tp, _Alloc&gt;::empty() const [with _Tp = int; _Alloc = std::allocator&lt;int&gt;]', declared with attribute 'nodiscard' [-Wunused-result]
+</code></pre>
+<ul>
+<li>g++ も clang++ も警告する（<code>-Wunused-result</code>）。</li>
+<li>標準ライブラリでは、<code>std::vector::empty()</code> などに付いている（<code>empty()</code> を <code>clear()</code> と間違える事故を拾う。この環境の g++・clang++ とも、上の例の <code>v.empty();</code> に警告した）。</li>
+</ul>
+<hr />
+<h2>8. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>小さな型を読むだけ</td>
+<td>値渡し</td>
+</tr>
+<tr>
+<td>大きな型を読むだけ</td>
+<td><code>const T &amp;</code>（<code>std::string_view</code>・<code>std::span</code> も候補。8 章）</td>
+</tr>
+<tr>
+<td>呼び出し元の変数を書き換える</td>
+<td><code>T &amp;</code>（または戻り値で返す）</td>
+</tr>
+<tr>
+<td>「無い」を表したい</td>
+<td>ポインタ（所有しないなら生ポインタでよい）</td>
+</tr>
+<tr>
+<td>複数の値を返す</td>
+<td>構造体か <code>std::pair</code>、構造化束縛で受ける</td>
+</tr>
+<tr>
+<td>引数の型が違う同じ操作</td>
+<td>オーバーロード（または 7 章のテンプレート）</td>
+</tr>
+<tr>
+<td>省略できる引数</td>
+<td>既定引数（ヘッダの宣言に 1 回）</td>
+</tr>
+<tr>
+<td>戻り値を無視してほしくない</td>
+<td><code>nodiscard</code></td>
+</tr>
+<tr>
+<td>引数に副作用のある式</td>
+<td>別の文に分ける（評価順は未規定）</td>
+</tr>
+</tbody>
+</table></div>
+<h2>9. 落としやすい点</h2>
+<ol>
+<li><strong>ローカル変数・一時オブジェクトへの参照を返す</strong>。警告を放置しない。</li>
+<li><strong>関数を経由した const 参照は延命されない</strong>（<code>const std::string &amp;r = id(std::string(&quot;…&quot;));</code>）。</li>
+<li><strong><code>T &amp;</code> は右辺値に束縛できない</strong>。<code>const T &amp;</code> は可能。</li>
+<li><strong>参照は付け替えられない</strong>。<code>r = z;</code> は代入。</li>
+<li><strong>オーバーロードのあいまい</strong>（<code>unsigned</code> → <code>int</code>／<code>long</code>／<code>double</code>）。</li>
+<li><strong>既定引数は宣言に 1 回</strong>。ヘッダと定義の両方に書くとエラー。</li>
+<li><strong>既定引数と仮想関数</strong>（静的な型で決まる。6 章）。</li>
+<li><strong>引数の評価順序は未規定</strong>（g++ と clang++ で逆だった）。</li>
+<li><strong>配列引数の <code>sizeof</code></strong> はポインタの大きさ。</li>
+<li><strong><code>nodiscard</code> の戻り値を無視</strong>する。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>参照は初期化が必須で付け替えられない</td>
+<td><code>[dcl.ref]</code>（N4861 9.3.3.2／N4950 9.3.4.3）。実行：1 節の例（<code>x</code> が 99、<code>&amp;r == &amp;x</code>）</td>
+</tr>
+<tr>
+<td>const 参照は一時オブジェクトを延命する</td>
+<td><code>[class.temporary]</code>（N4861／N4950 とも 6.7.7）。実行：1 節の例（<code>temp</code>）</td>
+</tr>
+<tr>
+<td>値渡しはコピーを作る。プリ値からの初期化は省略が義務（C++17）</td>
+<td><code>[class.copy.elision]</code>（N4861 11.10.5／N4950 11.9.6）・<code>[dcl.init.general]</code>（N4861 —／N4950 9.4.1）。実行：1-1 の例（<code>ctor copy ctor</code>）</td>
+</tr>
+<tr>
+<td>ローカル変数への参照の返却は未定義動作の元（診断は警告で通る）</td>
+<td><code>[basic.life]</code>（N4861／N4950 とも 6.7.3）・<code>[stmt.return]</code>（N4861 8.7.3／N4950 8.7.4）。実行：1-2 の <code>diffcc</code>（<code>-Wreturn-local-addr</code>／<code>-Wreturn-stack-address</code>）</td>
+</tr>
+<tr>
+<td>関数を経由した参照は延命されない</td>
+<td><code>[class.temporary]</code>（N4861／N4950 とも 6.7.7）。実行：1-2 の ASan（<code>heap-use-after-free</code>）と g++ の <code>-Wdangling-reference</code></td>
+</tr>
+<tr>
+<td>オーバーロード解決：完全一致・昇格・変換、あいまいはエラー</td>
+<td><code>[over.match]</code>（N4861 12.4／N4950 12.2）・<code>[over.ics.rank]</code>（N4861 12.4.3.2／N4950 12.2.4.3）。実行：2 節の 2 つの例</td>
+</tr>
+<tr>
+<td>既定引数は後ろから・宣言に 1 回・呼び出しごとに評価</td>
+<td><code>[dcl.fct.default]</code>（N4861 9.3.3.6／N4950 9.3.4.7）。実行：2-1 の例（<code>6 12 60</code>／<code>127</code>）</td>
+</tr>
+<tr>
+<td>配列引数はポインタに調整される。配列への参照は大きさを保つ</td>
+<td><code>[dcl.fct]</code>（N4861 9.3.3.5／N4950 9.3.4.6）・<code>[dcl.ref]</code>（N4861 9.3.3.2／N4950 9.3.4.3）。実行：3 節の例（<code>20 5 8</code>、<code>-Wsizeof-array-argument</code>）</td>
+</tr>
+<tr>
+<td>関数の引数の評価順序は未規定（g++ と clang++ で逆）。<code>&lt;&lt;</code> は C++17 から左から右</td>
+<td><code>[intro.execution]</code>（N4861／N4950 とも 6.9.1）・<code>[expr.call]</code>（N4861 7.6.1.2／N4950 7.6.1.3）・<code>[expr.shift]</code>（N4861／N4950 とも 7.6.7）。実行：4 節の <code>diffcc</code>（<strong>処理系で違う</strong>）</td>
+</tr>
+<tr>
+<td>構造化束縛（C++17）</td>
+<td><code>[dcl.struct.bind]</code>（N4861／N4950 とも 9.6）。実行：5 節の例</td>
+</tr>
+<tr>
+<td>演算子オーバーロード、<code>operator==</code> の <code>= default</code>（C++20）</td>
+<td><code>[over.oper]</code>（N4861 12.6／N4950 12.4）・<code>[class.compare.default]</code>（N4861 11.11.1／N4950 11.10.1）。実行：6 節の例</td>
+</tr>
+<tr>
+<td><code>nodiscard</code> は無視した呼び出しの診断を促す</td>
+<td><code>[dcl.attr.nodiscard]</code>（N4861 9.12.8／N4950 9.12.9）。実行：7 節の <code>diagsev</code>（警告）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="02-types.html">型と初期化（一様初期化・auto・縮小変換・const と constexpr）</a></div><div><a href="04-class.html">クラスと RAII（コンストラクタ・デストラクタ・アクセス・メンバ初期化子）</a> →</div></div>
+</div></body></html>

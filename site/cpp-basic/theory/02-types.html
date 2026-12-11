@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>型と初期化（一様初期化・auto・縮小変換・const と constexpr） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 型と初期化（一様初期化・auto・縮小変換・const と constexpr）</nav>
+<h1>型と初期化（一様初期化・auto・縮小変換・const と constexpr）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>C++ の<strong>初期化の種類</strong>（<code>=</code>・<code>()</code>・<code>{}</code>・<code>{}</code> の空）を使い分け、<code>{}</code> が <code>initializer_list</code> を優先する罠を避けられる。</li>
+<li><strong>縮小変換</strong>（narrowing）が <code>{}</code> で禁じられること、g++ と clang++ で診断の重さが違うことを説明できる。</li>
+<li><strong>最も困った構文解析</strong>（most vexing parse）を見抜ける。</li>
+<li><code>auto</code> が<strong>参照と <code>const</code> を落とす</strong>こと、<code>auto&amp;</code>・<code>auto&amp;&amp;</code>・<code>decltype(auto)</code> の違いを言える。</li>
+<li><code>enum class</code>・<code>nullptr</code> を使い、<strong><code>const</code> と <code>constexpr</code> と <code>constinit</code></strong> の違いを説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>、x86-64 Linux（LP64）。整数昇格・符号付きオーバーフローなど <strong>C と同じ規則は <code>c-basic</code> を参照</strong>。</p>
+<hr />
+<h2>1. 初期化の種類</h2>
+<p>C++ には初期化の書き方が 4 つある。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>書き方</th>
+<th>名前</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int a = 1;</code></td>
+<td>コピー初期化</td>
+<td><code>explicit</code> なコンストラクタは使えない（4 章）</td>
+</tr>
+<tr>
+<td><code>int b(2);</code></td>
+<td>直接初期化</td>
+<td>関数宣言と読まれることがある（下）</td>
+</tr>
+<tr>
+<td><code>int c{3};</code></td>
+<td>リスト初期化（一様初期化）</td>
+<td><strong>縮小変換が禁止</strong>。<code>initializer_list</code> が優先</td>
+</tr>
+<tr>
+<td><code>int d{};</code></td>
+<td>値初期化</td>
+<td>0（または既定構築）で初期化される</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>初期化しない</strong>（<code>int x;</code>）と、組み込み型は<strong>不定値</strong>になる。<strong>不定値を読むのは未定義動作</strong>（<code>[basic.indet]</code>（N4861／N4950 とも 6.7.4）。<code>unsigned char</code>・<code>std::byte</code> に限り例外）。静的記憶域期間の変数（グローバル・<code>static</code>）は<strong>先にゼロで初期化</strong>される。</p>
+<pre><code class="language-cpp">int main() {
+    int x;
+    return x;
+}
+</code></pre>
+<pre><code class="language-text">main.cpp:3:12: warning: 'x' is used uninitialized [-Wuninitialized]
+</code></pre>
+<pre><code class="language-cpp">constexpr int f() {
+    int x;
+    return x;
+}
+constexpr int k = f();
+int main() {}
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:3:12: error: the value of 'x' is not usable in a constant expression
+[clang++ 21.1.8]
+main.cpp:3:12: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+main.cpp:5:15: error: constexpr variable 'k' must be initialized by a constant expression
+</code></pre>
+<ul>
+<li>1 つ目：このように単純なら、g++ も clang++ も警告を出す（<code>-Wall</code> の <code>-Wuninitialized</code>）。<strong>制御の流れが複雑になると警告は出なくなる</strong>。診断が出ないことは安全の証拠ではない。</li>
+<li>2 つ目：<code>constexpr</code> の中で未初期化の値を読むと、<strong>コンパイル時に必ずエラー</strong>になる（未定義動作の検出に使える）。</li>
+</ul>
+<h3>1-1. <code>{}</code> と <code>initializer_list</code></h3>
+<p><code>{}</code> による初期化では、<strong><code>std::initializer_list</code> を受けるコンストラクタが、他より優先</strong>される。<code>std::vector&lt;int&gt; v(3, 1)</code> は「要素 1 を 3 個」、<code>v{3, 1}</code> は「要素 3 と 1 の 2 個」になる。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+int main() {
+    int d{};
+    std::vector&lt;int&gt; v1(3, 1), v2{3, 1};
+    std::string s1(3, 'x'), s2{3, 'x'};
+    std::cout &lt;&lt; d &lt;&lt; ' ' &lt;&lt; v1.size() &lt;&lt; ' ' &lt;&lt; v2.size() &lt;&lt; ' ' &lt;&lt; s1.size() &lt;&lt; ' ' &lt;&lt; s2.size() &lt;&lt; '\n';
+    auto a = {1, 2};          // std::initializer_list&lt;int&gt;
+    auto b{1};                // int（C++17 以降）
+    std::cout &lt;&lt; sizeof(a) &lt;&lt; ' ' &lt;&lt; sizeof(b) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">0 3 2 3 2
+16 4
+</code></pre>
+<ul>
+<li><code>std::string s2{3, 'x'}</code> は <code>{char(3), 'x'}</code> の 2 文字になる（個数と文字の意味ではない）。<strong>個数と値は <code>()</code> で渡す</strong>。</li>
+<li><code>auto a = {1, 2}</code> は <code>initializer_list&lt;int&gt;</code>（ポインタと長さで 16 バイト）。<code>auto b{1}</code> は <strong><code>int</code></strong>。規格が <code>int</code> と定めたのは C++17 で、それ以前の規則は <code>initializer_list</code> だった。<strong>この環境のコンパイラは新しい規則を <code>-std=c++14</code> にも適用した</strong>（下の例）。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+int main() {
+    auto b{1};
+    std::cout &lt;&lt; sizeof(b) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">4
+</code></pre>
+<h3>1-2. 最も困った構文解析（most vexing parse）</h3>
+<p>「関数宣言に読めるものは、関数宣言になる」（<code>[dcl.ambig.res]</code>（N4861 9.3.2／N4950 9.3.3））。引数の括弧に見える所が、実は<strong>変数の宣言</strong>だと読まれる。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+
+struct T { T(int) {} };
+struct W { W(T) {} int v = 1; };
+
+int main() {
+    int n = 3;
+    W w(T(n));                // 関数 w の宣言：T 型の引数 n を取り W を返す
+    W w2{T{n}};               // {} なら変数
+    static_assert(std::is_function_v&lt;decltype(w)&gt;);
+    static_assert(std::is_same_v&lt;decltype(w2), W&gt;);
+    std::cout &lt;&lt; w2.v &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">1
+</code></pre>
+<ul>
+<li>g++ も clang++ も <code>-Wvexing-parse</code>（<code>-Wall</code> に入る）で警告した。<strong>警告を読み、<code>{}</code> で初期化する</strong>。</li>
+<li>引数なしの <code>W w();</code> も関数宣言。<strong>値初期化</strong>したいなら <code>W w{};</code>。<code>W w;</code> は<strong>既定初期化</strong>で、組み込み型のメンバは不定値のまま（<code>struct S { int v; };</code> なら <code>S s{};</code> は <code>v</code> が 0、<code>S s;</code> は不定）。</li>
+</ul>
+<hr />
+<h2>2. 縮小変換（narrowing）</h2>
+<p><code>{}</code> による初期化では、<strong>値が変わるかもしれない暗黙の変換</strong>（double → int、int → char、<strong>定数でない int → float・double</strong>、定数が収まらない場合）が<strong>不適格</strong>になる（<code>[dcl.init.list]</code>（N4861 9.4.4／N4950 9.4.5））。<code>=</code> ではただの暗黙変換なので通る。</p>
+<pre><code class="language-cpp">int main() {
+    int n = 300;
+    double d = 3.9;
+    int a{d};
+    char c{n};
+    char e{300};
+    unsigned u{-1};
+    int ok{3};
+    char f{65};
+    (void)a; (void)c; (void)e; (void)u; (void)ok; (void)f;
+}
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:4:11: warning: narrowing conversion of 'd' from 'double' to 'int' [-Wnarrowing]
+main.cpp:5:12: warning: narrowing conversion of 'n' from 'int' to 'char' [-Wnarrowing]
+main.cpp:6:12: error: narrowing conversion of '300' from 'int' to 'char' [-Wnarrowing]
+main.cpp:7:16: error: narrowing conversion of '-1' from 'int' to 'unsigned int' [-Wnarrowing]
+[clang++ 21.1.8]
+main.cpp:4:11: error: type 'double' cannot be narrowed to 'int' in initializer list [-Wc++11-narrowing]
+main.cpp:5:12: error: non-constant-expression cannot be narrowed from type 'int' to 'char' in initializer list [-Wc++11-narrowing]
+main.cpp:6:12: error: constant expression evaluates to 300 which cannot be narrowed to type 'char' [-Wc++11-narrowing]
+main.cpp:7:16: error: constant expression evaluates to -1 which cannot be narrowed to type 'unsigned int' [-Wc++11-narrowing]
+main.cpp:6:12: warning: implicit conversion from 'int' to 'char' changes value from 300 to 44 [-Wconstant-conversion]
+</code></pre>
+<ul>
+<li><strong>g++ は、定数でない値の縮小（<code>d</code>・<code>n</code>）を警告に留めて通し、定数が収まらない場合（300・-1）はエラー</strong>にした。<strong>clang++ はすべてエラー</strong>。規格はどちらも<strong>診断を要求する不適格</strong>で、g++ の警告も規格には適合する。<strong>警告で通る処理系のコードは、別の処理系で通らない</strong>。</li>
+<li>収まる定数（<code>char f{65}</code>）は縮小ではない。<code>-Werror</code> を付けるか、<strong>警告を残さない</strong>。</li>
+</ul>
+<hr />
+<h2>3. <code>auto</code> と <code>decltype</code></h2>
+<p><code>auto</code> は初期化子から型を決める。<strong>規則はテンプレート引数の推論（7 章）と同じ</strong>で、<strong>参照と最上位の <code>const</code> を落とす</strong>（コピーになる）。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+#include &lt;vector&gt;
+
+int main() {
+    int x = 1;
+    const int cx = 2;
+    int &amp;rx = x;
+    auto a = cx;              // int（const が落ちる）
+    auto b = rx;              // int（参照が落ちる）
+    auto &amp;c = cx;             // const int &amp;
+    const auto &amp;d = x;        // const int &amp;
+    auto &amp;&amp;e = x;             // int &amp;（左辺値を渡すと左辺値参照）
+    auto &amp;&amp;f = 3;             // int &amp;&amp;
+    decltype(auto) g = (x);   // int &amp;（括弧つきの名前は左辺値式）
+    decltype(auto) h = x;     // int
+    static_assert(std::is_same_v&lt;decltype(a), int&gt;);
+    static_assert(std::is_same_v&lt;decltype(b), int&gt;);
+    static_assert(std::is_same_v&lt;decltype(c), const int &amp;&gt;);
+    static_assert(std::is_same_v&lt;decltype(d), const int &amp;&gt;);
+    static_assert(std::is_same_v&lt;decltype(e), int &amp;&gt;);
+    static_assert(std::is_same_v&lt;decltype(f), int &amp;&amp;&gt;);
+    static_assert(std::is_same_v&lt;decltype(g), int &amp;&gt;);
+    static_assert(std::is_same_v&lt;decltype(h), int&gt;);
+    std::vector&lt;bool&gt; vb{true};
+    auto bit = vb[0];         // bool ではなく、ビットを指す代理オブジェクト
+    static_assert(!std::is_same_v&lt;decltype(bit), bool&gt;);
+    a = 5; b = 6; e = 7; g = 8;
+    std::cout &lt;&lt; x &lt;&lt; ' ' &lt;&lt; cx &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">8 2
+</code></pre>
+<ul>
+<li><code>a</code>・<code>b</code> への代入は <code>x</code>・<code>cx</code> に<strong>影響しない</strong>（コピー）。<code>e</code>・<code>g</code> は参照なので <code>x</code> が 8 になった（出力は <code>8 2</code>）。</li>
+<li><code>auto &amp;&amp;</code> は<strong>転送参照</strong>（7・5 章）。左辺値からは左辺値参照、右辺値からは右辺値参照になる。</li>
+<li><code>decltype(式)</code> は、<strong>名前だけの式</strong>ならその宣言の型（参照・<code>const</code> も残る）。<strong>それ以外の式</strong>は値の種類で決まり、左辺値式なら <code>T &amp;</code>、xvalue なら <code>T &amp;&amp;</code>、prvalue なら <code>T</code>（<code>decltype(*p)</code> は <code>int &amp;</code>、<code>decltype(x + 0)</code> は <code>int</code>、<code>decltype((x))</code> は <code>int &amp;</code>。<code>[dcl.type.decltype]</code>（N4861 9.2.8.4／N4950 9.2.9.5））。<code>decltype(auto)</code> は初期化子に <code>decltype</code> の規則を使う。<strong>迷ったら <code>const auto &amp;</code> か <code>auto</code></strong>。</li>
+<li><strong><code>auto</code> で受けると、代理オブジェクトがコピーされる</strong>ことがある（<code>vector&lt;bool&gt;</code> の <code>operator[]</code> は参照ではなく代理を返す。8 章）。</li>
+</ul>
+<hr />
+<h2>4. 基本の型と列挙・<code>nullptr</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>型</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bool</code></td>
+<td>組み込み。<code>true</code>／<code>false</code></td>
+</tr>
+<tr>
+<td><code>char</code>・<code>signed char</code>・<code>unsigned char</code></td>
+<td>3 つとも別の型。素の <code>char</code> の符号は処理系定義（この環境は符号付き）</td>
+</tr>
+<tr>
+<td><code>char8_t</code>（C++20）・<code>char16_t</code>・<code>char32_t</code>・<code>wchar_t</code></td>
+<td>文字の型（<code>u8&quot;…&quot;</code> は C++20 から <code>char8_t</code> の配列）</td>
+</tr>
+<tr>
+<td><code>std::int32_t</code> など（<code>&lt;cstdint&gt;</code>）</td>
+<td>幅が決まった整数。<code>std::size_t</code> は大きさ・添字の型</td>
+</tr>
+<tr>
+<td><code>std::byte</code>（C++17）</td>
+<td>バイト列を表す列挙型。算術はできない</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;cstdint&gt;
+#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+
+int main() {
+    std::cout &lt;&lt; sizeof(bool) &lt;&lt; ' ' &lt;&lt; sizeof(char) &lt;&lt; ' ' &lt;&lt; sizeof(wchar_t) &lt;&lt; ' ' &lt;&lt; sizeof(char8_t) &lt;&lt; ' '
+              &lt;&lt; sizeof(char16_t) &lt;&lt; ' ' &lt;&lt; sizeof(char32_t) &lt;&lt; ' ' &lt;&lt; sizeof(short) &lt;&lt; ' ' &lt;&lt; sizeof(int)
+              &lt;&lt; ' ' &lt;&lt; sizeof(long) &lt;&lt; ' ' &lt;&lt; sizeof(long long) &lt;&lt; ' ' &lt;&lt; sizeof(std::size_t) &lt;&lt; '\n';
+    std::cout &lt;&lt; std::is_signed_v&lt;char&gt; &lt;&lt; ' ' &lt;&lt; std::is_same_v&lt;std::int32_t, int&gt; &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">1 1 4 1 2 4 2 4 8 8 8
+1 1
+</code></pre>
+<ul>
+<li>大きさは <strong>LP64 の結果</strong>（<code>int</code> 4・<code>long</code> 8）。<strong>規格が決めるのは最小の範囲と大小関係だけ</strong>（処理系定義。<code>c-basic</code> 2 章）。<code>wchar_t</code> の 4 は Linux の話で、Windows では 2。</li>
+</ul>
+<h3>4-1. <code>enum class</code> と <code>nullptr</code></h3>
+<p>C の <code>enum</code> は整数に暗黙変換され、名前が外側に漏れる。C++11 の <strong><code>enum class</code>（スコープ付き列挙）<strong>は、名前が列挙の中に閉じ、<strong>整数との暗黙変換が無い</strong>。基底型を指定できる。</strong><code>nullptr</code></strong> は C++11 の空ポインタ定数で、整数 <code>0</code> と区別される。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+void f(int) { std::cout &lt;&lt; &quot;int\n&quot;; }
+void f(char *) { std::cout &lt;&lt; &quot;ptr\n&quot;; }
+
+enum class Color : unsigned char { Red = 1, Green };
+enum Old { A, B };
+
+int main() {
+    f(0);
+    f(nullptr);
+    Color c = Color::Green;
+    int n = static_cast&lt;int&gt;(c);
+    int o = B;                  // 旧来の enum は暗黙に int になる
+    std::cout &lt;&lt; n &lt;&lt; ' ' &lt;&lt; o &lt;&lt; ' ' &lt;&lt; sizeof(Color) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">int
+ptr
+2 1 1
+</code></pre>
+<pre><code class="language-cpp">enum class Color { Red };
+int main() {
+    int n = Color::Red;
+    Color c = 0;
+    return n + (c == Color::Red);
+}
+</code></pre>
+<pre><code class="language-text">main.cpp:3:20: error: cannot convert 'Color' to 'int' in initialization
+main.cpp:4:15: error: cannot convert 'int' to 'Color' in initialization
+</code></pre>
+<ul>
+<li><code>enum class</code> から <code>int</code>、<code>int</code> から <code>enum class</code> は<strong>エラー</strong>（<code>static_cast</code> を使う。C++23 には <code>std::to_underlying</code>）。</li>
+<li><code>NULL</code> は整数の空ポインタ定数で、<code>nullptr</code> の代わりにならない。<code>f(NULL)</code> は、整数版にもポインタ版にも変換できて<strong>あいまい</strong>になった（下の例。g++・clang++ とも<strong>エラー</strong>）。<code>nullptr</code> を使う。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+void f(int) {}
+void f(char *) {}
+int main() { f(NULL); }
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:4:15: error: call of overloaded 'f(NULL)' is ambiguous
+[clang++ 21.1.8]
+main.cpp:4:14: error: call to 'f' is ambiguous
+</code></pre>
+<hr />
+<h2>5. キャスト</h2>
+<p>C のキャスト <code>(T)x</code> は、<strong>複数の意味を黙って選ぶ</strong>。C++ は意図を名前にした 4 つのキャストを持ち、<strong><code>(T)x</code> は使わない</strong>（<code>[expr.cast]</code>（N4861／N4950 とも 7.6.3）・<code>[expr.static.cast]</code>（N4861 7.6.1.8／N4950 7.6.1.9））。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>キャスト</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>static_cast&lt;T&gt;(x)</code></td>
+<td>値の型の変換（<code>double</code> → <code>int</code>・基底クラスへ・<code>void *</code> から戻す）</td>
+</tr>
+<tr>
+<td><code>const_cast&lt;T&gt;(x)</code></td>
+<td><code>const</code> を外す。<strong>元が <code>const</code> のオブジェクトへの書き込みは未定義</strong></td>
+</tr>
+<tr>
+<td><code>reinterpret_cast&lt;T&gt;(x)</code></td>
+<td>ビットの読み替え（ポインタ ⇔ 整数など）。<strong>エイリアス規則に注意</strong>（12 章）</td>
+</tr>
+<tr>
+<td><code>dynamic_cast&lt;T&gt;(x)</code></td>
+<td>実行時の型検査つきの基底⇔派生の変換（6 章）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    double d = 3.99;
+    int big = 300;
+    std::cout &lt;&lt; static_cast&lt;int&gt;(d) &lt;&lt; ' ' &lt;&lt; static_cast&lt;int&gt;(static_cast&lt;unsigned char&gt;(big)) &lt;&lt; ' '
+              &lt;&lt; static_cast&lt;int&gt;(static_cast&lt;signed char&gt;(200)) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">3 44 -56
+</code></pre>
+<ul>
+<li>小数部は切り捨て（<code>3</code>）。<code>unsigned char</code> への変換は 256 で割った余り（300 → 44）。<code>signed char</code> への 200 は <strong>C++20 から</strong>「256 を足し引きした範囲内の値」（-56）と<strong>規格が決める</strong>（C++17 までは処理系定義）。</li>
+</ul>
+<hr />
+<h2>6. <code>const</code>・<code>constexpr</code>・<code>constinit</code></h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>修飾</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>const</code></td>
+<td>初期化後に<strong>変更できない</strong>。初期値は実行時に決まってもよい</td>
+</tr>
+<tr>
+<td><code>constexpr</code>（変数）</td>
+<td><strong>コンパイル時に値が決まる</strong>（定数式）。暗黙に <code>const</code></td>
+</tr>
+<tr>
+<td><code>constinit</code>（C++20）</td>
+<td><strong>初期化だけがコンパイル時</strong>（静的記憶域期間の変数）。変更はできる。静的初期化順序の問題（10 章）を避ける</td>
+</tr>
+<tr>
+<td><code>consteval</code>（C++20、関数）</td>
+<td>その関数の呼び出しは<strong>必ずコンパイル時</strong>（11 章）</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    const int n = 3;              // 定数式で初期化した整数の const は定数式として使える
+    int arr[n] = {};
+    int m = 4;
+    const int k = m;              // 実行時の値：定数式として使えない
+    constexpr int sz = n * 2;
+    int arr2[sz] = {};
+    std::cout &lt;&lt; sizeof arr &lt;&lt; ' ' &lt;&lt; sizeof arr2 &lt;&lt; ' ' &lt;&lt; k &lt;&lt; '\n';
+    static_assert(sz == 6);       // コンパイル時に検査（失敗したらコンパイルエラー）
+}
+</code></pre>
+<pre><code class="language-text">12 24 4
+</code></pre>
+<ul>
+<li>配列の大きさ・<code>static_assert</code>・テンプレート引数に使えるのは<strong>定数式</strong>だけ。<code>const int k = m;</code> は定数式にならない（C++ に可変長配列は無い）。</li>
+<li>ポインタの <code>const</code>（<code>const int *</code> と <code>int *const</code>）は C と同じ（<code>c-basic</code> 7 章）。<strong><code>const</code> を付けられるものは付ける</strong>。</li>
+</ul>
+<hr />
+<h2>7. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>変数を初期化する</td>
+<td><strong>必ず初期化</strong>。<code>{}</code> を基本にし、縮小変換でエラーにして気づく</td>
+</tr>
+<tr>
+<td>個数と値を渡したい（<code>vector</code>・<code>string</code>）</td>
+<td><code>()</code> を使う。<code>{}</code> は要素の列になる</td>
+</tr>
+<tr>
+<td>型を書くのが長い・型が明らか</td>
+<td><code>auto</code>。参照が欲しいなら <code>auto &amp;</code>、読むだけなら <code>const auto &amp;</code></td>
+</tr>
+<tr>
+<td>初期化子の型を<strong>そのまま</strong>残したい</td>
+<td><code>decltype(auto)</code></td>
+</tr>
+<tr>
+<td>整数と区別したい空ポインタ</td>
+<td><code>nullptr</code>。<code>NULL</code>・<code>0</code> は使わない</td>
+</tr>
+<tr>
+<td>選択肢の列挙</td>
+<td><code>enum class</code></td>
+</tr>
+<tr>
+<td>型の変換</td>
+<td><code>static_cast</code> など。<code>(T)x</code> は使わない</td>
+</tr>
+<tr>
+<td>変更しない値</td>
+<td><code>const</code>。コンパイル時に要るなら <code>constexpr</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2>8. 落としやすい点</h2>
+<ol>
+<li><strong><code>int x;</code> の未初期化の読み取りは未定義</strong>。警告は最適化の水準で出たり出なかったりする。</li>
+<li><strong><code>vector&lt;int&gt; v{3, 1}</code> は 2 要素</strong>（<code>(3, 1)</code> なら 1 が 3 個）。</li>
+<li><strong><code>W w(T(n));</code> は関数宣言</strong>（most vexing parse）。<code>{}</code> にする。</li>
+<li><strong>縮小変換</strong>：g++ は非定数を警告で通す。clang++ はエラー。警告を放置しない。</li>
+<li><strong><code>auto</code> は参照と <code>const</code> を落とす</strong>。参照のまま受けたいなら <code>auto &amp;</code>。</li>
+<li><strong><code>auto</code> で <code>vector&lt;bool&gt;</code> の要素</strong>を受けると代理オブジェクト。</li>
+<li><strong><code>auto b{1}</code> は <code>int</code></strong>（古い規則では <code>initializer_list</code>。古い版のモードでも新しい規則のコンパイラが多い）。</li>
+<li><strong><code>NULL</code> はオーバーロードで整数扱い</strong>になる。<code>nullptr</code>。</li>
+<li><strong><code>const_cast</code> で外した <code>const</code> の元が <code>const</code> のオブジェクトなら、書き込みは未定義</strong>。</li>
+<li><strong><code>const int</code> と <code>constexpr int</code> は違う</strong>。実行時の値で初期化した <code>const</code> は定数式でない。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>初期化の種類（コピー・直接・リスト・値・既定）</td>
+<td><code>[dcl.init]</code>（N4861／N4950 とも 9.4）・<code>[dcl.init.list]</code>（N4861 9.4.4／N4950 9.4.5）・<code>[dcl.init.general]</code>（N4861 —／N4950 9.4.1）</td>
+</tr>
+<tr>
+<td>不定値の読み取りは未定義（<code>unsigned char</code>・<code>std::byte</code> を除く）</td>
+<td><code>[basic.indet]</code>（N4861／N4950 とも 6.7.4）。実行：1 節の <code>diagsev</code>（g++・clang++ とも警告）と <code>constexpr</code> のエラー</td>
+</tr>
+<tr>
+<td><code>{}</code> は <code>initializer_list</code> を優先。<code>auto b{1}</code> は <code>int</code>（C++17 の規則。コンパイラは古い <code>-std=</code> にも適用）</td>
+<td><code>[dcl.init.list]</code>（N4861 9.4.4／N4950 9.4.5）・<code>[dcl.type.auto.deduct]</code>（N4861 9.2.8.5.1／N4950 9.2.9.6.2）。実行：1-1 の例（<code>0 3 2 3 2</code>／<code>16 4</code>）</td>
+</tr>
+<tr>
+<td>関数宣言に読めるものは関数宣言（most vexing parse）</td>
+<td><code>[dcl.ambig.res]</code>（N4861 9.3.2／N4950 9.3.3）。実行：1-2 の例（<code>-Wvexing-parse</code>、<code>is_function</code>）</td>
+</tr>
+<tr>
+<td><code>{}</code> での縮小変換は不適格（診断が必要）。g++ は非定数を警告、clang++ はエラー</td>
+<td><code>[dcl.init.list]</code>（N4861 9.4.4／N4950 9.4.5）（縮小変換の定義）。実行：2 節の <code>diffcc</code>（<strong>処理系で違う</strong>）</td>
+</tr>
+<tr>
+<td><code>auto</code> は参照・最上位の <code>const</code> を落とす。<code>auto &amp;&amp;</code>・<code>decltype(auto)</code></td>
+<td><code>[dcl.type.auto.deduct]</code>（N4861 9.2.8.5.1／N4950 9.2.9.6.2）・<code>[dcl.type.decltype]</code>（N4861 9.2.8.4／N4950 9.2.9.5）。実行：3 節の <code>static_assert</code> 群</td>
+</tr>
+<tr>
+<td><code>enum class</code> は暗黙変換が無い。<code>nullptr</code> は整数と区別される</td>
+<td><code>[dcl.enum]</code>（N4861／N4950 とも 9.7.1）・<code>[conv.ptr]</code>（N4861 7.3.11／N4950 7.3.12）・<code>[lex.nullptr]</code>（N4861／N4950 とも 5.13.7）。実行：4-1 の例と <code>diagsev</code></td>
+</tr>
+<tr>
+<td><code>NULL</code> は整数の空ポインタ定数で、<code>f(NULL)</code> はあいまい</td>
+<td><code>[support.types.nullptr]</code>（N4861／N4950 とも 17.2.3）。実行：4-1 の <code>diffcc</code>（g++・clang++ ともエラー）</td>
+</tr>
+<tr>
+<td><code>(T)x</code> は複数のキャストの組み合わせ。4 つの名前つきキャスト</td>
+<td><code>[expr.cast]</code>（N4861／N4950 とも 7.6.3）・<code>[expr.static.cast]</code>（N4861 7.6.1.8／N4950 7.6.1.9）・<code>[expr.const.cast]</code>（N4861 7.6.1.10／N4950 7.6.1.11）・<code>[expr.reinterpret.cast]</code>（N4861 7.6.1.9／N4950 7.6.1.10）</td>
+</tr>
+<tr>
+<td>整数 → 符号付きの値が収まらない変換は C++20 から規格が決める（modular）</td>
+<td><code>[conv.integral]</code>（N4861 7.3.8／N4950 7.3.9）（C++20 の変更）。実行：5 節の例（<code>-56</code>）</td>
+</tr>
+<tr>
+<td><code>const</code>・<code>constexpr</code>・<code>constinit</code>・<code>consteval</code> の違い</td>
+<td><code>[dcl.type.cv]</code>（N4861 9.2.8.1／N4950 9.2.9.2）・<code>[dcl.constexpr]</code>（N4861 9.2.5／N4950 9.2.6）・<code>[dcl.constinit]</code>（N4861 9.2.6／N4950 9.2.7）。実行：6 節の例、1 章の例</td>
+</tr>
+<tr>
+<td>型の大きさは処理系定義（LP64 の値）</td>
+<td><code>[basic.fundamental]</code>（N4861 6.8.1／N4950 6.8.2）。実行：4 節の例（<code>1 1 4 1 2 4 2 4 8 8 8</code>）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="01-build.html">ビルドと C との違い（名前空間・iostream・-std=・ODR）</a></div><div><a href="03-ref.html">参照と関数（参照・オーバーロード・既定引数・演算子オーバーロード）</a> →</div></div>
+</div></body></html>

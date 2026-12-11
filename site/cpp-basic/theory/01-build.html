@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ビルドと C との違い（名前空間・iostream・-std=・ODR） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ ビルドと C との違い（名前空間・iostream・-std=・ODR）</nav>
+<h1>ビルドと C との違い（名前空間・iostream・-std=・ODR）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>どの C++ の版で書くか</strong>を <code>-std=</code> で指定し、コンパイラが何をどこまで受け付けるかを機能テストマクロで確かめられる。</li>
+<li>名前空間（<code>std::</code>・<code>using</code>・無名名前空間）を使い分けられる。</li>
+<li><code>iostream</code> と <code>printf</code>、<code>std::format</code> の違いと、入力の失敗の見方を説明できる。</li>
+<li><strong>C では通るのに C++ では通らないコード</strong>（<code>void *</code> の暗黙変換・キーワード・<code>f()</code> の意味・<code>goto</code> で初期化を飛ばす）を見分けられる。</li>
+<li>宣言と定義、<strong>一つの定義規則（ODR）</strong>、リンクエラー（<code>multiple definition</code>・<code>undefined reference</code>）と <code>inline</code>・<code>extern &quot;C&quot;</code> の役割を説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>6%</strong>（教材独自の配分）。基準は <strong>C++20</strong>、C++23 で変わる点は注記する。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15。コンパイラ本体の差だけが見える）、<code>-std=c++20 -Wall -Wextra -pedantic</code>（版を変える例は例ごとに書く）、x86-64 Linux（LP64）。箇条番号は「N4861（C++20 相当の草案）／N4950（C++23 相当の草案）」の順で、<strong>安定名</strong>（<code>[basic.def.odr]</code> など）を主に示す。本教材は <code>c-basic</code>（C 言語）を終えた人を想定し、<strong>C との違い</strong>に重みを置く。</p>
+<hr />
+<h2>1. 版と <code>-std=</code></h2>
+<p>C++ の規格は 3 年ごとに改訂される（C++11、14、17、20、23）。<strong>どの版として解釈するか</strong>はコンパイラの <code>-std=</code> で決まる。版はマクロ <code>__cplusplus</code> に入る（<code>[cpp.predefined]</code>）。値は 199711L（C++98／03）・201103L（11）・201402L（14）・201703L（17）・202002L（20）・202302L（23）。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+int main() { std::cout &lt;&lt; __cplusplus &lt;&lt; '\n'; }
+</code></pre>
+<pre><code class="language-text">201703
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+int main() { std::cout &lt;&lt; __cplusplus &lt;&lt; '\n'; }
+</code></pre>
+<pre><code class="language-text">202302
+</code></pre>
+<ul>
+<li>1 つ目は <strong><code>-std=</code> を付けない</strong>場合。この環境では g++ も clang++ も <strong><code>gnu++17</code></strong>（C++17 と GNU 拡張）になった。<strong>既定の版はコンパイラの版で変わる</strong>（〔補足〕GCC の対応表は「GCC 16 から C++20 が既定」と書いている。GCC 16 は動かしていない）。<strong>必ず <code>-std=c++20</code> のように明示する</strong>。</li>
+<li><code>-std=c++20</code> は GNU 拡張を切って規格に近づける。<code>-std=gnu++20</code> は拡張を許す。</li>
+</ul>
+<h3>1-1. 機能がいつから使えるか（コンパイラの対応）</h3>
+<p>新しい機能は、<strong>言語の機能</strong>（コンパイラ本体）と<strong>ライブラリの機能</strong>（標準ライブラリの実装）で別々に対応する。表の版の数字は各公式ページの記載を写した（取得日 2026-12-11）。<strong>「この環境」の列は、下の 2 つの例で実行して確かめた</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>言語の機能</th>
+<th>版</th>
+<th>GCC</th>
+<th>Clang</th>
+<th>この環境</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>concepts・<code>&lt;=&gt;</code>・<code>constinit</code>・指示付き初期化</td>
+<td>C++20</td>
+<td>10</td>
+<td>10</td>
+<td>動く</td>
+</tr>
+<tr>
+<td><code>consteval</code></td>
+<td>C++20</td>
+<td>10（一部）・11（全体）</td>
+<td>17</td>
+<td>動く</td>
+</tr>
+<tr>
+<td><code>if consteval</code>・多次元の <code>operator[]</code></td>
+<td>C++23</td>
+<td>12</td>
+<td>14・15</td>
+<td>動く</td>
+</tr>
+<tr>
+<td><code>static operator()</code></td>
+<td>C++23</td>
+<td>13</td>
+<td>16</td>
+<td>動く</td>
+</tr>
+<tr>
+<td>deducing this</td>
+<td>C++23</td>
+<td>14</td>
+<td>18</td>
+<td>動く</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>ライブラリの機能</th>
+<th>版</th>
+<th>libstdc++</th>
+<th>libc++</th>
+<th>この環境（libstdc++ 15）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>std::span</code>・<code>&lt;ranges&gt;</code></td>
+<td>C++20</td>
+<td>10</td>
+<td>7・15</td>
+<td>動く</td>
+</tr>
+<tr>
+<td><code>std::format</code></td>
+<td>C++20</td>
+<td>13</td>
+<td>14</td>
+<td>動く</td>
+</tr>
+<tr>
+<td><code>std::string::contains</code></td>
+<td>C++23</td>
+<td>11</td>
+<td>12</td>
+<td>動く</td>
+</tr>
+<tr>
+<td><code>std::expected</code></td>
+<td>C++23</td>
+<td>12</td>
+<td>16</td>
+<td>動く</td>
+</tr>
+<tr>
+<td><code>std::print</code>／<code>println</code></td>
+<td>C++23</td>
+<td>14</td>
+<td>18</td>
+<td><code>-std=c++23</code> で動く。C++20 では<strong>使えない</strong></td>
+</tr>
+<tr>
+<td><code>std::flat_map</code></td>
+<td>C++23</td>
+<td>15</td>
+<td>20</td>
+<td>動く</td>
+</tr>
+<tr>
+<td><code>std::mdspan</code></td>
+<td>C++23</td>
+<td>16</td>
+<td>18</td>
+<td><strong>未定義</strong>（下の例）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>表の版の数字は公式ページの記載を写したもの</strong>で、<strong>この環境より古い版（g++ 14 以前・clang++ 20 以前など）で実際に動くかは、動かして確かめていない</strong>（〔補足〕）。カードにするときは「公式ページの記載」と条件を明記する。</li>
+<li>libc++ は Clang 付属の標準ライブラリ。この環境の clang++ は <strong>libc++ でなく libstdc++ を使う</strong>ので、clang++ の結果は libstdc++ 15 の結果で、<strong>libc++ で動かしたことはない</strong>。modules・<code>import std</code>・<code>std::jthread</code> などは本教材で扱わない（〔補足〕動かしていない）。</li>
+<li>「いつから使えるか」は、<strong>コンパイラの版とライブラリの版の両方</strong>で決まる。新しい <code>-std=</code> を指定しても、ライブラリが追いついていなければ使えない。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;compare&gt;
+#include &lt;concepts&gt;
+#include &lt;iostream&gt;
+
+struct P {
+    int x;
+    int y;
+    auto operator&lt;=&gt;(const P &amp;) const = default;       // 三方比較（C++20）
+};
+constinit int g = 5;                                    // C++20
+consteval int sq(int n) { return n * n; }               // C++20：コンパイル時にだけ呼べる
+template &lt;std::integral T&gt; T twice(T v) { return v * 2; }   // concepts（C++20）
+struct Add { static int operator()(int a, int b) { return a + b; } };  // C++23
+struct Grid {
+    int d[2][2] = {{1, 2}, {3, 4}};
+    int operator[](int r, int c) const { return d[r][c]; }  // C++23
+};
+struct Box {
+    int v;
+    int get(this const Box &amp;self) { return self.v; }        // deducing this（C++23）
+};
+constexpr int where() {
+    if consteval { return 1; } else { return 2; }           // C++23
+}
+
+int main() {
+    P a{.x = 1, .y = 2}, b{.x = 1, .y = 3};                 // 指示付き初期化（C++20）
+    constexpr int k = where();
+    std::cout &lt;&lt; (a &lt; b) &lt;&lt; ' ' &lt;&lt; g &lt;&lt; ' ' &lt;&lt; sq(4) &lt;&lt; ' ' &lt;&lt; twice(21) &lt;&lt; ' ' &lt;&lt; Add{}(1, 2) &lt;&lt; ' '
+              &lt;&lt; Grid{}[1, 0] &lt;&lt; ' ' &lt;&lt; Box{9}.get() &lt;&lt; ' ' &lt;&lt; k &lt;&lt; ' ' &lt;&lt; where() &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">1 5 16 42 3 3 9 1 2
+</code></pre>
+<pre><code class="language-cpp">#include &lt;expected&gt;
+#include &lt;flat_map&gt;
+#include &lt;iostream&gt;
+#include &lt;ranges&gt;
+#include &lt;span&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+#include &lt;version&gt;
+
+std::expected&lt;int, std::string&gt; parse(int x) {
+    if (x &lt; 0) return std::unexpected(&quot;negative&quot;);
+    return x * 2;
+}
+
+int main() {
+    std::vector&lt;int&gt; v{1, 2, 3, 4};
+    std::span&lt;int&gt; s(v);
+    auto ev = v | std::views::filter([](int n) { return n % 2 == 0; });
+    std::flat_map&lt;int, char&gt; m{{2, 'b'}, {1, 'a'}};
+    std::string t = &quot;hello&quot;;
+    std::cout &lt;&lt; s.size() &lt;&lt; ' ' &lt;&lt; std::ranges::distance(ev) &lt;&lt; ' ' &lt;&lt; m.begin()-&gt;first &lt;&lt; ' '
+              &lt;&lt; t.contains(&quot;ell&quot;) &lt;&lt; ' ' &lt;&lt; parse(5).value() &lt;&lt; ' ' &lt;&lt; parse(-1).error() &lt;&lt; '\n';
+#ifdef __cpp_lib_mdspan
+    std::cout &lt;&lt; &quot;mdspan &quot; &lt;&lt; __cpp_lib_mdspan &lt;&lt; '\n';
+#else
+    std::cout &lt;&lt; &quot;mdspan 未定義\n&quot;;
+#endif
+}
+</code></pre>
+<pre><code class="language-text">4 2 1 1 10 negative
+mdspan 未定義
+</code></pre>
+<ul>
+<li><strong>機能テストマクロ</strong>（<code>__cpp_…</code>・<code>__cpp_lib_…</code>。<code>&lt;version&gt;</code> に集まる）で、その機能が<strong>この環境で使えるか</strong>を <code>#ifdef</code> で調べられる。<code>std::print</code> を <code>-std=c++20</code> で使うと、名前が使えず<strong>エラー</strong>になる。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;print&gt;
+int main() { std::println(&quot;hi&quot;); }
+</code></pre>
+<pre><code class="language-text">main.cpp:2:19: error: 'println' is not a member of 'std'
+</code></pre>
+<hr />
+<h2>2. 名前空間</h2>
+<p>C は名前が衝突しやすい（<code>lib_</code> のような接頭辞で逃げる）。C++ は<strong>名前空間</strong>で名前をまとめる。標準ライブラリの名前は <code>std</code> の中にある。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+namespace geo {
+int area(int w, int h) { return w * h; }
+namespace detail {
+int twice(int x) { return 2 * x; }
+}
+}
+namespace gd = geo::detail;               // 別名
+
+int area(int w, int h) { return w + h; }  // 大域（::）の名前空間
+
+namespace {
+int hidden = 7;                           // 無名名前空間：このファイルの中だけ
+}
+
+int main() {
+    std::cout &lt;&lt; geo::area(3, 4) &lt;&lt; ' ' &lt;&lt; ::area(3, 4) &lt;&lt; '\n';
+    std::cout &lt;&lt; gd::twice(5) &lt;&lt; ' ' &lt;&lt; hidden &lt;&lt; '\n';
+    using geo::area;                      // using 宣言：この名前だけ持ち込む
+    std::cout &lt;&lt; area(3, 4) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">12 7
+10 7
+12
+</code></pre>
+<ul>
+<li><code>::名前</code> は大域の名前空間。<code>geo::area</code> と <code>::area</code> は別の関数。</li>
+<li><strong>無名名前空間</strong>（<code>[namespace.unnamed]</code>（N4861 9.8.1.1／N4950 9.8.2.2））の名前は、その翻訳単位の中だけで使える（内部結合）。C の <code>static</code> 関数・<code>static</code> 変数に当たる。C++ でも <code>static</code> は使えるが、<strong>慣習として無名名前空間を使う書き方が多い</strong>（どちらも内部結合）。</li>
+<li><strong>using 宣言</strong>（<code>using geo::area;</code>）は名前を 1 つ、<strong>using 指示</strong>（<code>using namespace geo;</code>）は名前空間の名前を全部、探せるようにする。違いは<strong>外側の同名との関係</strong>: using 宣言は書いた範囲に宣言を足すので外側の <code>area</code> を隠すが、using 指示の名前は「指示と対象の名前空間を両方含む最も内側の名前空間」にあるかのように探される。大域の <code>::area</code> と <code>geo::area</code> があると、関数の中で <code>using namespace geo;</code> と書いても <code>area(3, 4)</code> は<strong>曖昧</strong>になる（g++・clang++ で確かめた。<code>using geo::area;</code> なら <code>geo::area</code> に決まる）。</li>
+<li><strong><code>using namespace std;</code> をヘッダに書かない</strong>。そのヘッダを読み込んだ全部の翻訳単位で <code>std</code> の名前が丸見えになり、自分の名前と衝突する（次の例のように曖昧になる）。</li>
+</ul>
+<pre><code class="language-cpp">namespace a { void f() {} }
+namespace b { void f() {} }
+using namespace a;
+using namespace b;
+int main() { f(); }
+</code></pre>
+<pre><code class="language-text">main.cpp:5:15: error: call of overloaded 'f()' is ambiguous
+</code></pre>
+<h3>2-1. 引数依存の名前探索（ADL）</h3>
+<p>関数呼び出しで、<strong>引数の型が属する名前空間</strong>の関数も探される（<code>[basic.lookup.argdep]</code>（N4861 6.5.2／N4950 6.5.4））。だから演算子 <code>std::cout &lt;&lt; x</code> の <code>operator&lt;&lt;</code> を <code>std::</code> なしで書ける。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+namespace shape {
+struct Dot { int x; };
+void show(Dot d) { std::cout &lt;&lt; &quot;dot &quot; &lt;&lt; d.x &lt;&lt; '\n'; }
+}
+
+int main() {
+    shape::Dot d{3};
+    show(d);                  // shape:: を付けなくても、引数の型から shape::show が見つかる
+}
+</code></pre>
+<pre><code class="language-text">dot 3
+</code></pre>
+<hr />
+<h2>3. 入出力：<code>iostream</code> と <code>printf</code></h2>
+<p>C++ の入出力は<strong>ストリーム</strong>（<code>std::cout</code>・<code>std::cin</code>・<code>std::cerr</code>）。<code>&lt;&lt;</code> で出力、<code>&gt;&gt;</code> で入力。型は引数から決まるので、<code>printf</code> の <code>%d</code> と型の不一致（C の事故）が起きない。</p>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+#include &lt;iomanip&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    int n = 42;
+    double pi = 3.14159265;
+    std::cout &lt;&lt; &quot;n=&quot; &lt;&lt; n &lt;&lt; &quot;, pi=&quot; &lt;&lt; std::fixed &lt;&lt; std::setprecision(3) &lt;&lt; pi &lt;&lt; '\n';
+    std::cout &lt;&lt; std::setw(6) &lt;&lt; std::setfill('0') &lt;&lt; n &lt;&lt; '\n';
+    std::printf(&quot;n=%d pi=%.3f\n&quot;, n, pi);
+    std::cout &lt;&lt; std::boolalpha &lt;&lt; (n &gt; 1) &lt;&lt; ' ' &lt;&lt; std::hex &lt;&lt; n &lt;&lt; std::dec &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">n=42, pi=3.142
+000042
+n=42 pi=3.142
+true 2a
+</code></pre>
+<ul>
+<li><code>std::fixed</code>・<code>std::setprecision</code>・<code>std::hex</code>・<code>std::boolalpha</code> は<strong>ストリームの状態を変える</strong>（以降の出力にも効く）。<code>std::setw</code> は次の 1 回だけ。状態を戻すのを忘れると、後の出力が 16 進のままになる。</li>
+<li><strong><code>'\n'</code> と <code>std::endl</code></strong>: <code>std::endl</code> は改行に加えて<strong>バッファを書き出す</strong>（flush）。出力が多いときは <code>'\n'</code> を使う。</li>
+<li><code>&lt;cstdio&gt;</code> で <code>std::printf</code> が使える。規格が保証する名前は <code>std::</code> 付きだけで、<code>::printf</code> が通るのは実装がそうしているから（<code>[headers]</code>（N4861 16.5.1.2／N4950 16.4.2.3））。</li>
+</ul>
+<h3>3-1. 入力の失敗と状態</h3>
+<p><code>std::cin &gt;&gt; a</code> は、<strong>読めなかったら失敗状態</strong>（<code>failbit</code>）になる。失敗したストリームは、<strong>状態を直すまで以降の入力をすべて無視する</strong>。</p>
+<pre><code class="language-stdin">12 abc
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    int a = -1, b = -1, c = -1;
+    std::cin &gt;&gt; a;
+    std::cout &lt;&lt; a &lt;&lt; ' ' &lt;&lt; std::cin.fail() &lt;&lt; '\n';
+    std::cin &gt;&gt; b;                       // &quot;abc&quot; は int として読めない
+    std::cout &lt;&lt; b &lt;&lt; ' ' &lt;&lt; std::cin.fail() &lt;&lt; '\n';
+    std::cin &gt;&gt; c;                       // すでに失敗状態：読もうとしない
+    std::cout &lt;&lt; c &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">12 0
+0 1
+-1
+</code></pre>
+<ul>
+<li>読めなかった <code>b</code> は <strong>0 になる</strong>（C++11 以降。それ以前は値が変わらなかった）。さらに失敗状態の <code>cin</code> に読ませた <code>c</code> は<strong>元のまま</strong>（-1）。</li>
+<li>標準の書き方は <code>if (std::cin &gt;&gt; a) { … }</code>（読めたときだけ真）と、失敗後は <code>cin.clear()</code> で状態を戻し、<code>cin.ignore(…)</code> で残りを捨てる。</li>
+</ul>
+<h3>3-2. <code>std::format</code>（C++20）と <code>std::print</code>（C++23）</h3>
+<p><code>printf</code> の使いやすさと、<code>iostream</code> の型安全を両立する書式指定が C++20 で入った。<code>std::format</code> は文字列を作り、C++23 の <code>std::print</code>／<code>println</code> は直接出力する。書式は <code>{}</code>（Python に近い）で、<strong>型を実引数から決める</strong>。</p>
+<pre><code class="language-cpp">#include &lt;format&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    std::cout &lt;&lt; std::format(&quot;{} + {} = {:&gt;4}\n&quot;, 1, 2, 3);
+    std::cout &lt;&lt; std::format(&quot;{:.2f} {:#x} {:&lt;5}|\n&quot;, 3.14159, 255, &quot;ab&quot;);
+}
+</code></pre>
+<pre><code class="language-text">1 + 2 =    3
+3.14 0xff ab   |
+</code></pre>
+<pre><code class="language-cpp">#include &lt;print&gt;
+
+int main() {
+    std::println(&quot;{} {}&quot;, &quot;n =&quot;, 42);
+    std::print(&quot;{:08.3f}\n&quot;, 3.14159);
+}
+</code></pre>
+<pre><code class="language-text">n = 42
+0003.142
+</code></pre>
+<ul>
+<li><strong><code>printf</code> に <code>std::string</code> を渡してはいけない</strong>（<code>%s</code> は <code>const char *</code> を期待する）。g++ は警告を出してコンパイルを通し、clang++ は<strong>エラー</strong>にした（規格では、自明でないコピー可能性の型を <code>...</code> に渡すのは<strong>条件付きサポート</strong>＝実装が通すかどうかを決める：<code>[expr.call]</code>（N4861 7.6.1.2／N4950 7.6.1.3））。実行しても正しい出力にならない。<code>std::cout</code> か <code>std::format</code> を使う。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+#include &lt;string&gt;
+int main() {
+    std::string s = &quot;a&quot;;
+    std::printf(&quot;%s\n&quot;, s);
+}
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:5:19: warning: format '%s' expects argument of type 'char*', but argument 2 has type 'std::string' {aka 'std::__cxx11::basic_string&lt;char&gt;'} [-Wformat=]
+[clang++ 21.1.8]
+main.cpp:5:25: error: cannot pass non-trivial object of type 'std::string' (aka 'basic_string&lt;char&gt;') to variadic function; expected type from format string was 'char *' [-Wnon-pod-varargs]
+</code></pre>
+<ul>
+<li>C の入出力と混ぜるときの順序は、<code>std::ios::sync_with_stdio(false)</code> を呼んだ後は<strong>保証されない</strong>（<code>[ios.members.static]</code>（N4861 29.5.3.4／N4950 31.5.2.5））。既定では同期している。</li>
+</ul>
+<hr />
+<h2>4. C では通るが C++ では通らないもの</h2>
+<p>C++ は C の上位互換<strong>ではない</strong>。C のコードをそのまま C++ としてコンパイルすると、次のような所で止まる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>C</th>
+<th>C++</th>
+<th>理由・直し方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int *p = malloc(4);</code></td>
+<td><strong>エラー</strong></td>
+<td><code>void *</code> から他のポインタへの暗黙の変換が無い（<code>[conv.ptr]</code>（N4861 7.3.11／N4950 7.3.12））。<code>new</code>・コンテナ・スマートポインタ（8・10 章）を使う</td>
+</tr>
+<tr>
+<td><code>int f();</code> は「引数が未指定」</td>
+<td><strong>引数なし</strong>（<code>f(void)</code> と同じ）</td>
+<td><code>f(1)</code> はエラー（<code>[dcl.fct]</code>（N4861 9.3.3.5／N4950 9.3.4.6））</td>
+</tr>
+<tr>
+<td><code>int new = 1;</code> <code>int class;</code></td>
+<td><strong>エラー</strong></td>
+<td><code>new</code>・<code>class</code>・<code>template</code>・<code>this</code>・<code>delete</code>・<code>namespace</code>・<code>try</code>・<code>catch</code>・<code>typename</code> などはキーワード（<code>[lex.key]</code>（N4861／N4950 とも 5.11））</td>
+</tr>
+<tr>
+<td><code>'a'</code> の型は <code>int</code>（<code>sizeof</code> は 4）</td>
+<td><strong><code>char</code></strong>（<code>sizeof</code> は 1）</td>
+<td><code>[lex.ccon]</code>（N4861／N4950 とも 5.13.3）</td>
+</tr>
+<tr>
+<td><code>_Bool</code>・<code>&lt;stdbool.h&gt;</code> の <code>bool</code></td>
+<td><strong><code>bool</code> は組み込みの型</strong>（<code>true</code>・<code>false</code> もキーワード）</td>
+<td></td>
+</tr>
+<tr>
+<td><code>char *p = &quot;text&quot;;</code></td>
+<td><strong>不適格</strong>（C++11 以降。リテラルの型は <code>const char[5]</code>）</td>
+<td><code>const char *</code> で受ける。<strong>g++ も clang++ も警告で通した</strong></td>
+</tr>
+<tr>
+<td><code>goto</code> や <code>case</code> で<strong>初期化を飛び越す</strong></td>
+<td><strong>エラー</strong></td>
+<td>変数のスコープを区切る（<code>[stmt.dcl]</code>（N4861／N4950 とも 8.8））</td>
+</tr>
+<tr>
+<td><code>enum Color c = 1;</code></td>
+<td><strong>エラー</strong>（<code>int</code> から列挙型へ暗黙に変換できない）</td>
+<td><code>static_cast&lt;Color&gt;(1)</code></td>
+</tr>
+<tr>
+<td>可変長配列 <code>int a[n];</code>（C99）</td>
+<td><strong>規格に無い</strong>（拡張。<code>-pedantic</code> で警告）</td>
+<td><code>std::vector</code>（8 章）</td>
+</tr>
+<tr>
+<td><code>and</code>・<code>or</code>・<code>not</code>（<code>&lt;iso646.h&gt;</code> のマクロ）</td>
+<td><strong>キーワード</strong>（<code>&amp;&amp;</code>・`</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>main</code> は<strong>他の関数から呼べない</strong>（<code>[basic.start.main]</code>（N4861／N4950 とも 6.9.3.1）。g++ は <code>-pedantic</code> で警告）。<code>main</code> の <code>return 0;</code> は<strong>省略できる</strong>（C99 以降の C と同じ）。</p>
+<pre><code class="language-cpp">#include &lt;cstdlib&gt;
+int f() { return 1; }
+enum Color { Red, Green };
+void a() { int *p = std::malloc(4); (void)p; }
+int b() { return f(1); }
+Color c() { return 1; }
+int d() { goto skip; int x = 1; skip: return x; }
+int e(int n) { int a[n]; return sizeof a; }
+void g() { char *p = &quot;text&quot;; (void)p; }
+int main() {}
+int h() { return main(); }
+</code></pre>
+<pre><code class="language-text">main.cpp:4:32: error: invalid conversion from 'void*' to 'int*' [-fpermissive]
+main.cpp:5:19: error: too many arguments to function 'int f()'
+main.cpp:6:20: error: invalid conversion from 'int' to 'Color' [-fpermissive]
+main.cpp:7:33: error: jump to label 'skip'
+main.cpp:8:20: warning: ISO C++ forbids variable length array 'a' [-Wvla]
+main.cpp:9:22: warning: ISO C++ forbids converting a string constant to 'char*' [-Wwrite-strings]
+main.cpp:11:22: warning: ISO C++ forbids taking address of function '::main' [-Wpedantic]
+</code></pre>
+<ul>
+<li>上の表の 1 行ずつを 1 つのファイルにまとめた（g++ の診断を載せた。<strong>clang++ も同じ行に同じ種類（error／warning）を出した</strong>）。キーワードの例は別に確かめる。</li>
+</ul>
+<pre><code class="language-cpp">int main() { int new = 1; return new; }
+</code></pre>
+<pre><code class="language-text">[g++ 15.3.0]
+main.cpp:1:18: error: expected unqualified-id before 'new'
+main.cpp:1:37: error: expected type-specifier before ';' token
+[clang++ 21.1.8]
+main.cpp:1:18: error: expected unqualified-id
+main.cpp:1:37: error: expected a type
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    std::cout &lt;&lt; sizeof('a') &lt;&lt; ' ' &lt;&lt; sizeof(true) &lt;&lt; '\n';
+    int a = 1, b = 0;
+    if (a and not b) std::cout &lt;&lt; &quot;alt\n&quot;;
+    static_assert(sizeof(&quot;hello&quot;) == 6);         // 文字列リテラルは const char[6]
+}
+</code></pre>
+<pre><code class="language-text">1 1
+alt
+[終了コード 0]
+</code></pre>
+<ul>
+<li>最後の例は、<code>'a'</code> が <code>char</code> であること、<code>and</code>・<code>not</code> が使えること、<code>return</code> を省略した <code>main</code> の終了コードが 0 になることを確かめている。</li>
+</ul>
+<hr />
+<h2>5. ビルドと一つの定義規則（ODR）</h2>
+<p>C++ のビルドは C と同じく <strong>コンパイル</strong>（<code>.cpp</code> → オブジェクト）と<strong>リンク</strong>（オブジェクト → 実行ファイル）の 2 段で、<code>g++ -std=c++20 -Wall -Wextra -pedantic a.cpp b.cpp -o app</code> のように 1 行で両方できる。分けるときは <code>-c</code>（コンパイルだけ）。よく使うオプションは <code>-o 出力</code>・<code>-c</code>・<code>-I ヘッダの探し先</code>・<code>-D マクロ</code>・<code>-O2</code>・<code>-g</code>・<code>-fsanitize=address,undefined</code>。</p>
+<h3>5-1. 宣言と定義</h3>
+<ul>
+<li><strong>宣言</strong>は名前と型を知らせる。<strong>定義</strong>は実体（関数の本体・変数の領域）を作る（<code>[basic.def]</code>（N4861／N4950 とも 6.2））。</li>
+<li>同じ名前の宣言は何度でも書ける。<strong>定義は 1 つだけ</strong>。これが <strong>一つの定義規則</strong>（ODR、<code>[basic.def.odr]</code>（N4861／N4950 とも 6.3））。要点は 3 つ。
+<ol>
+<li><strong>1 つの翻訳単位</strong>の中に、同じ変数・関数・クラスの定義を 2 つ置かない（コンパイルエラー）。</li>
+<li><strong>プログラム全体</strong>で、使われる非 <code>inline</code> の関数・変数の定義は<strong>ちょうど 1 つ</strong>（無い・複数あるときはリンクエラーになることが多いが、規格は<strong>診断不要</strong>としている）。</li>
+<li>クラス・<code>inline</code> 関数・テンプレートは、<strong>複数の翻訳単位に定義があってよい</strong>が、<strong>トークン列も意味も同一</strong>でなければならない。違うと**不適格（診断不要）**で、<strong>コンパイラもリンカも気づけない</strong>のが怖い。</li>
+</ol>
+</li>
+</ul>
+<h3>5-2. ヘッダに関数の本体を書く</h3>
+<p>ヘッダに通常の関数の本体を書き、複数の <code>.cpp</code> から読み込むと、<strong>定義が複数</strong>になる。</p>
+<pre><code class="language-cpp">#pragma once
+int twice(int x) { return 2 * x; }
+</code></pre>
+<pre><code class="language-cpp">#include &quot;twice.hpp&quot;
+int other(int x) { return twice(x) + 1; }
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &quot;twice.hpp&quot;
+int other(int);
+int main() { std::cout &lt;&lt; twice(3) &lt;&lt; ' ' &lt;&lt; other(3) &lt;&lt; '\n'; }
+</code></pre>
+<pre><code class="language-text">ld: multiple definition of `twice(int)'
+</code></pre>
+<p><code>inline</code> を付けると、<strong>定義が複数の翻訳単位にあってよい</strong>関数になる（上の 3 の例外）。</p>
+<pre><code class="language-cpp">#pragma once
+inline int twice(int x) { return 2 * x; }
+</code></pre>
+<pre><code class="language-cpp">#include &quot;twice2.hpp&quot;
+int other(int x) { return twice(x) + 1; }
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &quot;twice2.hpp&quot;
+int other(int);
+int main() { std::cout &lt;&lt; twice(3) &lt;&lt; ' ' &lt;&lt; other(3) &lt;&lt; '\n'; }
+</code></pre>
+<pre><code class="language-text">6 7
+</code></pre>
+<ul>
+<li><strong><code>inline</code> の実質的な意味は ODR の例外</strong>。規格は「呼び出し地点での展開を好む」という希望も述べるが、実装は従わなくてよい（<code>[dcl.inline]</code>（N4861 9.2.7／N4950 9.2.8））。現代のコンパイラは展開の判断にほぼ使わない。</li>
+<li><strong>インクルードガード</strong>（<code>#ifndef … #define … #endif</code>）か <code>#pragma once</code> で、<strong>同じヘッダの二重読み込み</strong>（1 つの翻訳単位での二重定義）を避ける。<code>#pragma once</code> は<strong>規格に無い</strong>が、この環境の g++・clang++ はどちらも受け付ける。</li>
+</ul>
+<h3>5-3. <code>const</code> と <code>inline</code> 変数</h3>
+<p>C++ では、<strong>名前空間の範囲で <code>const</code> を付けた変数は内部結合</strong>（その翻訳単位だけの名前）。C では外部結合。ヘッダに <code>const int kMax = 10;</code> と書いても重複定義にならないが、<strong>翻訳単位ごとに別のオブジェクト</strong>ができる。C++17 の <strong><code>inline</code> 変数</strong>は、全翻訳単位で<strong>1 つのオブジェクト</strong>を共有する。</p>
+<pre><code class="language-cpp">#pragma once
+const int kMax = 10;
+inline constexpr int kMin = 1;
+</code></pre>
+<pre><code class="language-cpp">#include &quot;cfg.hpp&quot;
+const int *max_addr() { return &amp;kMax; }
+const int *min_addr() { return &amp;kMin; }
+</code></pre>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &quot;cfg.hpp&quot;
+const int *max_addr();
+const int *min_addr();
+int main() {
+    std::cout &lt;&lt; (&amp;kMax == max_addr()) &lt;&lt; ' ' &lt;&lt; (&amp;kMin == min_addr()) &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">0 1
+</code></pre>
+<ul>
+<li>1 つ目は 0（別のオブジェクト）、2 つ目は 1（同じオブジェクト）。<code>[basic.link]</code>（N4861／N4950 とも 6.6） に、名前空間範囲の <code>const</code> 変数は内部結合とある。</li>
+<li>ヘッダに置く定数は、<strong>C++17 以降は <code>inline constexpr</code></strong> にする。</li>
+</ul>
+<h3>5-4. 定義がないと：<code>undefined reference</code></h3>
+<p>宣言だけで定義が無い関数を使うと、<strong>コンパイルは通り、リンクで失敗</strong>する。メッセージに出る名前は、C++ では<strong>関数名と引数の型</strong>（名前修飾。<code>helper(int)</code>）。</p>
+<pre><code class="language-cpp">int helper(int);
+int main() { return helper(1); }
+</code></pre>
+<pre><code class="language-text">ld: undefined reference to `helper(int)'
+</code></pre>
+<h3>5-5. <code>extern &quot;C&quot;</code></h3>
+<p>C++ はオーバーロードがあるので、関数名にコンパイラが型を組み込む（<strong>名前修飾</strong>）。<strong>C のライブラリの関数</strong>を呼ぶときは <code>extern &quot;C&quot;</code> で、<strong>名前修飾なしの C の規則で結合する</strong>ことを宣言する（<code>[dcl.link]</code>（N4861／N4950 とも 9.11））。リンクエラーの名前から違いが見える。</p>
+<pre><code class="language-cpp">extern &quot;C&quot; int helper(int);
+int main() { return helper(1); }
+</code></pre>
+<pre><code class="language-text">ld: undefined reference to `helper'
+</code></pre>
+<ul>
+<li>C のヘッダは、C++ からも読めるように <code>#ifdef __cplusplus</code> で <code>extern &quot;C&quot; {</code> で囲んでいることが多い。</li>
+<li><strong>名前修飾の規則は規格に無く、処理系ごとに違う</strong>（この環境の g++ と clang++ は同じ規則）。<code>extern &quot;C&quot;</code> の関数は<strong>オーバーロードできない</strong>。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>どの版で書く</td>
+<td><strong><code>-std=c++20</code>（または <code>c++23</code>）を必ず明示</strong>。既定に頼らない</td>
+</tr>
+<tr>
+<td>使いたい機能が動くか分からない</td>
+<td>機能テストマクロ（<code>__cpp_…</code>・<code>__cpp_lib_…</code>）で調べる。コンパイラとライブラリの<strong>両方の版</strong>を見る</td>
+</tr>
+<tr>
+<td>名前をまとめたい</td>
+<td><code>namespace</code>。ファイル内だけなら無名名前空間</td>
+</tr>
+<tr>
+<td>ヘッダでの名前</td>
+<td><strong><code>using namespace</code> を書かない</strong>。<code>std::</code> を付ける</td>
+</tr>
+<tr>
+<td>出力</td>
+<td>ふつうは <code>std::cout</code>／<code>std::format</code>（C++23 なら <code>std::print</code>）。<code>printf</code> に <code>std::string</code> を渡さない</td>
+</tr>
+<tr>
+<td>ヘッダに関数を書きたい</td>
+<td><strong><code>inline</code></strong> を付ける。定数は <code>inline constexpr</code></td>
+</tr>
+<tr>
+<td>定義がどこにも無い／複数ある</td>
+<td>リンクエラー。<strong>宣言と定義の対応</strong>を確かめる</td>
+</tr>
+<tr>
+<td>C の関数を呼ぶ</td>
+<td><code>extern &quot;C&quot;</code> で宣言（C のヘッダなら <code>extern &quot;C&quot;</code> で囲まれているか確かめる）</td>
+</tr>
+<tr>
+<td>C のコードを C++ にする</td>
+<td>まず <code>malloc</code> の戻り値・キーワード・<code>goto</code>・<code>enum</code> で止まるものを直す。その先は <code>new</code> ・コンテナへ</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ol>
+<li><strong><code>-std=</code> を書かない</strong>と、版はコンパイラの既定（この環境は <code>gnu++17</code>）。C++20 の機能が通らない。</li>
+<li><strong><code>-std=c++20</code> でも、ライブラリの実装が古ければ使えない</strong>。<code>std::print</code> は C++23 かつ GCC 14 以降。</li>
+<li><strong><code>using namespace std;</code> をヘッダに書く</strong>。名前が衝突する（<code>count</code>・<code>list</code>・<code>distance</code> など）。</li>
+<li><strong><code>std::endl</code> を毎行に使う</strong>（毎回 flush）。</li>
+<li><strong>ストリームの失敗状態を見落とす</strong>。失敗後は何も読めなくなる。</li>
+<li><strong><code>printf</code> に <code>std::string</code></strong>。<code>c_str()</code> を渡す。</li>
+<li><strong>ヘッダにただの関数を書く</strong>と <code>multiple definition</code>。<code>inline</code> を付ける。</li>
+<li><strong>ヘッダの <code>const</code> は翻訳単位ごと</strong>、<code>inline constexpr</code> は 1 つ。アドレスを比べると違う。</li>
+<li><strong>ODR 違反（同名のクラスを違う内容で定義）は診断されない</strong>。リンクが通っても正しいとは限らない。</li>
+<li><strong>C のコードを C++ としてコンパイルしても、同じ意味になるとは限らない</strong>（<code>'a'</code> の <code>sizeof</code>・<code>f()</code> の意味・<code>const</code> の結合）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>__cplusplus</code> が版を表す（201703L・202002L・202302L）</td>
+<td><code>[cpp.predefined]</code>（N4861／N4950 とも 15.11）。実行：1 節の 2 つの例（g++・clang++ とも）</td>
+</tr>
+<tr>
+<td><code>-std=</code> を付けないと g++ 15.3・clang++ 21.1 は <code>gnu++17</code></td>
+<td>GCC・Clang のマニュアルの記載と、実行：1 節の 1 つ目の例（201703）</td>
+</tr>
+<tr>
+<td>機能の対応版（concepts 10、<code>if consteval</code> 12 ほか）</td>
+<td>GCC <a href="https://gcc.gnu.org/projects/cxx-status.html">https://gcc.gnu.org/projects/cxx-status.html</a>、Clang <a href="https://clang.llvm.org/cxx_status.html">https://clang.llvm.org/cxx_status.html</a>（取得日 2026-12-11）</td>
+</tr>
+<tr>
+<td>ライブラリの対応版（<code>std::format</code> 13 ほか）</td>
+<td>libstdc++ <a href="https://gcc.gnu.org/onlinedocs/libstdc++/manual/status.html">https://gcc.gnu.org/onlinedocs/libstdc++/manual/status.html</a>、libc++ <a href="https://libcxx.llvm.org/Status/Cxx20.html">https://libcxx.llvm.org/Status/Cxx20.html</a>・<code>Cxx23.html</code>。実行：機能テストマクロの例</td>
+</tr>
+<tr>
+<td><code>std::print</code> は C++20 では使えない</td>
+<td>実行：<code>diagsev</code> の例（g++ も clang++ もエラー）</td>
+</tr>
+<tr>
+<td>名前空間・無名名前空間・using の働き</td>
+<td><code>[namespace.def]</code>（N4861 9.8.1／N4950 9.8.2）・<code>[namespace.unnamed]</code>（N4861 9.8.1.1／N4950 9.8.2.2）・<code>[namespace.udecl]</code>（N4861／N4950 とも 9.9）・<code>[namespace.udir]</code>（N4861 9.8.3／N4950 9.8.4）。実行：2 節の例と曖昧な呼び出しのエラー</td>
+</tr>
+<tr>
+<td>ADL（引数の名前空間の関数が探される）</td>
+<td><code>[basic.lookup.argdep]</code>（N4861 6.5.2／N4950 6.5.4）。実行：2-1 の例</td>
+</tr>
+<tr>
+<td>失敗した入力は 0 を入れ、失敗状態では以降を読まない</td>
+<td>実行：3-1 の例（g++・clang++ とも）</td>
+</tr>
+<tr>
+<td><code>sync_with_stdio(false)</code> 後の C 入出力との混在は保証されない</td>
+<td><code>[ios.members.static]</code>（N4861 29.5.3.4／N4950 31.5.2.5）</td>
+</tr>
+<tr>
+<td><code>printf</code> に <code>std::string</code> を渡すのは条件付きサポート（g++ は警告、clang++ はエラー）</td>
+<td><code>[expr.call]</code>（N4861 7.6.1.2／N4950 7.6.1.3）。実行：3-2 の <code>diagsev</code> の例（<strong>処理系で違う</strong>）</td>
+</tr>
+<tr>
+<td>C との違い（<code>void *</code> の暗黙変換・<code>f()</code>・キーワード・<code>'a'</code> の型・<code>goto</code>・<code>enum</code>・VLA）</td>
+<td><code>[conv.ptr]</code>（N4861 7.3.11／N4950 7.3.12）・<code>[dcl.fct]</code>（N4861 9.3.3.5／N4950 9.3.4.6）・<code>[lex.key]</code>（N4861／N4950 とも 5.11）・<code>[lex.ccon]</code>（N4861／N4950 とも 5.13.3）・<code>[stmt.dcl]</code>（N4861／N4950 とも 8.8）・<code>[dcl.enum]</code>（N4861／N4950 とも 9.7.1）・<code>[dcl.array]</code>（N4861 9.3.3.4／N4950 9.3.4.5）。実行：4 節の各例</td>
+</tr>
+<tr>
+<td><code>main</code> は呼べない・<code>return 0</code> を省略できる</td>
+<td><code>[basic.start.main]</code>（N4861／N4950 とも 6.9.3.1）。実行：<code>-pedantic</code> の警告、<code>rc</code> の例（終了コード 0）</td>
+</tr>
+<tr>
+<td>ODR：定義は翻訳単位に 1 つ、プログラム全体で 1 つ、クラスなどは同一なら複数可、違反は診断不要</td>
+<td><code>[basic.def.odr]</code>（N4861／N4950 とも 6.3）（1・10・15 項）。実行：5-2 の <code>multiple definition</code></td>
+</tr>
+<tr>
+<td><code>inline</code> 関数は複数の翻訳単位に定義できる</td>
+<td><code>[dcl.inline]</code>（N4861 9.2.7／N4950 9.2.8）。実行：5-2 の 2 つ目の例（6 7）</td>
+</tr>
+<tr>
+<td>名前空間範囲の <code>const</code> 変数は内部結合、<code>inline</code> 変数は 1 つ</td>
+<td><code>[basic.link]</code>（N4861／N4950 とも 6.6）・<code>[dcl.inline]</code>（N4861 9.2.7／N4950 9.2.8）。実行：5-3 の例（0 1）</td>
+</tr>
+<tr>
+<td><code>extern &quot;C&quot;</code> は名前修飾を避ける</td>
+<td><code>[dcl.link]</code>（N4861／N4950 とも 9.11）。実行：5-4・5-5 のリンクエラーの名前の違い</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-types.html">型と初期化（一様初期化・auto・縮小変換・const と constexpr）</a> →</div></div>
+</div></body></html>

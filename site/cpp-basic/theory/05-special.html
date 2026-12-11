@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>特殊メンバ関数・コピーとムーブ（0／3／5 の規則・std::move・コピー省略） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 特殊メンバ関数・コピーとムーブ（0／3／5 の規則・std::move・コピー省略）</nav>
+<h1>特殊メンバ関数・コピーとムーブ（0／3／5 の規則・std::move・コピー省略）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>6 つの特殊メンバ関数</strong>と、コンパイラが<strong>暗黙に作る・作らない</strong>条件を説明できる。</li>
+<li>資源を持つクラスで、<strong>浅いコピーによる二重解放</strong>を見抜き、<strong>0／3／5 の規則</strong>で直せる。</li>
+<li><strong><code>std::move</code> は何も動かさず、右辺値への型変換にすぎない</strong>ことを説明できる。</li>
+<li><strong>コピー省略</strong>（C++17 で義務になったものと、任意のもの）を区別できる。</li>
+<li><code>noexcept</code> なムーブが、<code>std::vector</code> の再配置の速さに効くことを説明できる。</li>
+</ul>
+<p>教材全体での比重は <strong>10%</strong>（教材独自の配分。最も重く置いた章）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>、メモリに触れる例は <code>-g -fsanitize=address,undefined</code> も付けた。x86-64 Linux（LP64）。</p>
+<hr />
+<h2>1. 6 つの特殊メンバ関数</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>特殊メンバ関数</th>
+<th>書き方（クラス <code>T</code>）</th>
+<th>呼ばれる場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>既定コンストラクタ</td>
+<td><code>T()</code></td>
+<td><code>T t;</code></td>
+</tr>
+<tr>
+<td>デストラクタ</td>
+<td><code>~T()</code></td>
+<td>寿命の終わり（4 章）</td>
+</tr>
+<tr>
+<td>コピーコンストラクタ</td>
+<td><code>T(const T &amp;)</code></td>
+<td><code>T b = a;</code>（<code>a</code> は左辺値）、値渡し</td>
+</tr>
+<tr>
+<td>コピー代入</td>
+<td><code>T &amp;operator=(const T &amp;)</code></td>
+<td><code>b = a;</code></td>
+</tr>
+<tr>
+<td>ムーブコンストラクタ</td>
+<td><code>T(T &amp;&amp;)</code></td>
+<td><code>T b = std::move(a);</code>、一時オブジェクトからの初期化</td>
+</tr>
+<tr>
+<td>ムーブ代入</td>
+<td><code>T &amp;operator=(T &amp;&amp;)</code></td>
+<td><code>b = std::move(a);</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>書かなければ、条件が合う限りコンパイラが<strong>暗黙に作る</strong>（メンバごとのコピー・ムーブ）。<strong>どれかを書くと、他の暗黙の生成が止まることがある</strong>。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>自分で書いたもの</th>
+<th>暗黙のコピー</th>
+<th>暗黙のムーブ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何も書かない</td>
+<td>作る</td>
+<td>作る</td>
+</tr>
+<tr>
+<td>デストラクタ</td>
+<td>作る（ただし非推奨）</td>
+<td><strong>作らない</strong>（コピーで代用される）</td>
+</tr>
+<tr>
+<td>コピーコンストラクタ／コピー代入</td>
+<td>作る（片方だけ書いたとき。非推奨）</td>
+<td><strong>作らない</strong>（コピーで代用される）</td>
+</tr>
+<tr>
+<td>ムーブコンストラクタ／ムーブ代入</td>
+<td><strong>削除される</strong>（使えない）</td>
+<td>もう一方は作らない（<code>= default</code> するか自分で書く）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>「作らない」は、<strong>ムーブが書かれていない型に右辺値を渡すと、コピーコンストラクタが選ばれる</strong>ということ（右辺値は <code>const T &amp;</code> に束縛できるので）。コンパイラは黙ってコピーに落ちる。</li>
+<li>暗黙のムーブは<strong>メンバごと</strong>。各メンバのムーブコンストラクタを呼ぶ。</li>
+<li>表の「自分で書いた」は<strong>宣言した</strong>の意味で、<strong><code>= default</code> も数える</strong>。<code>~X() = default;</code> だけでも暗黙のムーブは作られない（g++・clang++ とも、下の <code>X2</code> と同じくコピーになった）。ムーブを宣言したクラスでは、暗黙のコピー（コンストラクタと代入）は<strong>削除</strong>になる。<code>const</code> メンバや参照メンバを持つクラスは、暗黙のコピー代入・ムーブ代入が削除になる（コピー・ムーブのコンストラクタは使える）。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+#include &lt;utility&gt;
+
+struct M {
+    M() = default;
+    M(const M &amp;) { std::cout &lt;&lt; &quot;copy &quot;; }
+    M(M &amp;&amp;) noexcept { std::cout &lt;&lt; &quot;move &quot;; }
+};
+struct X1 { M m; };                                              // 何も書かない
+struct X2 { M m; ~X2() {} };                                     // デストラクタを書いた
+struct X3 { M m; X3() = default; X3(const X3 &amp;) = default; };    // コピーを書いた
+struct X4 { M m; X4() = default; X4(X4 &amp;&amp;) = default; };         // ムーブを書いた
+
+int main() {
+    X1 a1; X1 b1 = std::move(a1);
+    X2 a2; X2 b2 = std::move(a2);
+    X3 a3; X3 b3 = std::move(a3);
+    std::cout &lt;&lt; '\n';
+    static_assert(!std::is_copy_constructible_v&lt;X4&gt;);            // コピーは削除された
+    static_assert(std::is_move_constructible_v&lt;X4&gt;);
+    (void)b1; (void)b2; (void)b3;
+}
+</code></pre>
+<pre><code class="language-text">move copy copy 
+</code></pre>
+<ul>
+<li><code>X1</code> だけがムーブされ、<code>X2</code>・<code>X3</code> は<strong>ムーブのつもりがコピー</strong>になった（<code>move copy copy</code>）。<strong>デストラクタを 1 行書いただけで、ムーブが静かに消える</strong>（<code>[class.copy.ctor]</code>（N4861 11.4.4.2／N4950 11.4.5.3）・<code>[class.copy.assign]</code>（N4861 11.4.5／N4950 11.4.6））。</li>
+</ul>
+<hr />
+<h2>2. 浅いコピーと二重解放</h2>
+<p>メンバごとのコピーは、<strong>ポインタの値（アドレス）をコピーするだけ</strong>（浅いコピー）。資源を <code>new</code> で持つクラスを、コピーの定義なしで使うと、<strong>2 つのオブジェクトが同じ資源を指し、デストラクタが二度解放する</strong>。</p>
+<pre><code class="language-cpp">struct Buf {
+    int *p;
+    Buf() : p(new int[4]()) {}
+    ~Buf() { delete[] p; }
+};
+
+int main() {
+    Buf a;
+    Buf b = a;               // 暗黙のコピー：p が同じアドレス
+}                            // b の破棄、a の破棄：同じ p を 2 回 delete[]
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: attempting double-free
+</code></pre>
+<ul>
+<li>AddressSanitizer は <code>attempting double-free</code> を報告した（この環境）。<strong>コンパイルは通り、警告もない</strong>。</li>
+</ul>
+<h3>2-1. 0／3／5 の規則</h3>
+<ul>
+<li><strong>0 の規則</strong>：資源の管理を <strong><code>std::vector</code>・<code>std::string</code>・<code>std::unique_ptr</code> などに任せ、特殊メンバ関数を 1 つも書かない</strong>。<strong>最も安全で、まず選ぶ</strong>。</li>
+<li><strong>3 の規則</strong>：<strong>デストラクタ・コピーコンストラクタ・コピー代入の 1 つを自分で書いたら、3 つとも書く</strong>（資源の扱いが特別だから）。</li>
+<li><strong>5 の規則</strong>：ムーブ（コンストラクタと代入）を加えて 5 つ。<strong>どれか 1 つを宣言したら、5 つすべてを <code>= default</code>・<code>= delete</code>・自作のどれかではっきりさせる</strong>。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+class Buf {
+    std::size_t n_;
+    int *p_;
+public:
+    explicit Buf(std::size_t n) : n_(n), p_(new int[n]()) {}
+    ~Buf() { delete[] p_; }
+    Buf(const Buf &amp;o) : n_(o.n_), p_(new int[o.n_]) { std::copy(o.p_, o.p_ + n_, p_); std::cout &lt;&lt; &quot;copy\n&quot;; }
+    Buf &amp;operator=(const Buf &amp;o) {
+        if (this != &amp;o) { Buf t(o); std::swap(n_, t.n_); std::swap(p_, t.p_); }   // コピーして入れ替える
+        return *this;
+    }
+    Buf(Buf &amp;&amp;o) noexcept : n_(o.n_), p_(o.p_) { o.n_ = 0; o.p_ = nullptr; std::cout &lt;&lt; &quot;move\n&quot;; }
+    Buf &amp;operator=(Buf &amp;&amp;o) noexcept { std::swap(n_, o.n_); std::swap(p_, o.p_); return *this; }
+    std::size_t size() const { return n_; }
+};
+
+Buf make() { return Buf(3); }
+
+int main() {
+    Buf a(2);
+    Buf b = a;                // コピー
+    Buf c = std::move(a);     // ムーブ：a は空になる
+    Buf d = make();           // 省略：コピーもムーブも起きない
+    std::cout &lt;&lt; a.size() &lt;&lt; ' ' &lt;&lt; b.size() &lt;&lt; ' ' &lt;&lt; c.size() &lt;&lt; ' ' &lt;&lt; d.size() &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">copy
+move
+0 2 2 3
+</code></pre>
+<ul>
+<li>ムーブは<strong>資源の所有権を移し、元を「空」にする</strong>（ここでは <code>p_</code> を <code>nullptr</code>、<code>n_</code> を 0）。元は<strong>破棄できる状態</strong>でなければならない（デストラクタが走る）。</li>
+<li><strong>コピー代入の自己代入</strong>（<code>a = a;</code>）に備える。上は <code>this != &amp;o</code> の検査と、<strong>コピーを作ってから入れ替える</strong>書き方（コピーが失敗しても元が壊れない）。</li>
+<li>ムーブ操作は<strong>例外を投げない</strong>ように書き、<strong><code>noexcept</code> を付ける</strong>（4 節）。</li>
+</ul>
+<hr />
+<h2>3. 左辺値・右辺値と <code>std::move</code></h2>
+<ul>
+<li><strong>左辺値</strong>は同一性があり（アドレスを取れる）、後でも使える式（<code>x</code>、<code>*p</code>、<code>v[0]</code>、<code>T &amp;</code> を返す関数の呼び出し）。<strong>右辺値</strong>は一時オブジェクトなど、<strong>もう使わない</strong>式（<code>f()</code> の戻り値、<code>std::move(x)</code>）。規格はさらに細かく <strong>prvalue</strong>（一時オブジェクトを作る式）と <strong>xvalue</strong>（<code>std::move(x)</code> のように「資源を渡してよい」式）に分ける（<code>[basic.lval]</code>（N4861／N4950 とも 7.2.1））。</li>
+<li><strong><code>T &amp;&amp;</code>（右辺値参照）は右辺値に束縛される</strong>。<strong>名前を付けた右辺値参照の変数は、式としては左辺値</strong>。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+void take(const int &amp;) { std::cout &lt;&lt; &quot;lvalue\n&quot;; }
+void take(int &amp;&amp;) { std::cout &lt;&lt; &quot;rvalue\n&quot;; }
+
+void relay(int &amp;&amp;x) {
+    take(x);                  // x は名前があるので左辺値
+    take(std::move(x));       // 右辺値にする
+}
+
+int main() {
+    relay(1);
+    take(2);
+}
+</code></pre>
+<pre><code class="language-text">lvalue
+rvalue
+rvalue
+</code></pre>
+<p><strong><code>std::move</code> は何も動かさない</strong>。引数を<strong>右辺値参照にキャストするだけ</strong>（<code>static_cast&lt;T &amp;&amp;&gt;</code>）で、実際のムーブは、その右辺値を受け取る<strong>ムーブコンストラクタ・ムーブ代入が行う</strong>（<code>[forward]</code>（N4861 20.2.4／N4950 22.2.4））。したがって、次の落とし穴がある。</p>
+<ul>
+<li><strong><code>const</code> なオブジェクトに <code>std::move</code> しても、ムーブされない</strong>（<code>const T &amp;&amp;</code> はムーブコンストラクタ <code>T(T &amp;&amp;)</code> に束縛できない。コピーが選ばれる）。</li>
+<li><strong>ムーブコンストラクタのない型は、<code>std::move</code> してもコピー</strong>される（1 節）。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;utility&gt;
+
+int main() {
+    std::string s = &quot;a string that is long enough to leave the small buffer&quot;;
+    std::string t = std::move(s);
+    const std::string cs = &quot;another long string that does not fit in the small buffer&quot;;
+    std::string u = std::move(cs);          // const：コピーされる
+    std::cout &lt;&lt; t.size() &lt;&lt; ' ' &lt;&lt; cs.size() &lt;&lt; ' ' &lt;&lt; u.size() &lt;&lt; ' ' &lt;&lt; s.size() &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">54 57 57 0
+</code></pre>
+<ul>
+<li><code>cs</code> は <code>std::move</code> したのに 57 のまま（コピーされた）。</li>
+<li><strong>ムーブ後のオブジェクトは「有効だが未規定の状態」</strong>。使えるのは<strong>代入と破棄</strong>など、事前条件のない操作だけ。上の <code>s.size()</code> が 0 になったのは<strong>この環境の libstdc++ の実装</strong>で、規格は値を保証しない（<code>[lib.types.movedfrom]</code>（N4861 16.5.5.16／N4950 16.4.6.15））。ムーブ後の <code>s</code> を読まない。</li>
+</ul>
+<h3>3-1. <code>return std::move(x)</code> は逆効果</h3>
+<p>関数の<strong>ローカル変数をそのまま <code>return</code></strong> すると、コンパイラは<strong>まずムーブとして扱い</strong>（コピー省略が可能ならそれ）、<code>std::move</code> を付けると省略の機会を<strong>奪う</strong>。</p>
+<pre><code class="language-cpp">#include &lt;string&gt;
+#include &lt;utility&gt;
+
+std::string f() {
+    std::string s = &quot;x&quot;;
+    return std::move(s);
+}
+
+int main() { return f().size(); }
+</code></pre>
+<pre><code class="language-text">main.cpp:6:21: warning: moving a local object in a return statement prevents copy elision [-Wpessimizing-move]
+</code></pre>
+<ul>
+<li>g++ も clang++ も警告した（<code>-Wpessimizing-move</code>）。<strong>ローカル変数を返すときは <code>std::move</code> を付けない</strong>。C++20 からは、右辺値参照型の引数を <code>return s;</code> と書いても暗黙にムーブになる（<code>std::string f(std::string &amp;&amp;s) { return s; }</code> は g++・clang++ とも <code>s</code> の中身が移った。C++17 では g++ がコピーした）。<strong>メンバや別の式を返すときは</strong>暗黙のムーブが働かないので、<code>std::move</code> が要ることがある。</li>
+</ul>
+<hr />
+<h2>4. コピー省略（copy elision）</h2>
+<p>コンパイラは、一時オブジェクトのコピー・ムーブを<strong>省略</strong>して、最初から最終の場所に作ってよい。</p>
+<ul>
+<li><strong>C++17 から義務</strong>：<strong>prvalue から同じ型のオブジェクトを初期化するとき</strong>（<code>Noisy x = Noisy();</code>、戻り値が <code>return Noisy();</code>）。コピー・ムーブコンストラクタが<strong>無くても</strong>（<code>= delete</code> でも）使える。</li>
+<li><strong>任意</strong>：<strong>名前のある</strong>ローカル変数を返すとき（NRVO）。規格は省略を<strong>許す</strong>が義務にしない（<code>[class.copy.elision]</code>（N4861 11.10.5／N4950 11.9.6））。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct Noisy {
+    Noisy() { std::cout &lt;&lt; &quot;ctor\n&quot;; }
+    Noisy(const Noisy &amp;) { std::cout &lt;&lt; &quot;copy\n&quot;; }
+    Noisy(Noisy &amp;&amp;) noexcept { std::cout &lt;&lt; &quot;move\n&quot;; }
+};
+Noisy a() { return Noisy(); }          // prvalue：省略が義務
+Noisy b() { Noisy n; return n; }       // 名前つき：省略は任意
+
+int main() {
+    Noisy x = a();
+    std::cout &lt;&lt; &quot;--\n&quot;;
+    Noisy y = b();
+    (void)x; (void)y;
+}
+</code></pre>
+<pre><code class="language-text">ctor
+--
+ctor
+</code></pre>
+<p>省略を<strong>禁止するオプション</strong>（<code>-fno-elide-constructors</code>）を付けると、<strong>任意の省略が止まる</strong>（義務のほうは止まらない）。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct Noisy {
+    Noisy() { std::cout &lt;&lt; &quot;ctor\n&quot;; }
+    Noisy(const Noisy &amp;) { std::cout &lt;&lt; &quot;copy\n&quot;; }
+    Noisy(Noisy &amp;&amp;) noexcept { std::cout &lt;&lt; &quot;move\n&quot;; }
+};
+Noisy a() { return Noisy(); }
+Noisy b() { Noisy n; return n; }
+
+int main() {
+    Noisy x = a();
+    std::cout &lt;&lt; &quot;--\n&quot;;
+    Noisy y = b();
+    (void)x; (void)y;
+}
+</code></pre>
+<pre><code class="language-text">ctor
+--
+ctor
+move
+</code></pre>
+<ul>
+<li>1 つ目の例は<strong>どちらも <code>ctor</code> だけ</strong>（この環境の g++・clang++ は名前つきの戻り値も省略した）。2 つ目で、名前つきの <code>b()</code> のほうだけに <code>move</code> が出る。<strong>コピーやムーブの回数をプログラムの正しさに使わない</strong>（省略されても、されなくても正しく動く型にする）。</li>
+</ul>
+<hr />
+<h2>5. <code>noexcept</code> とムーブ</h2>
+<p><code>std::vector</code> が容量を増やして<strong>要素を新しい領域へ移す</strong>とき、<strong>要素のムーブコンストラクタが <code>noexcept</code> ならムーブ、そうでなければコピー</strong>する（途中で例外が出ても、元の要素を壊さないため。<code>std::move_if_noexcept</code>）。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+struct T1 {
+    T1() = default;
+    T1(const T1 &amp;) { std::cout &lt;&lt; &quot;copy &quot;; }
+    T1(T1 &amp;&amp;) { std::cout &lt;&lt; &quot;move &quot;; }              // noexcept でない
+};
+struct T2 {
+    T2() = default;
+    T2(const T2 &amp;) { std::cout &lt;&lt; &quot;copy &quot;; }
+    T2(T2 &amp;&amp;) noexcept { std::cout &lt;&lt; &quot;move &quot;; }
+};
+
+int main() {
+    std::vector&lt;T1&gt; v1; v1.reserve(1); v1.emplace_back(); v1.emplace_back();
+    std::cout &lt;&lt; '\n';
+    std::vector&lt;T2&gt; v2; v2.reserve(1); v2.emplace_back(); v2.emplace_back();
+    std::cout &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">copy 
+move 
+</code></pre>
+<ul>
+<li>2 つ目の <code>emplace_back</code> で容量が足りず再配置が起き、<code>T1</code> は<strong>コピー</strong>、<code>T2</code> は<strong>ムーブ</strong>になった（この環境の libstdc++。規格が保証するのは「例外が出ても元を壊さない」という強い保証で、実装はそのために <code>move_if_noexcept</code> を使う）。</li>
+<li>例外として、<strong>コピーできない型</strong>（ムーブ専用の型）ではコピーに逃げられないため、ムーブコンストラクタが <code>noexcept</code> でなくても <code>vector</code> はムーブで再配置する（<code>move_if_noexcept</code> は「ムーブが投げうる<strong>かつ</strong>コピーできる」ときだけコピーを選ぶ。g++・clang++ で確かめた）。</li>
+<li><strong>ムーブ操作には <code>noexcept</code> を付ける</strong>（ポインタを付け替えるだけなので投げない）。付けないと、コンテナでムーブの利点が消える（<code>[vector.modifiers]</code>（N4861 22.3.11.5／N4950 24.3.11.5））。</li>
+</ul>
+<hr />
+<h2>6. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>資源を持つクラスを書く</td>
+<td>まず <strong>0 の規則</strong>（<code>vector</code>・<code>string</code>・<code>unique_ptr</code> で持つ）。特殊メンバ関数を書かない</td>
+</tr>
+<tr>
+<td>生の資源を自分で持つ</td>
+<td><strong>5 つすべて</strong>を決める（自作・<code>= default</code>・<code>= delete</code>）</td>
+</tr>
+<tr>
+<td>コピーを許さない</td>
+<td>コピーを <code>= delete</code>。ムーブだけ許す型にもできる（<code>unique_ptr</code> 型）</td>
+</tr>
+<tr>
+<td>値渡しの引数を取り込んで保持</td>
+<td>値で受けて <code>std::move</code> で保存する、または <code>const T &amp;</code> と <code>T &amp;&amp;</code> の 2 つ</td>
+</tr>
+<tr>
+<td>ローカルを返す</td>
+<td><strong><code>return x;</code> と書く</strong>（<code>std::move</code> を付けない）</td>
+</tr>
+<tr>
+<td>ムーブ操作</td>
+<td><code>noexcept</code>。資源のポインタを付け替えて元を空にする</td>
+</tr>
+<tr>
+<td>ムーブ後のオブジェクト</td>
+<td><strong>代入か破棄だけ</strong>。値を読まない</td>
+</tr>
+</tbody>
+</table></div>
+<h2>7. 落としやすい点</h2>
+<ol>
+<li><strong>デストラクタを 1 行書くと、ムーブが作られなくなる</strong>（コピーに落ちる）。</li>
+<li><strong>浅いコピー</strong>（生ポインタのメンバ）→ 二重解放。<strong>警告は出ない</strong>。</li>
+<li><strong><code>std::move</code> は動かさない</strong>。受け取る側のムーブ操作が動かす。</li>
+<li><strong><code>const</code> なオブジェクトへの <code>std::move</code></strong> はコピー。</li>
+<li><strong>ムーブ後のオブジェクトを使う</strong>（値は未規定）。</li>
+<li><strong><code>return std::move(x);</code></strong> は省略を奪う（<code>-Wpessimizing-move</code>）。</li>
+<li><strong>ムーブに <code>noexcept</code> を付け忘れる</strong>と、<code>vector</code> の再配置でコピーされる。</li>
+<li><strong>自己代入</strong>（<code>a = a;</code>）で自分の資源を先に解放して壊す。</li>
+<li><strong>名前を付けた右辺値参照は左辺値</strong>。転送には <code>std::forward</code>（7 章）。</li>
+<li><strong>コピーやムーブの回数に頼る</strong>（省略されるかは規格が決めない場合がある）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>暗黙のムーブは、コピー・デストラクタ・もう一方のムーブが宣言されていないときだけ作られる</td>
+<td><code>[class.copy.ctor]</code>（N4861 11.4.4.2／N4950 11.4.5.3）・<code>[class.copy.assign]</code>（N4861 11.4.5／N4950 11.4.6）・<code>[class.dtor]</code>（N4861 11.4.6／N4950 11.4.7）。実行：1 節の例（<code>move copy copy</code>、<code>X4</code> のコピー削除）</td>
+</tr>
+<tr>
+<td>デストラクタ・コピー操作を宣言しても暗黙のコピーは作られる（非推奨）</td>
+<td><code>[depr.impldec]</code>（N4861／N4950 とも D.8）</td>
+</tr>
+<tr>
+<td>浅いコピーの二重解放は未定義動作</td>
+<td><code>[expr.delete]</code>（N4861 7.6.2.8／N4950 7.6.2.9）。実行：2 節の ASan（<code>attempting double-free</code>、警告なし）</td>
+</tr>
+<tr>
+<td>左辺値・prvalue・xvalue の区別、右辺値参照は右辺値に束縛される</td>
+<td><code>[basic.lval]</code>（N4861／N4950 とも 7.2.1）・<code>[dcl.init.ref]</code>（N4861 9.4.3／N4950 9.4.4）。実行：3 節の例（<code>lvalue</code>／<code>rvalue</code>／<code>rvalue</code>）</td>
+</tr>
+<tr>
+<td><code>std::move</code> は右辺値参照へのキャストにすぎない</td>
+<td><code>[forward]</code>（N4861 20.2.4／N4950 22.2.4）（<code>std::move</code> の定義は [forward] 節）。実行：3 節の例（<code>const</code> は <code>57</code> のまま）</td>
+</tr>
+<tr>
+<td>ムーブ後の標準ライブラリのオブジェクトは有効だが未規定</td>
+<td><code>[lib.types.movedfrom]</code>（N4861 16.5.5.16／N4950 16.4.6.15）。実行：3 節の例（libstdc++ では <code>s.size()</code> が 0。<strong>規格の保証ではない</strong>）</td>
+</tr>
+<tr>
+<td><code>return std::move(x)</code> は省略を妨げる</td>
+<td><code>[class.copy.elision]</code>（N4861 11.10.5／N4950 11.9.6）。実行：3-1 の <code>diagsev</code>（<code>-Wpessimizing-move</code>）</td>
+</tr>
+<tr>
+<td>prvalue からの初期化は省略が義務（C++17）、名前つきの戻り値は任意</td>
+<td><code>[class.copy.elision]</code>（N4861 11.10.5／N4950 11.9.6）・<code>[dcl.init.general]</code>（N4861 —／N4950 9.4.1）。実行：4 節の 2 つの例（<code>-fno-elide-constructors</code> で <code>b()</code> にだけ <code>move</code>）</td>
+</tr>
+<tr>
+<td><code>vector</code> の再配置は <code>noexcept</code> なムーブならムーブ、そうでなければ（コピーできる型なら）コピー</td>
+<td><code>[vector.modifiers]</code>（N4861 22.3.11.5／N4950 24.3.11.5）・<code>[forward]</code>（N4861 20.2.4／N4950 22.2.4）（<code>move_if_noexcept</code>）。実行：5 節の例（<code>copy</code>／<code>move</code>）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-class.html">クラスと RAII（コンストラクタ・デストラクタ・アクセス・メンバ初期化子）</a></div><div><a href="06-inherit.html">継承と仮想関数（virtual デストラクタ・override／final・スライシング）</a> →</div></div>
+</div></body></html>

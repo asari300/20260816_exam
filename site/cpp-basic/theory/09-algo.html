@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>イテレータとアルゴリズム（範囲・erase-remove・ranges の入口） | C++（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ イテレータとアルゴリズム（範囲・erase-remove・ranges の入口）</nav>
+<h1>イテレータとアルゴリズム（範囲・erase-remove・ranges の入口）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li><strong>イテレータ</strong>を「ポインタを一般化したもの」として扱い、<code>[first, last)</code>（<strong>半開区間</strong>）で範囲を渡せる。</li>
+<li><code>std::sort</code>・<code>std::find</code>・<code>std::transform</code>・<code>std::accumulate</code> など<strong>標準アルゴリズム</strong>を使える。</li>
+<li><strong><code>std::remove</code> は要素を消さない</strong>こと、<strong>erase-remove</strong> と C++20 の <code>std::erase</code> を説明できる。</li>
+<li><strong>コピー先の大きさ</strong>・<strong>比較関数の条件</strong>を守らないと未定義動作になることを知っている。</li>
+<li><strong>ranges</strong>（C++20）の <code>std::ranges::sort</code>・<code>views::filter</code>・<code>views::transform</code> とパイプ <code>|</code>、射影を読み書きできる。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。例は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリはどちらも libstdc++ 15）、<code>-std=c++20 -Wall -Wextra -pedantic</code>（C++23 の例だけ <code>-std=c++23</code>）、メモリに触れる例は <code>-g -fsanitize=address,undefined</code> も付けた。x86-64 Linux（LP64）。ラムダ式（<code>[](int x) { … }</code>）は 11 章で詳しく扱うので、ここでは「その場で書く小さな関数」として使う。</p>
+<hr />
+<h2>1. イテレータと範囲</h2>
+<p><strong>イテレータ</strong>は、<strong>要素を指し、<code>*it</code> で取り出し、<code>++it</code> で次へ進める</strong>もの（ポインタの一般化。配列のポインタ自身もイテレータ）。コンテナは <code>begin()</code>（先頭）と <code>end()</code>（<strong>最後の 1 つ後ろ</strong>）を返す。範囲は <strong><code>[first, last)</code>（<code>first</code> を含み <code>last</code> を含まない）</strong>。</p>
+<ul>
+<li><strong><code>end()</code> は逆参照できない</strong>（間接参照は未定義）。<code>first == last</code> なら空の範囲。</li>
+<li><strong>範囲の 2 つのイテレータは同じコンテナのもの</strong>でなければならない（別のコンテナの <code>begin</code> と <code>end</code> を渡すと未定義）。</li>
+<li>イテレータには<strong>強さの段階</strong>がある（<code>[iterator.requirements]</code>（N4861 23.3／N4950 25.3））。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>種類</th>
+<th>できること</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>入力・出力</td>
+<td>1 回だけ前へ</td>
+<td>標準入力・出力のストリームのイテレータ</td>
+</tr>
+<tr>
+<td>前方</td>
+<td>前へ何度でも</td>
+<td><code>forward_list</code></td>
+</tr>
+<tr>
+<td>双方向</td>
+<td>前後へ</td>
+<td><code>list</code>・<code>map</code>・<code>set</code></td>
+</tr>
+<tr>
+<td>ランダムアクセス</td>
+<td><code>it + n</code>・<code>it[n]</code>・大小比較</td>
+<td><code>deque</code></td>
+</tr>
+<tr>
+<td>連続（C++20）</td>
+<td>要素がメモリに連続</td>
+<td><code>vector</code>・<code>array</code>・<code>string</code>・配列</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>アルゴリズムは<strong>必要な強さ</strong>を要求する（<code>std::sort</code> はランダムアクセスが要る。<code>std::list</code> には <code>std::sort</code> を使えず、メンバ関数 <code>list::sort</code> を使う）。</li>
+<li>距離は <code>std::distance(a, b)</code>、進めるのは <code>std::advance</code>・<code>std::next</code>（ランダムアクセスなら定数時間、そうでなければ <code>O(n)</code>）。</li>
+</ul>
+<hr />
+<h2>2. 標準アルゴリズム</h2>
+<p><code>&lt;algorithm&gt;</code>（と <code>&lt;numeric&gt;</code>）の<strong>関数テンプレート</strong>。範囲（とラムダ）を渡す。</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;iterator&gt;
+#include &lt;numeric&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v{5, 2, 8, 2, 9, 1};
+    std::sort(v.begin(), v.end());                                  // 1 2 2 5 8 9
+    auto it = std::find(v.begin(), v.end(), 8);
+    std::cout &lt;&lt; *it &lt;&lt; ' ' &lt;&lt; std::distance(v.begin(), it) &lt;&lt; ' ' &lt;&lt; std::count(v.begin(), v.end(), 2) &lt;&lt; '\n';
+    auto lb = std::lower_bound(v.begin(), v.end(), 3);              // 整列済みの範囲だけ
+    std::cout &lt;&lt; *lb &lt;&lt; ' ' &lt;&lt; std::binary_search(v.begin(), v.end(), 9) &lt;&lt; '\n';
+    std::cout &lt;&lt; std::accumulate(v.begin(), v.end(), 0) &lt;&lt; ' '
+              &lt;&lt; std::accumulate(v.begin(), v.end(), 1L, [](long a, int b) { return a * b; }) &lt;&lt; '\n';
+    std::vector&lt;int&gt; dst;
+    std::copy_if(v.begin(), v.end(), std::back_inserter(dst), [](int x) { return x % 2 == 0; });
+    for (int x : dst) std::cout &lt;&lt; x &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+    std::vector&lt;int&gt; seq(5);
+    std::iota(seq.begin(), seq.end(), 10);                          // 10 11 12 13 14
+    std::transform(seq.begin(), seq.end(), seq.begin(), [](int x) { return x * 2; });
+    for (int x : seq) std::cout &lt;&lt; x &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">8 4 2
+5 1
+27 1440
+2 2 8 
+20 22 24 26 28 
+</code></pre>
+<ul>
+<li><code>find</code> は<strong>見つからないと <code>end()</code> を返す</strong>（<code>*it</code> の前に確かめる）。<code>lower_bound</code>・<code>binary_search</code> は<strong>整列済みの範囲に対してだけ</strong>正しい（<code>O(log n)</code>）。</li>
+<li><code>std::accumulate</code> の<strong>初期値の型が結果の型</strong>を決める（<code>0</code> なら <code>int</code>、<code>1L</code> なら <code>long</code>）。<strong><code>0</code> の代わりに <code>0.0</code> を書き忘れると、<code>double</code> の合計が <code>int</code> に切り捨てられる</strong>。</li>
+<li><code>std::sort</code> は <code>O(n log n)</code>。<strong>安定</strong>（等しい要素の順を保つ）ではない。必要なら <code>std::stable_sort</code>。</li>
+</ul>
+<h3>2-1. 比較関数の条件</h3>
+<p><code>std::sort</code>・<code>std::set</code> などに渡す比較関数は<strong>狭義弱順序</strong>でなければならない（<code>[alg.sorting]</code>（N4861 25.8／N4950 27.8））。要点は、<strong><code>comp(a, a)</code> が偽</strong>であること。<code>&lt;=</code> で書くと<strong>この条件を破り、未定義動作</strong>になる。</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v(200, 7);
+    std::sort(v.begin(), v.end(), [](int a, int b) { return a &lt;= b; });   // 等しい要素で真を返す
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: heap-buffer-overflow
+</code></pre>
+<ul>
+<li>AddressSanitizer は <code>heap-buffer-overflow</code> を報告した（この環境の libstdc++ の整列が範囲の外へ出た）。<strong><code>&lt;</code> を使う</strong>。<code>std::sort</code> が範囲外へ読み書きする実装は、規格上許される。</li>
+</ul>
+<hr />
+<h2>3. <code>remove</code> は消さない：erase-remove</h2>
+<p><code>std::remove</code>・<code>std::remove_if</code>・<code>std::unique</code> は、<strong>要素を詰め直すだけで、コンテナの大きさは変えない</strong>（アルゴリズムはイテレータしか持たず、コンテナを知らないから）。<strong>新しい終端</strong>を返す。<strong><code>erase</code> で後ろを切り落として初めて消える</strong>。</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v{1, 2, 3, 2, 4, 2};
+    auto new_end = std::remove(v.begin(), v.end(), 2);
+    std::cout &lt;&lt; v.size() &lt;&lt; ' ' &lt;&lt; (new_end - v.begin()) &lt;&lt; '\n';      // 大きさはそのまま
+    v.erase(new_end, v.end());                                          // erase-remove
+    std::cout &lt;&lt; v.size() &lt;&lt; '\n';
+    std::vector&lt;int&gt; w{1, 2, 3, 2, 4, 2};
+    auto n = std::erase(w, 2);                                          // C++20：1 行で
+    std::cout &lt;&lt; n &lt;&lt; ' ' &lt;&lt; w.size() &lt;&lt; '\n';
+    std::vector&lt;int&gt; z{1, 2, 3, 4, 5, 6};
+    std::erase_if(z, [](int x) { return x % 3 == 0; });
+    for (int x : z) std::cout &lt;&lt; x &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">6 3
+3
+3 3
+1 2 4 5 
+</code></pre>
+<ul>
+<li><code>std::unique</code> が詰めるのは<strong>隣り合う重複だけ</strong>（<code>1 2 1 2 2 3</code> は <code>1 2 1 2 3</code> になる。全部の重複を除くなら先に <code>sort</code> する。g++・clang++ で確かめた）。</li>
+<li><code>remove</code> の後、<code>new_end</code> から <code>end()</code> までの要素は<strong>有効だが未規定の値</strong>（ムーブ済みの状態。使わない）。</li>
+<li><strong>C++20 の <code>std::erase(v, x)</code>・<code>std::erase_if(v, pred)</code></strong> がコンテナごとに用意されている。<strong>新しく書くなら、これを使う</strong>。</li>
+</ul>
+<h3>3-1. コピー先の大きさ</h3>
+<p><code>std::copy</code> などの出力先は、<strong>イテレータが書き込める場所が足りている</strong>ことを前提にする。<strong>足りないと範囲外への書き込み（未定義動作）</strong>。<code>vector</code> なら <code>std::back_inserter</code>（<code>push_back</code> する出力イテレータ）を使う。</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; src{1, 2, 3};
+    std::vector&lt;int&gt; dst(1);                              // 要素が 1 つしかない
+    std::copy(src.begin(), src.end(), dst.begin());       // 3 つ書き込む：範囲外
+}
+</code></pre>
+<pre><code class="language-text">ERROR: AddressSanitizer: heap-buffer-overflow
+</code></pre>
+<ul>
+<li>AddressSanitizer は <code>heap-buffer-overflow</code> を報告した。<strong>出力先の大きさを先に確保</strong>（<code>dst(src.size())</code>・<code>resize</code>）するか、<code>std::back_inserter(dst)</code>。</li>
+</ul>
+<hr />
+<h2>4. ranges（C++20）</h2>
+<p><strong>ranges</strong> は、<strong><code>begin</code> と <code>end</code> の 2 つを渡す代わりに、コンテナそのものを渡す</strong>アルゴリズム（<code>std::ranges::sort(v)</code>）と、**遅延評価の部分列（view）**を <code>|</code> でつなぐ書き方を加えた。</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;ranges&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+struct P { std::string name; int age; };
+
+int main() {
+    std::vector&lt;int&gt; v{5, 2, 8, 2, 9, 1};
+    std::ranges::sort(v);
+    auto r = v | std::views::filter([](int x) { return x % 2 == 0; })
+               | std::views::transform([](int x) { return x * 10; });
+    for (int x : r) std::cout &lt;&lt; x &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+    for (int x : std::views::iota(1) | std::views::take(5) | std::views::reverse) std::cout &lt;&lt; x &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+    std::vector&lt;P&gt; ps{{&quot;b&quot;, 30}, {&quot;a&quot;, 40}, {&quot;c&quot;, 20}};
+    std::ranges::sort(ps, {}, &amp;P::age);                 // 射影：age で比べる
+    for (const auto &amp;p : ps) std::cout &lt;&lt; p.name &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">20 20 80 
+5 4 3 2 1 
+c b a 
+</code></pre>
+<ul>
+<li><strong>view は要素をコピーせず、元の範囲を参照する軽いオブジェクト</strong>。<strong>走査するたびに計算される（遅延評価）</strong>。<code>filter</code>・<code>transform</code>・<code>take</code>・<code>drop</code>・<code>reverse</code>・<code>iota</code>・<code>keys</code>・<code>values</code> などが <code>&lt;ranges&gt;</code> にある。</li>
+<li><strong>射影</strong>（<code>&amp;P::age</code>）は、比較の前に各要素に適用する関数。比較用のラムダを書かずに済む。</li>
+<li><strong>C++20 の ranges には <code>std::ranges::to</code>（view を <code>vector</code> などに戻す）が無い</strong>。C++23 で入った（<code>-std=c++23</code>）。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;ranges&gt;
+#include &lt;vector&gt;
+
+int main() {
+    int calls = 0;
+    std::vector&lt;int&gt; v{1, 2, 3};
+    auto r = v | std::views::transform([&amp;](int x) { ++calls; return x * x; });
+    for (int x : r) (void)x;
+    for (int x : r) (void)x;                             // 2 回目も計算し直す
+    auto sq = v | std::views::transform([](int x) { return x * x; }) | std::ranges::to&lt;std::vector&gt;();
+    std::cout &lt;&lt; calls &lt;&lt; ' ' &lt;&lt; sq.size() &lt;&lt; ' ' &lt;&lt; sq[2] &lt;&lt; '\n';
+}
+</code></pre>
+<pre><code class="language-text">6 3 9
+</code></pre>
+<h3>4-1. ぶら下がりの防止</h3>
+<p>ranges のアルゴリズムが<strong>一時オブジェクトの範囲</strong>を受けて、その中の要素を指すイテレータを返すと、<strong>そのイテレータは使えない</strong>。そこで <code>std::ranges::dangling</code> という<strong>使えない型</strong>を返し、<strong>逆参照するとコンパイルエラー</strong>にする。</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;vector&gt;
+
+std::vector&lt;int&gt; make() { return {1, 2, 3}; }
+
+int main() {
+    auto it = std::ranges::find(make(), 2);     // 一時オブジェクトの要素：std::ranges::dangling
+    return *it;
+}
+</code></pre>
+<pre><code class="language-text">main.cpp:8:12: error: no match for 'operator*' (operand type is 'std::ranges::dangling')
+</code></pre>
+<ul>
+<li><code>std::find(make().begin(), make().end(), 2)</code> のように<strong>古い書き方は 2 つの別の一時オブジェクト</strong>（<code>begin</code> と <code>end</code> が別の範囲）になって危険。<strong>ranges を使うとこの種の誤りがコンパイルで止まる</strong>。</li>
+<li><strong><code>filter</code> の view は <code>const</code> のままでは走査できない</strong>（<code>begin()</code> が <code>const</code> メンバ関数でない。<code>const auto fv = v | std::views::filter(…); for (int x : fv)</code> は g++・clang++ ともエラー）。関数に渡すなら <code>auto &amp;&amp;</code> か値で受ける。</li>
+<li><strong>view は元の範囲が生きている間だけ有効</strong>。元のコンテナを変更・破棄したら、view を使わない。</li>
+</ul>
+<hr />
+<h2>5. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>範囲を処理する</td>
+<td>手書きのループより、<strong>標準アルゴリズム</strong>（意図が名前に出る）</td>
+</tr>
+<tr>
+<td>新しく書く</td>
+<td><code>std::ranges::…</code> を先に探す（コンテナを直接渡せる・ぶら下がりを検出）</td>
+</tr>
+<tr>
+<td>要素を条件で削除</td>
+<td><strong><code>std::erase_if</code>（C++20）</strong>。古い環境では erase-remove</td>
+</tr>
+<tr>
+<td>結果を <code>vector</code> に集める</td>
+<td><code>std::back_inserter</code>。または出力先を先に確保</td>
+</tr>
+<tr>
+<td>整列・二分探索</td>
+<td>比較は <strong><code>&lt;</code>（狭義弱順序）</strong>。<code>&lt;=</code> を使わない。二分探索は整列済みの範囲だけ</td>
+</tr>
+<tr>
+<td>合計</td>
+<td><code>std::accumulate</code> の初期値の型に注意（<code>0.0</code>）</td>
+</tr>
+<tr>
+<td><code>find</code> の戻り値</td>
+<td><code>end()</code> と比べてから <code>*it</code></td>
+</tr>
+<tr>
+<td>小さな部分列を作りたい</td>
+<td><code>views::filter</code>・<code>transform</code>。必要ならそのまま走査</td>
+</tr>
+<tr>
+<td>view を保存する</td>
+<td>元が生きている間だけ。元を変更しない</td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 落としやすい点</h2>
+<ol>
+<li><strong><code>std::remove</code> の後に <code>erase</code> しない</strong>（大きさは変わらない）。</li>
+<li><strong><code>std::copy</code> の出力先が小さい</strong>（<code>back_inserter</code> か大きさの確保）。</li>
+<li><strong>比較関数が <code>&lt;=</code></strong>（<code>comp(a, a)</code> が真）：未定義動作。</li>
+<li><strong><code>find</code> の戻り値の <code>end()</code> を逆参照</strong>する。</li>
+<li><strong><code>lower_bound</code>・<code>binary_search</code> を整列していない範囲に使う</strong>。</li>
+<li><strong>別のコンテナの <code>begin</code> と <code>end</code> を組み合わせる</strong>。</li>
+<li><strong><code>accumulate</code> の初期値が <code>0</code></strong>（<code>double</code> の合計が <code>int</code> になる）。</li>
+<li><strong>ループ中にコンテナを変更する</strong>（8 章の無効化）。</li>
+<li><strong>view を一時オブジェクトから作る・元を変更する</strong>。</li>
+<li><strong><code>std::sort</code> に <code>std::list</code></strong>（ランダムアクセスが要る）。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>範囲は <code>[first, last)</code>、<code>end</code> は逆参照できない。イテレータの種類</td>
+<td><code>[iterator.requirements]</code>（N4861 23.3／N4950 25.3）・<code>[iterators]</code>（N4861 23／N4950 25）。実行：2 節の例</td>
+</tr>
+<tr>
+<td><code>find</code> は見つからないと <code>end</code> を返す。<code>lower_bound</code> は整列済みの範囲に対して</td>
+<td><code>[alg.find]</code>（N4861 25.6.5／N4950 27.6.6）・<code>[alg.binary.search]</code>（N4861 25.8.3／N4950 27.8.4）。実行：2 節の例（<code>8 4 2</code>／<code>5 1</code>）</td>
+</tr>
+<tr>
+<td><code>accumulate</code> の初期値の型が結果の型</td>
+<td><code>[accumulate]</code>（N4861 25.10.2／N4950 27.10.3）。実行：2 節の例（<code>27 1440</code>）</td>
+</tr>
+<tr>
+<td>比較関数は狭義弱順序。違反は未定義動作</td>
+<td><code>[alg.sorting]</code>（N4861 25.8／N4950 27.8）・<code>[alg.sorting.general]</code>（N4861 —／N4950 27.8.1）。実行：2-1 の ASan（<code>heap-buffer-overflow</code>。<strong>この環境の実装での結果</strong>）</td>
+</tr>
+<tr>
+<td><code>remove</code> は大きさを変えず、新しい終端を返す</td>
+<td><code>[alg.remove]</code>（N4861 25.7.8／N4950 27.7.8）。実行：3 節の例（<code>6 3</code>）</td>
+</tr>
+<tr>
+<td><code>std::erase</code>・<code>std::erase_if</code>（C++20）</td>
+<td><code>[vector.erasure]</code>（N4861 22.3.11.6／N4950 24.3.11.6）。実行：3 節の例（<code>3</code>／<code>3 3</code>／<code>1 2 4 5</code>）</td>
+</tr>
+<tr>
+<td>コピー先が小さいと範囲外書き込み（未定義）</td>
+<td><code>[alg.copy]</code>（N4861 25.7.1／N4950 27.7.1）。実行：3-1 の ASan（<code>heap-buffer-overflow</code>）</td>
+</tr>
+<tr>
+<td>ranges のアルゴリズム・views・射影・パイプ</td>
+<td><code>[algorithms.requirements]</code>（N4861 25.2／N4950 27.2）・<code>[range.adaptors]</code>（N4861 24.7／N4950 26.7）・<code>[range.filter]</code>（N4861 24.7.4／N4950 26.7.8）・<code>[range.transform]</code>（N4861 24.7.5／N4950 26.7.9）。実行：4 節の例（<code>20 20 80</code>／<code>5 4 3 2 1</code>／<code>c b a</code>）</td>
+</tr>
+<tr>
+<td>view の走査は遅延評価（毎回計算し直す）。<code>ranges::to</code> は C++23</td>
+<td><code>[range.adaptor.object]</code>（N4861 24.7.1／N4950 26.7.2）・<code>[range.utility.conv]</code>（N4861 —／N4950 26.5.7）。実行：4 節の C++23 の例（<code>6 3 9</code>）</td>
+</tr>
+<tr>
+<td>一時オブジェクトの範囲に対する ranges の <code>find</code> は <code>dangling</code> を返す</td>
+<td><code>[range.dangling]</code>（N4861 24.5.4／N4950 26.5.5）・<code>[range.access]</code>（N4861 24.3／N4950 26.3）。実行：4-1 の <code>diagsev</code>（逆参照がエラー）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="08-container.html">STL コンテナ（vector・string・array・map・unordered_map・set と無効化規則）</a></div><div><a href="10-smartptr.html">スマートポインタと所有権（unique_ptr・shared_ptr・weak_ptr・make_*）</a> →</div></div>
+</div></body></html>
