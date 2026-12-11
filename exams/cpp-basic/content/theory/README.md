@@ -16,6 +16,7 @@ HTML版は `../../../../site/cpp-basic/index.html`、Ankiデッキは `../../../
 - [テンプレート（関数・クラス・推論・特殊化・concepts の入口）](07-template.md) — 関数テンプレートとクラステンプレート、テンプレート引数の推論と転送参照、特殊化（完全・部分）、可変引数と畳み込み式、if constexpr、std::forward、concepts と requires、依存名と typename、型の昇格
 - [STL コンテナ（vector・string・array・map・unordered_map・set と無効化規則）](08-container.md) — vector の容量と添字検査、イテレータ・参照・ポインタの無効化規則、string と string_view、array、map と unordered_map と set、operator[] が挿入する罠、範囲 for のコピー、計算量
 - [イテレータとアルゴリズム（範囲・erase-remove・ranges の入口）](09-algo.md) — イテレータの種類と半開区間、標準アルゴリズム、remove が消さないこと、erase-remove と std::erase、コピー先の大きさ、比較関数の条件、ranges と views と射影、遅延評価とぶら下がりの防止
+- [スマートポインタと所有権（unique_ptr・shared_ptr・weak_ptr・make_*）](10-smartptr.md) — 所有者と観察者、unique_ptr とムーブ、shared_ptr と参照カウント、weak_ptr による循環の解消、make_unique と make_shared、同じ生ポインタから 2 つの shared_ptr を作る誤り、カスタムデリータ、多態とデストラクタ
 
 ## 出典
 
