@@ -164,3 +164,10 @@ Terraform Associate (004) の理論書（日本語・8 章）と exam.yaml・出
 - 突合：択一 115/115 一致、穴埋め 134/136 か所一致、未解決 2（Z-HCP-006 の空欄 1・2 を `drift detection`・`continuous validation` と英語で答えた。設問は言語を指定していない。原稿の答えは `ドリフト検出`・`継続的な検証|継続的検証`）。未解答 0。
 - 状態は「再解答の突合中」。Z-HCP-006 は、設問に言語の指定を足すか、別名として `drift detection`・`continuous validation` を宣言するかを決めてから閉じる（この回では決めていない）。
 - `main` との差は無く（`git merge main` は Already up to date）、README.md に試験の行を足した（35 試験目）。Anki のモデル ID・guid_namespace は 35 試験で重複なし。
+
+## Z-HCP-006 の別名を宣言して突合を閉じる（2026-12-11 続き）
+
+- 決めたこと：設問に言語の指定を足すのではなく、別名の宣言で閉じた（裁定ではない）。`drift detection` と `continuous validation` は、HCP Terraform の公式ドキュメント（https://developer.hashicorp.com/terraform/cloud-docs/workspaces/health）が同じ機能の名前として使っている英語表記で、「Drift detection determines whether your real-world infrastructure matches your Terraform configuration.」「Continuous validation determines whether custom conditions in the workspace's configuration continue to pass...」と書かれている。別の概念ではないので、CLAUDE.md 6 節の「実際に呼び名が複数ある」条件を満たす。
+- やったこと：`content/cards/cloze_cards.yaml` の Z-HCP-006 を `[[ドリフト検出|drift detection]]`・`[[継続的な検証|継続的検証|continuous validation]]` にした（日本語が正式名のまま）。`verify/` の記録は変えていない。README.md の試験の行を「完成」にした。
+- 検証：`resolve` は択一 115/115 一致・未解答 0、穴埋め 136/136 か所一致・未解決 0・裁定済み 0・未解答 0。`theory`・`cards`（232 枚）・`validate` は ERROR 0 / WARN 0。`build` は走らせていない。生成物は戻した。
+- 残したこと（未検証）：HCP Terraform の章（第 8 章）は公式ドキュメントだけによる（Terraform を動かして確かめていない）。S3 バックエンドのカード（S-STA-007）も公式ドキュメントの記載だけによる。積み残し：`init -reconfigure` で 2 つ目のワークスペースがあると状態の移行を問われた現象は原因不明のまま。
