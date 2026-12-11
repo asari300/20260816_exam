@@ -44,6 +44,7 @@ Python は **uv** で管理する。
 | [Modelica によるモデリング（基礎〜中級）](exams/modelica-basic/) | `exams/modelica-basic/` | 完成（過去問なし・`kind: syllabus`・`scope: own`・認定試験の対策教材ではない・理論書11章・235枚）。択一は128/129一致・裁定済み1（S-EQN-012）・不一致0・未解答0、穴埋めは109/109か所一致・未解決0・未解答0（書き直した Z-INH-003 も3回目の再解答で一致）。基準は Modelica 言語仕様 3.7（CC BY-SA 4.0）、例とメッセージは OpenModelica 1.27.2（標準ライブラリ MSL 4.1.0、BSD 3 条項）で実行して確かめた |
 | [Python プログラミング（基礎〜中級）](exams/python-basic/) | `exams/python-basic/` | 完成（過去問なし・`kind: syllabus`・認定試験の対策教材ではない・理論書12章・253枚・検証通過）。択一は141/141、穴埋めは124/124か所一致、未解決0。理論のコードと出力、およびコード付きカードは Python 3.10〜3.15 の6版の公式イメージで実行して確かめた |
 | [統計検定2級](exams/toukei-2kyu/) | `exams/toukei-2kyu/` | 完成（過去問なし・過去問と問題例は使っていない・`kind: syllabus`・公式の出題範囲表の10項目・理論書10章・447枚・検証通過）。択一は153/153、穴埋めは122/122か所一致、未解決0。例の数値と表の値は scipy で計算し、乱数によるシミュレーションで確かめた |
+| [線形代数と数値計算（基礎〜中級）](exams/linalg-numerical/) | `exams/linalg-numerical/` | **理論書のみ**（カードは0枚・未作成）。過去問なし・`kind: syllabus`・`scope: own`（**対応する試験は無く**、認定試験の対策教材ではない。範囲と比率は教材側で決めた）・理論書11章・公式集72件。例の数値と出力は NumPy 2.5.2 と Julia 1.13.2 で実際に計算して確かめた（数学の事実とライブラリの振る舞いを区別して書いた）。`validate` は ERROR 0／WARN 0（カード0枚の状態）。カードは `manual/coverage.md` の計画（択一100・穴埋め90）に従って後で書く |
 
 枚数は `dist/<slug>/COUNTS.md` の合計（公式＋理論＋択一〔穴埋め選択を含む〕＋穴埋め）。
 突合は `reports/<slug>/resolve_report.md` の件数で、「x/y（裁定n）」は y 件中 x 件が一致し、
@@ -244,7 +245,7 @@ cd .git-worktree/<topic> && uv sync   # .venv は共有しない（editable inst
 
 ## 現状と残課題
 
-- 2026-12-11 時点で `exams/` の37試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
+- 2026-12-11 時点で `exams/` の38試験すべてについて `reports/<slug>/validate_report.md` が ERROR 0（WARN は ipa-sc・ipa-st の各1件で、いずれも V107＝カードの未エスケープの `&`）。
   2026-11-15 の時点では5試験だった。
 - 2026-11-15 に全体を監査し、指摘を issue #1〜#13 にして直した（作業記録
   `logs/work/2026-11-15-audit-fixes.md`）。主なもの:

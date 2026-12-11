@@ -12,7 +12,9 @@
 | --- | --- | --- | --- |
 | 数値計算ライブラリ | **NumPy 2.5.2**（`numpy.linalg`、`numpy.finfo`）。文書 <https://numpy.org/doc/stable/> | 関数の仕様（既定の許容誤差・戻り値の規約・`lstsq` の `rcond` など）の確認。実際の動作は実行で確かめた | NumPy の LICENSE（配布物の `numpy-2.5.2.dist-info/licenses/LICENSE.txt`、冒頭 «Copyright (c) 2005-2025, NumPy Developers»、3条項 BSD 型）。<https://numpy.org/doc/stable/license.html> の取得結果もこの文面と一致。**文書だけに別のライセンスが書かれているかは確認できなかった**（ページに記載なし）。文は写していない |
 | 数値計算ライブラリ | **Julia 1.13.2** の `LinearAlgebra`（標準ライブラリ）。文書 <https://docs.julialang.org/en/v1/stdlib/LinearAlgebra/> | 第2の実装として分解・固有値・特異値を計算し、NumPy と突き合わせた | Julia 本体は MIT ライセンス（本体リポジトリの LICENSE.md）。**文書ページにライセンスの記載は見つからなかった**（ページの先頭 10 万字までを確認）。文は写していない |
+| 言語・標準ライブラリ | **Python 3.12.14**（`fractions`・`decimal`・`math`・`struct`）。文書 <https://docs.python.org/3/library/functions.html>（組み込み `sum` の «Changed in version 3.12» の注記を確認） | 厳密な有理数・高精度の十進数による基準値の計算、`sum` の仕様の確認 | Python 文書のライセンスは **確認していない**（取得した範囲に記載なし）。文は写していない |
 | 低水準ライブラリ | **LAPACK**（`dgesv` `dgetrf` `dgeqrf` `dsyevd` `dgesdd` `dgelsd` などのルーチン名）。NumPy は OpenBLAS 0.3.34、Julia は LAPACK 3.12.0（`LinearAlgebra.LAPACK.version()` の戻り値）を使う | «どのルーチンが呼ばれるか» を述べる箇所。名前は NumPy と Julia の文書にある記載に基づく | LAPACK は修正 BSD ライセンス（netlib の LICENSE）。**この環境で LICENSE を読み直してはいない**ので、名前の言及にとどめ、コードや文は使っていない |
+| 実装の読み取り | インストール済みの **NumPy 2.5.2 の docstring とバイナリ中の LAPACK ルーチン名**（`strings` で確認）、**Julia 1.13.2 の標準ライブラリのソース**（`LinearAlgebra/src/generic.jl` の `\`）と docstring（`rank`・`lu`） | «既定の許容誤差» «どのルーチンが呼ばれるか» «長方形行列の `\` が何を使うか» の確認 | NumPy は上記のとおり、Julia は MIT（Julia 本体）。ソースは **読んだだけで、コードは写していない** |
 | 規格 | **IEEE 754-2019**（浮動小数点演算の規格） | binary64 の形式（符号 1・指数 11・仮数 52 ビット）と丸めの規則。**規格本文は有料で、見ていない**。形式の値は `numpy.finfo` と `struct` による実際のビット列で確かめた | — |
 | 実行結果 | **Python 3.12.14 + NumPy 2.5.2**（`uv run python`）、**Julia 1.13.2** | 本文の例と出力はすべてここから貼った（下の「実行の環境」） | — |
 
