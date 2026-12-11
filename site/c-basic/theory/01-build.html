@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>プログラムの構造とビルド（翻訳単位・プリプロセッサ・コンパイルとリンク） | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ プログラムの構造とビルド（翻訳単位・プリプロセッサ・コンパイルとリンク）</nav>
+<h1>プログラムの構造とビルド（翻訳単位・プリプロセッサ・コンパイルとリンク）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>ソースファイルが <strong>プリプロセス → コンパイル → リンク</strong> を通って実行ファイルになる流れを説明し、エラーがどの段階のものか見分けられる。</li>
+<li><strong>翻訳単位</strong>と、宣言・定義の違いを説明できる。</li>
+<li><code>main</code> の正しい形と、終了コード（<code>return</code>・<code>exit</code>）の意味を言える。</li>
+<li><code>#include</code>・<code>#define</code>・<code>#if</code> の働きと、マクロの落とし穴（優先順位・副作用）を説明し、<code>#</code> と <code>##</code> を使える。</li>
+<li>基準を C17 としたとき、C99・C11 で入った機能と、C23 で変わる点を区別できる。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。基準は <strong>C17</strong>（ISO/IEC 9899:2018）で、例は <code>-std=c17 -Wall -Wextra -pedantic</code> で gcc 15.3.0 と clang 21.1.8 の両方でコンパイルして動かした（SOURCES.md）。C23 の例は <code>-std=c23</code>。
+前提は x86-64 Linux（LP64）。箇条番号は「C17（N2310）／C23（N3220）」の順に書く。</p>
+<hr />
+<h2>1. 最小のプログラムと終了コード</h2>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    printf(&quot;hello\n&quot;);
+}
+</code></pre>
+<pre><code class="language-text">hello
+[終了コード 0]
+</code></pre>
+<ul>
+<li><code>#include &lt;stdio.h&gt;</code> は標準入出力の宣言を取り込む。宣言の無い関数を呼ぶ<strong>暗黙の関数宣言は C99 で廃止</strong>された（規格違反で、診断が必要）。実際、gcc 15.3.0 は既定でエラーにする。</li>
+</ul>
+<pre><code class="language-c">int main(void)
+{
+    puts(&quot;x&quot;);
+}
+</code></pre>
+<pre><code class="language-text">main.c:3:5: error: implicit declaration of function 'puts' [-Wimplicit-function-declaration]
+</code></pre>
+<ul>
+<li><strong><code>main</code> の最後の <code>}</code> に達すると <code>return 0;</code> と同じ</strong>（C99 以降。C17 5.1.2.2.3／C23 5.1.2.3.4）。この規則があるのは <strong><code>main</code> だけ</strong>で、他の関数は <code>return</code> を書かずに戻り値を使うと未定義動作（5 章）。</li>
+<li>終了コード 0（または <code>EXIT_SUCCESS</code>）は成功、<code>EXIT_FAILURE</code> は失敗を表す。値は処理系に渡され、シェルでは <code>$?</code> で見える。</li>
+<li><code>main</code> の許される形は <strong><code>int main(void)</code></strong> と <strong><code>int main(int argc, char *argv[])</code></strong>（C17 5.1.2.2.1／C23 5.1.2.3.2）。ほかに処理系が許す形がある。<code>void main(void)</code> は規格の形ではない。</li>
+<li><code>main</code> から <code>return n;</code> するのは <code>exit(n);</code> を呼ぶのと同じ。どの関数からでも <code>exit</code> で終われる。<code>abort()</code> は異常終了で、終了コードは通常 0 でない（値は処理系依存）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int main(int argc, char *argv[])
+{
+    (void)argv;
+    printf(&quot;argc=%d\n&quot;, argc);
+    exit(3);
+    printf(&quot;ここには来ない\n&quot;);
+}
+</code></pre>
+<pre><code class="language-text">argc=1
+[終了コード 3]
+</code></pre>
+<ul>
+<li>引数なしで起動すると <code>argc</code> は 1（<code>argv[0]</code> はプログラム名。何が入るかは処理系依存）。<code>argv[argc]</code> は必ず空ポインタ。</li>
+<li><code>exit</code> は標準入出力のバッファを書き出してから終了する。<code>return</code> と違い、<strong>呼んだ時点で終わる</strong>ので以降は実行されない。</li>
+</ul>
+<hr />
+<h2>2. 翻訳の段階と翻訳単位</h2>
+<p>ソースが実行ファイルになる経路を、規格は <strong>翻訳段階</strong>（C17／C23 とも 5.1.1.2）として 8 つに分ける。実務では次の 4 つで足りる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>段階</th>
+<th>入力 → 出力</th>
+<th>gcc／clang のオプション</th>
+<th>起きる主なエラー</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>プリプロセス</td>
+<td>ソース → 前処理済みソース（<code>#include</code>・マクロ・条件付きコンパイルを処理）</td>
+<td><code>-E</code></td>
+<td>ファイルが見つからない・<code>#error</code></td>
+</tr>
+<tr>
+<td>コンパイル</td>
+<td>前処理済みソース → アセンブリ</td>
+<td><code>-S</code></td>
+<td>構文エラー・型の不一致・宣言の無い名前</td>
+</tr>
+<tr>
+<td>アセンブル</td>
+<td>アセンブリ → <strong>オブジェクトファイル</strong>（<code>.o</code>）</td>
+<td><code>-c</code></td>
+<td>（ほぼ起きない）</td>
+</tr>
+<tr>
+<td>リンク</td>
+<td>複数の <code>.o</code> ＋ライブラリ → 実行ファイル</td>
+<td>（既定）</td>
+<td><strong><code>undefined reference</code></strong>・<code>multiple definition</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>翻訳単位</strong>（translation unit）は、<code>#include</code> を展開し終えた<strong>1つのソースファイル</strong>。コンパイルは翻訳単位ごとに独立して行われ、ほかの <code>.c</code> の中身は見えない。</li>
+<li>そのため <strong>宣言</strong>（名前と型を教える。<code>int f(void);</code>）と <strong>定義</strong>（実体を作る。<code>int f(void) { … }</code>）を分ける。ヘッダに宣言、<code>.c</code> に定義を置く（10 章）。</li>
+<li>同じ名前の関数が <strong>どの翻訳単位にも無い</strong>と、コンパイルは通ってリンクで落ちる。下の例は <code>f</code> の宣言だけがあり、gcc 15.3.0 の診断は次のとおり。</li>
+</ul>
+<pre><code class="language-c">int f(void);
+
+int main(void)
+{
+    return f();
+}
+</code></pre>
+<pre><code class="language-text">ld: undefined reference to `f'
+</code></pre>
+<ul>
+<li><strong>コンパイルエラーは <code>ファイル:行:列: error:</code>、リンクエラーは <code>ld</code>（リンカ）の <code>undefined reference</code></strong>。行番号が出ないリンクエラーは、宣言があるのに定義が無い、または定義のある <code>.o</code>／ライブラリを渡し忘れた、のどちらか。</li>
+<li>複数ファイルを渡す例。下は <code>util.c</code> に定義、<code>util.h</code> に宣言、<code>main.c</code> が使う。</li>
+</ul>
+<pre><code class="language-c">/* util.c */
+int twice(int x)
+{
+    return 2 * x;
+}
+</code></pre>
+<pre><code class="language-c">/* util.h */
+int twice(int x);
+</code></pre>
+<pre><code class="language-c">/* main.c */
+#include &lt;stdio.h&gt;
+#include &quot;util.h&quot;
+
+int main(void)
+{
+    printf(&quot;%d\n&quot;, twice(21));
+}
+</code></pre>
+<pre><code class="language-text">42
+</code></pre>
+<ul>
+<li>逆に <strong>同じ外部名の定義を2つの翻訳単位に置く</strong>と <code>multiple definition</code>。関数の定義をヘッダに書いて複数の <code>.c</code> から取り込むと起きる（<code>static</code>・<code>inline</code> で避けられる。10 章）。</li>
+</ul>
+<pre><code class="language-c">int shared(void) { return 1; }
+</code></pre>
+<pre><code class="language-c">int shared(void) { return 2; }
+</code></pre>
+<pre><code class="language-c">int main(void) { return 0; }
+</code></pre>
+<pre><code class="language-text">ld: multiple definition of `shared'
+</code></pre>
+<hr />
+<h2>3. プリプロセッサ</h2>
+<p>プリプロセッサは <strong>文字列（トークン）の置き換え</strong>だけをする。型も、C の文法も知らない。</p>
+<h3>3-1. #include</h3>
+<ul>
+<li><code>#include &lt;ファイル&gt;</code> は処理系の標準の場所から、<code>#include &quot;ファイル&quot;</code> はまず<strong>インクルードしたファイルのある場所</strong>などから探し、見つからなければ <code>&lt;&gt;</code> と同じ探し方に戻る（探す場所は処理系定義。C17 6.10.2／C23 6.10.3）。自作のヘッダは <code>&quot;&quot;</code>、標準ヘッダは <code>&lt;&gt;</code> と使い分ける。</li>
+<li>同じヘッダが2回取り込まれても壊れないように、<strong>インクルードガード</strong>を書く（10 章）。</li>
+</ul>
+<h3>3-2. #define（マクロ）</h3>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+#define SQ_BAD(x) x * x
+#define SQ(x) ((x) * (x))
+#define MAX_N 3 + 4
+
+int main(void)
+{
+    printf(&quot;%d\n&quot;, SQ_BAD(1 + 2));
+    printf(&quot;%d\n&quot;, SQ(1 + 2));
+    printf(&quot;%d\n&quot;, MAX_N * 2);
+}
+</code></pre>
+<pre><code class="language-text">5
+9
+11
+</code></pre>
+<ul>
+<li><code>SQ_BAD(1 + 2)</code> は <code>1 + 2 * 1 + 2</code> に展開され <strong>5</strong>。<code>MAX_N * 2</code> は <code>3 + 4 * 2</code> で <strong>11</strong>（<code>7 * 2</code> ではない）。<strong>引数も全体も括弧で囲む</strong>。</li>
+<li><strong>引数を2回以上評価するマクロに副作用のある式を渡さない</strong>。<code>SQ(i++)</code> は <code>((i++) * (i++))</code> となり、<code>i</code> を同じ式で2回変更するので未定義動作になる。gcc の警告で気づける。</li>
+</ul>
+<pre><code class="language-c">#define SQ(x) ((x) * (x))
+
+int f(int i)
+{
+    return SQ(i++);
+}
+
+int main(void)
+{
+    return f(1);
+}
+</code></pre>
+<pre><code class="language-text">main.c:5:16: warning: operation on 'i' may be undefined [-Wsequence-point]
+</code></pre>
+<ul>
+<li>型のある定数は <code>const</code> や <code>enum</code>（9 章）、式に型が要る処理は関数（<code>static inline</code>）にするほうが安全。マクロは条件付きコンパイルやソース位置（<code>__LINE__</code>）のように、<strong>文字列の操作が要るところ</strong>に使う。</li>
+<li>複数の文のマクロは <code>do { … } while (0)</code> で囲むと、<code>if (c) MACRO(); else …</code> のように1つの文として振る舞う。</li>
+</ul>
+<h3>3-3. # と ## と可変引数マクロ</h3>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+#define SHOW(e) printf(&quot;%s = %d\n&quot;, #e, (e))
+#define JOIN(a, b) a##b
+#define LOG(fmt, ...) printf(&quot;[log] &quot; fmt &quot;\n&quot;, __VA_ARGS__)
+
+int main(void)
+{
+    int JOIN(var, 1) = 5;
+    SHOW(var1 * 2);
+    LOG(&quot;%d + %d&quot;, 1, 2);
+}
+</code></pre>
+<pre><code class="language-text">var1 * 2 = 10
+[log] 1 + 2
+</code></pre>
+<ul>
+<li><code>#e</code> は引数の<strong>ソースの文字列そのもの</strong>を文字列リテラルにする（C17 6.10.3.2／C23 6.10.5.2）。<code>a##b</code> は2つのトークンをつなげて1つの識別子にする（6.10.3.3／6.10.5.3）。</li>
+<li><code>...</code> と <code>__VA_ARGS__</code> は <strong>C99</strong> の可変引数マクロ。<code>LOG(&quot;hi&quot;)</code> のように可変部が空だと <code>, __VA_ARGS__</code> の余分なカンマが残って構文エラーになる（C17。そもそも C17 は <code>...</code> に対応する引数が最低1つ要る）。C23 の <strong><code>__VA_OPT__</code></strong>（可変部が空でないときだけ中身を出す）で書ける。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+#define LOG(fmt, ...) printf(&quot;[log] &quot; fmt &quot;\n&quot; __VA_OPT__(,) __VA_ARGS__)
+
+int main(void)
+{
+    LOG(&quot;hi&quot;);
+    LOG(&quot;%d&quot;, 7);
+}
+</code></pre>
+<pre><code class="language-text">[log] hi
+[log] 7
+</code></pre>
+<ul>
+<li>隣り合う文字列リテラルは翻訳段階 6 で連結される（上の <code>&quot;[log] &quot; fmt &quot;\n&quot;</code>）。</li>
+</ul>
+<h3>3-4. 条件付きコンパイルと定義済みマクロ</h3>
+<p><code>#if</code>・<code>#ifdef</code>・<code>#ifndef</code>・<code>#elif</code>・<code>#else</code>・<code>#endif</code> は、<strong>コンパイルするコードを選ぶ</strong>。<code>#if</code> の条件は整数定数式で、<code>sizeof</code> や <code>enum</code> の名前は使えない（プリプロセス時には型を知らないため）。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+#if __STDC_VERSION__ &gt;= 201710L
+    puts(&quot;C17 以上&quot;);
+#else
+    puts(&quot;C17 未満&quot;);
+#endif
+#ifdef __STDC_HOSTED__
+    printf(&quot;hosted=%d\n&quot;, __STDC_HOSTED__);
+#endif
+    printf(&quot;%ld\n&quot;, (long)__STDC_VERSION__);
+    printf(&quot;%d\n&quot;, __LINE__);
+}
+</code></pre>
+<pre><code class="language-text">C17 以上
+hosted=1
+201710
+14
+</code></pre>
+<p>規格が必ず定義するマクロは <code>__FILE__</code>・<code>__LINE__</code>・<code>__DATE__</code>・<code>__TIME__</code>・<code>__STDC__</code>・<code>__STDC_VERSION__</code>・<code>__STDC_HOSTED__</code>（C17 6.10.8.1／C23 6.10.10.2）。<code>__STDC_VERSION__</code> は版で値が違う。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th><code>-std=</code></th>
+<th><code>__STDC_VERSION__</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>c99</code></td>
+<td><code>199901L</code></td>
+</tr>
+<tr>
+<td><code>c11</code></td>
+<td><code>201112L</code></td>
+</tr>
+<tr>
+<td><code>c17</code></td>
+<td><code>201710L</code></td>
+</tr>
+<tr>
+<td><code>c23</code></td>
+<td><code>202311L</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+int main(void) { printf(&quot;%ld\n&quot;, (long)__STDC_VERSION__); }
+</code></pre>
+<pre><code class="language-text">199901
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+int main(void) { printf(&quot;%ld\n&quot;, (long)__STDC_VERSION__); }
+</code></pre>
+<pre><code class="language-text">201112
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+int main(void) { printf(&quot;%ld\n&quot;, (long)__STDC_VERSION__); }
+</code></pre>
+<pre><code class="language-text">202311
+</code></pre>
+<ul>
+<li><strong>C23 では <code>#elifdef</code>・<code>#elifndef</code>・<code>#warning</code> が標準になった</strong>（C17 では <code>#warning</code> は拡張）。<code>__has_include(&lt;ヘッダ&gt;)</code> も C23 で標準化された。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+#if __has_include(&lt;stdio.h&gt;)
+#define HAVE_STDIO 1
+#endif
+
+int main(void)
+{
+#ifdef NO_SUCH
+    puts(&quot;a&quot;);
+#elifdef HAVE_STDIO
+    puts(&quot;elifdef&quot;);
+#endif
+}
+</code></pre>
+<pre><code class="language-text">elifdef
+</code></pre>
+<ul>
+<li>ファイルの中身を配列の初期化子として取り込む <strong><code>#embed</code></strong> も C23 の機能（N3220 6.10.4.1）。次の <code>data.txt</code> は <code>ABC</code> と改行の4バイトで、配列の大きさが 4、先頭が 65（<code>'A'</code>）になる。</li>
+</ul>
+<pre><code class="language-c">ABC
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static const unsigned char d[] = {
+#embed &quot;data.txt&quot;
+};
+
+int main(void)
+{
+    printf(&quot;%zu %d\n&quot;, sizeof d, d[0]);
+}
+</code></pre>
+<pre><code class="language-text">4 65
+</code></pre>
+<hr />
+<h2>4. 識別子と予約名</h2>
+<ul>
+<li>識別子は大文字と小文字を区別する。英字・数字・<code>_</code>（先頭は数字以外）。</li>
+<li><strong>予約された識別子</strong>（C17／C23 7.1.3）: <strong><code>_</code> の後に大文字</strong>または**<code>_</code> が2つ**で始まる名前はすべての用途で予約。ファイルスコープでは <code>_</code> で始まる名前も予約。標準ライブラリの名前（<code>printf</code> など）を別の意味で定義すると未定義動作。自分の名前は <code>_</code> で始めない。</li>
+<li>C23 では <code>bool</code>・<code>true</code>・<code>false</code>・<code>nullptr</code>・<code>typeof</code>・<code>static_assert</code>・<code>alignas</code>・<code>alignof</code>・<code>thread_local</code> などが<strong>キーワード</strong>になった（C17 までは <code>_Bool</code>・<code>_Static_assert</code> などの綴りか、<code>&lt;stdbool.h&gt;</code> のマクロ）。<code>bool</code> を自分で <code>typedef</code> したコードは C23 でエラーになる。</li>
+<li>C23 の <strong><code>[[</code> 属性</strong>（<code>[[nodiscard]]</code>・<code>[[maybe_unused]]</code> など。N3220 6.7.13）は、ここでは名前を挙げるだけにする。<strong>カード作成者へ: <code>[[</code> は穴埋めカードの記法と衝突する。カードの本文に属性を書くときは、必ずコードフェンス（行頭の ``` で囲む）の中に入れること。</strong></li>
+</ul>
+<hr />
+<h2>5. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>エラーに <code>file:line:col: error:</code> が付く</td>
+<td>コンパイル段階。その行（直前の行のことも）を直す</td>
+</tr>
+<tr>
+<td><code>undefined reference to</code></td>
+<td>リンク段階。定義が無い／<code>.o</code>・ライブラリを渡していない／名前の綴り</td>
+</tr>
+<tr>
+<td><code>multiple definition of</code></td>
+<td>同じ外部名を2回定義。ヘッダに定義を書いていないか</td>
+</tr>
+<tr>
+<td>値の定数を決めたい</td>
+<td><code>enum</code> か <code>const</code>。マクロにするなら全体を括弧で囲む</td>
+</tr>
+<tr>
+<td>引数を使う式をマクロにしたい</td>
+<td>まず <code>static inline</code> の関数にできないか考える。マクロなら引数を <code>()</code> で囲み、副作用のある式を渡さない</td>
+</tr>
+<tr>
+<td>版で挙動を分けたい</td>
+<td><code>__STDC_VERSION__</code> を <code>#if</code> で調べる</td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 落としやすい点</h2>
+<ol>
+<li><strong><code>#define N 3 + 4</code> は <code>7</code> ではなく文字の置き換え</strong>。使う側の式の中で優先順位が変わる（例は <code>N * 2</code> が 11）。</li>
+<li><strong>マクロ引数の副作用</strong>は2回以上評価される（<code>SQ(i++)</code>）。</li>
+<li><strong><code>void main</code> は規格の形ではない</strong>。<code>int main(void)</code> を使う。</li>
+<li><strong><code>return</code> を書かない関数の戻り値を使う</strong>のは未定義動作（<code>main</code> だけが例外）。</li>
+<li><strong><code>&quot;&quot;</code> と <code>&lt;&gt;</code> の違い</strong>は探す場所。標準ヘッダを <code>&quot;&quot;</code> で書いても通るが、使い分けを守る。</li>
+<li><strong>コンパイルが通ってもリンクで落ちる</strong>ことがある。宣言は定義ではない。</li>
+<li><strong><code>_</code> で始まる名前を自分で付けない</strong>（予約名と衝突しうる）。</li>
+<li>C23 の <code>bool</code>・<code>true</code>・<code>false</code> は<strong>キーワード</strong>。C17 以前の <code>typedef int bool;</code> は C23 では使えない。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-E</code>・<code>-S</code>・<code>-c</code> で、前処理済みソース・アセンブリ・<code>.o</code>（ELF の再配置可能ファイル）が得られ、<code>.o</code> をリンクして動く</td>
+<td>実行：<code>gcc -E／-S／-c</code> と clang の <code>-E</code>（手元で確認）。GCC マニュアル（Overall Options）</td>
+</tr>
+<tr>
+<td>翻訳は 8 段階で、段階 4 がプリプロセス、段階 8 がリンク</td>
+<td>規格 5.1.1.2（C17／C23 同じ番号）。N2310・N3220</td>
+</tr>
+<tr>
+<td><code>main</code> の許される形は <code>int main(void)</code> と <code>int main(int argc, char *argv[])</code></td>
+<td>C17 5.1.2.2.1／C23 5.1.2.3.2</td>
+</tr>
+<tr>
+<td><code>main</code> の末尾の <code>}</code> は <code>return 0;</code> と同じ</td>
+<td>C17 5.1.2.2.3／C23 5.1.2.3.4。実行：最初の例の終了コード 0</td>
+</tr>
+<tr>
+<td><code>exit(3)</code> で終了コード 3、以降は実行されない</td>
+<td>実行：2つ目の例（gcc・clang とも）</td>
+</tr>
+<tr>
+<td>引数なしの <code>argc</code> は 1</td>
+<td>実行：2つ目の例</td>
+</tr>
+<tr>
+<td>宣言だけで定義が無いと <code>undefined reference</code>、定義が2つで <code>multiple definition</code></td>
+<td>実行：<code>diag</code> の例（gcc 15.3.0 のリンカの診断）</td>
+</tr>
+<tr>
+<td><code>SQ_BAD(1 + 2)</code> は 5、<code>MAX_N * 2</code> は 11</td>
+<td>実行：マクロの例</td>
+</tr>
+<tr>
+<td><code>SQ(i++)</code> は gcc が <code>-Wsequence-point</code> で警告する</td>
+<td>実行：<code>diag</code> の例（gcc 15.3.0。clang の文言は別なので <code>only=gcc</code>）</td>
+</tr>
+<tr>
+<td><code>#</code>・<code>##</code>・<code>__VA_ARGS__</code>（C99）の働き</td>
+<td>C17 6.10.3.2・6.10.3.3／C23 6.10.5.2・6.10.5.3。実行：3-3 の例</td>
+</tr>
+<tr>
+<td><code>__STDC_VERSION__</code> は c11 で 201112L、c17 で 201710L、c23 で 202311L</td>
+<td>C17／C23 の 6.10.8.1／6.10.10.2。実行：3-4 の例</td>
+</tr>
+<tr>
+<td><code>#elifdef</code>・<code>__has_include</code> は C23 で標準</td>
+<td>N3220 6.10.2。実行：<code>-std=c23</code> の例</td>
+</tr>
+<tr>
+<td>予約された識別子の範囲</td>
+<td>C17／C23 7.1.3</td>
+</tr>
+<tr>
+<td><code>bool</code>・<code>nullptr</code>・<code>typeof</code> などは C23 のキーワード</td>
+<td>N3220 6.4.1（キーワード一覧）</td>
+</tr>
+<tr>
+<td><code>#embed</code> は C23。取り込んだバイト列が配列になる</td>
+<td>N3220 6.10.4.1。実行：<code>-std=c23</code> の例</td>
+</tr>
+<tr>
+<td>暗黙の関数宣言は C99 で廃止</td>
+<td>規格の前書き（C99 の変更点）。実行：gcc 15.3.0 は既定でエラー</td>
+</tr>
+<tr>
+<td><code>__VA_OPT__</code> は C23 で標準</td>
+<td>N3220 6.10.5.1。実行：<code>-std=c23</code> の例</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="00-formulas.html">公式集</a></div><div><a href="02-types.html">型と値（整数型・浮動小数点・文字・リテラル・limits）</a> →</div></div>
+</div></body></html>

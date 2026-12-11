@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>誘導機 | 第二種電気主任技術者試験</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 誘導機</nav>
+<h1>誘導機</h1>
+<p>機械科目の 問2 で、誘導機が主題になったのは <strong>R07</strong>（トルクの式・最大トルク・最大トルクが二次抵抗に依らないこと）と <strong>R08</strong>（簡易等価回路定数を求める試験）の2回。
+R05・R06 の 問2 はどちらも電動機の応用（鉄道・電気自動車の制御）で、誘導電動機が登場するが、分野は「電動機応用」に分類されている（R05-KIKAI-02、R06-KIKAI-02。回生・V/f 制御・IGBT は 26 章）。
+どちらの年も <strong>等価回路を式にして、そこから読み取る</strong> のが核心。式は簡易等価回路の1本にまとまっていて、トルク・最大トルク・比例推移・始動・電圧の影響がすべてそこから出る。</p>
+<p>三種で扱った内容（滑り、\(P_2:P_{c2}:P_m=1:s:(1-s)\)、比例推移の言葉、\(V^2\) に比例、Y-Δ始動の 1/3、V/f 一定制御、単相誘導電動機の始動方法）は前提とする。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>三種で扱う</th>
+<th>二種で足される</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>トルクの式を使った計算</td>
+<td>簡易等価回路から <strong>トルク式を導く</strong>、最大トルクと停動滑りの導出、始動トルクの式</td>
+</tr>
+<tr>
+<td>比例推移の言葉と意味</td>
+<td>二次抵抗制御の効率（\(1-s\)）、始動に最適な追加抵抗の求め方</td>
+</tr>
+<tr>
+<td>電圧を下げると滑りは \(1/V^2\) 倍</td>
+<td>近似の範囲（\(s\) が停動滑りに近いと外れる）、V/f 一定でも低周波で \(T_{max}\) が下がる理由</td>
+</tr>
+<tr>
+<td>試験の式を使う（短絡試験は変圧器で）</td>
+<td>星形の線間値から <strong>1相分への換算</strong>（\(\sqrt3\) と3）、抵抗の温度補正、Δ 結線の端子間抵抗</td>
+</tr>
+<tr>
+<td>Y-Δ始動</td>
+<td>補償器・リアクトル始動の電流とトルク（\(k^2\) と \(k\)）</td>
+</tr>
+<tr>
+<td>発電機運転は \(s\lt 0\)</td>
+<td>運転領域とトルクの符号、回生</td>
+</tr>
+<tr>
+<td>単相は補助コイルで始動</td>
+<td>二重回転磁界論</td>
+</tr>
+<tr>
+<td>（円線図は出ない）</td>
+<td>円線図：電流軌跡が円になる理由</td>
+</tr>
+<tr>
+<td>（安定運転は出ない）</td>
+<td>負荷トルクとの交点と安定条件</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>節</th>
+<th>内容</th>
+<th>主な式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>滑りと同期速度、二次周波数</td>
+<td>F-D2-215</td>
+</tr>
+<tr>
+<td>2</td>
+<td>電力の流れと二次効率</td>
+<td>F-D2-216</td>
+</tr>
+<tr>
+<td>3</td>
+<td>簡易等価回路とトルク</td>
+<td>F-D2-217</td>
+</tr>
+<tr>
+<td>4</td>
+<td>最大トルク・停動滑り・始動トルク</td>
+<td>F-D2-218</td>
+</tr>
+<tr>
+<td>5</td>
+<td>比例推移と二次抵抗制御</td>
+<td>F-D2-219</td>
+</tr>
+<tr>
+<td>6</td>
+<td>電圧・周波数の影響</td>
+<td>F-D2-220</td>
+</tr>
+<tr>
+<td>7</td>
+<td>試験で求める定数と温度補正</td>
+<td>F-D2-221、222</td>
+</tr>
+<tr>
+<td>8</td>
+<td>円線図</td>
+<td>F-D2-223</td>
+</tr>
+<tr>
+<td>9</td>
+<td>始動法</td>
+<td>F-D2-224</td>
+</tr>
+<tr>
+<td>10</td>
+<td>損失・効率、励磁電流</td>
+<td>F-D2-225、229</td>
+</tr>
+<tr>
+<td>11</td>
+<td>運転領域、単相、安定運転</td>
+<td>F-D2-226、227、228</td>
+</tr>
+</tbody>
+</table></div>
+<h2>1. 滑りと同期速度</h2>
+<blockquote>
+<p><strong>滑り・同期速度・二次周波数</strong>　<code>F-D2-215</code></p>
+<div class="math-block">\[ N_{s}=\frac{120f}{p} \qquad \omega_{0}=\frac{2\pi N_{s}}{60}=\frac{4\pi f}{p} \qquad s=\frac{N_{s}-N}{N_{s}}=\frac{\omega_{0}-\omega}{\omega_{0}} \qquad N=(1-s)N_{s} \qquad f_{2}=sf \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(N_{s}\)</td>
+<td>同期速度（回転磁界の回転数）</td>
+<td>min⁻¹</td>
+</tr>
+<tr>
+<td>\(\omega_{0}\)</td>
+<td>同期角速度</td>
+<td>rad/s</td>
+</tr>
+<tr>
+<td>\(f\)</td>
+<td>電源（一次）周波数</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>極数（極対数ではない）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(N,\omega\)</td>
+<td>回転子の回転数、回転角速度</td>
+<td>min⁻¹、rad/s</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>滑り（電動機は 0&lt;s&lt;1、停止で s=1、同期速度で s=0、同期速度を超える発電機運転は s&lt;0）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(f_{2}\)</td>
+<td>回転子に誘導される電圧・電流の周波数（二次周波数）</td>
+<td>Hz</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: p は極数（4極なら 4）。回転磁界と回転子の相対速度が s ω_0 なので、回転子の導体に誘導される起電力の周波数は sf。回転子が止まっていれば（s=1）一次と同じ周波数で、滑りが小さいほど二次周波数は低く、二次のリアクタンス s x_2 も小さくなる。</p>
+<p><strong>ポイント</strong>: 例: 4極・50 Hz なら N_s=1500 min⁻¹、ω_0=157.1 rad/s。s=0.04 なら N=1440 min⁻¹、二次周波数 2 Hz。</p>
+</blockquote>
+<p>回転磁界（同期速度 \(N_s\)）に対して回転子が \(N\) で回っていると、相対的な回転の速さの割合が <strong>滑り</strong> \(s\)。
+滑りが小さいほど回転子の導体が磁束を切る速さが小さく、誘導起電力・二次電流の周波数 \(sf\) が低くなる。
+<strong>電動機は \(0\lt s\lt 1\)</strong>、同期速度を超えると <strong>\(s\lt 0\)</strong>（発電機）、止まっていれば <strong>\(s=1\)</strong>（拘束試験・始動の瞬間）。</p>
+<blockquote>
+<p><strong>例1.</strong> 4極・50 Hz の電動機。\(N_s=120\times50/4=1500\ \mathrm{min^{-1}}\)、\(\omega_0=2\pi\times1500/60=157.1\) rad/s。
+\(s=0.04\) なら \(N=1500\times0.96=1440\ \mathrm{min^{-1}}\)、二次周波数は \(0.04\times50=2\) Hz。</p>
+</blockquote>
+<h2>2. 電力の流れ</h2>
+<blockquote>
+<p><strong>二次入力・二次銅損・機械出力とトルク</strong>　<code>F-D2-216</code></p>
+<div class="math-block">\[ P_{2}=\frac{P_{m}}{1-s}=\frac{P_{c2}}{s}=\omega_{0}T \qquad P_{c2}=sP_{2} \qquad P_{m}=(1-s)P_{2}=\omega T \qquad P_{2}:P_{c2}:P_{m}=1:s:(1-s) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{2}\)</td>
+<td>二次入力（一次から回転磁界を通して回転子へ渡る電力）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{c2}\)</td>
+<td>二次銅損（回転子巻線のジュール損）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{m}\)</td>
+<td>機械的出力（軸出力＋機械損）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(T\)</td>
+<td>トルク（回転子が回転磁界から受ける）</td>
+<td>N·m</td>
+</tr>
+<tr>
+<td>\(\omega_{0},\omega\)</td>
+<td>同期角速度、回転子の角速度（ω=(1−s)ω_0）</td>
+<td>rad/s</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>滑り</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 三相の合計電力。回転磁界が回転子に及ぼすトルクは、二次入力 P_2 を同期角速度で割った値（回転磁界の側から見た電力）。機械出力は同じトルクに実際の角速度 ω をかけたもの。鉄損・機械損・一次銅損は P_2 の前後にあり、この式には入らない。</p>
+<p><strong>ポイント</strong>: 「トルク＝機械出力÷同期角速度」と間違えない。同期角速度で割るのは二次入力 P_2、機械出力 P_m は実角速度 ω（=(1−s)ω_0）で割る。</p>
+</blockquote>
+<p>固定子から回転子へ回転磁界が渡す電力が <strong>二次入力</strong> \(P_2\)。そのうち \(s\) の割合が回転子の巻線で熱になり（二次銅損）、残りの \((1-s)\) が機械出力。
+トルクは <strong>二次入力÷同期角速度</strong>（回転磁界が回転子に及ぼす力は、回転磁界の側から見た電力で決まる）。
+機械出力÷実角速度でも同じ値になる。</p>
+<p>二次側の損失は、<strong>同じトルクを出すなら滑りが大きいほど大きい</strong>。\(P_{c2}/P_2=s\) なので <strong>二次効率は \(1-s\)</strong>（F-D2-225）。</p>
+<h2>3. 簡易等価回路とトルク</h2>
+<p>励磁電流を無視した、星形1相分の回路（一次抵抗 \(r_1\)、漏れリアクタンス \(x_1\)、二次を一次へ換算した \(r_2'/s\) と \(x_2'\) の直列）。</p>
+<blockquote>
+<p><strong>簡易等価回路の二次電流とトルク（星形1相分）</strong>　<code>F-D2-217</code></p>
+<div class="math-block">\[ I_{2}^{\prime}=\frac{V_{1}}{\sqrt{\bigl(r_{1}+r_{2}^{\prime}/s\bigr)^{2}+\bigl(x_{1}+x_{2}^{\prime}\bigr)^{2}}} \qquad T=\frac{3}{\omega_{0}}\,I_{2}^{\prime\,2}\,\frac{r_{2}^{\prime}}{s}=\frac{3V_{1}^{2}}{\omega_{0}}\cdot\frac{r_{2}^{\prime}/s}{\bigl(r_{1}+r_{2}^{\prime}/s\bigr)^{2}+\bigl(x_{1}+x_{2}^{\prime}\bigr)^{2}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V_{1}\)</td>
+<td>一次の相電圧（Y 結線なら線間電圧/√3、Δ 結線なら線間電圧）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(r_{1},x_{1}\)</td>
+<td>一次巻線の抵抗、漏れリアクタンス（1相分）</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(r_{2}^{\prime},x_{2}^{\prime}\)</td>
+<td>二次巻線の抵抗、漏れリアクタンスの一次換算値（1相分、F-D2-200 と同様に巻数比の2乗倍）</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>滑り</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(I_{2}^{\prime}\)</td>
+<td>二次電流の一次換算値（1相分）</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(\omega_{0}\)</td>
+<td>同期角速度</td>
+<td>rad/s</td>
+</tr>
+<tr>
+<td>\(T\)</td>
+<td>トルク（三相分）</td>
+<td>N·m</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 励磁回路を一次端子側へ移した簡易等価回路（励磁電流を無視した二次電流）。3 は三相分を1相分から求める係数で、1相分のまま計算すると 1/3 になる。二次の等価抵抗 r_2′/s は、r_2′（二次銅損）と r_2′(1−s)/s（機械出力に相当する負荷抵抗）の和。T 形回路の厳密解より、励磁電流が大きい小形機では数 % のずれがある（22 章の例題）。</p>
+<p><strong>ポイント</strong>: s が小さい（同期速度の近く）では r_2′/s が他の項より十分大きく、T≈3V_1²s/(ω_0 r_2′)（滑りに比例、R07-KIKAI-02 (5)）。s が大きいときは r_2′/s が小さくなり、トルクは s にほぼ反比例して減る。</p>
+</blockquote>
+<p>R07-KIKAI-02 の (1) は、このトルク式の分子の係数 \(3V_1^2\)。三相分で3倍、機械出力の \((1-s)\) は入らない（二次入力÷\(\omega_0\) だから）。</p>
+<p>\(r_2'/s\) は、<strong>二次銅損 \(r_2'\) と、機械出力に当たる負荷抵抗 \(r_2'(1-s)/s\) の和</strong>（\(\dfrac{r_2'}{s}=r_2'+\dfrac{r_2'(1-s)}{s}\)）。機械出力はこの負荷抵抗で消費されるとみなせる。</p>
+<blockquote>
+<p><strong>例2.</strong> 星形、相電圧 \(V_1=200\) V、4極・50 Hz、\(r_1=0.5\ \Omega\)、\(x_1=x_2'=1.0\ \Omega\)、\(r_2'=0.3\ \Omega\)。\(s=0.04\) のとき
+\(I_2'=200/\sqrt{(0.5+7.5)^2+2^2}=24.25\) A（力率 0.970）。
+\(P_2=3\times24.25^2\times7.5=13.24\) kW、\(P_{c2}=sP_2=529\) W、\(P_m=(1-s)P_2=12.71\) kW、\(P_{c1}=3\times24.25^2\times0.5=882\) W。
+\(T=P_2/\omega_0=13235/157.08=84.26\ \mathrm{N\cdot m}\)。\(P_m/(\omega_0(1-s))\) でも同じ 84.26 N·m（数値で一致を確認）。
+入力は \(P_2+P_{c1}=14.12\) kW、効率は鉄損・機械損を無視して \(12.71/14.12=90.0\ \%\)。</p>
+</blockquote>
+<h2>4. 最大トルク・停動滑り・始動トルク</h2>
+<blockquote>
+<p><strong>最大トルク（停動トルク）と停動滑り・始動トルク</strong>　<code>F-D2-218</code></p>
+<div class="math-block">\[ s_{t}=\frac{r_{2}^{\prime}}{\sqrt{r_{1}^{2}+(x_{1}+x_{2}^{\prime})^{2}}} \qquad T_{max}=\frac{3V_{1}^{2}}{2\omega_{0}\Bigl[r_{1}+\sqrt{r_{1}^{2}+(x_{1}+x_{2}^{\prime})^{2}}\Bigr]} \qquad T_{st}=\frac{3V_{1}^{2}}{\omega_{0}}\cdot\frac{r_{2}^{\prime}}{(r_{1}+r_{2}^{\prime})^{2}+(x_{1}+x_{2}^{\prime})^{2}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(s_{t}\)</td>
+<td>最大トルクを生じる滑り（停動滑り）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(T_{max}\)</td>
+<td>最大トルク（停動トルク）</td>
+<td>N·m</td>
+</tr>
+<tr>
+<td>\(T_{st}\)</td>
+<td>始動トルク（s=1）</td>
+<td>N·m</td>
+</tr>
+<tr>
+<td>\(V_{1}\)</td>
+<td>一次の相電圧</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(r_{1},x_{1},r_{2}^{\prime},x_{2}^{\prime}\)</td>
+<td>一次・二次（一次換算）の抵抗とリアクタンス（1相分）</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(\omega_{0}\)</td>
+<td>同期角速度</td>
+<td>rad/s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 簡易等価回路（F-D2-217）で dT/ds=0 を解いたもので、電動機運転は s&gt;0 の根を採る（s&lt;0 の根 −s_t は発電機側にあり、滑りの大きさは同じだが、トルクの大きさは r_1 のぶん電動機側より大きい別の最大値 3V_1²/(2ω_0[−r_1+√(r_1²+x²)]) を与える。22 章の例で電動機側 149.1 N·m、発電機側 244.6 N·m）。T_max は r_2′ を含まず、二次抵抗を変えても変わらない。T_max は V_1² に比例し、一次抵抗 r_1 とリアクタンスが大きいほど小さい。r_1 を無視すると T_max=3V_1²/(2ω_0(x_1+x_2′))。</p>
+<p><strong>ポイント</strong>: 導出: R=r_2′/s と置くと T=(3V_1²/ω_0)·R/((r_1+R)²+x²)。分子分母を R で割ると分母は R+2r_1+(r_1²+x²)/R で、R と (r_1²+x²)/R の積が一定なので、和は R=√(r_1²+x²) のとき最小（相加平均・相乗平均）。このとき T が最大で、r_2′/s_t=√(r_1²+x²)（x=x_1+x_2′）。</p>
+</blockquote>
+<p><strong>導出のポイント。</strong> \(R=r_2'/s\) と置くと \(T\propto R/\{(r_1+R)^2+x^2\}\)（\(x=x_1+x_2'\)）。
+分母を \(R\) で割ると \(R+2r_1+(r_1^2+x^2)/R\) で、\(R\) と \((r_1^2+x^2)/R\) の積は一定。<strong>積が一定の2数の和が最小になるのは2数が等しいとき</strong>（\(R=\sqrt{r_1^2+x^2}\)）で、このとき \(T\) が最大。
+ここから \(s_t=r_2'/\sqrt{r_1^2+x^2}\)（R07-KIKAI-02 の本文の式）。
+\(s_t\) を \(T\) に戻すと \(r_2'\) が分子と分母で消え、<strong>最大トルクは \(r_2'\) に関係しない</strong>（同 (4)）。
+電動機運転は \(s\gt 0\) なので符号は \(+\)（同 (2)。\(s\lt 0\) は発電機運転）。この最大トルクを <strong>停動トルク</strong> という（同 (3)。「脱出トルク」は同期電動機の最大トルクの呼び名）。</p>
+<p>最大トルクの滑りより大きい \(s\) では、トルクは滑りが増えるほど減る（負荷トルクが最大トルクを超えると、回転が落ちて止まる＝停動）。</p>
+<blockquote>
+<p><strong>例3.</strong> 例2 の電動機。\(s_t=0.3/\sqrt{0.25+4}=0.1455\)、\(T_{max}=3\times200^2/(2\times157.08\times(0.5+2.0616))=149.1\ \mathrm{N\cdot m}\)。
+\(s\) を細かく振って最大を探しても \(s=0.1455\)、149.1 N·m で一致。始動トルク（\(s=1\)）は 49.4 N·m（\(T_{max}\) の 33 %）、始動電流は \(200/\sqrt{(0.5+0.3)^2+4}=92.8\) A（\(s=0.04\) の電流 24.3 A の 3.8 倍）。</p>
+</blockquote>
+<p>\(s\) が小さいとき（同期速度の近く）は \(r_2'/s\) が他の項より十分大きく、\(T\approx\dfrac{3V_1^2}{\omega_0 r_2'}s\)（<strong>滑りに比例</strong>）。これが (5) の「ほぼ比例する」。\(s\) が大きいときは逆に \(r_2'/s\) が小さく、トルクは \(s\) に <strong>ほぼ反比例</strong> して減る（(5) の「反比例する」の選択肢はこの領域の性質）。</p>
+<h2>5. 比例推移と二次抵抗制御</h2>
+<blockquote>
+<p><strong>比例推移と二次抵抗制御</strong>　<code>F-D2-219</code></p>
+<div class="math-block">\[ T\bigl(s,r_{2}^{\prime}\bigr)=T\bigl(ks,\,kr_{2}^{\prime}\bigr) \qquad s_{t}\propto r_{2}^{\prime} \qquad s_{k}=s\cdot\frac{r_{2}^{\prime}+R_{ex}^{\prime}}{r_{2}^{\prime}} \qquad \eta_{2}=\frac{P_{m}}{P_{2}}=1-s \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(k\)</td>
+<td>二次回路の抵抗の倍率（(r_2′+R′_ex)/r_2′）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(r_{2}^{\prime}\)</td>
+<td>二次抵抗（一次換算）</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R_{ex}^{\prime}\)</td>
+<td>二次側に外部から挿入した抵抗の一次換算値</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(s,s_{k}\)</td>
+<td>挿入前、挿入後の同じトルクを出す滑り</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(s_{t}\)</td>
+<td>停動滑り</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\eta_{2}\)</td>
+<td>二次効率</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: トルクは二次抵抗と滑りの比 r_2′/s だけの関数（r_1、x、V_1 は同じ）なので、二次抵抗を k 倍にすると、同じトルクが k 倍の滑りで生じる。巻線形（スリップリングで二次回路に抵抗を挿入できる）に使える。負荷トルクが一定のとき、二次抵抗を k 倍にすれば滑りが k 倍、回転速度は落ち、二次効率 1−s が下がる（挿入した抵抗で熱になる）。s_t=1 にすれば始動トルクが最大トルクに等しくなる。</p>
+<p><strong>ポイント</strong>: 最大トルクの値は変わらず、変わるのは最大になる滑りだけ（R07-KIKAI-02 (4)）。始動で使うときの追加抵抗は R′_ex=√(r_1²+(x_1+x_2′)²)−r_2′。</p>
+</blockquote>
+<blockquote>
+<p><strong>例4.</strong> 例2 の電動機の \(r_2'\) を2倍にすると、\(s_t\) は 0.291 に倍になり、\(s=0.08\) でもとの \(s=0.04\) と同じ 84.26 N·m のトルクが出る。\(T_{max}\) は 149.1 N·m のまま。
+始動トルクを最大にするには \(s_t=1\)、すなわち二次抵抗を \(\sqrt{r_1^2+x^2}=2.0616\ \Omega\) にする。追加は \(2.0616-0.3=1.762\ \Omega\) で、このとき \(T(1)=149.1\) N·m（\(T_{max}\) と一致）。
+負荷トルクが一定のまま二次抵抗を 0.3 Ω 追加（2倍）すると滑りは 0.04 から 0.08、二次効率は 0.96 から 0.92 に下がる。</p>
+</blockquote>
+<h2>6. 電圧・周波数の影響</h2>
+<blockquote>
+<p><strong>電圧・周波数とトルク（電圧低下と V/f 一定制御）</strong>　<code>F-D2-220</code></p>
+<div class="math-block">\[ T\propto V_{1}^{2} \qquad T_{max}\propto V_{1}^{2} \qquad s\fallingdotseq s_{0}\Bigl(\frac{V_{0}}{V_{1}}\Bigr)^{2} \qquad \Phi\propto\frac{V_{1}}{f} \qquad T_{max}\fallingdotseq\frac{3}{2}\cdot\frac{V_{1}^{2}}{\omega_{0}(x_{1}+x_{2}^{\prime})}\propto\Bigl(\frac{V_{1}}{f}\Bigr)^{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V_{1}\)</td>
+<td>一次の相電圧（電圧を変えた後）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(V_{0},s_{0}\)</td>
+<td>変える前の電圧と、そのときの同じトルクの滑り</td>
+<td>V、-</td>
+</tr>
+<tr>
+<td>\(f\)</td>
+<td>一次周波数</td>
+<td>Hz</td>
+</tr>
+<tr>
+<td>\(\Phi\)</td>
+<td>1極の磁束（鉄心が飽和しない範囲）</td>
+<td>Wb</td>
+</tr>
+<tr>
+<td>\(\omega_{0}\)</td>
+<td>同期角速度（∝f）</td>
+<td>rad/s</td>
+</tr>
+<tr>
+<td>\(x_{1}+x_{2}^{\prime}\)</td>
+<td>漏れリアクタンスの和（∝f）</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 電圧だけを変えるとき、トルクは V_1² に比例するので、負荷トルクが同じなら滑りは (V_0/V_1)² 倍になる（滑りが小さい範囲の近似で、s が停動滑りに近いと外れる）。電圧と周波数を同じ割合で変える（V/f 一定）と、磁束がほぼ一定（誘導起電力 ∝ fΦ）、漏れリアクタンスと ω_0 も周波数に比例するので、r_1 を無視すれば T_max は周波数によらず一定。r_1 が無視できない低周波では r_1 の電圧降下の割合が大きく、T_max が下がる（電圧を持ち上げて補う）。</p>
+<p><strong>ポイント</strong>: 例（22 章の例題）: V/f 一定で周波数を 1/2 にすると、r_1=0.5 Ω では T_max は 79 %、1/5 では 45 %。r_1=0 なら 100 %。</p>
+</blockquote>
+<ul>
+<li><strong>電圧を下げると</strong>、トルクも最大トルクも \(V_1^2\) に比例して減る。負荷トルクが同じなら滑りは増える。</li>
+<li><strong>V/f 一定</strong>にすると、磁束が一定（誘導起電力が \(fΦ\) に比例）。\(\omega_0\) と漏れリアクタンスも \(f\) に比例し、\(r_1\) を無視すれば \(T_{max}\) は一定になる。ただし <strong>周波数が低いと \(r_1\) の電圧降下の割合が大きくなり</strong>、磁束が減ってトルクが出なくなる。そこで低周波では電圧を持ち上げる（電圧ブースト）。26 章のインバータの制御はこの考え方。</li>
+</ul>
+<blockquote>
+<p><strong>例5（電圧）.</strong> 例2 の電圧を 0.9 倍にする。\(T_{max}\) は \(0.81\) 倍の 120.8 N·m（\(0.9^2\) で一致）。もとの 84.26 N·m を出す滑りは、近似式なら \(0.04/0.81=0.0494\) だが、方程式を解くと 0.0537。\(s\) が停動滑り 0.146 に近づくと、近似はこの程度ずれる。
+<strong>例6（V/f 一定）.</strong> 周波数と電圧を 1/2 にすると、\(r_1=0.5\ \Omega\) では \(T_{max}=118.0\) N·m（もとの 79 %）、1/5 では 67.0 N·m（45 %）。\(r_1=0\) と仮定すると 190.99 N·m のまま変わらない。</p>
+</blockquote>
+<h2>7. 試験で求める定数（R08-KIKAI-02）</h2>
+<blockquote>
+<p><strong>無負荷試験・拘束試験から求める定数（星形、線間値からの換算）</strong>　<code>F-D2-221</code></p>
+<div class="math-block">\[ g_{0}=\frac{P_{0}}{V_{0}^{2}} \quad b_{0}=\sqrt{\Bigl(\frac{\sqrt{3}I_{0}}{V_{0}}\Bigr)^{2}-g_{0}^{2}} \qquad r_{1}+r_{2}^{\prime}=\frac{P_{s}}{3I_{s}^{2}} \quad x=\sqrt{\Bigl(\frac{V_{s}}{\sqrt{3}I_{s}}\Bigr)^{2}-(r_{1}+r_{2}^{\prime})^{2}} \quad (s=1) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(V_{0},I_{0},P_{0}\)</td>
+<td>無負荷試験の線間電圧（定格）、線電流（励磁電流）、三相電力</td>
+<td>V、A、W</td>
+</tr>
+<tr>
+<td>\(V_{s},I_{s},P_{s}\)</td>
+<td>拘束試験の線間電圧、線電流（定格電流）、三相電力</td>
+<td>V、A、W</td>
+</tr>
+<tr>
+<td>\(g_{0},b_{0}\)</td>
+<td>1相分の励磁コンダクタンス、励磁サセプタンス</td>
+<td>S</td>
+</tr>
+<tr>
+<td>\(r_{1},r_{2}^{\prime}\)</td>
+<td>一次抵抗（抵抗測定で別に求める）、二次抵抗の一次換算値</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>1相分の合成漏れリアクタンス x_1+x_2′</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 星形結線（Δ では相電圧＝線間電圧、相電流＝線電流/√3）。1相分に直すと相電圧 V/√3、相電力 P/3、相電流＝線電流。無負荷試験は s≒0 で二次回路が開放に近く、機械損が無視できるなら P_0 が鉄損。拘束試験は s=1（回転子を止める）で、励磁電流を無視すると電力は一次・二次の抵抗損だけで、定格電流まで下げた電圧で測る。r_1 は温度補正した値を使い、基準温度での r_2′ を出す（F-D2-222）。</p>
+<p><strong>ポイント</strong>: g_0=P/V²（三相電力 P を線間電圧 V の2乗で割ったものがそのまま1相分のコンダクタンス）。三相電力を3で割る、線間電圧を √3 で割る、の2つが抜けやすい（R08-KIKAI-02）。</p>
+</blockquote>
+<blockquote>
+<p><strong>巻線抵抗の測定と温度補正（銅）</strong>　<code>F-D2-222</code></p>
+<div class="math-block">\[ R_{T}=R_{t}\cdot\frac{234.5+T}{234.5+t} \qquad r_{1}=\frac{R}{2}\ (\text{Y}) \qquad r_{1}=\frac{3R}{2}\ (\Delta) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(R_{t},R_{T}\)</td>
+<td>周囲温度 t、基準巻線温度 T のときの抵抗</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(t,T\)</td>
+<td>測定時の温度、基準巻線温度</td>
+<td>℃</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>端子間で測った抵抗の平均値</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(r_{1}\)</td>
+<td>1相分の巻線抵抗</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 導体が銅（234.5 は銅の温度係数に対応する定数。アルミニウムでは別の値）。抵抗は温度に対して一次式で変わる（ΔT の範囲が広くないとき）。端子間の抵抗は、Y では2相分の直列（R=2r_1）、Δ では1相と他の2相の直列との並列（R=r_1×2r_1/(r_1+2r_1)=2r_1/3）。補正は測定した端子間抵抗に対しても、換算した1相分に対しても結果は同じ。</p>
+<p><strong>ポイント</strong>: 温度補正は「基準温度 T の値÷測定温度 t の値」の向きで掛ける。T と t の入れ替わりが典型的な誤り（R08-KIKAI-02 (1)）。例: 20 ℃ で端子間 0.80 Ω の Y 巻線を 75 ℃ に直すと 1 相分は 0.486 Ω。</p>
+</blockquote>
+<ul>
+<li><strong>抵抗測定</strong>: 端子間の抵抗の平均値 \(R\) を測り、星形なら <strong>\(R/2\)</strong>（2相分の直列だから）、基準巻線温度へ補正する。補正は <strong>基準温度÷測定温度</strong>（\(T\) と \(t\) の位置が逆になる誤答に注意）。</li>
+<li><strong>無負荷試験</strong>: 定格電圧で無負荷（\(s\fallingdotseq0\)）。機械損が無視できれば電力は鉄損。1相分は電力 \(P/3\)、電圧 \(V/\sqrt3\) なので \(g_0=\dfrac{P/3}{(V/\sqrt3)^2}=\dfrac{P}{V^2}\)、\(y_0=\dfrac{I}{V/\sqrt3}=\dfrac{\sqrt3I}{V}\)、\(b_0=\sqrt{y_0^2-g_0^2}\)（(2)(3)）。</li>
+<li><strong>拘束試験</strong>: 回転子を止める（<strong>\(s=1\)</strong>、(4)）。励磁電流を無視し、定格電流まで電圧を下げて測る。電力は抵抗損のみで、\(R_1+R_2'=\dfrac{P}{3I^2}\)、\(R_2'=\dfrac{P}{3I^2}-R_1\)（(5)）。\(X=\sqrt{Z^2-(R_1+R_2')^2}\)（\(Z=V/(\sqrt3I)\)）。</li>
+</ul>
+<blockquote>
+<p><strong>例7.</strong> 星形の三相誘導電動機。端子間の抵抗 0.80 Ω（20 ℃）、基準巻線温度 75 ℃。
+\(R_1=\dfrac12\times0.80\times\dfrac{234.5+75}{234.5+20}=0.4864\ \Omega\)。
+無負荷試験（線間 200 V、線電流 2.0 A、三相 150 W）: \(g_0=150/200^2=3.75\) mS、\(y_0=\sqrt3\times2.0/200=17.32\) mS、\(b_0=\sqrt{17.32^2-3.75^2}=16.91\) mS。
+拘束試験（線間 60 V、定格電流 10 A、三相 900 W）: \(R_1+R_2'=900/(3\times100)=3.00\ \Omega\)、\(R_2'=3.00-0.486=2.514\ \Omega\)、\(Z=60/(\sqrt3\times10)=3.464\ \Omega\)、\(X=\sqrt{3.464^2-3.00^2}=1.732\ \Omega\)。
+検算: 求めた \(R_1+R_2'\) と \(X\) の直列回路に相電圧 \(60/\sqrt3\) V を加えると 10.0 A、電力は \(3\times10^2\times3.00=900\) W で、測定値に戻る。</p>
+</blockquote>
+<p>三相電力を3で割る・線間電圧を \(\sqrt3\) で割る、の2つが抜けた選択肢が外れとして並ぶ（(2) の \(\dfrac{3P}{V^2}\)、\(\dfrac{P}{3V^2}\)、(5) の \(\dfrac{P}{I^2}-R_1\) など）。Δ 結線なら端子間の抵抗は \(R=2r_1/3\)（\(r_1=3R/2\)）、相電圧は線間電圧そのもの、相電流は線電流÷\(\sqrt3\)。</p>
+<h2>8. 円線図</h2>
+<blockquote>
+<p><strong>円線図（簡易等価回路の電流軌跡）</strong>　<code>F-D2-223</code></p>
+<div class="math-block">\[ \dot I_{1}=\frac{\dot V_{1}}{R+\mathrm{j}x},\quad R=r_{1}+\frac{r_{2}^{\prime}}{s} \qquad \Bigl|\dot I_{1}-\Bigl(-\mathrm{j}\frac{V_{1}}{2x}\Bigr)\Bigr|=\frac{V_{1}}{2x} \qquad x=x_{1}+x_{2}^{\prime} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\dot I_{1}\)</td>
+<td>一次電流（励磁電流を無視、V_1 を実軸にとる）</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(V_{1}\)</td>
+<td>一次の相電圧（実軸）</td>
+<td>V</td>
+</tr>
+<tr>
+<td>\(x\)</td>
+<td>合成漏れリアクタンス</td>
+<td>Ω</td>
+</tr>
+<tr>
+<td>\(R\)</td>
+<td>二次の負荷を含む抵抗分 r_1+r_2′/s（滑りを変えると R が変わる）</td>
+<td>Ω</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 電圧一定のもとで滑りを変えると、電流の先端は直径 V_1/x の円の上を動く（半円。R≧r_1 の範囲）。円の中心は虚軸（遅れ方向）の −jV_1/(2x)。励磁電流（実際は I_0 だけ円全体が平行移動する）は別に足す。F-D2-055 と同じ形。</p>
+<p><strong>ポイント</strong>: 例（22 章の例題）: V_1=200 V、x=2 Ω で直径 100 A、中心は −j50 A。数値で s を振って確かめた。</p>
+</blockquote>
+<p>励磁電流を無視した一次電流 \(\dot I_1=\dot V_1/(R+\mathrm jx)\) は、\(R\)（つまり滑り）を変えると、直径 \(V_1/x\) の円の上を動く。
+\(s\to0\)（\(R\to\infty\)）で電流は 0、\(s=1\) で始動電流、\(s\) が小さいほど原点へ寄る。円の下半分（\(R\ge r_1\) の半円）が電動機運転の範囲。
+励磁電流 \(\dot I_0\) を加えると、円が \(\dot I_0\) だけ平行移動する（F-D2-229）。</p>
+<blockquote>
+<p><strong>例8.</strong> 例2 の電動機（\(V_1=200\) V、\(x=2\ \Omega\)）。直径 \(200/2=100\) A、中心は \(-\mathrm j50\) A。\(R\) を \(r_1\) から 1000 Ω まで振った電流が中心から 50 A の距離（誤差 \(10^{-14}\)）にあることを数値で確認した。</p>
+</blockquote>
+<h2>9. 始動法</h2>
+<blockquote>
+<p><strong>始動法（Y-Δ・始動補償器・リアクトル）の電流とトルクの比</strong>　<code>F-D2-224</code></p>
+<div class="math-block">\[ Y\text{-}\Delta:\ \frac{I_{Y}}{I_{\Delta}}=\frac{T_{Y}}{T_{\Delta}}=\frac{1}{3} \qquad \text{補償器 }(V=kV_{L}):\ \frac{I_{line}}{I_{full}}=k^{2},\ \frac{T}{T_{full}}=k^{2} \qquad \text{リアクトル}:\ \frac{I}{I_{full}}=k,\ \frac{T}{T_{full}}=k^{2} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(I_{Y},I_{\Delta}\)</td>
+<td>Y 結線、Δ 結線で始動したときの線電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(T_{Y},T_{\Delta}\)</td>
+<td>Y 結線、Δ 結線で始動したときのトルク</td>
+<td>N·m</td>
+</tr>
+<tr>
+<td>\(k\)</td>
+<td>電動機の端子電圧と全電圧の比 V/V_L（0&lt;k&lt;1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(I_{line},I_{full}\)</td>
+<td>電源側の線電流、全電圧始動のときの線電流</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(T_{full}\)</td>
+<td>全電圧始動のトルク</td>
+<td>N·m</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 電動機が止まっている間の始動（s=1）で、インピーダンスが電圧によらず一定とする（鉄心の飽和は無視）。電動機の電流は端子電圧に比例（k倍）、トルクは電圧の2乗（k²倍）。Y-Δ は巻線にかかる電圧が全電圧の 1/√3（k=1/√3）で、電動機の電流（巻線電流）が 1/√3、線電流は Δ では巻線電流の √3 倍・Y では巻線電流に等しいので 1/3。始動補償器は単巻変圧器で電圧を下げるので、電源側の線電流は電動機の電流（k倍）にさらに k を掛けた k² 倍。リアクトルは電源側と電動機の電流が同じ k 倍。</p>
+<p><strong>ポイント</strong>: 始動トルクが定格トルクの何倍かを聞かれたときは、全電圧の値を先に出してからこの比を掛ける（「Y-Δ のトルクが定格の何 % か」から全電圧の値を逆算するときは 3 を掛ける）。</p>
+</blockquote>
+<ul>
+<li><strong>Y-Δ始動</strong>: 巻線にかかる電圧が \(1/\sqrt3\)。電流もトルクも全電圧始動の <strong>1/3</strong>。</li>
+<li><strong>始動補償器</strong>: 単巻変圧器で電動機の端子電圧を \(k\) 倍に下げる。電動機の電流は \(k\) 倍だが、電源側の電流は <strong>\(k^2\) 倍</strong>（変圧器で電流が増える分だけ小さくなる）。トルクは \(k^2\) 倍。</li>
+<li><strong>リアクトル始動</strong>: 直列のリアクトルで電圧を下げる。電源側の電流は電動機の電流と同じ \(k\) 倍、トルクは \(k^2\) 倍。電圧降下を等しくするなら、同じトルクで電流は補償器のほうが少ない。</li>
+<li><strong>巻線形</strong>: 二次抵抗の挿入（5 節）。始動トルクが大きく、始動電流は小さい。</li>
+</ul>
+<blockquote>
+<p><strong>例9.</strong> 例2 の電動機で \(k=0.65\) にする。補償器: 電動機電流 0.65 倍、電源側の線電流 \(0.65^2=0.4225\) 倍、トルク 0.4225 倍。リアクトルで端子電圧を 0.65 倍にするには（始動時の電動機のインピーダンス \(|0.8+\mathrm j2.0|=2.154\ \Omega\) に対し）\(x_L=1.216\ \Omega\) で、電流は 0.65 倍、トルクは 0.4225 倍。
+Y-Δ始動の電流比・トルク比は、複素数で計算しても 0.3333 と 0.3333。</p>
+</blockquote>
+<h2>10. 損失・効率と励磁電流</h2>
+<blockquote>
+<p><strong>誘導電動機の損失と効率</strong>　<code>F-D2-225</code></p>
+<div class="math-block">\[ \eta=\frac{P_{out}}{P_{in}}=\frac{P_{out}}{P_{out}+P_{c1}+P_{i}+P_{c2}+P_{mech}+P_{str}} \qquad P_{c2}=\frac{s}{1-s}\bigl(P_{out}+P_{mech}\bigr) \qquad \eta\le 1-s \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(P_{in},P_{out}\)</td>
+<td>入力電力、軸出力</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{c1},P_{c2}\)</td>
+<td>一次銅損、二次銅損</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{i}\)</td>
+<td>鉄損</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{mech}\)</td>
+<td>機械損（軸受の摩擦損と風損）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(P_{str}\)</td>
+<td>漂遊負荷損（その他の損失の総称）</td>
+<td>W</td>
+</tr>
+<tr>
+<td>\(s\)</td>
+<td>滑り</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 二次銅損は二次入力の s 倍。機械出力 P_m=P_out+P_mech（軸出力と機械損の和）を使えば P_c2=sP_m/(1−s)。漂遊負荷損は別に数える。入力から一次銅損と鉄損を引いたものが二次入力。二次効率 P_m/P_2=1−s が、効率の上限を与える。</p>
+<p><strong>ポイント</strong>: 同じ負荷トルクで滑りが大きい（二次抵抗を大きくした、電圧を下げた）ほど二次銅損が増えて効率が下がる。</p>
+</blockquote>
+<blockquote>
+<p><strong>一次電流と励磁電流（簡易等価回路）</strong>　<code>F-D2-229</code></p>
+<div class="math-block">\[ \dot I_{1}=\dot I_{2}^{\prime}+\dot I_{0},\quad \dot I_{0}=\dot V_{1}\bigl(g_{0}-\mathrm{j}b_{0}\bigr) \qquad \cos\varphi_{1}=\frac{P_{in}}{3V_{1}I_{1}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\dot I_{1}\)</td>
+<td>一次電流（1相分）</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(\dot I_{2}^{\prime}\)</td>
+<td>二次電流の一次換算値（励磁電流を無視した F-D2-217 の値）</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(\dot I_{0}\)</td>
+<td>励磁電流（鉄損電流 g_0V_1 と磁化電流 b_0V_1 の和）</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(g_{0},b_{0}\)</td>
+<td>励磁コンダクタンス、励磁サセプタンス（遅れ電流なので符号は −j）</td>
+<td>S</td>
+</tr>
+<tr>
+<td>\(P_{in},\cos\varphi_{1}\)</td>
+<td>三相の入力電力、一次の力率</td>
+<td>W、-</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 励磁回路を一次端子側へ移した簡易等価回路。励磁電流は電圧が一定なら負荷によらずほぼ一定で、遅れ（磁化電流）が大きい。励磁電流の大きさは機種で違う（例題の値は計算の都合で決めたもの）。</p>
+<p><strong>ポイント</strong>: 例（22 章の例題に g_0=2 mS、b_0=20 mS を加える）: s=0.04 で二次電流 24.25 A、一次電流 25.89 A。励磁電流 I_0=4.02 A の遅れ分が加わり、一次電流の力率は二次電流の 0.970 から 0.924 に下がる。</p>
+</blockquote>
+<blockquote>
+<p><strong>例10.</strong> 例2 の電動機に \(g_0=2\) mS、\(b_0=20\) mS の励磁回路を端子側に付ける。\(s=0.04\) で \(I_2'=24.25\) A、励磁電流 \(I_0=200\times\sqrt{0.002^2+0.02^2}=4.02\) A、一次電流は位相を考えて足して 25.89 A、力率は 0.970 から 0.924 に下がる。
+T 形回路（一次インピーダンスの後ろに励磁回路と二次の並列。励磁回路は遅れ電流の向き）の厳密解でトルクを求めると、\(s=0.04\) で 81.2 N·m。励磁回路を端子側に移した簡易式（84.3 N·m）より 3.6 % 小さい（この励磁電流の大きさで。励磁電流による電圧降下で空隙の電圧が下がるため）。</p>
+</blockquote>
+<h2>11. 運転領域・単相・安定運転</h2>
+<blockquote>
+<p><strong>運転領域（電動機・発電機・制動）と回生</strong>　<code>F-D2-226</code></p>
+<div class="math-block">\[ s\lt 0:\ \omega\gt \omega_{0},\ T\lt 0,\ P_{2}\lt 0,\ P_{m}\lt 0 \qquad 0\lt s\lt 1:\ \text{電動機} \qquad s\gt 1:\ \omega\lt 0\ (\text{逆転・プラッギング制動}) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(s\)</td>
+<td>滑り</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\omega,\omega_{0}\)</td>
+<td>回転子の角速度、同期角速度</td>
+<td>rad/s</td>
+</tr>
+<tr>
+<td>\(T,P_{2},P_{m}\)</td>
+<td>トルク、二次入力、機械出力（符号が負で電気から機械へではなく機械から電気へ）</td>
+<td>N·m、W、W</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 同じトルク式（F-D2-217）が全領域に使える。回転子を同期速度より速く回す（s&lt;0）と、二次入力 P_2 が負（電力が回転子から固定子側へ戻る）になり、発電機として働く。電源に接続したままで、励磁電流は電源から受け取る（遅れ無効電力を必要とする）。インバータ駆動で減速するときは同期角速度（周波数）を下げて s&lt;0 の領域に入れる回生制動ができる。</p>
+<p><strong>ポイント</strong>: 数値例（22 章の例題）: s=−0.04 でトルク −108.1 N·m、二次入力 −17.0 kW（電源へ戻る）。R06-KIKAI-02 (2) の滑りが負、R05-KIKAI-02 の回生ブレーキはこの領域。</p>
+</blockquote>
+<ul>
+<li><strong>\(s\lt 0\)（発電機）</strong>: 同期速度を超えて回すと、二次入力が負になって電力が電源へ戻る（誘導発電機）。誘導機の励磁は電源から受ける。</li>
+<li><strong>\(s\gt 1\)</strong>: 回転子が逆向きに回されているとき（回転磁界と同じ向きに回らない状態）の領域。〔補足〕電源の相順を入れ替えて制動する方法（逆相制動）があるが、資料で確認していない。</li>
+<li>インバータ駆動の回生ブレーキは、周波数を下げて \(\omega_0\) を回転子より低くして <strong>\(s\lt 0\)</strong> にし、電力を電源側へ戻す（R06-KIKAI-02 (2)）。</li>
+</ul>
+<blockquote>
+<p><strong>例11.</strong> 例2 の電動機で \(s=-0.04\)（同期速度より 4 % 速い）。トルク −108.1 N·m、二次入力 −17.0 kW（回転子から固定子側へ電力が戻る）。\(s=-0.1\) では −223.6 N·m、−35.1 kW。</p>
+</blockquote>
+<blockquote>
+<p><strong>単相誘導電動機（二重回転磁界論）</strong>　<code>F-D2-227</code></p>
+<div class="math-block">\[ F_{m}\sin\omega t\cos\theta=\frac{F_{m}}{2}\sin(\omega t-\theta)+\frac{F_{m}}{2}\sin(\omega t+\theta) \qquad s_{f}=s,\ \ s_{b}=2-s \qquad T=T_{f}(s)-T_{f}(2-s) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(F_{m}\)</td>
+<td>単相巻線の起磁力の振幅</td>
+<td>A</td>
+</tr>
+<tr>
+<td>\(\theta\)</td>
+<td>固定子の周方向の位置（電気角）</td>
+<td>rad</td>
+</tr>
+<tr>
+<td>\(s_{f},s_{b}\)</td>
+<td>前進（正転）磁界、後進（逆転）磁界に対する滑り</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(T_{f}(s)\)</td>
+<td>同じ滑りで回転磁界1つが作るトルク（回転磁界の起磁力が半分になることを含めて、数値モデルでは F-D2-217 の 1/2 倍とおいた）</td>
+<td>N·m</td>
+</tr>
+<tr>
+<td>\(T\)</td>
+<td>単相電動機のトルク（前進−後進）</td>
+<td>N·m</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 単相巻線の脈動磁界は、振幅が半分で逆向きに回る2つの回転磁界の和と等しい。回転子が正転方向に滑り s で回るとき、後進磁界に対する滑りは 2−s（停止 s=1 では前進・後進が同じ大きさ）。停止時は2つのトルクが打ち消し合って 0 になり、始動できない。一度回り出せば前進のほうが大きいトルクを出す。</p>
+<p><strong>ポイント</strong>: 数値で（励磁を無視した簡易モデル）: s=1 でトルク 0、s=0.5 で正。トルクが 0 になる滑りは同期速度の少し手前（s≒0.01）。始動には主巻線と位相の違う電流を流す補助巻線などを使う（三種の 22 章）。</p>
+</blockquote>
+<p>単相巻線の脈動磁界は、<strong>大きさが半分で逆向きに回る2つの回転磁界</strong> の和と同じ（三角関数の積和の公式。数値で恒等式を確認）。
+回転子が止まっていると、前進・後進の2つのトルクが同じ大きさで打ち消し合い、始動トルクは 0。回り始めれば、前進磁界に対する滑り \(s\) が小さく、後進磁界に対する滑り \(2-s\) は大きいので、前進のトルクが勝つ。
+三種で学んだ補助巻線・くま取りコイル・コンデンサは、始動のために <strong>回転磁界（に近いもの）を作る</strong> 手段。</p>
+<blockquote>
+<p><strong>安定運転の条件（トルク-速度曲線と負荷トルクの交点）</strong>　<code>F-D2-228</code></p>
+<div class="math-block">\[ T_{M}(\omega)=T_{L}(\omega) \qquad \frac{\mathrm{d}T_{M}}{\mathrm{d}\omega}\lt \frac{\mathrm{d}T_{L}}{\mathrm{d}\omega} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(T_{M},T_{L}\)</td>
+<td>電動機トルク、負荷トルク</td>
+<td>N·m</td>
+</tr>
+<tr>
+<td>\(\omega\)</td>
+<td>回転角速度</td>
+<td>rad/s</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 交点でトルクが等しく、速度が微小に変わったとき元へ戻る向きの交点が安定。回転角の運動方程式 J dω/dt=T_M−T_L で、ω が上がったときに T_M−T_L が負になるなら安定、つまり上の不等式（電動機の傾きが負荷の傾きより小さい）。負荷トルクが一定なら、電動機トルクが速度とともに減る（滑りが停動滑り s_t より小さい側）の交点が安定、s_t より大きい側は不安定。</p>
+<p><strong>ポイント</strong>: 例（22 章の例題）: 負荷トルク一定 84.3 N·m のとき、s=0.040 の点（傾きが正、s 増加でトルク増加）が安定、s=0.529 の点は不安定。この負荷が最大トルクを超えると、交点がなくなって止まる。</p>
+</blockquote>
+<blockquote>
+<p><strong>例12.</strong> 例2 の電動機で一定の負荷トルク 84.3 N·m（\(s=0.04\) の値）をかけると、トルク曲線との交点は \(s=0.040\) と \(s=0.529\) の2つ。前者はトルクが滑りとともに増える（傾き正）側で <strong>安定</strong>、後者は \(s_t=0.146\) より大きい側で、滑りが増えるとトルクが減る <strong>不安定</strong> 点。負荷が \(T_{max}\) を超えると交点がなくなり止まる。</p>
+</blockquote>
+<h2>どう問われるか（R05〜R08）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>問題</th>
+<th>内容</th>
+<th>使う式</th>
+<th>引っかけ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R07-KIKAI-02</td>
+<td>トルク式の係数、停動滑りの符号、停動トルク、最大トルクに無関係な量、滑りが小さいときのトルクの滑り依存</td>
+<td>F-D2-217、218</td>
+<td>\(V_1^2\)（三相の3倍を落とす）、\(3V_1^2(1-s)\)（機械出力の形）。「脱出」は同期機。\(r_1\)・\(x_2'\) は最大トルクの式に入っている。「反比例」は \(s\gt s_t\)</td>
+</tr>
+<tr>
+<td>R08-KIKAI-02</td>
+<td>抵抗測定・無負荷試験・拘束試験の式</td>
+<td>F-D2-221、222</td>
+<td>\(T\) と \(t\) の入れ替わり、\(1/2\) の落ち、\(3P/V^2\) や \(P/(3V^2)\)、\(s=0\) や \(s=-1\)、\(P/I^2\) や \(3P/I^2\)</td>
+</tr>
+<tr>
+<td>R05-KIKAI-02、R06-KIKAI-02</td>
+<td>誘導電動機の鉄道・自動車への応用、回生ブレーキ（\(s\lt 0\)）、V/f 一定</td>
+<td>F-D2-226、220</td>
+<td>分野は電動機応用（26 章）。ここでは \(s\lt 0\) と V/f の意味だけ使う</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>全体の傾向。</strong> (1) 式の中の1つの量を聞く形（\(3V_1^2\)、\(r_2'\)、\(s=1\)）。(2) 星形の線間値から1相分へ直すとき、\(\sqrt3\) と 3 の落としが外れの選択肢になる。(3) 言葉は <strong>停動トルク（脱出トルクは同期機）と拘束試験</strong> が出た。比例推移の語そのものは R07 の問題文に無く、「最大トルクが \(r_2'\) に関係しない」という性質だけが問われた。</p>
+<h2>落としやすい論点</h2>
+<ul>
+<li><strong>トルク＝二次入力÷同期角速度。</strong> 機械出力÷同期角速度ではない。</li>
+<li><strong>最大トルクは二次抵抗に無関係。</strong> 変わるのは最大になる滑り（比例）。</li>
+<li><strong>停動トルクは誘導機、脱出トルクは同期機。</strong></li>
+<li><strong>滑りが小さいとトルクは滑りに比例、大きいと反比例。</strong> 境目は停動滑り。</li>
+<li><strong>電圧を下げるとトルク（最大トルクも）は電圧の2乗。</strong> 滑りの \(1/V^2\) は小さい滑りの近似。</li>
+<li><strong>V/f 一定でも低周波では最大トルクが下がる</strong>（\(r_1\) の電圧降下）。</li>
+<li><strong>星形の試験は、三相電力を 3 で割り、線間電圧を √3 で割る。</strong> 星形の端子間抵抗は 1相分の2倍。</li>
+<li><strong>温度補正は「基準温度÷測定温度」。</strong></li>
+<li><strong>補償器始動の電源電流は \(k^2\)、リアクトル始動は \(k\)。</strong> トルクはどちらも \(k^2\)。</li>
+<li><strong>滑り \(s\lt 0\) は発電機運転。</strong> 回生ブレーキはここ。</li>
+<li><strong>単相は停止時に前進・後進のトルクが打ち消し合う。</strong></li>
+</ul>
+<h2>出典</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事項</th>
+<th>出典（開いて確認したもの）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>トルク式、停動滑り、停動トルクの用語、最大トルクが二次抵抗に無関係、滑りが小さいときの比例、試験で求める式、星形の換算、\(s=1\)、温度補正の式</td>
+<td>試験の問題文（R07・R08 の機械 問2）と、その解説</td>
+</tr>
+<tr>
+<td>回生制動の \(s\lt 0\)、V/f 一定の磁束一定</td>
+<td>試験の問題文（R05・R06 の機械 問2）と、その解説</td>
+</tr>
+<tr>
+<td>トルク式の導出、最大トルク、比例推移、電圧・周波数の影響、円線図、始動法の電流・トルク比、運転領域、二重回転磁界、安定条件、励磁電流を含む電流</td>
+<td>本書で導出し、数値計算（トルクの最大を数値で探索、複素数の回路解析、V/f の変化、円からの距離、始動法の電流・トルクの比、T 形回路との比較）で確かめた。式の次元も確認した</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕出典を開いていないもの: 逆相制動の方法、励磁電流の大きさの目安、漂遊負荷損の扱い、深溝・二重かご形の回転子（本章では扱わない）、規格上の試験の細部（JEC-2137）。カードには使わない。</p>
+<h2>この分野の過去問</h2>
+<p>令和5〜8年度 一次試験（理論・電力・機械・法規）で <strong>2問</strong> 出題されている。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>年度</th>
+<th>問題</th>
+<th>区分</th>
+<th>出題内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>令和7年度（2025年8月）</td>
+<td><a href="../explanations/R07/KIKAI-02.html">機械 問2</a></td>
+<td>必須</td>
+<td>15点・空欄5・5〜6ページ</td>
+</tr>
+<tr>
+<td>令和8年度（2026年8月）</td>
+<td><a href="../explanations/R08/KIKAI-02.html">機械 問2</a></td>
+<td>必須</td>
+<td>15点・空欄5・5〜6ページ</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="21-hen-atsuki.html">変圧器・静止機器</a></div><div><a href="23-doki.html">同期機</a> →</div></div>
+</div></body></html>

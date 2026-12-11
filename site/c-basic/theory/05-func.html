@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>関数（プロトタイプ・値渡し・再帰・static・inline・可変個引数） | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 関数（プロトタイプ・値渡し・再帰・static・inline・可変個引数）</nav>
+<h1>関数（プロトタイプ・値渡し・再帰・static・inline・可変個引数）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>関数の<strong>定義</strong>と**宣言（プロトタイプ）**を書き分け、<code>f()</code> と <code>f(void)</code> の違い（C23 で変わる）を言える。</li>
+<li><strong>C の引数は常に値渡し</strong>であることを前提に、呼び出し元の変数を変える関数を書ける。</li>
+<li><strong>配列を引数にしても実体はポインタ</strong>になることを理解し、大きさを別に渡せる。</li>
+<li>戻り値の落とし穴（<code>return</code> 忘れ、ローカル変数のアドレス）を避けられる。</li>
+<li>再帰関数に終了条件を書き、<strong>関数内の <code>static</code></strong> と <strong><code>inline</code></strong> の意味を説明できる。</li>
+<li><code>&lt;stdarg.h&gt;</code> で可変個引数の関数を書け、その危険も言える。</li>
+</ul>
+<p>教材全体での比重は <strong>8%</strong>（教材独自の配分）。例は gcc 15.3.0 と clang 21.1.8、<code>-std=c17 -Wall -Wextra -pedantic</code>（C23 の例は <code>-std=c23</code>）。箇条番号は「C17（N2310）／C23（N3220）」の順。</p>
+<hr />
+<h2>1. 定義・宣言・プロトタイプ</h2>
+<ul>
+<li><strong>宣言</strong>は名前と型だけ（<code>int add(int a, int b);</code>）。<strong>定義</strong>は本体を持つ。使う前に宣言が見えていなければならない（暗黙の関数宣言は C99 で廃止。1 章）。</li>
+<li>引数の型を並べた宣言を<strong>プロトタイプ</strong>という。呼び出しのときに<strong>引数の個数・型が検査され、型が合わなければ変換される</strong>。</li>
+<li><strong><code>int f(void)</code></strong> は「引数なし」の宣言。<strong><code>int f()</code></strong> は、C17 までは「<strong>引数について何も言わない</strong>（古い形式）」で、呼び出しの引数の検査が行われない。<strong>C23 では <code>int f()</code> が <code>int f(void)</code> と同じ意味になった</strong>（N3220 6.7.7.4）。</li>
+</ul>
+<pre><code class="language-c">int f() { return 0; }
+
+int main(void)
+{
+    return f(1);
+}
+</code></pre>
+<pre><code class="language-c">int f() { return 0; }
+
+int main(void)
+{
+    return f(1);
+}
+</code></pre>
+<pre><code class="language-text">main.c:5:12: error: too many arguments to function 'f'; expected 0, have 1
+</code></pre>
+<ul>
+<li>1つ目（C17）は gcc では診断が出ずに通る（clang は <code>-Wstrict-prototypes</code> などの警告を出す。結果は <code>f</code> が引数を取らないのに 1 を渡す、規格上の未定義動作）。2つ目（C23）は引数の個数の不一致でエラー。<strong>C17 でも <code>-Wstrict-prototypes</code> を付けるか、常に <code>(void)</code> と書く</strong>。</li>
+<li>引数名はプロトタイプでは省略してよい（<code>int add(int, int);</code>）が、ヘッダでは<strong>意味のある名前を付ける</strong>とドキュメントになる。</li>
+<li>プロトタイプがあると、引数は<strong>仮引数の型に変換</strong>される。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static void show(double x)
+{
+    printf(&quot;%g\n&quot;, x);
+}
+
+int main(void)
+{
+    show(3);
+    show('A');
+}
+</code></pre>
+<pre><code class="language-text">3
+65
+</code></pre>
+<hr />
+<h2>2. 値渡しとポインタ引数</h2>
+<p>C の引数は<strong>値のコピー</strong>が関数に渡される。仮引数を変えても呼び出し元の変数は変わらない。<strong>呼び出し元の変数を変えたいときは、そのアドレス（ポインタ）を渡す</strong>。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static void swap_bad(int a, int b)
+{
+    int t = a;
+    a = b;
+    b = t;
+}
+
+static void swap(int *a, int *b)
+{
+    int t = *a;
+    *a = *b;
+    *b = t;
+}
+
+int main(void)
+{
+    int x = 1, y = 2;
+    swap_bad(x, y);
+    printf(&quot;%d %d\n&quot;, x, y);
+    swap(&amp;x, &amp;y);
+    printf(&quot;%d %d\n&quot;, x, y);
+}
+</code></pre>
+<pre><code class="language-text">1 2
+2 1
+</code></pre>
+<ul>
+<li>「参照渡し」は C には無い。<strong>ポインタという値を渡している</strong>（そのコピーが関数に渡るので、ポインタ自体を書き換えても呼び出し元のポインタは変わらない。7 章）。</li>
+<li>戻り値を1つ以上返したいときも、出力用のポインタを渡す（<code>scanf(&quot;%d&quot;, &amp;n)</code> のように）。</li>
+<li>構造体は<strong>値渡しだとまるごとコピー</strong>される（9 章）。大きいものはポインタで渡し、変更しないなら <code>const</code> を付ける。</li>
+</ul>
+<h3>2-1. 配列を引数にする</h3>
+<p><strong>配列は値渡しできない。引数に書いた配列型は、先頭要素へのポインタに調整される</strong>（C17 6.7.6.3 p7）。<code>int a[10]</code> と書いても <code>int *a</code> と同じで、<strong><code>sizeof a</code> は配列の大きさではなくポインタの大きさ</strong>になる。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static size_t size_in_func(int a[10])
+{
+    return sizeof a;
+}
+
+int main(void)
+{
+    int a[10] = {0};
+    printf(&quot;%zu %zu\n&quot;, sizeof a, size_in_func(a));
+}
+</code></pre>
+<pre><code class="language-text">40 8
+</code></pre>
+<ul>
+<li>gcc は <code>-Wsizeof-array-argument</code>（<code>-Wall</code>）、clang は <code>-Wsizeof-array-argument</code> で警告する。</li>
+<li>そのため、<strong>要素数は別の引数で渡す</strong>。<code>void f(const int *a, size_t n)</code>。<strong>配列の大きさを関数の中で調べる方法は無い</strong>。</li>
+<li>要素数を型に含めて渡すなら、<strong>配列へのポインタ</strong>（<code>int (*p)[10]</code>）、または C99 の<strong>可変長配列引数</strong> <code>void f(size_t n, int a[n])</code>。後者は書き方であって、<strong>実体は <code>int *a</code> と同じで、<code>n</code> が合っているかの検査はされない</strong>。</li>
+</ul>
+<hr />
+<h2>3. 戻り値</h2>
+<ul>
+<li><code>return 式;</code> で値を返す。式は戻り値の型に<strong>変換</strong>される。<code>void</code> の関数は値を返さない。</li>
+<li><strong>戻り値を返す関数で、値を返さずに <code>}</code> に達し、呼び出し元がその値を使うと未定義動作</strong>（C17 6.9.1 p12）。<code>main</code> だけが例外（1 章）。gcc・clang は <code>-Wreturn-type</code>（<code>-Wall</code>）で警告する。</li>
+<li><strong>ローカル変数（自動変数）のアドレスを返してはいけない</strong>。関数から戻ると、その変数の寿命は終わっている（10 章・12 章）。コンパイラは警告する。</li>
+</ul>
+<pre><code class="language-c">int f(int x)
+{
+    if (x &gt; 0)
+        return 1;
+}
+
+int *g(void)
+{
+    int local = 3;
+    return &amp;local;
+}
+</code></pre>
+<pre><code class="language-text">main.c:10:12: warning: function returns address of local variable [-Wreturn-local-addr]
+main.c:5:1: warning: control reaches end of non-void function [-Wreturn-type]
+</code></pre>
+<ul>
+<li>戻り値を<strong>無視してよい</strong>関数もあるが、<code>fopen</code>・<code>malloc</code>・<code>scanf</code>・<code>fclose</code> など、<strong>失敗を戻り値で知らせる関数の戻り値は必ず調べる</strong>（8 章・11 章）。</li>
+</ul>
+<hr />
+<h2>4. 再帰</h2>
+<p>関数が自分自身を呼ぶ。<strong>終了条件</strong>（基底）と、<strong>終了条件に近づく呼び出し</strong>が要る。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static unsigned long fact(unsigned n)
+{
+    return n &lt;= 1 ? 1 : n * fact(n - 1);
+}
+
+static int gcd(int a, int b)
+{
+    return b == 0 ? a : gcd(b, a % b);
+}
+
+static int fib(int n)
+{
+    return n &lt; 2 ? n : fib(n - 1) + fib(n - 2);
+}
+
+int main(void)
+{
+    printf(&quot;%lu\n&quot;, fact(10));
+    printf(&quot;%lu\n&quot;, fact(20));
+    printf(&quot;%d %d\n&quot;, gcd(48, 18), fib(10));
+}
+</code></pre>
+<pre><code class="language-text">3628800
+2432902008176640000
+6 55
+</code></pre>
+<ul>
+<li>呼び出しごとに<strong>スタックにフレームが積まれる</strong>。深さが大きすぎるとスタックを使い切って異常終了する（スタックの大きさ・挙動は処理系しだい）。終了条件の書き忘れ、または近づかない呼び出しが典型的な原因。</li>
+<li><code>fib</code> のように同じ計算を何度もするものは、ループやメモ化に直す。</li>
+<li><strong>末尾再帰の最適化は規格が保証しない</strong>。コンパイラの最適化に頼らない。</li>
+<li><code>fact(21)</code> 以降は <code>unsigned long</code>（64 ビット）に収まらず巻き戻る（符号なしなので定義済み。2 章）。</li>
+</ul>
+<hr />
+<h2>5. 関数内の static</h2>
+<p>関数内の変数に <code>static</code> を付けると、<strong>プログラムの開始から終了まで生きる</strong>（静的記憶域期間）。初期化は<strong>一度だけ</strong>で、値は呼び出しをまたいで残る。<strong>名前が見える範囲は関数の中のまま</strong>（10 章）。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static int next_id(void)
+{
+    static int counter = 0;
+    counter++;
+    return counter;
+}
+
+int main(void)
+{
+    int a = next_id();
+    int b = next_id();
+    int c = next_id();
+    printf(&quot;%d %d %d\n&quot;, a, b, c);
+}
+</code></pre>
+<pre><code class="language-text">1 2 3
+</code></pre>
+<ul>
+<li>3つの呼び出しは<strong>別の文</strong>に分けた。<code>printf(&quot;…&quot;, next_id(), next_id(), next_id())</code> のように1つの式の引数に並べると、評価順が未規定なので <code>3 2 1</code> と <code>1 2 3</code> のどちらもありうる（3 章。gcc と clang で実際に違った）。</li>
+<li>呼び出しごとの値が残るので、<strong>再入可能でなく、スレッドで共有すると競合する</strong>。</li>
+<li>初期化子は定数式（実行時の式は書けない）。初期化しない <code>static</code> は 0 になる。</li>
+</ul>
+<hr />
+<h2>6. inline</h2>
+<p><code>inline</code>（C99）は、<strong>呼び出しを関数本体で置き換えてよい、という最適化の助言</strong>。<strong>置き換えるかどうかはコンパイラの判断</strong>で、保証しない。</p>
+<p>C の <code>inline</code> には、C++ と違う罠がある。<strong><code>static</code> を付けない <code>inline</code> 関数は、「インライン定義」で、外部定義が別の翻訳単位に1つ必要</strong>（C17 6.7.4 p7。呼び出しが inline 定義か外部定義のどちらを使うかは未規定）。</p>
+<pre><code class="language-c">inline int sq(int x)
+{
+    return x * x;
+}
+
+int main(void)
+{
+    return sq(2);
+}
+</code></pre>
+<pre><code class="language-text">ld: undefined reference to `sq'
+</code></pre>
+<ul>
+<li>最適化なし（<code>-O0</code>）だと呼び出しが残り、<code>sq</code> の外部定義が無いのでリンクエラー。<strong>最適化を <code>-O2</code> にすると、呼び出しが展開されて通ることがある</strong>。<strong>最適化の有無でエラーになったりならなかったりする</strong>のが罠。</li>
+<li>ヘッダに書く小さい関数は、<strong><code>static inline</code></strong> にすれば、各翻訳単位に独立のコピーができ、どの最適化でも問題が出ない。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+inline int sq(int x)
+{
+    return x * x;
+}
+
+int main(void)
+{
+    printf(&quot;%d\n&quot;, sq(4));
+}
+</code></pre>
+<pre><code class="language-text">16
+</code></pre>
+<ul>
+<li>上の例は gcc の <code>-O2</code> では通り、clang の <code>-O2</code> でも通った（両方で実行した）。<strong>これは処理系の最適化の結果で、規格が保証する挙動ではない</strong>。</li>
+<li>C++ のように <code>inline</code> だけで「複数の翻訳単位に同じ定義があってよい」にはならない。<code>static inline</code> を使う。</li>
+</ul>
+<hr />
+<h2>7. 可変個引数</h2>
+<p><code>&lt;stdarg.h&gt;</code> で、引数の個数・型が決まらない関数を書ける（<code>printf</code> がその例）。</p>
+<pre><code class="language-c">#include &lt;stdarg.h&gt;
+#include &lt;stdio.h&gt;
+
+static int sum(int n, ...)
+{
+    va_list ap;
+    va_start(ap, n);
+    int s = 0;
+    for (int i = 0; i &lt; n; i++)
+        s += va_arg(ap, int);
+    va_end(ap);
+    return s;
+}
+
+static double avg(int n, ...)
+{
+    va_list ap;
+    va_start(ap, n);
+    double s = 0;
+    for (int i = 0; i &lt; n; i++)
+        s += va_arg(ap, double);
+    va_end(ap);
+    return n ? s / n : 0;
+}
+
+int main(void)
+{
+    printf(&quot;%d\n&quot;, sum(3, 10, 20, 30));
+    printf(&quot;%g\n&quot;, avg(2, 1.0, 2.0));
+}
+</code></pre>
+<pre><code class="language-text">60
+1.5
+</code></pre>
+<ul>
+<li><strong>引数の個数や型は呼ばれ側が自分で知る必要がある</strong>（個数を渡す、書式文字列にする、番兵を使う、など）。<strong>実際に渡した型と <code>va_arg</code> の型が合わないと未定義動作</strong>。</li>
+<li>可変部の引数は<strong>既定の引数昇格</strong>を受ける: <code>char</code>・<code>short</code> は <code>int</code> に、<code>float</code> は <code>double</code> に。<code>va_arg(ap, float)</code> は誤り（<code>double</code> で受ける）。<code>avg(2, 1, 2)</code> のように整数を渡すと未定義。</li>
+<li><code>va_start</code> した後は必ず <code>va_end</code> する。</li>
+<li><strong>C23 では、名前付きの引数が無い <code>int f(...)</code> が書け</strong>、<code>va_start(ap)</code> の第2引数が不要になった（N3220 7.16.1.4）。</li>
+</ul>
+<hr />
+<h2>8. C23 の noreturn 属性</h2>
+<p>呼び出し元に戻らない関数には、<strong>C11 の <code>_Noreturn</code></strong>（<code>&lt;stdnoreturn.h&gt;</code> の <code>noreturn</code> マクロ）または <strong>C23 の <code>[[noreturn]]</code> 属性</strong>を付ける。C23 では前者は廃止予定（obsolescent）。戻ってしまう関数に付けると未定義動作（C17 6.7.4 p8）。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+[[noreturn]] static void die(const char *msg)
+{
+    puts(msg);
+    exit(1);
+}
+
+int main(void)
+{
+    die(&quot;fatal&quot;);
+}
+</code></pre>
+<pre><code class="language-text">fatal
+[終了コード 1]
+</code></pre>
+<ul>
+<li><strong><code>[[</code> は穴埋めカードの記法と衝突する。カードで属性を書くときは必ずコードフェンスの中に書く</strong>（1 章と同じ注意）。</li>
+</ul>
+<hr />
+<h2>9. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>引数なしの関数</td>
+<td><code>int f(void)</code>。<code>f()</code> は C17 では「検査なし」</td>
+</tr>
+<tr>
+<td>呼び出し元の変数を変えたい</td>
+<td>ポインタを渡す（<code>&amp;x</code>）</td>
+</tr>
+<tr>
+<td>配列を渡す</td>
+<td>先頭ポインタと<strong>要素数</strong>を渡す。中身を変えないなら <code>const</code></td>
+</tr>
+<tr>
+<td>値を返す関数</td>
+<td>すべての経路で <code>return</code>。ローカル変数のアドレスは返さない</td>
+</tr>
+<tr>
+<td>ヘッダに小さい関数を書く</td>
+<td><code>static inline</code></td>
+</tr>
+<tr>
+<td>呼び出しをまたいで値を保つ</td>
+<td>関数内 <code>static</code>（再入・スレッドに注意）。引数や構造体で状態を持たせるほうが安全</td>
+</tr>
+<tr>
+<td>個数が決まらない引数</td>
+<td>可変個引数より、配列とその要素数を渡す</td>
+</tr>
+</tbody>
+</table></div>
+<h2>10. 落としやすい点</h2>
+<ol>
+<li><strong>C の引数は値渡し</strong>。<code>swap(a, b)</code> で呼び出し元は変わらない。</li>
+<li><strong>配列引数は実はポインタ</strong>。<code>sizeof a</code> は 8（LP64）で、配列の大きさではない。</li>
+<li><strong><code>int f()</code> は C17 では「引数の検査なし」</strong>、C23 では <code>int f(void)</code> と同じ。</li>
+<li><strong><code>return</code> を書かない経路</strong>の戻り値を使うと未定義。</li>
+<li><strong>ローカル変数のアドレスを返す</strong>と、使えない値を指す。</li>
+<li>再帰は<strong>終了条件</strong>が命。深さにも限界がある。</li>
+<li><strong>関数内の <code>static</code></strong> は呼び出しをまたいで残る。再入できない。</li>
+<li><strong><code>inline</code> だけの関数は <code>-O0</code> でリンクエラー</strong>になることがある。<code>static inline</code>。</li>
+<li><strong>可変個引数は型を検査されない</strong>。<code>float</code> は <code>double</code> で受ける。</li>
+<li>関数の<strong>戻り値（エラーの合図）を無視しない</strong>。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>プロトタイプで呼び出しの引数が検査・変換される。<code>f()</code> は C23 で <code>f(void)</code> と同じ</td>
+<td>C17 6.7.6.3 p14・6.5.2.2 p6／N3220 6.7.7.4。実行：<code>diag</code> の C17 と C23 の比較、1節の <code>show(3)</code></td>
+</tr>
+<tr>
+<td>配列型の仮引数は先頭要素へのポインタに調整される</td>
+<td>C17 6.7.6.3 p7／C23 6.7.7.4。実行：2-1 の例（<code>sizeof a</code> は 40 と 8）</td>
+</tr>
+<tr>
+<td>C は値渡し。ポインタで呼び出し元の変数を変える</td>
+<td>C17 6.5.2.2 p4。実行：2節の例</td>
+</tr>
+<tr>
+<td>戻り値を返さずに <code>}</code> に達して値を使うと未定義</td>
+<td>C17 6.9.1 p12。gcc の <code>-Wreturn-type</code>・<code>-Wreturn-local-addr</code>。実行：<code>diag</code> の例</td>
+</tr>
+<tr>
+<td>関数内の <code>static</code> は一度だけ初期化され値が残る</td>
+<td>C17 6.2.4 p3・6.7.9 p10。実行：5節の例</td>
+</tr>
+<tr>
+<td><code>inline</code>（C99）の外部定義の要求、<code>static inline</code> の使い分け</td>
+<td>C17 6.7.4 p6・p7（<code>inline</code> は助言で、効果は処理系定義）。実行：6節の <code>-O0</code> のリンクエラーと <code>-O2</code> の成功</td>
+</tr>
+<tr>
+<td>可変個引数の <code>va_arg</code> は型が合わないと未定義、<code>float</code> は <code>double</code> に昇格</td>
+<td>C17 7.16.1.1・6.5.2.2 p6。実行：7節の例</td>
+</tr>
+<tr>
+<td>C23 の <code>va_start</code> は第2引数が不要。<code>[[noreturn]]</code></td>
+<td>N3220 7.16.1.4・6.7.13.7。実行：<code>-std=c23</code> の例（終了コード 1）</td>
+</tr>
+<tr>
+<td>末尾再帰の最適化は規格が保証しない</td>
+<td>C17 に該当する要求が無い（規格を通読して確認したものではなく、〔補足〕として扱う）</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="04-control.html">制御構造（if・switch・ループ・break・goto）</a></div><div><a href="06-array.html">配列と文字列（添字・配列の減衰・多次元・VLA・'\0'・string.h）</a> →</div></div>
+</div></body></html>

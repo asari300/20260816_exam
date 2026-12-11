@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>線形モデル（回帰分析の推測・重回帰・多重共線性・ダミー変数・実験計画と分散分析） | 統計検定 2級</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 線形モデル（回帰分析の推測・重回帰・多重共線性・ダミー変数・実験計画と分散分析）</nav>
+<h1>線形モデル（回帰分析の推測・重回帰・多重共線性・ダミー変数・実験計画と分散分析）</h1>
+<p><strong>この章を終えたら</strong>: 回帰分析の出力（係数・標準誤差・t 値・p 値・決定係数・F 値・分散分析表）を読み、<strong>どの数が何の検定か</strong> を言える。重回帰の係数の意味（他の変数を一定にしたとき）、<strong>自由度調整済み決定係数</strong>、<strong>多重共線性</strong>（VIF、症状と対処）、ダミー変数の使い方がわかる。実験計画（反復・ブロック化）と <strong>一元配置分散分析の F 比</strong> の意味を説明できる。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>範囲表の項目（名称は言い換え）</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>回帰直線の傾きの推定と検定、回帰係数の検定</td>
+<td>1</td>
+</tr>
+<tr>
+<td>重回帰モデル、偏回帰係数、自由度調整（修正）済み決定係数</td>
+<td>2</td>
+</tr>
+<tr>
+<td>多重共線性、ダミー変数を用いた回帰</td>
+<td>3・4</td>
+</tr>
+<tr>
+<td>実験・処理群と対照群・反復・ブロック化・一元配置実験・3群以上の平均値の差（分散分析）・F 比</td>
+<td>5・6</td>
+</tr>
+<tr>
+<td>統計ソフトウェアの計算出力の活用</td>
+<td>全体（出力の読み方）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>前提</strong>: 誤差 εᵢ が独立で、平均 0・分散 σ² の等しい正規分布に従い、x と y の関係が線形であること。単回帰の係数の求め方・変動の分解・R² は «2変数以上のデータ» の章。ここでは <strong>推測</strong>（検定と区間）を加える。</p>
+<hr />
+<h2>1. 単回帰の推測</h2>
+<blockquote>
+<p><strong>単回帰モデルと傾きの標準誤差・検定</strong>　<code>F-T2-084</code></p>
+<div class="math-block">\[ y_{i} = \beta_{0} + \beta_{1} x_{i} + \varepsilon_{i},\ \varepsilon_{i} \sim N(0,\sigma^{2}) \qquad \mathrm{SE}(\hat{\beta}_{1}) = \dfrac{s_{e}}{\sqrt{S_{xx}}} \qquad t = \dfrac{\hat{\beta}_{1} - 0}{\mathrm{SE}(\hat{\beta}_{1})} \sim t(n-2) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\beta_{0},\, \beta_{1}\)</td>
+<td>母集団の切片・傾き</td>
+<td>y の単位、y/x</td>
+</tr>
+<tr>
+<td>\(\varepsilon_{i}\)</td>
+<td>誤差項（独立・平均 0・等分散 σ²）</td>
+<td>y と同じ</td>
+</tr>
+<tr>
+<td>\(s_{e}\)</td>
+<td>残差の標準誤差</td>
+<td>y と同じ</td>
+</tr>
+<tr>
+<td>\(S_{xx}\)</td>
+<td>x の偏差平方和</td>
+<td>x の単位の2乗</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 誤差の独立・等分散・正規性・x と y の関係の直線性。信頼区間は β̂1 ± t_{α/2}(n−2) SE(β̂1)。</p>
+<p><strong>ポイント</strong>: 単回帰では傾きの t 検定の t² が回帰の F 値に等しい。</p>
+</blockquote>
+<p><strong>数値例</strong>（2変数の章の例 n=8、学習時間と得点）: β̂₁ = 3.798、\(s_{e}\) = 2.682、\(S_{xx}\) = 42 より <strong>SE(β̂₁) = 2.682/√42 = 0.4138</strong>、t = 3.798/0.4138 = <strong>9.177</strong>、自由度 6、臨界値 \(t_{0.025}(6)\) = <strong>2.447</strong>、p = 9.4×10⁻⁵ → H₀: β₁=0 を棄却。傾きの95%信頼区間 = 3.798 ± 2.447×0.4138 = <strong>[2.785, 4.810]</strong>。切片は SE 2.090、t = 22.87。この F = 84.22 は t² に等しい（2変数の章の分散分析表）。シミュレーション（真の傾き 3.8、各10万回）で傾きの区間の被覆率は 0.951。</p>
+<p><strong>検定の読み方</strong>: 傾きの t 検定は «x は y の予測に役立つか»。「傾きが 0 でない」ことは因果ではなく <strong>直線的な関連</strong> があることを意味する。</p>
+<blockquote>
+<p><strong>回帰による予測（平均応答の信頼区間と新しい観測の予測区間）</strong>　<code>F-T2-085</code></p>
+<div class="math-block">\[ \hat{y}_{0} \pm t_{\alpha/2}(n-2)\, s_{e} \sqrt{\dfrac{1}{n} + \dfrac{(x_{0}-\bar{x})^{2}}{S_{xx}}} \qquad \hat{y}_{0} \pm t_{\alpha/2}(n-2)\, s_{e} \sqrt{1 + \dfrac{1}{n} + \dfrac{(x_{0}-\bar{x})^{2}}{S_{xx}}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(x_{0}\)</td>
+<td>予測したい点の x</td>
+<td>x と同じ</td>
+</tr>
+<tr>
+<td>\(\hat{y}_{0}\)</td>
+<td>x0 での予測値</td>
+<td>y と同じ</td>
+</tr>
+<tr>
+<td>\(s_{e}\)</td>
+<td>残差の標準誤差</td>
+<td>y と同じ</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 前者は «x0 での y の平均» の区間、後者は «新しく観測する1つの y» の区間で、後者の方が広い（√ の中の 1 の分）。x̄ から離れるほど広がる。</p>
+<p><strong>ポイント</strong>: 範囲外への外挿は区間の式が成り立たないことが多い。</p>
+</blockquote>
+<p><strong>数値例</strong>（x₀ = 6）: ŷ₀ = 70.57。<strong>平均応答の95%信頼区間</strong>（x=6 の人全体の平均得点）= 70.57 ± 2.447×1.133 = <strong>[67.80, 73.34]</strong>。<strong>新しい1人の95%予測区間</strong> = 70.57 ± 2.447×2.911 = <strong>[63.45, 77.70]</strong>（予測のほうが広い）。x₀=4.5（x̄）では半幅 2.32（平均）・6.96（予測）、観測範囲の端 x₀=8 では 4.24・7.81 と <strong>x̄ から離れるほど広がる</strong>。被覆率は予測区間 0.951、平均応答 0.951（シミュレーション）。</p>
+<h2>2. 重回帰分析</h2>
+<blockquote>
+<p><strong>重回帰モデルと最小二乗解</strong>　<code>F-T2-086</code></p>
+<div class="math-block">\[ y_{i} = \beta_{0} + \beta_{1}x_{i1} + \cdots + \beta_{p}x_{ip} + \varepsilon_{i} \qquad \hat{\boldsymbol{\beta}} = (X^{\top}X)^{-1}X^{\top}\boldsymbol{y} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\beta_{j}\)</td>
+<td>偏回帰係数（他の説明変数を一定にしたときの x_j 1単位あたりの y の変化）</td>
+<td>y/x_j</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>説明変数の数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(X\)</td>
+<td>計画行列（先頭列は 1 の列）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>\(\boldsymbol{y}\)</td>
+<td>観測値のベクトル</td>
+<td>y の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: X^T X が逆行列をもつ（説明変数どうしが完全な1次従属でない）こと。多重共線性が強いと係数が不安定。</p>
+<p><strong>ポイント</strong>: 単回帰の係数と重回帰の係数は一般に異なる（相関する変数を足すと変わる）。</p>
+</blockquote>
+<p><strong>偏回帰係数</strong> \(\beta_{j}\) は «他の説明変数を一定にしたとき \(x_{j}\) が1単位増えたときの y の平均的な変化»。単回帰の傾きとは一般に <strong>値も意味も違う</strong>。</p>
+<p><strong>数値例</strong> 12件の賃貸物件の面積 x₁（㎡）、築年数 x₂（年）、家賃 y（万円）。</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>面積</th>
+<th>25</th>
+<th>30</th>
+<th>35</th>
+<th>40</th>
+<th>45</th>
+<th>50</th>
+<th>55</th>
+<th>60</th>
+<th>65</th>
+<th>70</th>
+<th>75</th>
+<th>80</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>築年数</td>
+<td>20</td>
+<td>5</td>
+<td>15</td>
+<td>10</td>
+<td>25</td>
+<td>8</td>
+<td>12</td>
+<td>3</td>
+<td>18</td>
+<td>6</td>
+<td>10</td>
+<td>2</td>
+</tr>
+<tr>
+<td>家賃</td>
+<td>3.2</td>
+<td>7.0</td>
+<td>7.0</td>
+<td>9.8</td>
+<td>9.2</td>
+<td>9.5</td>
+<td>11.9</td>
+<td>15.1</td>
+<td>12.5</td>
+<td>15.9</td>
+<td>16.4</td>
+<td>15.8</td>
+</tr>
+</tbody>
+</table></div>
+<p>最小二乗解（正規方程式。QR 分解・lstsq の別解で同じ値を確認）:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項</th>
+<th>係数</th>
+<th>標準誤差</th>
+<th>t 値</th>
+<th>p 値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>切片</td>
+<td>1.279</td>
+<td>1.607</td>
+<td>0.796</td>
+<td>0.447</td>
+</tr>
+<tr>
+<td>面積</td>
+<td>0.2074</td>
+<td>0.02263</td>
+<td><strong>9.165</strong></td>
+<td>7.4×10⁻⁶</td>
+</tr>
+<tr>
+<td>築年数</td>
+<td>−0.0947</td>
+<td>0.05719</td>
+<td>−1.657</td>
+<td>0.132</td>
+</tr>
+</tbody>
+</table></div>
+<p>自由度 n−p−1 = 12−2−1 = 9、\(t_{0.025}(9)\) = 2.262。面積の係数は «築年数が同じなら 1㎡ で 0.207 万円高い»（95%区間 [0.156, 0.259]）。築年数は有意でない（|t|＜2.262）。<strong>面積だけの単回帰の傾きは 0.2231</strong>（築年数と面積が相関 −0.42 なので、築年数の影響を含んでいた）。</p>
+<p><strong>分散分析表と決定係数</strong>:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要因</th>
+<th>平方和</th>
+<th>自由度</th>
+<th>平均平方</th>
+<th>F 値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>回帰</td>
+<td>182.15</td>
+<td>2</td>
+<td>91.08</td>
+<td>60.45</td>
+</tr>
+<tr>
+<td>残差</td>
+<td>13.56</td>
+<td>9</td>
+<td>1.507</td>
+<td></td>
+</tr>
+<tr>
+<td>全体</td>
+<td>195.71</td>
+<td>11</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>R² = 182.15/195.71 = 0.9307</strong>、\(s_{e}\) = √1.507 = 1.227（万円）。\(F_{0.05}(2, 9)\) = 4.256 より F = 60.45 は有意（p=6.1×10⁻⁶）。</p>
+<blockquote>
+<p><strong>回帰全体の F 検定と偏回帰係数の t 検定</strong>　<code>F-T2-088</code></p>
+<div class="math-block">\[ F = \dfrac{S_{R}/p}{S_{e}/(n-p-1)} \sim F(p,\ n-p-1) \ \ (H_{0}: \beta_{1}=\cdots=\beta_{p}=0) \qquad t_{j} = \dfrac{\hat{\beta}_{j}}{\mathrm{SE}(\hat{\beta}_{j})} \sim t(n-p-1) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S_{R}\)</td>
+<td>回帰による変動</td>
+<td>y の単位の2乗</td>
+</tr>
+<tr>
+<td>\(S_{e}\)</td>
+<td>残差平方和</td>
+<td>y の単位の2乗</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>説明変数の数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>観測数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: F 検定は «全部の係数が 0» の検定で、個々の係数の検定ではない。F が有意でも個々の t が有意でない場合は多重共線性を疑う。</p>
+<p><strong>ポイント</strong>: 分散分析表（変動・自由度・平均平方・F 値）の形で出力される。</p>
+</blockquote>
+<p><strong>F 検定と t 検定の違い</strong>: F は «すべての係数が 0 か» を、t は «その係数が（他の変数を入れたうえで）0 か» を調べる。</p>
+<blockquote>
+<p><strong>自由度調整済み決定係数</strong>　<code>F-T2-087</code></p>
+<div class="math-block">\[ \bar{R}^{2} = 1 - \dfrac{S_{e}/(n-p-1)}{S_{yy}/(n-1)} = 1 - (1-R^{2})\dfrac{n-1}{n-p-1} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\bar{R}^{2}\)</td>
+<td>自由度調整済み決定係数</td>
+<td>なし</td>
+</tr>
+<tr>
+<td>\(R^{2}\)</td>
+<td>決定係数</td>
+<td>なし</td>
+</tr>
+<tr>
+<td>\(p\)</td>
+<td>説明変数の数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(n\)</td>
+<td>観測数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 説明変数を足すと R² は下がらない（ふつうは増える）が、調整済みは役に立たない変数を足すと下がることがある。調整済みは負になりうる。</p>
+<p><strong>ポイント</strong>: モデルの比較には調整済みを使う（過学習の抑制）。</p>
+</blockquote>
+<p><strong>R² は説明変数を足しても下がらない（ふつうは増える）</strong>。上のモデルに <strong>無関係な乱数の変数</strong> を1つ足すと、R² は 0.9307 → <strong>0.9370</strong> に上がるが、調整済みは 0.9153 → <strong>0.9134</strong> に下がる（足した変数の t=0.90 で有意でない）。調整済み R² は «役に立たない変数を足すと下がる» ので、モデルの比較に使う。この例の最初のモデルは R²=0.9307・調整済み 0.9153。</p>
+<h2>3. 多重共線性</h2>
+<p>説明変数どうしが <strong>強く相関</strong> していると、それぞれの効果を分離できず、<strong>係数の標準誤差が大きくなり不安定</strong> になる。</p>
+<blockquote>
+<p><strong>分散拡大要因（VIF）</strong>　<code>F-T2-089</code></p>
+<div class="math-block">\[ \mathrm{VIF}_{j} = \dfrac{1}{1 - R_{j}^{2}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(\mathrm{VIF}_{j}\)</td>
+<td>説明変数 x_j の分散拡大要因</td>
+<td>なし</td>
+</tr>
+<tr>
+<td>\(R_{j}^{2}\)</td>
+<td>x_j を他の説明変数で回帰したときの決定係数</td>
+<td>なし</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: VIF が大きい（目安として 5 や 10 を超える）と共線性が強いとされるが、この目安は経験則。</p>
+<p><strong>ポイント</strong>: x_j の係数の標準誤差が 1/√(1−R_j²) 倍に拡大する。</p>
+</blockquote>
+<p><strong>症状</strong>: ① F 検定は有意なのに個々の t 検定がどれも有意でない、② 係数の符号が直観と逆、データを少し変えると係数が大きく変わる、③ VIF が大きい。予測そのものは大きくは壊れない（係数の解釈が壊れる）。</p>
+<p><strong>数値例</strong> 上のデータに、面積をもう一度別の方法で測った変数 x₃（21.9, 30.4, 33.9, 39.6, 46.0, 49.8, 53.9, 58.9, 65.2, 72.6, 76.0, 82.1。面積との相関 0.998）を加えると:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>項</th>
+<th>係数</th>
+<th>標準誤差</th>
+<th>t 値</th>
+<th>p 値</th>
+<th>VIF</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>面積</td>
+<td>0.1245</td>
+<td>0.3641</td>
+<td>0.342</td>
+<td>0.741</td>
+<td><strong>281.5</strong></td>
+</tr>
+<tr>
+<td>面積（別測定 x₃）</td>
+<td>0.0785</td>
+<td>0.3441</td>
+<td>0.228</td>
+<td>0.825</td>
+<td><strong>282.9</strong></td>
+</tr>
+<tr>
+<td>築年数</td>
+<td>−0.0933</td>
+<td>0.06079</td>
+<td>−1.535</td>
+<td>0.163</td>
+<td>1.23</td>
+</tr>
+</tbody>
+</table></div>
+<p>F = 36.08（自由度 3, 8、p=5.4×10⁻⁵）は <strong>有意なのに、面積の t はどちらも小さい</strong>。面積の標準誤差は 2 変数モデルの 0.0226 から 0.364 へ <strong>約16倍</strong>（VIF が 1.2 の2変数モデルと比べて √(281.5/1.215) ≒ 15 倍の予測と整合）。係数の和 0.124+0.078=0.203 は元の面積の係数 0.207 に近い（効果は «2つの合計» としては定まっている）。</p>
+<p><strong>対処</strong>: 相関の強い変数の一方を除く／合成する（平均など）／観測を増やす／変数を標準化・中心化して交互作用を扱う〔補足〕。VIF の基準（5 や 10）は経験則で、目安にすぎない。</p>
+<h2>4. ダミー変数を用いた回帰</h2>
+<p>質的変数（駅近か否か、地域、性別）を回帰に入れるには <strong>0/1 のダミー変数</strong>。k 水準のカテゴリは <strong>k−1 個</strong> のダミー変数にする（残りの1つが基準）。</p>
+<blockquote>
+<p><strong>ダミー変数を用いた回帰</strong>　<code>F-T2-090</code></p>
+<div class="math-block">\[ y = \beta_{0} + \beta_{1}x + \beta_{2}d \qquad d = \begin{cases} 1 & (\text{その群}) \\ 0 & (\text{基準群}) \end{cases} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(d\)</td>
+<td>ダミー変数（0/1）</td>
+<td>なし</td>
+</tr>
+<tr>
+<td>\(\beta_{2}\)</td>
+<td>基準群に対する切片の差（x を同じにしたときの群間差）</td>
+<td>y の単位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: k 水準のカテゴリはダミー変数を k−1 個作る（k 個全部と切片を入れると完全な共線性になる）。傾きも群で変えるなら x×d の交互作用項を足す。</p>
+<p><strong>ポイント</strong>: ダミーの係数の解釈は «基準群との差»。</p>
+</blockquote>
+<p><strong>数値例</strong> 上のデータに «駅近=1» のダミー（1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1）を加えた別データ（家賃 5.0, 6.9, 8.2, 10.3, 9.3, 10.8, 11.5, 16.4, 12.5, 17.1, 16.8, 17.6）では、駅近の係数は <strong>0.460</strong>（SE 0.710、t=0.648、p=0.535）、面積は 0.2062、築年数は −0.1145。«面積と築年数が同じなら、駅近のほうが 0.46 万円高い» と解釈できるが、この標本では有意ではない。</p>
+<p><strong>ダミー変数のわな</strong>: 駅近のダミーと «駅遠» のダミーの両方と切片を入れると、列に 1 = 駅近＋駅遠 の関係ができ、<strong>完全な共線性</strong>（計画行列のランクが列数より小さく、XᵀX の行列式が 0 になって係数が定まらない）。k−1 個にする理由。</p>
+<h2>5. 実験計画：処理群・対照群・反復・ブロック化</h2>
+<p>実験研究（データ収集の章）の設計の要点をモデルで見る。</p>
+<ul>
+<li><strong>処理群と対照群</strong>: 要因の水準ごとに群をつくる。対照群がなければ効果は測れない。</li>
+<li><strong>反復</strong>: 各水準で複数の観測をとる。<strong>反復がなければ誤差の大きさが分からず検定できない</strong>。</li>
+<li><strong>無作為化</strong>: 実験単位をどの処理に割り当てるかを無作為にする。</li>
+<li><strong>ブロック化</strong>（局所管理）: 条件の似た単位をブロックにまとめて、ブロック内で全処理を割り当てる（乱塊法）。</li>
+</ul>
+<p><strong>数値例（ブロック化）</strong> 3つの処理、4つのブロック（行 = ブロック）。結果 12, 15, 14／18, 22, 19／10, 13, 11／15, 19, 16。処理の平均は 13.75, 17.25, 15.0、ブロックの平均は 13.67, 19.67, 11.33, 16.67。</p>
+<blockquote>
+<p><strong>ブロック化を含む二元配置（反復なし）の分解</strong>　<code>F-T2-092</code></p>
+<div class="math-block">\[ S_{T} = S_{A} + S_{B} + S_{e} \qquad F_{A} = \dfrac{S_{A}/(a-1)}{S_{e}/\{(a-1)(b-1)\}} \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S_{B}\)</td>
+<td>ブロック間平方和</td>
+<td>y の単位の2乗</td>
+</tr>
+<tr>
+<td>\(S_{A}\)</td>
+<td>処理間平方和</td>
+<td>y の単位の2乗</td>
+</tr>
+<tr>
+<td>\(S_{e}\)</td>
+<td>誤差平方和</td>
+<td>y の単位の2乗</td>
+</tr>
+<tr>
+<td>\(a,\, b\)</td>
+<td>処理の数・ブロックの数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各ブロックで全処理を1回ずつ割り当てる乱塊法。処理とブロックに交互作用がないと仮定する。</p>
+<p><strong>ポイント</strong>: ブロックのばらつきを誤差から分離できるので、処理の検出力が上がる。</p>
+</blockquote>
+<p>\(S_{A}\)（処理）= 25.17、\(S_{B}\)（ブロック）= 118.0、\(S_{e}\) = 1.50、\(S_{T}\) = 144.67。<strong>\(F_{A}\) = (25.17/2)/(1.50/6) = 50.33</strong>、\(F_{0.05}(2, 6)\) = 5.143 より有意（p=0.00018）。<strong>ブロックを無視して一元配置で解析すると</strong> \(S_{e}\) = 119.5（ブロックの差が誤差に入る）、F = 0.948（臨界値 4.256）、p = 0.423 で <strong>処理の効果が見えなくなる</strong>。ブロック化は «大きな個体差を誤差から取り除く» 設計。</p>
+<h2>6. 一元配置分散分析（3群以上の平均の比較）</h2>
+<p>3群以上の平均を <strong>t 検定を繰り返さず</strong> に1つの検定で比べる。全変動 \(S_{T}\) を <strong>群間（処理）変動</strong> \(S_{A}\) と <strong>群内（誤差）変動</strong> \(S_{e}\) に分け、平均平方（変動÷自由度）の比 F をとる。</p>
+<blockquote>
+<p><strong>一元配置分散分析</strong>　<code>F-T2-091</code></p>
+<div class="math-block">\[ S_{T} = S_{A} + S_{e},\ \ S_{A} = \sum_{i=1}^{a} n_{i}(\bar{y}_{i\cdot} - \bar{y}_{\cdot\cdot})^{2},\ \ S_{e} = \sum_{i}\sum_{j}(y_{ij} - \bar{y}_{i\cdot})^{2} \qquad F = \dfrac{S_{A}/(a-1)}{S_{e}/(N-a)} \sim F(a-1,\ N-a) \]</div>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>記号</th>
+<th>意味</th>
+<th>単位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>\(S_{A}\)</td>
+<td>群間（処理）平方和</td>
+<td>y の単位の2乗</td>
+</tr>
+<tr>
+<td>\(S_{e}\)</td>
+<td>群内（誤差）平方和</td>
+<td>y の単位の2乗</td>
+</tr>
+<tr>
+<td>\(a\)</td>
+<td>群（水準）の数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(N\)</td>
+<td>全観測数</td>
+<td>個</td>
+</tr>
+<tr>
+<td>\(n_{i}\)</td>
+<td>第 i 群の観測数</td>
+<td>個</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>適用条件</strong>: 各群が独立な正規母集団で分散が等しい。H0 は «すべての群の母平均が等しい»。有意でも «どの群が違うか» は分からない（多重比較が必要）。</p>
+<p><strong>ポイント</strong>: a=2 のとき F = t²（等分散の2標本 t 検定と同値）。</p>
+</blockquote>
+<p><strong>数値例</strong> 3群（各5個）: A = 23, 25, 21, 24, 22（平均 23）、B = 27, 29, 26, 28, 30（平均 28）、C = 24, 26, 25, 27, 23（平均 25）。全体の平均 25.33。</p>
+<ul>
+<li>\(S_{A}\) = 5×(23−25.33)² + 5×(28−25.33)² + 5×(25−25.33)² = <strong>63.33</strong>（自由度 a−1 = 2、平均平方 31.67）。</li>
+<li>\(S_{e}\) = 30.0（自由度 N−a = 12、平均平方 2.50）。\(S_{T}\) = 93.33。</li>
+<li><strong>F = 31.67/2.50 = 12.67</strong>、\(F_{0.05}(2, 12)\) = <strong>3.885</strong>、p = <strong>0.0011</strong>。H₀: \(\mu_{A}\)=\(\mu_{B}\)=\(\mu_{C}\) を棄却。</li>
+</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>要因</th>
+<th>平方和</th>
+<th>自由度</th>
+<th>平均平方</th>
+<th>F 値</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>群間</td>
+<td>63.33</td>
+<td>2</td>
+<td>31.67</td>
+<td>12.67</td>
+</tr>
+<tr>
+<td>群内</td>
+<td>30.00</td>
+<td>12</td>
+<td>2.50</td>
+<td></td>
+</tr>
+<tr>
+<td>全体</td>
+<td>93.33</td>
+<td>14</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>F の意味</strong>: H₀ が真なら群間の平均平方も群内の平均平方も σ² の推定値なので F は 1 前後。群の平均に本当に差があれば群間が大きくなり F が大きくなる（片側検定）。H₀ が真のときの第1種の過誤は 0.0505（シミュレーション、各10万回）。<strong>2群のとき F = t²</strong>（A と B で t = −5.0、F = 25.0）。</p>
+<p><strong>多重比較の問題</strong>: 分散分析で有意でも «どの群の間に差があるか» は分からない。全組を t 検定すると第1種の過誤が増える（3群の全3組を各 α=0.05 で検定すると、H₀ が真でも少なくとも1つ有意になる確率は 0.12〜0.13 程度（シミュレーション 0.125）。独立な3回なら 1−0.95³=0.143 だが、3つの比較は群を共有していて独立ではないので少し小さい）。群の対比較には多重比較法（テューキーの方法、ボンフェローニ補正など）を使う〔補足〕。</p>
+<h2>判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>x が y を予測できるか（1つの説明変数）</td>
+<td>傾きの t 検定（= F 検定）</td>
+</tr>
+<tr>
+<td>新しい1人の値を予測</td>
+<td>予測区間（平均の信頼区間より広い）</td>
+</tr>
+<tr>
+<td>複数の説明変数で y を説明</td>
+<td>重回帰。各係数の t、全体の F、調整済み R²</td>
+</tr>
+<tr>
+<td>説明変数を増やしたい</td>
+<td>調整済み R² で比較（R² は足せば下がらない）</td>
+</tr>
+<tr>
+<td>F は有意だが t が有意でない</td>
+<td>多重共線性を疑い VIF を見る</td>
+</tr>
+<tr>
+<td>質的変数を説明に使う</td>
+<td>ダミー変数（k−1 個）</td>
+</tr>
+<tr>
+<td>3群以上の平均</td>
+<td>一元配置分散分析（F 比）</td>
+</tr>
+<tr>
+<td>個体差が大きい実験</td>
+<td>ブロック化（乱塊法）。ブロックの分を誤差から除く</td>
+</tr>
+</tbody>
+</table></div>
+<h2>落としやすい点</h2>
+<ul>
+<li><strong>R² が高い ＝ 良いモデル、ではない</strong>。説明変数を足せば上がる（下がらない）。残差プロットも見る。</li>
+<li><strong>偏回帰係数は «他の変数を一定にして»</strong> の効果。単回帰の係数と同じではない。</li>
+<li>F 検定は «全部の係数が 0»、t 検定は «その係数だけが 0»。</li>
+<li>回帰の自由度は n−p−1（p は説明変数の数）。単回帰は n−2。</li>
+<li>平均応答の信頼区間と予測区間を取り違えない（予測が広い。√ の中の「1 +」）。</li>
+<li>ダミー変数は k−1 個。多重共線性は <strong>係数の標準誤差</strong> を増やす（予測精度を直接壊すわけではない）。</li>
+<li>分散分析は «どこに差があるか» を教えない。群間の差が有意でも <strong>因果</strong> は実験の設計（無作為化）が支える。</li>
+<li>反復のない実験・ブロックを無視した解析は、誤差が過大になる／検定できない。</li>
+<li>外挿しない。観測範囲外では区間の式も成り立たない。</li>
+</ul>
+<h2>根拠（事実 → 根拠）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>範囲表の項目（回帰直線の傾きの推定と検定、重回帰モデル、偏回帰係数、回帰係数の検定、多重共線性、ダミー変数、自由度調整済み決定係数、実験、処理群と対照群、反復、ブロック化、一元配置実験、分散分析、F 比、統計ソフトの出力の活用）</td>
+<td>統計検定2級 出題範囲表 https://www.toukei-kentei.jp/hubfs/files/grade_range/grade2_hani_20181214.pdf（取得 2026-12-11）</td>
+</tr>
+<tr>
+<td>単回帰・重回帰の係数・SE・t・p・F・R²・調整済み R²・信頼区間・予測区間</td>
+<td>Python（正規方程式、QR 分解、lstsq の3通りで係数が一致。単回帰は scipy.stats.linregress の slope・stderr と一致。区間の式は乱数10万回の被覆率 0.951 で確認）</td>
+</tr>
+<tr>
+<td>VIF=281.5/282.9 と標準誤差の拡大、無関係変数で調整済み R² が下がる例</td>
+<td>Python（VIF は «他の変数への回帰の R²» から 1/(1−R²) で計算）。データは本文に記載</td>
+</tr>
+<tr>
+<td>一元配置・乱塊法の平方和と F、2群で F=t²、ブロック無視で F=0.948</td>
+<td>Python（scipy.stats.f_oneway の F・p と一致、\(F_{0.05}\) は f.isf）。多重比較の過誤 0.125 は乱数シミュレーション</td>
+</tr>
+<tr>
+<td>ダミー変数のわなの共線性</td>
+<td>計画行列のランクが 4 列のうち 3（Python の matrix_rank）、行列式 0</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔補足〕多重共線性の対処（中心化など）、VIF の目安（5・10）、多重比較法の名称は一般的な説明で、公式文書の確認はしていない。例のデータは本教材のために乱数で作った値（seed=20261211）を丸めたもの。カードには使わない（カードに使う数値は本文に掲載したものに限る）。</p>
+
+<div class="pager"><div>← <a href="09-chisq.html">カイ二乗検定（適合度検定・独立性の検定）</a></div><div></div></div>
+</div></body></html>

@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>制御構造（if・switch・ループ・break・goto） | C 言語（基礎〜中級）</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},
+svg:{fontCache:'global'}};</script>
+<script id="MathJax-script" async src="../assets/tex-svg.js"></script>
+</head><body><div class="wrap">
+<nav class="crumb"><a href="../index.html">トップ</a> ／ <a href="index.html">理論編</a> ／ 制御構造（if・switch・ループ・break・goto）</nav>
+<h1>制御構造（if・switch・ループ・break・goto）</h1>
+<p>この章が終わると、次のことができる。</p>
+<ul>
+<li>C には真偽専用の値が無く、<strong>0 が偽・0 以外が真</strong>であることを前提に条件を書ける。</li>
+<li>ぶら下がり else と、<code>switch</code> の <strong>fallthrough</strong>（<code>break</code> 忘れ）を見抜き、避けられる。</li>
+<li><code>for</code>・<code>while</code>・<code>do-while</code> を使い分け、<strong>符号なし変数の逆順ループ</strong>や<strong>浮動小数点のループ変数</strong>の落とし穴を避けられる。</li>
+<li><code>break</code>・<code>continue</code> の効く範囲と、<code>goto</code> を後始末に限って使う書き方を説明できる。</li>
+<li>C23 で変わる点（ラベルの直後の宣言、<code>[[fallthrough]]</code>）を言える。</li>
+</ul>
+<p>教材全体での比重は <strong>7%</strong>（教材独自の配分）。例は gcc 15.3.0 と clang 21.1.8、<code>-std=c17 -Wall -Wextra -pedantic</code>（C23 の例は <code>-std=c23</code>）。箇条番号は「C17（N2310）／C23（N3220）」の順。</p>
+<hr />
+<h2>1. if と真偽</h2>
+<ul>
+<li>条件式は<strong>スカラー型</strong>（整数・浮動小数点・ポインタ）で、<strong>0 と等しくなければ真</strong>（C17 6.8.4.1）。ポインタは空ポインタが偽。<code>==</code> や <code>!=</code> の結果は <code>int</code> の 0 か 1。</li>
+<li><strong><code>if (x = 5)</code> は代入</strong>で、5 を代入して真になる（3 章。警告を無視しない）。</li>
+<li>本体が複数文なら <code>{ }</code> が要る。<strong>1文でも <code>{ }</code> を付ける</strong>と、あとで文を足したときの事故を防げる。</li>
+</ul>
+<h3>1-1. ぶら下がり else</h3>
+<p><code>else</code> は<strong>直前の、まだ <code>else</code> を持たない <code>if</code></strong> に結びつく。インデントは意味を持たない。</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int a = 0, b = 0;
+    if (a)
+        if (b)
+            puts(&quot;a と b&quot;);
+    else
+        puts(&quot;else&quot;);
+    puts(&quot;end&quot;);
+}
+</code></pre>
+<pre><code class="language-text">end
+</code></pre>
+<ul>
+<li>インデントでは <code>else</code> が外側の <code>if (a)</code> のもののように見えるが、<strong>内側の <code>if (b)</code> に結びつく</strong>。<code>a</code> が 0 なので <code>else</code> の <code>puts</code> は実行されず、<code>end</code> だけが出力される。</li>
+<li>gcc・clang は <code>-Wdangling-else</code>（<code>-Wall</code> で有効）で「括弧を付けて」と警告する（gcc 15.3.0 の診断は下のとおり）。<strong>複数の <code>if</code> を重ねるときは <code>{ }</code> で結びつきを明示する</strong>。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+void f(int a, int b)
+{
+    if (a)
+        if (b)
+            puts(&quot;a と b&quot;);
+    else
+        puts(&quot;else&quot;);
+}
+</code></pre>
+<pre><code class="language-text">main.c:5:8: warning: suggest explicit braces to avoid ambiguous 'else' [-Wdangling-else]
+</code></pre>
+<hr />
+<h2>2. switch</h2>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+static void show(int x)
+{
+    switch (x) {
+    case 1:
+        printf(&quot;one &quot;);
+    case 2:
+        printf(&quot;two &quot;);
+        break;
+    case 3:
+        printf(&quot;three &quot;);
+        break;
+    default:
+        printf(&quot;other &quot;);
+    }
+    printf(&quot;\n&quot;);
+}
+
+int main(void)
+{
+    show(1);
+    show(2);
+    show(3);
+    show(9);
+}
+</code></pre>
+<pre><code class="language-text">one two 
+two 
+three 
+other 
+</code></pre>
+<ul>
+<li><code>switch (式)</code> の式は<strong>整数型</strong>（<code>double</code> や文字列は不可）。<code>case</code> のラベルは<strong>整数定数式</strong>で、重複できない。</li>
+<li><strong><code>break</code> が無いと次の <code>case</code> に続けて実行される（fallthrough）</strong>。<code>show(1)</code> が &quot;one two&quot; になる。意図したなら<strong>コメントか属性で示す</strong>。gcc は <code>-Wextra</code> の <code>-Wimplicit-fallthrough</code> で、意図の表示のない fallthrough を警告する。</li>
+<li><code>default</code> は一致する <code>case</code> が無いときに行く。<strong>最後に置くのが慣習だが、位置は自由</strong>。</li>
+<li><code>case</code> の並びを <code>case 1: case 2:</code> と書けば、1 でも 2 でも同じ処理になる（本体が無いので警告されない）。</li>
+</ul>
+<pre><code class="language-c">int f(int x)
+{
+    int r = 0;
+    switch (x) {
+    case 1:
+        r += 1;
+    case 2:
+        r += 2;
+        break;
+    }
+    return r;
+}
+</code></pre>
+<pre><code class="language-text">main.c:6:11: warning: this statement may fall through [-Wimplicit-fallthrough=]
+</code></pre>
+<ul>
+<li><strong>C23 では <code>[[fallthrough]];</code></strong>（属性）で fallthrough を明示できる（N3220 6.7.13.6）。次のように書き、警告は消える。<strong>この <code>[[</code> は穴埋めカードの記法と衝突する。カードでは必ずコードフェンス内に書く</strong>。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int x = 1, r = 0;
+    switch (x) {
+    case 1:
+        r += 1;
+        [[fallthrough]];
+    case 2:
+        r += 2;
+        break;
+    }
+    printf(&quot;%d\n&quot;, r);
+}
+</code></pre>
+<pre><code class="language-text">3
+</code></pre>
+<ul>
+<li><strong><code>case</code> ラベルの直後の宣言</strong>: C17 では、ラベルは<strong>文</strong>につかなければならず、宣言はできない。C23 ではラベルの直後に宣言を書ける（N3220 6.8.2）。</li>
+</ul>
+<pre><code class="language-c">int f(int x)
+{
+    switch (x) {
+    case 1:
+        int y = 2;
+        return y;
+    }
+    return 0;
+}
+</code></pre>
+<pre><code class="language-text">main.c:5:9: warning: a label can only be part of a statement and a declaration is not a statement [-Wfree-labels]
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int f(int x)
+{
+    switch (x) {
+    case 1:
+        int y = 2;
+        return y;
+    }
+    return 0;
+}
+
+int main(void)
+{
+    printf(&quot;%d\n&quot;, f(1));
+}
+</code></pre>
+<pre><code class="language-text">2
+</code></pre>
+<ul>
+<li>古い規格のコードでは <code>case 1: ;</code>（空文）か <code>{ }</code> で囲む。</li>
+</ul>
+<hr />
+<h2>3. ループ</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>構文</th>
+<th>条件を見る時点</th>
+<th>使いどころ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>while (条件) 文</code></td>
+<td>先</td>
+<td>回数が決まっていない</td>
+</tr>
+<tr>
+<td><code>do 文 while (条件);</code></td>
+<td>後（<strong>最低1回は実行</strong>）</td>
+<td>入力の再要求など</td>
+</tr>
+<tr>
+<td><code>for (初期化; 条件; 更新) 文</code></td>
+<td>先</td>
+<td>回数・範囲が決まっている</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>for</code> の初期化に<strong>宣言</strong>を書ける（<strong>C99</strong>）。その変数のスコープは <code>for</code> の中だけ。</li>
+<li>3つの節はどれも<strong>省略できる</strong>。<code>for (;;)</code> は無限ループ（条件を省くと真）。</li>
+<li><strong><code>break</code></strong> は一番内側の <code>for</code>・<code>while</code>・<code>do</code>・<code>switch</code> から抜ける。<strong><code>continue</code></strong> は一番内側のループの次の反復へ（<code>for</code> なら更新式から）。</li>
+<li><code>switch</code> の中の <code>break</code> は <code>switch</code> を抜けるだけで、外側のループは抜けない。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int sum = 0;
+    for (int i = 0; i &lt; 5; i++) {
+        switch (i) {
+        case 2:
+            continue;
+        case 4:
+            break;
+        default:
+            sum += i;
+        }
+        sum += 100;
+    }
+    printf(&quot;%d\n&quot;, sum);
+}
+</code></pre>
+<pre><code class="language-text">404
+</code></pre>
+<ul>
+<li><code>i = 2</code> は <code>continue</code> で <code>sum += 100</code> を飛ばし、<code>i = 4</code> の <code>break</code> は <code>switch</code> を抜けるだけなので <code>sum += 100</code> は実行される（0+100、1+100、3+100、100 で 404）。</li>
+</ul>
+<h3>3-1. 回数を数えるときの落とし穴</h3>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int n = 0;
+    for (double x = 0.0; x &lt; 1.0; x += 0.1)
+        n++;
+    printf(&quot;%d\n&quot;, n);
+}
+</code></pre>
+<pre><code class="language-text">11
+</code></pre>
+<ul>
+<li><strong>浮動小数点の変数でループを回さない</strong>。0.1 を10回足しても 1.0 に届かず（2 章）、11 回回る。<code>x != 1.0</code> を条件にすると止まらない。回数を整数で持ち、<code>x = i * 0.1</code> と計算する。</li>
+<li><strong><code>for (…);</code> の末尾の <code>;</code> は空文の本体</strong>。ループが何もしないで終わり、次の行は1回だけ実行される。gcc は <code>-Wmisleading-indentation</code>、clang は <code>-Wempty-body</code> で警告する（どちらも手元で確認）。</li>
+</ul>
+<pre><code class="language-c">int f(void)
+{
+    int n = 0;
+    for (int i = 0; i &lt; 3; i++);
+        n++;
+    return n;
+}
+</code></pre>
+<pre><code class="language-text">main.c:4:5: warning: this 'for' clause does not guard... [-Wmisleading-indentation]
+</code></pre>
+<p><strong>符号なしの逆順ループ</strong>: <code>size_t</code> は 0 より小さくならない。</p>
+<pre><code class="language-c">#include &lt;stddef.h&gt;
+
+int count(size_t n)
+{
+    int c = 0;
+    for (size_t i = n - 1; i &gt;= 0; i--)
+        c++;
+    return c;
+}
+</code></pre>
+<pre><code class="language-text">main.c:6:30: warning: comparison of unsigned expression in '&gt;= 0' is always true [-Wtype-limits]
+</code></pre>
+<ul>
+<li>条件 <code>i &gt;= 0</code> は常に真で、<code>i</code> は 0 の次に <code>SIZE_MAX</code> に戻る（符号なしの巻き戻りは定義済み。2 章）ので、配列を逆順に回す代わりに<strong>範囲外を読む</strong>。gcc は <code>-Wtype-limits</code>（<code>-Wextra</code>）で気づける。</li>
+<li>安全な書き方は、<strong>条件の中で減らす</strong>。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    int a[] = {10, 20, 30};
+    size_t n = sizeof a / sizeof a[0];
+    for (size_t i = n; i-- &gt; 0; )
+        printf(&quot;%d &quot;, a[i]);
+    printf(&quot;\n&quot;);
+}
+</code></pre>
+<pre><code class="language-text">30 20 10 
+</code></pre>
+<ul>
+<li><code>i-- &gt; 0</code> は「いまの <code>i</code> が 0 より大きいか調べてから減らす」ので、<code>i</code> は n-1 から 0 までを取る。</li>
+</ul>
+<p><strong>範囲の取り方</strong>: 配列の添字は 0 から <strong>n - 1</strong>。<code>i &lt;= n</code> は1つ多い（off-by-one。6 章）。<strong>半開区間 <code>[0, n)</code></strong>（<code>i &lt; n</code>）で書く。</p>
+<hr />
+<h2>4. goto</h2>
+<ul>
+<li><code>goto ラベル;</code> は同じ関数内のラベルへ飛ぶ。<strong>ふつうは使わない</strong>。例外が、<strong>複数の資源の後始末を一か所に集める</strong>書き方（Linux カーネルなどで使われる）。</li>
+<li>ラベルは宣言を飛び越えて入ると、初期化されない変数を使うことになる（可変長配列の宣言を飛び越えるのは禁止）。</li>
+</ul>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+static int work(int fail_at)
+{
+    int rc = -1;
+    char *a = NULL, *b = NULL;
+
+    a = malloc(16);
+    if (a == NULL || fail_at == 1)
+        goto out;
+    b = malloc(16);
+    if (b == NULL || fail_at == 2)
+        goto out;
+    rc = 0;
+out:
+    free(b);
+    free(a);
+    return rc;
+}
+
+int main(void)
+{
+    printf(&quot;%d %d %d\n&quot;, work(0), work(1), work(2));
+}
+</code></pre>
+<pre><code class="language-text">0 -1 -1
+</code></pre>
+<ul>
+<li>途中で失敗しても、<code>out:</code> 以降の <code>free</code> が必ず実行される。<code>free(NULL)</code> は何もしないので、<strong>未確保のポインタを <code>NULL</code> で初期化しておく</strong>ことが前提になる（8 章）。</li>
+</ul>
+<hr />
+<h2>5. 判断の型</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>状況</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>回数が決まっている</td>
+<td><code>for</code>。範囲は <code>i &lt; n</code>（半開区間）</td>
+</tr>
+<tr>
+<td>回数が決まらず、先に条件を見たい</td>
+<td><code>while</code></td>
+</tr>
+<tr>
+<td>少なくとも1回は実行したい</td>
+<td><code>do … while</code></td>
+</tr>
+<tr>
+<td>値で多方向に分ける</td>
+<td><code>switch</code>。fallthrough は意図したときだけ書き、明示する</td>
+</tr>
+<tr>
+<td>複数の <code>if</code> が重なる</td>
+<td><code>{ }</code> で結びつきを書く</td>
+</tr>
+<tr>
+<td>逆順に回す配列の添字が <code>size_t</code></td>
+<td><code>for (size_t i = n; i-- &gt; 0; )</code></td>
+</tr>
+<tr>
+<td>資源を複数確保して途中で失敗しうる</td>
+<td>後始末をまとめた <code>goto</code> か、関数を分ける</td>
+</tr>
+</tbody>
+</table></div>
+<h2>6. 落としやすい点</h2>
+<ol>
+<li><strong><code>switch</code> の <code>break</code> 忘れ</strong>で次の <code>case</code> に落ちる。意図なら明示する。</li>
+<li><strong>ぶら下がり else</strong> は内側の <code>if</code> に付く。インデントは無関係。</li>
+<li><strong><code>if (x = 0)</code></strong>。代入であって比較ではない。</li>
+<li><strong><code>for (…);</code> と <code>while (…);</code></strong> の末尾の <code>;</code> が空の本体になる。</li>
+<li><strong>符号なしの <code>i &gt;= 0</code></strong> は常に真。<code>size_t</code> の逆順は <code>i-- &gt; 0</code>。</li>
+<li><strong>浮動小数点のループ変数</strong>は回数が1つ多い・少ない。整数で回す。</li>
+<li><strong><code>i &lt;= n</code></strong>（配列の大きさ n）は範囲外。<code>i &lt; n</code>。</li>
+<li><code>switch</code> の中の <code>break</code> は<strong>ループを抜けない</strong>。</li>
+<li>C17 では <strong><code>case</code> ラベルの直後に宣言を置けない</strong>（C23 は可）。</li>
+<li><code>default</code> を省くと、列挙型の値を増やしたときの抜けが気づきにくい。</li>
+</ol>
+<hr />
+<h2>事実 → 根拠（規格の箇条・URL・実行）</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>事実</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>条件式はスカラーで、0 と等しくなければ真</td>
+<td>C17 6.8.4.1／C23 6.8.5.2。実行：3節の例</td>
+</tr>
+<tr>
+<td><code>else</code> は直前の <code>else</code> を持たない <code>if</code> に付く</td>
+<td>C17 6.8.4.1 p3。実行：1-1 の例（出力なし）と <code>-Wdangling-else</code> の警告</td>
+</tr>
+<tr>
+<td><code>switch</code> の <code>case</code> は整数定数式で、<code>break</code> が無いと次に続く</td>
+<td>C17 6.8.4.2／C23 6.8.5.3。実行：2節の例（&quot;one two&quot;）</td>
+</tr>
+<tr>
+<td><code>[[fallthrough]]</code> は C23</td>
+<td>N3220 6.7.13.6。実行：<code>-std=c23</code> の例（gcc・clang とも警告なし）</td>
+</tr>
+<tr>
+<td><code>-Wimplicit-fallthrough</code> が <code>-Wextra</code> で警告</td>
+<td>GCC マニュアル（Warning Options）。実行：<code>diag</code> の例（gcc 15.3.0）</td>
+</tr>
+<tr>
+<td>C17 では <code>case</code> の直後に宣言を置けず、C23 では置ける</td>
+<td>C17 6.8.1（ラベル付き文は文）／N3220 6.8.2。実行：C17 のエラーと C23 の成功</td>
+</tr>
+<tr>
+<td><code>for</code> の初期化に宣言（C99）。その変数のスコープは <code>for</code> の内側</td>
+<td>C17 6.8.5.3／C23 6.8.6.4</td>
+</tr>
+<tr>
+<td><code>break</code>・<code>continue</code> の対象は最も内側のループ（<code>break</code> は <code>switch</code> も）</td>
+<td>C17 6.8.6.2・6.8.6.3。実行：3節の例（<code>sum</code> は 404）</td>
+</tr>
+<tr>
+<td>符号なしの <code>i &gt;= 0</code> は常に真。逆順は <code>i-- &gt; 0</code></td>
+<td>実行：<code>diag</code> の <code>-Wtype-limits</code> と3節の例</td>
+</tr>
+<tr>
+<td>0.1 を足す <code>double</code> のループは 11 回</td>
+<td>実行：3-1 の例</td>
+</tr>
+<tr>
+<td><code>goto</code> による後始末（<code>free(NULL)</code> は安全）</td>
+<td>C17 7.22.3.3（<code>free</code>）／C23 7.24.3.3。実行：4節の例</td>
+</tr>
+</tbody>
+</table></div>
+
+<div class="pager"><div>← <a href="03-expr.html">演算子と式（優先順位・評価順序・昇格と変換・ビット演算・シフト）</a></div><div><a href="05-func.html">関数（プロトタイプ・値渡し・再帰・static・inline・可変個引数）</a> →</div></div>
+</div></body></html>

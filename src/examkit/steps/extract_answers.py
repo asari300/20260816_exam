@@ -343,15 +343,40 @@ def structure_table(exam, sec: str, blocks: list[dict]) -> list[dict]:
     return out
 
 
-def build_year_table(exam, year: str) -> dict:
-    cfg = exam.format["answer_table"]
+def load_manual_table(exam) -> dict[str, dict]:
+    """`manual/answers.yaml` の目視転記（`answers: table` 用）。年度 -> 区分 -> 問 -> 記録。
+
+    表を座標で読めない版面（解答PDFが年度ごとに違う形）の年度だけをここに書く。書いた年度は
+    PDFを読まずこの転記から正答表を組み、以降は読み取った年度と同じ検算（配点計・満点・
+    解答の書き方）に通す。1問は `{points: 配点計, each: 空欄あたりの配点, answers: [解答, …]}`。
+    """
+    path = exam.manual_dir / "answers.yaml"
+    data = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+    return data.get("years") or {}
+
+
+def blocks_from_manual(exam, sec: str, rec: dict) -> list[dict]:
+    """転記を anstable.read と同じ形のブロックにする。必須／選択は exam.yaml の choose で決める。"""
+    choose = exam.section_choose(sec)
+    lo, hi = choose["range"] if choose else (0, -1)
+    return [{"no": int(no), "mode": "選択" if lo <= int(no) <= hi else "必須",
+             "total": q["points"],
+             "blanks": [{"no": str(i), "group": "", "answer": a, "points": q["each"], "remark": ""}
+                        for i, a in enumerate(q["answers"], 1)]}
+            for no, q in sorted(rec.items(), key=lambda kv: int(kv[0]))]
+
+
+def build_year_table(exam, year: str, manual: dict | None = None) -> dict:
+    cfg = exam.format.get("answer_table", {})   # 全年度を転記する試験には要らない
     sections: dict[str, dict] = {}
     structure: dict[str, list[dict]] = {}
     source: dict[str, dict] = {}
+    by_hand = (manual or {}).get(year)
 
     for sec in exam.sections:
         pdf = exam.pdf_path(year, exam.answers_kind(sec))
-        blocks = anstable.read(pdf, cfg)
+        blocks = (blocks_from_manual(exam, sec, by_hand[sec]) if by_hand
+                  else anstable.read(pdf, cfg))
         source[sec] = {"pdf": pdf.name, "sha256": sha256(pdf)}
         structure[sec] = structure_table(exam, sec, blocks)
         sections[sec] = {
@@ -363,7 +388,7 @@ def build_year_table(exam, year: str) -> dict:
     return {
         "year": year,
         "source": {"kind": "pdf-text", **{k: v for k, v in source.items()}},
-        "verification": {"method": "coordinate-aligned-table",
+        "verification": {"method": "manual-transcription" if by_hand else "coordinate-aligned-table",
                          "cross_check": "配点の合計と公表の配点計の一致",
                          "human_confirmed": False},
         "structure": structure,
@@ -679,10 +704,11 @@ def main(exam, render: list[str] | None = None) -> int:
     # 正答の公表形式が3つ並ぶ。試験名では選ばず exam.yaml の宣言だけで選ぶ。
     mode = exam.answers_mode
     manual = load_manual(exam) if mode == "choices" else {}
+    manual_table = load_manual_table(exam) if mode == "table" else {}
     corrections = load_corrections(exam) if mode == "choices" else {}
     builders = {
         "choices": lambda y: build_year_choices(exam, y, manual, corrections),
-        "table": lambda y: build_year_table(exam, y),
+        "table": lambda y: build_year_table(exam, y, manual_table),
         "symbols": lambda y: build_year_symbols(exam, y),
         "columns": lambda y: build_year_columns(exam, y),
     }
