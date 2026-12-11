@@ -640,3 +640,88 @@ formulas:
     conditions: b² ≫ |4ac| のとき 2 次方程式の公式の小さい解で桁落ちが起きる。x が大きいとき √(x+1)−√x で桁落ちが起きる。
     note: 同じ値を表す式でも、桁落ち（近い数の引き算）を含まない形に直す。数学的に等価でも数値的には別のアルゴリズム。
 
+  # ================================================================== 09 非線形方程式
+  - id: F-LA-052
+    field: 非線形方程式
+    topic: 収束次数
+    name: 収束次数と漸近誤差定数
+    latex: '|e_{k+1}| \approx C\,|e_{k}|^{p},\qquad p \approx \dfrac{\ln(|e_{k+1}|/|e_{k}|)}{\ln(|e_{k}|/|e_{k-1}|)}'
+    vars:
+      - {sym: 'e_{k}', desc: 第 k 反復の誤差（近似値 − 真の値）, unit: '-'}
+      - {sym: 'p', desc: 収束次数（1 は線形、2 は 2 次、1.618 は割線法）, unit: '-'}
+      - {sym: 'C', desc: 漸近誤差定数（p=1 なら 1 未満であること）, unit: '-'}
+    conditions: 誤差が機械精度より十分大きい範囲で測る（丸め誤差の床に達した後は無意味）。
+    note: 線形は «1 反復で一定の桁数が増える»、2 次は «有効桁数が反復ごとに約 2 倍».
+
+  - id: F-LA-053
+    field: 非線形方程式
+    topic: 二分法
+    name: 二分法の誤差と反復回数
+    latex: '|x_{n} - x^{*}| \le \dfrac{b-a}{2^{n+1}},\qquad n \ge \log_{2}\dfrac{b-a}{\text{tol}} - 1'
+    vars:
+      - {sym: 'a, b', desc: 初期区間の端（f(a)f(b) ＜ 0）, unit: '-'}
+      - {sym: 'x_{n}', desc: n 回目の区間の中点, unit: '-'}
+      - {sym: 'x^{*}', desc: 区間内にある根, unit: '-'}
+      - {sym: '\text{tol}', desc: 要求する精度, unit: '-'}
+    conditions: f が連続で f(a) と f(b) の符号が異なる（中間値の定理）。上限は保証であり、誤差が毎回減るとは限らない。
+    note: 1 反復で 1 ビット（約 0.3 桁）。確実に収束するが遅い（線形収束、比 1/2）。
+
+  - id: F-LA-054
+    field: 非線形方程式
+    topic: ニュートン法
+    name: ニュートン法と 2 次収束
+    latex: 'x_{k+1} = x_{k} - \dfrac{f(x_{k})}{f^{\prime}(x_{k})},\qquad e_{k+1} \approx \dfrac{f^{\prime\prime}(x^{*})}{2f^{\prime}(x^{*})}\,e_{k}^{2}'
+    vars:
+      - {sym: 'x_{k}', desc: 第 k 反復の近似値, unit: '-'}
+      - {sym: 'f^{\prime}(x)', desc: f の導関数, unit: '-'}
+      - {sym: 'e_{k}', desc: 第 k 反復の誤差, unit: '-'}
+      - {sym: 'x^{*}', desc: 単根（f(x*)=0、f′(x*) ≠ 0）, unit: '-'}
+    conditions: 単根で、初期値が根の近くのとき。f′ が 0 に近い点・重根・初期値が遠い場合は収束しない／遅い。
+    note: 接線と x 軸の交点を次の近似とする。f(x)=x²−2 では誤差比 e_{k+1}/e_k² → 0.3536（本文の実測）。
+
+  - id: F-LA-055
+    field: 非線形方程式
+    topic: 割線法
+    name: 割線法
+    latex: 'x_{k+1} = x_{k} - f(x_{k})\,\dfrac{x_{k} - x_{k-1}}{f(x_{k}) - f(x_{k-1})},\qquad p = \dfrac{1+\sqrt{5}}{2} \approx 1.618'
+    vars:
+      - {sym: 'x_{k}, x_{k-1}', desc: 直前の 2 つの近似値, unit: '-'}
+      - {sym: 'p', desc: 収束次数（黄金比）, unit: '-'}
+    conditions: 導関数は不要。2 点が必要で、f(x_k) = f(x_{k-1}) になると割れない。
+    note: 反復あたり f の評価は 1 回。ニュートン法（f と f′ の 2 回）と評価回数で比べると互角以上。
+
+  - id: F-LA-056
+    field: 非線形方程式
+    topic: 不動点反復
+    name: 不動点反復の収束条件
+    latex: 'x_{k+1} = g(x_{k}),\qquad |g^{\prime}(x^{*})| \lt 1 \Rightarrow \text{局所収束},\quad \dfrac{|e_{k+1}|}{|e_{k}|} \to |g^{\prime}(x^{*})|'
+    vars:
+      - {sym: 'g', desc: 反復関数（x = g(x) の解が求める根）, unit: '-'}
+      - {sym: 'g^{\prime}(x^{*})', desc: 不動点での g の微分係数, unit: '-'}
+      - {sym: 'e_{k}', desc: 第 k 反復の誤差, unit: '-'}
+    conditions: g が連続微分可能で、初期値が不動点の近くのとき。|g′| ＞ 1 なら発散、=1 は判定できない。
+    note: 線形収束で比が |g′(x*)|。ニュートン法は g = x − f/f′ とした不動点反復で g′(x*) = 0。
+
+  - id: F-LA-057
+    field: 非線形方程式
+    topic: 重根
+    name: 重根でのニュートン法と修正
+    latex: 'f(x) = (x-x^{*})^{m}h(x):\quad e_{k+1} \approx \dfrac{m-1}{m}\,e_{k},\qquad x_{k+1} = x_{k} - m\,\dfrac{f(x_{k})}{f^{\prime}(x_{k})}'
+    vars:
+      - {sym: 'm', desc: 根の重複度（2 以上）, unit: '-'}
+      - {sym: 'e_{k}', desc: 第 k 反復の誤差, unit: '-'}
+    conditions: 重複度 m が分かっているときだけ修正ができる。
+    note: m=2 では誤差が毎回半分（線形収束）。重根は係数の摂動に ε の 1/m 乗で敏感（本文）。
+
+  - id: F-LA-058
+    field: 非線形方程式
+    topic: 連立非線形方程式
+    name: 多変数のニュートン法
+    latex: 'J(x_{k})\,\Delta_{k} = -F(x_{k}),\qquad x_{k+1} = x_{k} + \Delta_{k},\qquad J_{ij} = \dfrac{\partial F_{i}}{\partial x_{j}}'
+    vars:
+      - {sym: 'F', desc: 連立方程式 F(x)=0 の左辺（n 個の関数）, unit: '-'}
+      - {sym: 'J', desc: ヤコビ行列（F の偏導関数の n×n 行列）, unit: '-'}
+      - {sym: '\Delta_{k}', desc: 反復の修正量（連立一次方程式の解）, unit: '-'}
+    conditions: J(x*) が正則で、初期値が近いとき 2 次収束。J の逆行列は作らず solve で解く（4 章）。
+    note: 各反復で連立一次方程式を 1 本解く。J を差分で近似すると収束が遅くなりうる。
+
