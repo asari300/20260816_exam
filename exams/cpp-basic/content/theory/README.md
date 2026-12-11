@@ -7,6 +7,7 @@ HTML版は `../../../../site/cpp-basic/index.html`、Ankiデッキは `../../../
 ## 目次
 
 - [公式集](00-formulas.md)
+- [ビルドと C との違い（名前空間・iostream・-std=・ODR）](01-build.md) — C++ の版と -std=、コンパイラごとの対応状況、名前空間、iostream と printf と std::format、C では通るが C++ では通らないもの、宣言と定義と一つの定義規則（ODR）、extern "C"
 
 ## 出典
 
