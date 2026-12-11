@@ -1,0 +1,3204 @@
+# 穴埋め選択（四肢択一・空欄に入る語句・値・結果を選ぶ）
+#
+# Modelica（基礎〜中級）の学習セット。過去問・サンプル問題は使っていない（問題はすべてオリジナル）。認定試験の教材・問題も使っていない。
+# 出典は content/theory とその確認済みの記述だけ。〔補足〕を付けた記述は使わない。
+# プログラムを載せたカードは、問題文のモデルを OpenModelica 1.27.2 の omc で実際に検査・シミュレーションし、
+# 正答と、誤答の理由（代わりのモデルの結果）を確かめてある。処理系の挙動に依る問いは、問題文に「OpenModelica 1.27.2 で」と書いてある。
+# `question` の中に空の空欄 `[[]]` を1つ置く。コードは行頭の ``` で挟む（字下げが保たれる）。
+# ID は S-<記号>-連番。記号は CON=考え方 CLS=クラスと宣言 EQN=方程式と初期化 CNT=コネクタ INH=継承 ARR=配列 FNC=関数 HYB=ハイブリッド PKG=パッケージ ANN=注釈 DBG=デバッグ
+# 解説は選択肢を内容で指す。
+cards:
+- id: S-CON-001
+  field: 方程式ベースのモデリングと Modelica の考え方
+  importance: A
+  topics:
+  - 因果のない記述
+  - 方程式
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを t = 1 までシミュレーションしたとき、x の値は [[]] になる。
+    ```modelica
+    model Back
+      Real x;
+      Real y;
+    equation
+      y = 3 * x;
+      y = 6;
+    end Back;
+    ```
+  choices:
+  - '0'
+  - '2'
+  - '6'
+  - '18'
+  answer: 2
+  explanation: y = 3 * x と y = 6 は、どちらも「成り立つべき関係」であり、どちらが入力でどちらが出力かは書かれていない。処理系が連立して解くので、y = 6 から 3 * x = 6、すなわち x = 2 になる。0 は、x にどこにも値を入れていないから初期値のままだ、と代入の感覚で読んだ場合の答えで、y = 3 * x は x を決める式でもある。6 は y の値を x に写してしまった読み方で、18 は y = 3 * x を「x = 6 を使って y を作る」向きでしか見ていない読み方である。方程式は向きを持たない。
+- id: S-CON-002
+  field: 方程式ベースのモデリングと Modelica の考え方
+  importance: A
+  topics:
+  - checkModel
+  - 初期化
+  - 自己参照
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけ、続けて `simulate` したとき、結果は [[]] である。
+    ```modelica
+    model SelfRef
+      Real x;
+    equation
+      x = x + 1;
+    end SelfRef;
+    ```
+  choices:
+  - '`checkModel` は成功し、`simulate` も成功して、x は時間とともに増え続ける値になる'
+  - '`checkModel` は成功し、`simulate` は x(0) を 0 として 1 回だけ評価し、x = 1 を結果に残して成功する'
+  - '`checkModel` が「どんな x でも成り立たない方程式」を検出して失敗し、`simulate` は呼ぶ前に止まる'
+  - '`checkModel` は方程式 1 本・未知数 1 個で成功を返すが、`simulate` は初期化で非線形方程式が解けず失敗する'
+  answer: 4
+  explanation: x = x + 1 は方程式として書くと、どんな x でも成り立たない。OpenModelica の checkModel は方程式の数と未知数の数（ここでは 1 と 1）を見るだけなので成功し、矛盾は翻訳後の初期化で非線形方程式が解けない形で現れる。矛盾を checkModel が見つけると考えるのは、checkModel を意味の検査だと取り違えた読みである。x が増え続けるという答えは、x = x + 1 を代入文（x := x + 1）として読んだときのもので、equation 節では代入ではなく等式である。x(0) = 0 から 1 を残すという答えも、同じ代入の読み方に由来する。
+- id: S-CON-003
+  field: 方程式ベースのモデリングと Modelica の考え方
+  importance: A
+  topics:
+  - DAE
+  - 代数方程式
+  - 解析解
+  question: |-
+    次のモデルで y を手で消去して x だけの式にし、OpenModelica 1.27.2 で t = 2 まで解いたとき、x(2) は [[]] になる。
+    ```modelica
+    model DaeEx
+      Real x(start = 1, fixed = true);
+      Real y;
+    equation
+      der(x) = -x + y;
+      y = 0.5 * x;
+    end DaeEx;
+    ```
+  choices:
+  - '0.1353'
+  - '0.3679'
+  - '0.6065'
+  - '2.7183'
+  answer: 2
+  explanation: y = 0.5 * x を代入すると der(x) = -x + 0.5 * x = -0.5 * x で、x(0) = 1 から x(t) = exp(-0.5 * t) になる。t = 2 では exp(-1) = 0.3679 である。0.1353 は exp(-2) で、y の項を無視して der(x) = -x と読んだ値である。0.6065 は exp(-0.5)、つまり t = 1 の値で、t = 2 を使い忘れた場合に出る。2.7183 は exp(1.0) で、減衰の符号を取り違えて増加とみなした値である。代数方程式 y = 0.5 * x を含んでいても、処理系が消去してくれるので、書く側は消去しなくてよい。
+- id: S-CON-004
+  field: 方程式ベースのモデリングと Modelica の考え方
+  importance: B
+  topics:
+  - checkModel
+  - 変数の数
+  - der
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけると、方程式と変数の数は [[]] と報告される。
+    ```modelica
+    model Fall
+      parameter Real g = 9.81;
+      Real h(start = 10, fixed = true);
+      Real v(start = 0, fixed = true);
+    equation
+      der(h) = v;
+      der(v) = -g;
+    end Fall;
+    ```
+  choices:
+  - 方程式 2 本・変数 3 個（h・v に、parameter の g も未知数として加える）
+  - 方程式 4 本・変数 4 個（der の式 2 本と、g と v の定義を別に数える）
+  - 方程式 2 本・変数 4 個（h・v に、導関数 der(h)・der(v) も加えて数える）
+  - 方程式 2 本・変数 2 個（h と v。g と der(h)・der(v) は数えない）
+  answer: 4
+  explanation: 未知数に数えるのは parameter・constant ではない変数で、ここでは h と v の 2 個。der(h) と der(v) は h と v の導関数であり、別の変数としては数えない。方程式は der(h) = v と der(v) = -g の 2 本で、釣り合っている。g を数えると 3 個になるが、g は値の決まったパラメータで未知数ではない。der を別変数として数えると 4 個になるが、それは初期化問題の数え方（導関数も未知数に加える）であって、通常の釣り合いの数え方ではない。
+- id: S-CON-005
+  field: 方程式ベースのモデリングと Modelica の考え方
+  importance: B
+  topics:
+  - フラット化
+  - instantiateModel
+  question: |-
+    次のモデル Flat をフラット化した結果（OpenModelica 1.27.2 の `instantiateModel` の出力）では、部品 g の変数 k は [[]]。
+    ```modelica
+    block Gain
+      parameter Real k = 2;
+      input Real u;
+      output Real y;
+    equation
+      y = k * u;
+    end Gain;
+
+    model Flat
+      Gain g(k = 3);
+      Real x;
+    equation
+      g.u = time;
+      x = g.y;
+    end Flat;
+    ```
+  choices:
+  - '`g.k` というドット付きの名前の parameter になり、値は 3.0 になっている'
+  - '`g.k` という名前の変数として残るが、値は部品 Gain の既定値 2 のままで、修飾は式に反映されない'
+  - フラット化では部品の中の変数は出力されず、`g.y = g.k * g.u` のような方程式だけが残る
+  - '`g` が消えて `k` という名前の parameter になり、値は 3.0 になっている'
+  answer: 1
+  explanation: フラット化は階層を消して、部品の変数を g.k・g.u・g.y のようなドット付きの名前の変数にする。修飾 k = 3 は g.k の値になるので、parameter Real g.k = 3.0 と出る。名前から g が消えるわけではなく、別の部品が同じ k を持てるようにドット付きで区別している。修飾が反映されないことはなく、既定値 2 を上書きする。変数の宣言も出力されるので、方程式だけが残るという読み方も誤りである。
+- id: S-CON-006
+  field: 方程式ベースのモデリングと Modelica の考え方
+  importance: A
+  topics:
+  - 言語の規則
+  - 処理系の挙動
+  question: 次のうち、Modelica 言語仕様が定めることは [[]] である。
+  choices:
+  - '`checkModel` が方程式と変数の個数を出力するときの書式と文言'
+  - 数値解法の既定値（`dassl` など）と、許容誤差の既定の大きさ
+  - シミュレーションの結果を `.mat` 形式のファイルに書き出す手順
+  - シミュレーション結果が満たすべき方程式の集まり（ソルバは定めない）
+  answer: 4
+  explanation: 仕様は、モデルをフラットな方程式の系に写す規則と、結果が満たすべき方程式を定めるが、どう数値的に解くかは定めない。既定のソルバや許容誤差、checkModel の出力の書式、結果ファイルの形式はいずれも処理系（OpenModelica）が決める事柄で、別の処理系では違ってよい。「言語の規則」と「処理系の挙動」を混ぜて覚えると、別の処理系に移ったときに戸惑う。
+- id: S-CON-007
+  field: 方程式ベースのモデリングと Modelica の考え方
+  importance: A
+  topics:
+  - loadFile
+  - getErrorString
+  - 翻訳
+  question: OpenModelica 1.27.2 で、構文エラーのあるファイルを `loadFile` したのに、続けて `simulate` を呼んだ。このとき起きることは [[]]。
+  choices:
+  - '`loadFile` は false を返すだけで止まらず、`simulate` が「クラスが無い」という別の形で失敗する'
+  - '`loadFile` の失敗は `simulate` の呼び出し時に再検査され、元の構文エラーがそのまま報告される'
+  - '`loadFile` はエラー行以外を読み込み、`simulate` はエラー行を無視した部分的なモデルで成功する'
+  - '`loadFile` が構文エラーで例外を出してスクリプトを止めるので、`simulate` は実行されず何も表示されない'
+  answer: 1
+  explanation: loadFile は構文エラーでも例外にならず、戻り値 false と、理由のたまったメッセージを残して続行する。そのため後続の simulate が「そのクラスが見つからない」という離れた症状で失敗し、原因が分かりにくくなる。スクリプトでは loadFile の戻り値を確かめ、false なら理由を表示する習慣が要る。ファイルが部分的に読み込まれるわけでも、simulate が構文エラーを再報告するわけでもない。
+- id: S-CON-008
+  field: 方程式ベースのモデリングと Modelica の考え方
+  importance: B
+  topics:
+  - RC 回路
+  - 解析解
+  - 時定数
+  question: |-
+    次の RC 回路のモデルを OpenModelica 1.27.2 で t = 2 まで解いたとき、コンデンサ電圧 vc(2) は [[]] V になる。
+    ```modelica
+    model RC
+      parameter Real R = 2000;
+      parameter Real C = 1e-3;
+      parameter Real V = 10;
+      Real vc(start = 0, fixed = true);
+    equation
+      R * C * der(vc) = V - vc;
+    end RC;
+    ```
+  choices:
+  - '3.93'
+  - '6.32'
+  - '8.65'
+  - '10.00'
+  answer: 2
+  explanation: R * C * der(vc) = V - vc の時定数は R * C = 2000 * 1e-3 = 2 秒で、vc(t) = V * (1 - exp(-t / 2)) になる。t = 2 では 10 * (1 - exp(-1)) = 6.32 V である。3.93 は t = 1 の値（t を 2 秒ではなく 1 秒で評価した）、8.65 は時定数を 1 秒と取り違えた値（1 - exp(-2)）、10.00 は t を十分大きく取った終値である。時定数は parameter の積であり、R と C の値が違えば同じ t でも別の値になる。
+- id: S-CON-009
+  field: 方程式ベースのモデリングと Modelica の考え方
+  importance: A
+  topics:
+  - DAE
+  - 代数方程式
+  question: Modelica で、微分方程式と、微分を含まない代数方程式を同じモデルに書いたとき、その扱いとして正しいのは [[]] である。
+  choices:
+  - どちらも equation 節に並べて書けばよく、代数変数の消去や並べ替えは処理系が行う
+  - 代数方程式は algorithm 節にまとめ、微分方程式だけを equation 節に書く
+  - 代数方程式を含むモデルは、仕様で認められておらず、微分方程式だけのモデルに限られる
+  - 代数方程式の変数は、書く側が手で消去して微分方程式だけにしてからでないと翻訳できない
+  answer: 1
+  explanation: Modelica の equation 節には、微分を含む式も含まない式も区別なく書ける。どの変数がどの式から決まるかの判断と、代数変数の消去、並べ替えは処理系の仕事である。algorithm 節は代入文の並びを書く節で、代数方程式の置き場ではない。手で消去する必要はなく、DAE（微分代数方程式）はこの言語が最初から想定している対象である。
+- id: S-CON-010
+  field: 方程式ベースのモデリングと Modelica の考え方
+  importance: B
+  topics:
+  - 落下
+  - 解析解
+  - 地面で止まらない
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 2 まで解いたとき、h(2) は [[]] m になる。
+    ```modelica
+    model Fall
+      parameter Real g = 9.81;
+      Real h(start = 10, fixed = true);
+      Real v(start = 0, fixed = true);
+    equation
+      der(h) = v;
+      der(v) = -g;
+    end Fall;
+    ```
+  choices:
+  - '-29.24'
+  - '-9.62'
+  - '0.00'
+  - '5.10'
+  answer: 2
+  explanation: der(v) = -g から v = -g * t、h = 10 - g * t^2 / 2 になる。モデルには地面で止める記述（when による reinit など）が無いので、h は 0 で止まらずに負の値へ進む。t = 2 では 10 - 9.81 * 4 / 2 = -9.62 である。0.00 は地面で止まると考えた値で、止まるのは 8 章の when を足したときだけである。5.10 は t = 1 の値、-29.24 は 1/2 を落として 10 - 9.81 * 2^2 とした値である。
+- id: S-CLS-001
+  field: クラスと宣言
+  importance: A
+  topics:
+  - record
+  - 制約
+  - OpenModelica の寛容さ
+  question: |-
+    次のモデルは record R に equation 節を書いている。仕様と OpenModelica 1.27.2 の関係として正しいのは [[]] である。
+    ```modelica
+    record R
+      Real a;
+    equation
+      a = 1;
+    end R;
+
+    model UseRec
+      R r;
+    end UseRec;
+    ```
+  choices:
+  - 仕様も OpenModelica 1.27.2 の `checkModel` も、record に方程式を書くと翻訳でエラーにする
+  - 仕様は record に方程式を書くことを認めており、`checkModel` も成功を返して方程式を使う
+  - 仕様は認めないが、OpenModelica 1.27.2 は record の方程式を無視して成功とし、警告も出さない
+  - 仕様は record の方程式を認めないが、OpenModelica 1.27.2 の `checkModel` は拒否せず、成功を返す
+  answer: 4
+  explanation: 仕様 4.7 節は、record には公開の節だけが許され、equation・algorithm・protected は書けないと定める。ところが OpenModelica 1.27.2 の checkModel は、この違反を検査せずに成功を返した。「処理系が通した」ことは「仕様で正しい」ことの証拠にならない。方程式を無視するわけではなく、1 本の方程式として数えている（結果は方程式 1 本・変数 1 個）。専用クラスの制約は、処理系の挙動に頼らず仕様のとおりに覚える。
+- id: S-CLS-002
+  field: クラスと宣言
+  importance: A
+  topics:
+  - parameter
+  - 可変性
+  - 連続変数
+  question: |-
+    次のモデルを翻訳（`simulate`）したときの結果として、仕様に沿っているのは [[]] である。
+    ```modelica
+    model ParamBad
+      Real x(start = 1, fixed = true);
+      parameter Real p = x * 2;
+    equation
+      der(x) = -x;
+    end ParamBad;
+    ```
+  choices:
+  - p は初期時刻の x の値で一度だけ決まり、以後は変わらない parameter として扱われて成功する
+  - x が fixed = true の状態変数なので、p の式に使うことが許され、成功する
+  - p は x の値の変化に合わせて毎ステップ更新され、成功する
+  - parameter p の式が連続変数 x に依存しているので、可変性の規則に反してエラーになる
+  answer: 4
+  explanation: parameter の式は、定数・パラメータ（と評価できる式）だけから成る必要があり、時間とともに変わる連続変数には依存できない。x は連続時間の変数なので、p = x * 2 は可変性の高い式を低い可変性の変数に束縛する形になり、エラーになる。「初期時刻の値で一度だけ決まる」という読みは、parameter を初期値付きの変数と取り違えたもので、初期時刻の値で決めたいなら initial equation と fixed = false の parameter を使う。fixed = true が付くのは x の初期値であり、x を定数にするわけではない。
+- id: S-CLS-003
+  field: クラスと宣言
+  importance: A
+  topics:
+  - constant
+  - 値の必須
+  question: |-
+    次のモデルで、値を与えていない constant c を使っている。OpenModelica 1.27.2 で `simulate` したとき [[]]。
+    ```modelica
+    model ConstBad
+      constant Real c;
+      Real y = c;
+    end ConstBad;
+    ```
+  choices:
+  - constant には値が必要で、c に値が無いので翻訳でエラーになる
+  - 警告だけが出て、c は最初に y に代入された値で固定される
+  - c は parameter と同じく初期化で決まる値として扱われ、成功する
+  - c は 0 として扱われ、y = 0 でシミュレーションが成功する
+  answer: 1
+  explanation: constant は翻訳時に値が決まる量で、宣言の式か修飾で値を与えなければならない。値の無い constant を使うとエラーになる。0 に補われることも、parameter のように初期化で決まることもない。parameter であれば、値は宣言・修飾・initial equation のどれかで与えるが、constant は翻訳時に決まる必要があるので initial equation では与えられない。
+- id: S-CLS-004
+  field: クラスと宣言
+  importance: A
+  topics:
+  - parameter
+  - 値の与え方
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で `simulate` したとき、結果は [[]]。
+    ```modelica
+    model ParamNoValue
+      parameter Real q;
+      Real x(start = 0, fixed = true);
+    equation
+      der(x) = q;
+    end ParamNoValue;
+    ```
+  choices:
+  - q は実行時に外部から与える入力として扱われ、既定値なしでシミュレーションが始まる
+  - q は 0 として扱われ、x は 0 のまま、シミュレーションは成功する
+  - q は initial equation が無くても、方程式 der(x) = q から逆算されて決まる
+  - q に値も start 属性も無く、値が決められないので、翻訳でエラーになる
+  answer: 4
+  explanation: parameter は宣言の式・修飾・initial equation のどれかで値を与える必要がある。ここではどれも無く、start 属性も無いので、値が決まらずエラーになる。0 の既定値は補われない。der(x) = q は q を使う式であり、q を決める式ではない（parameter はシミュレーション中は変わらない量で、方程式で決める対象にしない）。実行時の入力になるのは input を付けた変数であり、parameter ではない。
+- id: S-CLS-005
+  field: クラスと宣言
+  importance: A
+  topics:
+  - 離散時間
+  - Integer
+  - 連続変数
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 2 まで解いたとき、Integer の n(2) は [[]] になる。
+    ```modelica
+    model Kinds
+      constant Real g = 9.81;
+      parameter Real m = 2;
+      Real x(start = 0, fixed = true);
+      Integer n;
+    equation
+      der(x) = m * g;
+      n = integer(floor(x));
+    end Kinds;
+    ```
+  choices:
+  - '0'
+  - '19'
+  - '39'
+  - '40'
+  answer: 3
+  explanation: der(x) = m * g = 19.62 から x(2.0) = 39.24 で、n = integer(floor(x)) は 39 になる。n は Integer なので離散時間の変数で、値が変わるのはイベント（floor の値が変わる瞬間）だけだが、イベントのたびに x の床に追従するので、t = 2 では 39 である。40 は四捨五入と取り違えた値（floor は切り捨て）、19 は t = 1 の値、0 は Integer が start のまま動かないと考えた値である。constant の g は値に置き換わり、変数としては残らない。
+- id: S-CLS-006
+  field: クラスと宣言
+  importance: B
+  topics:
+  - 列挙型
+  - リテラルの順序
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で解いたとき、k の値は [[]] である。
+    ```modelica
+    type Mode = enumeration(idle, run, fault);
+
+    model EnumNo
+      Integer k = Integer(Mode.fault);
+    end EnumNo;
+    ```
+  choices:
+  - '1'
+  - '2'
+  - '3'
+  - エラー（列挙型は Integer に変換できない）
+  answer: 3
+  explanation: 列挙型では、リテラルの宣言順に意味があり、1 から数える。fault は 3 番目なので、Integer(Mode.fault) は 3 である。0 から数えて 2 とするのは C 言語の enum のような読みで、Modelica は 1 から数える。1 は最初のリテラル idle の番号である。Integer への変換は Integer(…) で行えるので、エラーにはならない。
+- id: S-CLS-007
+  field: クラスと宣言
+  importance: A
+  topics:
+  - protected
+  - 可視性
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で `checkModel` にかけたときの結果は [[]] である。
+    ```modelica
+    model Decl
+      parameter Real m = 2;
+    protected
+      Real hidden = 7;
+    end Decl;
+
+    model Outside
+      Decl d;
+      Real y = d.hidden;
+    end Outside;
+    ```
+  choices:
+  - protected の hidden をドット付きで外から読もうとしているので、エラーになる
+  - 警告だけが出て、y には hidden の値が入る
+  - protected の要素は parameter のときだけ外から読めるので、hidden が Real なら成功する
+  - hidden は d の内部で公開されないが、使う側のモデルからは読めるので、y = 7 として成功する
+  answer: 1
+  explanation: protected の要素には、ドット付き（d.hidden）では外から触れない。仕様 4.1 節の規則で、クラスの中では hidden と書いて使えるが、外側のモデルから読むことはできず、OpenModelica も「protected の要素への不正なアクセス」とする。警告で済むことはない。parameter だけを例外にする規則は無く、Real でも parameter でも同じである。
+- id: S-CLS-008
+  field: クラスと宣言
+  importance: B
+  topics:
+  - min
+  - OpenModelica の挙動
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で `simulate` したとき、parameter m が `min = 0` に反することの扱いは [[]] である。
+    ```modelica
+    model MinMax
+      parameter Real m(min = 0) = -1;
+      Real x(start = 0, fixed = true);
+    equation
+      der(x) = m;
+    end MinMax;
+    ```
+  choices:
+  - 翻訳の段階でエラーとなり、シミュレーションは始まらない
+  - m は min に丸められて 0 として扱われ、違反の報告も出ずに成功する
+  - 初期化の段階で失敗として止まり、結果ファイルは作られない
+  - assert の違反として警告が報告されるが、実行は止まらず、成功する
+  answer: 4
+  explanation: 仕様は、min・max を値の範囲外で成り立たなければならない assert として定める。OpenModelica 1.27.2 では、parameter の m = -1 が min = 0 に反しても、違反が警告として報告されるだけで実行は止まらない。min・max は範囲の宣言であって、値を強制的に丸める機能でも、実行を止める機能でもない。範囲を守らせたいときは、方程式側で守るか、assert を書く。
+- id: S-CLS-009
+  field: クラスと宣言
+  importance: B
+  topics:
+  - unit
+  - SI
+  - 警告
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたとき、l + t0 についての扱いは [[]] である。
+    ```modelica
+    model Units
+      import SI = Modelica.Units.SI;
+      SI.Length l = 2;
+      SI.Time t0 = 4;
+      Real bad = l + t0;
+    end Units;
+    ```
+  choices:
+  - 単位の不整合の警告が出るが、検査は成功する
+  - 単位の不整合がエラーになり、検査は失敗する
+  - 単位の検査は実行時にだけ行われ、checkModel では何も報告されない
+  - SI.Length と SI.Time はどちらも Real なので、何の報告もなく成功する
+  answer: 1
+  explanation: Modelica.Units.SI の型は unit 属性を持つ Real で、l は m、t0 は s の単位が付く。OpenModelica は式の単位の整合を検査し、l + t0 の不整合に「INCONSISTENT due to specified unit information」の警告を出すが、翻訳自体は成功する。警告であってエラーではなく、実行時だけの検査でもない。この検査は OpenModelica の機能で、仕様が検査を義務づけているわけではない。
+- id: S-CLS-010
+  field: クラスと宣言
+  importance: A
+  topics:
+  - connector
+  - 専用クラス
+  question: connector クラスの中に書けないものは [[]] である。
+  choices:
+  - 別の connector 型の部品
+  - equation 節
+  - input を付けた Real 変数（信号のコネクタ）
+  - flow を付けた Real 変数
+  answer: 2
+  explanation: connector は公開の節だけを持てる専用クラスで、equation・algorithm・protected の節は書けない。コネクタは方程式を持たず、接続の方程式は connect が作る。flow を付けた変数は電流・力のような流れの量を表すのに使い、input・output は信号のコネクタに使い、別の connector 型の部品を入れ子にして階層コネクタを作ることもできる。
+- id: S-CLS-011
+  field: クラスと宣言
+  importance: A
+  topics:
+  - package
+  - 専用クラス
+  question: package の中に宣言できるものとして正しいのは [[]] である。
+  choices:
+  - '`parameter Real k = 2;` のようなパラメータ'
+  - '`Real x;` のような連続変数'
+  - '`equation` 節'
+  - '`constant Real g = 9.81;` のような定数'
+  answer: 4
+  explanation: package に置けるのは、クラスの宣言と constant だけである。parameter は値を変えられる量なので、連続変数と同じく置けない。equation 節も持てない。constant は翻訳時に値が決まるので、パッケージの定数として共有できる。
+- id: S-CLS-012
+  field: クラスと宣言
+  importance: B
+  topics:
+  - block
+  - input
+  - output
+  question: block の公開のコネクタ部品について、parameter・constant ではない変数に付ける必要があるのは [[]] である。
+  choices:
+  - input か output を付ける
+  - discrete を付ける
+  - flow を付ける
+  - stream を付ける
+  answer: 1
+  explanation: block はブロック線図のための専用クラスで、公開のコネクタ部品の変数（parameter・constant を除く）には input か output が必要になる。接続の向きがブロック線図の因果で決まるようにするためである。flow・stream は物理のコネクタの量で、block の条件ではない。discrete は変数の可変性の接頭辞で、因果とは無関係である。
+- id: S-EQN-001
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - 釣り合い
+  - checkModel
+  - 方程式不足
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけ、続けて `simulate` したときの結果は [[]] である。
+    ```modelica
+    model Under
+      Real x;
+      Real y;
+    equation
+      x = 2 * y;
+    end Under;
+    ```
+  choices:
+  - '`checkModel` も `simulate` も成功し、x = 2 * y から y が自由な値として選ばれて成功する'
+  - '`checkModel` は方程式 1 本・変数 2 個と報告して成功し、`simulate` は y を 0 として成功する'
+  - '`checkModel` が方程式不足を検出して失敗し、`simulate` は呼ぶ前に別の理由で止まる'
+  - '`checkModel` は方程式 1 本・変数 2 個と報告して成功し、`simulate` の翻訳が方程式不足でエラーにする'
+  answer: 4
+  explanation: OpenModelica の checkModel は方程式と変数の個数を報告するだけで、釣り合っていなくても「成功」と言う。不足を拒否するのは simulate の翻訳の段階で、「方程式が足りない」とエラーにする。y が 0 に補われることも、自由な値として選ばれることもない。方程式を足すか、y を parameter にするかを書く側が決める。
+- id: S-EQN-002
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - 釣り合い
+  - 過決定
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したときの結果は [[]] である。
+    ```modelica
+    model Over
+      Real x;
+    equation
+      x = 1;
+      x = 2;
+    end Over;
+    ```
+  choices:
+  - 2 本の方程式から x の初期値が決まり、シミュレーション中は x の方程式が無いものとして成功する
+  - 方程式が多すぎる（過決定）ので、翻訳でエラーになる
+  - 後ろに書いた x = 2 が優先され、x = 2 でシミュレーションが成功する
+  - 最初に書いた x = 1 が優先され、x = 1 でシミュレーションが成功する
+  answer: 2
+  explanation: x = 1 と x = 2 は、同じ未知数 x に 2 本の方程式を与える。順序に意味は無く、後が優先される代入ではないので、どちらかが勝つことはない。方程式 2 本・未知数 1 個で過決定となり、OpenModelica の翻訳が「方程式が多すぎる」とエラーにする。矛盾した式と数が合わない式は、どちらもバランスの崩れとして扱われる。
+- id: S-EQN-003
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - 配列
+  - 釣り合い
+  - checkModel
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたとき、報告される方程式と変数の数は [[]] である。
+    ```modelica
+    model Cnt
+      parameter Real k = 2;
+      Real a;
+      Real b[2];
+    equation
+      a = k;
+      b = {a, 2 * a};
+    end Cnt;
+    ```
+  choices:
+  - 方程式 3 本・変数 3 個（配列は要素ごとに数え、parameter の k は数えない）
+  - 方程式 2 本・変数 3 個（b = {a, 2 * a} を 1 本の方程式、b の要素を 2 変数と数える）
+  - 方程式 2 本・変数 2 個（配列 b は 1 つの変数・1 本の方程式として数える）
+  - 方程式 3 本・変数 4 個（parameter の k も未知数に数える）
+  answer: 1
+  explanation: 未知数は parameter・constant ではない変数のスカラー要素で、配列は要素ごとに数える。a が 1 個、b が 2 個の計 3 個で、k は値の決まった parameter なので数えない。方程式も配列方程式 b = {a, 2 * a} は 2 本のスカラー方程式として数え、a = k の 1 本を足して 3 本になる。配列を 1 本・1 個と数えると 2 と 2 になるが、釣り合いはスカラー要素ごとに判定される。
+- id: S-EQN-004
+  field: 方程式と初期化
+  importance: B
+  topics:
+  - 束縛方程式
+  - 釣り合い
+  question: |-
+    次のモデルで、宣言に付けた `Real a = 1;` は、釣り合いの数え方では [[]] ものとして扱われる。
+    ```modelica
+    model Bind
+      Real a = 1;
+      Real b;
+    equation
+      b = a + 1;
+    end Bind;
+    ```
+  choices:
+  - 方程式 1 本として数える（equation 節の a = 1 と同じ）
+  - 開始時にだけ有効な、初期方程式 1 本として数え、釣り合いには入れない
+  - parameter と同じく、未知数にも方程式にも数えず、値だけを持つ
+  - 初期値の指定にすぎず、方程式には数えず、a は自由な未知数とする
+  answer: 1
+  explanation: 宣言に付けた束縛（Real a = 1）は、equation 節に a = 1 と書いたのと同じ方程式 1 本で、シミュレーション中ずっと成り立つ。a は未知数のままで、方程式が 1 本付くので a = 1 と b = a + 1 の 2 本、a と b の 2 個で釣り合う。初期値の指定は start 属性の役割で、束縛は初期時刻だけの条件ではない。parameter にしない限り、未知数ではなくなることもない。
+- id: S-EQN-005
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - 初期化
+  - start
+  - fixed
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したとき、x(0) と報告について正しいのは [[]] である。
+    ```modelica
+    model InitStart
+      Real x(start = 1);
+    equation
+      der(x) = -x;
+    end InitStart;
+    ```
+  choices:
+  - 初期条件が足りないので翻訳がエラーになり、シミュレーションは始まらず結果も得られない
+  - start が初期値として強制されるので、警告は出ず x(0) = 1 の初期値で成功する
+  - 初期条件が完全でないという警告が出るが、start = 1 が使われ、x(0) = 1 で成功する
+  - fixed の既定が false なので start は無視され、警告つきで x(0) = 0 として成功する
+  answer: 3
+  explanation: fixed = false の start は、初期化問題を解くときの初期推定値にすぎず、値を強制しない。OpenModelica 1.27.2 はこのモデルで警告を出しつつ start = 1 を使って初期化し、成功する（仕様は、処理系が診断つきで初期方程式を補うことを認める）。警告を放置すると、補われ方は処理系しだいになる。値を強制したいなら fixed = true にする。start が無視されて 0 になるのではなく、推定値として使われる。
+- id: S-EQN-006
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - initial equation
+  - 定常状態
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 1 まで解いたとき、x(1) は [[]] になる。
+    ```modelica
+    model InitSteady
+      parameter Real V = 4;
+      Real x;
+    equation
+      der(x) = V - x;
+    initial equation
+      der(x) = 0;
+    end InitSteady;
+    ```
+  choices:
+  - '0.00'
+  - '1.47'
+  - '2.53'
+  - '4.00'
+  answer: 4
+  explanation: initial equation der(x) = 0 は、初期時刻に der(x) = V - x = 0、すなわち x = V = 4 を課すので、モデルは定常状態から始まり、x は 4 のまま動かない。2.53 は start の既定（0）から始めた場合の値 4 * (1 - exp(-1)) で、初期方程式を見落とした答えである。1.47 は x が 4 から 0 へ減衰するという読み（4 * exp(-1)）で、V が駆動する項であることを見落としている。0.00 は何も駆動しないという読みである。
+- id: S-EQN-007
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - 初期化
+  - 過剰指定
+  - 矛盾
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で `simulate` したときの結果は [[]] である。
+    ```modelica
+    model InitOver
+      Real x(start = 1, fixed = true);
+    equation
+      der(x) = -x;
+    initial equation
+      x = 2;
+    end InitOver;
+    ```
+  choices:
+  - fixed = true の start が優先され、initial equation は無視されて x(0) = 1 で成功する
+  - initial equation が start に優先され、x(0) = 2 で成功する
+  - 2 つの値の平均が採られ、x(0) = 1.5 で成功する
+  - x に初期条件が 2 つ（fixed の start と initial equation）あり、矛盾するので初期化で失敗する
+  answer: 4
+  explanation: fixed = true の start は x = 1 という初期方程式を足し、initial equation は x = 2 を足す。同じ未知数に矛盾する初期条件が 2 つあるので過剰指定になり、初期化の段階で整合しないとして実行が止まる。どちらかが優先されることも、平均が採られることもない。初期条件の数は、状態の数（ここでは 1）だけ数えて過不足なく与える。
+- id: S-EQN-008
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - fixed
+  - parameter
+  - 初期化
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で解いたとき、y0 の値は [[]] である。
+    ```modelica
+    model FixedFalse
+      Real x(start = 2, fixed = true);
+      parameter Real y0(fixed = false);
+    equation
+      der(x) = -x;
+    initial equation
+      y0 = 3 * x;
+    end FixedFalse;
+    ```
+  choices:
+  - '0'
+  - '2'
+  - '5'
+  - '6'
+  answer: 4
+  explanation: fixed = false の parameter は、値が初期化で決まる未知数になり、initial equation の y0 = 3 * x で決める。x の初期値は start = 2 で fixed = true なので、y0 = 6 になる。0 は parameter に値が無ければ 0 だと思った値、2 は x の値をそのまま写した値、5 は 3 * x を 3 + x と読んだ値である。parameter は値が変わらない量だが、その値を初期化で決める道がある。
+- id: S-EQN-009
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - if 方程式
+  - 分岐の方程式数
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したときの結果は [[]] である。
+    ```modelica
+    model IfBad
+      Real v(start = 2, fixed = true);
+      Real w;
+    equation
+      if time > 0.5 then
+        der(v) = -v;
+        w = 1;
+      else
+        der(v) = -v;
+      end if;
+    end IfBad;
+    ```
+  choices:
+  - 条件が time を含む if 方程式は書けないので、構文エラーになる
+  - 条件が時間で変わるのに、分岐の方程式の数が違う（2 本と 1 本）ので、方程式不足のエラーになる
+  - else 側で足りない方程式は 0 本で補われ、w は 0.5 秒前は 0 になって成功する
+  - time > 0.5 を過ぎると w の方程式が加わるので、成功して w は 0.5 秒以降に 1 になる
+  answer: 2
+  explanation: 条件が評価できる式（パラメータなど）でない if 方程式は、どの分岐も同じ数の方程式を持たなければならない。ここでは then 側が 2 本、else 側が 1 本で、時間の途中で方程式の数が変わると未知数 w が決まらない期間が生じる。OpenModelica は方程式不足でエラーにする。方程式が時刻の途中で増えることも、足りない分が 0 本に補われることもない。条件が time を含む if 方程式そのものは、分岐の数が揃っていれば書ける。
+- id: S-EQN-010
+  field: 方程式と初期化
+  importance: B
+  topics:
+  - if 方程式
+  - parameter 条件
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` して、t = 1 の w を読んだときの結果は [[]] である。
+    ```modelica
+    model IfPar
+      parameter Boolean b = true;
+      Real x(start = 1, fixed = true);
+      Real w;
+    equation
+      der(x) = -x;
+      if b then
+        w = 1;
+      else
+        der(w) = 1;
+      end if;
+    end IfPar;
+    ```
+  choices:
+  - 条件 b が parameter なので翻訳時に then の分岐が選ばれ、w は 1 になる
+  - else 側の der(w) = 1 も有効なまま残り、w は 1 から時間とともに増え続ける
+  - 分岐の方程式の種類が違う（代数式と微分方程式）ので、翻訳でエラーになる
+  - b の値に関わらず w の式が決まらず、w は初期値のまま変化しない
+  answer: 1
+  explanation: 条件が評価できる式（ここでは parameter）の if 方程式は、翻訳時に 1 つの分岐だけが選ばれ、選ばれなかった分岐は無かったことになる。then 側の w = 1 だけが残るので、方程式と未知数は釣り合い、w = 1 になる。分岐ごとの方程式の種類が違っても構わない（数と種類を揃える必要があるのは、時間で条件が変わる場合）。else 側が有効なまま残ることも、w が決まらないこともない。
+- id: S-EQN-011
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - assert
+  - 初期化
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したときの結果は [[]] である。
+    ```modelica
+    model Guard
+      parameter Real p = -1;
+      Real x(start = 1, fixed = true);
+    equation
+      der(x) = -x;
+      assert(p > 0, "p must be positive");
+    end Guard;
+    ```
+  choices:
+  - assert は方程式 p > 0 として扱われ、p が -1 から 1 に補正されて成功する
+  - assert は警告として記録されるだけで、x の計算は続き、成功する
+  - assert は x の方程式に数えられ、方程式が 1 本多くなって翻訳でエラーになる
+  - assert の条件 p > 0 が偽なので、初期化の時点で実行が止まり、失敗する
+  answer: 4
+  explanation: assert(条件, メッセージ) は、条件が偽になると実行を止める（既定のレベルは error）。ここでは p が -1 のパラメータなので、初期化の時点で条件が偽になり、「初期化の途中で assert により終了した」と失敗する。警告だけで続行するのは、レベルを warning にしたときの話である。assert は変数の値を補正しない。また方程式の数には数えない（空の関数呼び出しは 0 本）。
+- id: S-EQN-012
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - der
+  - 2 階の導関数
+  - OpenModelica の挙動
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` すると、[[]]。
+    ```modelica
+    model SecondOrder
+      Real x(start = 1, fixed = true);
+      Real v(start = 0, fixed = true);
+    equation
+      der(der(x)) = -4 * x;
+      v = der(x);
+    end SecondOrder;
+    ```
+  choices:
+  - 成功し、x は x(0) = 1 から x(t) = cos(2 * t) で振動する結果になる
+  - 成功し、der(der(x)) は der(x) を 2 回かけた値として計算される
+  - 1 階より高い導関数は未対応で翻訳に失敗するので、v = der(x) の形に分ける
+  - 成功するが、階数が高く初期条件が足りないという警告が出る
+  answer: 3
+  explanation: OpenModelica 1.27.2 は、2 階以上の導関数 der(der(x)) を含むモデルを「1 階より高い導関数は未対応」として翻訳できない。確実な書き方は、速度の変数 v を使って v = der(x) と der(v) = -4 * x の 2 本の 1 階の式に分けることである。これは処理系の挙動で、仕様上の適否は別の話である。成功して cos(2 * t) になるのは分けた書き方のとき。
+- id: S-EQN-013
+  field: 方程式と初期化
+  importance: A
+  topics:
+  - 初期化
+  - 2n+m
+  question: 状態が n 個、出力が m 個の ODE の初期化問題で、解くべき未知数の数（導関数も含める）は [[]] である。
+  choices:
+  - n
+  - 2n + m
+  - n + m
+  - n + 2m
+  answer: 2
+  explanation: 通常の解析では状態 n 個と出力 m 個の n + m 個の未知数を解くが、初期化では導関数 der(x) も未知の代数変数として扱うので n 個増えて 2n + m 個になる。足りない n 本の方程式を、initial equation または fixed = true の start で与える。n + m は通常の解析の数、n は状態だけを数えた値、n + 2m は出力の導関数を数えた誤りである。
+- id: S-EQN-014
+  field: 方程式と初期化
+  importance: B
+  topics:
+  - equation 節
+  - 複数出力
+  question: equation 節に書けるものとして正しいのは [[]] である。
+  choices:
+  - '`while c > 0 loop` で始まる、条件つきの繰り返し'
+  - '`return;` のように、関数から戻る文'
+  - '`(a, b) = f(x);` のように、複数の出力を持つ関数を呼ぶ等式'
+  - '`x := y + 1;` のように、:= で値を入れる代入文'
+  answer: 3
+  explanation: equation 節には、等式・複数の出力を受ける関数呼び出しの等式・for 方程式・if 方程式・when 方程式・connect・assert・terminate などの「方程式」を書ける。代入（:=）・while・return は文であり、algorithm 節の中だけで使える。equation 節に := を書くと構文エラーになる。
+- id: S-CNT-001
+  field: コネクタと接続
+  importance: A
+  topics:
+  - connect
+  - potential
+  - flow
+  question: |-
+    次のモデルを OpenModelica 1.27.2 の `instantiateModel` でフラット化したとき、3 つの端子 a.p・b.p・c.p を 1 点につないだ connect が作る方程式は [[]] である。
+    ```modelica
+    connector Pin
+      Real v;
+      flow Real i;
+    end Pin;
+
+    model Dummy
+      Pin p;
+    end Dummy;
+
+    model Inside3
+      Dummy a, b, c;
+    equation
+      connect(a.p, b.p);
+      connect(b.p, c.p);
+    end Inside3;
+    ```
+  choices:
+  - 電位 v も電流 i も、すべて等しい
+  - 電位 v は a・b・c の和が 0 で、電流 i はすべて等しい
+  - 電位 v も電流 i も、a・b・c の和が 0
+  - 電位 v はすべて等しく、電流 i は a・b・c の和が 0
+  answer: 4
+  explanation: connect は、同名の変数どうしを接続集合にまとめ、ポテンシャル変数（v）には「すべて等しい」、流れ変数（i）には「和が 0」の方程式を作る。1 点に集まる電流の和が 0 になるのはキルヒホッフの電流則そのもので、電位は 1 点なら共通の値になる。potential と flow を入れ替えた読み、両方を等しいとする読み、両方を和 0 とする読みは、いずれも物理として成り立たない。電位がすべて和 0 だと電位が 0 に強制され、電流がすべて等しいと流れが保存されない。
+- id: S-CNT-002
+  field: コネクタと接続
+  importance: A
+  topics:
+  - inside
+  - outside
+  - 符号
+  question: |-
+    次のモデル Hub を `instantiateModel` でフラット化したとき、流れ変数の和が 0 の式では、外側のコネクタ p の i は [[]]。
+    ```modelica
+    connector Pin
+      Real v;
+      flow Real i;
+    end Pin;
+
+    model Dummy
+      Pin p;
+    end Dummy;
+
+    model Hub
+      Pin p;
+      Dummy d1, d2;
+    equation
+      connect(p, d1.p);
+      connect(d1.p, d2.p);
+    end Hub;
+    ```
+  choices:
+  - p.i だけ符号が負になる（`d2.p.i + d1.p.i - p.i = 0`）
+  - 部品の d1.p.i・d2.p.i と同じく、すべて正の符号のまま足される
+  - p.i だけ正で、部品の d1.p.i・d2.p.i が負になる
+  - 外側のコネクタの流れ変数は和の式に入らず、別に p.i = 0 の式が置かれる
+  answer: 1
+  explanation: connect を書いたクラスから見て、自分のクラスのコネクタ（p）は外側（outside）、部品のコネクタ（d1.p・d2.p）は内側（inside）である。流れ変数の和が 0 の式では、内側の変数に正、外側の変数に負の符号が付く。直観的には、外から p に流れ込む電流は、内側の部品へ流れ出ていくので符号が逆になる。すべて正だと、外から入った電流が内側へ流れ出るつり合いが取れない。外側のコネクタも和の式に入る（別に p.i = 0 と置かれることはない）。
+- id: S-CNT-003
+  field: コネクタと接続
+  importance: A
+  topics:
+  - 未接続
+  - flow
+  question: |-
+    次のモデルで部品 d の端子 d.p はどこにもつながれていない。フラット化したとき、d.p の流れ変数 i について生成される方程式は [[]] である。
+    ```modelica
+    connector Pin
+      Real v;
+      flow Real i;
+    end Pin;
+
+    model Dummy
+      Pin p;
+    end Dummy;
+
+    model Open
+      Dummy d;
+    end Open;
+    ```
+  choices:
+  - '`d.p.i = d.p.v`（電位と同じ値になる）'
+  - '`d.p.i = 0.0`（未接続の流れ変数は 0 になる）'
+  - 方程式は生成されず、d.p.i は自由な未知数として残る
+  - '`d.p.v = 0.0`（未接続の端子は電位が 0 になる）'
+  answer: 2
+  explanation: どこにもつながれていない内側のコネクタの流れ変数は、その 1 つだけの接続集合を作り、和が 0 の式から d.p.i = 0 になる。電流の出口が無い端子は、電流 0 の端子として扱われる。そのため、つなぎ忘れはエラーにならず、電流が流れない回路として黙ってシミュレーションされる。電位 d.p.v には方程式が付かない。自由な未知数として残ると釣り合いが崩れるが、実際にはそうならない。
+- id: S-CNT-004
+  field: コネクタと接続
+  importance: A
+  topics:
+  - flow
+  - 和が 0
+  - 符号
+  question: |-
+    次のモデルで Source は端子から電流 2 を送り出し（`p.i = -2`）、Ground の端子 g.p とつながれている。OpenModelica 1.27.2 でシミュレーションしたとき、g.p.i は [[]] になる。
+    ```modelica
+    connector Pin
+      Real v;
+      flow Real i;
+    end Pin;
+
+
+    model Source
+      Pin p;
+    equation
+      p.i = -2;
+    end Source;
+
+    model Ground
+      Pin p;
+    equation
+      p.v = 0;
+    end Ground;
+
+    model Top
+      Source s;
+      Ground g;
+    equation
+      connect(s.p, g.p);
+    end Top;
+    ```
+  choices:
+  - '-2'
+  - '0'
+  - '2'
+  - エラー（電位が決まらない）
+  answer: 3
+  explanation: ピンの流れ変数 i は「端子へ流れ込む電流」を正とする約束で、Source は 2 を送り出すので s.p.i = -2 である。接続集合の和が 0 なので s.p.i + g.p.i = 0、g.p.i = 2 になる。-2 は Source の値をそのまま写した答えで、接続では和が 0 になるので、相手側は符号が逆になる。0 は電流が流れないと思った答えである。電位は Ground が g.p.v = 0 を与えるので、決まらないことはない。
+- id: S-CNT-005
+  field: コネクタと接続
+  importance: A
+  topics:
+  - 流れの保存
+  - 2 端子部品
+  question: |-
+    2 端子の抵抗の部品を作っている。次のモデルに足りないのは、電流について [[]] を表す方程式である。
+    ```modelica
+    model Res
+      Pin p;
+      Pin n;
+      parameter Real R = 1000;
+    equation
+      p.v - n.v = R * p.i;
+    end Res;
+    ```
+  choices:
+  - p.i = n.i（2 つの端子の電流が同じ値になる）
+  - p.i + n.i = 0（一方から流れ込んだ分が他方から流れ出る）
+  - p.v = n.v（2 つの端子の電位が同じ値になる）
+  - p.v + n.v = 0（2 つの端子の電位が逆符号になる）
+  answer: 2
+  explanation: ピンの流れ変数 i は端子へ流れ込む電流なので、抵抗の中を通り抜ける電流は p.i と n.i が逆符号になる。足りないのは p.i + n.i = 0（流れの保存）で、これで Res の方程式と未知数が釣り合う。p.i = n.i と書くと符号の約束を取り違えることになり、検査も翻訳も通るが、コンデンサ電圧が負になる誤った結果が出る。p.v = n.v を足すと、抵抗の式 p.v - n.v = R * p.i と合わせると抵抗の電圧降下が 0 になり、コンデンサ電圧が時定数に従わずに 5 V になる（翻訳は成功する）。p.v + n.v = 0 は物理的な意味を持たない。
+- id: S-CNT-006
+  field: コネクタと接続
+  importance: A
+  topics:
+  - 型の互換
+  - potential
+  - flow
+  question: |-
+    次のモデルの `connect(a, b)` を OpenModelica 1.27.2 で検査すると、[[]]。
+    ```modelica
+    connector P1
+      Real v;
+      flow Real i;
+    end P1;
+
+    connector P2
+      flow Real v;
+      Real i;
+    end P2;
+
+    model Bad
+      P1 a;
+      P2 b;
+    equation
+      connect(a, b);
+    end Bad;
+    ```
+  choices:
+  - ポテンシャルと流れが入れ替わっているので、2 つのコネクタは型が互換でなく、エラーになる
+  - 警告だけが出て、flow を付けた v は通常の変数として扱われて接続される
+  - 変数の数が同じなので成功し、v と v、i と i ではなく、先頭どうしと末尾どうしが組になる
+  - 同名の v と i が組になり、v は等値、i は和が 0 の方程式が作られて成功する
+  answer: 1
+  explanation: connect は、2 つのコネクタの同名の変数を組にする。流れ変数は流れ変数どうし、そうでない変数はそうでない変数どうしでなければならない。P1 の v は potential、P2 の v は flow なので、型が互換でなくエラーになる。名前が同じでも種類が違えば組にできない。位置で組になることも、flow が無視されることもない。potential と flow を取り違えた接続は、検査の段階で見つかる。
+- id: S-CNT-007
+  field: コネクタと接続
+  importance: B
+  topics:
+  - コネクタの釣り合い
+  - OpenModelica の挙動
+  question: |-
+    次のコネクタ P は、ポテンシャル変数 2 個に対して流れ変数が 1 個である。OpenModelica 1.27.2 で `checkModel` にかけると、既定の設定では [[]]。
+    ```modelica
+    connector P
+      Real v1;
+      Real v2;
+      flow Real i;
+    end P;
+
+    model UseP
+      P b;
+    end UseP;
+    ```
+  choices:
+  - 警告もエラーも出ず、`checkModel` は成功する
+  - 釣り合っていないというエラーが出て、`checkModel` は失敗する
+  - 釣り合っていないという警告が出るが、`checkModel` は成功する
+  - '`checkModel` は成功し、`simulate` の段階で初めて釣り合いが検査される'
+  answer: 3
+  explanation: 仕様 9.3.1 節は、単純でないコネクタでは、流れ変数の数がポテンシャル変数の自由度の和（ここでは 2）に等しいことを求める。P は 1 と 2 で釣り合わない。OpenModelica 1.27.2 は既定では警告にとどめ、checkModel は成功する。--strict を付けると同じ違反がエラーになる。警告もなしに通るわけではなく、simulate まで検査が遅れるわけでもない。
+- id: S-CNT-008
+  field: コネクタと接続
+  importance: A
+  topics:
+  - output
+  - 信号の源
+  - 過決定
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけ、続けて `simulate` したとき、出力どうしを `connect` した結果は [[]] である。
+    ```modelica
+    connector RealOut = output Real;
+
+    block Source
+      RealOut y;
+    equation
+      y = 1;
+    end Source;
+
+    model TwoSources
+      Source s1;
+      Source s2;
+    equation
+      connect(s1.y, s2.y);
+    end TwoSources;
+    ```
+  choices:
+  - '`checkModel` の段階で、出力どうしの接続が因果の規則違反として拒否される'
+  - '`simulate` は成功し、後に書いた出力が先に書いた出力を上書きして使われる'
+  - '`simulate` は成功し、2 つの出力の平均が接続先の信号として使われる'
+  - '`checkModel` は成功するが、`simulate` の翻訳が過決定（方程式が多すぎる）として失敗する'
+  answer: 4
+  explanation: 仕様は、因果つきの変数の接続集合に信号の源が 1 つまでであることを求める。出力 s1.y と s2.y をつなぐと源が 2 つになり、規則に反する。OpenModelica 1.27.2 の checkModel は通すが、s1.y = 1・s2.y = 1・s1.y = s2.y で方程式 3 本に対して未知数が 2 個になり、翻訳が過決定として失敗する。平均や上書きの規則は無い。因果の規則の違反は、釣り合いの崩れとして現れることがある。
+- id: S-CNT-009
+  field: コネクタと接続
+  importance: A
+  topics:
+  - connect
+  - algorithm 節
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `loadFile` したときの結果は [[]] である。
+    ```modelica
+    connector Pin
+      Real v;
+      flow Real i;
+    end Pin;
+
+
+    model Alg
+      Pin a;
+      Pin b;
+    algorithm
+      connect(a, b);
+    end Alg;
+    ```
+  choices:
+  - algorithm 節の connect は、シミュレーション開始時に 1 度だけ実行され、読み込みは成功する
+  - algorithm 節の connect は読み込まれるが、実行されずに無視され、読み込みは成功する
+  - algorithm 節に connect を書くと構文エラーになり、`loadFile` は false を返す
+  - algorithm 節の connect は警告つきで equation 節の connect として扱われ、読み込みは成功する
+  answer: 3
+  explanation: connect は代入文でも関数呼び出しでもなく、接続の方程式を作る宣言なので、書けるのは equation 節の中だけである。algorithm 節に書くと構文エラーで、loadFile は false を返す。実行時に 1 度だけ接続を作るという考え方は、connect を命令と取り違えたものである。警告で通ることも、黙って無視されることもない。
+- id: S-CNT-010
+  field: コネクタと接続
+  importance: A
+  topics:
+  - MSL
+  - 流れの向き
+  - ライブラリの約束
+  question: Modelica Standard Library の `Modelica.Electrical.Analog.Interfaces.Pin` で、流れ変数 i の正の向きは [[]] とする約束である。
+  choices:
+  - 端子から部品の外へ流れ出る向き
+  - 電源の + 側から − 側へ向かう向き
+  - p 端子から n 端子へ部品の中を通る向き
+  - 端子（部品）へ流れ込む向き
+  answer: 4
+  explanation: MSL のコネクタでは、流れ変数は「部品へ流れ込む向き」を正とする。これは言語の規則ではなくライブラリの約束で、言語が決めるのは和が 0 の式だけである。自作の部品を MSL の部品とつなぐなら、同じ約束に合わせる。流れ出る向きを正にした部品を混ぜると、符号が食い違って誤った結果になる。2 端子部品の電流 i を p から n への向きと定義するのは OnePort の変数のことで、コネクタの i とは別である。
+- id: S-CNT-011
+  field: コネクタと接続
+  importance: A
+  topics:
+  - 仕様とライブラリ
+  - flow
+  question: 流れ変数について、Modelica 言語の仕様が定めていることは [[]] である。
+  choices:
+  - 流れ変数の和が 0 の式で、内側のコネクタが正、外側のコネクタが負になること
+  - どこにもつながれていないコネクタのポテンシャル変数が 0 になること
+  - 流れ変数の正の向きが、部品へ流れ込む向きであること
+  - 電位を v、電流を i という名前の 1 組で持たせること
+  answer: 1
+  explanation: 仕様 9.2 節は、接続集合の流れ変数について、内側を正・外側を負にした和が 0 という式を作ると定める。流れの正の向き（部品へ流れ込む向き）は、MSL などのライブラリの約束で、言語の規則ではない。未接続のポテンシャル変数に方程式は付かず、0 にもならない。変数の名前を v と i にすることも、言語の規則ではなく、MSL の Pin の約束である。
+- id: S-CNT-012
+  field: コネクタと接続
+  importance: B
+  topics:
+  - inside
+  - outside
+  - コネクタ
+  question: あるクラスの中に `connect(c, m.c)` と書いたとき、c がそのクラス自身のコネクタ、m がそのクラスの部品であれば、c と m.c はそれぞれ [[]] のコネクタである。
+  choices:
+  - c が内側（inside）、m.c が外側（outside）
+  - c が外側（outside）、m.c が内側（inside）
+  - c も m.c も内側（inside）
+  - c も m.c も外側（outside）
+  answer: 2
+  explanation: 内側・外側は、その connect を書いたクラスから見て決まる。そのクラスの自分のコネクタは外側、部品のコネクタ（m.c）は内側である。流れ変数の和の式で、内側が正、外側が負になる。どちらも内側（または外側）だけになるのは、2 つの部品どうし、または自分のコネクタどうしをつなぐ場合である。
+- id: S-CNT-013
+  field: コネクタと接続
+  importance: B
+  topics:
+  - 信号
+  - input
+  - output
+  question: 因果つきの変数（input・output）の 1 つの接続集合について、仕様が定める信号の源（内側の output か、公開の外側の input）の数の制約は [[]] である。
+  choices:
+  - 源の数に制限は無く、複数あれば値は平均されて使われる
+  - 源は含められず、信号の値は接続の外で与える
+  - 源は 2 つまでで、出力と入力の 1 組が許される
+  - 源は 1 つまでで、2 つ以上の源が入るとエラーになる
+  answer: 4
+  explanation: 仕様 9.3 節は、因果つきの変数の接続集合に、信号の源が 1 つまでしか入らないことを求める（2 つ以上はエラー）。partial でないモデルでは、さらに 1 つの源が要る（未接続の入力に宣言で値を与える場合などを除く）。出力どうしを connect すると源が 2 つになり、規則に反する。出力と入力の 1 組を 2 つの源と数えることはなく、複数の源の平均を取る規則も無い。源を接続の外で与えるという規則でもない。
+- id: S-INH-001
+  field: 継承・修正・再宣言
+  importance: A
+  topics:
+  - extends
+  - 変数の継承
+  question: |-
+    次のモデル Child で `Child` の変数の数を `checkModel` で見ると、OpenModelica 1.27.2 は [[]] と報告する。
+    ```modelica
+    model Parent
+      Real x(start = 1, fixed = true);
+    equation
+      der(x) = -x;
+    end Parent;
+
+    model Child
+      extends Parent;
+      Real y;
+    equation
+      y = 2 * x;
+    end Child;
+    ```
+  choices:
+  - 方程式 1 本・変数 1 個（子の y だけ）
+  - 方程式 2 本・変数 2 個（親の x と、子で足した y）
+  - 方程式 1 本・変数 2 個（親の方程式は継承されない）
+  - 方程式 2 本・変数 3 個（親の x が 2 重に数えられる）
+  answer: 2
+  explanation: extends は、親の宣言と方程式を子へそのまま取り込む。Parent の x と der(x) = -x、Child の y と y = 2 * x が合わさり、方程式 2 本・変数 2 個になる。親の方程式が継承されないという読みは、メソッドだけを継承する言語の感覚で、Modelica の extends は方程式も取り込む。x が 2 重になることもない。
+- id: S-INH-002
+  field: 継承・修正・再宣言
+  importance: A
+  topics:
+  - extends
+  - 重複宣言
+  question: |-
+    OpenModelica 1.27.2 で次のモデル Child2 を `checkModel` にかけたとき、結果は [[]] である。
+    ```modelica
+    model Parent2
+      Real x = 1;
+    end Parent2;
+
+    model Child2
+      extends Parent2;
+      Real x = 2;
+    end Child2;
+    ```
+  choices:
+  - 親の x と子の x が別の変数として並存し、2 つの x を持つモデルとして成功する
+  - 警告だけが出て、先に継承した親の x = 1 が優先されて成功する
+  - 継承した x と子の x が同一でない（値が違う）ので、重複する要素としてエラーになる
+  - 子の x が親の x を上書きする仕組みで、x = 2 の 1 つだけが残って成功する
+  answer: 3
+  explanation: 継承した要素と同名の要素を宣言したとき、2 つの宣言が同一なら 1 つにまとめられるが、同一でなければ重複エラーになる。Real x = 1 と Real x = 2 は同一でない。Modelica には、子の宣言が親を上書きする規則は無い。変えたいときは、修飾（extends Parent2(x = 2)）か、redeclare で明示的に置き換える。同名の別変数が並ぶことも、親が優先されることもない。
+- id: S-INH-003
+  field: 継承・修正・再宣言
+  importance: A
+  topics:
+  - 修飾
+  - start
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 1 まで解いたとき、b の x の値 b.x は [[]] である。
+    ```modelica
+    model Decay
+      Real x(start = 1, fixed = true);
+    equation
+      der(x) = -x;
+    end Decay;
+
+    model Top
+      Decay b(x(start = 2));
+    end Top;
+    ```
+  choices:
+  - '0.37'
+  - '0.74'
+  - '1.00'
+  - '3.00'
+  answer: 2
+  explanation: 修飾 `Decay b(x(start = 2))` は、部品 b の x の start を 2 に変える。Decay は der(x) = -x、fixed = true なので、x(t) = 2 * exp(-t) で、t = 1 では 0.74 になる。1.00 は start を既定値 1 のままとした値（修飾が反映されない読み）で、exp(-1) に当たる 0.37 は start = 1 からの値である。3.00 は 1 に 2 を足した値で、修飾は値の置き換えであって加算ではない。
+- id: S-INH-004
+  field: 継承・修正・再宣言
+  importance: A
+  topics:
+  - 修飾
+  - final
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたとき、結果は [[]] である。
+    ```modelica
+    model Param
+      final parameter Real k = 2;
+    end Param;
+
+    model Use
+      Param p(k = 5);
+    end Use;
+    ```
+  choices:
+  - final を付けた k は、後から修飾で変えられないので、エラーになる
+  - 警告が出て、k は 2 のまま使われる
+  - final の要素は修飾できるが、再宣言はできない
+  - final は読み込みの順序を決めるだけで、修飾は有効になり、k は 5 になる
+  answer: 1
+  explanation: final を付けた要素は、それ以降の継承・修飾・再宣言で変更できない。Param の k は final なので、Use での k = 5 の修飾はエラーになる。final は「これ以上変えさせない」という宣言で、順序や読み込みとは関係が無い。警告で済むことも、修飾だけ許されることもない。
+- id: S-INH-005
+  field: 継承・修正・再宣言
+  importance: A
+  topics:
+  - redeclare
+  - replaceable
+  question: |-
+    OpenModelica 1.27.2 で次のモデル Top の c の型を `redeclare` で別の型に差し替えたい。宣言に不足しているのは [[]] である。
+    ```modelica
+    block Gain
+      input Real u;
+      output Real y;
+    equation
+      y = 2 * u;
+    end Gain;
+
+    block Sat
+      input Real u;
+      output Real y;
+    equation
+      y = min(u, 1);
+    end Sat;
+
+    model Base
+      Gain c;
+    end Base;
+
+    model Top
+      extends Base(redeclare Sat c);
+    end Top;
+    ```
+  choices:
+  - Gain の宣言の側に replaceable を付けておくこと
+  - Gain と Sat の両方を partial にしておくこと
+  - Top の側で redeclare の後に final を付けること
+  - どちらも不要で、Top で redeclare を書けば差し替えられる
+  answer: 1
+  explanation: 再宣言（redeclare）で型を差し替えられるのは、元の宣言が replaceable のときだけである。replaceable の無い宣言を redeclare するとエラーになる。final は変更を禁じる接頭辞で、差し替えを許す条件ではない。partial は未完成のクラスを示すもので、差し替えの条件とは無関係である。いつでも差し替えられるわけではない。
+- id: S-INH-006
+  field: 継承・修正・再宣言
+  importance: B
+  topics:
+  - constrainedby
+  - OpenModelica の寛容さ
+  question: |-
+    次のモデルの `redeclare Gain2 c` は、Gain2 が拘束型 Gain1 の部分型でない（出力 y が無い）。仕様と OpenModelica 1.27.2 の関係として正しいのは [[]] である。
+    ```modelica
+    block Gain1
+      input Real u;
+      output Real y;
+    equation
+      y = u;
+    end Gain1;
+
+    block Gain2
+      input Real u;
+    end Gain2;
+
+    model Base
+      replaceable Gain1 c constrainedby Gain1;
+    end Base;
+
+    model Top
+      Base b(redeclare Gain2 c);
+    end Top;
+    ```
+  choices:
+  - 仕様でも OpenModelica 1.27.2 でも拘束型に反するのでエラーになり、`checkModel` は失敗する
+  - 仕様では拘束型に反してエラーだが、OpenModelica 1.27.2 の `checkModel` は拒否せず成功を返す
+  - 仕様では部分型でなくても再宣言できるので、仕様でも OpenModelica 1.27.2 でも成功する
+  - 仕様は再宣言の型を検査しないが、OpenModelica 1.27.2 だけが検査してエラーとして拒否する
+  answer: 2
+  explanation: 仕様 7.3.2 節は、再宣言された型が拘束型の部分型でなければならないと定める。この例の Gain2 は出力 y を持たないので違反である。ところが OpenModelica 1.27.2 の checkModel は、これを検出せずに成功を返した。OpenModelica は、この種の違反を、使う側の式が壊れたとき（存在しない force.x を参照するなど）にだけ報告する。通ったことは仕様に沿っている証拠にならない。差し替え先は、必ず拘束型を満たす形で書く。仕様が検査を求めない、あるいは OpenModelica だけが検査するという関係ではない。
+- id: S-INH-007
+  field: 継承・修正・再宣言
+  importance: B
+  topics:
+  - redeclare
+  - 差し替え
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 1 まで解いたとき、lim.y の値は [[]] である。
+    ```modelica
+    block Lim
+      input Real u;
+      output Real y;
+    equation
+      y = 3 * u;
+    end Lim;
+
+    block Lim2
+      input Real u;
+      output Real y;
+    equation
+      y = min(u, 1);
+    end Lim2;
+
+    model Base
+      replaceable Lim lim constrainedby Lim;
+    equation
+      lim.u = time;
+    end Base;
+
+    model Top
+      extends Base(redeclare Lim2 lim);
+    end Top;
+    ```
+  choices:
+  - '0.5'
+  - '1.0'
+  - '2.0'
+  - '3.0'
+  answer: 2
+  explanation: Base の lim は既定では y = 3 * u の Lim だが、Top の extends の修飾で y = min(u, 1) の Lim2 に差し替えている。u = time なので t = 1 で min(1, 1) = 1 になる。3.0 は差し替えを見落とした値（既定の Lim のまま）。0.5 と 2.0 はどちらの式からも出ない値で、入力を半分や 2 倍と読んだものである。差し替えは型だけを替え、lim.u = time の接続はそのまま残る。
+- id: S-INH-008
+  field: 継承・修正・再宣言
+  importance: A
+  topics:
+  - 修飾
+  - 配列
+  question: |-
+    次の部品の配列 `c[3]` の各要素の k を 2 にしたい。正しい書き方は [[]] である。
+    ```modelica
+    model Cell
+      parameter Real k = 1;
+    end Cell;
+    ```
+  choices:
+  - '`Cell c(each k = 2)[3];`'
+  - '`Cell c[3].k = 2;`'
+  - '`Cell c[3](k = 2);`'
+  - '`Cell c[3](each k = 2);`'
+  answer: 4
+  explanation: 部品の配列に同じ修飾を与えるときは、each を付ける。each が無いと k に配列の値が必要になり、スカラーの 2 だけでは次元が合わずエラーになる。each は修飾の中の要素名の前に置き、次元は部品名の直後に書く。`Cell c(each k = 2)[3];` は構文として正しくなく、`Cell c[3].k = 2;` のような宣言の外の書き方は宣言には書けない。
+- id: S-INH-009
+  field: 継承・修正・再宣言
+  importance: A
+  topics:
+  - redeclare
+  - 修飾の引き継ぎ
+  question: |-
+    次のモデルは、`replaceable Spring force(k = 7)` を `redeclare Damper force` で差し替えている。Damper には k が無く、拘束型は Force である。仕様と OpenModelica 1.27.2 の関係として正しいのは [[]] である。
+    ```modelica
+    model Force Real f; end Force;
+    model Spring extends Force; parameter Real k = 1; end Spring;
+    model Damper extends Force; parameter Real c = 2; end Damper;
+    model Osc replaceable Spring force(k = 7) constrainedby Force; end Osc;
+    model Top = Osc(redeclare Damper force);
+    ```
+  choices:
+  - 仕様でも OpenModelica 1.27.2 でも、k = 7 が Damper に適用されないことがエラーとして報告される
+  - 仕様は再宣言で元の修飾が捨てられるので問題なしとし、OpenModelica 1.27.2 も force.k = 7 を残して成功する
+  - 仕様は元の修飾 k = 7 の引き継ぎで誤りとするが、OpenModelica 1.27.2 は修飾を黙って捨てて成功する
+  - 仕様は k = 7 を Damper の c の修飾と読み替え、OpenModelica 1.27.2 もそのとおりに処理する
+  answer: 3
+  explanation: 仕様 7.3.2 節は、元の replaceable 宣言の修飾が、再宣言の後も合成されて引き継がれると定める（同じ要素の修飾は再宣言側が優先）。そのため Damper に無い k への修飾は誤りになる。OpenModelica 1.27.2 は、拘束型を付けた宣言では、エラーを出さず、instantiateModel の結果から force.k が消えるだけで成功する（拘束型を付けない宣言では「Damper に k が無い」とエラーにする）。「元の修飾がすべて捨てられる」「名前の違う要素に読み替えられる」という規則はどちらにも無い。再宣言する型にも、元の修飾が当てはまるか確かめておく。
+- id: S-INH-010
+  field: 継承・修正・再宣言
+  importance: A
+  topics:
+  - partial
+  - インスタンス化
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` するとき、結果は [[]] である。
+    ```modelica
+    partial model Base
+      Real y;
+    equation
+      y = 1;
+    end Base;
+    ```
+  choices:
+  - partial は警告を出すだけで、y = 1 のモデルとしてシミュレーションが成功する
+  - partial のクラスでは y を自由変数のままにでき、y の値は 0 として補われて成功する
+  - partial は方程式が足りないクラスにだけ付けられ、このモデルは書いた時点で構文エラーになる
+  - partial のモデルは、そのままではシミュレーションの対象にできず、翻訳でエラーになる
+  answer: 4
+  explanation: partial を付けたクラスは未完成のクラスで、そのまま部品にしたり、シミュレーションの対象にしたりできない。継承して完成させて使う。ここでは Base を直接 simulate するとエラーになる。警告で済むことも、変数が 0 で補われることもない。partial は方程式が足りないクラスにだけ付けるという規則も無く、方程式が揃っているクラスにも付けられる。
+- id: S-ARR-001
+  field: 配列
+  importance: A
+  topics:
+  - 配列
+  - 添字
+  - 範囲外
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたとき、結果は [[]] である。
+    ```modelica
+    model Idx
+      Real a[3] = {1, 2, 3};
+      Real y = a[0];
+    end Idx;
+    ```
+  choices:
+  - 添字 0 は範囲外の定数添字なので、翻訳時にエラーになる
+  - 添字 0 は先頭の要素を指し、a[0] は 1 として成功する
+  - 範囲外の添字は実行時に初めて検査されるので、`checkModel` は成功する
+  - 添字 0 は最後の要素を指し、a[0] は 3 として成功する
+  answer: 1
+  explanation: Modelica の添字は 1 から始まり、上限は寸法の大きさである。0 は範囲外で、定数の添字なので翻訳時にエラーとして見つかる。0 から始まる言語の感覚で a[0] を先頭と読むのが典型的な間違いで、最後の要素を指す規則（負の添字のような）も無い。範囲外が実行時まで見つからないのは、添字が実行時の変数のときだけである。
+- id: S-ARR-002
+  field: 配列
+  importance: A
+  topics:
+  - 配列
+  - 内積
+  - 要素ごと
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で解いたとき、`dot` の値は [[]] である。
+    ```modelica
+    model Dot
+      parameter Real a[3] = {1, 2, 3};
+      Real dot;
+      Real had[3];
+    equation
+      dot = a * a;
+      had = a .* a;
+    end Dot;
+    ```
+  choices:
+  - '14'
+  - '6'
+  - '9'
+  - '{1, 4, 9}'
+  answer: 1
+  explanation: ベクトルどうしの * は内積で、1 * 1 + 2 * 2 + 3 * 3 = 14 のスカラーになる。要素ごとの積 {1, 4, 9} は .* で書く別の演算である。6 は要素の和 1 + 2 + 3、9 は最後の要素どうしの積で、いずれも内積の定義からは出ない。dot はスカラー（Real）に宣言してあるので、ベクトルの値は代入できない。
+- id: S-ARR-003
+  field: 配列
+  importance: A
+  topics:
+  - 配列
+  - 行列積
+  - ベクトル
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で解いたとき、`Mv` の 2 番目の要素 `Mv[2]` は [[]] である。
+    ```modelica
+    model Mat
+      parameter Real M[2, 2] = {{1, 2}, {3, 4}};
+      parameter Real v[2] = {1, 1};
+      Real Mv[2];
+    equation
+      Mv = M * v;
+    end Mat;
+    ```
+  choices:
+  - '3'
+  - '4'
+  - '7'
+  - '10'
+  answer: 3
+  explanation: 行列とベクトルの * は行列積で、{{1, 2}, {3, 4}} * {1, 1} の 2 行目は 3 * 1 + 4 * 1 = 7 になる。3 は 1 行目の 1 * 1 + 2 * 1 の値で、行を取り違えた答えである。4 は 2 行目の 2 列目だけを取った値、10 は行列全体の和を取った値で、いずれも行列積ではない。1 行ずつ、行の要素とベクトルの要素の積の和を取る。
+- id: S-ARR-004
+  field: 配列
+  importance: A
+  topics:
+  - for 方程式
+  - 配列
+  question: |-
+    次のモデルを `checkModel` にかけたとき、方程式と変数の数は [[]] と報告される。
+    ```modelica
+    model ForEq
+      Real x[4];
+    equation
+      for i in 1:4 loop
+        x[i] = i;
+      end for;
+    end ForEq;
+    ```
+  choices:
+  - 方程式 4 本・変数 4 個
+  - 方程式 1 本・変数 4 個
+  - 方程式 4 本・変数 1 個
+  - 方程式 5 本・変数 5 個
+  answer: 1
+  explanation: for 方程式は、範囲の各値について方程式を 1 本ずつ作る。i が 1 から 4 までなので x[i] = i の方程式が 4 本で、x は 4 要素で 4 個の未知数になり、釣り合う。for を 1 本の方程式と数えると 1 本になるが、for は 4 本に展開される。範囲の上限の 4 は含まれ、5 本にはならない。
+- id: S-ARR-005
+  field: 配列
+  importance: A
+  topics:
+  - for 方程式
+  - 範囲
+  question: |-
+    次のモデルを `checkModel` にかけたときの結果は [[]] である。
+    ```modelica
+    model ForShort
+      Real x[4];
+    equation
+      for i in 1:3 loop
+        x[i] = i;
+      end for;
+    end ForShort;
+    ```
+  choices:
+  - 範囲が配列の寸法と一致しないとき、for 方程式は自動で全要素に広げられて 4 本になる
+  - 範囲 1:3 は 0 から 3 までを指すので、方程式が 4 本になり、変数 4 個と釣り合って成功する
+  - 方程式 3 本・変数 4 個になり、x[4] の方程式が無いので、`simulate` で方程式不足のエラーになる
+  - 範囲 1:3 は 3 を含まないので、方程式は 2 本・変数 4 個になり、釣り合わないと報告される
+  answer: 3
+  explanation: 範囲 1:3 は 1 と 3 を含む 3 つの値で、方程式は 3 本になる。x は 4 要素なので、x[4] を決める方程式が無く、方程式不足である（checkModel は個数を報告するだけで成功し、simulate がエラーにする）。範囲が下限 1 から始まるのは、書いた式がそう決めているのであって、0 から始まるわけではない。範囲が配列に合わせて広がる規則も無い。
+- id: S-ARR-006
+  field: 配列
+  importance: A
+  topics:
+  - 配列
+  - 代入
+  - 寸法
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたときの結果は [[]] である。
+    ```modelica
+    model Size
+      Real x[3];
+    equation
+      x = {1, 2};
+    end Size;
+    ```
+  choices:
+  - 警告だけが出て、x[3] は決まらないまま成功する
+  - 寸法が違う（3 要素と 2 要素）ので、型の不一致としてエラーになる
+  - 先頭の 2 要素 x[1]・x[2] だけが代入され、成功する
+  - 不足する要素 x[3] は 0 で補われ、警告もなく成功する
+  answer: 2
+  explanation: 配列の方程式は、両辺の寸法が一致しなければならない。3 要素の x に 2 要素の {1, 2} を等号で結ぶと寸法の不一致で、翻訳時にエラーになる。足りない要素が 0 で補われることも、先頭だけが使われることもない。寸法は宣言の時点で決まるので、書き手が合わせる。
+- id: S-ARR-007
+  field: 配列
+  importance: B
+  topics:
+  - 配列
+  - 寸法の推定
+  - 束縛
+  question: |-
+    次のモデルで、寸法を `[:]` と書いた `Real x[:]` の寸法は、[[]] から決まる。
+    ```modelica
+    model Colon
+      Real x[:] = {1, 2, 3};
+      Integer n = size(x, 1);
+    end Colon;
+    ```
+  choices:
+  - 何も指定しなければ 1 要素の配列になる
+  - equation 節に書いた x[3] = 9 のような式
+  - '`size(x, 1)` を使ったどこかの式（n = size(x, 1)）'
+  - 宣言の束縛式 `= {1, 2, 3}`（この例では 3 要素）
+  answer: 4
+  explanation: '`[:]` の寸法は、束縛方程式か属性の配列から決まる。ここでは `= {1, 2, 3}` が 3 要素なので x は 3 要素になる。equation 節の式や、他の式（size を使う式）から寸法が決まることはない。それらからは決まらず、書いただけでは寸法不明のままである。1 要素に固定されるという規則も無い。'
+- id: S-ARR-008
+  field: 配列
+  importance: A
+  topics:
+  - 配列
+  - 内包表記
+  - 縮約式
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で解いたとき、`total` の値は [[]] である。
+    ```modelica
+    model Comp
+      Real sq[4] = {i * i for i in 1:4};
+      Real total = sum(sq);
+    end Comp;
+    ```
+  choices:
+  - '10'
+  - '14'
+  - '30'
+  - '55'
+  answer: 3
+  explanation: 内包表記 {i * i for i in 1:4} は {1, 4, 9, 16} という配列を作り、sum はその要素の和で 1 + 4 + 9 + 16 = 30 になる。10 は 1 + 2 + 3 + 4（i を二乗しない和）、14 は 1 + 4 + 9（範囲を 1:3 とした場合）、55 は 5 まで足した値で、いずれも 1:4 の二乗の和ではない。範囲の上限 4 は含まれる。
+- id: S-ARR-009
+  field: 配列
+  importance: B
+  topics:
+  - ベクトルの ODE
+  - 配列方程式
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 1 まで解いたとき、x[1] の値は [[]] である。
+    ```modelica
+    model VecOde
+      parameter Real A[2, 2] = {{-1, 0}, {0, -2}};
+      Real x[2](each start = 1, each fixed = true);
+    equation
+      der(x) = A * x;
+    end VecOde;
+    ```
+  choices:
+  - '0.14'
+  - '0.37'
+  - '1.00'
+  - '2.72'
+  answer: 2
+  explanation: der(x) = A * x は A が対角行列（-1, -2）なので、x[1] は der(x[1]) = -x[1]、x[2] は der(x[2]) = -2 * x[2] と別々に決まる。x[1](1.0) = exp(-1) = 0.37 である。0.14 は x[2](1.0) = exp(-2) の値で、要素を取り違えた答え。2.72 は符号を取り違えた exp(1.0)、1.00 は変化しないと見た値である。方程式は配列でも、結果は要素ごとに決まる。
+- id: S-ARR-010
+  field: 配列
+  importance: A
+  topics:
+  - each
+  - 部品の配列
+  question: |-
+    次のモデルで、`R r[3](k = {1, 2})` のようにスカラーでない値を配列の修飾に与えるとき、仕様と OpenModelica 1.27.2 で成り立つのは [[]] である。
+    ```modelica
+    model R
+      parameter Real k = 1;
+    end R;
+
+    model Top
+      R r[3](k = {1, 2});
+    end Top;
+    ```
+  choices:
+  - 要素数は部品の寸法（3）と一致が必要で、2 要素ではエラーになる
+  - 余りや不足があっても警告だけで、先頭から順に割り当てられて成功する
+  - 足りない要素は部品の既定値が使われ、r[3].k は 1 のまま成功する
+  - 足りない要素は最後の値で埋められ、r[3].k が 2 になって成功する
+  answer: 1
+  explanation: 配列の修飾の値は先頭の要素から割り当てられ、その要素数は部品の寸法と一致していなければならない。2 要素を 3 要素の部品に与えると不一致でエラーになる。最後の値で埋める規則も、既定値に戻る規則も無い。全要素に同じ値を与えたいなら each を付ける。
+- id: S-ARR-011
+  field: 配列
+  importance: B
+  topics:
+  - 配列のコネクタ
+  - connect
+  question: |-
+    次のモデルで、2 つのコネクタ配列 `a[3]` と `b[3]` を `connect(a, b)` でつなぐと、方程式は [[]] 作られる。
+    ```modelica
+    connector Pin
+      Real v;
+      flow Real i;
+    end Pin;
+
+    model Link
+      Pin a[3];
+      Pin b[3];
+    equation
+      connect(a, b);
+    end Link;
+    ```
+  choices:
+  - 先頭の要素 a[1] と b[1] だけが接続される
+  - コネクタの配列どうしは直接 connect できず、for 方程式で 1 つずつ書く必要がある
+  - 要素ごとに 3 組の接続（a[i] と b[i]）が作られる
+  - 配列全体で 1 組の接続が作られ、要素の対応は無視される
+  answer: 3
+  explanation: 配列のコネクタの connect は、要素ごとに a[i] と b[i] を接続する。両者の寸法は一致していなければならない。1 組の接続にまとまることも、先頭だけが接続されることもない。for 方程式で 1 つずつ書く必要もない。
+- id: S-ARR-012
+  field: 配列
+  importance: A
+  topics:
+  - スライス
+  - end
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で解いたとき、`s` の値は [[]] である。
+    ```modelica
+    model Slice
+      parameter Real a[4] = {1, 3, 5, 7};
+      Real s = sum(a[2:3]);
+      Real e = a[end];
+    end Slice;
+    ```
+  choices:
+  - '7'
+  - '8'
+  - '10'
+  - '15'
+  answer: 2
+  explanation: a[2:3] は 2 番目と 3 番目の要素 {3, 5} を取り出すスライスで、sum は 3 + 5 = 8 になる。a[end] は 4 番目の 7 で、別の変数 e に入る。s は sum(a[2:3]) だけなので 8 である。7 は a[end] の値、15 は a[end] まで足した値、10 は 1 番目から 3 番目までの 1 + 3 + 5 に近い取り違えで、いずれもスライスの範囲と合わない。範囲の両端を含む。
+- id: S-ARR-013
+  field: 配列
+  importance: B
+  topics:
+  - 配列関数
+  - linspace
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で解いたとき、`v[3]` の値は [[]] である。
+    ```modelica
+    model Lin
+      Real v[5] = linspace(0, 1, 5);
+    end Lin;
+    ```
+  choices:
+  - '0.4'
+  - '0.5'
+  - '0.6'
+  - '0.75'
+  answer: 2
+  explanation: linspace(0, 1, 5) は 0 から 1 までを 5 個の点で等分し、{0, 0.25, 0.5, 0.75, 1} になる。3 番目は 0.5 である。第 3 引数は区間の数ではなく点の数なので、4 個で割る間隔 0.25 になる。0.4 と 0.6 は 5 個ではなく区間を 5 つ（間隔 0.2）と読んだ値、0.75 は 4 番目の要素である。
+- id: S-ARR-014
+  field: 配列
+  importance: B
+  topics:
+  - 配列関数
+  - size
+  - ndims
+  question: |-
+    次の宣言で、`size(M, 2)` と `ndims(M)` の値は、順に [[]] である。
+    ```modelica
+    model Dim
+      Real M[3, 4];
+      Integer c = size(M, 2);
+      Integer n = ndims(M);
+    end Dim;
+    ```
+  choices:
+  - 4 と 2
+  - 3 と 2
+  - 4 と 3
+  - 3 と 3
+  answer: 1
+  explanation: M[3, 4] は 3 行 4 列の行列で、size(M, 2) は第 2 次元の大きさ 4、ndims(M) は次元の数 2 である。size(M, 1) なら 3 になる。次元の数と各次元の大きさを混同すると、ndims が 3 や 4 のように見える。
+- id: S-FNC-001
+  field: アルゴリズム節と関数
+  importance: A
+  topics:
+  - algorithm
+  - 記憶
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 1 まで解いたとき、`z` の値は [[]] である。
+    ```modelica
+    model AlgNoMemory
+      Real z(start = 10);
+    algorithm
+      z := z + 1;
+    end AlgNoMemory;
+    ```
+  choices:
+  - '1'
+  - '10'
+  - '11'
+  - '12'
+  answer: 3
+  explanation: algorithm 節の左辺の変数は、節が実行されるたびに start の値（z には 10）に初期化されてから文を実行する。前回の値を覚えているわけではない。z := z + 1 は毎回 10 + 1 = 11 になり、時間とともに増えることはない。1 は z が 0 から始まると見た値、10 は代入が実行されないと見た値、12 は 1 回余分に実行されたと見た値である。
+- id: S-FNC-002
+  field: アルゴリズム節と関数
+  importance: A
+  topics:
+  - algorithm
+  - 順序
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で解いたとき、`y` の値は [[]] である。
+    ```modelica
+    model AlgSeq
+      Real y;
+    algorithm
+      y := 1;
+      y := y + 2;
+    end AlgSeq;
+    ```
+  choices:
+  - '1'
+  - '2'
+  - '3'
+  - '4'
+  answer: 3
+  explanation: algorithm 節の文は書かれた順に実行される。y := 1 のあと y := y + 2 が実行されて 3 になる。順序が無い equation 節とは違って、後の文が前の結果を使える。1 は最初の代入だけを見た値、2 は 2 番目の文を y := 2 のように読んだ値、4 は 1 に 3 を足した値で、いずれも代入の順序と合わない。
+- id: S-FNC-003
+  field: アルゴリズム節と関数
+  importance: A
+  topics:
+  - algorithm
+  - 過決定
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したときの結果は [[]] である。
+    ```modelica
+    model Both
+      Real y;
+    equation
+      y = 1;
+    algorithm
+      y := 2;
+    end Both;
+    ```
+  choices:
+  - 警告が出て、2 つの値の平均 1.5 が y の値として使われ、成功する
+  - y を equation 節と algorithm 節の両方で決めていて、過決定のエラーになる
+  - equation 節が優先されて y は 1 になり、algorithm 節は無視されて成功する
+  - algorithm 節の代入が equation 節より後に実行されるので、y は 2 になって成功する
+  answer: 2
+  explanation: algorithm 節は、左辺の変数 1 個につき 1 本の方程式として数える。y = 1 と y := 2 の 2 本で、y は 1 個なので過決定になる。実行順序で勝敗が決まることはなく、equation と algorithm が別々の段階で動く仕組みも無い。どちらかを消し、y を決める節を 1 つにする。
+- id: S-FNC-004
+  field: アルゴリズム節と関数
+  importance: A
+  topics:
+  - algorithm
+  - 入力への代入
+  question: |-
+    OpenModelica 1.27.2 で次の関数を含むモデルを `checkModel` にかけたときの結果は [[]] である。
+    ```modelica
+    function Inc
+      input Real x;
+      output Real y;
+    algorithm
+      x := x + 1;
+      y := x;
+    end Inc;
+
+    model T
+      Real r = Inc(2);
+    end T;
+    ```
+  choices:
+  - 入力に代入すると、呼び出し元の実引数も書き換わるので、成功する
+  - 関数の input は読み取り専用なので、入力への代入文でエラーになる
+  - 入力に代入しても呼び出し元の値は変わらないので、成功する
+  - 代入は警告になるだけで、元の入力の値が使われて成功する
+  answer: 2
+  explanation: 関数の入力は読み取り専用で、関数の本体の中で代入できない（仕様 12.2 節）。入力に代入するなら、出力か局所変数にコピーしてから使う。呼び出し元の値は書き換わらないが、書き換えようとする文自体が誤りである。警告で済むことはなく、書き換えが呼び出し元に届く参照渡しの規則も無い。
+- id: S-FNC-005
+  field: アルゴリズム節と関数
+  importance: A
+  topics:
+  - 関数
+  - equation
+  question: |-
+    OpenModelica 1.27.2 で次の関数を含むモデルを `checkModel` にかけたときの結果は [[]] である。
+    ```modelica
+    function Dbl
+      input Real x;
+      output Real y;
+    equation
+      y = 2 * x;
+    end Dbl;
+
+    model T
+      Real r = Dbl(2);
+    end T;
+    ```
+  choices:
+  - 関数にも equation 節は書けるので、成功し、y = 2 * x を使って値を返す
+  - equation 節があっても、関数の出力に代入があれば成功する
+  - 警告が出るが、equation 節は無視され、y は 0 になる
+  - 関数は equation 節を持てないので、エラーになる
+  answer: 4
+  explanation: 関数の本体は algorithm 節（または external）で書く。関数は方程式を持てず、equation 節を書くとエラーになる（仕様 12.2 節）。関数の本体は文の並びで、方程式のように向きを処理系が決める構造を持たない。警告で済むことも、equation が無視されることもない。
+- id: S-FNC-006
+  field: アルゴリズム節と関数
+  importance: A
+  topics:
+  - 関数
+  - der
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたときの結果は [[]] である。
+    ```modelica
+    function D
+      input Real x;
+      output Real y;
+    algorithm
+      y := der(x);
+    end D;
+
+    model T
+      Real a(start = 1, fixed = true);
+      Real r = D(a);
+    equation
+      der(a) = -a;
+    end T;
+    ```
+  choices:
+  - der は警告が出るが、0 として扱われて成功する
+  - 関数の入力 x が時間の関数なら、der(x) は時間微分として使えて成功する
+  - 関数の中では der を使えず、エラーになる
+  - 関数の出力に代入するときだけ、der を使える
+  answer: 3
+  explanation: 関数の中では、der・pre・edge・change・reinit・sample・initial のような、時間に結びつく演算子は使えない（仕様 12.2 節）。関数は入力だけから出力を計算する純粋な計算で、時間の関数としての意味を持たない。警告で済むことはなく、出力への代入のときだけ使える、という規則も無い。
+- id: S-FNC-007
+  field: アルゴリズム節と関数
+  importance: A
+  topics:
+  - 関数
+  - 既定値
+  - 名前つき引数
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で解いたとき、`b` の値は [[]] である。
+    ```modelica
+    function Scale
+      input Real x;
+      input Real k = 2;
+      output Real y;
+    algorithm
+      y := k * x;
+    end Scale;
+
+    model Call
+      Real a = Scale(5);
+      Real b = Scale(k = 3, x = 5);
+    end Call;
+    ```
+  choices:
+  - '5'
+  - '8'
+  - '10'
+  - '15'
+  answer: 4
+  explanation: 名前つき引数 k = 3 で、既定値 2 を 3 に変えて呼ぶ。Scale(k = 3, x = 5) = 3 * 5 = 15 である。a は既定の k = 2 で 2 * 5 = 10。8 は 3 + 5、5 は x をそのまま返した値で、いずれも関数の式と合わない。名前つき引数は、位置の順序と関係なく指定できる。
+- id: S-FNC-008
+  field: アルゴリズム節と関数
+  importance: A
+  topics:
+  - 関数
+  - 複数出力
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で解いたとき、`hi` の値は [[]] である。
+    ```modelica
+    function MinMax
+      input Real a;
+      input Real b;
+      output Real lo;
+      output Real hi;
+    algorithm
+      lo := min(a, b);
+      hi := max(a, b);
+    end MinMax;
+
+    model Multi
+      Real lo;
+      Real hi;
+    equation
+      (lo, hi) = MinMax(3, 7);
+    end Multi;
+    ```
+  choices:
+  - '3'
+  - '5'
+  - '7'
+  - '10'
+  answer: 3
+  explanation: 複数の出力を持つ関数は、出力の宣言の順序で対応が決まる。MinMax(3, 7) の出力は lo = 3（最小）、hi = 7（最大）の順で、(lo, hi) = MinMax(3, 7) の 2 番目が hi なので 7 になる。3 は 1 番目の lo の値で、順序を取り違えた答え。5 は平均、10 は和で、関数の定義に無い値である。
+- id: S-FNC-009
+  field: アルゴリズム節と関数
+  importance: A
+  topics:
+  - 算法
+  - if 文
+  - start
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 1 まで解いたとき、`y(1)` の値は [[]] である。
+    ```modelica
+    model IfNoAssign
+      Real y(start = 3);
+    algorithm
+      if time > 5 then
+        y := 1;
+      end if;
+    end IfNoAssign;
+    ```
+  choices:
+  - '0'
+  - '1'
+  - '2'
+  - '3'
+  answer: 4
+  explanation: algorithm 節の左辺 y は、節の実行のたびに start の値である 3 に初期化される。if time > 5 は t = 1 で偽、else 側に代入が無いので、y は初期化された 3 のままになる。前の値を保つわけではなく、start の値に戻る。0 は何も代入されないので 0 になると見た値、1 は then 側の代入を使った値、2 は y := 1 + 1 のような読み違いである。
+- id: S-FNC-010
+  field: アルゴリズム節と関数
+  importance: B
+  topics:
+  - 関数
+  - while
+  - break
+  question: |-
+    次の関数を `CountDown(3)` と呼んだとき、戻り値 `n` は OpenModelica 1.27.2 で [[]] である。
+    ```modelica
+    function CountDown
+      input Integer x;
+      output Integer n = 0;
+    protected
+      Integer c = x;
+    algorithm
+      while c > 0 loop
+        c := c - 1;
+        n := n + 1;
+      end while;
+    end CountDown;
+
+    model Cd
+      Integer r = CountDown(3);
+    end Cd;
+    ```
+  choices:
+  - '0'
+  - '1'
+  - '2'
+  - '3'
+  answer: 4
+  explanation: 局所変数 c が 3 から 0 になるまでの間、c を 1 ずつ減らしながら n を 1 ずつ増やすので、ループは 3 回回り、n は 3 になる。出力 n は宣言の既定値 0 から始まる。0 はループが 1 度も回らないと見た値、1 と 2 は繰り返し回数を途中で数え損ねた値である。関数の出力の既定値は、呼ぶたびに最初の値として使われる。
+- id: S-HYB-001
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - when
+  - イベント
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 3 まで解いたとき、`count` の値は [[]] である。
+    ```modelica
+    model WhenCount
+      Integer count(start = 0);
+    equation
+      when sin(2 * Modelica.Constants.pi * (time - 0.25)) > 0 then
+        count = pre(count) + 1;
+      end when;
+    end WhenCount;
+    ```
+  choices:
+  - '0'
+  - '1'
+  - '3'
+  - '6'
+  answer: 3
+  explanation: when は条件が false から true に変わる瞬間にだけ有効になり、そのとき count が pre(count) + 1 になる。条件 sin(2 * pi * (time - 0.25)) > 0 は、t = 0.25・1.25・2.25 で false から true に変わるので、t = 3 までに 3 回で count は 3 になる。6 は true から false に変わる瞬間（0.75・1.75・2.75）も数えた値で、when は上向きの変化だけに反応する。1 は when が 1 度しか動かないと見た値、0 は条件を連続値として扱い、イベントが起きないと見た値である。
+- id: S-HYB-002
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - pre
+  - when
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したときの結果は [[]] である。
+    ```modelica
+    model NoPre
+      Integer n(start = 0);
+    equation
+      when time > 0.5 then
+        n = n + 1;
+      end when;
+    end NoPre;
+    ```
+  choices:
+  - pre が無い n = n + 1 は自己参照で解けない方程式になり、初期化までに失敗する
+  - n は 1 回だけ 1 になり、以後は増えず一定のまま、成功する
+  - n は when の条件が成り立つたびに 1 ずつ増えていき、成功する
+  - n の値は時間とともに連続的に増え続ける形で、成功する
+  answer: 1
+  explanation: when の中の n = n + 1 は、右辺の n も現在の値を指すので、n = n + 1 という方程式になり、どんな n でも成り立たない。累積したいなら、1 つ前のイベントの値 pre(n) を使って n = pre(n) + 1 と書く。代入のように「前の値に足す」と読んでしまうのが典型的な間違いである。連続的に増えることはなく、イベントの瞬間にだけ値が変わる。
+- id: S-HYB-003
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - edge
+  - change
+  question: |-
+    次のモデルで、`b = time > 1.5 and time < 2.5` が t = 3 までに false から true に変わる回数は 1 回、true から false に変わる回数も 1 回である。OpenModelica 1.27.2 で解いたとき、`n`（edge(b) の回数）と `m`（change(b) の回数）は、順に [[]] である。
+    ```modelica
+    model Edge
+      Boolean b = time > 1.5 and time < 2.5;
+      Integer n(start = 0);
+      Integer m(start = 0);
+    equation
+      when edge(b) then n = pre(n) + 1; end when;
+      when change(b) then m = pre(m) + 1; end when;
+    end Edge;
+    ```
+  choices:
+  - 1 と 2
+  - 2 と 1
+  - 1 と 1
+  - 2 と 2
+  answer: 1
+  explanation: edge(b) は b and not pre(b)、つまり false から true に変わる瞬間だけ true になるので、n は 1 回。change(b) は b <> pre(b)、つまり変わる瞬間（上がるときも下がるときも）なので、m は 2 回になる。edge と change を取り違えると 2 と 1 になる。どちらも立ち上がりしか数えないと 1 と 1、どちらも両方向を数えると 2 と 2 になる。
+- id: S-HYB-004
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - when
+  - 二重
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したときの結果は [[]] である。
+    ```modelica
+    model TwoWhens
+      Real y(start = 0);
+    equation
+      when time > 1 then y = 1; end when;
+      when time > 2 then y = 2; end when;
+    end TwoWhens;
+    ```
+  choices:
+  - 警告が出て、後に書いた when のほうが優先されて成功する
+  - y を 2 つの when で決めていて、単一代入の違反として過決定のエラーになる
+  - 2 つの when の値が、条件が成り立つたびに交互に使われて成功する
+  - 時刻が早い方の when の値が使われ、後の when は無視されて成功する
+  answer: 2
+  explanation: 同じ変数を複数の when 方程式で決めることは、単一代入の規則に反して過決定になる。条件が同時に成り立たなくても、方程式として 2 本あれば数が合わない。複数の条件で値を変えたいときは、同じ when の中で elsewhen を使う。時刻や書く順で優先されることはない。
+- id: S-HYB-005
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - when
+  - 連続方程式
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したときの結果は [[]] である。
+    ```modelica
+    model WhenAndEq
+      Real y;
+    equation
+      y = 1;
+      when time > 1 then y = 2; end when;
+    end WhenAndEq;
+    ```
+  choices:
+  - when の y = 2 は初期値の指定として扱われ、成功する
+  - when が有効でない間は equation の y = 1 が使われ、有効になる瞬間だけ y = 2 になって成功する
+  - equation の y = 1 が優先され、when は無視されて成功する
+  - y を when と equation の両方で決めているので、過決定でエラーになる
+  answer: 4
+  explanation: when 方程式は、条件が成り立つ瞬間にだけ値を決める方程式ではなく、y を「決める」方程式として数える。y = 1 が常に成り立つ方程式として別にあると、y を決める方程式が 2 本になり、過決定になる。「無効の間は他の式が使われる」という使い分けは、方程式の数として認められない。値を変えたいときは、when の中で y を決め、外では決めない。
+- id: S-HYB-006
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - reinit
+  - 状態
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 2 まで解いたとき、`x(2)` の値は [[]] である。
+    ```modelica
+    model Reinit
+      Real x(start = 0, fixed = true);
+    equation
+      der(x) = 1;
+      when time > 1 then
+        reinit(x, 2);
+      end when;
+    end Reinit;
+    ```
+  choices:
+  - '1.0'
+  - '2.0'
+  - '3.0'
+  - '5.0'
+  answer: 3
+  explanation: x は der(x) = 1 で、x(0) = 0 から時間とともに増える。t = 1 の when で reinit(x, 2) により、そのときの x が 2 に書き換わる（1 から 2 へ飛ぶ）。その後は傾き 1 のまま 1 秒進むので、x(2.0) = 2 + 1 = 3 になる。2.0 は reinit の値そのもの（t = 2 でも 2 のままと見た値）、1.0 は t = 1 の値、5.0 は 2 を 1 秒ごとに 2 倍した値である。reinit は状態の値だけを書き換え、微分方程式は有効なままである。
+- id: S-HYB-007
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - reinit
+  - algorithm
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたときの結果は [[]] である。
+    ```modelica
+    model ReinitAlg
+      Real x(start = 0, fixed = true);
+    equation
+      der(x) = 1;
+    algorithm
+      when time > 1 then
+        reinit(x, 2);
+      end when;
+    end ReinitAlg;
+    ```
+  choices:
+  - reinit は equation 節の when の中で使え、algorithm 節ではエラーになる
+  - reinit は警告つきで algorithm 節に書け、x を書き換えて成功する
+  - reinit は初期化用なので、when の外の equation 節でも使える
+  - reinit は algorithm 節の中でも、when 文の中なら使えて成功する
+  answer: 1
+  explanation: reinit は、equation 節の when 方程式の中で、状態変数を書き換えるのに使う（仕様 8.3.6 節）。algorithm 節の when 文の中ではエラーになる。when の外の equation 節や初期化のために使う演算子ではない。警告で済むことはなく、どちらの節でも使えるわけでもない。
+- id: S-HYB-008
+  field: 離散・ハイブリッド
+  importance: B
+  topics:
+  - reinit
+  - 状態でない変数
+  question: |-
+    次のモデルの `reinit(y, 2)` について、仕様と OpenModelica 1.27.2 の関係として正しいのは [[]] である。
+    ```modelica
+    model ReinitNonState
+      Real x(start = 0, fixed = true);
+      Real y;
+    equation
+      der(x) = 1;
+      y = 2 * x;
+      when time > 1 then
+        reinit(y, 2);
+      end when;
+    end ReinitNonState;
+    ```
+  choices:
+  - 仕様は状態でない変数への reinit を認めており、OpenModelica 1.27.2 だけがエラーにする
+  - 仕様でも OpenModelica 1.27.2 でも、状態でない変数への reinit は警告も出ず成功する
+  - 仕様では y が状態でないのでエラーだが、OpenModelica 1.27.2 は警告だけで翻訳を進める
+  - 仕様でも OpenModelica 1.27.2 でも、状態でない変数への reinit はエラーとして拒否される
+  answer: 3
+  explanation: reinit は状態変数（der が適用される変数）だけに使え、状態でない代数変数 y への reinit は、仕様ではエラーである。OpenModelica 1.27.2 は、これを警告にとどめて翻訳を進めた。通ったことは仕様に沿っている証拠にならず、y を書き換える意図ならモデルの構造を見直す。状態でない変数への reinit が警告なしで成功するとも、仕様が認めるともしていない。
+- id: S-HYB-009
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - 跳ね返るボール
+  - reinit
+  question: |-
+    次のモデルは地面（h = 0）で速度を反転して跳ね返るボールである。OpenModelica 1.27.2 で t = 1.5 まで解いたとき、`v(1.5)` は約 [[]] m/s である。
+    ```modelica
+    model Ball
+      parameter Real e = 0.8;
+      Real h(start = 5, fixed = true);
+      Real v(start = 0, fixed = true);
+    equation
+      der(h) = v;
+      der(v) = -9.81;
+      when h < 0 then
+        reinit(v, -e * pre(v));
+      end when;
+    end Ball;
+    ```
+  choices:
+  - '-14.72'
+  - '3.11'
+  - '4.81'
+  - '7.92'
+  answer: 2
+  explanation: h(0) = 5 から落ちて h < 0 になるのは t = sqrt(2 * 5 / 9.81) = 1.01 秒。そのとき v = -9.90 が reinit で 0.8 倍の上向きの 7.92 になる。その後の 0.49 秒でさらに重力で 9.81 * 0.49 = 4.81 だけ減速し、v(1.5) = 7.92 - 4.81 = 3.11 になる。7.92 は跳ね返った直後の値で、その後の減速を見落とした答え。4.81 は減速分だけを答えた値。-14.72 は reinit が起きない（地面を突き抜ける）場合の -9.81 * 1.5 で、衝突を見落とした値である。
+- id: S-HYB-010
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - sample
+  - 時刻イベント
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 2.9 まで解いたとき、`n(2.9)` の値は [[]] である。
+    ```modelica
+    model Smp
+      Integer n(start = 0);
+    equation
+      when sample(1, 0.5) then
+        n = pre(n) + 1;
+      end when;
+    end Smp;
+    ```
+  choices:
+  - '2'
+  - '3'
+  - '4'
+  - '5'
+  answer: 3
+  explanation: sample(1, 0.5) は、時刻 1 から 0.5 秒おきの 1.0・1.5・2.0・2.5 にイベントを起こす。t = 2.9 までに 4 回で、n = 4 になる。3.0 の 5 回目はまだ来ていない。3 は開始時刻の 1.0 を数えない読み、5 は 3.0 のイベントまで数えた値、2 は 0.5 秒の間隔を見落として 1 秒おき（1.0 と 2.0）と読んだ値である。start の時刻にも 1 回起きる。
+- id: S-HYB-011
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - elsewhen
+  - 優先順位
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 2 まで解いたとき、`y` の値は [[]] である。
+    ```modelica
+    model ElseW
+      Integer y(start = 0);
+    equation
+      when time > 0.5 then
+        y = 1;
+      elsewhen time > 1.5 then
+        y = 2;
+      end when;
+    end ElseW;
+    ```
+  choices:
+  - '0'
+  - '1'
+  - '2'
+  - '3'
+  answer: 3
+  explanation: elsewhen は、同じイベントの時刻に前の when の条件も成り立つときだけ無効になる。このモデルでは、time > 0.5 が t = 0.5 で成り立って y = 1 になり、time > 1.5 は t = 1.5 で初めて成り立つ。その時刻に前の条件の変化は起きていないので elsewhen が有効になり、y = 2 になる。「前の when が一度有効になったら、以後 elsewhen は使えない」という読みは誤りで、その場合の 1 が典型的な誤答である。3 は両方を足した値、0 は何も起きないと見た値である。
+- id: S-HYB-012
+  field: 離散・ハイブリッド
+  importance: B
+  topics:
+  - noEvent
+  - イベント
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 2 まで解いたとき、`y(2)` は [[]] である。
+    ```modelica
+    model NoEv
+      Real y;
+    equation
+      y = if noEvent(time > 1) then time + 1 else 1;
+    end NoEv;
+    ```
+  choices:
+  - '1.00'
+  - '2.00'
+  - '2.50'
+  - '3.00'
+  answer: 4
+  explanation: noEvent は、条件の判定でイベントを起こさず、通常の式として評価させる。noEvent(time > 1) は t = 2 では真なので、if の then 側が選ばれ、y = time + 1 = 3 になる。イベントの有無は結果の値ではなく、ソルバがその切り替えをどう扱うかだけを変える。1.00 は else 側の値、2.00 は time そのものを返した値、2.50 は両側の平均を取った値で、どれも選ばれた分岐の値と合わない。
+- id: S-HYB-013
+  field: 離散・ハイブリッド
+  importance: A
+  topics:
+  - terminate
+  - 正常終了
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で `stopTime = 5` で解いたとき、`terminate` の扱いは [[]]。
+    ```modelica
+    model Term
+      Real x(start = 0, fixed = true);
+    equation
+      der(x) = 1;
+      when x > 1 then
+        terminate("x reached 1");
+      end when;
+    end Term;
+    ```
+  choices:
+  - 時刻 1 で一度止まり、続きを手動で再開するまで保留される
+  - 時刻 5 まで実行され、terminate は警告になって無視される
+  - 時刻 1 で terminate が実行され、そこで正常に終了する
+  - terminate は時刻 1 でエラーとして扱われ、結果ファイルは作られない
+  answer: 3
+  explanation: terminate(メッセージ) が実行されると、そのメッセージを出してシミュレーションを正常に終了する。エラー扱いにはならず、警告で無視されることもなく、再開を待つ保留になることもない。
+- id: S-PKG-001
+  field: パッケージと標準ライブラリ
+  importance: A
+  topics:
+  - import
+  - 名前の見え方
+  question: |-
+    OpenModelica 1.27.2 で次のモデル Use をシミュレーションして `a` の値を読んだとき、`a` は [[]] になる。
+    ```modelica
+    package MyLib
+      package Util
+        function twice
+          input Real x;
+          output Real y = 2 * x;
+        end twice;
+        function half
+          input Real x;
+          output Real y = x / 2;
+        end half;
+      end Util;
+    end MyLib;
+
+    model Use
+      import MyLib.Util.*;
+      Real a = twice(3) + half(4);
+    end Use;
+    ```
+  choices:
+  - '6'
+  - '7'
+  - '8'
+  - '12'
+  answer: 3
+  explanation: import MyLib.Util.*; は Util の中のクラスを、名前だけで使えるようにする。twice(3.0) = 6 と half(4.0) = 2 の和 8 になる。6 は twice(3.0) だけを見た値、7 は half の入力を 3 と読んだ値（6 + 1）、12 は twice(3 + 3) のような読みである。どちらの関数も import で取り込んだので、MyLib.Util を書き足さずに使える。
+- id: S-PKG-002
+  field: パッケージと標準ライブラリ
+  importance: A
+  topics:
+  - import
+  - 単一クラスの import
+  question: |-
+    OpenModelica 1.27.2 で次のモデル Use2 を `checkModel` にかけたときの結果は [[]] である。
+    ```modelica
+    package MyLib
+      package Util
+        function twice
+          input Real x;
+          output Real y = 2 * x;
+        end twice;
+        function half
+          input Real x;
+          output Real y = x / 2;
+        end half;
+      end Util;
+    end MyLib;
+
+    model Use2
+      import MyLib.Util.half;
+      Real b = Util.half(8);
+    end Use2;
+    ```
+  choices:
+  - import MyLib.Util.half; で取り込めるのは half だけなので、Util.half という名前は見つからず、エラーになる
+  - import は最上位のパッケージだけを取り込めるので、この import 自体がエラーになる
+  - MyLib.Util の全クラスが取り込まれるので、twice も half も名前だけで使え、成功する
+  - half の親の Util も同時に取り込まれるので、Util.half(8) は成功する
+  answer: 1
+  explanation: import MyLib.Util.half; は、half という 1 つのクラスだけを名前そのままで取り込む。親のパッケージ Util の名前は導入されないので、Util.half という書き方は見つからない。成功させるには half(8) と書くか、import MyLib.Util; に変える。全クラスを取り込むには .* を付ける。最上位のパッケージしか取り込めないという制限は無い。
+- id: S-PKG-003
+  field: パッケージと標準ライブラリ
+  importance: A
+  topics:
+  - import
+  - 別名
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` して t = 1 の `c` と `d` を読んだとき、`c` と `d` は順に [[]] である。
+    ```modelica
+    package MyLib
+      package Util
+        function twice
+          input Real x;
+          output Real y = 2 * x;
+        end twice;
+        function half
+          input Real x;
+          output Real y = x / 2;
+        end half;
+      end Util;
+    end MyLib;
+
+    model Alias
+      import U = MyLib.Util;
+      Real c = U.twice(5);
+      Real d = MyLib.Util.twice(1);
+    end Alias;
+    ```
+  choices:
+  - 10 と 2
+  - 10 と 10
+  - 5 と 2
+  - 2 と 10
+  answer: 1
+  explanation: import U = MyLib.Util; は Util に別名 U を付ける。U.twice(5) は 10。完全修飾名 MyLib.Util.twice(1.0) は、import があってもいつでも使えるので d = 2 になる。別名を付けても元の名前は使え、MyLib.Util.twice(1.0) が U を通さないと使えないということはない。c と d の値を取り違えた 2 と 10 や、twice を half と読んだ 5 は、どちらも関数の定義に合わない。
+- id: S-PKG-004
+  field: パッケージと標準ライブラリ
+  importance: A
+  topics:
+  - encapsulated
+  - 名前の探索
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたとき、`Closed.M` の結果は [[]] である。
+    ```modelica
+    package Outer
+      constant Real k = 3;
+
+      encapsulated package Closed
+        model M
+          Real y = k;
+        end M;
+      end Closed;
+    end Outer;
+    ```
+  choices:
+  - encapsulated の中では、外側の名前は見えず、組み込みの sin や max も使えなくなる
+  - encapsulated の中では k は見えないが、警告になるだけで、y = 0 として成功する
+  - encapsulated は外側の定数 k を見えるままにするので、成功し、y = 3 になる
+  - encapsulated の中では外側の定数 k が見えないので、エラーになる
+  answer: 4
+  explanation: encapsulated を付けたクラスの中では、外側のクラスの名前が見えない。k を使うには import Outer.k; のように取り込む。見えなくなる対象は外側のクラスの名前で、仕様が定める組み込みの型・関数・演算子（Real・sin・max など）は見え続ける。警告で済んで 0 になることも、外側の定数がそのまま見えることもない。
+- id: S-PKG-005
+  field: パッケージと標準ライブラリ
+  importance: A
+  topics:
+  - encapsulated
+  - 組み込み関数
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたとき、結果は [[]] である。
+    ```modelica
+    encapsulated model Closed
+      Real a = sin(1);
+      Real b = max(1, 2);
+      Real c = Modelica.Constants.pi;
+    end Closed;
+    ```
+  choices:
+  - sin は見えるが max は見えず、max だけがエラーになる
+  - sin と max は組み込みで見え続けるので成功するが、`Modelica.Constants.pi` は import が無いので見つからない
+  - sin と max は外側の名前として見えなくなり、エラーになる
+  - sin と max も、`Modelica.Constants.pi` も、encapsulated でも見えるので成功する
+  answer: 2
+  explanation: encapsulated の中でも、仕様が定める組み込みの関数（sin・max）は見え続ける。一方、最上位の Modelica は外側の名前なので、import Modelica; などで取り込まないと見えない。このモデルは Modelica.Constants.pi を使うので、そこがエラーになる。sin と max の両方が見えなくなる、max だけが見えない、といった区別は無い。
+- id: S-PKG-006
+  field: パッケージと標準ライブラリ
+  importance: B
+  topics:
+  - 囲むクラス
+  - constant
+  question: |-
+    次のモデル Outer2.Inner の `y = p` の `p` は、囲むクラス Outer2 の parameter である。仕様と OpenModelica 1.27.2 の関係として正しいのは [[]] である。
+    ```modelica
+    package Outer2
+      parameter Real p = 3;
+
+      model Inner
+        Real y = p;
+      end Inner;
+    end Outer2;
+    ```
+  choices:
+  - 仕様では囲むクラスの変数を参照できるのは constant だけで誤りだが、OpenModelica 1.27.2 の `checkModel` は成功を返す
+  - 仕様でも OpenModelica 1.27.2 でも、囲むクラスの変数は参照できず、エラーになる
+  - 仕様では囲むクラスの parameter も参照でき、OpenModelica 1.27.2 も成功する
+  - 仕様では constant も parameter も参照できず、OpenModelica 1.27.2 は constant だけ参照できる
+  answer: 1
+  explanation: 仕様 5.3.1 節は、入れ子のクラスが、囲むクラスの名前を字句的に見つけられるとしつつ、変数として参照できるのは constant だけとする。parameter は値の変わりうる量なので、別のクラスの定義から直接参照することはできない。OpenModelica 1.27.2 の checkModel はこの違反を拒否せず成功を返した。通ったことは仕様に沿っている証拠にならない。constant の参照まで禁じる規則は無い。
+- id: S-PKG-007
+  field: パッケージと標準ライブラリ
+  importance: A
+  topics:
+  - import
+  - 重複
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたときの結果は [[]] である。
+    ```modelica
+    package MyLib
+      package Util
+        function twice
+          input Real x;
+          output Real y = 2 * x;
+        end twice;
+        function half
+          input Real x;
+          output Real y = x / 2;
+        end half;
+      end Util;
+    end MyLib;
+
+    package MyLib2
+      package Util
+        function twice
+          input Real x;
+          output Real y = 3 * x;
+        end twice;
+      end Util;
+    end MyLib2;
+
+    model Dup
+      import U = MyLib.Util;
+      import U = MyLib2.Util;
+      Real a = U.twice(1);
+    end Dup;
+    ```
+  choices:
+  - 2 つの import の両方が有効になり、U.twice は両方のパッケージから探される
+  - 先に書いた import が優先され、U は MyLib.Util を指して成功する
+  - 後に書いた import が優先され、U は MyLib2.Util を指して成功する
+  - 同じ名前 U の別名 import を 2 つ書いているので、重複としてエラーになる
+  answer: 4
+  explanation: 同じ名前の修飾 import（import U = …）を 2 つ書くことは、仕様 13.2.2 節で禁じられている。import は順序に意味が無く、後勝ち・先勝ちも定義されていない。両方が有効になるという規則も無い。名前を変えて別々の別名にする。
+- id: S-PKG-008
+  field: パッケージと標準ライブラリ
+  importance: A
+  topics:
+  - MSL
+  - RC 回路
+  - 解析解
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 4 まで解いたとき、コンデンサ電圧 `C.v` は約 [[]] V になる。
+    ```modelica
+    model MslRC
+      Modelica.Electrical.Analog.Sources.ConstantVoltage V(V = 5);
+      Modelica.Electrical.Analog.Basic.Resistor R(R = 1000);
+      Modelica.Electrical.Analog.Basic.Capacitor C(C = 2e-3);
+      Modelica.Electrical.Analog.Basic.Ground G;
+    equation
+      connect(V.p, R.p);
+      connect(R.n, C.p);
+      connect(C.n, V.n);
+      connect(V.n, G.p);
+    end MslRC;
+    ```
+  choices:
+  - '0.68'
+  - '3.16'
+  - '4.32'
+  - '4.91'
+  answer: 3
+  explanation: 時定数は R * C = 1000 * 2e-3 = 2 秒で、C.v(t) = 5 * (1 - exp(-t / 2)) になる。t = 4 では 5 * (1 - exp(-2)) = 4.32 V である。3.16 は t = 2（時定数 1 つ分）の値、4.91 は時定数を 1 秒と取り違えた 5 * (1 - exp(-4))、0.68 は放電の式 5 * exp(-2) の値である。MSL の部品の組み合わせでも、解は方程式から決まる。
+- id: S-PKG-009
+  field: パッケージと標準ライブラリ
+  importance: B
+  topics:
+  - MSL
+  - 熱
+  - 時定数
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 40 まで解いたとき、物体の温度 `body.T` は約 [[]] K になる。
+    ```modelica
+    model MslThermal
+      import Modelica.Thermal.HeatTransfer.Components.{HeatCapacitor, ThermalConductor};
+      import Modelica.Thermal.HeatTransfer.Sources.FixedTemperature;
+      HeatCapacitor body(C = 100, T(start = 300, fixed = true));
+      ThermalConductor wall(G = 5);
+      FixedTemperature env(T = 400);
+    equation
+      connect(body.port, wall.port_a);
+      connect(wall.port_b, env.port);
+    end MslThermal;
+    ```
+  choices:
+  - '332.97'
+  - '363.21'
+  - '386.47'
+  - '400.00'
+  answer: 3
+  explanation: 熱容量 C = 100 J/K が熱伝導 G = 5 W/K を通して 400 K の環境につながるので、時定数は C / G = 20 秒で、T(t) = 400 - 100 * exp(-t / 20) になる。t = 40 では 400 - 100 * exp(-2) = 386.47 K である。363.21 は t = 20（時定数 1 つ分）の値、332.97 は時定数を C の値の 100 秒と取り違えた値、400.00 は十分時間が経った後の定常値である。
+- id: S-PKG-010
+  field: パッケージと標準ライブラリ
+  importance: B
+  topics:
+  - MSL
+  - 質量ばね減衰器
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で t = 5 まで解いたとき、質点の位置 `mass.s` は約 [[]] m である。
+    ```modelica
+    model MslMech
+      import Modelica.Mechanics.Translational.Components.{Mass, Spring, Damper, Fixed};
+      Fixed wall;
+      Spring spring(c = 4);
+      Damper damper(d = 0.5);
+      Mass mass(m = 1, s(start = 1, fixed = true), v(start = 0, fixed = true));
+    equation
+      connect(wall.flange, spring.flange_a);
+      connect(wall.flange, damper.flange_a);
+      connect(spring.flange_b, mass.flange_a);
+      connect(damper.flange_b, mass.flange_a);
+    end MslMech;
+    ```
+  choices:
+  - '-0.84'
+  - '-0.27'
+  - '0.00'
+  - '1.00'
+  answer: 2
+  explanation: 質量 1・ばね定数 4・減衰 0.5 の系で、初期位置 1・初速 0 の減衰振動になる。減衰が無い場合は cos(2 * t) で、t = 5 では -0.84 になるが、減衰があると振幅が exp(-0.25 * t) で縮み、t = 5 の位置は -0.27 になる。1.00 は初期位置のままと見た値、0.00 は減衰で完全に止まったと見た値である。減衰を無視した -0.84 は、減衰の役割を見落とした値である。
+- id: S-PKG-011
+  field: パッケージと標準ライブラリ
+  importance: B
+  topics:
+  - MSL
+  - Ground
+  - 基準電位
+  question: |-
+    OpenModelica 1.27.2 で、次の MSL の回路から Ground を取り除いたとき、`checkModel` と `simulate` の結果は [[]] である。
+    ```modelica
+    model NoGround
+      Modelica.Electrical.Analog.Sources.ConstantVoltage V(V = 5);
+      Modelica.Electrical.Analog.Basic.Resistor R(R = 1000);
+    equation
+      connect(V.p, R.p);
+      connect(R.n, V.n);
+    end NoGround;
+    ```
+  choices:
+  - '`checkModel` は成功し、`simulate` も成功するが、電位は 0 と見なされた警告つきの値になる'
+  - '`checkModel` も `simulate` も成功し、電位は電源の − 側を 0 とした値になる'
+  - '`checkModel` は成功するが、電位の基準が無く、`simulate` は翻訳か初期化でエラーになる'
+  - '`checkModel` が失敗し、Ground が無いことが原因として直接報告される'
+  answer: 3
+  explanation: 電位の基準を与える Ground が無いと、回路の電位は差しか決まらず、方程式が足りない（または循環する）形になる。OpenModelica 1.27.2 では checkModel は個数だけを見て成功し、simulate がエラーにする。基準が自動で補われることも、警告つきで 0 とされることもない。checkModel が Ground の欠落を名指しで報告することもない。回路には必ず Ground を 1 つ置く。
+- id: S-ANN-001
+  field: 注釈と実験設定
+  importance: A
+  topics:
+  - experiment
+  - StopTime
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で、`simulate(Decay)` のように時刻の引数を与えずに実行したとき、`x(3)` の値は約 [[]] である。
+    ```modelica
+    model Decay
+      Real x(start = 1, fixed = true);
+    equation
+      der(x) = -(2 / 3) * x;
+      annotation(experiment(StopTime = 3));
+    end Decay;
+    ```
+  choices:
+  - '0.050'
+  - '0.135'
+  - '0.368'
+  - '0.607'
+  answer: 2
+  explanation: annotation(experiment(StopTime = 3)) は、シミュレーションの終了時刻の既定を 3 にする。引数なしの simulate はこの値で実行される。der(x) = -(2 / 3) * x、x(0) = 1 から x(t) = exp(-2 * t / 3) で、x(3.0) = exp(-2) = 0.135 になる。0.050 は exp(-3)、0.368 は exp(-1)（t = 1.5）、0.607 は exp(-0.5)（t = 0.75）の値で、いずれも終了時刻を取り違えた値である。注釈がなければ OpenModelica は 0 から 1 秒までを実行し、t = 3 の値は結果に入らない。
+- id: S-ANN-002
+  field: 注釈と実験設定
+  importance: A
+  topics:
+  - experiment
+  - 既定値
+  question: |-
+    OpenModelica 1.27.2 で、experiment の注釈が無いモデルを引数なしで `simulate` したとき、終了時刻は [[]] である。
+    ```modelica
+    model DecayNone
+      Real x(start = 1, fixed = true);
+    equation
+      der(x) = -x;
+    end DecayNone;
+    ```
+  choices:
+  - '0'
+  - '1'
+  - '10'
+  - '100'
+  answer: 2
+  explanation: experiment の注釈が無いとき、OpenModelica 1.27.2 は開始 0・終了 1・許容誤差 1e-6・500 区間を既定にする（仕様は省略時の値をツールに任せている）。終了時刻 1 が既定なので、1 秒より長い現象を調べるには、注釈か引数で終了時刻を指定する。10 や 100 は想定した長さの数で、0 では時間が進まない。
+- id: S-ANN-003
+  field: 注釈と実験設定
+  importance: A
+  topics:
+  - experiment
+  - 継承
+  question: |-
+    次のモデル Child は Parent を継承し、どちらも experiment の注釈を持つ。OpenModelica 1.27.2 で `getSimulationOptions(Child)` を呼んだとき、終了時刻 `StopTime` と許容誤差 `Tolerance` の組は [[]] である。
+    ```modelica
+    model Parent
+      Real x(start = 1, fixed = true);
+    equation
+      der(x) = -x;
+      annotation(experiment(StopTime = 2, Tolerance = 1e-8));
+    end Parent;
+
+    model Child
+      extends Parent;
+      annotation(experiment(StopTime = 5));
+    end Child;
+    ```
+  choices:
+  - StopTime = 5、Tolerance = 1e-8
+  - StopTime = 5、Tolerance = 1e-6（既定値）
+  - StopTime = 2、Tolerance = 1e-8
+  - StopTime = 2、Tolerance = 1e-6（既定値）
+  answer: 1
+  explanation: experiment は継承され、Child で書いた項目だけが上書きされる。Child は StopTime = 5 だけを書くので、StopTime は 5 になり、書いていない Tolerance は Parent の 1e-8 を引き継ぐ。注釈が丸ごと置き換わるという読みでは、書かなかった Tolerance が既定の 1e-6 に戻るが、そうはならない。StopTime = 2 は親の値で、子で上書きされた後は使われない。
+- id: S-ANN-004
+  field: 注釈と実験設定
+  importance: A
+  topics:
+  - 注釈
+  - 計算への影響
+  question: |-
+    OpenModelica 1.27.2 で次の 2 つのモデルを同じ条件で解いたとき、`x(2)` について正しいのは [[]] である。
+    ```modelica
+    model Plain
+      Real x(start = 1, fixed = true);
+    equation
+      der(x) = -x;
+    end Plain;
+
+    model WithIcon
+      extends Plain;
+      annotation(Icon(graphics = {Rectangle(extent = {{-50, -50}, {50, 50}})}));
+    end WithIcon;
+    ```
+  choices:
+  - Icon の図形の注釈のあるモデルだけ、x の初期値が図形の位置で決まる
+  - Icon の図形の注釈は計算に影響しないので、両モデルの x(2) は同じ値になる
+  - Icon の図形の注釈があると、描画のために時間刻みが細かくなり、x(2) が少し変わる
+  - Icon の図形の注釈があるモデルは、翻訳の段階でエラーになる
+  answer: 2
+  explanation: Icon・Diagram のような図形の注釈は、表示のためだけの情報で、方程式にも結果にも影響しない（仕様 18.9 節）。両モデルは同じ微分方程式なので、x(2.0) = exp(-2) = 0.135 で一致する。刻みが変わることも、初期値が決まることも、エラーになることもない。注釈は、解析や計算の結果を変えない。
+- id: S-ANN-005
+  field: 注釈と実験設定
+  importance: A
+  topics:
+  - Evaluate
+  - 結果
+  question: |-
+    次のモデルで、parameter a には `Evaluate = true`、b には `Evaluate = false` を付けた。OpenModelica 1.27.2 でシミュレーションした `y(2)` について正しいのは [[]] である。
+    ```modelica
+    model Ev
+      parameter Real a = 2 annotation(Evaluate = true);
+      parameter Real b = 2 annotation(Evaluate = false);
+      Real y = a * time + b;
+    end Ev;
+    ```
+  choices:
+  - Evaluate = true の方だけ、翻訳時に値が評価され、y(2) が 6 から変わる
+  - Evaluate は結果を変えず、y(2) は a と b のどちらに付けても同じ値（6）になる
+  - Evaluate = false の方は、実行時にしか値を変えられないので、b の値が 0 とされて y(2) は 4 になる
+  - Evaluate = false は parameter を変数にするので、y の値は決まらない
+  answer: 2
+  explanation: Evaluate = true は、評価できるパラメータを翻訳時に値として評価済みにして最適化してよい、という注釈で、false は評価できないパラメータとして扱わせる指定である。どちらも計算の結果を変えるものではなく、y(2.0) = 2 * 2 + 2 = 6 は同じになる。変数に変わることも、値が 0 になることもない。パラメータを変えて再計算する用途で、再翻訳が要るか要らないかの違いが出る。
+- id: S-ANN-006
+  field: 注釈と実験設定
+  importance: B
+  topics:
+  - HideResult
+  - OpenModelica の挙動
+  question: |-
+    次のモデルで `HideResult = true` を付けた z を、OpenModelica 1.27.2 でシミュレーションして `val(z, 1.0)` で読もうとしたとき、[[]] となる。
+    ```modelica
+    model Hide
+      Real x(start = 1, fixed = true);
+      Real z(start = 0.5) = 0.5 annotation(HideResult = true);
+    equation
+      der(x) = -x;
+    end Hide;
+    ```
+  choices:
+  - z は結果ファイルに入らないので、値を読み出せない
+  - 翻訳時にエラーとなり、シミュレーションは実行されない
+  - z は結果ファイルに入り、val で 0.5 を読める（HideResult は結果の表示だけに関わる）
+  - HideResult = true の変数は、シミュレーションの対象から外れ、方程式も無視される
+  answer: 1
+  explanation: 仕様は HideResult = true を「結果を表示しないことの提案」とするが、OpenModelica 1.27.2 は実際に結果ファイルへ入れない。そのため val(z, 1.0) は値を読めない。z は計算には使われる（x の式に影響する場合、その影響は残る）。エラーにはならない。結果を見たい変数に付けないよう注意する。
+- id: S-ANN-007
+  field: 注釈と実験設定
+  importance: B
+  topics:
+  - 注釈
+  - final
+  question: |-
+    次のモデルを OpenModelica 1.27.2 で `checkModel` にかけたとき、`annotation(final experiment(StopTime = 2))` について、仕様と OpenModelica の関係として正しいのは [[]] である。
+    ```modelica
+    model BadAnn
+      Real x(start = 1, fixed = true);
+    equation
+      der(x) = -x;
+      annotation(final experiment(StopTime = 2));
+    end BadAnn;
+    ```
+  choices:
+  - 仕様でも OpenModelica 1.27.2 でも、注釈の中の final はエラーになる
+  - 仕様でも OpenModelica 1.27.2 でも、注釈の中の final は認められて成功する
+  - 仕様では注釈の中に final は書けないが、OpenModelica 1.27.2 の `checkModel` は成功を返す
+  - 仕様は注釈の中の final を認め、OpenModelica 1.27.2 だけがエラーにする
+  answer: 3
+  explanation: 仕様 18.2 節は、注釈の中で final・each・redeclare・replaceable・constrainedby を使えないとする。それでも OpenModelica 1.27.2 の checkModel は final experiment を拒否せず成功を返す。通ったことは仕様に沿っている証拠にならず、他の処理系では拒否されうる。
+- id: S-ANN-008
+  field: 注釈と実験設定
+  importance: B
+  topics:
+  - 注釈
+  - ベンダー固有
+  question: ベンダー固有の注釈を書くとき、仕様が定める約束は [[]] である。
+  choices:
+  - 注釈の名前を大文字で始める
+  - 注釈を `experiment` の内側に書く
+  - 注釈の名前を `x_` で始める
+  - 注釈の名前を `__` で始める（例 `__MyVendor(...)`）
+  answer: 4
+  explanation: 仕様 18.4 節は、ベンダー固有の注釈を、名前が 2 つのアンダースコアで始まるものとして区別し、保存時にそのまま残すよう求める。x_ や大文字といった約束は無い。experiment は仕様が定める標準の注釈で、その内側に独自の項目を足す方法ではない。
+- id: S-ANN-009
+  field: 注釈と実験設定
+  importance: B
+  topics:
+  - uses
+  - version
+  question: '`annotation(uses(Modelica(version = "4.1.0")))` が表すものは [[]] である。'
+  choices:
+  - このパッケージ自身の版が 4.1.0 であるという宣言
+  - このパッケージが、Modelica の 4.1.0 より古い版を使えなくするという宣言
+  - このパッケージが、Modelica ライブラリの 4.1.0 版を使うという宣言
+  - Modelica ライブラリの 4.1.0 版に変換するための宣言
+  answer: 3
+  explanation: uses は、このライブラリが使う他のライブラリとその版を宣言する。version(…) の中の指定は、使う側が前提にする版である。自分の版は version 注釈で書く。conversion は別の版へ移すための注釈で、uses とは別である。古い版を禁止する意味は無い。
+- id: S-DBG-001
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - parameter
+  - 方程式で決める
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけ、続けて `simulate` したとき、結果は [[]] である。
+    ```modelica
+    model ParamEq
+      parameter Real p = 5;
+      Real x(start = 0, fixed = true);
+    equation
+      p = 3 * time;
+      der(x) = 1;
+    end ParamEq;
+    ```
+  choices:
+  - '`checkModel` は成功するが、`simulate` の翻訳で止まる（parameter は方程式で決められない）'
+  - '`checkModel` も `simulate` も成功し、p = 3 * time なので p は時間とともに変わる'
+  - '`checkModel` が失敗し、parameter を方程式で決めたことが報告される'
+  - '`checkModel` も `simulate` も成功し、p は 5 のまま固定される'
+  answer: 1
+  explanation: parameter p は、宣言の式・修飾・initial equation のどれかで値を決める量で、equation 節の p = 3 * time のように時間に依存する式では決められない。OpenModelica 1.27.2 では、checkModel は個数が合っているので成功するが、simulate の翻訳でエラーになる。parameter が時間とともに変わることも、宣言の値 5 と方程式が両立することも無い。時間で変わる量は parameter ではなく、通常の変数にする。
+- id: S-DBG-002
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - 初期化
+  - 特異
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したとき、結果は [[]] である。
+    ```modelica
+    model Singular
+      Real a;
+      Real b;
+    equation
+      a + b = 1;
+      a + b = 3;
+    end Singular;
+    ```
+  choices:
+  - 翻訳で過決定のエラーになる（式が 2 本で変数が 1 個に数えられる）
+  - 方程式の数と変数の数は同じだが、2 本の式が矛盾していて解けず、初期化で失敗する
+  - 2 つの式のうち後に書いた a + b = 3 だけが使われ、a と b が 1.5 ずつで成功する
+  - 方程式の数と変数の数が同じなので、解が一意に決まり、a = 1 で成功する
+  answer: 2
+  explanation: 方程式 2 本・変数 2 個で個数は釣り合うが、a + b = 1 と a + b = 3 は同時に成り立たない。個数が合うことは解の存在を保証せず、矛盾は初期化の段階で見つかる（OpenModelica 1.27.2）。式の順序で優先されることも、平均が採られることもない。変数は a と b の 2 個で数えるので、過決定の個数エラーにもならない。
+- id: S-DBG-003
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - 初期化
+  - 実数解
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したとき、結果は [[]] である。
+    ```modelica
+    model NoRoot
+      Real x(start = 1);
+    equation
+      x * x = -3;
+    end NoRoot;
+    ```
+  choices:
+  - 翻訳時に、解が無いことがエラーとして報告される
+  - x は虚数解 i * sqrt(3) の実部 0 として成功する
+  - x は -3 の平方根を表す NaN として成功し、シミュレーションは続く
+  - x * x = -3 に実数解が無く、初期化で失敗する
+  answer: 4
+  explanation: 方程式の個数は合っているが、x * x = -3 を満たす実数 x は無い。OpenModelica 1.27.2 は、これを翻訳では検出せず、初期化の段階で、負の数の平方根を求めようとして止まり、失敗する。複素数の実部が使われることも、NaN で続行することもない。翻訳時に分かるのは、解の有無ではなく、個数や型の誤りである。
+- id: S-DBG-004
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - 初期値
+  - start
+  question: |-
+    次のモデルは状態 x に start を与えていない。OpenModelica 1.27.2 で t = 1 まで解いたとき、`x(1)` は [[]] である。
+    ```modelica
+    model NoStart
+      Real x;
+    equation
+      der(x) = -x;
+    end NoStart;
+    ```
+  choices:
+  - '0.00'
+  - '0.37'
+  - '1.00'
+  - '2.72'
+  answer: 1
+  explanation: start を与えない状態について、OpenModelica 1.27.2 は警告を出し、既定値 0 を使う。der(x) = -x、x(0) = 0 なので x は 0 のまま動かず、x(1.0) = 0 である。0.37 は x(0) = 1 から exp(-1) を取った値で、start の既定値が 1 だと見た答え。1.00 は x が変わらないと見た値、2.72 は exp(1.0) で、符号を取り違えた値である。start の値は、処理系の既定に頼らず明示する。
+- id: S-DBG-005
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - 特異
+  - 成功と正しさ
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `simulate` したとき、結果は [[]] である。
+    ```modelica
+    model SingularNum
+      Real a;
+      Real b;
+    equation
+      a + b = 1;
+      2 * a + 2 * b = 2;
+    end SingularNum;
+    ```
+  choices:
+  - 初期化の時点で矛盾が見つかり、シミュレーションが失敗する
+  - 2 本の式が同じ内容で解が 1 つに決まらないが、成功し、a と b のある 1 組の値が返る
+  - 方程式の数が合っていても、式が従属していることを翻訳が検出し、エラーになる
+  - a と b は 0 になり、成功する
+  answer: 2
+  explanation: a + b = 1 と 2 * a + 2 * b = 2 は同じ内容の式で、a と b の組は無数にある。OpenModelica 1.27.2 は、これを成功として扱い、1 組の値（この例では a = 0、b = 1）を返す。成功したことは、結果が唯一の正しい答えであることの証明にならない。矛盾する式（a + b = 1 と a + b = 3）は別の失敗で、無数の解があるのとは違う。0 を返すことも、式の従属を翻訳が検出することもない。
+- id: S-DBG-006
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - 高指数 DAE
+  - 振り子
+  question: |-
+    次のモデル（デカルト座標の振り子。拘束 x^2 + y^2 = L^2 を持つ）を OpenModelica 1.27.2 で `checkModel` にかけ、t = 4 まで `simulate` したとき、糸の長さ sqrt(x^2 + y^2) は [[]] である。
+    ```modelica
+    model Pendulum
+      parameter Real L = 1;
+      parameter Real g = 9.81;
+      Real x(start = L * sin(0.1), fixed = true);
+      Real y(start = -L * cos(0.1), fixed = true);
+      Real vx(start = 0, fixed = true);
+      Real vy(start = 0, fixed = true);
+      Real lam;
+    equation
+      der(x) = vx;
+      der(y) = vy;
+      der(vx) = -lam * x;
+      der(vy) = -lam * y - g;
+      x ^ 2 + y ^ 2 = L ^ 2;
+    end Pendulum;
+    ```
+  choices:
+  - 1（拘束が保たれ、checkModel は方程式 5 本・変数 5 個と報告する）
+  - 初期化で失敗し、値が得られない（拘束が高指数なので、記号的に低減できない）
+  - 0（拘束が無視され、x と y が原点へ近づく）
+  - 時間とともに少しずつ伸び、t = 4 では 1 より大きくなる
+  answer: 1
+  explanation: 拘束を持つ振り子は高指数 DAE だが、OpenModelica は記号的に指数低減を行い、拘束を微分して状態を選び直して解く。そのため糸の長さは t = 4 でも 1 に保たれる。checkModel が報告する 5 本・5 個は、バランスして見えるだけで、指数の高さを示さない。拘束が無視されて長さが 0 になることも、数値的なずれで長さが 1 から外れることも、初期化の失敗にもならない（初期値が拘束と整合している場合）。
+- id: S-DBG-007
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - 高指数 DAE
+  - 初期値の整合
+  question: |-
+    次のデカルト座標の振り子（拘束 x^2 + y^2 = L^2、L = 1）は、初期位置が x = 0.5・y = -0.5 で、拘束を満たさない。`fixed = true` のまま OpenModelica 1.27.2 で `simulate` したとき、結果は [[]] である。
+    ```modelica
+    model PendulumBadInit
+      parameter Real L = 1;
+      parameter Real g = 9.81;
+      Real x(start = 0.5, fixed = true);
+      Real y(start = -0.5, fixed = true);
+      Real vx(start = 0, fixed = true);
+      Real vy(start = 0, fixed = true);
+      Real lam;
+    equation
+      der(x) = vx;
+      der(y) = vy;
+      der(vx) = -lam * x;
+      der(vy) = -lam * y - g;
+      x ^ 2 + y ^ 2 = L ^ 2;
+    end PendulumBadInit;
+    ```
+  choices:
+  - 拘束が優先され、x と y が自動で補正された初期位置から始まり、成功する
+  - start の値が優先され、拘束は t > 0 でだけ成り立つ形で、成功する
+  - 警告だけが出て、糸の長さが 1 でない状態のまま、成功する
+  - 初期位置が拘束と整合せず、初期化の矛盾で失敗する
+  answer: 4
+  explanation: 高指数 DAE の初期値は、拘束とその微分を満たしていなければならない。x と y を fixed = true で固定すると、拘束 x^2 + y^2 = L^2 と衝突して初期化が矛盾し、実行が止まる。自動の補正も、拘束を t > 0 だけに緩める規則も無い。初期値は拘束と整合させるか、fixed = false にして推定値にとどめる。
+- id: S-DBG-008
+  field: よくある誤りとデバッグ
+  importance: B
+  topics:
+  - Zeno
+  - 静止の閾値
+  question: |-
+    跳ね返るボール（反発係数 0.8）は、有限の時刻までに無限回衝突する。OpenModelica 1.27.2 で次のモデルを t = 15 まで解いたとき、この Zeno 現象への対処として正しいのは [[]] である。
+    ```modelica
+    model ZenoFixed
+      parameter Real e = 0.8;
+      parameter Real vmin = 0.1;
+      Real h(start = 10, fixed = true);
+      Real v(start = 0, fixed = true);
+      Boolean rest(start = false, fixed = true);
+    equation
+      der(h) = if rest then 0 else v;
+      der(v) = if rest then 0 else -9.81;
+      when h < 0 then
+        rest = abs(pre(v)) < vmin;
+        reinit(v, if abs(pre(v)) < vmin then 0 else -e * pre(v));
+      end when;
+    end ZenoFixed;
+    ```
+  choices:
+  - イベント検出の許容を小さくして、衝突を無限に近くまで追いかける
+  - 反発係数を 1 にして、衝突のたびに速さが減らないようにする
+  - 衝突直前の速さが閾値より小さければ、静止の状態に切り替えて運動方程式を止める
+  - when を if に書き換えて、衝突をイベントではなく連続の式として扱う
+  answer: 3
+  explanation: e < 1 のボールは、衝突の間隔が等比数列で縮み、有限の時刻までに無限回衝突する。放置すると衝突の検出が破綻し、床を突き抜けて落ちることがある。対処は、物理の近似を足すこと、つまり衝突直前の速さが閾値 vmin より小さければ静止とみなして運動方程式を止めることである。許容を小さくしても、無限回のイベントは減らない。e = 1 は別の（跳ね返り続ける）モデルになり、when を if に替えても、衝突の瞬間の速度の書き換え（reinit）はできなくなる。
+- id: S-DBG-009
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - checkModel
+  - simulate
+  - 段階
+  question: モデルの検査について、`checkModel` が成功することの意味として正しいのは [[]] である。
+  choices:
+  - 初期化の矛盾と、解が存在するかどうかの両方が確かめられた
+  - モデルが解を持ち、`simulate` が成功することが保証される
+  - モデルの結果が物理的に正しいことが確かめられた
+  - 方程式と変数の数が合い、構文や名前に誤りがないことは確かめられたが、初期化や数値解法で失敗するかどうかは分からない
+  answer: 4
+  explanation: checkModel は、翻訳の前半（構文・名前・型・方程式と変数の個数）を確かめる。個数が合っていても、初期化の矛盾・解の非存在・高指数・数値解法の失敗は、simulate の後半や実行時にしか分からない。成功は、解が存在することも、結果が正しいことも保証しない。
+- id: S-DBG-010
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - 翻訳時エラー
+  - 打ち間違い
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたとき、結果は [[]] である。
+    ```modelica
+    model Typo
+      Real v(start = 1, fixed = true);
+    equation
+      der(v) = -vel;
+    end Typo;
+    ```
+  choices:
+  - '`checkModel` は成功し、`simulate` の初期化で vel が 0 として扱われて失敗する'
+  - 名前 vel が宣言されていないので、実行する前の翻訳の段階で、行番号つきのエラーになる
+  - vel は der の引数に使われているので、暗黙に Real の状態として宣言され、成功する
+  - '`checkModel` は成功し、`simulate` で vel が見つからず実行時エラーになる'
+  answer: 2
+  explanation: 変数名の打ち間違いのような名前の誤りは、翻訳の段階で行番号つきのエラーとして見つかる。モデルを実行する前、checkModel の時点で分かる。暗黙の宣言は Modelica に無く、実行時まで持ち越されることもない。実行時（simulate の初期化や数値解法）に現れるのは、矛盾・解なし・特異のような、数値の問題である。
+- id: S-DBG-011
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - 型の不一致
+  - 翻訳時エラー
+  question: |-
+    OpenModelica 1.27.2 で次のモデルを `checkModel` にかけたとき、結果は [[]] である。
+    ```modelica
+    model TypeMis
+      Integer n = 1.5;
+    end TypeMis;
+    ```
+  choices:
+  - Integer の n に Real の 1.5 を束縛しているので、型の不一致として翻訳でエラーになる
+  - 1.5 は四捨五入されて n = 2 となり、成功する
+  - 1.5 は切り捨てられて n = 1 となり、成功する
+  - '`checkModel` は成功し、`simulate` の実行時に型の不一致が報告される'
+  answer: 1
+  explanation: Modelica は Real から Integer への暗黙の変換を行わない。Integer n = 1.5 は型の不一致で、翻訳の段階でエラーになる。必要なら integer(1.5) や floor のような関数で明示的に変換する。切り捨てや四捨五入が自動で行われることも、実行時に見つかることもない。
+- id: S-DBG-012
+  field: よくある誤りとデバッグ
+  importance: B
+  topics:
+  - 手順
+  - 切り分け
+  question: '`checkModel` は個数が合って成功するのに、`simulate` が時刻 0 で失敗した。原因を絞る最初の手順として適切なのは [[]] である。'
+  choices:
+  - 失敗は実行時のものなので、`checkModel` を繰り返し実行し、個数が合うことを再確認して方程式の誤りではないと結論づける
+  - メッセージの文言を仕様の規則と見なし、文言に出てきた語を方程式から取り除く
+  - 初期条件（`start`・`fixed`・`initial equation`）と、矛盾や解の有無を疑い、モデルを最小にして、初期化のログを調べる
+  - 個数は合っているので、方程式は正しいと判断し、数値解法の許容誤差を大きくして実行し直す
+  answer: 3
+  explanation: 時刻 0 での失敗は初期化の問題である。方程式の個数が合っていることは、解が存在することの保証にならないので、初期条件の過不足・矛盾、実数解の有無、特異性を疑う。モデルを削って最小にし、初期化のログで原因を絞る。許容誤差を緩めても初期化の矛盾は解消せず、再インストールは無関係である。エラーメッセージの文言は処理系のもので、仕様の規則ではないので、語を削るだけでは原因を取り違える。
+- id: S-DBG-013
+  field: よくある誤りとデバッグ
+  importance: A
+  topics:
+  - 修正
+  - 個数と正しさ
+  question: |-
+    次のモデルは `checkModel` で方程式 1 本・変数 2 個と報告され、`simulate` が方程式不足で失敗する。y を x の 2 倍（t = 1 で y = 0.7358）として決めたいとき、これを直す変更として正しいのは [[]] である。
+    ```modelica
+    model Mix
+      Real x(start = 1, fixed = true);
+      Real y;
+    equation
+      der(x) = -x;
+    end Mix;
+    ```
+  choices:
+  - equation 節に `y = y;` を足す
+  - equation 節に `y = 2 * x;` を足す
+  - equation 節に `der(y) = 0;` を足す
+  - '`Real y;` を `parameter Real y;` に変える'
+  answer: 2
+  explanation: y = 2 * x を足すと、方程式 2 本・変数 2 個で、y が x から決まり、y(1.0) = 2 * exp(-1) = 0.7358 になる。y = y を足すと個数は合い simulate も成功するが、この式は y を決めないので、y は start の既定値 0 のままになる。der(y) = 0 を足しても個数は合い成功するが、y は初期値 0 のまま変わらず 0.7358 にならない。個数が合うことや simulate の成功は、y が意図した値になることの証明ではない。parameter Real y; に変えても、値が与えられず simulate が失敗する。
