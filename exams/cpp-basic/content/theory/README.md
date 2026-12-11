@@ -13,6 +13,7 @@ HTML版は `../../../../site/cpp-basic/index.html`、Ankiデッキは `../../../
 - [クラスと RAII（コンストラクタ・デストラクタ・アクセス・メンバ初期化子）](04-class.md) — struct と class、アクセス指定、メンバ初期化子と初期化の順序、explicit と delete、デストラクタと破棄の順序、RAII、new と delete、static メンバと const メンバ関数
 - [特殊メンバ関数・コピーとムーブ（0／3／5 の規則・std::move・コピー省略）](05-special.md) — 6 つの特殊メンバ関数と暗黙の生成規則、浅いコピーの二重解放、0／3／5 の規則、左辺値と右辺値、std::move は動かさないこと、ムーブ後の状態、コピー省略、noexcept と vector の再配置
 - [継承と仮想関数（virtual デストラクタ・override／final・スライシング）](06-inherit.md) — 公開継承と構築・破棄の順序、仮想関数と動的束縛、override と final、純粋仮想関数と抽象クラス、virtual デストラクタ、スライシング、コンストラクタ中の仮想呼び出し、名前の隠蔽、dynamic_cast、多重継承
+- [テンプレート（関数・クラス・推論・特殊化・concepts の入口）](07-template.md) — 関数テンプレートとクラステンプレート、テンプレート引数の推論と転送参照、特殊化（完全・部分）、可変引数と畳み込み式、if constexpr、std::forward、concepts と requires、依存名と typename、型の昇格
 
 ## 出典
 

@@ -118,7 +118,7 @@ int main() {
 ERROR: AddressSanitizer: new-delete-type-mismatch
 ```
 
-- AddressSanitizer は `new-delete-type-mismatch`（確保した型と解放の型の大きさが違う）を報告した。**この例では g++ も clang++ も警告しなかった**（仮想関数を持たない基底は検出の対象外のことが多い）。
+- AddressSanitizer は `new-delete-type-mismatch`（確保した型と解放の型の大きさが違う）を報告した。**この例では g++ も clang++ も警告しなかった**（〔補足〕GCC のマニュアルは、この警告を「仮想関数を持つクラス」の `delete` に対するものと説明している。この例以外では確かめていない）。
 - **ポリモーフィックに使うクラス（仮想関数を 1 つでも持つ基底）には、`virtual ~Base() = default;` を書く**。逆に、継承されない値型には書かない（vptr が増える）。
 
 ---
