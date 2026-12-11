@@ -321,7 +321,6 @@ Class SelfRef has 1 equation(s) and 1 variable(s).
 1 of these are trivial equation(s)."
 record SimulationResult
     resultFile = "",
-    simulationOptions = "startTime = 0.0, stopTime = 1.0, numberOfIntervals = 500, tolerance = 1e-6, method = 'dassl', fileNamePrefix = 'SelfRef', options = '', outputFormat = 'mat', variableFilter = '.*', cflags = '', simflags = ''",
     messages = "Simulation execution failed for model: SelfRef
 LOG_ASSERT        | debug   | Solving non-linear system 2 failed at time=0.
 |                 | |       | For more information please use -lv LOG_NLS.
@@ -359,6 +358,8 @@ omc c1_rc.mos
 
 - `simulate` は、作業ディレクトリに C のソース・実行ファイル・結果（`RC_res.mat` など）を**たくさん作る**。作業用のディレクトリで実行し、不要になったら消す。
 - `echo(false)` を付けないと、`simulate` の戻り値（結果ファイルの場所・メッセージ・所要時間のレコード）がそのまま出る。
+  以降の例で戻り値を表示するときは、長いので**所要時間の行と `simulationOptions` の行を省き**、結果ファイルは名前だけにした。
+- `echo(false)` のもとでは、`simulate` の**翻訳の段階のエラーが `getErrorString()` に残らない**ことがあった（この環境）。エラーを読みたい例は `echo(false)` を使わない。
 - `loadFile` は、構文エラーでも例外にならず戻り値が `false` になるだけで、理由は `getErrorString()` に溜まる。`false` のときはそれを表示する習慣をつける（1-1 の例）。
 - この教材のスクリプトは、`print` で結果を数字だけにして比べている。`val` は `mat` 形式の結果から読む。
 
