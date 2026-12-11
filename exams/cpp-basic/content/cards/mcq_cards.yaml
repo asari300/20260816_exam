@@ -16,7 +16,7 @@ cards:
   topics:
   - __cplusplus
   - -std=
-  question: "前提は、g++ 15.3.0 または clang++ 21.1.8 で `-std=` を付けずにコンパイルすること（`-Wall -Wextra -pedantic` は付ける）。次のプログラムを実行すると、表示されるのは [[]] である。\n```\n#include <iostream>\n\nint main() {\n    std::cout << __cplusplus << '\\n';\n}\n```"
+  question: "前提は、g++ 15.3.0 または clang++ 21.1.8 で `-std=` を付けずにコンパイルすること（`-Wall -Wextra -pedantic` は付ける）。既定の版はコンパイラの版ごとに違うので、この 2 つの版の既定を問う。次のプログラムを実行すると、表示されるのは [[]] である。\n```\n#include <iostream>\n\nint main() {\n    std::cout << __cplusplus << '\\n';\n}\n```"
   choices:
   - '`201103`'
   - '`201402`'
@@ -31,7 +31,7 @@ cards:
   - std::println
   - -std=
   - C++23
-  question: "前提は g++ 15.3.0（標準ライブラリは libstdc++ 15）で、`-std=c++20 -Wall -Wextra -pedantic`。次のプログラムはコンパイルに失敗する。これを直すのは [[]] である。\n```\n#include <print>\n\nint main() {\n    std::println(\"{} + {} = {}\", 1, 2, 1 + 2);\n}\n```"
+  question: "前提は g++ 15.3.0（標準ライブラリは libstdc++ 15）と clang++ 21.1.8（同じ libstdc++ 15）で、どちらも `-std=c++20 -Wall -Wextra -pedantic`。次のプログラムはコンパイルに失敗する。これを直すのは [[]] である。\n```\n#include <print>\n\nint main() {\n    std::println(\"{} + {} = {}\", 1, 2, 1 + 2);\n}\n```"
   choices:
   - '`#include <format>` をもう 1 行足す'
   - コンパイルオプションを `-std=c++23` に変える
@@ -48,26 +48,26 @@ cards:
   - あいまい
   question: "前提は `-std=c++20`。次のプログラムをコンパイルして実行した結果は [[]] である。\n```\n#include <iostream>\n\nnamespace geo { int area(int w, int h) { return w * h; } }\nint area(int w, int h) { return w + h; }\n\nint main() {\n    using namespace geo;\n    std::cout << area(3, 4) << '\\n';\n}\n```"
   choices:
-  - コンパイルエラーになる。using 指示で見える `geo::area` と大域の `area` が、同じ範囲にあるかのように探され、呼び出しがあいまいになる
   - 12 を表示する。関数の中の using 指示は、外側にある大域の `area` より内側の宣言として扱われ、`geo::area` が選ばれる
+  - コンパイルエラーになる。using 指示で見える `geo::area` と大域の `area` が、同じ範囲にあるかのように探され、どちらも引数に合うので呼び出しがあいまいになる
+  - コンパイルエラーになる。関数の中の using 指示が、大域に同じ名前の `area` があると、名前の再宣言として衝突する
   - 7 を表示する。using 指示は名前を探せるようにするだけで、大域の `area` が見つかった時点で名前の探索は終わる
-  - リンクエラーになる。同じシグネチャの `area` が 2 つ定義されたことになり、定義が重複する
-  answer: 1
-  explanation: using 指示（`using namespace geo;`）が探せるようにする名前は、指示と対象の名前空間を両方含む最も内側の名前空間（ここでは大域）にあるかのように扱われる。そのため `geo::area` と大域の `area` が同じ範囲に並び、どちらも引数に合うので、呼び出しはあいまいでエラーになる。外側の名前を隠すのは using 宣言（`using geo::area;`）のほうで、こちらなら 12 を表示する。名前の探索が最初に見つけた 1 つで止まるのは、使う範囲の名前が 1 つに決まるときだけで、7 を表示するのは using 指示が無い場合。2 つの `area` は別の名前空間にあるので定義の重複ではなく、エラーが出るのは呼び出しの所（コンパイル時）である。
+  answer: 2
+  explanation: using 指示（`using namespace geo;`）が探せるようにする名前は、指示と対象の名前空間を両方含む最も内側の名前空間（ここでは大域）にあるかのように扱われる。そのため `geo::area` と大域の `area` が同じ範囲に並び、どちらも引数に合うので、呼び出しはあいまいでエラーになる。外側の名前を隠すのは using 宣言（`using geo::area;`）のほうで、こちらなら 12 を表示する。名前の探索が最初に見つけた 1 つで止まるのは、使う範囲の名前が 1 つに決まるときだけで、7 を表示するのは using 指示が無い場合。using 指示は宣言を作らないので、再宣言の衝突にはならず、エラーが出るのは呼び出しの所（コンパイル時）である。
 - id: S-BLD-004
   field: ビルドと C との違い
   importance: B
   topics:
   - ADL
   - 引数依存の名前探索
-  question: "前提は `-std=c++20`。次のプログラムをコンパイルして実行した結果は [[]] である。\n```\n#include <iostream>\n\nnamespace shape {\nstruct Dot { int x; };\nvoid show(Dot d) { std::cout << \"shape \" << d.x << '\\n'; }\n}\nvoid show(int n) { std::cout << \"int \" << n << '\\n'; }\n\nint main() {\n    shape::Dot d{3};\n    show(d);\n}\n```"
+  question: "前提は `-std=c++20`。次のプログラムをコンパイルして実行した結果は [[]] である。\n```\n#include <iostream>\n\nnamespace shape {\nstruct Dot { int x; };\nvoid show(Dot d) { std::cout << \"shape \" << d.x << '\\n'; }\n}\nvoid show(int n) { std::cout << \"int \" << n << '\\n'; }\n\nint main() {\n    shape::Dot d{3};\n    show(d);\n    show(5);\n}\n```"
   choices:
-  - '`shape 3` を表示する。引数の型 `Dot` が属する名前空間の `show` も、名前の探索の候補に加わる'
-  - '`int 3` を表示する。通常の探索で見つかった大域の `show` が優先され、名前空間 `shape` の中までは探さない'
-  - コンパイルエラーになる。大域の `show(int)` しか見つからず、`Dot` から `int` への変換が存在しない
-  - コンパイルエラーになる。`shape::show` は、`shape::` を付けずに呼ぶことができない
+  - '`shape 3` と `int 5` を、この順に表示する。引数の型 `Dot` が属する名前空間の `show` も、`show(d)` の名前の探索の候補に加わる'
+  - コンパイルエラーになる。`show(d)` では大域の `show(int)` しか見つからず、`Dot` から `int` への変換が存在しない
+  - '`shape 3` と `shape 5` を、この順に表示する。名前空間 `shape` の `show` が、どの引数でも優先して選ばれる'
+  - '`int 3` と `int 5` を、この順に表示する。通常の探索で見つかった大域の `show` が優先され、名前空間 `shape` の中までは探さない'
   answer: 1
-  explanation: 関数呼び出しでは、引数の型が属する名前空間（ここでは `shape`）の関数も候補に加わる（引数依存の名前探索、ADL）。そのため `show(d)` は `shape::show` に一致して `shape 3` を表示する。`(show)(d)` のように名前を括弧で囲んで ADL を止めると、大域の `show(int)` だけが候補になり、`Dot` を `int` に変換できずエラーになる。これが「通常の探索だけなら見つからない」状態である。`std::cout << x` の `operator<<` が `std::` なしで見つかるのも同じ仕組み。
+  explanation: 関数呼び出しでは、引数の型が属する名前空間（ここでは `shape`）の関数も候補に加わる（引数依存の名前探索、ADL）。そのため `show(d)` は `shape::show` に一致して `shape 3` を表示する。`show(5)` の引数 `int` は名前空間を持たないので、ADL は働かず、大域の `show(int)` が選ばれて `int 5` を表示する。`(show)(d)` のように名前を括弧で囲んで ADL を止めると、大域の `show(int)` だけが候補になり、`Dot` を `int` に変換できずエラーになる（これがコンパイルエラーの選択肢の状態）。`shape` の `show` が `int` の引数でも選ばれることはなく、大域の `show` が `Dot` の引数でも選ばれることもない。`std::cout << x` の `operator<<` が `std::` なしで見つかるのも同じ仕組み。
 - id: S-BLD-005
   field: ビルドと C との違い
   importance: A
@@ -237,14 +237,14 @@ cards:
   - vector_bool
   - 代理オブジェクト
   - auto
-  question: "前提は `-std=c++20` と libstdc++。次のプログラムが表示するのは [[]] である。\n```\n#include <iostream>\n#include <vector>\n\nint main() {\n    std::vector<bool> v{true, false};\n    auto x = v[0];\n    v[0] = false;\n    std::cout << x << ' ' << v[0] << '\\n';\n}\n```"
+  question: "前提は `-std=c++20`。規格は `std::vector<bool>` の `operator[]` が `bool &` ではなく、ビットを指す代理オブジェクト（`std::vector<bool>::reference`）を返すと定めている。次のプログラムが表示するのは [[]] である。\n```\n#include <iostream>\n#include <vector>\n\nint main() {\n    std::vector<bool> v{true, false};\n    auto x = v[0];\n    v[0] = false;\n    std::cout << x << ' ' << v[0] << '\\n';\n}\n```"
   choices:
   - '`1 0`'
   - '`1 1`'
   - '`0 0`'
   - '`0 1`'
   answer: 3
-  explanation: '`std::vector<bool>` の `operator[]` は `bool` の参照ではなく、ビットを指す代理オブジェクトを返す。`auto x = v[0];` はその代理オブジェクトのコピーで、元のビットを指したままなので、`v[0] = false;` の後で読むと 0 になる。`bool` の値のコピーなら `1 0` になるが、`auto` は代理の型を受ける。値を取り出したいときは `bool x = v[0];` と型を書く。`vector<bool>` は `bool` の配列ではないので、`bool *` や参照を取り出すこともできない。'
+  explanation: '`std::vector<bool>` の `operator[]` は `bool` の参照ではなく、ビットを指す代理オブジェクトを返す（規格の定め）。`auto x = v[0];` はその代理オブジェクトのコピーで、元のビットを指したままなので、`v[0] = false;` の後で読むと 0 になる。`bool` の値のコピーなら `1 0` になるが、`auto` は代理の型を受ける。値を取り出したいときは `bool x = v[0];` と型を書く。`vector<bool>` は `bool` の配列ではないので、`bool *` や参照を取り出すこともできない。g++ と clang++（どちらも libstdc++）で `0 0` を確かめた。'
 - id: S-TYP-009
   field: 型と初期化
   importance: A
@@ -340,14 +340,14 @@ cards:
   - ぶら下がり参照
   - AddressSanitizer
   - 一時オブジェクト
-  question: "前提は、`-std=c++20 -g -fsanitize=address,undefined`（最適化なし）でコンパイルして実行すること。次のプログラムで AddressSanitizer が報告するのは [[]] である（`std::string` の長い文字列はヒープに置かれる）。\n```\n#include <iostream>\n#include <string>\n\nconst std::string &id(const std::string &s) { return s; }\n\nint main() {\n    const std::string &r = id(std::string(\"hello world, this is a long string\"));\n    std::cout << r << '\\n';\n}\n```"
+  question: "前提は、g++ 15.3.0 と clang++ 21.1.8 のどちらでも、`-std=c++20 -g -O0 -fsanitize=address,undefined` でコンパイルし、`ASAN_OPTIONS` を指定せずに実行すること（検出されるエラーの種類は、どちらのコンパイラでも同じ）。次のプログラムで AddressSanitizer が検出するエラーは [[]] である（`std::string` の長い文字列はヒープに置かれる）。\n```\n#include <iostream>\n#include <string>\n\nconst std::string &id(const std::string &s) { return s; }\n\nint main() {\n    const std::string &r = id(std::string(\"hello world, this is a long string\"));\n    std::cout << r << '\\n';\n}\n```"
   choices:
-  - '`stack-use-after-return`'
-  - '`heap-buffer-overflow`'
-  - 何も報告せず、文字列がそのまま表示される
-  - '`heap-use-after-free`'
+  - 関数から戻ったあとのスタック領域の使用（局所変数を指す参照を返して使う誤り）
+  - 確保したヒープ領域の範囲の外への読み出し（バッファオーバーラン）
+  - 何も検出されず、文字列がそのまま表示される
+  - 解放済みのヒープ領域の読み出し（解放後の使用）
   answer: 4
-  explanation: '`id` は const 参照で受けた一時オブジェクトを、そのまま参照で返している。関数を一度経由した参照は延命されず、一時オブジェクトは `const std::string &r = …;` の文の終わりで壊れるので、次の文の `r` の使用は解放済みのヒープの読み出し（`heap-use-after-free`）になる。`stack-use-after-return` は局所変数への参照を返して使ったときの報告で、ここでは返されたのは呼び出し側の一時オブジェクトを指す参照。`heap-buffer-overflow` は範囲外アクセス。延命されると考えれば何も報告されないと思えるが、延命されるのは一時オブジェクトに直接束縛したときだけ。'
+  explanation: '`id` は const 参照で受けた一時オブジェクトを、そのまま参照で返している。関数を一度経由した参照は延命されず、一時オブジェクトは `const std::string &r = …;` の文の終わりで壊れるので、次の文の `r` の使用は解放済みのヒープの読み出し（AddressSanitizer の報告名は `heap-use-after-free`）になる。関数から戻ったあとのスタック領域の使用（`stack-use-after-return`）は、局所変数への参照を返して使ったときの誤りで、ここで返されたのは呼び出し側の一時オブジェクトを指す参照。範囲外の読み出し（`heap-buffer-overflow`）は起きていない。延命されると考えれば何も検出されないと思えるが、延命されるのは一時オブジェクトに直接束縛したときだけ。'
 - id: S-REF-005
   field: 参照と関数
   importance: A
@@ -399,12 +399,12 @@ cards:
   - 未規定
   question: "前提は `-std=c++20`。次のプログラムの `add(f(\"a\"), f(\"b\"))` について、規格上の扱いは [[]] である。\n```\n#include <iostream>\n\nint f(const char *s) { std::cout << s << ' '; return 0; }\nint add(int, int) { return 0; }\n\nint main() {\n    add(f(\"a\"), f(\"b\"));\n    std::cout << '\\n';\n}\n```"
   choices:
-  - どちらの引数を先に評価するかは未規定で、`a b` と `b a` のどちらの出力も許される
-  - 左の引数から先に評価すると C++17 から決まったので、必ず `a b` と出力される
-  - どちらを先に評価するかは処理系定義で、処理系の文書に書かれた順序だけが許される
-  - 評価の順序が決まらない式なので、プログラム全体が未定義動作になる
-  answer: 1
-  explanation: 関数の引数の評価順序は未規定で、どちらの順でもよく、処理系が選ぶ（文書化は不要）。C++17 で順序が決まったのは `<<`・`>>`・`.`・`->`・`[]` の左のオペランドや代入の右辺など限られた演算子で、関数の引数は対象外。g++ 15.3.0 は `b a`、clang++ 21.1.8 は `a b` と出力したが、どちらも規格に適合する。未規定は選択肢が決まっているだけで、未定義動作ではない（引数どうしの副作用は不確定順に順序づけられ、衝突しない）。
+  - どちらの引数を先に評価するかは処理系定義動作で、処理系が文書化した 1 つの順序に固定される。同じ処理系では出力は毎回同じになる
+  - 関数の引数も C++17 から左から右に評価すると規格が決めたので、必ず `a b` と出力される。`b a` と出力する処理系は規格に適合しない
+  - どちらの引数を先に評価するかは未規定動作で、`a b` と `b a` のどちらの出力も規格に適合する。処理系は順序を文書化しなくてよい
+  - 2 つの引数の評価の順序が決まっていないので、`f` が出力する副作用を持つこのプログラムは全体が未定義動作になり、何が出力されるかは決まらない
+  answer: 3
+  explanation: 関数の引数の評価順序は未規定動作で、どちらの順でもよく、処理系が選ぶ（文書化は不要）。処理系定義動作は「処理系が決めて文書化する」ものなので、1 つの順序に固定されるわけではない。C++17 で順序が決まったのは `<<`・`>>`・`.`・`->`・`[]` の左のオペランドや代入の右辺など限られた演算子で、関数の引数は対象外。g++ 15.3.0 は `b a`、clang++ 21.1.8 は `a b` と出力したが、どちらも規格に適合する。未規定は選択肢が決まっているだけで、未定義動作ではない（引数どうしの評価は不確定順序で、重ならない）。
 - id: S-REF-009
   field: 参照と関数
   importance: A
@@ -585,14 +585,14 @@ cards:
   - new[]
   - delete
   - AddressSanitizer
-  question: "前提は、`-std=c++20 -g -fsanitize=address,undefined`（最適化なし）でコンパイルして実行すること。次のプログラムで AddressSanitizer が報告するのは [[]] である。\n```\nint main() {\n    int *p = new int[3];\n    delete p;\n}\n```"
+  question: "前提は、g++ 15.3.0 と clang++ 21.1.8 のどちらでも、`-std=c++20 -g -O0 -fsanitize=address,undefined` でコンパイルして実行すること。次のプログラムで AddressSanitizer が検出するエラーは [[]] である。\n```\nint main() {\n    int *p = new int[3];\n    delete p;\n}\n```"
   choices:
-  - '`attempting double-free`'
-  - '`heap-buffer-overflow`'
-  - '`stack-use-after-scope`'
-  - '`alloc-dealloc-mismatch`'
+  - 同じ領域を 2 回解放する誤り（二重解放）
+  - 確保した領域の外を読み書きする誤り（バッファオーバーフロー）
+  - スコープを出た局所変数を使う誤り（スコープ外の使用）
+  - '`new[]` で確保した領域を、配列でない `delete` で解放する誤り（確保と解放の種類の食い違い）'
   answer: 4
-  explanation: '`new[]` で確保したものを `delete`（配列でない形）で解放するのは未定義動作で、AddressSanitizer は確保と解放の種類の不一致（`alloc-dealloc-mismatch`）を報告する。同じ領域を 2 回解放したときの報告が `attempting double-free`、確保した領域の外を読み書きしたときが `heap-buffer-overflow` で、ここでは起きていない。`stack-use-after-scope` はスコープを出た局所変数を使ったときの報告。g++・clang++ ともコンパイル時に `-Wmismatched-new-delete` の警告も出る。'
+  explanation: '`new[]` で確保したものを `delete`（配列でない形）で解放するのは未定義動作で、AddressSanitizer は確保と解放の種類の食い違い（報告名は `alloc-dealloc-mismatch`）を検出する。同じ領域を 2 回解放したときのエラーが二重解放（`attempting double-free`）、確保した領域の外を読み書きしたときがバッファオーバーフロー（`heap-buffer-overflow`）で、ここでは起きていない。スコープ外の使用（`stack-use-after-scope`）はスコープを出た局所変数を使ったときのエラー。g++・clang++ ともコンパイル時に `-Wmismatched-new-delete` の警告も出る。'
 - id: S-CLS-011
   field: クラスと RAII
   importance: A
@@ -660,14 +660,14 @@ cards:
   - 浅いコピー
   - 二重解放
   - AddressSanitizer
-  question: "前提は、`-std=c++20 -g -fsanitize=address,undefined`（最適化なし）でコンパイルして実行すること。次のプログラムで AddressSanitizer が報告するのは [[]] である。\n```\nstruct Buf {\n    int *p;\n    Buf() : p(new int[4]()) {}\n    ~Buf() { delete[] p; }\n};\n\nint main() {\n    Buf a;\n    Buf b = a;\n}\n```"
+  question: "前提は、g++ 15.3.0 と clang++ 21.1.8 のどちらでも、`-std=c++20 -g -O0 -fsanitize=address,undefined` でコンパイルして実行すること。次のプログラムで AddressSanitizer が検出するエラーは [[]] である。\n```\nstruct Buf {\n    int *p;\n    Buf() : p(new int[4]()) {}\n    ~Buf() { delete[] p; }\n};\n\nint main() {\n    Buf a;\n    Buf b = a;\n}\n```"
   choices:
-  - '`heap-use-after-free`'
-  - '`attempting double-free`'
-  - '`alloc-dealloc-mismatch`'
-  - '`heap-buffer-overflow`'
+  - 解放済みの領域を読み書きする誤り（解放後の使用）
+  - 同じ領域を 2 回解放する誤り（二重解放）
+  - '`new[]` で確保した領域を、配列でない `delete` で解放する誤り（確保と解放の種類の食い違い）'
+  - 確保した領域の外を読み書きする誤り（バッファオーバーフロー）
   answer: 2
-  explanation: '`Buf b = a;` は暗黙のコピーコンストラクタで、ポインタ `p` の値（アドレス）だけをコピーする（浅いコピー）。`b` と `a` の破棄でどちらも同じ領域を `delete[]` するので、2 回目の解放が二重解放（`attempting double-free`）になる。`heap-use-after-free` は解放後の領域を読み書きしたときの報告で、ここでは読み書きしていない。`new int[4]` と `delete[]` は種類が合っているので `alloc-dealloc-mismatch` ではなく、範囲外も触らないので `heap-buffer-overflow` でもない。コンパイラの警告は出ない。'
+  explanation: '`Buf b = a;` は暗黙のコピーコンストラクタで、ポインタ `p` の値（アドレス）だけをコピーする（浅いコピー）。`b` と `a` の破棄でどちらも同じ領域を `delete[]` するので、2 回目の解放が二重解放（AddressSanitizer の報告名は `attempting double-free`）になる。解放後の使用（`heap-use-after-free`）は解放後の領域を読み書きしたときのエラーで、ここでは読み書きしていない。`new int[4]` と `delete[]` は種類が合っているので食い違い（`alloc-dealloc-mismatch`）ではなく、範囲外も触らないのでバッファオーバーフロー（`heap-buffer-overflow`）でもない。'
 - id: S-SPC-004
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
@@ -675,14 +675,14 @@ cards:
   - 自己代入
   - コピー代入
   - AddressSanitizer
-  question: "前提は、`-std=c++20 -g -fsanitize=address,undefined`（最適化なし）でコンパイルして実行すること。次のプログラムの `a = r;`（`r` は `a` の別名）で起きることは [[]] である。\n```\n#include <iostream>\n\nstruct S {\n    int *p;\n    explicit S(int v) : p(new int(v)) {}\n    ~S() { delete p; }\n    S &operator=(const S &o) {\n        delete p;\n        p = new int(*o.p);\n        return *this;\n    }\n    S(const S &) = delete;\n};\n\nint main() {\n    S a(5);\n    S &r = a;\n    a = r;\n    std::cout << *a.p << '\\n';\n}\n```"
+  question: "前提は、g++ 15.3.0 と clang++ 21.1.8 のどちらでも `-std=c++20 -g -O0 -fsanitize=address,undefined` でコンパイルして実行すること。次のプログラムの `a = r;`（`r` は `a` の別名）で起きることは [[]] である。\n```\n#include <iostream>\n\nstruct S {\n    int *p;\n    explicit S(int v) : p(new int(v)) {}\n    ~S() { delete p; }\n    S &operator=(const S &o) {\n        delete p;\n        p = new int(*o.p);\n        return *this;\n    }\n    S(const S &) = delete;\n};\n\nint main() {\n    S a(5);\n    S &r = a;\n    a = r;\n    std::cout << *a.p << '\\n';\n}\n```"
   choices:
-  - 同じメモリを 2 回 `delete` する。`o.p` も `p` と同じ値なので、代入の中で二重解放になる
-  - 解放したメモリを読む。`delete p;` のあとで `*o.p` を読むが、`o` は `*this` と同じオブジェクトなので、`o.p` は解放済みを指す
-  - 古いメモリを解放するだけで新しいものを確保しないので、メモリが漏れる
-  - 何も起きない。代入元と代入先が同じなので、値は 5 のまま変わらない
+  - 同じメモリを 2 回 `delete` する（二重解放）。`o.p` も `p` と同じ値なので、代入の中で `delete` が 2 回走る
+  - 解放済みのメモリを読む（解放後の使用）。`delete p;` のあとで `*o.p` を読むが、`o` は `*this` と同じオブジェクトなので、`o.p` は解放済みを指す
+  - メモリが漏れる（リーク）。古いメモリを解放するだけで新しいメモリを確保しないので、代入のたびに領域が失われる
+  - 何も起きない。代入元と代入先が同じオブジェクトなので、`p` の指す値は 5 のまま変わらず、表示も 5 になる
   answer: 2
-  explanation: 代入演算子の中で `delete p;` を先に行うと、自己代入（`a = r;`）では代入元 `o` も同じオブジェクトなので、`o.p` が指す先が解放済みになり、`*o.p` は解放後の読み出し（AddressSanitizer の `heap-use-after-free`）になる。`delete` は 1 回しか走らないので、二重解放ではない。古いものを解放したあとで新しい領域を確保しているので、漏れもしない。何も起きないのは、`this != &o` で自己代入を検査するか、コピーを先に作ってから入れ替える書き方にしたとき。
+  explanation: 代入演算子の中で `delete p;` を先に行うと、自己代入（`a = r;`）では代入元 `o` も同じオブジェクトなので、`o.p` が指す先が解放済みになり、`*o.p` は解放後の読み出し（AddressSanitizer の報告名は `heap-use-after-free`）になる。`delete` は 1 回しか走らないので、二重解放ではない。古いものを解放したあとで新しい領域を確保しているので、漏れもしない。何も起きないのは、`this != &o` で自己代入を検査するか、コピーを先に作ってから入れ替える書き方にしたとき。
 - id: S-SPC-005
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
@@ -722,12 +722,12 @@ cards:
   - NRVO
   question: "前提は `-std=c++20`。`b` の `return std::move(n);` について正しい説明は [[]] である。\n```\n#include <iostream>\n#include <utility>\n\nstruct N {\n    N() { std::cout << \"c \"; }\n    N(const N &) { std::cout << \"k \"; }\n    N(N &&) noexcept { std::cout << \"m \"; }\n};\nN a() { N n; return n; }\nN b() { N n; return std::move(n); }\n\nint main() {\n    N x = a();\n    N y = b();\n    std::cout << '\\n';\n    (void)x; (void)y;\n}\n```"
   choices:
-  - ムーブコンストラクタが必ず呼ばれ、ローカル変数を直接 `return n;` したときに可能になるコピー省略の機会を奪う
-  - コピーを避けて速くなるので、ローカル変数を返すときは `std::move` を付けたほうがよい
-  - ムーブではなくコピーコンストラクタが呼ばれ、`return n;` よりも遅くなる
-  - ローカル変数の寿命が尽きた後でムーブするので、未定義動作になる
-  answer: 1
-  explanation: '`std::move(n)` は右辺値にキャストするだけで、`return` の式が「ローカル変数の名前」ではなくなるため、名前つきの戻り値の省略（NRVO）の対象外になり、ムーブコンストラクタが必ず呼ばれる。`return n;` と書けば、まずムーブとして扱われ、省略できるならそれが使われる（g++・clang++ はこの環境では `c` だけを出力した）。コピーが選ばれるのではなくムーブが選ばれる。戻り値の初期化はローカル変数の破棄より前に済むので未定義動作ではない。g++・clang++ は `-Wpessimizing-move` で警告する。'
+  - ローカル変数 `n` を `std::move` しても効果は無く、`n` は左辺値のままなので、コピーコンストラクタが呼ばれる。`return n;` と書いても結果は同じである
+  - ムーブコンストラクタが必ず呼ばれ、`return n;` と書いたときに可能になるコピー・ムーブの省略の機会を奪う。g++ と clang++ は `-Wpessimizing-move` で警告する
+  - '`return n;` と同じようにムーブになるが、`std::move` を明示した分だけ省略の判断が確実になり、コピー・ムーブの回数が最小になる。速度のために付けてよい'
+  - 戻り値の初期化より先に `n` の寿命が尽きるので、`return std::move(n);` は壊れた `n` を指すことになり、規格上は未定義動作になる
+  answer: 2
+  explanation: '`std::move(n)` は右辺値にキャストするだけで、`return` の式が「ローカル変数の名前」ではなくなるため、名前つきの戻り値の省略（NRVO）の対象外になり、ムーブコンストラクタが必ず呼ばれる。`return n;` と書けば、まずムーブとして扱われ、省略できるならそれが使われる（`a` は `c` だけ、`b` は `c m` を出力した）。`std::move` で省略の判断が確実になるわけではなく、むしろ機会を失う。右辺値にキャストするのでコピーではなくムーブが選ばれる。戻り値の初期化はローカル変数の破棄より前に済むので未定義動作ではない。'
 - id: S-SPC-008
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
@@ -750,7 +750,7 @@ cards:
   - noexcept
   - vector
   - 再配置
-  question: "前提は `-std=c++20` と libstdc++。次のプログラムが表示するのは [[]] である。\n```\n#include <iostream>\n#include <vector>\n\nstruct T1 {\n    T1() = default;\n    T1(const T1 &) { std::cout << \"copy \"; }\n    T1(T1 &&) { std::cout << \"move \"; }\n};\nstruct T2 {\n    T2() = default;\n    T2(const T2 &) { std::cout << \"copy \"; }\n    T2(T2 &&) noexcept { std::cout << \"move \"; }\n};\n\nint main() {\n    std::vector<T1> v1; v1.reserve(1); v1.emplace_back(); v1.emplace_back();\n    std::vector<T2> v2; v2.reserve(1); v2.emplace_back(); v2.emplace_back();\n    std::cout << '\\n';\n}\n```"
+  question: "前提は `-std=c++20` と、g++ 15.3.0 付属の libstdc++ 15。規格が要求するのは、再配置の途中で例外が出ても `vector` が元のままであること（強い保証）で、要素を移すのにコピーとムーブのどちらを使うかは実装が決める。次のプログラムが表示するのは [[]] である。\n```\n#include <iostream>\n#include <vector>\n\nstruct T1 {\n    T1() = default;\n    T1(const T1 &) { std::cout << \"copy \"; }\n    T1(T1 &&) { std::cout << \"move \"; }\n};\nstruct T2 {\n    T2() = default;\n    T2(const T2 &) { std::cout << \"copy \"; }\n    T2(T2 &&) noexcept { std::cout << \"move \"; }\n};\n\nint main() {\n    std::vector<T1> v1; v1.reserve(1); v1.emplace_back(); v1.emplace_back();\n    std::vector<T2> v2; v2.reserve(1); v2.emplace_back(); v2.emplace_back();\n    std::cout << '\\n';\n}\n```"
   choices:
   - '`move move`'
   - '`copy move`'
@@ -765,7 +765,7 @@ cards:
   - noexcept
   - ムーブ専用の型
   - 再配置
-  question: "前提は `-std=c++20` と libstdc++。次のプログラムが表示するのは [[]] である。\n```\n#include <iostream>\n#include <vector>\n\nstruct MO {\n    MO() = default;\n    MO(const MO &) = delete;\n    MO(MO &&) { std::cout << \"move \"; }\n};\n\nint main() {\n    std::vector<MO> v;\n    v.reserve(1);\n    v.emplace_back();\n    v.emplace_back();\n    std::cout << '\\n';\n}\n```"
+  question: "前提は `-std=c++20` と、g++ 15.3.0 付属の libstdc++ 15（`reserve(1)` の後の容量はちょうど 1 になる）。規格が要求するのは、再配置の途中で例外が出ても `vector` が元のままであること（強い保証）で。次のプログラムが表示するのは [[]] である。\n```\n#include <iostream>\n#include <vector>\n\nstruct MO {\n    MO() = default;\n    MO(const MO &) = delete;\n    MO(MO &&) { std::cout << \"move \"; }\n};\n\nint main() {\n    std::vector<MO> v;\n    v.reserve(1);\n    v.emplace_back();\n    v.emplace_back();\n    std::cout << '\\n';\n}\n```"
   choices:
   - '`copy` を表示する'
   - 何も表示しない。ムーブが `noexcept` でないので、再配置のときに要素は移されない
@@ -779,14 +779,14 @@ cards:
   topics:
   - ムーブ後の状態
   - 未規定
-  question: ムーブ後のオブジェクトについて、`std::vector<int> b = std::move(a);` の後の `a` に対して、プログラムの正しさを保証できる操作は [[]] である。
+  question: 前提は `-std=c++20`。`std::string a = "abc"; std::string b = std::move(a);` の後の `a` に対して、規格がプログラムの正しさを保証する操作は [[]] である。
   choices:
   - '`a.size()` が 0 であることを前提に、空かどうかで処理を分ける'
-  - '`a.clear()` を呼んでから、`a.push_back(7)` で使い続ける'
-  - '`a[0]` を読み、元の値 1 が残っていることを前提に使う'
+  - '`a.clear()` を呼んでから、`a += "x"` で使い続ける'
+  - '`a` が元の `"abc"` のままであることを前提に、`a[0]` を読む'
   - '`a.size()` が 3 のままであることを前提に、`a[2]` を読む'
   answer: 2
-  explanation: ムーブ後の標準ライブラリのオブジェクトは「有効だが未規定の状態」で、事前条件のない操作（代入・`clear()`・破棄など）だけが安全に使える。`clear()` のあとなら、空と分かっているので `push_back` で使い続けられる。libstdc++ では `a.size()` が 0 になるが、規格は値を保証しないので、それに頼る分岐は保証にならない。元の要素が残っている（`a[0]`・`a[2]`）という前提は、まったく保証されず、`a` が空なら範囲外アクセスになる。
+  explanation: ムーブ後の標準ライブラリのオブジェクトは「有効だが未規定の状態」で、事前条件のない操作（代入・`clear()`・破棄など）だけが安全に使える（`std::string` のムーブコンストラクタも、元を有効だが未規定の状態に置くと定めている）。`clear()` のあとなら、空と分かっているので `+=` で使い続けられる。libstdc++ では `a.size()` が 0 になる（g++・clang++ で確かめた）が、規格は値を保証しないので、それに頼る分岐は保証にならない。元の文字が残っている（`a[0]`・`a[2]`）という前提も保証されず、`a` が空なら範囲外アクセスになる。
 - id: S-SPC-012
   field: 特殊メンバ関数・コピーとムーブ
   importance: A
@@ -943,11 +943,11 @@ cards:
   question: "前提は `-std=c++20`。次のプログラムが表示するのは [[]] である。\n```\n#include <iostream>\n#include <typeinfo>\n\nstruct Shape { virtual ~Shape() = default; };\nstruct Circle : Shape {};\nstruct Square : Shape {};\n\nint main() {\n    Circle c;\n    Shape *s = &c;\n    Square *q = dynamic_cast<Square *>(s);\n    std::cout << (q == nullptr);\n    try {\n        Square &r = dynamic_cast<Square &>(*s);\n        (void)r;\n    } catch (const std::bad_cast &) {\n        std::cout << \" bad_cast\";\n    }\n    std::cout << '\\n';\n}\n```"
   choices:
   - '`0 bad_cast`'
-  - '`1`（例外は投げられず、`r` は空の参照になる）'
-  - '`0`（例外は投げられず、`r` は空の参照になる）'
+  - '`1`（参照への `dynamic_cast` は、失敗しても例外を投げず、`Square &` として `*s` をそのまま扱う）'
+  - '`1 terminate`（参照への `dynamic_cast` は、失敗を戻り値で知らせる方法が無いので、`std::terminate` が呼ばれて終了する）'
   - '`1 bad_cast`'
   answer: 4
-  explanation: '`dynamic_cast` は、ポインタでは変換に失敗すると `nullptr` を返すので、`q == nullptr` は真で 1 を表示する。参照には「空の参照」が無いので、失敗すると `std::bad_cast` を投げる。したがって `bad_cast` が出る。最初の値を 0 と読むのは、実体が `Circle` なのに `Square` への変換が成功すると読んだ場合の答えで、参照の変換が例外を投げず空になるという読み方は、参照が空になれないことを見落としている。'
+  explanation: '`dynamic_cast` は、ポインタでは変換に失敗すると `nullptr` を返すので、`q == nullptr` は真で 1 を表示する。参照には「空の参照」が無いので、失敗すると `std::bad_cast` を投げ、`catch` で捕まえるので `bad_cast` が出る。最初の値を 0 と読むのは、実体が `Circle` なのに `Square` への変換が成功すると読んだ場合の答え。参照の変換が例外を投げず、そのまま使えると読むのは、型検査をしない `static_cast` と取り違えた読み方。失敗で `std::terminate` が呼ばれるのは、例外を投げる `noexcept` 関数などの場合で、`dynamic_cast` ではない。'
 - id: S-INH-010
   field: 継承と仮想関数
   importance: B
@@ -1014,14 +1014,14 @@ cards:
   topics:
   - クラステンプレートの部分特殊化
   - 関数テンプレートの特殊化
-  question: "前提は `-std=c++20`。関数テンプレートを部分特殊化する構文は規格に無い。ポインタ型 `T *` の場合だけ別の実装にするのに、クラステンプレートでなく関数テンプレートで書くときの正しい方法は [[]] である。\n```\n#include <iostream>\n\ntemplate <class T>\nvoid show(T) { std::cout << \"value \"; }\n\n// ここにポインタ用の版を書く\n\nint main() {\n    int x = 0;\n    show(1);\n    show(&x);\n    std::cout << '\\n';\n}\n```"
+  question: "前提は `-std=c++20`。関数テンプレートを部分特殊化する構文は規格に無い。任意のポインタ型 `T *` の場合だけ別の実装にするのに、クラステンプレートでなく関数テンプレートで書くときの正しい方法は [[]] である。\n```\n#include <iostream>\n\ntemplate <class T>\nvoid show(T) { std::cout << \"value \"; }\n\n// ここにポインタ用の版を書く\n\nint main() {\n    int x = 0;\n    show(1);\n    show(&x);\n    std::cout << '\\n';\n}\n```"
   choices:
-  - '`template <class T> void show<T *>(T *)` と部分特殊化を書く'
-  - 別のオーバーロード `template <class T> void show(T *)` を追加する
-  - '`template <> void show<T *>(T *)` と完全特殊化を書く'
-  - '`show` の本体の中で `if (T は *)` と書いて切り替える'
+  - '`template <class T> void show<T *>(T *)` と書いて、関数テンプレートを部分特殊化する'
+  - '`template <class T> void show(T *)` を、別のオーバーロードとして追加する'
+  - '`template <> void show(int *)` と書いて、`int *` の場合の完全特殊化を追加する'
+  - '`template <class T, std::enable_if_t<std::is_pointer_v<T>, int> = 0> void show(T)` を、別のオーバーロードとして追加する'
   answer: 2
-  explanation: 関数テンプレートは部分特殊化できないので、オーバーロードで書く。`show(T *)` は `show(T)` より特殊なので、ポインタを渡したときは部分的順序づけで、より特殊なほうが選ばれる。`show<T *>(T *)` は部分特殊化の形でエラー。`template <>` の完全特殊化に `T` は書けない。`if` で実行時に分けるやり方は、型によって本体が不正になる場合に文法の段階でエラーになり、切り替えにならない（`if constexpr` と型特性が必要）。
+  explanation: 関数テンプレートは部分特殊化できないので、オーバーロードで書く。`show(T *)` は `show(T)` より特殊なので、ポインタを渡したときは部分的順序づけで、より特殊なほうが選ばれる。`show<T *>(T *)` は部分特殊化の形でエラー。`template <>` の完全特殊化は `int *` だけの実装で、`double *` などの任意の `T *` には働かない（`double *` では元の版が呼ばれる）。`enable_if` を使う版は、ポインタを渡すと元の `show(T)` と同じくらい良い候補になり、どちらも他方より特殊ではないので、呼び出しがあいまいになってエラーになる（g++・clang++ で確かめた）。
 - id: S-TPL-005
   field: テンプレート
   importance: A
@@ -1060,12 +1060,12 @@ cards:
   - requires 式
   question: "前提は `-std=c++20`。次のプログラムが表示するのは [[]] である。\n```\n#include <iostream>\n#include <string>\n\nstruct S {};\n\ntemplate <class T>\nconstexpr bool addable = requires(T x) { x + x; };\n\nint main() {\n    std::cout << addable<int> << addable<S> << addable<std::string> << '\\n';\n}\n```"
   choices:
-  - '`1 1 1`'
-  - '`1 0 1`'
-  - '`0 0 1`'
-  - '`1 0 0`'
+  - '`111`'
+  - '`101`'
+  - '`001`'
+  - '`100`'
   answer: 2
-  explanation: '`requires` 式は、波括弧の中の式が型 `T` で有効かどうかを調べる。`int` は `x + x` が有効なので 1。`S`（`+` を持たない構造体）は無効なので 0。`std::string` は `operator+` を持つので 1。`1 1 1` は `S` も `+` を持つと読んだ場合の答え。`0 0 1` は `int` に `+` が無いと読んだ場合、`1 0 0` は `std::string` に `+` が無いと読んだ場合の答え。'
+  explanation: '`requires` 式は、波括弧の中の式が型 `T` で有効かどうかを調べる。`int` は `x + x` が有効なので 1。`S`（`+` を持たない構造体）は無効なので 0。`std::string` は `operator+` を持つので 1。`111` は `S` も `+` を持つと読んだ場合の答え。`001` は `int` に `+` が無いと読んだ場合、`100` は `std::string` に `+` が無いと読んだ場合の答え。'
 - id: S-TPL-008
   field: テンプレート
   importance: A
@@ -1278,14 +1278,14 @@ cards:
   - operator[]
   - at
   - 範囲外
-  question: "前提は `-std=c++20 -g -fsanitize=address,undefined -D_GLIBCXX_NO_ASSERTIONS`（最適化なし）でコンパイルして実行すること。次のプログラムの結果は [[]] である。\n```\n#include <iostream>\n#include <stdexcept>\n#include <vector>\n\nint main() {\n    std::vector<int> v{1, 2, 3};\n    try {\n        v.at(10);\n    } catch (const std::out_of_range &) {\n        std::cout << \"caught\" << std::endl;\n    }\n    std::cout << v[10] << '\\n';\n}\n```"
+  question: "前提は `-std=c++20`（最適化も標準ライブラリの検査も、特別な指定はしない）。次のプログラムの 2 つの式について、規格が定めている動作は [[]] である（`v` の要素は 3 個）。\n```\n#include <vector>\n\nint main() {\n    std::vector<int> v{1, 2, 3};\n    int a = v.at(10);\n    int b = v[10];\n    return a + b;\n}\n```"
   choices:
-  - '`v.at(10)` の行で AddressSanitizer が `heap-buffer-overflow` を報告し、`caught` は表示されない'
-  - '`caught` を 2 回表示する。`v[10]` も `at` と同じく例外を投げて、プログラムは終了する'
-  - '`caught` を表示したあと、`v[10]` の読み出しで AddressSanitizer が `heap-buffer-overflow` を報告する'
-  - '`caught` を表示し、`v[10]` は範囲外でも 0 を返して `0` を表示する'
-  answer: 3
-  explanation: '`at()` は範囲を検査して `std::out_of_range` を投げる。`try` で捕まえているので `caught`。`std::endl` で出力は押し出されている。そのあとの `v[10]` は検査しない範囲外アクセスで、3 要素分の領域の外を読むので AddressSanitizer が `heap-buffer-overflow` を報告する。`at` は例外を投げるだけで、範囲外メモリには触れない。`operator[]` は例外を投げず、範囲外では未定義動作（`0` が返るとは限らない）。'
+  - '`v.at(10)` は範囲を検査して `std::out_of_range` を投げる。`v[10]` は検査せず、範囲外の添字の使用は規格が結果を定めない未定義動作である'
+  - '`v.at(10)` も `v[10]` も範囲を検査し、範囲外なら `std::out_of_range` を投げる。`[]` は `at` の略記で、規格が同じ検査を要求している'
+  - '`v.at(10)` は範囲外を検出して `0` を返す。`v[10]` は範囲を検査し、範囲外なら `std::out_of_range` を投げる'
+  - '`v.at(10)` は検査せず、範囲外の添字の使用は未定義動作である。`v[10]` は範囲を検査して `std::out_of_range` を投げる'
+  answer: 1
+  explanation: '`at()` は範囲を検査して、範囲外なら `std::out_of_range` を投げる（規格の要求）。`operator[]` は検査せず、範囲外の添字は未定義動作で、例外も、決まった値（`0` など）も規格は保証しない。`[]` を `at` の略記と読む選択肢は、規格が `[]` に検査を要求していると取り違えている。`at` が `0` を返すと読む選択肢は、エラーを値で知らせる C の流儀の取り違え。`at` と `[]` の役割を逆にしたものも誤り。なお libstdc++ 15 は `-O0` では `operator[]` の範囲検査（`_GLIBCXX_ASSERTIONS`）を既定で有効にしていて、範囲外で abort するが、これは実装が足した検査で規格の保証ではない。未定義動作を、検査つきのビルドや AddressSanitizer で見つける。'
 - id: S-CTN-011
   field: STL コンテナ
   importance: A
@@ -1412,14 +1412,14 @@ cards:
   - コピー先の大きさ
   - back_inserter
   - std::copy
-  question: "前提は `-std=c++20 -g -fsanitize=address,undefined -D_GLIBCXX_NO_ASSERTIONS`（最適化なし）でコンパイルして実行すること。次のプログラムで AddressSanitizer が報告するのは [[]] である。\n```\n#include <algorithm>\n#include <vector>\n\nint main() {\n    std::vector<int> src{1, 2, 3};\n    std::vector<int> dst(1);\n    std::copy(src.begin(), src.end(), dst.begin());\n}\n```"
+  question: "前提は、g++ 15.3.0 と clang++ 21.1.8 のどちらでも、`-std=c++20 -g -O0 -fsanitize=address,undefined` でコンパイルして実行すること。次のプログラムで AddressSanitizer が検出するエラーは [[]] である。\n```\n#include <algorithm>\n#include <vector>\n\nint main() {\n    std::vector<int> src{1, 2, 3};\n    std::vector<int> dst(1);\n    std::copy(src.begin(), src.end(), dst.begin());\n}\n```"
   choices:
-  - '`heap-buffer-overflow`'
-  - '`heap-use-after-free`'
-  - '`stack-buffer-overflow`'
-  - 何も報告せず、`dst` の大きさが 3 に自動で広がる
+  - 確保したヒープ領域の外への書き込み（バッファオーバーフロー）
+  - 解放済みのヒープ領域の使用（解放後の使用）
+  - スタック上の配列の範囲の外への書き込み（スタックのバッファオーバーフロー）
+  - 何も検出されず、`dst` の大きさが 3 に自動で広がる
   answer: 1
-  explanation: '`std::copy` は出力先の領域を広げない。`dst` は要素 1 個分の `std::vector<int>` で、`dst.begin()` から 3 要素を書き込むと、確保した領域の外への書き込みで `heap-buffer-overflow` になる。（要素が 0 個の `vector` では、確保自体が無いので別の報告になる。）`std::back_inserter(dst)` を渡せば、書き込みのたびに `push_back` が呼ばれて大きくなる。ただしその場合 要素 1 個で作った `dst` の 1 要素が先頭に残る。'
+  explanation: '`std::copy` は出力先の領域を広げない。`dst` は要素 1 個分の `std::vector<int>` で、`dst.begin()` から 3 要素を書き込むと、確保した領域の外への書き込みになり、ヒープのバッファオーバーフロー（AddressSanitizer の報告名は `heap-buffer-overflow`）になる。出力先を広げながら書きたいときは `std::back_inserter(dst)` を渡す（書き込みのたびに `push_back` が呼ばれる）。'
 - id: S-ALG-007
   field: イテレータとアルゴリズム
   importance: A
@@ -1427,14 +1427,14 @@ cards:
   - ranges::to
   - C++23
   - -std
-  question: "前提は `-std=c++20` でコンパイルすること。`auto v = std::views::iota(1, 4) | std::ranges::to<std::vector>();` の結果は [[]] である。\n```\n#include <ranges>\n#include <vector>\n\nint main() {\n    auto v = std::views::iota(1, 4) | std::ranges::to<std::vector>();\n    return (int)v.size() - 3;\n}\n```"
+  question: "前提は g++ 15.3.0 と clang++ 21.1.8（標準ライブラリは libstdc++ 15）で、どちらも `-std=c++20 -Wall -Wextra -pedantic` でコンパイルすること。`auto v = std::views::iota(1, 4) | std::ranges::to<std::vector>();` の結果は [[]] である。\n```\n#include <ranges>\n#include <vector>\n\nint main() {\n    auto v = std::views::iota(1, 4) | std::ranges::to<std::vector>();\n    return (int)v.size() - 3;\n}\n```"
   choices:
-  - '`std::ranges` は C++20 の名前空間なので通り、`v` は `std::vector<int>` になる'
-  - 通るが、`iota` は遅延評価なので `v` は何も入らない空の `std::vector` になる
-  - '`std::ranges::to` は C++23 の機能なので、コンパイルエラーになる。`-std=c++23` にすれば通る'
-  - コンパイルは通るが、実行時に未定義動作になる
+  - '`std::ranges::to` は C++20 の ranges に入っているので通り、`v` は `std::vector<int>` になる'
+  - コンパイルは通るが、`iota` は遅延評価で、変換の時点では要素が作られないので、`v` は空の `std::vector` になる
+  - '`std::ranges::to` は C++23 で入った機能なので、`-std=c++20` ではコンパイルエラーになる。`-std=c++23` にすれば通る'
+  - コンパイルは通るが、ビューが `v` に変換される前に一時オブジェクトが壊れるので、実行時に未定義動作になる
   answer: 3
-  explanation: '`std::views::iota` や `std::ranges::find` は C++20 の ranges だが、ビューを `std::vector` などのコンテナに変換する `std::ranges::to` は C++23 で入った。C++20 では、`std::vector<int> v; std::ranges::copy(view, std::back_inserter(v));` のように書く。`ranges` の名前空間にあるからといって、すべてが C++20 とは限らない。遅延評価は変換のとき一気に評価されるので、空にはならない。'
+  explanation: '`std::views::iota` や `std::ranges::find` は C++20 の ranges だが、ビューを `std::vector` などのコンテナに変換する `std::ranges::to` は C++23 で入った。`-std=c++20` では g++ も clang++ も `std::ranges::to` を見つけられずエラーにした（`-std=c++23` では両方とも通る）。C++20 では、`std::vector<int> v; std::ranges::copy(view, std::back_inserter(v));` のように書く。`ranges` の名前空間にあるからといって、すべてが C++20 とは限らない。遅延評価のビューは変換のとき一気に評価されるので、空にはならない。変換するビューは、元のコンテナではなく式の中で作った値なので、寿命の問題も起きない。'
 - id: S-ALG-008
   field: イテレータとアルゴリズム
   importance: A
@@ -1561,14 +1561,14 @@ cards:
   - 循環参照
   - shared_ptr
   - LeakSanitizer
-  question: "前提は、`-std=c++20 -g -fsanitize=address`（最適化なし）でコンパイルして実行すること。次のプログラムの終了時に AddressSanitizer（LeakSanitizer）が報告するのは [[]] である。\n```\n#include <memory>\n\nstruct N {\n    std::shared_ptr<N> next;\n    std::shared_ptr<N> prev;\n};\n\nint main() {\n    auto a = std::make_shared<N>();\n    auto b = std::make_shared<N>();\n    a->next = b;\n    b->prev = a;\n}\n```"
+  question: "前提は、g++ 15.3.0 で `-std=c++20 -g -O0 -fsanitize=address` を付けてコンパイルして実行すること（LeakSanitizer が働く環境。リークの検出は環境で変わるので、g++ の実行に限る）。次のプログラムの終了時に検出されるエラーは [[]] である。\n```\n#include <memory>\n\nstruct N {\n    std::shared_ptr<N> next;\n    std::shared_ptr<N> prev;\n};\n\nint main() {\n    auto a = std::make_shared<N>();\n    auto b = std::make_shared<N>();\n    a->next = b;\n    b->prev = a;\n}\n```"
   choices:
-  - '`N` の 2 つのオブジェクトがリークしている（`prev` と `next` が互いを `shared_ptr` で持つ循環参照）'
-  - '`heap-use-after-free`。`main` が終わると `a` が先に壊れ、`b` の `prev` が解放済みを指す'
-  - 何も報告されない。`shared_ptr` は参照カウントでオブジェクトを自動で解放するので、リークは起きない
-  - 二重解放（`attempting double-free`）。2 つの `shared_ptr` が同じオブジェクトを解放しようとする
+  - リーク（どこからも解放されない領域が残る）。`prev` と `next` が互いを `shared_ptr` で持ち、参照カウントが 0 にならない
+  - 解放後の使用。`main` の終了時に `a` が先に壊れ、`b` の `prev` が解放済みのオブジェクトを指す
+  - 二重解放。2 つの `shared_ptr` が同じオブジェクトを解放しようとする
+  - 何も検出されない。`shared_ptr` は参照カウントでオブジェクトを自動で解放するので、リークは起きない
   answer: 1
-  explanation: '`a->next = b;` と `b->prev = a;` で、互いが相手を `shared_ptr` で持つと、`main` の終了時に `a`・`b` が壊れても、相手からの参照が残って参照カウントが 0 にならず、2 つとも解放されない（リーク）。LeakSanitizer がこれを `LeakSanitizer: detected memory leaks` として報告する。どちらかを `weak_ptr` にすると、カウントが 0 になって解放される。解放済みを使うことも、二重解放もない。'
+  explanation: '`a->next = b;` と `b->prev = a;` で、互いが相手を `shared_ptr` で持つと、`main` の終了時に `a`・`b` が壊れても、相手からの参照が残って参照カウントが 0 にならず、2 つとも解放されない（リーク）。LeakSanitizer がこれを終了時に検出する（報告の見出しは `detected memory leaks`）。どちらかを `weak_ptr` にすると、カウントが 0 になって解放される。解放済みのオブジェクトを使ってはいないし、同じ領域を 2 回解放してもいない。なお clang++ でコンパイルしたバイナリをコンテナで動かすと、検出されないことがあった（LeakSanitizer は環境に依存する）ので、前提を g++ に限った。'
 - id: S-PTR-006
   field: スマートポインタと所有権
   importance: A
@@ -1576,14 +1576,14 @@ cards:
   - shared_ptr
   - 生ポインタ
   - 二重解放
-  question: "前提は、`-std=c++20 -g -fsanitize=address`（最適化なし）でコンパイルして実行すること。次のプログラムで AddressSanitizer が報告するのは [[]] である。\n```\n#include <memory>\n\nint main() {\n    int *p = new int(1);\n    std::shared_ptr<int> a(p);\n    std::shared_ptr<int> b(p);\n}\n```"
+  question: "前提は、g++ 15.3.0 と clang++ 21.1.8 のどちらでも、`-std=c++20 -g -O0 -fsanitize=address` でコンパイルして実行すること。次のプログラムで AddressSanitizer が検出するエラーは [[]] である。\n```\n#include <memory>\n\nint main() {\n    int *p = new int(1);\n    std::shared_ptr<int> a(p);\n    std::shared_ptr<int> b(p);\n}\n```"
   choices:
-  - '`heap-use-after-free`'
-  - '`attempting double-free`'
-  - '`LeakSanitizer: detected memory leaks`'
-  - 何も報告されない
+  - 解放済みの領域を読み書きする誤り（解放後の使用）
+  - 同じ領域を 2 回解放する誤り（二重解放）
+  - どこからも指されなくなった領域が残る誤り（メモリリーク）
+  - 何も検出されない
   answer: 2
-  explanation: 同じ生ポインタ `p` から、別々に 2 つの `shared_ptr` を作ると、それぞれが独立した参照カウントを持つので、片方が解放したあと、もう片方も同じオブジェクトを解放しようとして、二重解放になる（`attempting double-free`）。コピーなら参照カウントを共有するので安全。解放後に使ってはいないので `heap-use-after-free` ではなく、どちらも解放するのでリークでもない。
+  explanation: 同じ生ポインタ `p` から、別々に 2 つの `shared_ptr` を作ると、それぞれが独立した参照カウントを持つので、片方が解放したあと、もう片方も同じオブジェクトを解放しようとして、二重解放になる（AddressSanitizer の報告名は `attempting double-free`）。コピーなら参照カウントを共有するので安全。解放後に使ってはいないので解放後の使用（`heap-use-after-free`）ではなく、どちらも解放するのでリークでもない。
 - id: S-PTR-007
   field: スマートポインタと所有権
   importance: A
@@ -1606,14 +1606,14 @@ cards:
   - unique_ptr
   - 配列
   - delete[]
-  question: "前提は `-std=c++20 -g -fsanitize=address`（最適化なし）でコンパイルして実行すること。次のプログラムのうち、AddressSanitizer が `alloc-dealloc-mismatch` を報告するのは [[]] である。\n```\n#include <memory>\n#include <vector>\n\nint main() {\n    // ここに 1 行書く\n}\n```"
+  question: "前提は、g++ 15.3.0 と clang++ 21.1.8 のどちらでも `-std=c++20 -g -O0 -fsanitize=address` でコンパイルして実行すること。次のプログラムのうち、AddressSanitizer が確保と解放の種類の食い違い（`new[]` で確保した領域を、配列でない `delete` で解放した誤り）を検出するのは [[]] である。\n```\n#include <memory>\n\nint main() {\n    // ここに 1 行書く\n}\n```"
   choices:
   - '`std::unique_ptr<int[]> p(new int[3]);`'
-  - '`auto p = std::make_unique<int[]>(3);`'
+  - '`std::unique_ptr<int, void (*)(int *)> p(new int[3], [](int *q) { delete[] q; });`'
   - '`std::unique_ptr<int> p(new int[3]);`'
-  - '`std::vector<int> v(3);`'
+  - '`std::shared_ptr<int> p(new int[3], std::default_delete<int[]>());`'
   answer: 3
-  explanation: '`std::unique_ptr<int>` の既定のデリータは `delete`（配列でない形）で、`new int[3]` で確保したものに使うと、確保と解放の不一致になる。`std::unique_ptr<int[]>` は配列用の特殊化で、デストラクタが `delete[]` を呼ぶ。`make_unique<int[]>` も配列用。`std::vector` は自分で配列を管理する。'
+  explanation: '`std::unique_ptr<int>` の既定のデリータは `delete`（配列でない形）で、`new int[3]` で確保したものに使うと、確保と解放の種類の食い違いになる（AddressSanitizer の報告名は `alloc-dealloc-mismatch`）。`std::unique_ptr<int[]>` は配列用の特殊化で、デストラクタが `delete[]` を呼ぶ。デリータに `delete[]` を呼ぶ関数を渡した `unique_ptr<int, …>` や、`std::default_delete<int[]>` を渡した `shared_ptr<int>` も、解放は `delete[]` なので食い違わない。'
 - id: S-PTR-009
   field: スマートポインタと所有権
   importance: B
@@ -1621,14 +1621,14 @@ cards:
   - unique_ptr
   - デリータ
   - sizeof
-  question: "前提は `-std=c++20`（x86-64 の g++ と clang++）。次のプログラムが表示するのは [[]] である。\n```\n#include <iostream>\n#include <memory>\n\nvoid del(int *p) { delete p; }\n\nint main() {\n    auto lam = [](int *p) { delete p; };\n    std::cout << sizeof(std::unique_ptr<int>) << ' ';\n    std::cout << sizeof(std::unique_ptr<int, decltype(lam)>) << ' ';\n    std::cout << sizeof(std::unique_ptr<int, void (*)(int *)>) << '\\n';\n}\n```"
+  question: "前提は、x86-64 の Linux（LP64: ポインタは 8 バイト）の g++ と clang++、標準ライブラリは libstdc++。`sizeof` は規格が値を決めない処理系の結果なので、この環境の値を問う。次のプログラムが表示するのは [[]] である。\n```\n#include <iostream>\n#include <memory>\n\nvoid del(int *p) { delete p; }\n\nint main() {\n    auto lam = [](int *p) { delete p; };\n    std::cout << sizeof(std::unique_ptr<int>) << ' ';\n    std::cout << sizeof(std::unique_ptr<int, decltype(lam)>) << ' ';\n    std::cout << sizeof(std::unique_ptr<int, void (*)(int *)>) << '\\n';\n}\n```"
   choices:
   - '`8 8 16`'
   - '`8 16 16`'
   - '`8 8 8`'
   - '`16 16 16`'
   answer: 1
-  explanation: 既定のデリータ（状態を持たない `std::default_delete`）の `unique_ptr` は、生ポインタと同じ 8 バイト。状態を持たないラムダをデリータにしても、空のクラスは領域を取らない最適化が効いて 8 バイトのまま。ただし、関数ポインタをデリータにすると、ポインタを 1 つ余計に持つので 16 バイトになる。`shared_ptr` は、対象へのポインタと制御ブロックへのポインタの 2 つを持つので 16 バイト。`8 16 16` は状態を持たないラムダでも大きくなると読んだ場合の答え。
+  explanation: 既定のデリータ（状態を持たない `std::default_delete`）の `unique_ptr` は、生ポインタと同じ 8 バイト。状態を持たないラムダをデリータにしても、libstdc++ は空のクラスを領域を取らない形（空基底の最適化）で持つので 8 バイトのまま。ただし、関数ポインタをデリータにすると、ポインタを 1 つ余計に持つので 16 バイトになる。`shared_ptr` は、対象へのポインタと制御ブロックへのポインタの 2 つを持つので 16 バイト。`8 16 16` は状態を持たないラムダでも大きくなると読んだ場合の答え。これらの値は規格が保証するものではなく、この環境の実装の結果である。
 - id: S-PTR-010
   field: スマートポインタと所有権
   importance: A
@@ -1636,14 +1636,14 @@ cards:
   - 所有権
   - 生ポインタ
   - get
-  question: "前提は `-std=c++20 -g -fsanitize=address`（最適化なし）でコンパイルして実行すること。次のプログラムで AddressSanitizer が報告するのは [[]] である。\n```\n#include <memory>\n\nint main() {\n    auto p = std::make_unique<int>(3);\n    int *raw = p.get();\n    delete raw;\n}\n```"
+  question: "前提は、g++ 15.3.0 と clang++ 21.1.8 のどちらでも、`-std=c++20 -g -O0 -fsanitize=address` でコンパイルして実行すること。次のプログラムで AddressSanitizer が検出するエラーは [[]] である。\n```\n#include <memory>\n\nint main() {\n    auto p = std::make_unique<int>(3);\n    int *raw = p.get();\n    delete raw;\n}\n```"
   choices:
-  - '`heap-use-after-free`'
-  - '`alloc-dealloc-mismatch`'
-  - '`attempting double-free`'
-  - 何も報告されない
+  - 解放済みの領域を読み書きする誤り（解放後の使用）
+  - '`new[]` と `delete` のように、確保と解放の種類が合わない誤り'
+  - 同じ領域を 2 回解放する誤り（二重解放）
+  - 何も検出されない
   answer: 3
-  explanation: '`p.get()` は、所有権を持たないまま生ポインタを取り出すだけで、`unique_ptr` はそのまま対象を所有し続ける。取り出した `raw` を `delete` すると、`p` のデストラクタが同じオブジェクトをもう一度 `delete` するので、二重解放になる（`attempting double-free`）。所有権を手放したいときは `release()` を使い、戻り値の生ポインタを自分で管理する。'
+  explanation: '`p.get()` は、所有権を持たないまま生ポインタを取り出すだけで、`unique_ptr` はそのまま対象を所有し続ける。取り出した `raw` を `delete` すると、`p` のデストラクタが同じオブジェクトをもう一度 `delete` するので、二重解放になる（AddressSanitizer の報告名は `attempting double-free`）。所有権を手放したいときは `release()` を使い、戻り値の生ポインタを自分で管理する。解放のあとで読み書きはしておらず、`new` と `delete` の種類も合っている。'
 - id: S-PTR-011
   field: スマートポインタと所有権
   importance: A
@@ -1653,12 +1653,12 @@ cards:
   - 例外安全
   question: 前提は `-std=c++20`。`std::shared_ptr<int> p(new int(1));` と `auto p = std::make_shared<int>(1);` を比べた説明として正しいのは [[]] である。
   choices:
-  - '`make_shared` は、対象と制御ブロックを 1 回の確保でまとめて作ることが規格で推奨されており、主要な実装はそうしている'
-  - '`make_shared` は、対象と制御ブロックを別々に確保するので、確保が必ず 2 回になる'
-  - '`new` を使う形は、参照カウントを持たない生ポインタ版の `shared_ptr` になる'
-  - '`make_shared` は `weak_ptr` が残っていても、対象を `shared_ptr` が無くなった時点で必ずメモリごと解放する'
-  answer: 1
-  explanation: '`std::make_shared` は対象と制御ブロックを 1 つのメモリ領域にまとめて確保する（規格が推奨し、主要な実装はそうしている）ので、確保は 1 回で済む。`new` を渡す形は、対象と制御ブロックを別々に確保して 2 回。どちらも参照カウントを持つ。ただし `make_shared` では、`weak_ptr` が残っている間は、対象を壊しても制御ブロックと同じ領域のメモリは解放されない（`weak_ptr` が無くなるまで残る）。'
+  - '`new` を渡す形では制御ブロックを持たないので、`use_count()` は常に 1 を返す。`make_shared` は参照カウントを持つ制御ブロックを作る'
+  - 規格は `make_shared` に「対象と制御ブロックを必ず 1 回の確保でまとめること」を要求しており、まとめない実装は規格に適合しない
+  - '`make_shared` は、`weak_ptr` が残っていても、最後の `shared_ptr` が無くなった時点で、対象のメモリごと必ず解放する'
+  - 規格は `make_shared` に「確保を 1 回以内にすべきである（should）」と書いており、主要な実装は対象と制御ブロックを 1 回の確保でまとめる。`new` を渡す形では確保が 2 回になる
+  answer: 4
+  explanation: N4950 の `std::make_shared`（`[util.smartptr.shared.create]`）は、`Remarks` に「Implementations should perform no more than one memory allocation.」と書いている。`should` は推奨で、`shall`（必須）ではない。主要な実装（g++・clang++ の libstdc++ など）は対象と制御ブロックを 1 つの領域にまとめて確保する。`new` を渡す形では、対象の確保（`new`）に加えて制御ブロックの確保が起きて 2 回になる。どちらの形でも参照カウントを持つ（`new` を渡す形が制御ブロックを持たないわけではない）。ただし `make_shared` では、`weak_ptr` が残っている間は、対象のデストラクタが呼ばれても、制御ブロックと同じ領域のメモリは解放されない（`weak_ptr` が無くなるまで残る）。
 - id: S-LMB-001
   field: ラムダ・関数オブジェクト・constexpr
   importance: A
@@ -1696,14 +1696,14 @@ cards:
   - ラムダ
   - ぶら下がり参照
   - AddressSanitizer
-  question: "前提は `-std=c++20 -g -fsanitize=address,undefined`（最適化なし）でコンパイルして実行すること。次のプログラムで AddressSanitizer が報告するのは [[]] である。\n```\n#include <iostream>\n\nauto make() {\n    int n = 7;\n    return [&n] { return n; };\n}\n\nint main() {\n    auto f = make();\n    std::cout << f() << '\\n';\n}\n```"
+  question: "前提は、g++ 15.3.0 と clang++ 21.1.8 のどちらでも、`-std=c++20 -g -O0 -fsanitize=address,undefined` でコンパイルし、`ASAN_OPTIONS` を指定せずに実行すること（`detect_stack_use_after_return` は既定で有効。`-O1` 以上では g++ と clang++ で検出の結果が変わるので、最適化なしに限る）。次のプログラムで AddressSanitizer が検出するエラーは [[]] である。\n```\n#include <iostream>\n\nauto make() {\n    int n = 7;\n    return [&n] { return n; };\n}\n\nint main() {\n    auto f = make();\n    std::cout << f() << '\\n';\n}\n```"
   choices:
-  - '`heap-use-after-free`'
-  - '`stack-buffer-overflow`'
-  - 何も報告されず、`7` が表示される
-  - '`stack-use-after-return`'
+  - 解放済みのヒープ領域の使用（解放後の使用）
+  - スタック上の配列の範囲の外への読み書き（スタックのバッファオーバーフロー）
+  - 何も検出されず、`7` が表示される
+  - 関数から戻ったあとのスタック領域の使用
   answer: 4
-  explanation: '`make()` は、ローカル変数 `n` を参照キャプチャしたラムダを返す。`make()` が終わると `n` の寿命は尽きるので、戻ってきたラムダが `n` を読むのは、終了した関数のスタックを読むことになる（`stack-use-after-return`）。値キャプチャ（`[n]`）にすれば問題ない。ヒープの確保は無いので `heap-use-after-free` ではない。g++ 15.3.0 と clang++ 21.1.8 のどちらも、既定の設定でこの報告を出した。'
+  explanation: '`make()` は、ローカル変数 `n` を参照キャプチャしたラムダを返す。`make()` が終わると `n` の寿命は尽きるので、戻ってきたラムダが `n` を読むのは、終了した関数のスタックを読むことになる（AddressSanitizer の報告名は `stack-use-after-return`）。値キャプチャ（`[n]`）にすれば問題ない。ヒープの確保は無いので解放後の使用（`heap-use-after-free`）ではなく、配列も使っていないのでバッファオーバーフローでもない。g++ 15.3.0 と clang++ 21.1.8 のどちらも、`-O0` の既定の設定でこのエラーを検出した（最適化を上げると結果が変わるので、`-O0` に限った）。検出されなくても未定義動作であることは変わらない。'
 - id: S-LMB-004
   field: ラムダ・関数オブジェクト・constexpr
   importance: A
@@ -1757,12 +1757,12 @@ cards:
   - unique_ptr
   question: "前提は `-std=c++20`。`unique_ptr` をキャプチャしたラムダ `f` を、`std::function<int()>` に入れようとした結果は [[]] である。\n```\n#include <functional>\n#include <memory>\n#include <utility>\n\nint main() {\n    auto p = std::make_unique<int>(1);\n    auto f = [q = std::move(p)] { return *q; };\n    std::function<int()> g = std::move(f);\n}\n```"
   choices:
-  - コンパイルエラーになる。`std::function` に入れるラムダはコピー可能でなければならない
-  - コンパイルできる。`std::function` が内部でムーブして保持する
-  - コンパイルできるが、`g()` を呼ぶと未定義動作になる
-  - コンパイルできるが、`unique_ptr` はコピーされて 2 つの `unique_ptr` が同じ対象を所有する
-  answer: 1
-  explanation: '`std::function` は自身もコピーできるので、保持する関数オブジェクトもコピー可能であることを要求する。`unique_ptr` をキャプチャしたラムダは、コピーコンストラクタが削除されるので、`std::function` に入れられずコンパイルエラー（`std::move_only_function` は C++23）。`unique_ptr` がコピーされることはない。'
+  - コンパイルできる。`std::function` は `std::move(f)` を受け取ったときムーブして保持するので、ムーブ専用の関数オブジェクトも入れられる
+  - コンパイルできるが、`g()` を呼ぶと `std::bad_function_call` が投げられる。`unique_ptr` はコピーできないので、`g` は空のまま作られる
+  - コンパイルエラーになる。`std::function` 自身がコピーできる型なので、保持する関数オブジェクトもコピー構築できなければならない
+  - コンパイルできるが、`std::function` が内部でキャプチャをコピーしようとして、`q` と `g` の中の 2 つの `unique_ptr` が同じ対象を所有してしまう
+  answer: 3
+  explanation: '`std::function` は自身もコピーできるので、保持する関数オブジェクトもコピー可能であることを要求する。`unique_ptr` をキャプチャしたラムダは、コピーコンストラクタが削除されるので、`std::function` に入れられずコンパイルエラー（`std::move_only_function` は C++23）。ムーブして保持できると読むのは、`std::function` の要求を読み違えた場合。空のまま作られると読むのは、変換の失敗を実行時の状態と取り違えた場合。`unique_ptr` がコピーされることはない。'
 - id: S-LMB-008
   field: ラムダ・関数オブジェクト・constexpr
   importance: A
@@ -1860,10 +1860,10 @@ cards:
   - std::terminate
   question: "前提は `-std=c++20`。次のプログラムを実行した結果は [[]] である。\n```\n#include <iostream>\n\nvoid f() noexcept { throw 1; }\n\nint main() {\n    try {\n        f();\n    } catch (int) {\n        std::cout << \"caught\\n\";\n    }\n}\n```"
   choices:
-  - '`caught` が表示される。`noexcept` 関数が投げた例外も、呼び出し側の `catch` で捕まえられる'
-  - '`std::terminate` が呼ばれ、`caught` は表示されずに異常終了する'
-  - '`noexcept` を付けた関数は例外を投げられないので、コンパイルエラーになる'
-  - '`caught` が表示される。ただし `noexcept` なので、スタックの巻き戻しは行われない'
+  - '`caught` が表示される。`noexcept` は `throw` を禁じる宣言ではなく最適化のための宣言なので、投げられた例外は呼び出し側の `catch` で通常どおり捕まえられる'
+  - '`std::terminate` が呼ばれ、`caught` は表示されずに異常終了する。例外が `noexcept` 関数の外へ出ようとした時点で終了する'
+  - コンパイルエラーになる。`noexcept` を付けた関数の本体に `throw` を書くことは、規格が不適格と定めている
+  - '`caught` が表示される。ただし `noexcept` の関数から出る例外ではスタックの巻き戻しが省略され、局所オブジェクトのデストラクタは呼ばれない'
   answer: 2
   explanation: '`noexcept` 関数から例外が外へ出ようとすると、`std::terminate` が呼ばれて異常終了する。呼び出し側の `catch` には届かない。`noexcept` の中で `throw` を書くこと自体はコンパイルエラーではなく、警告が出る程度（`-Wterminate`）。実行時に、例外が関数の外へ出る時点で終了する。巻き戻しの有無は処理系定義だが、`catch` には到達しない。'
 - id: S-ERR-005
@@ -1875,10 +1875,10 @@ cards:
   - noexcept
   question: "前提は `-std=c++20`。次のプログラムを実行した結果は [[]] である。\n```\n#include <iostream>\n\nstruct X {\n    ~X() { throw 1; }\n};\n\nint main() {\n    try {\n        X x;\n    } catch (int) {\n        std::cout << \"caught\\n\";\n    }\n}\n```"
   choices:
-  - '`caught` が表示される。デストラクタの例外もふつうの関数と同じく `catch` できる'
-  - '`caught` が表示されるが、そのあとプログラムは異常終了する'
-  - '`std::terminate` が呼ばれて異常終了する。デストラクタは既定で `noexcept` だから'
-  - コンパイルエラーになる。デストラクタの中で `throw` は書けない
+  - '`caught` が表示される。デストラクタから出た例外も、ふつうの関数と同じく呼び出し側の `catch` で捕まえられる'
+  - '`caught` が表示され、そのあとプログラムは異常終了する。例外は捕まえられるが、デストラクタが例外で終わった事実が残り、`main` の終了時に `std::terminate` が呼ばれる'
+  - '`std::terminate` が呼ばれて異常終了し、`caught` は表示されない。デストラクタは既定で `noexcept` として扱われるため'
+  - コンパイルエラーになる。デストラクタの本体に `throw` を書くことは、規格が不適格と定めている
   answer: 3
   explanation: C++11 以降、デストラクタは暗黙に `noexcept` なので、中から例外が外へ出ると `std::terminate` になる（`noexcept(false)` と明示すれば別）。したがって `catch` には届かない。デストラクタの中で `throw` を書くこと自体はコンパイルできる。デストラクタから例外を出さない、というのが原則で、後始末の失敗はログに残すなどして握りつぶす。
 - id: S-ERR-006
@@ -1890,12 +1890,12 @@ cards:
   - 未規定
   question: 規格の用語で、「処理系定義（implementation-defined）」の動作に分類されるのは [[]] である。
   choices:
-  - 符号つき整数のオーバーフロー
-  - 関数の引数の評価順序
-  - ヌルポインタの間接参照
-  - '`sizeof(long)` の値'
+  - '`int` の最大値に 1 を足した結果（`INT_MAX + 1`）が何になるか'
+  - '`f(g(), h())` で、`g` と `h` のどちらが先に呼ばれるか'
+  - ヌルポインタ `int *p = nullptr;` の指す先 `*p` を読むと何が起きるか
+  - '`sizeof(long)` が何バイトか（この環境の LP64 では 8）'
   answer: 4
-  explanation: 処理系定義は、規格が選択肢を許し、処理系が選んで文書化しなければならない動作で、`sizeof(long)`・`char` の符号・ビットシフトの一部などが該当する。符号つき整数のオーバーフローとヌルポインタの間接参照は未定義動作で、規格は何も要求しない。関数の引数の評価順序は未規定動作で、選択肢は許されるが処理系は文書化しなくてよい。構文の誤りなどは不適格（ill-formed）で、診断が必要になる。
+  explanation: 処理系定義は、規格が選択肢を許し、処理系が選んで文書化しなければならない動作で、`sizeof(long)`・素の `char` の符号・ビットシフトの一部などが該当する。`INT_MAX + 1` とヌルポインタの間接参照は未定義動作で、規格は何も要求しない。関数の引数の評価順序（`g` と `h` のどちらが先か）は未規定動作で、選択肢は許されるが処理系は文書化しなくてよい。構文の誤りなどは不適格（ill-formed）で、診断が必要になる。
 - id: S-ERR-007
   field: 例外と未定義動作・安全な書き方
   importance: A
@@ -1920,12 +1920,12 @@ cards:
   - 符号つきオーバーフロー
   question: "前提は `-std=c++20`。次のプログラムを、最適化なし（`-O0`）と `-O2` でコンパイルして実行したとき、規格に照らして正しい説明は [[]] である。\n```\n#include <climits>\n#include <iostream>\n\nbool f(int x) { return x + 1 > x; }\n\nint main(int argc, char **) {\n    std::cout << f(INT_MAX - argc + 1) << '\\n';\n}\n```"
   choices:
-  - '`-O2` のほうが誤りで、コンパイラのバグである。結果は最適化の有無によらず 0 でなければならない'
-  - '`-O0` は 0、`-O2` は 1 と決まっている。ビットが一周する動作を規格が定めている'
-  - どちらの結果も許される。符号つきオーバーフローは未定義動作で、最適化器は `x + 1 > x` を常に真とみなしてよい
-  - どちらも未定義動作ではなく、処理系定義なので、各コンパイラが結果を文書化している
+  - '`-O0` と `-O2` で結果が違うなら、`-O2` のほうがコンパイラのバグである。符号つき整数は 2 の補数で一周すると規格が定めているので、`x + 1 > x` は偽（0）になるのが正しい'
+  - どちらも処理系定義動作で、各コンパイラが結果を文書化している。文書に従う限り、最適化の有無で結果が変わってはならない
+  - どちらの結果も許される。符号つき整数のオーバーフローは規格が結果を要求しない未定義動作で、最適化器は `x + 1 > x` を常に真とみなしてよい
+  - '`-O0` でも `-O2` でも 1 と決まっている。`x + 1` は途中で `long` に広げて計算されるので、`INT_MAX` に 1 を足してもオーバーフローしない'
   answer: 3
-  explanation: 符号つき整数のオーバーフローは未定義動作で、規格はその場合の結果を何も要求しない。最適化器は「起きない」と仮定して `x + 1 > x` を常に真に畳み込んでよい。そのため `-O0`（ビットが一周して 0 になることが多い）と `-O2`（結果は 1）で結果が変わることがあり、どちらも規格に適合する。コンパイラのバグではなく、一周する動作も規格には無い（符号なしなら剰余で決まる）。
+  explanation: 符号つき整数のオーバーフローは未定義動作で、規格はその場合の結果を何も要求しない。最適化器は「起きない」と仮定して `x + 1 > x` を常に真に畳み込んでよい。そのため最適化の有無やコンパイラで結果が変わることがあり（この環境の `-O0` では g++ が 1、clang++ が 0 を出力した）、どれも規格に適合する。コンパイラのバグではなく、一周する動作も規格には無い（符号なしなら剰余で決まる）。処理系定義動作ではないので、文書化の義務もなく、最適化の有無で変わってはならないという制約もない。`int` の計算が途中で `long` に広がることもない。
 - id: S-ERR-009
   field: 例外と未定義動作・安全な書き方
   importance: A

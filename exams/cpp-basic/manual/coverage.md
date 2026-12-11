@@ -105,9 +105,72 @@
 | | | | 警告オプション | 3 | 1 | Z-ERR-011 |
 | | | | 安全な書き方のまとめ | 4 | 1 | |
 
+## 穴埋めの差し替え（出し直した話題）
+
+表の「カード」列の穴埋め id は維持したが、択一と同じ規則を答えにしていたもの 52 枚は、同じ章の別の規則に差し替えた（下の表。表の「項目」の説明と一致しないものがある）。項目と id の対応は、この表を優先する。
+
+| id | 話題 |
+| --- | --- |
+| Z-TYP-002 | signed char, 整数変換, C++20 |
+| Z-TYP-003 | char8_t, u8, C++20 |
+| Z-TYP-004 | std::to_underlying, enum class, C++23 |
+| Z-REF-001 | 三方比較演算子, operator<=>, C++20 |
+| Z-REF-003 | 出力引数, 参照渡し |
+| Z-REF-008 | sizeof, 配列引数, 警告 |
+| Z-REF-009 | 演算子の再定義, 短絡評価 |
+| Z-REF-010 | ぶら下がり参照, 警告, -Wreturn-local-addr |
+| Z-CLS-002 | const メンバ関数, const 参照 |
+| Z-CLS-007 | const メンバ, 参照メンバ, 初期化子リスト |
+| Z-CLS-011 | malloc, コンストラクタ |
+| Z-SPC-001 | 0/3/5 の規則, 特殊メンバ関数 |
+| Z-SPC-003 | 暗黙のムーブ, return, C++20 |
+| Z-SPC-004 | 値カテゴリ, prvalue, xvalue |
+| Z-SPC-005 | 左辺値, アドレス |
+| Z-SPC-008 | return, データメンバ, 暗黙のムーブ |
+| Z-SPC-011 | 特殊メンバ関数, 既定コンストラクタ |
+| Z-INH-004 | 純粋仮想デストラクタ, 定義 |
+| Z-INH-006 | アクセス指定, 仮想関数, private |
+| Z-INH-007 | RTTI, -fno-rtti, typeid |
+| Z-INH-009 | 純粋仮想関数, コンストラクタ, 未定義動作 |
+| Z-TPL-003 | 整数昇格, auto, テンプレート |
+| Z-TPL-004 | テンプレート引数の推論, 既定引数 |
+| Z-TPL-006 | CTAD, 集成体, C++20 |
+| Z-TPL-007 | クラステンプレート, 転送参照, 右辺値参照 |
+| Z-TPL-008 | 非型テンプレート引数 |
+| Z-TPL-010 | SFINAE, std::enable_if |
+| Z-CTN-001 | イテレータの無効化, deque |
+| Z-CTN-002 | イテレータの無効化, unordered_map, 再ハッシュ |
+| Z-CTN-004 | イテレータの無効化, list, map |
+| Z-CTN-005 | イテレータの無効化, vector, insert |
+| Z-CTN-006 | コンテナアダプタ, stack, queue |
+| Z-CTN-007 | string, 文字列リテラル, operator+ |
+| Z-CTN-008 | 範囲 for, auto, コピー |
+| Z-CTN-010 | std::string, starts_with, contains |
+| Z-CTN-013 | unordered_map, 計算量 |
+| Z-ALG-001 | std::sort, stable_sort, 安定 |
+| Z-ALG-002 | イテレータカテゴリ, 連続イテレータ, C++20 |
+| Z-ALG-006 | イテレータカテゴリ, forward_list |
+| Z-ALG-011 | ranges, views::filter, const |
+| Z-PTR-002 | unique_ptr, デリータ |
+| Z-PTR-007 | enable_shared_from_this, shared_ptr |
+| Z-PTR-009 | 値渡し, 引数の破棄, 処理系定義 |
+| Z-PTR-010 | shared_ptr, データ競合, スレッド |
+| Z-PTR-011 | RAII |
+| Z-LMB-004 | this, [*this], C++17 |
+| Z-LMB-006 | キャプチャ, 自動変数, static |
+| Z-LMB-007 | std::function, bad_function_call |
+| Z-LMB-008 | constexpr, inline |
+| Z-LMB-009 | if consteval, C++23 |
+| Z-ERR-001 | std::expected, C++23 |
+| Z-ERR-002 | 安全な書き方, std::span, C++20 |
+| Z-ERR-003 | 例外安全, 基本保証 |
+| Z-ERR-004 | 不適格, ill-formed |
+| Z-ERR-005 | std::exception, what |
+| Z-ERR-008 | function-try-block, 再送出 |
+
 ## 積み残し（カードが無い、または一部だけの項目）
 
-- 07 の「整数昇格」: `typename` の穴埋め（Z-TPL-011）だけで、整数昇格のカードは無い。
-- 08 の「無効化規則」: `vector` と `string_view` が中心。`deque`・`list`・`map`・`unordered_map` の規則は問うていない。「`unordered_map`・計算量・走査順」は `at` の挙動だけ（S-CTN-005）。
-- 12 の「`expected`」と「安全な書き方のまとめ」: カードは無い（`optional` は穴埋め 1 枚）。
-- 01 の機能テストマクロ、06 の `final` の挙動（穴埋めで名前を問うのみ）、03 の配列への参照（`sizeof` の穴埋めのみ）は薄い。
+- 07 の「整数昇格」: Z-TPL-003 で問う（`char` の和は `int`、`auto` の戻り値）。
+- 08 の「無効化規則」: Z-CTN-001（`deque`）・Z-CTN-002（`unordered_map` の再ハッシュ）・Z-CTN-004（`list`・`map`）・Z-CTN-005（`vector` の `insert`）で問う。
+- 12 の「`expected`」は Z-ERR-001、「安全な書き方のまとめ」は Z-ERR-002（`std::span`）で問う。
+- 01 の機能テストマクロ、06 の `final` の挙動（穴埋めで名前を問うのみ）、03 の配列への参照（`sizeof` の警告の穴埋めのみ）は薄い。
